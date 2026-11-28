@@ -1,0 +1,66 @@
+# UI test stand: builds the web app, starts a Go server that embeds it with a
+# fresh, empty database, then runs the Playwright tests against it.
+#
+#   docker compose -f compose.test.yaml down        # no test server left from an earlier run
+#   docker compose -f compose.test.yaml run --rm e2e
+#   docker compose -f compose.test.yaml down
+#
+# It is a separate Compose project: it never touches the development services
+# or their data. Details: docs/development.md.
+name: framepage-test
+
+services:
+  # 1. Build the web app into web/dist (the Go server embeds it when it is built).
+  web-build:
+    image: node:26.13.1-alpine
+    working_dir: /src/web
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run build"]
+    volumes:
+      - .:/src
+      - web-node-modules:/src/web/node_modules
+
+  # 2. The server as users get it: one binary with the web app inside.
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["go", "run", "./cmd/framepage"]
+    environment:
+      FRAMEPAGE_ADDR: 0.0.0.0:4080
+      # Inside the container, so every run starts with an empty database.
+      FRAMEPAGE_DATA_DIR: /tmp/framepage-data
+    volumes:
+      - .:/src
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4080/api/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 90
+    depends_on:
+      web-build:
+        condition: service_completed_successfully
+
+  # 3. Playwright with its browsers (the image version matches @playwright/test).
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    working_dir: /src/e2e
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npx playwright test"]
+    environment:
+      BASE_URL: http://server:4080
+      CI: "1"
+    # Chromium needs more shared memory than Docker gives by default.
+    ipc: host
+    volumes:
+      - .:/src
+      - e2e-node-modules:/src/e2e/node_modules
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  web-node-modules:
+  e2e-node-modules:
+  go-mod:
+  go-build:
