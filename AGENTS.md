@@ -42,6 +42,7 @@ Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is cl
 cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 internal/config/    settings from environment variables
 internal/server/    HTTP: routes, JSON responses and errors, middleware
+internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose)
 internal/version/   build version
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```
@@ -52,9 +53,10 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 - HTTP routing uses `net/http` with Go 1.22 patterns.
 - Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it.
 - `gofmt` is mandatory; comments explain *why*.
+- Only `internal/store` talks to the database. Migrations: a new numbered file in `internal/store/migrations` starting with `-- +goose Up`; never edit one that has been applied; tables are `STRICT`.
 
 **Tests**
-- Tests sit next to the code (`*_test.go`). Every endpoint gets an API test: start the real handler with `httptest.NewServer(server.New(...))` and check the status, headers and JSON body, including error cases.
+- Tests sit next to the code (`*_test.go`). Every endpoint gets an API test: start the real handler with `httptest.NewServer(server.New(...))` and a real SQLite database in `t.TempDir()`, and check the status, headers and JSON body, including error cases.
 - Settings are read through `config.LoadFrom(getenv)`, so tests pass a map instead of touching the real environment.
 
 ## Pull requests

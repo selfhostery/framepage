@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"framepage/internal/config"
 	"framepage/internal/server"
+	"framepage/internal/store"
 	"framepage/internal/version"
 )
 
@@ -36,9 +38,19 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// The database lives in the data folder; migrations run on open.
+	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
+		return fmt.Errorf("create data dir: %w", err)
+	}
+	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, "framepage.db"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(server.Deps{Config: cfg, Logger: log}),
+		Handler:           server.New(server.Deps{Config: cfg, Store: st, Logger: log}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -48,7 +60,7 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("framepage started", "addr", "http://"+cfg.Addr, "version", version.Version, "log_level", cfg.LogLevel)
+		log.Info("framepage started", "addr", "http://"+cfg.Addr, "version", version.Version, "log_level", cfg.LogLevel, "data", cfg.DataDir)
 		errc <- srv.ListenAndServe()
 	}()
 

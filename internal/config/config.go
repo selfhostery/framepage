@@ -14,10 +14,16 @@ import (
 // Hyper-V/WSL/Docker, which makes 8080 fail with "access forbidden".
 const DefaultAddr = "127.0.0.1:4080"
 
+// DefaultDataDir is used when FRAMEPAGE_DATA_DIR is empty: a "data" folder
+// next to where the server is started.
+const DefaultDataDir = "data"
+
 // Config holds everything the server needs to start.
 type Config struct {
 	// Addr is the host:port the HTTP server listens on (FRAMEPAGE_ADDR).
 	Addr string
+	// DataDir holds the SQLite database (FRAMEPAGE_DATA_DIR).
+	DataDir string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -32,6 +38,7 @@ func Load() (Config, error) {
 func LoadFrom(getenv func(string) string) (Config, error) {
 	return Config{
 		Addr:     valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
+		DataDir:  valueOr(getenv("FRAMEPAGE_DATA_DIR"), DefaultDataDir),
 		LogLevel: logLevelFor(version.Version),
 	}, nil
 }

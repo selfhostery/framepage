@@ -20,6 +20,16 @@ func TestDefaults(t *testing.T) {
 	if cfg.Addr != DefaultAddr {
 		t.Fatalf("Addr = %q, want %q", cfg.Addr, DefaultAddr)
 	}
+	if cfg.DataDir != DefaultDataDir {
+		t.Fatalf("DataDir = %q, want %q", cfg.DataDir, DefaultDataDir)
+	}
+}
+
+func TestDataDirFromEnvironment(t *testing.T) {
+	cfg, _ := LoadFrom(env(map[string]string{"FRAMEPAGE_DATA_DIR": " /data "}))
+	if cfg.DataDir != "/data" {
+		t.Fatalf("DataDir = %q, want /data (spaces trimmed)", cfg.DataDir)
+	}
 }
 
 func TestAddrFromEnvironment(t *testing.T) {
