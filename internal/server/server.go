@@ -1,8 +1,9 @@
-// Package server is the HTTP layer: the REST API under /api.
+// Package server is the HTTP layer: the REST API under /api and the web app.
 package server
 
 import (
 	"context"
+	"io/fs"
 	"log/slog"
 	"net/http"
 
@@ -19,6 +20,8 @@ type Deps struct {
 	Config config.Config
 	Store  Pinger
 	Logger *slog.Logger
+	// Web is the built web app (index.html and assets). May be nil in API-only tests.
+	Web fs.FS
 }
 
 type server struct {
@@ -34,8 +37,10 @@ func New(d Deps) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
-	// Anything else answers with a JSON 404, so clients always get the same error shape.
-	mux.HandleFunc("/", s.handleNotFound)
+	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
+	mux.HandleFunc("/api/", s.handleAPINotFound)
+	// Everything else is the web app.
+	mux.Handle("/", s.spaHandler(d.Web))
 
 	return chain(mux, s.recoverPanics, s.logRequests)
 }

@@ -18,6 +18,7 @@ import (
 	"framepage/internal/server"
 	"framepage/internal/store"
 	"framepage/internal/version"
+	"framepage/web"
 )
 
 func main() {
@@ -50,7 +51,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(server.Deps{Config: cfg, Store: st, Logger: log}),
+		Handler:           server.New(server.Deps{Config: cfg, Store: st, Logger: log, Web: web.Dist()}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

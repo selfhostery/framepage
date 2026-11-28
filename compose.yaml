@@ -1,9 +1,11 @@
-# Local development with Docker: `docker compose up`, then http://127.0.0.1:4080.
-# The server rebuilds and restarts by itself when you change the application code (not tests).
+# Local development with Docker: `docker compose up`, then open the web app at
+# http://127.0.0.1:5173 (the Go API is also on http://127.0.0.1:4080).
+# Both restart or refresh by themselves when you change the code (not tests).
 # Details: docs/development.md.
 name: framepage-dev
 
 services:
+  # Go API server: rebuilt and restarted by air on Go or SQL changes.
   server:
     build:
       context: .
@@ -28,7 +30,27 @@ services:
     # Ctrl+C or `docker compose down`: let the server shut down cleanly.
     stop_grace_period: 15s
 
+  # Web app: the Vite dev server with hot reload; /api is passed to `server`.
+  web:
+    image: node:26.13.1-alpine
+    working_dir: /src/web
+    # Install dependencies when they change (npm ci is quick when nothing did), then start Vite.
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && exec npm run dev -- --host 0.0.0.0"]
+    ports:
+      - "127.0.0.1:5173:5173"
+    environment:
+      VITE_API_PROXY: http://server:4080
+      VITE_POLL: "1"
+    volumes:
+      - .:/src
+      # node_modules stays inside Docker: faster than a folder shared from
+      # Windows or macOS, and built for Linux, not for your computer.
+      - web-node-modules:/src/web/node_modules
+    depends_on:
+      - server
+
 volumes:
   data:
   go-mod:
   go-build:
+  web-node-modules:
