@@ -8,7 +8,8 @@ import './i18n' // sets up the interface language before the first render
 import { applyTheme, storedTheme } from './lib/theme'
 import { App } from './App'
 
-// Apply the saved theme before the first render, so the page doesn't flash the other one.
+// index.html already applied the saved theme before the first paint; this keeps
+// the page and the theme module in step (e.g. a value that index.html ignored).
 applyTheme(storedTheme())
 
 const queryClient = new QueryClient({
