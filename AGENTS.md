@@ -26,7 +26,7 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 
 | Command | What it does |
 |---|---|
-| `docker compose up` | **recommended:** development server in Docker on `127.0.0.1:4080`, rebuilt and restarted on every code change |
+| `docker compose up` | **recommended:** development server in Docker on `127.0.0.1:4080`, rebuilt and restarted when application code in `cmd/`, `internal/` or `go.mod`/`go.sum` changes (not on test-file changes) |
 | `docker compose run --rm server <command>` | runs a command (e.g. `go test ./...`) in the same Docker environment |
 | `go run ./cmd/framepage` | alternative without Docker: starts the server on `127.0.0.1:4080` with Go installed locally |
 | `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` |

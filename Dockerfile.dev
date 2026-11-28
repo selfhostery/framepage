@@ -1,5 +1,5 @@
 # Development image: the Go toolchain plus air, which rebuilds and restarts
-# the server whenever the code changes. The source code is not copied in:
+# the server when the application code changes (see .air.toml). The source code is not copied in:
 # compose.yaml mounts the working copy at /src.
 #
 # This is not the image for running Framepage on a server; that one comes later.

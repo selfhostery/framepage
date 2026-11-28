@@ -2,7 +2,7 @@
 
 How to build and run Framepage from source. For now the project is the server and its tests; the database and the web app are coming next.
 
-**The recommended way to work on Framepage is with Docker**: nothing else to install, the same environment on every computer, and the server restarts by itself on every change. Running it with Go installed on your computer still works and is described below, but Docker is the default for development.
+**The recommended way to work on Framepage is with Docker**: nothing else to install, the same environment on every computer, and the server restarts by itself when you change the application code. Running it with Go installed on your computer still works and is described below, but Docker is the default for development.
 
 ## With Docker (recommended)
 
@@ -12,7 +12,7 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 docker compose up        # first start builds the image; then http://127.0.0.1:4080
 ```
 
-- The server **rebuilds and restarts by itself** when you change Go code ([air](https://github.com/air-verse/air) watches the files).
+- The server **rebuilds and restarts by itself** when you change the application code: Go files in `cmd/` and `internal/`, or `go.mod`/`go.sum` ([air](https://github.com/air-verse/air) watches them). Test files (`*_test.go`) don't trigger a restart; run the tests instead.
 - Logs, including a line for every request, appear in the same terminal.
 - Stop with Ctrl+C, or `docker compose down` from another terminal.
 - Run commands inside the same environment:

@@ -1,5 +1,5 @@
 # Local development with Docker: `docker compose up`, then http://127.0.0.1:4080.
-# The server rebuilds and restarts by itself when you change the code.
+# The server rebuilds and restarts by itself when you change the application code (not tests).
 # Details: docs/development.md.
 name: framepage-dev
 
