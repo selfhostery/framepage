@@ -1,6 +1,6 @@
 # Development
 
-How to build and run Framepage from source. For now the project is just the server; the web app, the database and the tests are coming next.
+How to build and run Framepage from source. For now the project is the server and its tests; the database and the web app are coming next.
 
 ## Requirements
 
@@ -58,9 +58,15 @@ go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/f
 | `GET /api/health` | 200 `{"status": "ok", "version": "…"}` |
 | anything else | 404 `{"error": {"code": "not_found", "message": "…"}}` |
 
-## Checks
+## Checks and tests
 
 ```sh
 gofmt -l .      # must print nothing
 go vet ./...
+go test ./...   # all tests
 ```
+
+Tests live next to the code they test (`internal/**/*_test.go`) and use only the standard library:
+
+- **API tests** start the real HTTP handler on a local port with `net/http/httptest` and check status codes, headers and JSON bodies.
+- **Unit tests** cover small pieces of logic, such as reading settings and choosing the log level.

@@ -1,0 +1,57 @@
+package config
+
+import (
+	"log/slog"
+	"testing"
+
+	"framepage/internal/version"
+)
+
+// env makes a getenv function from a map.
+func env(vars map[string]string) func(string) string {
+	return func(k string) string { return vars[k] }
+}
+
+func TestDefaults(t *testing.T) {
+	cfg, err := LoadFrom(env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Addr != DefaultAddr {
+		t.Fatalf("Addr = %q, want %q", cfg.Addr, DefaultAddr)
+	}
+}
+
+func TestAddrFromEnvironment(t *testing.T) {
+	cfg, err := LoadFrom(env(map[string]string{"FRAMEPAGE_ADDR": " 0.0.0.0:9000 "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Addr != "0.0.0.0:9000" {
+		t.Fatalf("Addr = %q, want 0.0.0.0:9000 (spaces trimmed)", cfg.Addr)
+	}
+}
+
+func TestBlankAddrMeansDefault(t *testing.T) {
+	cfg, _ := LoadFrom(env(map[string]string{"FRAMEPAGE_ADDR": "   "}))
+	if cfg.Addr != DefaultAddr {
+		t.Fatalf("Addr = %q, want the default", cfg.Addr)
+	}
+}
+
+// Development builds log everything; release builds log at info.
+func TestLogLevelFollowsBuild(t *testing.T) {
+	cases := []struct {
+		version string
+		want    slog.Level
+	}{
+		{version.Dev, slog.LevelDebug},
+		{"v0.1.0", slog.LevelInfo},
+		{"v1.2.3-rc.1", slog.LevelInfo},
+	}
+	for _, tc := range cases {
+		if got := logLevelFor(tc.version); got != tc.want {
+			t.Errorf("logLevelFor(%q) = %v, want %v", tc.version, got, tc.want)
+		}
+	}
+}

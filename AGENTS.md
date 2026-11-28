@@ -28,6 +28,9 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 | `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
 | `go vet ./...` | static checks |
+| `go test ./...` | all tests |
+
+Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes.
 
 ## Code map
 
@@ -44,6 +47,10 @@ internal/version/   build version
 - HTTP routing uses `net/http` with Go 1.22 patterns.
 - Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it.
 - `gofmt` is mandatory; comments explain *why*.
+
+**Tests**
+- Tests sit next to the code (`*_test.go`). Every endpoint gets an API test: start the real handler with `httptest.NewServer(server.New(...))` and check the status, headers and JSON body, including error cases.
+- Settings are read through `config.LoadFrom(getenv)`, so tests pass a map instead of touching the real environment.
 
 ## Pull requests
 
