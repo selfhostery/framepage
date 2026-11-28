@@ -5,7 +5,7 @@
 <h1 align="center">Framepage</h1>
 
 <p align="center">
-  <b>Your own log of everything you watch and read — on your own server.</b>
+  <b>Your own log of everything you watch and read — on your own server</b>
 </p>
 
 ---
@@ -32,6 +32,6 @@ Early development. Movies come first; the code is being published here step by s
 4. **Series and anime**, then **books and manga**.
 5. **More ways in** — an Android app, a Telegram bot, and access for AI assistants.
 
----
+## Built with AI
 
-<sub>Movie data and images are provided by TMDB. Framepage uses the TMDB API but is not endorsed or certified by TMDB.</sub>
+Framepage is developed with AI coding assistants based on large language models (mainly Claude). The author decides what to build, approves designs and checks every step in the running app; the code, tests and docs are largely written by the AI. Every change goes through tests and a pull request, and commits made with AI carry a `Co-Authored-By` line.
