@@ -56,5 +56,6 @@ internal/version/   build version
 
 - Every change reaches `main` through a pull request; nothing is pushed to `main` directly.
 - One pull request is one step that makes sense on its own. Its description says what changed and why, in plain English.
-- Commit messages: a short summary line, then what and why.
+- Commit messages: one short summary line; the details go in the pull request description.
 - Before opening a pull request: the checks and the full test suite pass, and the docs are up to date.
+- [CodeRabbit](https://coderabbit.ai/) reviews every pull request automatically, using this file as its guidelines; its settings are in [.coderabbit.yaml](.coderabbit.yaml). Read its comments and either fix them or reply why not. Its pre-merge checks flag missing doc updates (warning) and secrets or personal data (error).

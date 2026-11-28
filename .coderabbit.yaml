@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit reviews every pull request. The project's rules live in AGENTS.md,
+# which CodeRabbit reads as its coding guidelines; this file only adds how to review.
+# All options: https://docs.coderabbit.ai/reference/configuration
+
+language: en-US
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  poem: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: true
+    drafts: false
+
+  path_instructions:
+    - path: "**/*.go"
+      instructions: |
+        - HTTP uses the standard net/http router (Go 1.22 patterns) on purpose; do not suggest a web framework.
+        - Every error response must be JSON: {"error": {"code", "message"}} with a stable, machine-readable code.
+        - Prefer popular, well-maintained libraries over hand-written code; point out code that reinvents one.
+        - Check error handling, timeouts and that nothing secret (keys, tokens, passwords) reaches logs or errors.
+        - Opening a page must never wait on an outside service.
+    - path: "**/*_test.go"
+      instructions: |
+        - Tests use the standard testing and net/http/httptest packages.
+        - Every endpoint needs an API test, including its error cases.
+        - Tests must never call real outside services such as TMDB; they use fakes.
+    - path: "**/*.md"
+      instructions: |
+        - README.md stays short and written for people: what Framepage is, why, status, plans. Details belong in docs/.
+        - Docs must describe the code as it is in this pull request; flag anything that no longer matches.
+
+  pre_merge_checks:
+    custom_checks:
+      - name: Docs follow the code
+        mode: warning
+        instructions: |
+          Pass if the docs changed in this pull request match its code changes, or if the change needs no doc update.
+          Fail if the pull request changes behaviour, the API, configuration, commands or how to build, run or test
+          the project, and the matching file (README.md, AGENTS.md or docs/) is not updated in the same pull request.
+      - name: No secrets or personal data
+        mode: error
+        instructions: |
+          Fail if any added line in code, tests, docs or config contains an API key, token, password, private key,
+          a real e-mail address (other than example.com or noreply addresses), a server name, a public IP address
+          or a database/data file. Pass otherwise.
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - AGENTS.md
+
+chat:
+  auto_reply: true
