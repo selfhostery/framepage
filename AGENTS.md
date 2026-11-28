@@ -4,7 +4,7 @@ How AI coding agents (Claude Code, Codex, Cursor and others) work in this reposi
 
 Framepage is a self-hosted personal log of the movies you watch — later series, anime, books and manga. See [README.md](README.md) for what it is and where it is going.
 
-> The code is being published step by step. This file grows with it: commands, the code map and conventions for each part are added together with that part.
+> The code is being published step by step. This file grows with it: commands, the code map and conventions are added together with the parts they describe.
 
 ## Rules
 
@@ -16,6 +16,34 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 4. **Speed is a requirement.** Opening a page never waits on an outside service. External calls happen only on an explicit user action or in the background.
 5. **Nothing secret or personal in the repository.** No API keys, tokens, passwords, databases or data folders, real e-mail addresses, server names or IP addresses — not in code, tests, docs or commit messages.
 6. **Stay in scope.** Do what the task asks. Put other ideas in the pull request description or an issue instead of building them.
+7. **Prefer well-maintained libraries.** When a popular, actively maintained package does what we need, use it instead of writing our own.
+
+## Commands
+
+Run from the repository root. Details: [docs/development.md](docs/development.md).
+
+| Command | What it does |
+|---|---|
+| `go run ./cmd/framepage` | starts the server on `127.0.0.1:4080` |
+| `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` |
+| `gofmt -l .` | lists files that need formatting (must print nothing) |
+| `go vet ./...` | static checks |
+
+## Code map
+
+```
+cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
+internal/config/    settings from environment variables
+internal/server/    HTTP: routes, JSON responses and errors, middleware
+internal/version/   build version
+```
+
+## Conventions
+
+**Go**
+- HTTP routing uses `net/http` with Go 1.22 patterns.
+- Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it.
+- `gofmt` is mandatory; comments explain *why*.
 
 ## Pull requests
 

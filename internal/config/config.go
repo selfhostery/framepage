@@ -1,0 +1,55 @@
+// Package config loads server settings from environment variables.
+package config
+
+import (
+	"log/slog"
+	"os"
+	"strings"
+
+	"framepage/internal/version"
+)
+
+// DefaultAddr is used when FRAMEPAGE_ADDR is empty.
+// Port 4080, not 8080: Windows often reserves 7xxx–8xxx blocks for
+// Hyper-V/WSL/Docker, which makes 8080 fail with "access forbidden".
+const DefaultAddr = "127.0.0.1:4080"
+
+// Config holds everything the server needs to start.
+type Config struct {
+	// Addr is the host:port the HTTP server listens on (FRAMEPAGE_ADDR).
+	Addr string
+	// LogLevel follows the build: development builds log everything,
+	// release builds only what matters (see logLevelFor).
+	LogLevel slog.Level
+}
+
+// Load reads the configuration from the process environment.
+func Load() (Config, error) {
+	return LoadFrom(os.Getenv)
+}
+
+// LoadFrom reads the configuration using getenv, which makes it easy to test.
+func LoadFrom(getenv func(string) string) (Config, error) {
+	return Config{
+		Addr:     valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
+		LogLevel: logLevelFor(version.Version),
+	}, nil
+}
+
+// logLevelFor picks the log level from the build version. `go run` and plain
+// `go build` leave the version at "dev": that's development, where every
+// request is worth seeing (debug). Release builds (the Docker image) set a real
+// version and log at info.
+func logLevelFor(v string) slog.Level {
+	if v == version.Dev {
+		return slog.LevelDebug
+	}
+	return slog.LevelInfo
+}
+
+func valueOr(v, fallback string) string {
+	if v = strings.TrimSpace(v); v != "" {
+		return v
+	}
+	return fallback
+}

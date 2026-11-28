@@ -1,0 +1,22 @@
+# build output
+/bin/
+
+# dependencies
+node_modules/
+
+# local data and secrets
+/data/
+/data-backup*/
+secret.key
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+# tooling
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
