@@ -97,6 +97,12 @@ Until the web app is built, `web/dist` holds only a placeholder and the server a
 
 Package versions are pinned exactly in `web/package.json`; `package-lock.json` is committed.
 
+### Languages and themes
+
+- **Languages:** English and Russian, with [i18next](https://www.i18next.com/) and react-i18next. Texts live in `web/src/i18n/en.ts` (the source of keys) and `ru.ts`; TypeScript reports a key missing from `ru.ts` and a mistyped key in `t('…')`. Keys are flat strings like `health.ok`. The language is the user's last choice, else the browser's language, else English; `<html lang>` follows it.
+- **Themes:** system, light or dark (`web/src/lib/theme.ts`). The choice sets `data-theme` on `<html>`; without it the colors follow the system. It is applied before the first render, so the page doesn't flash the other theme.
+- For now both are chosen in the page header and kept in this browser (`localStorage`); they move to the account settings once accounts exist.
+
 ## Configuration
 
 Environment variables, all optional:

@@ -1,0 +1,48 @@
+// Interface languages with i18next (https://www.i18next.com/) and react-i18next.
+// The language is chosen once: the user's last choice (kept in this browser),
+// else the browser's language, else English. Later it moves to the account.
+import i18n from 'i18next'
+import LanguageDetector from 'i18next-browser-languagedetector'
+import { initReactI18next } from 'react-i18next'
+import { en } from './en'
+import { ru } from './ru'
+
+export const LANGUAGES = ['en', 'ru'] as const
+export type Language = (typeof LANGUAGES)[number]
+
+// Each language is named in itself, so people find theirs whatever is shown now.
+export const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', ru: 'Русский' }
+
+export const LANGUAGE_STORAGE_KEY = 'framepage.language'
+
+// Keys are flat ("health.ok"), so dots and colons in them are not separators.
+void i18n
+  .use(LanguageDetector)
+  .use(initReactI18next)
+  .init({
+    resources: { en: { translation: en }, ru: { translation: ru } },
+    supportedLngs: LANGUAGES,
+    nonExplicitSupportedLngs: true, // "ru-RU" from the browser counts as "ru"
+    fallbackLng: 'en',
+    keySeparator: false,
+    nsSeparator: false,
+    interpolation: { escapeValue: false }, // React escapes already
+    detection: {
+      order: ['localStorage', 'navigator'],
+      lookupLocalStorage: LANGUAGE_STORAGE_KEY,
+      caches: ['localStorage'],
+    },
+  })
+
+// Keep <html lang> in step with the interface, for screen readers and hyphenation.
+const setHtmlLang = (lng: string) => document.documentElement.setAttribute('lang', lng.split('-')[0] ?? 'en')
+setHtmlLang(i18n.resolvedLanguage ?? 'en')
+i18n.on('languageChanged', setHtmlLang)
+
+/** The current interface language, one of LANGUAGES. */
+export function currentLanguage(): Language {
+  const lng = i18n.resolvedLanguage
+  return LANGUAGES.find((l) => l === lng) ?? 'en'
+}
+
+export default i18n
