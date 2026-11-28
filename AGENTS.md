@@ -60,6 +60,7 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 **Web**
 - TypeScript strict; server data through TanStack Query hooks in `web/src/api/`.
 - Colors and fonts come from the tokens in `web/src/index.css` (Tailwind classes like `bg-surface`, `text-muted`); light and dark must both work.
+- Every user-visible text goes through i18next: `t('key')` from `useTranslation()`. Add the key to `web/src/i18n/en.ts` (the source of keys) **and** `ru.ts`; keys are flat strings (`group.name`).
 - Package versions are pinned exactly; take the latest stable release that is at least two weeks old.
 - `.tsx` component files export only components (React Fast Refresh); helpers go to `web/src/api/` or `web/src/lib/`.
 
