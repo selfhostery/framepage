@@ -35,3 +35,7 @@ Early development. Movies come first; the code is being published here step by s
 ## Built with AI
 
 Framepage is developed with AI coding assistants based on large language models (mainly Claude). The author decides what to build, approves designs and checks every step in the running app; the code, tests and docs are largely written by the AI. Every change goes through tests and a pull request, and commits made with AI carry a `Co-Authored-By` line.
+
+## License
+
+Framepage is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it; if you let other people use a modified version — including over a network — you must share your changes under the same license.
