@@ -1,0 +1,37 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" width="96" height="96" alt="Framepage logo">
+</p>
+
+<h1 align="center">Framepage</h1>
+
+<p align="center">
+  <b>Your own log of everything you watch and read — on your own server.</b>
+</p>
+
+---
+
+Framepage keeps track of the movies you have watched and want to watch: find a movie, put it on your list, rate it. It runs on your own server, so your list and your habits stay with you. A family or a small group can share one server, each with a private list.
+
+Movie data comes from [TMDB](https://www.themoviedb.org/).
+
+## Why
+
+- **Private.** No account at someone else's service, no tracking, no ads.
+- **Fast.** Pages open from a local database, never waiting on an outside service.
+- **Simple to host.** One small program with a built-in database; nothing else to run.
+
+## Status
+
+Early development. Movies come first; the code is being published here step by step.
+
+## Plans
+
+1. **Movies** — search, your list with statuses and ratings, a page for every movie.
+2. **Easy self-hosting** — a Docker image and a short setup guide.
+3. **Plex** — see what you already have and what you have watched.
+4. **Series and anime**, then **books and manga**.
+5. **More ways in** — an Android app, a Telegram bot, and access for AI assistants.
+
+---
+
+<sub>Movie data and images are provided by TMDB. Framepage uses the TMDB API but is not endorsed or certified by TMDB.</sub>
