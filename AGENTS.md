@@ -24,7 +24,9 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 
 | Command | What it does |
 |---|---|
-| `go run ./cmd/framepage` | starts the server on `127.0.0.1:4080` |
+| `docker compose up` | development server in Docker on `127.0.0.1:4080`, rebuilt and restarted on every code change |
+| `docker compose run --rm server <command>` | runs a command (e.g. `go test ./...`) in the same Docker environment |
+| `go run ./cmd/framepage` | starts the server on `127.0.0.1:4080` with Go installed locally |
 | `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
 | `go vet ./...` | static checks |
@@ -39,6 +41,7 @@ cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 internal/config/    settings from environment variables
 internal/server/    HTTP: routes, JSON responses and errors, middleware
 internal/version/   build version
+compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```
 
 ## Conventions

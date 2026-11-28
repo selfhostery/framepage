@@ -1,0 +1,21 @@
+# Development image: the Go toolchain plus air, which rebuilds and restarts
+# the server whenever the code changes. The source code is not copied in:
+# compose.yaml mounts the working copy at /src.
+#
+# This is not the image for running Framepage on a server; that one comes later.
+FROM golang:1.27.4-alpine
+
+# air: rebuild and restart on code changes (github.com/air-verse/air).
+RUN go install github.com/air-verse/air@v1.67.4
+
+WORKDIR /src
+
+# Inside the container the server must listen on all interfaces; otherwise the
+# port published by compose can't reach it. Git isn't in the image, so don't
+# stamp version-control info into builds.
+ENV FRAMEPAGE_ADDR=0.0.0.0:4080 \
+    GOFLAGS=-buildvcs=false
+
+EXPOSE 4080
+
+CMD ["air", "-c", ".air.toml"]

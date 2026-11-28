@@ -1,0 +1,4 @@
+# The development image needs no files from the repository: compose mounts the
+# working copy at run time. Keep the build context small.
+*
+!Dockerfile.dev

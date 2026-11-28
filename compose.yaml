@@ -1,0 +1,25 @@
+# Local development with Docker: `docker compose up`, then http://127.0.0.1:4080.
+# The server rebuilds and restarts by itself when you change the code.
+# Details: docs/development.md.
+name: framepage-dev
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      # Only this computer can reach it.
+      - "127.0.0.1:4080:4080"
+    volumes:
+      # The working copy, so changes are seen at once.
+      - .:/src
+      # Go module and build caches survive restarts, so rebuilds stay fast.
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    # Ctrl+C or `docker compose down`: let the server shut down cleanly.
+    stop_grace_period: 15s
+
+volumes:
+  go-mod:
+  go-build:
