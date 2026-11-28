@@ -152,17 +152,61 @@ Never edit a migration that has already been applied: someone's database already
 
 ## Checks and tests
 
+There are three kinds of tests, in this order of importance:
+
+1. **UI tests** (Playwright, a real Chromium) — what a person does in the web app, click by click.
+2. **API tests** (Go `httptest`) — every endpoint: status codes, headers, JSON, errors.
+3. **Unit tests** — small pieces of tricky logic.
+
+### Go checks and tests
+
 ```sh
 gofmt -l .      # must print nothing
 go vet ./...
-go test ./...   # all tests
+go test ./...   # all Go tests
 ```
 
-and for the web app (in `web/`, or with `docker compose run --rm web`): `npm run lint`, `npm run typecheck`.
+In Docker: `docker compose run --rm server <command>`. For the web app (in `web/`, or with `docker compose run --rm web`): `npm run lint`, `npm run typecheck`.
 
-Tests live next to the code they test (`internal/**/*_test.go`) and use only the standard library:
+Go tests live next to the code they test (`internal/**/*_test.go`) and use only the standard library:
 
 - **API tests** start the real HTTP handler on a local port with `net/http/httptest`, with a real SQLite database in a temporary folder, and check status codes, headers and JSON bodies.
 - **Database tests** open a fresh database in a temporary folder: migrations run once, WAL and foreign keys are on.
 - **Web app serving** is tested against a small in-memory build (`testing/fstest`): pages get `index.html`, assets are cached, `/api` is not swallowed.
 - **Unit tests** cover small pieces of logic, such as reading settings and choosing the log level.
+
+### UI tests
+
+UI tests (`e2e/tests/*.spec.ts`) drive a real browser against a real server: the built web app embedded in the Go binary — the way users will run it — with an empty database. They use [Playwright](https://playwright.dev/).
+
+**With Docker** (recommended), one command runs everything; a second one cleans up:
+
+```sh
+docker compose -f compose.test.yaml run --rm e2e
+docker compose -f compose.test.yaml down
+```
+
+`compose.test.yaml` is a separate test stand that never touches the development services or their data:
+
+1. `web-build` builds the web app into `web/dist`;
+2. `server` builds and starts the Go server with it embedded and an empty database (inside the container, so every run starts clean), and reports when it answers;
+3. `e2e` runs the tests in the official Playwright image, which already has the browsers.
+
+The first run takes about a minute (packages, Go build); later runs about half a minute. A failed test leaves a report in `e2e/playwright-report/` and a trace in `e2e/test-results/`; open the trace with `npx playwright show-trace <file>` or at [trace.playwright.dev](https://trace.playwright.dev/).
+
+**Without Docker:** build the web app, start the server, then run the tests against it:
+
+```sh
+cd web && npm run build && cd ..
+go run ./cmd/framepage                 # in its own terminal; serves http://127.0.0.1:4080
+cd e2e
+npm install
+npx playwright install chromium
+npx playwright test                    # BASE_URL=http://… to test another address
+```
+
+Writing UI tests:
+
+- Every test starts in a fresh browser: English, light system theme, nothing saved. Change it with `test.use({ locale: 'ru-RU' })` or `colorScheme: 'dark'`.
+- Find elements the way a person does: `getByRole`, `getByLabel`, `getByText`; `data-testid` only where there is no accessible name.
+- Simulate server problems with `page.route(...)` rather than breaking the server.

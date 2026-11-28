@@ -5,6 +5,10 @@
 /web/dist/*
 !/web/dist/.gitkeep
 
+# UI test output (reports, traces of failed tests)
+/e2e/test-results/
+/e2e/playwright-report/
+
 # dependencies
 node_modules/
 

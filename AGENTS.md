@@ -31,11 +31,12 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 | `go run ./cmd/framepage` | alternative without Docker: starts the server on `127.0.0.1:4080` with Go installed locally |
 | `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` (embeds whatever is in `web/dist`) |
 | `docker compose run --rm web npm run lint` / `npm run typecheck` / `npm run build` | web app checks and build (in `web/`) |
+| `docker compose -f compose.test.yaml run --rm e2e` | UI tests (Playwright) on a separate test stand; then `docker compose -f compose.test.yaml down` |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
 | `go vet ./...` | static checks |
 | `go test ./...` | all tests |
 
-Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`); for web changes also `npm run lint` and `npm run typecheck` (`docker compose run --rm web <command>`).
+Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`); for web changes also `npm run lint` and `npm run typecheck` (`docker compose run --rm web <command>`); the UI tests pass (`docker compose -f compose.test.yaml run --rm e2e`).
 
 ## Code map
 
@@ -46,6 +47,7 @@ internal/server/    HTTP: routes, JSON responses and errors, middleware
 internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose)
 internal/version/   build version
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
+e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```
 
@@ -66,6 +68,7 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 
 **Tests**
 - Tests sit next to the code (`*_test.go`). Every endpoint gets an API test: start the real handler with `httptest.NewServer(server.New(...))` and a real SQLite database in `t.TempDir()`, and check the status, headers and JSON body, including error cases.
+- UI tests (`e2e/tests`) cover what a person does in the web app; every user-visible feature gets one. Find elements by role, label or text; simulate server problems with `page.route`.
 - Settings are read through `config.LoadFrom(getenv)`, so tests pass a map instead of touching the real environment.
 
 ## Pull requests
