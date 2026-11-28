@@ -1,5 +1,9 @@
 // Package version reports the build version.
 package version
 
-// Version is set at build time: go build -ldflags "-X framepage/internal/version.Version=v0.1.0".
-var Version = "dev"
+// Dev is the version of a development build (`go run`, plain `go build`).
+const Dev = "dev"
+
+// Version is set for releases at build time:
+// go build -ldflags "-X framepage/internal/version.Version=v0.1.0".
+var Version = Dev

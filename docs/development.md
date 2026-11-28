@@ -35,7 +35,21 @@ Environment variables, all optional:
 | Variable | Default | Meaning |
 |---|---|---|
 | `FRAMEPAGE_ADDR` | `127.0.0.1:4080` | address to listen on |
-| `FRAMEPAGE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+
+## Logs
+
+The server logs to the console it was started from. How much it logs depends on the build:
+
+| Build | Version | Log level |
+|---|---|---|
+| development: `go run`, plain `go build` | `dev` | **debug** — everything, including a line for every request |
+| release: built with a version (the Docker image, later) | e.g. `v0.1.0` | **info** — start, stop and problems |
+
+A release build sets the version like this:
+
+```sh
+go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/framepage
+```
 
 ## API
 

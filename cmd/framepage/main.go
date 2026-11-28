@@ -48,7 +48,7 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("framepage started", "addr", "http://"+cfg.Addr, "version", version.Version)
+		log.Info("framepage started", "addr", "http://"+cfg.Addr, "version", version.Version, "log_level", cfg.LogLevel)
 		errc <- srv.ListenAndServe()
 	}()
 

@@ -2,10 +2,11 @@
 package config
 
 import (
-	"fmt"
 	"log/slog"
 	"os"
 	"strings"
+
+	"framepage/internal/version"
 )
 
 // DefaultAddr is used when FRAMEPAGE_ADDR is empty.
@@ -17,7 +18,8 @@ const DefaultAddr = "127.0.0.1:4080"
 type Config struct {
 	// Addr is the host:port the HTTP server listens on (FRAMEPAGE_ADDR).
 	Addr string
-	// LogLevel is debug, info, warn or error (FRAMEPAGE_LOG_LEVEL).
+	// LogLevel follows the build: development builds log everything,
+	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
 }
 
@@ -28,16 +30,21 @@ func Load() (Config, error) {
 
 // LoadFrom reads the configuration using getenv, which makes it easy to test.
 func LoadFrom(getenv func(string) string) (Config, error) {
-	cfg := Config{
+	return Config{
 		Addr:     valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
-		LogLevel: slog.LevelInfo,
+		LogLevel: logLevelFor(version.Version),
+	}, nil
+}
+
+// logLevelFor picks the log level from the build version. `go run` and plain
+// `go build` leave the version at "dev": that's development, where every
+// request is worth seeing (debug). Release builds (the Docker image) set a real
+// version and log at info.
+func logLevelFor(v string) slog.Level {
+	if v == version.Dev {
+		return slog.LevelDebug
 	}
-	if lvl := getenv("FRAMEPAGE_LOG_LEVEL"); lvl != "" {
-		if err := cfg.LogLevel.UnmarshalText([]byte(lvl)); err != nil {
-			return Config{}, fmt.Errorf("FRAMEPAGE_LOG_LEVEL: %w", err)
-		}
-	}
-	return cfg, nil
+	return slog.LevelInfo
 }
 
 func valueOr(v, fallback string) string {
