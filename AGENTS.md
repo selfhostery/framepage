@@ -4,7 +4,7 @@ How AI coding agents (Claude Code, Codex, Cursor and others) work in this reposi
 
 Framepage is a self-hosted personal log of the movies you watch — later series, anime, books and manga. See [README.md](README.md) for what it is and where it is going.
 
-> The code is being published step by step. This file grows with it: commands, the code map and conventions for each part are added together with that part.
+> The code is being published step by step. This file grows with it: commands, the code map and conventions are added together with the parts they describe.
 
 ## Rules
 
@@ -16,6 +16,53 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 4. **Speed is a requirement.** Opening a page never waits on an outside service. External calls happen only on an explicit user action or in the background.
 5. **Nothing secret or personal in the repository.** No API keys, tokens, passwords, databases or data folders, real e-mail addresses, server names or IP addresses — not in code, tests, docs or commit messages.
 6. **Stay in scope.** Do what the task asks. Put other ideas in the pull request description or an issue instead of building them.
+
+## Commands
+
+Run from the repository root. Setup and details: [docs/development.md](docs/development.md).
+
+| Command | What it does |
+|---|---|
+| `npm run setup` | installs web and test dependencies and Chromium for Playwright |
+| `npm run dev:server` / `npm run dev:web` | Go API on :4080 / Vite with hot reload on :5173 |
+| `npm run build` | builds `web/dist` and `bin/framepage` with the web app embedded |
+| `npm run check` | gofmt, go vet, ESLint, TypeScript (web and tests) |
+| `npm test` | `go test ./...`, then the Playwright suite |
+
+Before opening a pull request: `npm run check` is clean and `npm test` passes.
+
+## Code map
+
+```
+cmd/framepage/          server entry point
+cmd/tmdbfake/           fake TMDB on its own port, for UI tests
+internal/config/        settings from environment variables
+internal/server/        HTTP: REST API under /api, JSON errors, middleware, web app fallback
+internal/store/         SQLite: open, migrations (migrations/NNNN_name.sql), queries
+internal/tmdb/tmdbfake/ fake TMDB used by all tests
+internal/testutil/      isolated server for API tests (real handler, temporary SQLite, fake TMDB)
+internal/version/       build version
+web/                    React app (Vite); web/dist is embedded into the binary
+e2e/                    Playwright UI tests
+```
+
+## Conventions
+
+**Go**
+- Standard library first: `net/http` with Go 1.22 routing, no web framework.
+- API errors are `{"error": {"code", "message"}}` with a stable `code`.
+- Migrations: add a new numbered file; never edit one that has been applied.
+- `gofmt` is mandatory; comments explain *why*.
+
+**Web**
+- TypeScript strict; TanStack Query for server data.
+- Every user-visible string goes through i18n: add the key to `web/src/i18n/en.ts` (the source of keys) and `ru.ts`.
+- Tailwind with the design tokens in `web/src/index.css`; light and dark themes must both work.
+
+**Tests**
+- Playwright tests import `test` and `expect` from `e2e/tests/fixtures.ts` and prepare their own data.
+- Go API tests start an isolated server with `testutil.New(t)`.
+- Tests never call the real TMDB; `internal/tmdb/tmdbfake` answers instead.
 
 ## Pull requests
 

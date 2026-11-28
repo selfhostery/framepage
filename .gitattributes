@@ -1,0 +1,6 @@
+# Normalise line endings in the repo; keep LF in the working tree for
+# Go, TS and config files so tools behave the same on Windows and Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.woff2 binary

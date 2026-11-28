@@ -22,7 +22,9 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 ## Status
 
-Early development. Movies come first; the code is being published here step by step.
+Early development. Movies come first; the code is being published here step by step. So far: the project skeleton — the server, the web app and the tests, without features yet.
+
+To build it from source, see [docs/development.md](docs/development.md).
 
 ## Plans
 

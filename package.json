@@ -1,0 +1,16 @@
+{
+  "name": "framepage",
+  "private": true,
+  "description": "Self-hosted personal log of movies you watch (and later series, books, manga).",
+  "scripts": {
+    "setup": "npm --prefix web install && npm --prefix e2e install && npx --prefix e2e playwright install chromium",
+    "dev:server": "go run ./cmd/framepage",
+    "dev:web": "npm --prefix web run dev",
+    "build": "npm --prefix web run build && go build -o bin/ ./cmd/framepage",
+    "check": "gofmt -l . && go vet ./... && npm --prefix web run lint && npm --prefix web run typecheck && npm --prefix e2e run typecheck",
+    "test": "npm run test:api && npm run test:e2e",
+    "test:api": "go test ./...",
+    "test:e2e": "npm --prefix web run build && npm --prefix e2e test",
+    "test:e2e:ui": "npm --prefix web run build && npm --prefix e2e run test:ui"
+  }
+}
