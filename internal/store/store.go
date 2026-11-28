@@ -5,8 +5,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no C compiler needed), registers "sqlite"
 )
@@ -16,8 +18,17 @@ type Store struct {
 	db *sql.DB
 }
 
+// ErrPathHasQuestionMark is returned for a database path that contains "?".
+var ErrPathHasQuestionMark = errors.New(`database path must not contain "?"`)
+
 // Open opens (or creates) the database file at path and applies pending migrations.
 func Open(ctx context.Context, path string) (*Store, error) {
+	// Settings go to the driver after a "?" in the same string, and the driver
+	// cuts the file name at the first "?". A "?" in the path itself would make
+	// it silently open a different file, so refuse such a path instead.
+	if strings.Contains(path, "?") {
+		return nil, fmt.Errorf("%w: %s", ErrPathHasQuestionMark, path)
+	}
 	q := url.Values{}
 	for _, p := range []string{
 		"journal_mode(WAL)",   // readers never wait for the writer

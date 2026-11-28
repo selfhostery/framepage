@@ -58,7 +58,7 @@ Environment variables, all optional:
 | Variable | Default | Meaning |
 |---|---|---|
 | `FRAMEPAGE_ADDR` | `127.0.0.1:4080` | address to listen on |
-| `FRAMEPAGE_DATA_DIR` | `data` | folder for the database (`framepage.db`); created if missing. In Docker it is `/data`, a volume |
+| `FRAMEPAGE_DATA_DIR` | `data` | folder for the database (`framepage.db`); created if missing; must not contain `?` (the server refuses to start). In Docker it is `/data`, a volume |
 
 ## Logs
 

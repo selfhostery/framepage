@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -90,6 +91,15 @@ func TestPingAfterClose(t *testing.T) {
 	s.Close()
 	if err := s.Ping(ctx); err == nil {
 		t.Fatal("ping after close must fail")
+	}
+}
+
+// The driver would cut the path at "?" and open another file; Open refuses it.
+func TestOpenRefusesQuestionMarkInPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "frame?page", "framepage.db")
+	_, err := Open(context.Background(), path)
+	if !errors.Is(err, ErrPathHasQuestionMark) {
+		t.Fatalf("err = %v, want ErrPathHasQuestionMark", err)
 	}
 }
 
