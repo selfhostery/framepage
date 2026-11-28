@@ -1,0 +1,30 @@
+# air: rebuild and restart the server when Go code changes (used by Dockerfile.dev).
+# All options: https://github.com/air-verse/air/blob/master/air_example.toml
+root = "."
+tmp_dir = "tmp"
+
+[build]
+cmd = "go build -o ./tmp/framepage ./cmd/framepage"
+entrypoint = ["./tmp/framepage"]
+include_ext = ["go"]
+# Watch only the Go code. Walking everything (node_modules, data, …) is slow,
+# especially with polling.
+include_dir = ["cmd", "internal"]
+include_file = ["go.mod", "go.sum"]
+exclude_dir = ["tmp"]
+exclude_regex = ["_test\\.go"]
+# File change events from the host don't always reach a container
+# (Docker Desktop on Windows and macOS), so check for changes regularly instead.
+poll = true
+poll_interval = 500
+delay = 200
+# Stop the old server the way Ctrl+C does, so it shuts down cleanly.
+send_interrupt = true
+kill_delay = "5s"
+stop_on_error = true
+
+[log]
+time = false
+
+[misc]
+clean_on_exit = true

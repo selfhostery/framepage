@@ -22,15 +22,19 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 
 Run from the repository root. Details: [docs/development.md](docs/development.md).
 
+**Develop with Docker** — it is the recommended way. Running with Go installed locally still works as an alternative.
+
 | Command | What it does |
 |---|---|
-| `go run ./cmd/framepage` | starts the server on `127.0.0.1:4080` |
+| `docker compose up` | **recommended:** development server in Docker on `127.0.0.1:4080`, rebuilt and restarted when application code in `cmd/`, `internal/` or `go.mod`/`go.sum` changes (not on test-file changes) |
+| `docker compose run --rm server <command>` | runs a command (e.g. `go test ./...`) in the same Docker environment |
+| `go run ./cmd/framepage` | alternative without Docker: starts the server on `127.0.0.1:4080` with Go installed locally |
 | `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
 | `go vet ./...` | static checks |
 | `go test ./...` | all tests |
 
-Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes.
+Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`).
 
 ## Code map
 
@@ -39,6 +43,7 @@ cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 internal/config/    settings from environment variables
 internal/server/    HTTP: routes, JSON responses and errors, middleware
 internal/version/   build version
+compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```
 
 ## Conventions

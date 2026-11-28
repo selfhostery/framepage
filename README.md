@@ -24,7 +24,7 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 Early development. Movies come first; the code is being published here step by step. So far: the server, which starts and answers a health check — no features yet.
 
-To run it from source, see [docs/development.md](docs/development.md).
+To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
 
 ## Plans
 
