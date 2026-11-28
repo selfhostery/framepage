@@ -78,7 +78,7 @@ npm run dev      # http://127.0.0.1:5173
 - **In development** the Vite dev server serves the app with hot reload and passes `/api` to the Go server.
 - **For release** `npm run build` writes the app to `web/dist`, and the Go binary **embeds** it: one program serves both the web app and the API. Any address that isn't `/api` or a real file gets `index.html`, so the app's own page addresses work; content-hashed files in `assets/` are cached by browsers for a year.
 
-Until the web app is built, `web/dist` holds only a placeholder and the server answers `/` with a hint to run `npm run build`.
+Until the web app is built, `web/dist` holds only a placeholder and the server answers `/` with a JSON error `web_not_built` that says to run `npm run build`.
 
 | Command (in `web/`) | What it does |
 |---|---|
@@ -119,7 +119,7 @@ go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/f
 |---|---|
 | `GET /api/health` | 200 `{"status": "ok", "version": "…"}`; 503 `db_unavailable` when the database doesn't answer |
 | any other `/api/…` path | 404 `{"error": {"code": "not_found", "message": "…"}}` |
-| any other path | the web app (`index.html` or a file from `web/dist`) |
+| any other path | the web app (`index.html` or a file from `web/dist`); only GET and HEAD, otherwise 405 `method_not_allowed`; 404 `web_not_built` before the app is built. Errors are JSON, as in the API |
 
 ## Database
 
