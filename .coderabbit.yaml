@@ -16,6 +16,9 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # Pull requests into any branch, not only the default one.
+    base_branches:
+      - ".*"
 
   path_instructions:
     - path: "**/*.go"
