@@ -33,7 +33,15 @@ docker compose run --rm web npm run lint
 docker compose run --rm web npm run typecheck
 ```
 
-The web packages (`web/node_modules`) live in a Docker volume, not in your working copy: they are built for Linux, and a volume is much faster than a folder shared from Windows or macOS. After changing `web/package.json`, restart: `docker compose up` installs what changed.
+The web packages (`web/node_modules`) live in a Docker volume, not in your working copy: they are built for Linux, and a volume is much faster than a folder shared from Windows or macOS. On start the `web` service runs `npm ci`, which installs exactly what `package-lock.json` lists and refuses to start if it doesn't match `package.json`. To add or upgrade a package:
+
+```sh
+docker compose stop web
+docker compose run --rm web npm install <package>@<version>   # updates package.json and package-lock.json
+docker compose up -d web
+```
+
+Commit both `package.json` and `package-lock.json`.
 
 What's where: `compose.yaml` (both services, ports, mounted source, data volume, Go caches and the web packages), `Dockerfile.dev` (Go toolchain plus air), `.air.toml` (what to rebuild and how). The image doesn't contain the code: your working copy is mounted into it.
 
@@ -78,7 +86,7 @@ npm run dev      # http://127.0.0.1:5173
 - **In development** the Vite dev server serves the app with hot reload and passes `/api` to the Go server.
 - **For release** `npm run build` writes the app to `web/dist`, and the Go binary **embeds** it: one program serves both the web app and the API. Any address that isn't `/api` or a real file gets `index.html`, so the app's own page addresses work; content-hashed files in `assets/` are cached by browsers for a year.
 
-Until the web app is built, `web/dist` holds only a placeholder and the server answers `/` with a JSON error `web_not_built` that says to run `npm run build`.
+Until the web app is built, `web/dist` holds only a placeholder and the server answers `/` with a JSON error `web_not_built`. The app is embedded when the Go binary is built, so after `npm run build` rebuild and restart the server: in Docker `docker compose restart server` (air rebuilds on start); without Docker, run `go run` / `go build` again.
 
 | Command (in `web/`) | What it does |
 |---|---|

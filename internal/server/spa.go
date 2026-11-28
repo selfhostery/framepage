@@ -8,7 +8,9 @@ import (
 	"strings"
 )
 
-const notBuilt = "the web app is not built yet: run `npm run build` in web/ (see docs/development.md)"
+// The web app is embedded when the Go binary is built, so building it alone
+// isn't enough: the server has to be rebuilt and restarted too.
+const notBuilt = "the web app is not built yet: run `npm run build` in web/, then rebuild and restart the server (see docs/development.md)"
 
 // spaHandler serves the built web app. Real files (JS, CSS, fonts, icons)
 // are served as they are; any other path gets index.html, so the app's own
