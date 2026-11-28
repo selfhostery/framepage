@@ -2,9 +2,9 @@
 
 How to build and run Framepage from source. For now the project is the server and its tests; the database and the web app are coming next.
 
-There are two ways to work on Framepage locally: **with Docker** (nothing else to install) or **with Go on your computer**. Both run the same development build.
+**The recommended way to work on Framepage is with Docker**: nothing else to install, the same environment on every computer, and the server restarts by itself on every change. Running it with Go installed on your computer still works and is described below, but Docker is the default for development.
 
-## With Docker
+## With Docker (recommended)
 
 You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose (Docker Desktop on Windows and macOS).
 
@@ -26,9 +26,9 @@ What's where: `compose.yaml` (the service, port, mounted source and Go caches), 
 
 This setup is for development only. An image for running Framepage on a server comes later.
 
-## With Go on your computer
+## With Go on your computer (alternative)
 
-You need **Go 1.27+**.
+If you prefer not to use Docker, you need **Go 1.27+**. There is no automatic restart here: stop and start the server yourself after changes.
 
 ```sh
 go run ./cmd/framepage
