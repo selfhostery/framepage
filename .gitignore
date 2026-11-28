@@ -1,6 +1,9 @@
 # build output
 /bin/
 /tmp/
+# the built web app; only the placeholder that lets Go embed web/dist is kept
+/web/dist/*
+!/web/dist/.gitkeep
 
 # dependencies
 node_modules/
@@ -16,6 +19,8 @@ secret.key
 .env.*
 
 # tooling
+*.tsbuildinfo
+.vite/
 .DS_Store
 Thumbs.db
 .idea/

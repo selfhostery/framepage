@@ -86,9 +86,9 @@ func TestHealthWhenDatabaseIsDown(t *testing.T) {
 	}
 }
 
-func TestUnknownPathIsJSONNotFound(t *testing.T) {
+func TestUnknownAPIPathIsJSONNotFound(t *testing.T) {
 	ts := newTestServer(t)
-	for _, path := range []string{"/", "/api/nope", "/something/else"} {
+	for _, path := range []string{"/api/nope", "/api/", "/api/health/extra"} {
 		resp := get(t, ts, path)
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("%s: status = %d, want 404", path, resp.StatusCode)

@@ -26,15 +26,16 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 
 | Command | What it does |
 |---|---|
-| `docker compose up` | **recommended:** development server in Docker on `127.0.0.1:4080`, rebuilt and restarted when application code in `cmd/`, `internal/` or `go.mod`/`go.sum` changes (not on test-file changes) |
+| `docker compose up` | **recommended:** web app on `127.0.0.1:5173` (Vite, hot reload) and the Go API on `127.0.0.1:4080`; the API is rebuilt and restarted when application code in `cmd/`, `internal/` or `go.mod`/`go.sum` changes (not on test-file changes) |
 | `docker compose run --rm server <command>` | runs a command (e.g. `go test ./...`) in the same Docker environment |
 | `go run ./cmd/framepage` | alternative without Docker: starts the server on `127.0.0.1:4080` with Go installed locally |
-| `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` |
+| `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` (embeds whatever is in `web/dist`) |
+| `docker compose run --rm web npm run lint` / `npm run typecheck` / `npm run build` | web app checks and build (in `web/`) |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
 | `go vet ./...` | static checks |
 | `go test ./...` | all tests |
 
-Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`).
+Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`); for web changes also `npm run lint` and `npm run typecheck` (`docker compose run --rm web <command>`).
 
 ## Code map
 
@@ -44,6 +45,7 @@ internal/config/    settings from environment variables
 internal/server/    HTTP: routes, JSON responses and errors, middleware
 internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose)
 internal/version/   build version
+web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```
 
@@ -54,6 +56,12 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 - Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it.
 - `gofmt` is mandatory; comments explain *why*.
 - Only `internal/store` talks to the database. Migrations: a new numbered file in `internal/store/migrations` starting with `-- +goose Up`; never edit one that has been applied; tables are `STRICT`.
+
+**Web**
+- TypeScript strict; server data through TanStack Query hooks in `web/src/api/`.
+- Colors and fonts come from the tokens in `web/src/index.css` (Tailwind classes like `bg-surface`, `text-muted`); light and dark must both work.
+- Package versions are pinned exactly; take the latest stable release that is at least two weeks old.
+- `.tsx` component files export only components (React Fast Refresh); helpers go to `web/src/api/` or `web/src/lib/`.
 
 **Tests**
 - Tests sit next to the code (`*_test.go`). Every endpoint gets an API test: start the real handler with `httptest.NewServer(server.New(...))` and a real SQLite database in `t.TempDir()`, and check the status, headers and JSON body, including error cases.
