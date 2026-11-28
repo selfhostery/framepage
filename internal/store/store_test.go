@@ -21,27 +21,29 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 	ctx := context.Background()
 
 	s := openTemp(t, path)
-	want, err := loadMigrations()
+	p, err := s.migrations()
 	if err != nil {
 		t.Fatal(err)
 	}
+	files := p.ListSources()
+	last := int(files[len(files)-1].Version)
 	v, err := s.SchemaVersion(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != want[len(want)-1].version {
-		t.Fatalf("schema version = %d, want %d", v, want[len(want)-1].version)
+	if v != last {
+		t.Fatalf("schema version = %d, want %d", v, last)
 	}
 	s.Close()
 
-	// Reopening must not re-apply anything.
+	// Reopening must not re-apply anything: one record per migration file.
 	s2 := openTemp(t, path)
 	var n int
-	if err := s2.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
+	if err := s2.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM goose_db_version WHERE version_id > 0`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != len(want) {
-		t.Fatalf("schema_migrations rows = %d, want %d", n, len(want))
+	if n != len(files) {
+		t.Fatalf("applied migrations = %d, want %d", n, len(files))
 	}
 }
 

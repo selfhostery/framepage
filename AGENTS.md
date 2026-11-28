@@ -49,9 +49,9 @@ e2e/                    Playwright UI tests
 ## Conventions
 
 **Go**
-- Standard library first: `net/http` with Go 1.22 routing, no web framework.
+- Prefer popular, well-maintained libraries over writing our own when they cover what we need (database migrations: [goose](https://github.com/pressly/goose)). HTTP routing uses `net/http` with Go 1.22 patterns.
 - API errors are `{"error": {"code", "message"}}` with a stable `code`.
-- Migrations: add a new numbered file; never edit one that has been applied.
+- Migrations: add a new numbered file starting with `-- +goose Up`; never edit one that has been applied.
 - `gofmt` is mandatory; comments explain *why*.
 
 **Web**

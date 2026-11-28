@@ -1,3 +1,4 @@
+-- +goose Up
 -- Server-wide key/value settings (registration open/closed, TMDB key, ...).
 -- Feature tables (users, titles, list entries) arrive in later migrations.
 CREATE TABLE app_settings (
