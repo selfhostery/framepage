@@ -2,15 +2,22 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
 	"framepage/internal/config"
 )
 
+// Pinger is what the health check needs from the data layer.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
 // Deps are the server's dependencies, passed in so tests can swap them.
 type Deps struct {
 	Config config.Config
+	Store  Pinger
 	Logger *slog.Logger
 }
 

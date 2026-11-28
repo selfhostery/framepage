@@ -11,9 +11,17 @@ services:
     ports:
       # Only this computer can reach it.
       - "127.0.0.1:4080:4080"
+    environment:
+      # The database lives in its own volume, not in the working copy: SQLite
+      # with WAL needs file locking that folders shared from Windows and macOS
+      # don't provide reliably.
+      FRAMEPAGE_DATA_DIR: /data
     volumes:
       # The working copy, so changes are seen at once.
       - .:/src
+      # Development data (the SQLite database). Survives restarts;
+      # `docker compose down -v` deletes it.
+      - data:/data
       # Go module and build caches survive restarts, so rebuilds stay fast.
       - go-mod:/go/pkg/mod
       - go-build:/root/.cache/go-build
@@ -21,5 +29,6 @@ services:
     stop_grace_period: 15s
 
 volumes:
+  data:
   go-mod:
   go-build:

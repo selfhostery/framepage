@@ -6,8 +6,9 @@ tmp_dir = "tmp"
 [build]
 cmd = "go build -o ./tmp/framepage ./cmd/framepage"
 entrypoint = ["./tmp/framepage"]
-include_ext = ["go"]
-# Watch only the Go code. Walking everything (node_modules, data, …) is slow,
+# SQL migrations are embedded into the binary, so a new or changed one needs a rebuild too.
+include_ext = ["go", "sql"]
+# Watch only the application code. Walking everything (node_modules, data, …) is slow,
 # especially with polling.
 include_dir = ["cmd", "internal"]
 include_file = ["go.mod", "go.sum"]

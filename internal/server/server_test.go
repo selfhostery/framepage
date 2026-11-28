@@ -1,24 +1,43 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"framepage/internal/config"
+	"framepage/internal/store"
 	"framepage/internal/version"
 )
 
-// newTestServer starts the real handler on a local port; the server is
-// closed when the test ends.
+// newTestServer starts the real handler on a local port with a real SQLite
+// database in a temporary folder; both are closed when the test ends.
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	ts := httptest.NewServer(New(Deps{Config: config.Config{}}))
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	return newTestServerWith(t, st)
+}
+
+func newTestServerWith(t *testing.T, st Pinger) *httptest.Server {
+	t.Helper()
+	ts := httptest.NewServer(New(Deps{Config: config.Config{}, Store: st}))
 	t.Cleanup(ts.Close)
 	return ts
 }
+
+// brokenStore is a database that doesn't answer.
+type brokenStore struct{}
+
+func (brokenStore) Ping(context.Context) error { return errors.New("disk on fire") }
 
 func get(t *testing.T, ts *httptest.Server, path string) *http.Response {
 	t.Helper()
@@ -51,6 +70,18 @@ func TestHealth(t *testing.T) {
 	var body healthResponse
 	decode(t, resp, &body)
 	if body.Status != "ok" || body.Version != version.Version {
+		t.Fatalf("body = %+v", body)
+	}
+}
+
+func TestHealthWhenDatabaseIsDown(t *testing.T) {
+	resp := get(t, newTestServerWith(t, brokenStore{}), "/api/health")
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", resp.StatusCode)
+	}
+	var body apiError
+	decode(t, resp, &body)
+	if body.Error.Code != "db_unavailable" {
 		t.Fatalf("body = %+v", body)
 	}
 }
