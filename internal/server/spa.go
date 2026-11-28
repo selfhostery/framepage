@@ -12,18 +12,18 @@ const notBuilt = "the web app is not built yet: run `npm run build` in web/ (see
 
 // spaHandler serves the built web app. Real files (JS, CSS, fonts, icons)
 // are served as they are; any other path gets index.html, so the app's own
-// routing works for every page address.
-func spaHandler(web fs.FS) http.Handler {
+// routing works for every page address. Errors are JSON like the API's.
+func (s *server) spaHandler(web fs.FS) http.Handler {
 	if web == nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, notBuilt, http.StatusNotFound)
+			writeError(w, http.StatusNotFound, "web_not_built", notBuilt)
 		})
 	}
 	files := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET and HEAD are allowed here")
 			return
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
@@ -40,10 +40,11 @@ func spaHandler(web fs.FS) http.Handler {
 		index, err := fs.ReadFile(web, "index.html")
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				http.Error(w, notBuilt, http.StatusNotFound)
+				writeError(w, http.StatusNotFound, "web_not_built", notBuilt)
 				return
 			}
-			http.Error(w, "cannot read the web app", http.StatusInternalServerError)
+			s.Logger.Error("web app: read index.html", "err", err)
+			writeError(w, http.StatusInternalServerError, "internal", "cannot read the web app")
 			return
 		}
 		// index.html names the current asset files, so browsers must always ask for a fresh copy.

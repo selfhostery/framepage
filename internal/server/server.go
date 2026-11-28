@@ -40,7 +40,7 @@ func New(d Deps) http.Handler {
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)
 	// Everything else is the web app.
-	mux.Handle("/", spaHandler(d.Web))
+	mux.Handle("/", s.spaHandler(d.Web))
 
 	return chain(mux, s.recoverPanics, s.logRequests)
 }

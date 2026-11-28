@@ -103,6 +103,11 @@ func TestWebAppOnlyAnswersGetAndHead(t *testing.T) {
 	if resp.StatusCode != http.StatusMethodNotAllowed || resp.Header.Get("Allow") != "GET, HEAD" {
 		t.Fatalf("status = %d, Allow = %q", resp.StatusCode, resp.Header.Get("Allow"))
 	}
+	var e apiError
+	decode(t, resp, &e)
+	if e.Error.Code != "method_not_allowed" {
+		t.Fatalf("body = %+v", e)
+	}
 
 	head, err := ts.Client().Head(ts.URL + "/")
 	if err != nil {
@@ -114,7 +119,7 @@ func TestWebAppOnlyAnswersGetAndHead(t *testing.T) {
 	}
 }
 
-// Before the web app is built (only the placeholder in dist), pages explain what to do.
+// Before the web app is built (only the placeholder in dist), pages explain what to do, in JSON.
 func TestWebAppNotBuilt(t *testing.T) {
 	placeholder := fstest.MapFS{".gitkeep": {}}
 	for name, ts := range map[string]*httptest.Server{
@@ -125,8 +130,10 @@ func TestWebAppNotBuilt(t *testing.T) {
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("%s: status = %d, want 404", name, resp.StatusCode)
 		}
-		if b := body(t, resp); !strings.Contains(b, "npm run build") {
-			t.Fatalf("%s: body = %q", name, b)
+		var e apiError
+		decode(t, resp, &e)
+		if e.Error.Code != "web_not_built" || !strings.Contains(e.Error.Message, "npm run build") {
+			t.Fatalf("%s: body = %+v", name, e)
 		}
 	}
 }
