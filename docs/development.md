@@ -179,12 +179,15 @@ Go tests live next to the code they test (`internal/**/*_test.go`) and use only 
 
 UI tests (`e2e/tests/*.spec.ts`) drive a real browser against a real server: the built web app embedded in the Go binary — the way users will run it — with an empty database. They use [Playwright](https://playwright.dev/).
 
-**With Docker** (recommended), one command runs everything; a second one cleans up:
+**With Docker** (recommended), stop any test stand left from an earlier run, then run everything, then clean up:
 
 ```sh
+docker compose -f compose.test.yaml down
 docker compose -f compose.test.yaml run --rm e2e
 docker compose -f compose.test.yaml down
 ```
+
+The first `down` matters: `run --rm e2e` reuses a test server that is still running, and that server holds the code and web build from when it started, so the tests could pass against old code.
 
 `compose.test.yaml` is a separate test stand that never touches the development services or their data:
 
@@ -194,16 +197,19 @@ docker compose -f compose.test.yaml down
 
 The first run takes about a minute (packages, Go build); later runs about half a minute. A failed test leaves a report in `e2e/playwright-report/` and a trace in `e2e/test-results/`; open the trace with `npx playwright show-trace <file>` or at [trace.playwright.dev](https://trace.playwright.dev/).
 
-**Without Docker:** build the web app, start the server, then run the tests against it:
+**Without Docker:** build the web app, start a server with its own empty database, then run the tests against it:
 
 ```sh
-cd web && npm run build && cd ..
-go run ./cmd/framepage                 # in its own terminal; serves http://127.0.0.1:4080
+cd web && npm ci && npm run build && cd ..
+# in its own terminal; a separate data folder keeps your development database out of the tests
+FRAMEPAGE_DATA_DIR=./tmp/e2e-data go run ./cmd/framepage      # PowerShell: $env:FRAMEPAGE_DATA_DIR="./tmp/e2e-data"; go run ./cmd/framepage
 cd e2e
-npm install
+npm ci
 npx playwright install chromium
 npx playwright test                    # BASE_URL=http://… to test another address
 ```
+
+Stop the server with Ctrl+C and delete `tmp/e2e-data` afterwards, so the next run starts with an empty database again (`tmp/` is ignored by git).
 
 Writing UI tests:
 

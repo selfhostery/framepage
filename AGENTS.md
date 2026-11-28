@@ -31,12 +31,12 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 | `go run ./cmd/framepage` | alternative without Docker: starts the server on `127.0.0.1:4080` with Go installed locally |
 | `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` (embeds whatever is in `web/dist`) |
 | `docker compose run --rm web npm run lint` / `npm run typecheck` / `npm run build` | web app checks and build (in `web/`) |
-| `docker compose -f compose.test.yaml run --rm e2e` | UI tests (Playwright) on a separate test stand; then `docker compose -f compose.test.yaml down` |
+| `docker compose -f compose.test.yaml down` → `run --rm e2e` → `down` | UI tests (Playwright) on a separate test stand; the first `down` makes sure the test server is built from the current code |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
 | `go vet ./...` | static checks |
 | `go test ./...` | all tests |
 
-Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`); for web changes also `npm run lint` and `npm run typecheck` (`docker compose run --rm web <command>`); the UI tests pass (`docker compose -f compose.test.yaml run --rm e2e`).
+Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`); for web changes, `npm run lint` and `npm run typecheck` pass as well (`docker compose run --rm web <command>`); the UI tests pass on a fresh test stand (`docker compose -f compose.test.yaml down`, then `docker compose -f compose.test.yaml run --rm e2e`).
 
 ## Code map
 

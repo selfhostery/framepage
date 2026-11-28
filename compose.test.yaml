@@ -1,6 +1,7 @@
 # UI test stand: builds the web app, starts a Go server that embeds it with a
 # fresh, empty database, then runs the Playwright tests against it.
 #
+#   docker compose -f compose.test.yaml down        # no test server left from an earlier run
 #   docker compose -f compose.test.yaml run --rm e2e
 #   docker compose -f compose.test.yaml down
 #
