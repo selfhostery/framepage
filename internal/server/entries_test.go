@@ -196,3 +196,40 @@ func TestPutEntryValidation(t *testing.T) {
 		t.Fatal("future addedAt must not be accepted")
 	}
 }
+
+// A movie you only plan to watch has no rating.
+func TestAPlannedMovieHasNoRating(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	path := fmt.Sprintf("/api/list/%d", m.TitleID)
+
+	for _, body := range []map[string]any{{"rating": 7}, {"status": "planning", "rating": 7}} {
+		e := expectError(t, user.do(t, http.MethodPatch, path, body), http.StatusUnprocessableEntity, "validation_failed")
+		if e.Fields["rating"] != "not_allowed" {
+			t.Fatalf("%v: fields = %v", body, e.Fields)
+		}
+	}
+	// Watched and rated at once is fine; it is what "Undo" sends.
+	e := patchEntry(t, user, m.TitleID, map[string]any{"status": "completed", "rating": 8.5}, http.StatusOK)
+	if e.Status != "completed" || e.Rating == nil || *e.Rating != 8.5 {
+		t.Fatalf("watched + rating: %+v", e)
+	}
+	// Dropped movies keep their rating.
+	if e := patchEntry(t, user, m.TitleID, map[string]any{"status": "dropped"}, http.StatusOK); e.Rating == nil || *e.Rating != 8.5 {
+		t.Fatalf("dropped: %+v", e)
+	}
+	// Back to planning: the rating goes, in the answer and for good.
+	if e := patchEntry(t, user, m.TitleID, map[string]any{"status": "planning"}, http.StatusOK); e.Rating != nil || e.Status != "planning" {
+		t.Fatalf("back to planning: %+v", e)
+	}
+	if got := previewEntry(t, user, 157336); got.Rating != nil {
+		t.Fatalf("stored: %+v", got)
+	}
+
+	// Undo of a removal can't bring back a planned movie with a rating either.
+	expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
+	e2 := expectError(t, user.do(t, http.MethodPut, path, map[string]any{"status": "planning", "rating": 6}), http.StatusUnprocessableEntity, "validation_failed")
+	if e2.Fields["rating"] != "not_allowed" {
+		t.Fatalf("put: fields = %v", e2.Fields)
+	}
+}

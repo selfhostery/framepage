@@ -152,3 +152,33 @@ func TestMigrationHalfStarRatings(t *testing.T) {
 		t.Fatalf("index kept: %d, %v", idx, err)
 	}
 }
+
+func TestMigrationClearsRatingsOfPlannedEntries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	ctx := context.Background()
+	old, err := openUpTo(ctx, path, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, display_name, password_hash, role) VALUES (1, 'a@example.com', '', 'x', 'user')`,
+		`INSERT INTO titles (id, public_id, type, tmdb_id, original_title, created_at, refreshed_at) VALUES
+			(1, 'aaaaaaaaaa', 'movie', 1, 'A', '2026', '2026'), (2, 'bbbbbbbbbb', 'movie', 2, 'B', '2026', '2026')`,
+		`INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES
+			(1, 1, 'completed', 16, '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+			(1, 2, 'planning', 14, '', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')`,
+	} {
+		if _, err := old.db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%.60s: %v", q, err)
+		}
+	}
+	old.Close()
+
+	s := openTemp(t, path)
+	if a, err := s.EntryFor(ctx, 1, 1); err != nil || a.Rating == nil || *a.Rating != 16 {
+		t.Fatalf("watched keeps its rating: %+v, %v", a, err)
+	}
+	if b, err := s.EntryFor(ctx, 1, 2); err != nil || b.Rating != nil || b.Status != StatusPlanning {
+		t.Fatalf("planned loses its rating: %+v, %v", b, err)
+	}
+}

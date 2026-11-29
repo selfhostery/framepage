@@ -194,16 +194,24 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
   const restore = useRestoreEntry(tmdbId)
   const toast = useToast()
   const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
-  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
+  const patch = (p: Parameters<typeof update.mutate>[0]['patch'], onSaved?: () => void) =>
     update.mutate(
       { titleId: entry.titleId, patch: p },
       {
+        onSuccess: onSaved,
         // The page is about to switch to "not in your list": the editor, and its error line, go away, so say it in a toast.
         onError: (err) => {
           if (err instanceof ApiError && err.code === 'not_in_list') toast.show(errorMessage(t, err))
         },
       },
     )
+  // A movie you only plan to watch has no rating: moving it to "Plan to watch"
+  // removes the rating, and the toast offers to take that back.
+  const changeStatus = (s: Status) => {
+    if (s !== 'planning' || entry.rating === null) return patch({ status: s })
+    const before = { status: entry.status, rating: entry.rating }
+    patch({ status: s }, () => toast.show(t('toast.ratingRemoved', { title: m.title }), { label: t('toast.undo'), onClick: () => patch(before) }))
+  }
   const failure = update.error ?? remove.error ?? restore.error
   // The restore runs from the toast, after this editor is gone: a failure is shown in
   // a new toast that keeps "Undo", so it can be tried again.
@@ -231,14 +239,18 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
           <span id="mine-status" className="text-sm font-semibold">
             {t('movie.status')}
           </span>
-          <StatusSelect value={entry.status} options={statuses} labelId="mine-status" onChange={(s) => patch({ status: s })} />
+          <StatusSelect value={entry.status} options={statuses} labelId="mine-status" onChange={changeStatus} />
         </div>
 
         <div className="flex flex-col gap-2">
           <span id="mine-rating" className="text-sm font-semibold">
             {t('movie.myRating')}
           </span>
-          <StarRating value={entry.rating} labelId="mine-rating" onChange={(v) => patch({ rating: v })} />
+          {entry.status === 'planning' ? (
+            <p className="text-sm text-muted">{t('movie.rateAfterWatching')}</p>
+          ) : (
+            <StarRating value={entry.rating} labelId="mine-rating" onChange={(v) => patch({ rating: v })} />
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-line pt-4 text-[13px] lg:flex-col lg:items-end lg:border-0 lg:pt-0">

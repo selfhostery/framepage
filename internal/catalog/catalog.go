@@ -59,7 +59,13 @@ type Store interface {
 // ErrNotInList means the movie isn't in the user's list.
 var ErrNotInList = errors.New("catalog: not in your list")
 
+// ErrRatingNotAllowed means a rating was given to a movie the user only plans
+// to watch: a rating needs another status (see store.RatingAllowed).
+var ErrRatingNotAllowed = errors.New("catalog: no rating while planning")
+
 // UpdateEntry changes status, rating or note of a movie in the user's list.
+// Moving it to planning removes the rating; rating a planned movie is
+// ErrRatingNotAllowed.
 func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch) (store.Entry, error) {
 	if p.Status != nil && !slices.Contains(Statuses, *p.Status) {
 		return store.Entry{}, ErrBadStatus
@@ -67,6 +73,9 @@ func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p stor
 	e, err := s.Store.UpdateEntry(ctx, userID, titleID, p, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
 		return store.Entry{}, ErrNotInList
+	}
+	if errors.Is(err, store.ErrRatingNotAllowed) {
+		return store.Entry{}, ErrRatingNotAllowed
 	}
 	return e, err
 }
@@ -90,6 +99,9 @@ var ErrAlreadyInList = errors.New("catalog: already in your list")
 func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, error) {
 	if !slices.Contains(Statuses, e.Status) {
 		return store.Entry{}, ErrBadStatus
+	}
+	if e.Rating != nil && !store.RatingAllowed(e.Status) {
+		return store.Entry{}, ErrRatingNotAllowed
 	}
 	if _, err := s.Store.TitleByID(ctx, e.TitleID); errors.Is(err, store.ErrNotFound) {
 		return store.Entry{}, ErrNotFound

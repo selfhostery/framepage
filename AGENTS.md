@@ -68,7 +68,7 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 
 **Go**
 - HTTP routing uses `net/http` with Go 1.22 patterns.
-- Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it. Validation errors are 422 `validation_failed` with `fields: {name: code}` (`required`, `too_short`, `too_long`, `invalid`, `weak`, `taken`).
+- Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it. Validation errors are 422 `validation_failed` with `fields: {name: code}` (`required`, `too_short`, `too_long`, `invalid`, `weak`, `taken`, `not_allowed` — a valid value the current state doesn't accept).
 - The API is described in `api/openapi.yaml`, not in prose docs. Adding or changing an endpoint, a status code, a field or an error code changes the spec in the same pull request. The API tests check the answers they get against it (except the catch-all 404 and the CSRF guard's answers for methods a path doesn't have), so a change no test exercises, such as a new request field, still needs the spec updated by hand and an API test.
 - New endpoints: wrap anything that needs an account in `requireUser` (administrators only: `requireAdmin`) and take the user from `currentUser(r)`; the role comes from the database on every request, never from the client. Request bodies are JSON read with `decodeJSON` (unknown fields are refused); state-changing requests pass the CSRF guard in `guardCrossSite`. Passwords go only through `internal/auth`, and session tokens are stored only as their SHA-256. Details: [docs/development.md](docs/development.md#accounts-and-security).
 - `gofmt` is mandatory; comments explain *why*.

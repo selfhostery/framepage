@@ -73,6 +73,7 @@ export const ACCOUNT_KEYS = [
   'movieDetails',
   'movieStatus',
   'movieRating',
+  'movieRatingPlanned',
   'movieKeys',
   'movieRemove',
   'movieAddAgain',

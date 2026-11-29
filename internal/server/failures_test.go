@@ -504,7 +504,7 @@ func TestEntryDatabaseErrors(t *testing.T) {
 	}
 	t.Run("UpdateEntry", func(t *testing.T) {
 		_, fs, user := movieClient(t)
-		m := addToList(t, user, 157336, "planning", http.StatusCreated)
+		m := addToList(t, user, 157336, "completed", http.StatusCreated) // a planned movie can't be rated
 		fs.set("UpdateEntry", true)
 		expectInternal(t, update(user, m.TitleID))
 		fs.set("UpdateEntry", false)

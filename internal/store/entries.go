@@ -81,21 +81,32 @@ type EntryPatch struct {
 	Note        *string
 }
 
-// UpdateEntry changes the user's entry. ErrNotFound if the work isn't in their list.
+// RatingAllowed reports whether an entry with this status may have a rating:
+// a work you only plan to watch or read has none.
+func RatingAllowed(status string) bool { return status != StatusPlanning }
+
+// UpdateEntry changes the user's entry. ErrNotFound if the work isn't in their
+// list. Moving it to planning removes its rating; giving a rating to an entry
+// that is (or becomes) planning is refused with ErrRatingNotAllowed. Both are
+// decided in the one statement, against the entry as it is at that moment.
 func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryPatch, now time.Time) (Entry, error) {
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE list_entries SET
-			status = COALESCE(?, status),
-			rating = CASE WHEN ? THEN NULL ELSE COALESCE(?, rating) END,
-			note = COALESCE(?, note),
-			updated_at = ?
-		WHERE user_id = ? AND title_id = ?`,
+			status = COALESCE(?1, status),
+			rating = CASE WHEN COALESCE(?1, status) = 'planning' OR ?2 THEN NULL ELSE COALESCE(?3, rating) END,
+			note = COALESCE(?4, note),
+			updated_at = ?5
+		WHERE user_id = ?6 AND title_id = ?7
+			AND NOT (?3 IS NOT NULL AND NOT ?2 AND COALESCE(?1, status) = 'planning')`,
 		p.Status, p.ClearRating, p.Rating, p.Note, formatTime(now), userID, titleID)
 	if err != nil {
 		return Entry{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return Entry{}, ErrNotFound
+		if _, err := s.EntryFor(ctx, userID, titleID); err != nil {
+			return Entry{}, err // ErrNotFound when it isn't in the list
+		}
+		return Entry{}, ErrRatingNotAllowed
 	}
 	return s.EntryFor(ctx, userID, titleID)
 }
@@ -115,6 +126,9 @@ func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64) (Entry, 
 // if the user already has an entry for the work (a newer one), nothing changes
 // and the error is ErrEntryExists.
 func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
+	if e.Rating != nil && !RatingAllowed(e.Status) {
+		return Entry{}, ErrRatingNotAllowed
+	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`,

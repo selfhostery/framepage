@@ -96,13 +96,16 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie in the catalog")
 	case errors.Is(err, catalog.ErrBadStatus):
 		writeValidation(w, problems{"status": problemInvalid})
+	case errors.Is(err, catalog.ErrRatingNotAllowed):
+		writeValidation(w, problems{"rating": problemNotAllowed})
 	default:
 		s.internalError(w, r, err)
 	}
 }
 
 // PATCH /api/list/{titleId} {status?, rating?: 0.5–10 step 0.5 | null, note?} → 200 entry.
-// rating: null clears it; a missing field leaves it as it is.
+// rating: null clears it; a missing field leaves it as it is. A planned movie
+// has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	titleID, ok := titleIDParam(w, r)
@@ -197,7 +200,11 @@ func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
 		p.add("status", problemInvalid)
 	}
 	if req.Rating != nil {
-		p.add("rating", checkRating(*req.Rating))
+		if problem := checkRating(*req.Rating); problem != "" {
+			p.add("rating", problem)
+		} else if !store.RatingAllowed(req.Status) {
+			p.add("rating", problemNotAllowed)
+		}
 	}
 	p.add("note", checkNote(req.Note))
 	if len(p) > 0 {
