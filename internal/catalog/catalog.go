@@ -4,12 +4,16 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"time"
+
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -19,6 +23,7 @@ import (
 var (
 	ErrNoKey     = errors.New("catalog: no TMDB key configured")
 	ErrBadStatus = errors.New("catalog: unknown status")
+	ErrBadSort   = errors.New("catalog: unknown sort")
 	ErrNotFound  = errors.New("catalog: movie not found")
 )
 
@@ -259,9 +264,96 @@ func (s *Service) fetchAndSave(ctx context.Context, tmdbID int) (store.Title, er
 	return s.Store.UpsertTitle(ctx, t, s.Now())
 }
 
-// List returns the user's list, newest first.
-func (s *Service) List(ctx context.Context, userID int64) ([]store.ListItem, error) {
-	return s.Store.ListEntries(ctx, userID)
+// Sort orders of the list.
+const (
+	SortAdded  = "added"  // date added, newest first (default)
+	SortTitle  = "title"  // by title in the requested language, A→Z
+	SortYear   = "year"   // newest year first, no year last
+	SortRating = "rating" // my rating high→low, unrated last
+)
+
+// Sorts are the accepted values of ListOptions.Sort.
+var Sorts = []string{SortAdded, SortTitle, SortYear, SortRating}
+
+// StatusAll is the "no filter" value of ListOptions.Status.
+const StatusAll = "all"
+
+// ListOptions narrows and orders the list. Zero value: everything, newest first.
+type ListOptions struct {
+	Status string // "", "all" or one of Statuses
+	Sort   string // "" or one of Sorts
+	Lang   string // language of titles for the title sort
+}
+
+// ListResult is the filtered, sorted list plus counts over the whole list.
+type ListResult struct {
+	Items  []store.ListItem
+	Counts map[string]int // "all" and every status, over the whole list
+}
+
+// List returns the user's list filtered by status and sorted. Counts cover
+// the whole list, so they don't change with the filter.
+func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListResult, error) {
+	if o.Status != "" && o.Status != StatusAll && !slices.Contains(Statuses, o.Status) {
+		return ListResult{}, ErrBadStatus
+	}
+	if o.Sort != "" && !slices.Contains(Sorts, o.Sort) {
+		return ListResult{}, ErrBadSort
+	}
+	all, err := s.Store.ListEntries(ctx, userID) // newest first
+	if err != nil {
+		return ListResult{}, err
+	}
+	res := ListResult{Counts: map[string]int{StatusAll: len(all)}}
+	for _, st := range Statuses {
+		res.Counts[st] = 0
+	}
+	items := make([]store.ListItem, 0, len(all))
+	for _, it := range all {
+		res.Counts[it.Status]++
+		if o.Status == "" || o.Status == StatusAll || it.Status == o.Status {
+			items = append(items, it)
+		}
+	}
+	sortItems(items, o.Sort, o.Lang)
+	res.Items = items
+	return res, nil
+}
+
+// sortItems orders items, which come newest first; ties keep that order.
+func sortItems(items []store.ListItem, by, lang string) {
+	var cmpFn func(a, b store.ListItem) int
+	switch by {
+	case SortTitle:
+		tag := language.English
+		if lang == "ru" {
+			tag = language.Russian
+		}
+		c := collate.New(tag)
+		cmpFn = func(a, b store.ListItem) int {
+			return c.CompareString(a.Title.Text(lang).Title, b.Title.Text(lang).Title)
+		}
+	case SortYear:
+		cmpFn = func(a, b store.ListItem) int { return nilLast(a.Title.Year, b.Title.Year) }
+	case SortRating:
+		cmpFn = func(a, b store.ListItem) int { return nilLast(a.Rating, b.Rating) }
+	default:
+		return
+	}
+	slices.SortStableFunc(items, cmpFn)
+}
+
+// nilLast compares for descending order, nil after any value.
+func nilLast(a, b *int) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return 1
+	case b == nil:
+		return -1
+	}
+	return cmp.Compare(*b, *a)
 }
 
 func fromTMDB(m tmdb.Movie) store.Title {

@@ -1,0 +1,217 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { AccountKey } from './env'
+import { signInAs } from './fixtures'
+
+// "My list": status filter with counts, sorting, and the choice kept in the URL.
+// A list belongs to its account, and tests run in parallel, so every test signs
+// in as an account of its own (ACCOUNT_KEYS in env.ts) and adds the same five
+// movies (see seed).
+
+/**
+ * Adds five movies in this order (so newest added first is Parasite … Interstellar):
+ * Interstellar 2014 watched 9, Inception 2010 watched 9, Arrival 2016 plan,
+ * Spirited Away 2001 dropped 7.5, Parasite 2019 plan.
+ */
+async function seed(page: Page, key: AccountKey) {
+  await signInAs(page, key)
+  const movies: [number, string, number | null][] = [
+    [157336, 'completed', 9],
+    [27205, 'completed', 9],
+    [329865, 'planning', null],
+    [129, 'dropped', 7.5],
+    [496243, 'planning', null],
+  ]
+  for (const [tmdbId, status, rating] of movies) {
+    const added = await page.request.post('/api/list', { data: { tmdbId, status: 'planning', lang: 'en' } })
+    expect(added.status()).toBe(201)
+    const { titleId } = (await added.json()) as { titleId: number }
+    const patch = await page.request.patch(`/api/list/${titleId}`, { data: { status, rating } })
+    expect(patch.status()).toBe(200)
+  }
+}
+
+const NEWEST = ['Parasite', 'Spirited Away', 'Arrival', 'Inception', 'Interstellar']
+
+const filters = (page: Page) => page.getByRole('group', { name: /^(Filter by status|Фильтр по статусу)$/ })
+const sortSelect = (page: Page) => page.getByRole('combobox', { name: /^(Sort|Сортировка)$/ })
+const cards = (page: Page) => page.getByRole('list', { name: /^(My list|Мой список)$/ }).getByRole('listitem')
+
+/** The cards on the page, in order; each one starts with its title. */
+const titles = (page: Page) => ({
+  async toHaveText(want: string[]) {
+    await expect(cards(page)).toHaveText(want.map((w) => new RegExp(`^${w}`)))
+  },
+})
+
+test('shows the filter buttons with counts and the total', async ({ page }) => {
+  await seed(page, 'listCounts')
+  await page.goto('/')
+
+  await expect(page.getByText('Movies: 5')).toBeVisible()
+  const group = filters(page)
+  await expect(group.getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched2', 'Dropped1'])
+  await expect(group.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(group.getByRole('button', { name: /^Dropped/ })).toHaveAttribute('aria-pressed', 'false')
+  await expect(sortSelect(page)).toHaveValue('added')
+  await titles(page).toHaveText(NEWEST)
+})
+
+test('filters by status, counts stay the same, URL follows', async ({ page }) => {
+  await seed(page, 'listFilter')
+  await page.goto('/')
+
+  await filters(page).getByRole('button', { name: /^Watched/ }).click()
+  await expect(page).toHaveURL(/\/\?status=completed$/)
+  await titles(page).toHaveText(['Inception', 'Interstellar'])
+  await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched2', 'Dropped1'])
+  await expect(page.getByText('Movies: 5')).toBeVisible()
+
+  await filters(page).getByRole('button', { name: /^Plan to watch/ }).click()
+  await titles(page).toHaveText(['Parasite', 'Arrival'])
+  await filters(page).getByRole('button', { name: /^Dropped/ }).click()
+  await titles(page).toHaveText(['Spirited Away'])
+  await expect(page).toHaveURL(/\?status=dropped$/)
+
+  // "All" is the default and leaves the URL.
+  await filters(page).getByRole('button', { name: /^All/ }).click()
+  await titles(page).toHaveText(NEWEST)
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('sorts: by title, year and my rating', async ({ page }) => {
+  await seed(page, 'listSorts')
+  await page.goto('/')
+
+  await sortSelect(page).selectOption({ label: 'By title' })
+  await expect(page).toHaveURL(/\/\?sort=title$/)
+  await titles(page).toHaveText(['Arrival', 'Inception', 'Interstellar', 'Parasite', 'Spirited Away'])
+
+  await sortSelect(page).selectOption({ label: 'By year' })
+  await expect(page).toHaveURL(/\/\?sort=year$/)
+  await titles(page).toHaveText(['Parasite', 'Arrival', 'Interstellar', 'Inception', 'Spirited Away'])
+
+  // Equal ratings: the newer one first; unrated ones go last.
+  await sortSelect(page).selectOption({ label: 'By my rating' })
+  await expect(page).toHaveURL(/\/\?sort=rating$/)
+  await titles(page).toHaveText(['Inception', 'Interstellar', 'Spirited Away', 'Parasite', 'Arrival'])
+
+  await sortSelect(page).selectOption({ label: 'Recently added' })
+  await expect(page).toHaveURL(/\/$/)
+  await titles(page).toHaveText(NEWEST)
+})
+
+test('filter and sort work together and the URL holds both', async ({ page }) => {
+  await seed(page, 'listBoth')
+  await page.goto('/')
+  await filters(page).getByRole('button', { name: /^Plan to watch/ }).click()
+  await sortSelect(page).selectOption('title')
+  await expect(page).toHaveURL(/\/\?status=planning&sort=title$/)
+  await titles(page).toHaveText(['Arrival', 'Parasite'])
+})
+
+test('reload and a direct link keep the choice', async ({ page }) => {
+  await seed(page, 'listReload')
+  await page.goto('/?status=completed&sort=title')
+  await titles(page).toHaveText(['Inception', 'Interstellar'])
+  await expect(sortSelect(page)).toHaveValue('title')
+  await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.reload()
+  await titles(page).toHaveText(['Inception', 'Interstellar'])
+  await expect(sortSelect(page)).toHaveValue('title')
+  await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
+
+  // Nonsense in the URL falls back to the defaults.
+  await page.goto('/?status=bogus&sort=bogus')
+  await titles(page).toHaveText(NEWEST)
+  await expect(sortSelect(page)).toHaveValue('added')
+})
+
+test('Back returns to the previous filter', async ({ page }) => {
+  await seed(page, 'listBack')
+  await page.goto('/')
+  await filters(page).getByRole('button', { name: /^Watched/ }).click()
+  await filters(page).getByRole('button', { name: /^Dropped/ }).click()
+  await titles(page).toHaveText(['Spirited Away'])
+
+  await page.goBack()
+  await expect(page).toHaveURL(/\?status=completed$/)
+  await titles(page).toHaveText(['Inception', 'Interstellar'])
+  await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/$/)
+  await titles(page).toHaveText(NEWEST)
+  await page.goForward()
+  await titles(page).toHaveText(['Inception', 'Interstellar'])
+})
+
+test('a filter with no movies says so and keeps the filters', async ({ page }) => {
+  await signInAs(page, 'listNothing')
+  const added = await page.request.post('/api/list', { data: { tmdbId: 157336, status: 'planning', lang: 'en' } })
+  expect(added.status()).toBe(201)
+  await page.goto('/')
+  await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch1', 'Watched0', 'Dropped0'])
+
+  await filters(page).getByRole('button', { name: /^Watched/ }).click()
+  await expect(page.getByText('Nothing here yet')).toBeVisible()
+  await expect(cards(page)).toHaveCount(0)
+  await expect(filters(page)).toBeVisible()
+  await expect(sortSelect(page)).toBeVisible()
+  await expect(page.getByText('Movies: 1')).toBeVisible()
+
+  await filters(page).getByRole('button', { name: /^All/ }).click()
+  await titles(page).toHaveText(['Interstellar'])
+})
+
+test('an empty list has no filters or sorting', async ({ page }) => {
+  await signInAs(page, 'listEmpty')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+  await expect(filters(page)).toHaveCount(0)
+  await expect(sortSelect(page)).toHaveCount(0)
+})
+
+test('changing a movie updates the counts and the filtered list', async ({ page }) => {
+  await seed(page, 'listChange')
+  await page.goto('/?status=dropped')
+  await titles(page).toHaveText(['Spirited Away'])
+
+  const res = await page.request.get('/api/list?lang=en&status=dropped')
+  const { items } = (await res.json()) as { items: { titleId: number }[] }
+  await page.request.patch(`/api/list/${items[0].titleId}`, { data: { status: 'completed' } })
+  await page.goto('/?status=dropped')
+  await expect(page.getByText('Nothing here yet')).toBeVisible()
+  await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched3', 'Dropped0'])
+})
+
+test('in Russian: labels and title order', async ({ page }) => {
+  await seed(page, 'listRussian')
+  expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
+  await page.goto('/')
+
+  await expect(page.getByText('Фильмов: 5')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Фильтр по статусу' })).toBeVisible()
+  await expect(filters(page).getByRole('button')).toHaveText(['Все5', 'Хочу посмотреть2', 'Просмотрено2', 'Брошено1'])
+  await expect(page.getByLabel('Сортировка')).toBeVisible()
+  await expect(sortSelect(page).locator('option')).toHaveText(['Недавно добавленные', 'По названию', 'По году', 'По моей оценке'])
+
+  await sortSelect(page).selectOption({ label: 'По названию' })
+  await titles(page).toHaveText(['Интерстеллар', 'Начало', 'Паразиты', 'Прибытие', 'Унесённые призраками'])
+
+  await filters(page).getByRole('button', { name: /^Брошено/ }).click()
+  await expect(page).toHaveURL(/\/\?status=dropped&sort=title$/)
+  await titles(page).toHaveText(['Унесённые призраками'])
+  await filters(page).getByRole('button', { name: /^Просмотрено/ }).click()
+  await filters(page).getByRole('button', { name: /^Хочу/ }).click()
+  await titles(page).toHaveText(['Паразиты', 'Прибытие'])
+})
+
+test('on a narrow phone screen the controls wrap without page scroll', async ({ page }) => {
+  await seed(page, 'listNarrow')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto('/')
+  await expect(filters(page)).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+})

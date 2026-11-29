@@ -45,8 +45,8 @@ cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 cmd/tmdbfake/       runs the fake TMDB as a server (the UI test stand starts it)
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id) and session tokens
-internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences, sign-in protection, the server's TMDB key, movie search, preview, my list (add, change, remove, restore) and posters
-internal/catalog/   the movie service: search the shared catalog and TMDB, preview, add to a user's list, change, remove and restore an entry, the list (the HTTP handlers only call it)
+internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences, sign-in protection, the server's TMDB key, movie search, preview, my list (add, change, remove, restore, filter and sort) and posters
+internal/catalog/   the movie service: search the shared catalog and TMDB, preview, add to a user's list, change, remove and restore an entry, the list with its status filter, counts and sorting (the HTTP handlers only call it)
 internal/images/    local copies of TMDB posters: downloaded once into the data folder, then served from there
 internal/secret/    AES-256-GCM encryption of secrets at rest (key file `secret.key` in the data folder)
 internal/tmdb/      TMDB API client (key format detection and check, movie search and details); `tmdbfake/` is the fake TMDB all tests use (API and posters)

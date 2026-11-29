@@ -86,11 +86,22 @@ export function usePreview(tmdbId: number | null, lang: Language) {
   })
 }
 
-/** The user's list, newest first. */
-export function useMyList(lang: Language) {
+export type ListStatusFilter = 'all' | Status
+export type ListSort = 'added' | 'title' | 'year' | 'rating'
+export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
+
+/** The user's list; counts are over the whole list, whatever the filter. */
+export interface MyList {
+  items: ListItem[]
+  counts: Record<ListStatusFilter, number>
+}
+
+/** The user's list filtered by status and sorted (the server does both). */
+export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListSort = 'added') {
   return useQuery({
-    queryKey: ['list', lang],
-    queryFn: () => api<{ items: ListItem[] }>(`/list?lang=${lang}`),
+    queryKey: ['list', lang, status, sort],
+    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}`),
+    placeholderData: keepPreviousData,
   })
 }
 

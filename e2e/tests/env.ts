@@ -88,6 +88,18 @@ export const ACCOUNT_KEYS = [
   'movieUndoConflict',
   'movieLeaveFail',
   'movieTab',
+  // list.spec.ts: status filters and sorting. Each test has its own list.
+  'listCounts',
+  'listFilter',
+  'listSorts',
+  'listBoth',
+  'listReload',
+  'listBack',
+  'listNothing',
+  'listEmpty',
+  'listChange',
+  'listRussian',
+  'listNarrow',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
