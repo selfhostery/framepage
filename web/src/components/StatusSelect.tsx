@@ -65,6 +65,7 @@ export function StatusSelect({
 }) {
   const { t } = useTranslation()
   const currentId = useId()
+  const listId = useId()
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
@@ -116,6 +117,9 @@ export function StatusSelect({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        // The focus stays on the button; this tells assistive technology which option is highlighted.
+        aria-activedescendant={open ? `${listId}-${active}` : undefined}
         aria-labelledby={`${labelId} ${currentId}`}
         onClick={toggle}
         className={`flex w-full items-center gap-3 rounded-2xl border-[1.5px] px-3.5 py-3 text-left text-base font-extrabold ${LOOK[value]}`}
@@ -139,10 +143,11 @@ export function StatusSelect({
         </svg>
       </button>
       {open && (
-        <div role="listbox" aria-labelledby={labelId} className="absolute top-full right-0 left-0 z-20 mt-1.5 rounded-2xl border border-line bg-surface p-1.5 shadow-xl">
+        <div id={listId} role="listbox" aria-labelledby={labelId} className="absolute top-full right-0 left-0 z-20 mt-1.5 rounded-2xl border border-line bg-surface p-1.5 shadow-xl">
           {options.map((s, i) => (
             <button
               key={s}
+              id={`${listId}-${i}`}
               type="button"
               role="option"
               aria-selected={s === value}

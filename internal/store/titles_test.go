@@ -236,8 +236,9 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	}
 
 	removed, err := s.DeleteEntry(ctx, u.ID, id)
-	if err != nil || removed.Note != other {
-		t.Fatalf("delete: %+v %v", removed, err)
+	if err != nil || removed.Note != other || removed.UserID != u.ID || removed.TitleID != id || removed.Status != done ||
+		removed.Rating != nil || !removed.AddedAt.Equal(t0) || !removed.UpdatedAt.Equal(t0) {
+		t.Fatalf("delete must return the removed row as it was: %+v %v", removed, err)
 	}
 	if _, err := s.EntryFor(ctx, u.ID, id); !errors.Is(err, ErrNotFound) {
 		t.Fatal("entry must be gone")

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
-import { api, post } from './client'
+import { ApiError, api, post } from './client'
 
 export type Status = 'planning' | 'in_progress' | 'completed' | 'paused' | 'dropped'
 
@@ -107,9 +107,13 @@ export function useAddToList(lang: Language) {
   })
 }
 
+/** Changes and the removal of one movie's entry share a scope, so they reach the server in the order they were made. */
+const entryScope = (tmdbId: number) => ({ id: `entry-${tmdbId}` })
+
 /**
  * Changes status, rating or note. The movie page updates at once (optimistic)
- * and rolls back if the server refuses. Changes of one movie go to the server
+ * and rolls back if the server refuses; then the page is fetched again, so
+ * what is shown matches the server. Changes of one movie go to the server
  * one after another (a mutation scope): with quick clicks or arrow keys,
  * parallel requests could arrive out of order and the last one wouldn't win.
  */
@@ -119,7 +123,7 @@ export function useUpdateEntry(tmdbId: number, lang: Language) {
   const mutationKey = ['entry', tmdbId]
   return useMutation({
     mutationKey,
-    scope: { id: `entry-${tmdbId}` },
+    scope: entryScope(tmdbId),
     mutationFn: (v: { titleId: number; patch: EntryPatch }) => api<Entry>(`/list/${v.titleId}`, { method: 'PATCH', body: JSON.stringify(v.patch) }),
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
@@ -130,13 +134,19 @@ export function useUpdateEntry(tmdbId: number, lang: Language) {
       }
       return { before }
     },
-    onError: (_e, _v, ctx) => {
-      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    onError: (e, _v, ctx) => {
+      // The entry is gone (removed elsewhere): the old snapshot would bring it back on screen.
+      // Otherwise take the change back, and once nothing else is queued, ask the server
+      // what is really there.
+      const gone = e instanceof ApiError && e.code === 'not_in_list'
+      if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
+      if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
     },
     onSuccess: (entry) => {
       // While newer changes are still queued, keep their optimistic values on screen.
+      // A page without an entry (it was removed) stays without one.
       const cur = qc.getQueryData<Movie>(key)
-      if (cur && qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<Movie>(key, { ...cur, entry, status: entry.status })
+      if (cur?.entry && qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<Movie>(key, { ...cur, entry, status: entry.status })
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
     },
@@ -149,10 +159,11 @@ function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['search'] })
 }
 
-/** Removes a movie from the list; resolves to the removed entry (for "Undo"). */
-export function useRemoveEntry() {
+/** Removes a movie from the list; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */
+export function useRemoveEntry(tmdbId: number) {
   const qc = useQueryClient()
   return useMutation({
+    scope: entryScope(tmdbId),
     mutationFn: (titleId: number) => api<Entry>(`/list/${titleId}`, { method: 'DELETE' }),
     onSuccess: () => invalidateMovie(qc),
   })

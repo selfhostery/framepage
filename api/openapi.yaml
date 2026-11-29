@@ -1104,6 +1104,7 @@ components:
     EntryUpdate:
       type: object
       additionalProperties: false
+      minProperties: 1
       description: What to change; a field that is not sent stays as it is. At least one is needed.
       properties:
         status: { $ref: "#/components/schemas/Status" }

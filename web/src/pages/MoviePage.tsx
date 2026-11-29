@@ -13,13 +13,14 @@ import {
   type Movie,
   type Status,
 } from '../api/catalog'
+import { ApiError } from '../api/client'
 import { AddToListButton } from '../components/AddToListButton'
 import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
 import { Poster } from '../components/Poster'
 import { StarRating } from '../components/StarRating'
 import { StatusSelect } from '../components/StatusSelect'
 import { FormError } from '../components/ui/FormError'
-import { movieErrorMessage } from '../lib/errors'
+import { errorMessage, movieErrorMessage } from '../lib/errors'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
@@ -34,8 +35,13 @@ export function MoviePage() {
   const movie = usePreview(valid ? tmdbId : null, locale)
 
   if (!valid) return <FormError>{t('error.movie_not_found')}</FormError>
-  if (movie.isPending) return <p className="text-muted">{t('common.loading')}</p>
-  if (movie.isError) return <FormError>{movieErrorMessage(t, movie.error)}</FormError>
+  // The page does not wait for TMDB: a movie that is not in the catalog yet is fetched in the
+  // background, and the frame of the page is there at once.
+  if (movie.isPending || (movie.isError && movie.isFetching)) return <MovieFrame />
+  if (movie.isError) {
+    if (movie.error instanceof ApiError && movie.error.code === 'movie_not_found') return <FormError>{movieErrorMessage(t, movie.error)}</FormError>
+    return <MovieFrame error={movieErrorMessage(t, movie.error)} onRetry={() => void movie.refetch()} />
+  }
   const m = movie.data
 
   const released = m.releaseDate ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(m.releaseDate + 'T12:00:00')) : null
@@ -111,6 +117,43 @@ export function MoviePage() {
   )
 }
 
+/** The page before the details are here: the hero as a placeholder with the loading text, or the error with "Retry". */
+function MovieFrame({ error, onRetry }: { error?: string; onRetry?: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="relative overflow-hidden rounded-3xl bg-brand text-white" aria-label={t('movie.loadingRegion')}>
+        <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/40" />
+        <div className="relative flex flex-wrap gap-6 p-6 sm:p-8">
+          <div aria-hidden="true" className="aspect-2/3 w-40 shrink-0 animate-pulse rounded-xl bg-white/15 motion-reduce:animate-none sm:w-48" />
+          <div className="flex min-w-60 flex-1 flex-col gap-3">
+            {error ? (
+              <>
+                <FormError>{error}</FormError>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="self-start rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
+                >
+                  {t('movie.retry')}
+                </button>
+              </>
+            ) : (
+              <>
+                <p role="status" className="text-2xl font-extrabold tracking-tight">
+                  {t('movie.loadingTmdb')}
+                </p>
+                <div aria-hidden="true" className="h-4 w-2/3 animate-pulse rounded bg-white/15 motion-reduce:animate-none" />
+                <div aria-hidden="true" className="h-4 w-1/2 animate-pulse rounded bg-white/15 motion-reduce:animate-none" />
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
 /** "Mine": a full-width band under the hero — status, rating, added date and removal; or "Add" when not in the list. */
 function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
   const { t } = useTranslation()
@@ -155,12 +198,28 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
   const { t } = useTranslation()
   const locale = useLocale()
   const update = useUpdateEntry(tmdbId, locale)
-  const remove = useRemoveEntry()
+  const remove = useRemoveEntry(tmdbId)
   const restore = useRestoreEntry()
   const toast = useToast()
   const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
-  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) => update.mutate({ titleId: entry.titleId, patch: p })
+  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
+    update.mutate(
+      { titleId: entry.titleId, patch: p },
+      {
+        // The page is about to switch to "not in your list": the editor, and its error line, go away, so say it in a toast.
+        onError: (err) => {
+          if (err instanceof ApiError && err.code === 'not_in_list') toast.show(errorMessage(t, err))
+        },
+      },
+    )
   const failure = update.error ?? remove.error ?? restore.error
+  // The restore runs from the toast, after this editor is gone: a failure is shown in
+  // a new toast that keeps "Undo", so it can be tried again.
+  const undo = (removed: Entry) => {
+    restore.mutateAsync(removed).catch((err: unknown) =>
+      toast.show(t('toast.undoFailed', { title: m.title, reason: movieErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) }),
+    )
+  }
 
   return (
     <>
@@ -192,7 +251,7 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
                 onSuccess: (removed) =>
                   toast.show(t('toast.removed', { title: m.title }), {
                     label: t('toast.undo'),
-                    onClick: () => restore.mutate(removed),
+                    onClick: () => undo(removed),
                   }),
               })
             }

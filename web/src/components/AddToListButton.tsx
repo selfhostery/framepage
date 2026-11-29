@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MOVIE_STATUSES, type Status } from '../api/catalog'
 import { STATUS_TEXT } from '../lib/status'
@@ -9,7 +9,10 @@ const DEFAULT_STATUS: Status = 'planning'
  * Split button "Add to my list ▾": the main part adds with the default status
  * (Plan to watch); ▾ opens a menu to pick another status. The menu can be
  * controlled by the parent (the preview dialog does, so Escape closes the
- * menu before the dialog); otherwise it handles Escape itself.
+ * menu before the dialog); otherwise it handles Escape itself. The menu follows
+ * the menu-button keyboard pattern: Enter, Space or ↓ on ▾ open it with the first
+ * item focused (↑: the last), ↑ ↓ move (wrapping), Home/End jump, Tab closes, and
+ * when the menu closes with the focus inside it, the focus goes back to ▾.
  */
 export function AddToListButton({
   onAdd,
@@ -29,11 +32,33 @@ export function AddToListButton({
   const controlled = controlledOpen !== undefined && setControlledOpen !== undefined
   const open = controlled ? controlledOpen : ownOpen
   const setOpen = controlled ? setControlledOpen : setOwnOpen
+  const toggle = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  // Where the focus goes when the menu opens by keyboard; whether it is inside the menu now.
+  const focusOnOpen = useRef<'first' | 'last' | null>(null)
+  const focusInside = useRef(false)
+
+  const items = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+
+  useEffect(() => {
+    if (open) {
+      const list = items()
+      const target = focusOnOpen.current === 'last' ? list[list.length - 1] : focusOnOpen.current === 'first' ? list[0] : undefined
+      target?.focus()
+      focusOnOpen.current = null
+    } else if (focusInside.current) {
+      focusInside.current = false
+      toggle.current?.focus()
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+      if (!ref.current?.contains(e.target as Node)) {
+        focusInside.current = false
+        setOpen(false)
+      }
     }
     const onKey = (e: KeyboardEvent) => {
       if (!controlled && e.key === 'Escape') setOpen(false)
@@ -51,6 +76,37 @@ export function AddToListButton({
     onAdd(s)
   }
 
+  const onToggleKey = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    if (open) {
+      const list = items()
+      list[e.key === 'ArrowDown' ? 0 : list.length - 1]?.focus()
+    } else {
+      focusOnOpen.current = e.key === 'ArrowDown' ? 'first' : 'last'
+      setOpen(true)
+    }
+  }
+  const onMenuKey = (e: ReactKeyboardEvent) => {
+    const list = items()
+    const i = list.indexOf(document.activeElement as HTMLElement)
+    let next: number | null = null
+    if (e.key === 'ArrowDown') next = (i + 1) % list.length
+    else if (e.key === 'ArrowUp') next = (i - 1 + list.length) % list.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = list.length - 1
+    else if (e.key === 'Tab') {
+      // Close and let Tab go on from the button.
+      focusInside.current = false
+      toggle.current?.focus()
+      setOpen(false)
+      return
+    }
+    if (next === null) return
+    e.preventDefault()
+    list[next]?.focus()
+  }
+
   return (
     <div ref={ref} className="relative inline-flex">
       <button
@@ -61,18 +117,28 @@ export function AddToListButton({
         {t('preview.addToList')}
       </button>
       <button
+        ref={toggle}
         type="button"
         aria-label={t('preview.chooseStatus')}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onFocus={() => (focusInside.current = false)}
+        onKeyDown={onToggleKey}
+        onClick={(e) => {
+          // detail 0: pressed with Enter or Space, so the first item gets the focus.
+          if (!open && e.detail === 0) focusOnOpen.current = 'first'
+          setOpen(!open)
+        }}
         className="rounded-r-xl border-l border-primary-fg/25 bg-primary px-2.5 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
       >
         ▾
       </button>
       {open && (
         <div
+          ref={menu}
           role="menu"
+          onFocus={() => (focusInside.current = true)}
+          onKeyDown={onMenuKey}
           aria-label={t('preview.chooseStatus')}
           className={`absolute left-0 z-10 min-w-full ${menuBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5'} rounded-xl border border-line bg-surface p-1.5 shadow-xl`}
         >
@@ -81,6 +147,7 @@ export function AddToListButton({
               key={s}
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => add(s)}
               className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-bg"
             >

@@ -104,14 +104,11 @@ func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryP
 // removed (so it can be put back). ErrNotFound if it wasn't there.
 // The work stays in the shared catalog.
 func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64) (Entry, error) {
-	e, err := s.EntryFor(ctx, userID, titleID)
-	if err != nil {
-		return Entry{}, err
-	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, titleID); err != nil {
-		return Entry{}, err
-	}
-	return e, nil
+	// One statement: what comes back is exactly the row that was deleted, even
+	// if another request changes the entry at the same moment.
+	return scanEntry(s.db.QueryRowContext(ctx, `
+		DELETE FROM list_entries WHERE user_id = ? AND title_id = ?
+		RETURNING user_id, title_id, status, rating, note, added_at, updated_at`, userID, titleID))
 }
 
 // PutEntry writes a whole entry (creating or replacing it), e.g. to undo a removal.

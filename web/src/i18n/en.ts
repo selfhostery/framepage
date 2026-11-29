@@ -46,6 +46,7 @@ export const en = {
   'toast.added': '“{{title}}” added to your list: {{status}}',
   'toast.removed': '“{{title}}” removed from your list',
   'toast.undo': 'Undo',
+  'toast.undoFailed': '“{{title}}” was not restored. {{reason}}',
   'preview.openPage': 'Open the movie page →',
 
   'movie.about': 'About',
@@ -63,6 +64,9 @@ export const en = {
   'movie.addedOn': 'Added on {{date}}',
   'movie.remove': 'Remove from my list',
   'movie.notInList': 'This movie isn’t in your list.',
+  'movie.retry': 'Retry',
+  'movie.loadingRegion': 'Movie',
+  'movie.loadingTmdb': 'Loading details from TMDB…',
 
   'settings.title': 'Settings',
   'settings.profile': 'Profile',

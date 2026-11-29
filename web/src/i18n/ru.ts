@@ -47,6 +47,7 @@ export const ru: Record<MessageKey, string> = {
   'toast.added': '«{{title}}» добавлен в список: {{status}}',
   'toast.removed': '«{{title}}» убран из списка',
   'toast.undo': 'Отменить',
+  'toast.undoFailed': '«{{title}}» не удалось вернуть. {{reason}}',
   'preview.openPage': 'Открыть страницу фильма →',
 
   'movie.about': 'О фильме',
@@ -64,6 +65,9 @@ export const ru: Record<MessageKey, string> = {
   'movie.addedOn': 'Добавлен {{date}}',
   'movie.remove': 'Убрать из списка',
   'movie.notInList': 'Этого фильма нет в вашем списке.',
+  'movie.retry': 'Повторить',
+  'movie.loadingRegion': 'Фильм',
+  'movie.loadingTmdb': 'Загружаем сведения из TMDB…',
 
   'settings.title': 'Настройки',
   'settings.profile': 'Профиль',
