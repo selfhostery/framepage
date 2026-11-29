@@ -209,7 +209,7 @@ func TestAPlannedMovieHasNoRating(t *testing.T) {
 			t.Fatalf("%v: fields = %v", body, e.Fields)
 		}
 	}
-	// Watched and rated at once is fine; it is what "Undo" sends.
+	// Watched and rated in one request is fine.
 	e := patchEntry(t, user, m.TitleID, map[string]any{"status": "completed", "rating": 8.5}, http.StatusOK)
 	if e.Status != "completed" || e.Rating == nil || *e.Rating != 8.5 {
 		t.Fatalf("watched + rating: %+v", e)

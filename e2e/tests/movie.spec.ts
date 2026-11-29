@@ -434,24 +434,42 @@ test('the movie page works in Russian', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Мой список' })).toContainText('★ 6,5')
 })
 
-test('a movie you plan to watch has no rating; moving it back removes the rating, with Undo', async ({ page }) => {
+test('a movie you plan to watch has no rating; moving a rated one back asks first', async ({ page }) => {
   await start(page, 'movieRatingPlanned', 157336)
   await gotoMovie(page, 157336)
   await expect(status(page)).toContainText('Plan to watch')
   await expect(stars(page)).toHaveCount(0)
   await expect(mine(page)).toContainText('You can rate it once you’ve watched it.')
 
-  await pickStatus(page, /Watched/)
-  await expect(mine(page)).not.toContainText('You can rate it once you’ve watched it.')
+  // No rating yet: changing the status asks nothing.
+  await saved(page, () => pickStatus(page, /Dropped/))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await saved(page, () => pickStatus(page, /Plan to watch/))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await saved(page, () => pickStatus(page, /Watched/))
   await saved(page, () => rate(page, '7.5'))
   await expect(stars(page)).toHaveAttribute('aria-valuetext', '7.5 out of 10')
 
-  await saved(page, () => pickStatus(page, /Plan to watch/))
-  await expect(stars(page)).toHaveCount(0)
-  await expect(toast(page)).toContainText('Rating of “Interstellar” removed')
-  await saved(page, () => toast(page).getByRole('button', { name: 'Undo' }).click())
+  // With a rating it asks; Cancel (and Escape) leave everything as it was.
+  const dialog = page.getByRole('dialog', { name: 'Remove your rating?' })
+  await pickStatus(page, /Plan to watch/)
+  await expect(dialog).toContainText('Your rating of “Interstellar”, 7.5, will be removed.')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await pickStatus(page, /Plan to watch/)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
   await expect(status(page)).toContainText('Watched')
   await expect(stars(page)).toHaveAttribute('aria-valuetext', '7.5 out of 10')
+
+  // Confirmed: the status changes and the rating goes, for good.
+  await pickStatus(page, /Plan to watch/)
+  await saved(page, () => dialog.getByRole('button', { name: 'Remove rating' }).click())
+  await expect(status(page)).toContainText('Plan to watch')
+  await expect(stars(page)).toHaveCount(0)
   await page.reload()
-  await expect(stars(page)).toHaveAttribute('aria-valuetext', '7.5 out of 10')
+  await expect(status(page)).toContainText('Plan to watch')
+  await expect(mine(page)).toContainText('You can rate it once you’ve watched it.')
 })

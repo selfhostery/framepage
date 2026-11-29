@@ -524,7 +524,7 @@ func TestAPlannedEntryHasNoRating(t *testing.T) {
 	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusPlanning), Rating: intp(14)}, now); !errors.Is(err, ErrRatingNotAllowed) {
 		t.Fatalf("planning + rating: %v", err)
 	}
-	// Watched and rated in one go is fine (this is what "Undo" sends).
+	// Watched and rated in one request is fine.
 	e, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusCompleted), Rating: intp(14)}, now)
 	if err != nil || e.Rating == nil || *e.Rating != 14 {
 		t.Fatalf("watched + rating: %+v %v", e, err)

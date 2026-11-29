@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, usePreview, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
@@ -8,8 +8,10 @@ import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
 import { HeroPoster } from '../components/HeroPoster'
 import { StarRating } from '../components/StarRating'
 import { StatusSelect } from '../components/StatusSelect'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { FormError } from '../components/ui/FormError'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { formatRating } from '../lib/rating'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
@@ -194,23 +196,22 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
   const restore = useRestoreEntry(tmdbId)
   const toast = useToast()
   const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
-  const patch = (p: Parameters<typeof update.mutate>[0]['patch'], onSaved?: () => void) =>
+  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate(
       { titleId: entry.titleId, patch: p },
       {
-        onSuccess: onSaved,
         // The page is about to switch to "not in your list": the editor, and its error line, go away, so say it in a toast.
         onError: (err) => {
           if (err instanceof ApiError && err.code === 'not_in_list') toast.show(errorMessage(t, err))
         },
       },
     )
-  // A movie you only plan to watch has no rating: moving it to "Plan to watch"
-  // removes the rating, and the toast offers to take that back.
+  // A movie you only plan to watch has no rating: moving a rated one to
+  // "Plan to watch" removes the rating, so ask first.
+  const [confirmPlanning, setConfirmPlanning] = useState(false)
   const changeStatus = (s: Status) => {
-    if (s !== 'planning' || entry.rating === null) return patch({ status: s })
-    const before = { status: entry.status, rating: entry.rating }
-    patch({ status: s }, () => toast.show(t('toast.ratingRemoved', { title: m.title }), { label: t('toast.undo'), onClick: () => patch(before) }))
+    if (s === 'planning' && entry.status !== 'planning' && entry.rating !== null) setConfirmPlanning(true)
+    else patch({ status: s })
   }
   const failure = update.error ?? remove.error ?? restore.error
   // The restore runs from the toast, after this editor is gone: a failure is shown in
@@ -233,6 +234,18 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
 
   return (
     <>
+      {confirmPlanning && entry.rating !== null && (
+        <ConfirmDialog
+          title={t('movie.planningQuestion')}
+          text={t('movie.planningExplain', { title: m.title, rating: formatRating(locale, entry.rating) })}
+          confirmLabel={t('movie.planningConfirm')}
+          onConfirm={() => {
+            setConfirmPlanning(false)
+            patch({ status: 'planning' })
+          }}
+          onCancel={() => setConfirmPlanning(false)}
+        />
+      )}
       <FormError>{failure ? movieErrorMessage(t, failure) : null}</FormError>
       <div className="grid items-center gap-x-7 gap-y-5 lg:grid-cols-[minmax(240px,320px)_1fr_auto]">
         <div className="flex flex-col gap-2">
