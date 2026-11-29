@@ -1,24 +1,44 @@
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
-import { useMyList } from '../api/catalog'
+import { Link, useSearchParams } from 'react-router'
+import { LIST_SORTS, MOVIE_STATUSES, useMyList, type ListSort, type ListStatusFilter } from '../api/catalog'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage } from '../lib/errors'
 import { formatRating } from '../lib/rating'
+import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 
-/** "My list": everything the user added, newest first. Filters and sorting come later. */
+const FILTERS: ListStatusFilter[] = ['all', ...MOVIE_STATUSES]
+
+/** "My list": everything the user added, with a status filter and sorting kept in the URL (?status=…&sort=…). */
 export function HomePage() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const list = useMyList(locale)
+  const [params, setParams] = useSearchParams()
+  const statusParam = params.get('status')
+  const sortParam = params.get('sort')
+  const status = FILTERS.find((f) => f === statusParam) ?? 'all'
+  const sort = LIST_SORTS.find((s) => s === sortParam) ?? 'added'
+  const list = useMyList(locale, status, sort)
   const items = list.data?.items ?? []
+  const counts = list.data?.counts
+  const total = counts?.all ?? 0
+
+  // Defaults stay out of the URL; every change is a new history entry (Back returns to the previous choice).
+  function update(next: { status?: ListStatusFilter; sort?: ListSort }) {
+    const s = next.status ?? status
+    const o = next.sort ?? sort
+    const q = new URLSearchParams()
+    if (s !== 'all') q.set('status', s)
+    if (o !== 'added') q.set('sort', o)
+    setParams(q)
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight">{t('list.title')}</h1>
-        {items.length > 0 && <span className="text-muted">{t('list.count', { n: items.length })}</span>}
+        {total > 0 && <span className="text-muted">{t('list.count', { n: total })}</span>}
       </div>
       {list.isError ? (
         <p role="alert" className="text-status-drop">
@@ -26,31 +46,75 @@ export function HomePage() {
         </p>
       ) : list.isPending ? (
         <p className="text-muted">{t('common.loading')}</p>
-      ) : items.length === 0 ? (
+      ) : total === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-16 text-center">
           <h2 className="text-lg font-bold">{t('list.emptyTitle')}</h2>
           <p className="max-w-prose text-muted">{t('list.emptyText')}</p>
         </div>
       ) : (
-        <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
-          {items.map((m) => (
-            <li key={m.titleId}>
-              <Link to={`/movies/${m.tmdbId}`} className="group flex w-full flex-col gap-2 text-left">
-                <Poster path={m.posterPath} title={m.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
-                <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>
-                <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
-                  {m.year}
-                  <StatusChip status={m.status} />
-                  {m.rating !== null && (
-                    <span className="font-semibold text-text">
-                      <span className="text-star">★</span> {formatRating(locale, m.rating)}
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
+              {FILTERS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={status === f}
+                  onClick={() => update({ status: f })}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                    status === f ? 'border-primary bg-primary text-primary-fg' : 'border-line bg-surface hover:border-muted'
+                  }`}
+                >
+                  {f === 'all' ? t('list.filterAll') : t(STATUS_TEXT[f])}
+                  <span className={`text-xs font-medium ${status === f ? 'opacity-80' : 'text-muted'}`}>{counts?.[f] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="list-sort" className="text-sm text-muted">
+                {t('list.sort')}
+              </label>
+              <select
+                id="list-sort"
+                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm"
+                value={sort}
+                onChange={(e) => update({ sort: LIST_SORTS.find((s) => s === e.target.value) ?? 'added' })}
+              >
+                {LIST_SORTS.map((s) => (
+                  <option key={s} value={s}>
+                    {t(SORT_TEXT[s])}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {list.isPlaceholderData ? (
+            // A new filter or sort is on its way: don't show the old selection under it.
+            <p className="py-10 text-center text-muted">{t('common.loading')}</p>
+          ) : items.length === 0 ? (
+            <p className="py-10 text-center text-muted">{t('list.nothing')}</p>
+          ) : (
+            <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
+              {items.map((m) => (
+                <li key={m.titleId}>
+                  <Link to={`/movies/${m.tmdbId}`} className="group flex w-full flex-col gap-2 text-left">
+                    <Poster path={m.posterPath} title={m.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
+                    <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                      {m.year}
+                      <StatusChip status={m.status} />
+                      {m.rating !== null && (
+                        <span className="font-semibold text-text">
+                          <span className="text-star">★</span> {formatRating(locale, m.rating)}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   )

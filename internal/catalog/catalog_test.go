@@ -248,8 +248,8 @@ func TestTMDBErrorsPassThrough(t *testing.T) {
 	if _, err := e.svc.Preview(ctx, e.user.ID, 157336, "en"); !errors.Is(err, tmdb.ErrRateLimited) {
 		t.Fatalf("preview: %v", err)
 	}
-	if entries, _ := e.svc.List(ctx, e.user.ID); len(entries) != 0 {
-		t.Fatalf("a failed add must leave the list alone: %+v", entries)
+	if res, _ := e.svc.List(ctx, e.user.ID, catalog.ListOptions{}); len(res.Items) != 0 {
+		t.Fatalf("a failed add must leave the list alone: %+v", res.Items)
 	}
 }
 
@@ -262,12 +262,13 @@ func TestListIsNewestFirstAndPrivate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	items, err := e.svc.List(ctx, e.user.ID)
+	res, err := e.svc.List(ctx, e.user.ID, catalog.ListOptions{})
+	items := res.Items
 	if err != nil || len(items) != 3 || items[0].Title.TMDBID != 329865 || items[2].Title.TMDBID != 27205 {
 		t.Fatalf("list: %+v %v", items, err)
 	}
-	if items, err := e.svc.List(ctx, e.user.ID+100); err != nil || len(items) != 0 {
-		t.Fatalf("someone else's list: %+v %v", items, err)
+	if res, err := e.svc.List(ctx, e.user.ID+100, catalog.ListOptions{}); err != nil || len(res.Items) != 0 {
+		t.Fatalf("someone else's list: %+v %v", res.Items, err)
 	}
 }
 

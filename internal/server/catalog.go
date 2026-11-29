@@ -243,19 +243,34 @@ type listItemJSON struct {
 	AddedAt time.Time `json:"addedAt"`
 }
 
-// GET /api/list?lang=… → {"items": [...]}, newest first.
+// GET /api/list?lang=…&status=all|planning|…&sort=added|title|year|rating →
+// {"items": [...], "counts": {"all": N, "planning": n, …}}. Counts cover the
+// whole list, whatever the filter. Defaults: every status, newest added first.
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	items, err := s.movies.List(r.Context(), u.ID)
+	q := r.URL.Query()
+	opts := catalog.ListOptions{Status: q.Get("status"), Sort: q.Get("sort"), Lang: lang(r)}
+	p := problems{}
+	if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.Statuses, opts.Status) {
+		p.add("status", problemInvalid)
+	}
+	if opts.Sort != "" && !slices.Contains(catalog.Sorts, opts.Sort) {
+		p.add("sort", problemInvalid)
+	}
+	if len(p) > 0 {
+		writeValidation(w, p)
+		return
+	}
+	res, err := s.movies.List(r.Context(), u.ID, opts)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	out := make([]listItemJSON, 0, len(items))
-	for _, it := range items {
-		out = append(out, listItemJSON{titleJSON: toTitleJSON(it.Title, lang(r), it.Status, true), Rating: ratingFromHalves(it.Rating), AddedAt: it.AddedAt})
+	out := make([]listItemJSON, 0, len(res.Items))
+	for _, it := range res.Items {
+		out = append(out, listItemJSON{titleJSON: toTitleJSON(it.Title, opts.Lang, it.Status, true), Rating: ratingFromHalves(it.Rating), AddedAt: it.AddedAt})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts})
 }
 
 // GET /api/images/{size}/{file} → a TMDB poster/backdrop served from our disk

@@ -623,11 +623,33 @@ paths:
       tags: [list]
       operationId: getMyList
       summary: The user's list
-      description: Everything the user added, the most recently added first. Titles and posters follow `lang`. Lists are private.
+      description: |
+        The user's list, filtered by `status` and ordered by `sort`; by default
+        everything, the most recently added first. Titles and posters follow
+        `lang`. `counts` always covers the whole list, whatever the filter, so a
+        client can show the number next to every filter. Sorting by title uses
+        the collation of `lang`; sorting by year or rating puts movies without
+        one last; ties go to the most recently added. Lists are private.
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/Lang"
+        - name: status
+          in: query
+          description: Show only entries with this status; `all` or missing shows everything.
+          schema:
+            oneOf:
+              - { $ref: "#/components/schemas/Status" }
+              - { type: string, enum: [all] }
+        - name: sort
+          in: query
+          description: |
+            `added` (default): most recently added first. `title`: A to Z in the
+            language of `lang`. `year`: newest release year first. `rating`: the
+            user's own rating, highest first.
+          schema:
+            type: string
+            enum: [added, title, year, rating]
       responses:
         "200":
           description: The list; empty for a new user.
@@ -635,16 +657,39 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, counts]
                 additionalProperties: false
                 properties:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/ListItem" }
+                  counts:
+                    type: object
+                    description: Entries per status over the whole list, and `all` for the total.
+                    required: [all, planning, in_progress, completed, paused, dropped]
+                    additionalProperties: false
+                    properties:
+                      all: { type: integer, minimum: 0 }
+                      planning: { type: integer, minimum: 0 }
+                      in_progress: { type: integer, minimum: 0 }
+                      completed: { type: integer, minimum: 0 }
+                      paused: { type: integer, minimum: 0 }
+                      dropped: { type: integer, minimum: 0 }
               example:
                 items:
                   - { titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+                counts: { all: 1, planning: 1, in_progress: 0, completed: 0, paused: 0, dropped: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422":
+          description: "`status` is not `all` or a status, or `sort` is not a known order (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { sort: invalid }
         "500": { $ref: "#/components/responses/Internal" }
     post:
       tags: [list]
