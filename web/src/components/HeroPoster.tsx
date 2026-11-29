@@ -145,7 +145,6 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
       {picker && titleId !== undefined && (
         <PosterPicker
           titleId={titleId}
-          pending={set.isPending}
           error={set.error}
           onChoose={choose}
           onClose={() => {

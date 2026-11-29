@@ -89,6 +89,7 @@ export const ru: Record<MessageKey, string> = {
   'poster.option': 'Постер {{n}}',
   'poster.zoom': 'Открыть постер целиком',
   'poster.use': 'Выбрать этот постер',
+  'poster.useNone': 'Без постера (по умолчанию)',
   'poster.selected': 'Выбран',
   'poster.prev': 'Предыдущий постер',
   'poster.next': 'Следующий постер',

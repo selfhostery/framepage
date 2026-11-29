@@ -439,7 +439,7 @@ test('undo restores the language the choice was made in, not the current one', a
   expect((await (await page.request.get('/api/movies/tmdb/157336?lang=ru')).json()).posterCustom).toBe(false)
 })
 
-test("a movie's poster saves go to the server one after another", async ({ page }) => {
+test("a movie's poster saves go to the server one after another, and the picker waits for a running Undo", async ({ page }) => {
   await start(page, 'posterOrder', 157336)
   await page.goto('/')
   await page.getByRole('link', { name: /Interstellar/ }).click()
@@ -464,11 +464,13 @@ test("a movie's poster saves go to the server one after another", async ({ page 
   await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
   await page.goForward()
   await openPicker(page)
-  await tiles(page).nth(2).click()
-  await page.waitForTimeout(500)
-  expect(sent).toEqual([null]) // the second save waits for the first
+  // While the Undo runs, the picker takes no new choice: nothing more is sent.
+  await expect(tiles(page).nth(2)).toBeDisabled()
+  expect(sent).toEqual([null])
 
   release()
+  await expect(tiles(page).nth(2)).toBeEnabled()
+  await tiles(page).nth(2).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
   expect(sent).toEqual([null, '/interstellar-en-3.jpg'])
 })
@@ -491,11 +493,13 @@ test('undo restores what the server replaced, even when an earlier undo was stil
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => held).toBe(1)
 
-  // The picker still shows B as current; choosing C is queued behind the undo.
+  // The picker still shows B as current, but takes no choice while the undo runs.
   await openPicker(page)
   await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'true')
-  await tiles(page).nth(2).click() // C
+  await expect(tiles(page).nth(2)).toBeDisabled()
   release()
+  await expect(tiles(page).nth(2)).toBeEnabled()
+  await tiles(page).nth(2).click() // C
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
 
   // Undo of C goes back to the default (what was stored right before C), not to B.
@@ -616,10 +620,56 @@ test('an open picker shows the right current poster after an Undo finishes', asy
   await expect.poll(() => held).toBe(1)
   await openPicker(page)
   await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'true')
+  // While the Undo runs, nothing can be chosen (a click on "current" would just close the picker).
+  await expect(tiles(page).nth(1)).toBeDisabled()
+  await expect(tiles(page).first()).toBeDisabled()
 
   release()
   await expect(tiles(page).first()).toHaveAttribute('aria-checked', 'true')
   await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'false')
+  await expect(tiles(page).first()).toBeEnabled()
+  await expect(tiles(page).nth(1)).toBeEnabled()
+})
+
+test('a failure to load the posters does not talk about a TMDB key', async ({ page }) => {
+  await start(page, 'posterLoadFails', 157336)
+  await page.goto('/movies/157336')
+  await page.route('**/api/list/*/posters*', (route) =>
+    route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is down' } } }),
+  )
+  await hero(page).getByRole('button', { name: 'Change poster' }).click()
+  await expect(picker(page).getByRole('alert')).toHaveText('TMDB is not responding right now. Try again in a minute.')
+})
+
+test('a movie without a default poster: the own choice can be cleared from the picker', async ({ page }) => {
+  await start(page, 'posterNoDefault', 157336)
+  await page.goto('/movies/157336')
+  // TMDB "has" no default poster; the user's own choice is the current one.
+  await page.route('**/api/list/*/posters*', (route) =>
+    route.fulfill({
+      json: {
+        posters: [
+          { path: '/interstellar-en-2.jpg', width: 1000, height: 1500 },
+          { path: '/interstellar-en-3.jpg', width: 1000, height: 1500 },
+        ],
+        defaultPath: '',
+        currentPath: '/interstellar-en-2.jpg',
+        imageBaseUrl: TMDB_IMAGES,
+      },
+    }),
+  )
+  await openPicker(page)
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/poster'))
+  await picker(page).getByRole('button', { name: 'Use the default (no poster)' }).click()
+  expect((await sent).postDataJSON()).toEqual({ lang: 'en', path: null })
+  await expect(toast(page)).toContainText('Back to the default poster')
+})
+
+test('a movie with a default poster has no "no poster" button', async ({ page }) => {
+  await start(page, 'posterHasDefault', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  await expect(picker(page).getByRole('button', { name: 'Use the default (no poster)' })).toHaveCount(0)
 })
 
 test("an Undo keeps its own movie's order after the user went to another movie and back", async ({ page }) => {
@@ -649,12 +699,13 @@ test("an Undo keeps its own movie's order after the user went to another movie a
   await page.goBack()
   await page.getByRole('link', { name: /Interstellar/ }).click()
   await openPicker(page)
-  await tiles(page).nth(2).click()
-  // The choice is queued: the picker shows it as saving (tiles disabled), yet nothing new was sent.
+  // The Undo is still counted for this movie: the picker takes no choice, nothing new is sent.
   await expect(tiles(page).nth(2)).toBeDisabled()
-  expect(sent).toEqual([null]) // the new choice waits for the Undo
+  expect(sent).toEqual([null])
 
   release()
+  await expect(tiles(page).nth(2)).toBeEnabled()
+  await tiles(page).nth(2).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
   expect(sent).toEqual([null, '/interstellar-en-3.jpg'])
   expect((await (await page.request.get('/api/movies/tmdb/157336?lang=en')).json()).posterPath).toBe('/interstellar-en-3.jpg')

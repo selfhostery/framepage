@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { imageUrl, tmdbImageUrl, useMoviePosters } from '../api/catalog'
+import { useIsMutating } from '@tanstack/react-query'
+import { imageUrl, posterMutationKey, tmdbImageUrl, useMoviePosters } from '../api/catalog'
 import { useTranslation } from 'react-i18next'
-import { errorMessage } from '../lib/errors'
+import { errorMessage, movieErrorMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
 import { Poster } from './Poster'
 import { FormError } from './ui/FormError'
@@ -180,13 +181,11 @@ export function PosterViewer({
  */
 export function PosterPicker({
   titleId,
-  pending,
   error,
   onChoose,
   onClose,
 }: {
   titleId: number
-  pending: boolean
   error: unknown
   onChoose: (next: string | null) => void
   onClose: () => void
@@ -194,6 +193,8 @@ export function PosterPicker({
   const { t } = useTranslation()
   const locale = useLocale()
   const q = useMoviePosters(titleId, locale, true)
+  // Any poster save of this movie (a choice here, or an Undo from a toast) still running.
+  const pending = useIsMutating({ mutationKey: posterMutationKey(titleId) }) > 0
   const [viewing, setViewing] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   useRestoreFocus()
@@ -245,7 +246,7 @@ export function PosterPicker({
           </div>
 
           <div className="px-5 pb-5">
-            <FormError>{q.isError ? errorMessage(t, q.error) : error ? errorMessage(t, error) : null}</FormError>
+            <FormError>{q.isError ? movieErrorMessage(t, q.error) : error ? errorMessage(t, error) : null}</FormError>
             {q.isPending ? (
               <>
                 <p role="status" className="flex items-center gap-2.5 py-4 text-muted">
@@ -315,6 +316,16 @@ export function PosterPicker({
                   })}
                 </div>
                 {data.posters.length < 2 && <p className="mt-3.5 text-sm text-muted">{t('poster.onlyOne')}</p>}
+                {data.defaultPath === '' && data.currentPath !== '' && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => onChoose(null)}
+                    className="mt-3.5 rounded-xl bg-line/60 px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+                  >
+                    {t('poster.useNone')}
+                  </button>
+                )}
               </>
             ) : null}
           </div>

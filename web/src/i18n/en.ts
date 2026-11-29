@@ -88,6 +88,7 @@ export const en = {
   'poster.option': 'Poster {{n}}',
   'poster.zoom': 'View full poster',
   'poster.use': 'Use this poster',
+  'poster.useNone': 'Use the default (no poster)',
   'poster.selected': 'Selected',
   'poster.prev': 'Previous poster',
   'poster.next': 'Next poster',

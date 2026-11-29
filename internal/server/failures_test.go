@@ -607,7 +607,10 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		expectStatus(t, resp, http.StatusCreated)
 		fs.set("ApplyPosterChoices", false)
 		if d := details(t, user, 157336, "en"); d.PosterPath == "" {
-			t.Fatalf("the entry must be in the list: %+v", d)
+			t.Fatalf("the movie must still show its default poster: %+v", d)
+		}
+		if got := listPoster(t, user, "en"); got != "/interstellar.jpg" {
+			t.Fatalf("the entry must be in the user's list with the default poster, got %q", got)
 		}
 	})
 }

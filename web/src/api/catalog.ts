@@ -233,6 +233,9 @@ export function useMoviePosters(titleId: number, lang: Language, enabled: boolea
 type PosterSave = { titleId: number; lang: Language; path: string | null }
 type PosterSaved = { posterPath: string; posterCustom: boolean; previous: string | null }
 
+/** Key shared by all poster saves of one movie (choose and Undo), to tell whether any is running. */
+export const posterMutationKey = (titleId: number) => ['poster', titleId] as const
+
 /**
  * The options of a poster save for one movie. The scope makes saves for one
  * movie run one after another, like its other changes. After a save the movie
@@ -240,6 +243,7 @@ type PosterSaved = { posterPath: string; posterCustom: boolean; previous: string
  */
 function posterMutation(qc: QueryClient, scopeTitleId: number) {
   return {
+    mutationKey: posterMutationKey(scopeTitleId),
     scope: { id: `poster-${scopeTitleId}` },
     mutationFn: (v: PosterSave) =>
       api<PosterSaved>(`/list/${v.titleId}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) }),
