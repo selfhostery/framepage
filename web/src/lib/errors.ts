@@ -9,6 +9,8 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof NetworkError) return t('error.network')
   if (err instanceof ApiError && err.code === 'invalid_credentials') return t('error.invalid_credentials')
   if (err instanceof ApiError && err.code === 'already_set_up') return t('error.already_set_up')
+  if (err instanceof ApiError && err.code === 'registration_closed') return t('error.registration_closed')
+  if (err instanceof ApiError && err.code === 'forbidden') return t('error.forbidden')
   return t('error.generic')
 }
 
@@ -18,6 +20,8 @@ export function fieldMessage(t: TFunction, field: string, problem: string): stri
       return t('fieldError.email.invalid')
     case 'email.too_long':
       return t('fieldError.email.too_long')
+    case 'email.taken':
+      return t('fieldError.email.taken')
     case 'password.too_short':
       return t('fieldError.password.too_short')
     case 'password.too_long':

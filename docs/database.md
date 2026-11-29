@@ -91,13 +91,25 @@ Signing out deletes the row.
 
 ### `app_settings` — server-wide settings
 
-Added in `0001_init.sql`. Key/value pairs for settings of the whole server, for example whether registration is open. No keys are used yet.
+Added in `0001_init.sql`. Key/value pairs for settings of the whole server. A key that has never been set simply has no row, and the server then uses its default.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `key` | TEXT | primary key | setting name |
 | `value` | TEXT | not null | setting value as text |
 | `updated_at` | TEXT | not null, default now | when it was last changed |
+
+Known keys:
+
+| Key | Values | Default (no row) | Meaning |
+|---|---|---|---|
+| `registration_open` | `1` = anyone may sign up, `0` = closed; any other value counts as closed | closed | whether `POST /api/register` accepts new accounts; changed by an administrator with `PUT /api/admin/registration` |
+
+Example rows:
+
+| key | value | updated_at |
+|---|---|---|
+| `registration_open` | `1` | `2026-11-29T14:20:07.518Z` |
 
 ### `goose_db_version` — applied migrations
 

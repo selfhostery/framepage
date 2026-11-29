@@ -19,8 +19,11 @@ test.describe('signed out', () => {
     await expect(page).toHaveURL(/\/login\?next=%2F$/)
   })
 
-  test('there is no registration link yet', async ({ page }) => {
+  test('there is no registration link while registration is closed', async ({ page }) => {
+    // The switch is server-wide and registration.spec.ts flips it, so this plays "closed".
+    await page.route('**/api/registration', (route) => route.fulfill({ json: { open: false } }))
     await page.goto('/login')
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await expect(page.getByRole('link')).toHaveCount(0)
   })
 

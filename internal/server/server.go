@@ -20,10 +20,14 @@ type DataStore interface {
 	HasUsers(ctx context.Context) (bool, error)
 	CreateFirstAdmin(ctx context.Context, email, passwordHash string) (store.User, error)
 	UserByEmail(ctx context.Context, email string) (store.User, error)
+	CreateUser(ctx context.Context, email, passwordHash string, role store.Role) (store.User, error)
 
 	CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
+
+	RegistrationOpen(ctx context.Context) (bool, error)
+	SetRegistrationOpen(ctx context.Context, open bool) error
 }
 
 // Deps are the server's dependencies, passed in so tests can swap them.
@@ -60,6 +64,10 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/me", s.requireUser(http.HandlerFunc(s.handleMe)))
+
+	mux.HandleFunc("GET /api/registration", s.handleRegistrationStatus)
+	mux.HandleFunc("POST /api/register", s.handleRegister)
+	mux.Handle("PUT /api/admin/registration", s.requireAdmin(http.HandlerFunc(s.handleSetRegistration)))
 
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)

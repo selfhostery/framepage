@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { shownName, useLogout, type User } from '../api/auth'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { errorMessage } from '../lib/errors'
 
 export function UserMenu({ user }: { user: User }) {
@@ -60,6 +61,16 @@ export function UserMenu({ user }: { user: User }) {
               {t(`role.${user.role}`)}
             </div>
           </div>
+          {user.role === 'admin' && (
+            <Link
+              to="/server"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="mt-1 block w-full rounded-lg px-2.5 py-2 text-left text-sm hover:bg-bg"
+            >
+              {t('menu.server')}
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"

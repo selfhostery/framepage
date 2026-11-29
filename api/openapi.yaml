@@ -32,6 +32,8 @@ tags:
     description: Server status.
   - name: accounts
     description: First run, sign-in, sessions.
+  - name: registration
+    description: Whether visitors may create accounts, and creating them.
 
 paths:
   /api/health:
@@ -196,13 +198,118 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/registration:
+    get:
+      tags: [registration]
+      operationId: getRegistration
+      summary: May visitors create an account
+      description: Public. Closed until an administrator opens it; the sign-in page shows its sign-up link only while it is open.
+      responses:
+        "200":
+          description: "`open` is false until an administrator opens registration."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+              example: { open: false }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/registration:
+    put:
+      tags: [registration]
+      operationId: setRegistration
+      summary: Open or close registration
+      description: Administrators only. Closing it does not sign out or lock out anyone who already has an account.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Registration" }
+            example: { open: true }
+      responses:
+        "200":
+          description: The new state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+              example: { open: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`open` is missing (`validation_failed`, field code `required`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { open: required }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/register:
+    post:
+      tags: [registration]
+      operationId: register
+      summary: Create an account and sign in
+      description: |
+        Works only while registration is open; otherwise it answers 403
+        `registration_closed` at once, before looking at the fields. The new
+        account is always a regular user (`role: user`). The e-mail is
+        case-insensitive.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+            example: { email: anna@example.com, password: Anna-password-1 }
+      responses:
+        "201":
+          description: The account is created and signed in on this client.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example: { id: 2, email: anna@example.com, displayName: "", role: user }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403":
+          description: "Registration is closed (`registration_closed`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: registration_closed, message: registration is closed } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: |
+            A field is wrong (`validation_failed`): the same rules as for
+            `POST /api/setup`, plus e-mail `taken` when an account with that
+            address exists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { email: taken }
+        "500": { $ref: "#/components/responses/Internal" }
+
 components:
   securitySchemes:
     session:
       type: apiKey
       in: cookie
       name: framepage_session
-      description: Set by `POST /api/setup` and `POST /api/auth/login`.
+      description: Set by `POST /api/setup`, `POST /api/register` and `POST /api/auth/login`.
 
   headers:
     SessionCookie:
@@ -226,6 +333,15 @@ components:
       additionalProperties: false
       properties:
         needsSetup: { type: boolean }
+
+    Registration:
+      type: object
+      required: [open]
+      additionalProperties: false
+      properties:
+        open:
+          type: boolean
+          description: True while visitors may create accounts.
 
     Credentials:
       type: object
@@ -284,7 +400,7 @@ components:
               description: Each wrong field and what is wrong with it.
               additionalProperties:
                 type: string
-                enum: [required, too_short, too_long, invalid, weak]
+                enum: [required, too_short, too_long, invalid, weak, taken]
 
   responses:
     BadRequest:
