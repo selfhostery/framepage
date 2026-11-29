@@ -285,3 +285,24 @@ func TestYearOf(t *testing.T) {
 		}
 	}
 }
+
+// failingPosters is the real store whose poster overlay fails.
+type failingPosters struct{ *store.Store }
+
+func (failingPosters) ApplyPosterChoices(context.Context, int64, []store.Title) error {
+	return errors.New("disk on fire")
+}
+
+// The entry is saved before the user's poster is applied; if only that
+// overlay fails, Add still succeeds and returns the unmodified title.
+func TestAddSurvivesAFailingPosterOverlay(t *testing.T) {
+	e := newEnv(t, true)
+	e.svc.Store = failingPosters{e.store}
+	entry, title, created, err := e.svc.Add(context.Background(), e.user.ID, 157336, store.StatusPlanning)
+	if err != nil || !created || entry.TitleID != title.ID || title.ID == 0 {
+		t.Fatalf("add: %+v %+v %v %v", entry, title, created, err)
+	}
+	if _, err := e.store.EntryFor(context.Background(), e.user.ID, title.ID); err != nil {
+		t.Fatalf("the entry must be saved: %v", err)
+	}
+}

@@ -36,9 +36,11 @@ type titleJSON struct {
 	Countries     []string `json:"countries,omitempty"`
 	Overview      string   `json:"overview,omitempty"`
 	PosterPath    string   `json:"posterPath"`
-	BackdropPath  string   `json:"backdropPath,omitempty"`
-	VoteAverage   *float64 `json:"voteAverage,omitempty"`
-	VoteCount     *int     `json:"voteCount,omitempty"`
+	// PosterCustom: posterPath is the user's own choice (detail responses only).
+	PosterCustom *bool    `json:"posterCustom,omitempty"`
+	BackdropPath string   `json:"backdropPath,omitempty"`
+	VoteAverage  *float64 `json:"voteAverage,omitempty"`
+	VoteCount    *int     `json:"voteCount,omitempty"`
 	// Status is the signed-in user's status, null if not in their list.
 	Status *string `json:"status"`
 	// Entry is the user's own data (detail responses only), null if not in their list.
@@ -186,6 +188,8 @@ func (s *server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j := toTitleJSON(p.Title, lang(r), p.Status, false)
+	custom := p.Title.PosterChoices[lang(r)] != ""
+	j.PosterCustom = &custom
 	if p.Entry != nil {
 		j.Entry = toEntryJSON(*p.Entry)
 	}

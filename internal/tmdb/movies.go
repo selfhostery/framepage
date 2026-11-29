@@ -143,6 +143,33 @@ func (c *Client) SearchMovies(ctx context.Context, key Key, query, lang string) 
 	return body.Results, err
 }
 
+// Image is one poster from /movie/{id}/images.
+type Image struct {
+	FilePath string  `json:"file_path"`
+	Width    int     `json:"width"`
+	Height   int     `json:"height"`
+	ISO      *string `json:"iso_639_1"` // nil: no text on the image
+}
+
+// MoviePosters returns the movie's posters with text in lang ("ru"/"en"), in
+// TMDB order. Textless posters and other languages are left out.
+func (c *Client) MoviePosters(ctx context.Context, key Key, id int, lang string) ([]Image, error) {
+	var body struct {
+		Posters []Image `json:"posters"`
+	}
+	err := c.get(ctx, key, "/movie/"+strconv.Itoa(id)+"/images", map[string]string{"include_image_language": lang}, &body)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Image, 0, len(body.Posters))
+	for _, p := range body.Posters {
+		if p.ISO != nil && *p.ISO == lang && p.FilePath != "" {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
 // Movie returns full details with credits in lang ("ru"/"en").
 func (c *Client) Movie(ctx context.Context, key Key, id int, lang string) (Movie, error) {
 	var m Movie

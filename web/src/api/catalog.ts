@@ -1,5 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MutationObserver, keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
+import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 
 export type Status = 'planning' | 'in_progress' | 'completed' | 'paused' | 'dropped'
@@ -23,6 +24,8 @@ export interface Movie {
   countries?: string[]
   overview?: string
   backdropPath?: string
+  /** True when posterPath is the user's own choice (details only). */
+  posterCustom?: boolean
   voteAverage?: number
   voteCount?: number
   /** The user's own data; present in details when the movie is in their list. */
@@ -201,6 +204,95 @@ export function useRestoreEntry(tmdbId: number) {
       if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
     },
   })
+}
+
+/** A TMDB image straight from TMDB's image server (no key needed; nothing saved on our side). */
+export function tmdbImageUrl(baseUrl: string, path: string, size: string): string {
+  return `${baseUrl}/${size}${path}`
+}
+
+/** Posters TMDB has in the interface language, and which one the user sees now. */
+export interface PosterChoices {
+  posters: { path: string; width: number; height: number }[]
+  defaultPath: string
+  currentPath: string
+  /** TMDB's image server: the picker loads posters straight from it, so only the chosen one is saved by us. */
+  imageBaseUrl: string
+}
+
+/** Asks TMDB (through our server) for the posters; call it only while the picker is open. */
+export function useMoviePosters(titleId: number, lang: Language, enabled: boolean) {
+  return useQuery({
+    queryKey: ['posters', lang, titleId],
+    queryFn: () => api<PosterChoices>(`/list/${titleId}/posters?lang=${lang}`),
+    enabled,
+    retry: false,
+    gcTime: 0, // not kept after the picker closes: "current" must be fresh next time
+  })
+}
+
+/** userId: the account that made the choice; the save is not sent for another one. */
+type PosterSave = { titleId: number; lang: Language; path: string | null; userId: number }
+type PosterSaved = { posterPath: string; posterCustom: boolean; previous: string | null }
+
+/** Key shared by all poster saves of one movie (choose and Undo), to tell whether any is running. */
+export const posterMutationKey = (titleId: number) => ['poster', titleId] as const
+
+/**
+ * The options of a poster save for one movie. The scope makes saves for one
+ * movie run one after another, like its other changes. After a save the movie
+ * everywhere, and a picker that is open for it (its "current"), are refetched.
+ */
+function posterMutation(qc: QueryClient, scopeTitleId: number) {
+  return {
+    mutationKey: posterMutationKey(scopeTitleId),
+    scope: { id: `poster-${scopeTitleId}` },
+    mutationFn: async (v: PosterSave) => {
+      // A save can wait in line behind another one for the movie. If its account has signed
+      // out meanwhile (or another one signed in), it must not be sent with that session.
+      if (qc.getQueryData<User | null>(meKey)?.id !== v.userId) {
+        throw new ApiError(401, 'unauthenticated', 'the account that chose this poster is no longer signed in')
+      }
+      return api<PosterSaved>(`/list/${v.titleId}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) })
+    },
+    // Returned, so the save stays pending until an open picker has its new "current":
+    // until then it must not act on the old one.
+    onSuccess: (_: PosterSaved, v: PosterSave) => {
+      invalidateMovie(qc)
+      return qc.invalidateQueries({ queryKey: ['posters', v.lang, v.titleId] })
+    },
+  }
+}
+
+/**
+ * Picks the user's own poster for a language; path null goes back to the
+ * default. The language is part of the call (not of the hook), so it is saved in
+ * the language it was chosen in. Saves for one movie run one after another (a
+ * mutation scope). The answer says which own poster the save replaced (null: the
+ * default), read by the server right before the write: that is what an Undo
+ * restores. For the movie the page shows; an Undo, which can run on another
+ * page, uses {@link useUndoPoster}.
+ */
+export function useSetPoster(titleId: number | undefined) {
+  const qc = useQueryClient()
+  return useMutation(posterMutation(qc, titleId ?? 0))
+}
+
+/**
+ * Saves a poster for the movie in the call, in that movie's scope, wherever the
+ * user is by now. A hook's scope is fixed by the movie of the page it was made
+ * on, so an Undo made there would queue (or not queue) in the wrong place after
+ * the user went to another movie; this makes one observer per call instead, with
+ * the scope of the call's own movie. Nothing here belongs to a component, so it
+ * works after the page is gone.
+ */
+export function useUndoPoster() {
+  const qc = useQueryClient()
+  return (v: PosterSave) => {
+    const observer = new MutationObserver(qc, posterMutation(qc, v.titleId))
+    // Released once settled, so finished Undos don't pile up in the mutation cache.
+    return observer.mutate(v).finally(() => observer.reset())
+  }
 }
 
 /** Address of a TMDB image on OUR server (it keeps a copy); null when there is none. */

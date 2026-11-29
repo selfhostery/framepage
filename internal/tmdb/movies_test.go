@@ -40,6 +40,31 @@ func TestSearchMovies(t *testing.T) {
 	}
 }
 
+func TestMoviePosters(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	ctx := context.Background()
+	en, err := c.MoviePosters(ctx, key, 157336, "en")
+	if err != nil || len(en) != 3 || en[0].FilePath != "/interstellar.jpg" || en[1].FilePath != "/interstellar-en-2.jpg" ||
+		en[0].Width == 0 || en[0].Height == 0 || *en[0].ISO != "en" {
+		t.Fatalf("en: %+v %v", en, err)
+	}
+	ru, err := c.MoviePosters(ctx, key, 157336, "ru")
+	if err != nil || len(ru) != 2 || ru[0].FilePath != "/interstellar-ru.jpg" {
+		t.Fatalf("ru: %+v %v", ru, err)
+	}
+	one, err := c.MoviePosters(ctx, key, 129, "en")
+	if err != nil || len(one) != 1 {
+		t.Fatalf("spirited: %+v %v", one, err)
+	}
+	if _, err := c.MoviePosters(ctx, key, 1, "en"); !errors.Is(err, tmdb.ErrNotFound) {
+		t.Fatalf("missing movie: %v", err)
+	}
+	if _, err := c.MoviePosters(ctx, tmdb.Key{Value: tmdbfake.RejectedAPIKey, Format: tmdb.FormatAPIKey}, 129, "en"); !errors.Is(err, tmdb.ErrRejected) {
+		t.Fatalf("bad key: %v", err)
+	}
+}
+
 func TestMovieDetails(t *testing.T) {
 	c := fakeClient(t)
 	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}

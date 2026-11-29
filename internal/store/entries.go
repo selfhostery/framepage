@@ -179,6 +179,9 @@ func (s *Store) ListEntries(ctx context.Context, userID int64) ([]ListItem, erro
 	if err := s.loadTexts(ctx, titles); err != nil {
 		return nil, err
 	}
+	if err := s.ApplyPosterChoices(ctx, userID, titles); err != nil {
+		return nil, err
+	}
 	for i := range items {
 		items[i].Title = titles[i]
 	}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
@@ -47,6 +48,9 @@ type Store interface {
 	DeleteEntry(ctx context.Context, userID, titleID int64) (store.Entry, error)
 	PutEntry(ctx context.Context, e store.Entry) (store.Entry, error)
 	TitleByID(ctx context.Context, id int64) (store.Title, error)
+	SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error)
+	ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error)
+	ApplyPosterChoices(ctx context.Context, userID int64, titles []store.Title) error
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -104,6 +108,7 @@ func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, erro
 type TMDB interface {
 	SearchMovies(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
 	Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error)
+	MoviePosters(ctx context.Context, key tmdb.Key, id int, lang string) ([]tmdb.Image, error)
 }
 
 // Opener decrypts the stored TMDB key (*secret.Box).
@@ -190,7 +195,11 @@ type Preview struct {
 func (s *Service) Preview(ctx context.Context, userID int64, tmdbID int, lang string) (Preview, error) {
 	t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeMovie, tmdbID)
 	if err == nil {
-		p := Preview{Title: t}
+		ts := []store.Title{t}
+		if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
+			return Preview{}, err
+		}
+		p := Preview{Title: ts[0]}
 		e, err := s.Store.EntryFor(ctx, userID, t.ID)
 		switch {
 		case err == nil:
@@ -235,7 +244,18 @@ func (s *Service) Add(ctx context.Context, userID int64, tmdbID int, status stri
 		return store.Entry{}, store.Title{}, false, err
 	}
 	e, created, err := s.Store.AddEntry(ctx, userID, t.ID, status, s.Now())
-	return e, t, created, err
+	if err != nil {
+		return store.Entry{}, store.Title{}, false, err
+	}
+	// A poster chosen before the movie was removed comes back with it. The
+	// entry is already saved, so a failure here must not report a failed add:
+	// answer with the unmodified title (the poster shows up on the next load).
+	ts := []store.Title{t}
+	if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
+		slog.Warn("poster choices not applied after adding a movie", "titleId", t.ID, "error", err)
+		return e, t, created, nil
+	}
+	return e, ts[0], created, nil
 }
 
 // fetchAndSave loads a movie from TMDB in all catalog languages and stores it.

@@ -881,6 +881,144 @@ paths:
                   fields: { status: invalid }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/list/{titleId}/posters:
+    parameters:
+      - name: titleId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+        description: The movie's id in the shared catalog (`titleId`).
+    get:
+      tags: [list]
+      operationId: listMoviePosters
+      summary: The posters a user can pick from for a movie in their list
+      description: |
+        Asks TMDB, so a client calls it only when the poster picker opens. Only
+        posters with text in the asked language are listed (textless ones and
+        other languages are left out), in TMDB's order; the default poster is
+        always among them, and so is the user's current poster even when TMDB
+        no longer lists it. `imageBaseUrl` is TMDB's image server: a client
+        shows these posters straight from it (no key needed), so only the poster
+        the user picks is saved by the server. A movie that is not in the user's
+        list is `not_in_list`.
+      security:
+        - session: []
+      parameters:
+        - name: lang
+          in: query
+          required: true
+          schema: { type: string, enum: [ru, en] }
+          description: The interface language.
+      responses:
+        "200":
+          description: The posters, the default one and the one the user sees now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [posters, defaultPath, currentPath, imageBaseUrl]
+                additionalProperties: false
+                properties:
+                  posters:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, width, height]
+                      additionalProperties: false
+                      properties:
+                        path: { type: string, description: "An image address part, like `posterPath`." }
+                        width: { type: integer, description: "Pixels; 0 when unknown." }
+                        height: { type: integer, description: "Pixels; 0 when unknown." }
+                  defaultPath: { type: string, description: "The catalog's poster for the language; empty when there is none." }
+                  currentPath: { type: string, description: "The poster the user sees now: their own choice, or else the default." }
+                  imageBaseUrl: { type: string, description: "TMDB's image server; a poster is at `{imageBaseUrl}/{size}{path}`." }
+              example:
+                posters:
+                  - { path: /example.jpg, width: 1000, height: 1500 }
+                  - { path: /example-2.jpg, width: 2000, height: 3000 }
+                defaultPath: /example.jpg
+                currentPath: /example.jpg
+                imageBaseUrl: https://images.example.com/t/p
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotInList" }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "422":
+          description: "`lang` is missing or not `ru` or `en` (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { lang: invalid }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/list/{titleId}/poster:
+    parameters:
+      - name: titleId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+        description: The movie's id in the shared catalog (`titleId`).
+    put:
+      tags: [list]
+      operationId: setMoviePoster
+      summary: Pick the user's own poster for a movie in their list
+      description: |
+        The choice is personal (nobody else sees it) and separate for each
+        language. `path` is the poster's file, e.g. `/abc.jpg`; `null`, or the
+        default poster itself, goes back to the default. No TMDB call. The choice
+        stays when the movie is removed from the list and applies again when it
+        comes back; it is shown only while the movie is in the list. A movie that
+        is not in the user's list is `not_in_list`.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lang, path]
+              additionalProperties: false
+              properties:
+                lang: { type: string, enum: [ru, en] }
+                path: { type: [string, "null"], pattern: '^/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$', description: "A file name with a leading slash, no folders and no dots but the extension's, up to 100 characters before it; the same rule as for `/api/images`. Must be sent; `null` goes back to the default." }
+            example: { lang: en, path: /example-2.jpg }
+      responses:
+        "200":
+          description: The poster the user sees now, and the choice this call replaced.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [posterPath, posterCustom, previous]
+                additionalProperties: false
+                properties:
+                  posterPath: { type: string }
+                  posterCustom: { type: boolean, description: "True when it is the user's own choice, false for the default." }
+                  previous: { type: [string, "null"], description: "The user's own poster for this language as stored right before this write (read and written in one transaction), so an Undo restores exactly it; `null` when the default was shown." }
+              example: { posterPath: /example-2.jpg, posterCustom: true, previous: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/NotInList" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`lang` is not `ru` or `en` (`invalid`), or `path` is missing (`required`) or not a poster file name (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { path: invalid }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/images/{size}/{file}:
     get:
       tags: [movies]
@@ -1112,6 +1250,7 @@ components:
           description: ISO 3166-1 country codes.
         overview: { type: string }
         backdropPath: { type: string, description: "As `posterPath`, for the wide picture." }
+        posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`). Only with the preview." }
         entry:
           description: The user's own data for it (status, rating, note, when added). Only with the preview, and only when it is in their list.
           $ref: "#/components/schemas/Entry"

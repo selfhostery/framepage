@@ -243,6 +243,27 @@ func (f *flakyStore) TitleByID(ctx context.Context, id int64) (store.Title, erro
 	return f.DataStore.TitleByID(ctx, id)
 }
 
+func (f *flakyStore) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error) {
+	if f.failing("SetPosterChoice") {
+		return "", errDiskOnFire
+	}
+	return f.DataStore.SetPosterChoice(ctx, userID, titleID, lang, path, now)
+}
+
+func (f *flakyStore) ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error) {
+	if f.failing("ClearPosterChoice") {
+		return "", errDiskOnFire
+	}
+	return f.DataStore.ClearPosterChoice(ctx, userID, titleID, lang)
+}
+
+func (f *flakyStore) ApplyPosterChoices(ctx context.Context, userID int64, titles []store.Title) error {
+	if f.failing("ApplyPosterChoices") {
+		return errDiskOnFire
+	}
+	return f.DataStore.ApplyPosterChoices(ctx, userID, titles)
+}
+
 func newFlakyEnv(t *testing.T) (*testEnv, *flakyStore) {
 	t.Helper()
 	var fs *flakyStore
@@ -519,4 +540,77 @@ func TestEntryDatabaseErrors(t *testing.T) {
 			expectStatus(t, user.do(t, http.MethodPut, path, body), http.StatusOK)
 		})
 	}
+}
+
+// The poster endpoints: a failed request changes nothing, and the same request
+// works once the database is back.
+func TestPosterDatabaseErrors(t *testing.T) {
+	t.Run("posters list", func(t *testing.T) {
+		for _, method := range []string{"EntryFor", "TitleByID", "GetTMDBKey", "ApplyPosterChoices"} {
+			t.Run(method, func(t *testing.T) {
+				_, fs, user := movieClient(t)
+				m := addEN(t, user, 157336)
+				path := fmt.Sprintf("/api/list/%d/posters?lang=en", m.TitleID)
+				fs.set(method, true)
+				expectInternal(t, user.do(t, http.MethodGet, path, nil))
+				fs.set(method, false)
+				expectStatus(t, user.do(t, http.MethodGet, path, nil), http.StatusOK)
+			})
+		}
+	})
+	t.Run("set poster", func(t *testing.T) {
+		for _, method := range []string{"EntryFor", "TitleByID", "SetPosterChoice"} {
+			t.Run(method, func(t *testing.T) {
+				_, fs, user := movieClient(t)
+				m := addEN(t, user, 157336)
+				fs.set(method, true)
+				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d/poster", m.TitleID), map[string]any{"lang": "en", "path": "/interstellar-en-2.jpg"}))
+				fs.set(method, false)
+				if d := details(t, user, 157336, "en"); d.PosterCustom {
+					t.Fatalf("a failed save must change nothing: %+v", d)
+				}
+				setPoster(t, user, m.TitleID, "en", "/interstellar-en-2.jpg")
+			})
+		}
+	})
+	t.Run("clear poster", func(t *testing.T) {
+		_, fs, user := movieClient(t)
+		m := addEN(t, user, 157336)
+		setPoster(t, user, m.TitleID, "en", "/interstellar-en-2.jpg")
+		fs.set("ClearPosterChoice", true)
+		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d/poster", m.TitleID), map[string]any{"lang": "en", "path": nil}))
+		fs.set("ClearPosterChoice", false)
+		if d := details(t, user, 157336, "en"); !d.PosterCustom {
+			t.Fatalf("a failed clear must keep the choice: %+v", d)
+		}
+		if got := setPoster(t, user, m.TitleID, "en", nil); got.PosterCustom {
+			t.Fatalf("clear: %+v", got)
+		}
+	})
+	// The choice is applied in one place. Search and the list apply it inside
+	// the store itself (not through the wrapper), so only the places where the
+	// service calls it can fail here: details and add.
+	t.Run("apply in details", func(t *testing.T) {
+		_, fs, user := movieClient(t)
+		addEN(t, user, 157336)
+		fs.set("ApplyPosterChoices", true)
+		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336?lang=en", nil))
+		fs.set("ApplyPosterChoices", false)
+		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336?lang=en", nil), http.StatusOK)
+	})
+	t.Run("apply in add", func(t *testing.T) {
+		_, fs, user := movieClient(t)
+		fs.set("ApplyPosterChoices", true)
+		// The entry is saved, so the add succeeds (with the default poster) even
+		// though the user's own poster could not be applied.
+		resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"tmdbId": 157336, "status": "planning", "lang": "en"})
+		expectStatus(t, resp, http.StatusCreated)
+		fs.set("ApplyPosterChoices", false)
+		if d := details(t, user, 157336, "en"); d.PosterPath == "" {
+			t.Fatalf("the movie must still show its default poster: %+v", d)
+		}
+		if got := listPoster(t, user, "en"); got != "/interstellar.jpg" {
+			t.Fatalf("the entry must be in the user's list with the default poster, got %q", got)
+		}
+	})
 }
