@@ -109,7 +109,10 @@ export function useMovie(id: string | null, lang: Language) {
     queryKey: ['movie', lang, id],
     queryFn: async () => {
       const m = await api<Movie>(`/movies/${id}?lang=${lang}`)
-      qc.setQueryData(['preview', lang, m.tmdbId], m)
+      // Only fill an empty entry: one that is already there may be newer (a change
+      // made while this request was on its way), and must not be overwritten.
+      const key = ['preview', lang, m.tmdbId]
+      if (qc.getQueryData(key) === undefined) qc.setQueryData(key, m)
       return m
     },
     enabled: id !== null,

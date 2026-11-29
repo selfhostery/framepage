@@ -208,28 +208,38 @@ func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title,
 	}
 	defer tx.Rollback()
 
-	// The public id is chosen on the first save only; ON CONFLICT never changes it.
-	pid, err := freePublicID(ctx, tx, t.Type, t.TMDBID)
-	if err != nil {
-		return Title{}, fmt.Errorf("public id: %w", err)
-	}
+	// The write comes first: a transaction that starts with a read would hold an
+	// old snapshot, and its write would fail if another import committed
+	// meanwhile (SQLITE_BUSY_SNAPSHOT). The public id is chosen after, under the
+	// write lock, once per title (ON CONFLICT never changes it).
 	var id int64
+	var pid sql.NullString
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO titles (public_id, type, tmdb_id, original_title, original_language, release_date, year, runtime,
+		INSERT INTO titles (type, tmdb_id, original_title, original_language, release_date, year, runtime,
 			poster_path, backdrop_path, vote_average, vote_count, directors, countries, created_at, refreshed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (type, tmdb_id) DO UPDATE SET
 			original_title = excluded.original_title, original_language = excluded.original_language,
 			release_date = excluded.release_date, year = excluded.year, runtime = excluded.runtime,
 			poster_path = excluded.poster_path, backdrop_path = excluded.backdrop_path,
 			vote_average = excluded.vote_average, vote_count = excluded.vote_count,
 			directors = excluded.directors, countries = excluded.countries, refreshed_at = excluded.refreshed_at
-		RETURNING id`,
-		pid, t.Type, t.TMDBID, t.OriginalTitle, t.OriginalLanguage, t.ReleaseDate, t.Year, t.Runtime,
+		RETURNING id, public_id`,
+		t.Type, t.TMDBID, t.OriginalTitle, t.OriginalLanguage, t.ReleaseDate, t.Year, t.Runtime,
 		t.PosterPath, t.BackdropPath, t.VoteAverage, t.VoteCount, jsonList(t.Directors), jsonList(t.Countries),
-		formatTime(now), formatTime(now)).Scan(&id)
+		formatTime(now), formatTime(now)).Scan(&id, &pid)
 	if err != nil {
 		return Title{}, fmt.Errorf("upsert title: %w", err)
+	}
+	// A new title, or one that somehow has none yet (written by an older version).
+	if !pid.Valid {
+		p, err := freePublicID(ctx, tx, t.Type, t.TMDBID)
+		if err != nil {
+			return Title{}, fmt.Errorf("public id: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE titles SET public_id = ? WHERE id = ?`, p, id); err != nil {
+			return Title{}, fmt.Errorf("public id: %w", err)
+		}
 	}
 
 	names := []string{t.OriginalTitle}

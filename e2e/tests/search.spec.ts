@@ -355,6 +355,28 @@ test('catalog results show at once; more results are added below without moving 
   await expect(results(page)).not.toContainText('Searching…')
 })
 
+test('rows found elsewhere wait for the catalog, even when they come first', async ({ page }) => {
+  await signInAs(page, 'searcher')
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const movie = (tmdbId: number, title: string) => ({ tmdbId, title, originalTitle: title, year: 2020, posterPath: '', status: null })
+  await page.route('**/api/search?*', async (route) => {
+    await gate
+    return route.fulfill({ json: { results: [movie(900031, 'Kappa Saved')] } })
+  })
+  await page.route('**/api/search/tmdb?*', (route) =>
+    route.fulfill({ json: { available: true, results: [movie(900032, 'Kappa Found'), movie(900031, 'Kappa Saved')] } }),
+  )
+  await page.goto('/')
+  const tmdbAnswered = page.waitForResponse((r) => r.url().includes('/api/search/tmdb?'))
+  await search(page).fill('kappa')
+  await tmdbAnswered
+  await expect(results(page)).toContainText('Searching…')
+  await expect(results(page).getByRole('option')).toHaveCount(0)
+  release()
+  await expect(results(page).getByRole('option')).toHaveText([/Kappa Saved/, /Kappa Found/])
+})
+
 test('when part of the search fails, what was found is still shown', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.route('**/api/search/tmdb?*', (route) =>

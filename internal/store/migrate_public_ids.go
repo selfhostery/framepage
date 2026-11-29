@@ -21,6 +21,11 @@ func addPublicIDs(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `ALTER TABLE titles ADD COLUMN public_id TEXT`); err != nil {
 		return err
 	}
+	// Before filling it, so every check for a taken id uses the index (a unique
+	// index allows any number of NULLs).
+	if _, err := tx.ExecContext(ctx, `CREATE UNIQUE INDEX titles_public_id ON titles (public_id)`); err != nil {
+		return err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, type, tmdb_id FROM titles ORDER BY id`)
 	if err != nil {
 		return err
@@ -52,8 +57,7 @@ func addPublicIDs(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `CREATE UNIQUE INDEX titles_public_id ON titles (public_id)`)
-	return err
+	return nil
 }
 
 // freePublicID returns the public id for a TMDB title that no other title has

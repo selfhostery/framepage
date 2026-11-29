@@ -39,11 +39,14 @@ export function SearchBox({ user }: { user: User }) {
   const localResults = useMemo(() => (localQ ? (local.data?.results ?? []) : []), [localQ, local.data])
   const shownIds = new Set(localResults.map((m) => m.tmdbId))
   const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
-  const tmdbReady = !!tmdbQ && !!tmdb.data?.available && !tmdb.isError && !tmdbPending
+  const localPending = localQ !== q.trim() || (local.isFetching && !local.data)
+  // TMDB's rows wait for the catalog's (unless that search failed): they go
+  // below it, and rows on screen must never move.
+  const localDone = localQ === q.trim() && !local.isPlaceholderData && (local.isSuccess || local.isError)
+  const tmdbReady = localDone && !!tmdbQ && !!tmdb.data?.available && !tmdb.isError && !tmdbPending
   const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => !shownIds.has(m.tmdbId)) : []
   // The keyboard walks exactly the rows on screen.
   const rows = [...localResults, ...moreResults]
-  const localPending = localQ !== q.trim() || (local.isFetching && !local.data)
   const searching = tmdbPending || localPending
   const noKey = tmdb.data && !tmdb.data.available
   // The highlighted row must still exist; otherwise nothing is highlighted.

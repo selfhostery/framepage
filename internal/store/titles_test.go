@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -468,6 +469,40 @@ func TestATakenPublicIDMovesToTheNextAttempt(t *testing.T) {
 	}
 	got, err := s.UpsertTitle(ctx, Title{Type: TitleTypeMovie, TMDBID: 424242, OriginalTitle: "New", Texts: map[string]TitleText{"en": {Title: "New"}}}, time.Now())
 	if err != nil || got.PublicID != publicid.For("tmdb", "movie", 424242, 1) {
+		t.Fatalf("got %+v %v", got, err)
+	}
+}
+
+// Imports of different movies at the same moment must all succeed: each upsert
+// takes the write lock first, so none works from an outdated snapshot.
+func TestConcurrentImportsOfDifferentMovies(t *testing.T) {
+	s, _, _ := seedCatalog(t)
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	errs := make([]error, 12)
+	for i := range errs {
+		wg.Go(func() {
+			_, errs[i] = s.UpsertTitle(ctx, Title{Type: TitleTypeMovie, TMDBID: 700000 + i, OriginalTitle: "Movie",
+				Texts: map[string]TitleText{"en": {Title: "Movie"}}}, time.Now())
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("import %d: %v", i, err)
+		}
+	}
+}
+
+func TestAFreshSaveGivesAMissingPublicID(t *testing.T) {
+	s, _, saved := seedCatalog(t)
+	ctx := context.Background()
+	// As if an older version had written the row after the migration.
+	if _, err := s.db.ExecContext(ctx, `UPDATE titles SET public_id = NULL WHERE id = ?`, saved[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.UpsertTitle(ctx, sampleTitles()[0], time.Now())
+	if err != nil || got.PublicID != publicid.For("tmdb", "movie", saved[0].TMDBID, 0) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 }
