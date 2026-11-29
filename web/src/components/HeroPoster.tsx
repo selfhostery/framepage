@@ -1,0 +1,119 @@
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useSetPoster, type Movie } from '../api/catalog'
+import { useLocale } from '../lib/useLocale'
+import { useToast } from '../lib/toast'
+import { Poster } from './Poster'
+import { PosterPicker, PosterViewer } from './PosterPicker'
+
+/**
+ * The poster in the movie page's hero. A click opens it at full size. For a
+ * movie in my list there is also "Change poster": a personal poster for the
+ * interface language, picked from the posters TMDB has.
+ */
+export function HeroPoster({ movie: m }: { movie: Movie }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const toast = useToast()
+  const set = useSetPoster(locale)
+  const [viewer, setViewer] = useState(false)
+  const [picker, setPicker] = useState(false)
+  const changeRef = useRef<HTMLButtonElement>(null)
+  const titleId = m.entry ? m.titleId : undefined
+
+  const choose = (next: string | null, previous: string | null) => {
+    if (titleId === undefined) return
+    set.mutate(
+      { titleId, path: next },
+      {
+        onSuccess: () => {
+          setPicker(false)
+          toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
+            label: t('toast.undo'),
+            onClick: () => set.mutate({ titleId, path: previous }),
+          })
+          changeRef.current?.focus()
+        },
+      },
+    )
+  }
+  const openPicker = () => {
+    set.reset()
+    setViewer(false)
+    setPicker(true)
+  }
+
+  return (
+    <>
+      <div role="group" aria-label={t('poster.title')} className="group relative w-40 shrink-0 sm:w-48">
+        {m.posterPath ? (
+          <button
+            type="button"
+            aria-label={t('poster.zoom')}
+            onClick={() => setViewer(true)}
+            className="block w-full cursor-zoom-in rounded-lg shadow-2xl"
+          >
+            <Poster path={m.posterPath} title={m.title} />
+          </button>
+        ) : (
+          <Poster path={m.posterPath} title={m.title} className="shadow-2xl" />
+        )}
+        {titleId !== undefined && (
+          <button
+            ref={changeRef}
+            type="button"
+            onClick={openPicker}
+            className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1.5 rounded-[10px] bg-black/75 px-2 py-2 text-[13px] font-bold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="size-4"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="m3 16 5-5 4 4 3-3 6 6" />
+            </svg>
+            {t('poster.change')}
+          </button>
+        )}
+      </div>
+
+      {viewer && m.posterPath && (
+        <PosterViewer
+          paths={[m.posterPath]}
+          index={0}
+          onIndex={() => {}}
+          onClose={() => setViewer(false)}
+          action={
+            titleId !== undefined && (
+              <button
+                type="button"
+                onClick={openPicker}
+                className="rounded-xl bg-white/15 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/25"
+              >
+                {t('poster.change')}
+              </button>
+            )
+          }
+        />
+      )}
+      {picker && titleId !== undefined && (
+        <PosterPicker
+          titleId={titleId}
+          pending={set.isPending}
+          error={set.error}
+          onChoose={choose}
+          onClose={() => {
+            setPicker(false)
+            changeRef.current?.focus()
+          }}
+        />
+      )}
+    </>
+  )
+}

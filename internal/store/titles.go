@@ -36,6 +36,9 @@ type Title struct {
 	RefreshedAt      time.Time
 	// Texts by language ("ru", "en").
 	Texts map[string]TitleText
+	// PosterChoices (language → poster path) are the viewing user's own
+	// posters, already applied to Texts. Only ApplyPosterChoices sets it.
+	PosterChoices map[string]string
 }
 
 // TitleText is the language-dependent part of a title. TMDB localizes not
@@ -329,6 +332,9 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 		titles[i] = hits[i].Title
 	}
 	if err := s.loadTexts(ctx, titles); err != nil {
+		return nil, err
+	}
+	if err := s.ApplyPosterChoices(ctx, userID, titles); err != nil {
 		return nil, err
 	}
 	for i := range hits {

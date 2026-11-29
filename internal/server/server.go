@@ -123,6 +123,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("PATCH /api/list/{titleId}", s.requireUser(http.HandlerFunc(s.handleUpdateEntry)))
 	mux.Handle("PUT /api/list/{titleId}", s.requireUser(http.HandlerFunc(s.handlePutEntry)))
 	mux.Handle("DELETE /api/list/{titleId}", s.requireUser(http.HandlerFunc(s.handleRemoveEntry)))
+	mux.Handle("GET /api/list/{titleId}/posters", s.requireUser(http.HandlerFunc(s.handlePosters)))
+	mux.Handle("PUT /api/list/{titleId}/poster", s.requireUser(http.HandlerFunc(s.handleSetPoster)))
 	mux.Handle("GET /api/images/{size}/{file}", s.requireUser(http.HandlerFunc(s.handleImage)))
 
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.

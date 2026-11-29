@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -140,6 +141,39 @@ func Handler() http.Handler {
 	})
 	// Posters and backdrops: the same tiny image for every file, except the
 	// names that make the fake misbehave (see ImageMissing and ImageBroken).
+	// Like the real API, include_image_language=ru,en,null limits the languages
+	// ("null" is textless); without it every poster comes back.
+	mux.HandleFunc("GET /3/movie/{id}/images", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		m, ok := movieByID(id)
+		if !ok {
+			notFound(w)
+			return
+		}
+		var want []string
+		if v := r.URL.Query().Get("include_image_language"); v != "" {
+			want = strings.Split(v, ",")
+		}
+		posters := []map[string]any{}
+		for _, p := range postersOf(m) {
+			iso := "null"
+			if s, ok := p.ISO.(string); ok {
+				iso = s
+			}
+			if want != nil && !slices.Contains(want, iso) {
+				continue
+			}
+			posters = append(posters, map[string]any{
+				"file_path": p.File, "width": 1000, "height": 1500, "iso_639_1": p.ISO, "aspect_ratio": 0.667,
+				"vote_average": 5.0, "vote_count": 1,
+			})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"id": m.ID, "backdrops": []any{}, "logos": []any{}, "posters": posters})
+	})
 	mux.HandleFunc("GET /t/p/{size}/{file}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("file") {
 		case ImageMissing:

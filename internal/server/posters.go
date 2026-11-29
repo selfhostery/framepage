@@ -1,0 +1,93 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+
+	"framepage/internal/catalog"
+)
+
+// A TMDB image path: one file name, no folders.
+var posterPathRe = regexp.MustCompile(`^/[A-Za-z0-9._-]+\.(jpg|jpeg|png)$`)
+
+func (s *server) writePosterError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, catalog.ErrBadLang):
+		writeValidation(w, problems{"lang": problemInvalid})
+	case s.writeTMDBError(w, err):
+	default:
+		s.writeEntryError(w, r, err)
+	}
+}
+
+// GET /api/list/{titleId}/posters?lang=ru|en → the posters TMDB has in that
+// language for a movie in my list: {"posters": [{path, width, height}],
+// "defaultPath", "currentPath", "imageBaseUrl"}. Asks TMDB, so the web UI
+// calls it only when the picker opens.
+func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	titleID, ok := titleIDParam(w, r)
+	if !ok {
+		return
+	}
+	l := r.URL.Query().Get("lang")
+	if !slices.Contains(catalog.Languages, l) {
+		writeValidation(w, problems{"lang": problemInvalid})
+		return
+	}
+	res, err := s.movies.Posters(r.Context(), u.ID, titleID, l)
+	if err != nil {
+		s.writePosterError(w, r, err)
+		return
+	}
+	type posterJSON struct {
+		Path   string `json:"path"`
+		Width  int    `json:"width"`
+		Height int    `json:"height"`
+	}
+	posters := make([]posterJSON, 0, len(res.Posters))
+	for _, p := range res.Posters {
+		posters = append(posters, posterJSON{Path: p.Path, Width: p.Width, Height: p.Height})
+	}
+	// The picker shows these straight from TMDB's image server (no key needed),
+	// so only the poster the user picks ends up in our image cache.
+	writeJSON(w, http.StatusOK, map[string]any{"posters": posters, "defaultPath": res.Default, "currentPath": res.Current,
+		"imageBaseUrl": s.Config.TMDBImageURL})
+}
+
+// PUT /api/list/{titleId}/poster {"lang": "ru|en", "path": "/x.jpg" | null} →
+// {"posterPath", "posterCustom"}. My own poster for that language; null (or
+// the default poster) goes back to the default. No TMDB call.
+func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	titleID, ok := titleIDParam(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Lang string  `json:"lang"`
+		Path *string `json:"path"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	p := problems{}
+	if !slices.Contains(catalog.Languages, req.Lang) {
+		p.add("lang", problemInvalid)
+	}
+	if req.Path != nil && !posterPathRe.MatchString(*req.Path) {
+		p.add("path", problemInvalid)
+	}
+	if len(p) > 0 {
+		writeValidation(w, p)
+		return
+	}
+	path, custom, err := s.movies.SetPoster(r.Context(), u.ID, titleID, req.Lang, req.Path)
+	if err != nil {
+		s.writePosterError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"posterPath": path, "posterCustom": custom})
+}

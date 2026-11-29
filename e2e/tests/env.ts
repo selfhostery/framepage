@@ -101,6 +101,21 @@ export const ACCOUNT_KEYS = [
   'listRussian',
   'listNarrow',
   'listLoading',
+  // poster.spec.ts: the personal poster. Each test has its own list and its own choices.
+  'posterChange',
+  'posterUndo',
+  'posterDefault',
+  'posterViewer',
+  'posterEscape',
+  'posterHero',
+  'posterNotInList',
+  'posterAsks',
+  'posterLanguage',
+  'posterRussian',
+  'posterSeparate',
+  'posterRemove',
+  'posterPrivate',
+  'posterOther',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

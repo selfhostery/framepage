@@ -88,7 +88,7 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	e := &testEnv{store: st, db: db, tmdb: httptest.NewServer(tmdbfake.Handler()), box: box, dataDir: dataDir}
 	t.Cleanup(func() { e.tmdb.Close() })
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
-		Config: config.Config{}, Store: wrap(st), Now: e.now,
+		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p"}, Store: wrap(st), Now: e.now,
 		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box,
 		Images: images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
 	})))

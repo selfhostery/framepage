@@ -17,7 +17,7 @@ import {
 import { ApiError } from '../api/client'
 import { AddToListButton } from '../components/AddToListButton'
 import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
-import { Poster } from '../components/Poster'
+import { HeroPoster } from '../components/HeroPoster'
 import { StarRating } from '../components/StarRating'
 import { StatusSelect } from '../components/StatusSelect'
 import { FormError } from '../components/ui/FormError'
@@ -54,7 +54,7 @@ export function MoviePage() {
         {m.backdropPath && <img src={imageUrl(m.backdropPath, 'w1280') ?? ''} alt="" className="absolute inset-0 size-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/40" />
         <div className="relative flex flex-wrap gap-6 p-6 sm:p-8">
-          <Poster path={m.posterPath} title={m.title} className="w-40 shrink-0 shadow-2xl sm:w-48" />
+          <HeroPoster movie={m} />
           <div className="flex min-w-60 flex-1 flex-col gap-3">
             <h1 id="movie-title" className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
               {m.title}

@@ -23,6 +23,8 @@ export interface Movie {
   countries?: string[]
   overview?: string
   backdropPath?: string
+  /** True when posterPath is the user's own choice (details only). */
+  posterCustom?: boolean
   voteAverage?: number
   voteCount?: number
   /** The user's own data; present in details when the movie is in their list. */
@@ -200,6 +202,44 @@ export function useRestoreEntry(tmdbId: number) {
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
     },
+  })
+}
+
+/** A TMDB image straight from TMDB's image server (no key needed; nothing saved on our side). */
+export function tmdbImageUrl(baseUrl: string, path: string, size: string): string {
+  return `${baseUrl}/${size}${path}`
+}
+
+/** Posters TMDB has in the interface language, and which one the user sees now. */
+export interface PosterChoices {
+  posters: { path: string; width: number; height: number }[]
+  defaultPath: string
+  currentPath: string
+  /** TMDB's image server: the picker loads posters straight from it, so only the chosen one is saved by us. */
+  imageBaseUrl: string
+}
+
+/** Asks TMDB (through our server) for the posters; call it only while the picker is open. */
+export function useMoviePosters(titleId: number, lang: Language, enabled: boolean) {
+  return useQuery({
+    queryKey: ['posters', lang, titleId],
+    queryFn: () => api<PosterChoices>(`/list/${titleId}/posters?lang=${lang}`),
+    enabled,
+    retry: false,
+    gcTime: 0, // not kept after the picker closes: "current" must be fresh next time
+  })
+}
+
+/** Picks the user's own poster for the interface language; path null goes back to the default. */
+export function useSetPoster(lang: Language) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { titleId: number; path: string | null }) =>
+      api<{ posterPath: string; posterCustom: boolean }>(`/list/${v.titleId}/poster`, {
+        method: 'PUT',
+        body: JSON.stringify({ lang, path: v.path }),
+      }),
+    onSuccess: () => invalidateMovie(qc),
   })
 }
 

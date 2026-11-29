@@ -8,6 +8,8 @@ Framepage keeps everything in one SQLite file, `framepage.db` in the data folder
 erDiagram
     users ||--o{ sessions : "signs in as"
     users ||--o{ list_entries : "keeps in a list"
+    users ||--o{ poster_choices : "picks posters"
+    titles ||--o{ poster_choices : "has own posters"
     titles ||--o{ list_entries : "is listed in"
     titles ||--o{ title_texts : "has texts in"
     titles ||--|| titles_fts : "is searched by"
@@ -69,6 +71,13 @@ erDiagram
         TEXT added_at
         TEXT updated_at
     }
+    poster_choices {
+        INTEGER user_id PK, FK
+        INTEGER title_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT poster_path "TMDB image path"
+        TEXT updated_at
+    }
     login_attempts {
         TEXT key PK "email:<address> or ip:<address>"
         INTEGER failures
@@ -88,7 +97,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app) and any number of list entries. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -233,6 +242,27 @@ Example row:
 | 2 | 1 | `planning` | `NULL` | `''` | `2026-11-29T15:20:11.050Z` | `2026-11-29T15:20:11.050Z` |
 | 2 | 2 | `completed` | `15` (7.5 out of 10) | `''` | `2026-11-29T15:22:40.310Z` | `2026-11-29T15:31:02.774Z` |
 
+### `poster_choices` — a user's own posters
+
+Added in `0006_poster_choices.sql`. A user's own poster for a work, **separately for each language** (the posters TMDB has differ by language). **Private**: nobody else sees it, and the shared catalog is never changed. Chosen on the movie page; the picker lists only posters in the interface language.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `user_id` | INTEGER | primary key with `title_id` and `lang`, → `users.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes its choices |
+| `title_id` | INTEGER | primary key with `user_id` and `lang`, → `titles.id`, `ON DELETE RESTRICT` | the work |
+| `lang` | TEXT | primary key with the two above | `ru` or `en`: the interface language the choice is for |
+| `poster_path` | TEXT | not null | the TMDB image path, e.g. `/abc.jpg` (one file name; the API refuses anything else) |
+| `updated_at` | TEXT | not null | when it was chosen |
+
+The row is **not tied to `list_entries`**: removing a work from the list keeps the choice, so "Undo" (and adding the work again) brings the poster back. The choice is **applied only while the work is in the user's list**, in one place (`Store.ApplyPosterChoices`) for the list, search, the details and adding. Choosing the default poster (or going back to it) deletes the row, so a row always means "a poster of my own".
+
+Example rows:
+
+| user_id | title_id | lang | poster_path | updated_at |
+|---|---|---|---|---|
+| 2 | 1 | `en` | `/example-en-2.jpg` | `2026-11-29T16:05:12.440Z` |
+| 2 | 1 | `ru` | `/example-ru-2.jpg` | `2026-11-29T16:05:40.118Z` |
+
 ### `login_attempts` — failed sign-ins
 
 Added in `0004_login_attempts.sql`. Counts failed sign-ins to stop password guessing; the rules are in [Development](development.md#accounts-and-security). One row per counted thing, in the `key` column:
@@ -314,3 +344,4 @@ Example rows on a fresh database:
 | `0004_login_attempts.sql` | `login_attempts` |
 | `0005_catalog.sql` | `titles`, `title_texts`, `titles_fts`, `list_entries` |
 | `0006_half_star_ratings.sql` | `list_entries.rating` in half points (1 to 20): the table is rebuilt for the new `CHECK` and existing whole ratings (1 to 10) are doubled |
+| `0007_poster_choices.sql` | `poster_choices` |

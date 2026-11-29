@@ -58,6 +58,42 @@ var Movies = []Movie{
 			"/parasite.jpg", "", []string{"Bong Joon-ho"}}},
 }
 
+// extraPosters are more posters (file, language; "" = textless) a movie has
+// besides its default Russian and English ones. Interstellar has two more
+// English, one more Russian, and two that tests must never be offered
+// (textless and French); Spirited Away has only its defaults.
+var extraPosters = map[int][][2]string{
+	157336: {
+		{"/interstellar-en-2.jpg", "en"}, {"/interstellar-textless.jpg", ""}, {"/interstellar-fr.jpg", "fr"},
+		{"/interstellar-ru-2.jpg", "ru"}, {"/interstellar-en-3.jpg", "en"},
+	},
+}
+
+type poster struct {
+	File string
+	ISO  any // "ru", "en", … or nil for no text
+}
+
+// postersOf lists a movie's posters: the default Russian and English ones
+// first, then the extras. Sizes are made up but fixed.
+func postersOf(m Movie) []poster {
+	var out []poster
+	if m.RU.Poster != "" {
+		out = append(out, poster{m.RU.Poster, "ru"})
+	}
+	if m.EN.Poster != "" {
+		out = append(out, poster{m.EN.Poster, "en"})
+	}
+	for _, e := range extraPosters[m.ID] {
+		var iso any
+		if e[1] != "" {
+			iso = e[1]
+		}
+		out = append(out, poster{e[0], iso})
+	}
+	return out
+}
+
 func movieByID(id int) (Movie, bool) {
 	for _, m := range Movies {
 		if m.ID == id {
