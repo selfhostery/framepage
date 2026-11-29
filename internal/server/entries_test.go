@@ -1,0 +1,177 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+type entryBody struct {
+	TitleID   int64     `json:"titleId"`
+	Status    string    `json:"status"`
+	Rating    *float64  `json:"rating"`
+	Note      string    `json:"note"`
+	AddedAt   time.Time `json:"addedAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func patchEntry(t *testing.T, c *client, titleID int64, body any, want int) entryBody {
+	t.Helper()
+	resp := c.do(t, http.MethodPatch, fmt.Sprintf("/api/list/%d", titleID), body)
+	expectStatus(t, resp, want)
+	var e entryBody
+	if want == http.StatusOK {
+		decode(t, resp, &e)
+	}
+	return e
+}
+
+func previewEntry(t *testing.T, c *client, tmdbID int) *entryBody {
+	t.Helper()
+	resp := c.do(t, http.MethodGet, fmt.Sprintf("/api/movies/tmdb/%d?lang=en", tmdbID), nil)
+	expectStatus(t, resp, http.StatusOK)
+	var body struct {
+		Entry *entryBody `json:"entry"`
+	}
+	decode(t, resp, &body)
+	return body.Entry
+}
+
+func TestMovieDetailsIncludeMyEntry(t *testing.T) {
+	_, _, user := movieEnv(t)
+	if e := previewEntry(t, user, 157336); e != nil {
+		t.Fatalf("not in list yet: %+v", e)
+	}
+	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	e := previewEntry(t, user, 157336)
+	if e == nil || e.TitleID != m.TitleID || e.Status != "planning" || e.Rating != nil || e.Note != "" || e.AddedAt.IsZero() {
+		t.Fatalf("entry: %+v", e)
+	}
+}
+
+func TestUpdateStatusRatingNote(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+
+	e := patchEntry(t, user, m.TitleID, map[string]any{"status": "completed", "rating": 7.5, "note": "Сцена с волнами!"}, http.StatusOK)
+	if e.Status != "completed" || *e.Rating != 7.5 || e.Note != "Сцена с волнами!" {
+		t.Fatalf("patch: %+v", e)
+	}
+	// Only the rating; the rest stays.
+	e = patchEntry(t, user, m.TitleID, map[string]any{"rating": 10}, http.StatusOK)
+	if e.Status != "completed" || *e.Rating != 10 || e.Note != "Сцена с волнами!" {
+		t.Fatalf("rating only: %+v", e)
+	}
+	// rating: null clears it.
+	e = patchEntry(t, user, m.TitleID, map[string]any{"rating": nil}, http.StatusOK)
+	if e.Rating != nil || e.Status != "completed" {
+		t.Fatalf("clear rating: %+v", e)
+	}
+	got := previewEntry(t, user, 157336)
+	if got.Status != "completed" || got.Rating != nil || got.Note != "Сцена с волнами!" {
+		t.Fatalf("stored: %+v", got)
+	}
+}
+
+func TestUpdateEntryValidation(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	cases := []struct {
+		body  string
+		field string
+	}{
+		{`{"rating":0}`, "rating"},
+		{`{"rating":11}`, "rating"},
+		{`{"rating":10.5}`, "rating"},
+		{`{"rating":0.25}`, "rating"},
+		{`{"rating":7.4}`, "rating"},
+		{`{"rating":-1}`, "rating"},
+		{`{"rating":"9"}`, "rating"},
+		{`{"status":"watching"}`, "status"},
+		{`{"note":"` + strings.Repeat("я", 2001) + `"}`, "note"},
+		{`{}`, "body"},
+	}
+	for _, tc := range cases {
+		resp := user.do(t, http.MethodPatch, fmt.Sprintf("/api/list/%d", m.TitleID), tc.body)
+		e := expectError(t, resp, http.StatusUnprocessableEntity, "validation_failed")
+		if _, ok := e.Fields[tc.field]; !ok {
+			t.Fatalf("%.40s: fields = %v, want %s", tc.body, e.Fields, tc.field)
+		}
+	}
+	if got := previewEntry(t, user, 157336); got.Status != "planning" || got.Rating != nil {
+		t.Fatalf("refused changes were saved: %+v", got)
+	}
+}
+
+func TestEntriesArePrivate(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	m := addToList(t, anna, 157336, "planning", http.StatusCreated)
+	boris := env.registerUser(t, "boris@example.com", newPassword())
+
+	// Boris can't change or remove Anna's entry: for him it's simply not in his list.
+	expectError(t, boris.do(t, http.MethodPatch, fmt.Sprintf("/api/list/%d", m.TitleID), map[string]any{"rating": 1}),
+		http.StatusNotFound, "not_in_list")
+	expectError(t, boris.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil),
+		http.StatusNotFound, "not_in_list")
+	if e := previewEntry(t, boris, 157336); e != nil {
+		t.Fatalf("boris sees an entry: %+v", e)
+	}
+	if e := previewEntry(t, anna, 157336); e == nil || e.Rating != nil || e.Status != "planning" {
+		t.Fatalf("anna's entry changed: %+v", e)
+	}
+	expectError(t, anna.do(t, http.MethodPatch, "/api/list/abc", map[string]any{"rating": 1}), http.StatusNotFound, "not_in_list")
+}
+
+func TestRemoveAndUndo(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	patchEntry(t, user, m.TitleID, map[string]any{"status": "completed", "rating": 0.5, "note": "заметка"}, http.StatusOK)
+	before := previewEntry(t, user, 157336)
+
+	resp := user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil)
+	expectStatus(t, resp, http.StatusOK)
+	var removed entryBody
+	decode(t, resp, &removed)
+	if removed.Status != "completed" || *removed.Rating != 0.5 || removed.Note != "заметка" {
+		t.Fatalf("removed: %+v", removed)
+	}
+	if previewEntry(t, user, 157336) != nil {
+		t.Fatal("entry must be gone")
+	}
+	// The movie is still in the catalog (found locally, no status).
+	if r := searchLocal(t, user, "interstellar", "en"); len(r) != 1 || r[0].Status != nil {
+		t.Fatalf("catalog after remove: %+v", r)
+	}
+	expectError(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil), http.StatusNotFound, "not_in_list")
+
+	// Undo: put the removed entry back, with its original "added" date.
+	resp = user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d", m.TitleID), removed)
+	expectStatus(t, resp, http.StatusOK)
+	back := previewEntry(t, user, 157336)
+	if back.Status != "completed" || *back.Rating != 0.5 || back.Note != "заметка" || !back.AddedAt.Equal(before.AddedAt) {
+		t.Fatalf("restored %+v, was %+v", back, before)
+	}
+}
+
+func TestPutEntryValidation(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	for _, body := range []map[string]any{
+		{"status": "watching"},
+		{"status": "completed", "rating": 12},
+		{"status": "completed", "rating": 6.25},
+	} {
+		expectError(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d", m.TitleID), body), http.StatusUnprocessableEntity, "validation_failed")
+	}
+	expectError(t, user.do(t, http.MethodPut, "/api/list/999999", map[string]any{"status": "planning"}), http.StatusNotFound, "movie_not_found")
+	// A future "added" date is ignored (set to now).
+	resp := user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d", m.TitleID), map[string]any{"status": "planning", "addedAt": "2999-01-01T00:00:00Z"})
+	expectStatus(t, resp, http.StatusOK)
+	var e entryBody
+	decode(t, resp, &e)
+	if e.AddedAt.Year() == 2999 {
+		t.Fatal("future addedAt must not be accepted")
+	}
+}

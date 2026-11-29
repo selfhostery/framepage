@@ -33,7 +33,7 @@ type movieBody struct {
 	VoteAverage   *float64 `json:"voteAverage"`
 	VoteCount     *int     `json:"voteCount"`
 	Status        *string  `json:"status"`
-	Rating        *int     `json:"rating"`
+	Rating        *float64 `json:"rating"`
 	AddedAt       string   `json:"addedAt"`
 }
 

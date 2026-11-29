@@ -1,0 +1,210 @@
+import { useTranslation } from 'react-i18next'
+import { useParams } from 'react-router'
+import {
+  MOVIE_STATUSES,
+  imageUrl,
+  tmdbMovieUrl,
+  useAddToList,
+  usePreview,
+  useRemoveEntry,
+  useRestoreEntry,
+  useUpdateEntry,
+  type Entry,
+  type Movie,
+  type Status,
+} from '../api/catalog'
+import { AddToListButton } from '../components/AddToListButton'
+import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
+import { Poster } from '../components/Poster'
+import { StarRating } from '../components/StarRating'
+import { StatusSelect } from '../components/StatusSelect'
+import { FormError } from '../components/ui/FormError'
+import { movieErrorMessage } from '../lib/errors'
+import { STATUS_TEXT } from '../lib/status'
+import { useToast } from '../lib/toast'
+import { useLocale } from '../lib/useLocale'
+
+/** /movies/:tmdbId — everything about a movie, and the user's own status and rating. */
+export function MoviePage() {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const { tmdbId: param } = useParams()
+  const tmdbId = Number(param)
+  const valid = Number.isInteger(tmdbId) && tmdbId > 0
+  const movie = usePreview(valid ? tmdbId : null, locale)
+
+  if (!valid) return <FormError>{t('error.movie_not_found')}</FormError>
+  if (movie.isPending) return <p className="text-muted">{t('common.loading')}</p>
+  if (movie.isError) return <FormError>{movieErrorMessage(t, movie.error)}</FormError>
+  const m = movie.data
+
+  const released = m.releaseDate ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(m.releaseDate + 'T12:00:00')) : null
+  const runtime = m.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="relative overflow-hidden rounded-3xl bg-brand text-white" aria-labelledby="movie-title">
+        {m.backdropPath && <img src={imageUrl(m.backdropPath, 'w1280') ?? ''} alt="" className="absolute inset-0 size-full object-cover" />}
+        <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/40" />
+        <div className="relative flex flex-wrap gap-6 p-6 sm:p-8">
+          <Poster path={m.posterPath} title={m.title} className="w-40 shrink-0 shadow-2xl sm:w-48" />
+          <div className="flex min-w-60 flex-1 flex-col gap-3">
+            <h1 id="movie-title" className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
+              {m.title}
+            </h1>
+            {m.originalTitle !== m.title && <p className="text-white/75">{m.originalTitle}</p>}
+            <MovieMeta movie={m} className="text-white/80" />
+            <Genres genres={m.genres} className="ring-white/30" />
+            <div className="flex flex-wrap items-center gap-4">
+              <TMDBRating movie={m} className="text-lg" />
+              <a href={tmdbMovieUrl(tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-amber hover:underline">
+                {t('preview.openTmdb')}
+              </a>
+            </div>
+            {m.overview && <p className="max-w-prose leading-relaxed text-white/90">{m.overview}</p>}
+          </div>
+        </div>
+      </section>
+
+      <MineSection movie={m} tmdbId={tmdbId} />
+
+      <section className="rounded-2xl border border-line bg-surface p-6" aria-labelledby="movie-about">
+        <h2 id="movie-about" className="mb-4 text-lg font-bold">
+          {t('movie.about')}
+        </h2>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+          {!!m.directors?.length && (
+            <>
+              <dt className="text-muted">{t('movie.director')}</dt>
+              <dd>{m.directors.join(', ')}</dd>
+            </>
+          )}
+          {released && (
+            <>
+              <dt className="text-muted">{t('movie.released')}</dt>
+              <dd>{released}</dd>
+            </>
+          )}
+          {runtime && (
+            <>
+              <dt className="text-muted">{t('movie.runtime')}</dt>
+              <dd>{runtime}</dd>
+            </>
+          )}
+          {!!m.genres?.length && (
+            <>
+              <dt className="text-muted">{t('movie.genres')}</dt>
+              <dd>{m.genres.join(', ')}</dd>
+            </>
+          )}
+          {m.voteAverage !== undefined && (
+            <>
+              <dt className="text-muted">{t('movie.tmdbRating')}</dt>
+              <dd>
+                {m.voteAverage.toFixed(1)} · {t('preview.votes', { n: new Intl.NumberFormat(locale).format(m.voteCount ?? 0) })}
+              </dd>
+            </>
+          )}
+        </dl>
+      </section>
+    </div>
+  )
+}
+
+/** "Mine": a full-width band under the hero — status, rating, added date and removal; or "Add" when not in the list. */
+function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const add = useAddToList(locale)
+  const toast = useToast()
+  const entry = m.entry
+
+  return (
+    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="movie-mine">
+      <h2 id="movie-mine" className="text-lg font-bold">
+        {t('movie.mine')}
+      </h2>
+      {entry ? (
+        <EntryEditor entry={entry} movie={m} tmdbId={tmdbId} />
+      ) : (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-muted">{t('movie.notInList')}</p>
+          <FormError>{add.error ? movieErrorMessage(t, add.error) : null}</FormError>
+          {add.isPending ? (
+            <p role="status" className="text-sm font-semibold text-muted">
+              {m.titleId ? t('preview.adding') : t('preview.saving')}
+            </p>
+          ) : (
+            <AddToListButton
+              menuBelow
+              onAdd={(status) =>
+                add.mutate(
+                  { tmdbId, status },
+                  { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.status]) })) },
+                )
+              }
+            />
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; tmdbId: number }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const update = useUpdateEntry(tmdbId, locale)
+  const remove = useRemoveEntry()
+  const restore = useRestoreEntry()
+  const toast = useToast()
+  const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
+  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) => update.mutate({ titleId: entry.titleId, patch: p })
+  const failure = update.error ?? remove.error ?? restore.error
+
+  return (
+    <>
+      <FormError>{failure ? movieErrorMessage(t, failure) : null}</FormError>
+      <div className="grid items-center gap-x-7 gap-y-5 lg:grid-cols-[minmax(240px,320px)_1fr_auto]">
+        <div className="flex flex-col gap-2">
+          <span id="mine-status" className="text-sm font-semibold">
+            {t('movie.status')}
+          </span>
+          <StatusSelect value={entry.status} options={statuses} labelId="mine-status" onChange={(s) => patch({ status: s })} />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span id="mine-rating" className="text-sm font-semibold">
+            {t('movie.myRating')}
+          </span>
+          <StarRating value={entry.rating} labelId="mine-rating" onChange={(v) => patch({ rating: v })} />
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-4 text-[13px] lg:flex-col lg:items-end lg:border-0 lg:pt-0">
+          <span className="text-muted">
+            {t('movie.addedOn', { date: new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(entry.addedAt)) })}
+          </span>
+          <button
+            type="button"
+            disabled={remove.isPending}
+            onClick={() =>
+              remove.mutate(entry.titleId, {
+                onSuccess: (removed) =>
+                  toast.show(t('toast.removed', { title: m.title }), {
+                    label: t('toast.undo'),
+                    onClick: () => restore.mutate(removed),
+                  }),
+              })
+            }
+            className="inline-flex items-center gap-1.5 font-semibold text-status-drop hover:underline"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
+              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+            </svg>
+            {t('movie.remove')}
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}

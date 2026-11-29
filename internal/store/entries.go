@@ -22,7 +22,7 @@ type Entry struct {
 	UserID    int64
 	TitleID   int64
 	Status    string
-	Rating    *int
+	Rating    *int // half points 1 … 20: 15 is 7.5 of 10 (nil — no rating)
 	Note      string
 	AddedAt   time.Time
 	UpdatedAt time.Time
@@ -70,6 +70,61 @@ func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status stri
 // EntryFor returns the user's entry for a work.
 func (s *Store) EntryFor(ctx context.Context, userID, titleID int64) (Entry, error) {
 	return scanEntry(s.db.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+}
+
+// EntryPatch changes parts of an entry; nil fields stay as they are.
+// ClearRating removes the rating (Rating is ignored then).
+type EntryPatch struct {
+	Status      *string
+	Rating      *int
+	ClearRating bool
+	Note        *string
+}
+
+// UpdateEntry changes the user's entry. ErrNotFound if the work isn't in their list.
+func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryPatch, now time.Time) (Entry, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE list_entries SET
+			status = COALESCE(?, status),
+			rating = CASE WHEN ? THEN NULL ELSE COALESCE(?, rating) END,
+			note = COALESCE(?, note),
+			updated_at = ?
+		WHERE user_id = ? AND title_id = ?`,
+		p.Status, p.ClearRating, p.Rating, p.Note, formatTime(now), userID, titleID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Entry{}, ErrNotFound
+	}
+	return s.EntryFor(ctx, userID, titleID)
+}
+
+// DeleteEntry removes a work from the user's list and returns what was
+// removed (so it can be put back). ErrNotFound if it wasn't there.
+// The work stays in the shared catalog.
+func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64) (Entry, error) {
+	e, err := s.EntryFor(ctx, userID, titleID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, titleID); err != nil {
+		return Entry{}, err
+	}
+	return e, nil
+}
+
+// PutEntry writes a whole entry (creating or replacing it), e.g. to undo a removal.
+func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, title_id) DO UPDATE SET status = excluded.status, rating = excluded.rating,
+			note = excluded.note, added_at = excluded.added_at, updated_at = excluded.updated_at`,
+		e.UserID, e.TitleID, e.Status, e.Rating, e.Note, formatTime(e.AddedAt), formatTime(e.UpdatedAt))
+	if err != nil {
+		return Entry{}, err
+	}
+	return s.EntryFor(ctx, e.UserID, e.TitleID)
 }
 
 // ListItem is an entry with its work.

@@ -45,12 +45,14 @@ CREATE VIRTUAL TABLE titles_fts USING fts5 (
     tokenize = 'unicode61 remove_diacritics 2'
 );
 
--- Each user's list: their status, rating and note for a work.
+-- Each user's list: their status, rating and note for a work. The rating is
+-- kept in half points, 1 ... 20 (15 = 7.5 of 10), so half stars are exact
+-- integers; the API shows it as 0.5 ... 10.
 CREATE TABLE list_entries (
     user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     title_id   INTEGER NOT NULL REFERENCES titles (id) ON DELETE RESTRICT,
     status     TEXT NOT NULL CHECK (status IN ('planning', 'in_progress', 'completed', 'paused', 'dropped')),
-    rating     INTEGER CHECK (rating BETWEEN 1 AND 10),
+    rating     INTEGER CHECK (rating BETWEEN 1 AND 20),
     note       TEXT NOT NULL DEFAULT '',
     added_at   TEXT NOT NULL,
     updated_at TEXT NOT NULL,

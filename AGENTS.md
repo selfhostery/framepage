@@ -45,8 +45,8 @@ cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 cmd/tmdbfake/       runs the fake TMDB as a server (the UI test stand starts it)
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id) and session tokens
-internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences, sign-in protection, the server's TMDB key, movie search, preview, my list and posters
-internal/catalog/   the movie service: search the shared catalog and TMDB, preview, add to a user's list, the list (the HTTP handlers only call it)
+internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences, sign-in protection, the server's TMDB key, movie search, preview, my list (add, change, remove, restore) and posters
+internal/catalog/   the movie service: search the shared catalog and TMDB, preview, add to a user's list, change, remove and restore an entry, the list (the HTTP handlers only call it)
 internal/images/    local copies of TMDB posters: downloaded once into the data folder, then served from there
 internal/secret/    AES-256-GCM encryption of secrets at rest (key file `secret.key` in the data folder)
 internal/tmdb/      TMDB API client (key format detection and check, movie search and details); `tmdbfake/` is the fake TMDB all tests use (API and posters)
@@ -54,10 +54,10 @@ internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by g
 internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
-web/src/pages/      one file per screen (first run, sign-in, sign-up, start page = my list, account settings, server settings)
-web/src/components/ shared parts (header search, movie preview, poster, toast); components/ui has the basic form pieces
+web/src/pages/      one file per screen (first run, sign-in, sign-up, start page = my list, the movie page, account settings, server settings)
+web/src/components/ shared parts (header search, movie preview, poster, toast, the "Add to my list" button, the status dropdown, the star rating); components/ui has the basic form pieces
 web/src/api/        server calls as TanStack Query hooks
-web/src/lib/        helpers: theme, validation, error texts, safe redirects, status texts, the contexts behind the toast and the preview
+web/src/lib/        helpers: theme, validation, error texts, safe redirects, status texts, the contexts behind the toast and the preview, rating format
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```

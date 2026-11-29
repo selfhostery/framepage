@@ -22,7 +22,7 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 ## Status
 
-Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies and putting them on your list.
+Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies, putting them on your list, and a page for every movie with your status and half-star rating.
 
 To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
 

@@ -38,6 +38,52 @@ type Store interface {
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
 	ListEntries(ctx context.Context, userID int64) ([]store.ListItem, error)
+	UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error)
+	DeleteEntry(ctx context.Context, userID, titleID int64) (store.Entry, error)
+	PutEntry(ctx context.Context, e store.Entry) (store.Entry, error)
+	TitleByID(ctx context.Context, id int64) (store.Title, error)
+}
+
+// ErrNotInList means the movie isn't in the user's list.
+var ErrNotInList = errors.New("catalog: not in your list")
+
+// UpdateEntry changes status, rating or note of a movie in the user's list.
+func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch) (store.Entry, error) {
+	if p.Status != nil && !slices.Contains(Statuses, *p.Status) {
+		return store.Entry{}, ErrBadStatus
+	}
+	e, err := s.Store.UpdateEntry(ctx, userID, titleID, p, s.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Entry{}, ErrNotInList
+	}
+	return e, err
+}
+
+// Remove takes a movie out of the user's list and returns the removed entry,
+// so the client can offer "Undo". The movie stays in the shared catalog.
+func (s *Service) Remove(ctx context.Context, userID, titleID int64) (store.Entry, error) {
+	e, err := s.Store.DeleteEntry(ctx, userID, titleID)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Entry{}, ErrNotInList
+	}
+	return e, err
+}
+
+// Restore puts an entry back exactly as it was (undo of Remove).
+func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, error) {
+	if !slices.Contains(Statuses, e.Status) {
+		return store.Entry{}, ErrBadStatus
+	}
+	if _, err := s.Store.TitleByID(ctx, e.TitleID); errors.Is(err, store.ErrNotFound) {
+		return store.Entry{}, ErrNotFound
+	} else if err != nil {
+		return store.Entry{}, err
+	}
+	e.UpdatedAt = s.Now()
+	if e.AddedAt.IsZero() {
+		e.AddedAt = e.UpdatedAt
+	}
+	return s.Store.PutEntry(ctx, e)
 }
 
 // TMDB is what the service needs from TMDB (*tmdb.Client).
@@ -123,6 +169,7 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 type Preview struct {
 	Title  store.Title // Texts hold only the requested language when from TMDB
 	Status string      // user's status, "" if not in their list
+	Entry  *store.Entry
 }
 
 // Preview returns details for a TMDB movie id in lang.
@@ -134,6 +181,7 @@ func (s *Service) Preview(ctx context.Context, userID int64, tmdbID int, lang st
 		switch {
 		case err == nil:
 			p.Status = e.Status
+			p.Entry = &e
 		case !errors.Is(err, store.ErrNotFound):
 			return Preview{}, err
 		}

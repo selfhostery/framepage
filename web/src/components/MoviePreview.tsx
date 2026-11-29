@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, usePreview, type Movie, type Status } from '../api/catalog'
+import { Link } from 'react-router'
+import { imageUrl, tmdbMovieUrl, useAddToList, usePreview, type Movie, type Status } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { MoviePreviewContext, SEARCH_INPUT_ID } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 import { useToast } from '../lib/toast'
+import { AddToListButton } from './AddToListButton'
+import { Genres, MovieMeta, TMDBRating } from './MovieBits'
 import { Poster } from './Poster'
 import { StatusChip } from './StatusChip'
 import { FormError } from './ui/FormError'
-
-const DEFAULT_STATUS: Status = 'planning'
 
 /** Hosts the preview card; any component can open it with useMoviePreview().open(tmdbId). */
 export function MoviePreviewProvider({ children }: { children: ReactNode }) {
@@ -22,74 +23,6 @@ export function MoviePreviewProvider({ children }: { children: ReactNode }) {
       {children}
       {tmdbId !== null && <PreviewDialog tmdbId={tmdbId} onClose={() => setTmdbId(null)} />}
     </MoviePreviewContext.Provider>
-  )
-}
-
-/**
- * Split button: the main part adds with the default status ("Plan to watch");
- * the ▾ part opens a menu to pick another status.
- */
-function AddToListButton({
-  menuOpen,
-  setMenuOpen,
-  onAdd,
-}: {
-  menuOpen: boolean
-  setMenuOpen: (open: boolean) => void
-  onAdd: (status: Status) => void
-}) {
-  const { t } = useTranslation()
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [menuOpen, setMenuOpen])
-
-  return (
-    <div ref={ref} className="relative inline-flex">
-      <button
-        type="button"
-        onClick={() => onAdd(DEFAULT_STATUS)}
-        className="rounded-l-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
-      >
-        {t('preview.addToList')}
-      </button>
-      <button
-        type="button"
-        aria-label={t('preview.chooseStatus')}
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen(!menuOpen)}
-        className="rounded-r-xl border-l border-primary-fg/25 bg-primary px-2.5 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
-      >
-        ▾
-      </button>
-      {menuOpen && (
-        <div
-          role="menu"
-          aria-label={t('preview.chooseStatus')}
-          className="absolute bottom-full left-0 z-10 mb-1.5 min-w-full rounded-xl border border-line bg-surface p-1.5 shadow-xl"
-        >
-          {MOVIE_STATUSES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="menuitem"
-              onClick={() => onAdd(s)}
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-bg"
-            >
-              {t(STATUS_TEXT[s])}
-              {s === DEFAULT_STATUS && <span className="ml-2 text-xs text-muted">{t('preview.default')}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   )
 }
 
@@ -121,7 +54,6 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
   }, [])
 
   const m: Movie | undefined = preview.data
-  const runtime = m?.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
   const addAs = (status: Status) =>
     add.mutate(
       { tmdbId, status },
@@ -172,24 +104,9 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
             <div className="flex min-w-60 flex-1 flex-col gap-2 pt-16">
               <h2 className="text-2xl font-extrabold tracking-tight text-balance">{m.title}</h2>
               {m.originalTitle !== m.title && <p className="text-muted">{m.originalTitle}</p>}
-              <p className="text-sm text-muted">{[m.year, runtime, m.directors?.join(', ')].filter(Boolean).join(' · ')}</p>
-              {!!m.genres?.length && (
-                <ul className="flex flex-wrap gap-1.5">
-                  {m.genres.map((g) => (
-                    <li key={g} className="rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-line">
-                      {g}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {m.voteAverage !== undefined && (
-                <p className="text-sm">
-                  <b className="text-star">★ {m.voteAverage.toFixed(1)}</b>{' '}
-                  <span className="text-muted">
-                    TMDB · {t('preview.votes', { n: new Intl.NumberFormat(locale).format(m.voteCount ?? 0) })}
-                  </span>
-                </p>
-              )}
+              <MovieMeta movie={m} />
+              <Genres genres={m.genres} />
+              <TMDBRating movie={m} />
               {m.overview && <p className="leading-relaxed">{m.overview}</p>}
 
               <FormError>{add.error ? movieErrorMessage(t, add.error) : null}</FormError>
@@ -203,21 +120,14 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
                     {m.titleId ? t('preview.adding') : t('preview.saving')}
                   </p>
                 ) : (
-                  <AddToListButton
-                    menuOpen={menuOpen}
-                    setMenuOpen={setMenuOpen}
-                    onAdd={(s) => {
-                      setMenuOpen(false)
-                      addAs(s)
-                    }}
-                  />
+                  <AddToListButton menuOpen={menuOpen} setMenuOpen={setMenuOpen} onAdd={addAs} />
                 )}
-                <a
-                  href={tmdbMovieUrl(tmdbId, locale)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ml-auto text-sm font-semibold text-accent-text hover:underline"
-                >
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
+                <Link to={`/movies/${tmdbId}`} onClick={onClose} className="text-accent-text hover:underline">
+                  {t('preview.openPage')}
+                </Link>
+                <a href={tmdbMovieUrl(tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">
                   {t('preview.openTmdb')}
                 </a>
               </div>

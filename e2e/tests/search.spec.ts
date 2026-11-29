@@ -104,9 +104,13 @@ test('preview shows details and adds with a chosen status', async ({ page }) => 
   const item = myList(page).getByRole('listitem').filter({ hasText: 'Spirited Away' })
   await expect(item).toContainText('Watched')
 
-  // Clicking the card in my list opens the same preview.
-  await item.getByRole('button', { name: /Spirited Away/ }).click()
-  await expect(page.getByRole('dialog', { name: 'Spirited Away' }).getByText('In your list:')).toContainText('Watched')
+  // The preview links to the full movie page, and closes itself on the way.
+  await search(page).fill('spirited')
+  await row(page, 'Spirited Away').click()
+  await page.getByRole('dialog', { name: 'Spirited Away' }).getByRole('link', { name: 'Open the movie page →' }).click()
+  await expect(page).toHaveURL(/\/movies\/129$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
 })
 
 test('"Add to my list" adds with the default status, Plan to watch', async ({ page }) => {
@@ -199,15 +203,16 @@ test('names and posters follow the interface language after adding', async ({ pa
   const added = await page.request.post('/api/list', { data: { tmdbId: 157336, status: 'planning', lang: 'ru' } })
   expect(added.status(), await added.text()).toBe(201)
   await page.goto('/')
-  const card = myList(page, 'Мой список').getByRole('button', { name: /Интерстеллар/ })
+  const card = myList(page, 'Мой список').getByRole('link', { name: /Интерстеллар/ })
   await expect(card.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar-ru.jpg')
 
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   await page.reload()
-  const enCard = myList(page).getByRole('button', { name: /Interstellar/ })
+  const enCard = myList(page).getByRole('link', { name: /Interstellar/ })
   await expect(enCard.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar.jpg')
   await enCard.click()
-  await expect(page.getByRole('dialog', { name: 'Interstellar' }).getByText('2014 · 2h 49m · Christopher Nolan')).toBeVisible()
+  await expect(page).toHaveURL(/\/movies\/157336$/)
+  await expect(page.getByText('2014 · 2h 49m · Christopher Nolan')).toBeVisible()
 })
 
 test('posters come from our server; the browser never calls TMDB itself', async ({ page, baseURL }) => {

@@ -25,6 +25,24 @@ export interface Movie {
   backdropPath?: string
   voteAverage?: number
   voteCount?: number
+  /** The user's own data; present in details when the movie is in their list. */
+  entry?: Entry
+}
+
+/** The user's own data about a movie in their list. */
+export interface Entry {
+  titleId: number
+  status: Status
+  rating: number | null // 0.5 … 10 in steps of 0.5
+  note: string
+  addedAt: string
+  updatedAt: string
+}
+
+export interface EntryPatch {
+  status?: Status
+  rating?: number | null // null removes the rating
+  note?: string
 }
 
 export interface ListItem extends Movie {
@@ -89,8 +107,68 @@ export function useAddToList(lang: Language) {
   })
 }
 
+/**
+ * Changes status, rating or note. The movie page updates at once (optimistic)
+ * and rolls back if the server refuses. Changes of one movie go to the server
+ * one after another (a mutation scope): with quick clicks or arrow keys,
+ * parallel requests could arrive out of order and the last one wouldn't win.
+ */
+export function useUpdateEntry(tmdbId: number, lang: Language) {
+  const qc = useQueryClient()
+  const key = ['preview', lang, tmdbId]
+  const mutationKey = ['entry', tmdbId]
+  return useMutation({
+    mutationKey,
+    scope: { id: `entry-${tmdbId}` },
+    mutationFn: (v: { titleId: number; patch: EntryPatch }) => api<Entry>(`/list/${v.titleId}`, { method: 'PATCH', body: JSON.stringify(v.patch) }),
+    onMutate: async ({ patch }) => {
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<Movie>(key)
+      if (before?.entry) {
+        const entry = { ...before.entry, ...patch }
+        qc.setQueryData<Movie>(key, { ...before, entry, status: entry.status })
+      }
+      return { before }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(key, ctx.before)
+    },
+    onSuccess: (entry) => {
+      // While newer changes are still queued, keep their optimistic values on screen.
+      const cur = qc.getQueryData<Movie>(key)
+      if (cur && qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<Movie>(key, { ...cur, entry, status: entry.status })
+      void qc.invalidateQueries({ queryKey: ['list'] })
+      void qc.invalidateQueries({ queryKey: ['search'] })
+    },
+  })
+}
+
+function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: ['preview'] })
+  void qc.invalidateQueries({ queryKey: ['list'] })
+  void qc.invalidateQueries({ queryKey: ['search'] })
+}
+
+/** Removes a movie from the list; resolves to the removed entry (for "Undo"). */
+export function useRemoveEntry() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (titleId: number) => api<Entry>(`/list/${titleId}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateMovie(qc),
+  })
+}
+
+/** Puts a removed entry back exactly as it was. */
+export function useRestoreEntry() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (e: Entry) => api<Entry>(`/list/${e.titleId}`, { method: 'PUT', body: JSON.stringify(e) }),
+    onSuccess: () => invalidateMovie(qc),
+  })
+}
+
 /** Address of a TMDB image on OUR server (it keeps a copy); null when there is none. */
-export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' | 'w342' | 'w780'): string | null {
+export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' | 'w342' | 'w780' | 'w1280'): string | null {
   return path ? `/api/images/${size}${path}` : null
 }
 

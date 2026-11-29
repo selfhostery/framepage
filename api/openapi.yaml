@@ -710,6 +710,124 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
 
+  /api/list/{titleId}:
+    parameters:
+      - name: titleId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+        description: The movie's id in the shared catalog (`titleId`).
+    patch:
+      tags: [list]
+      operationId: updateListEntry
+      summary: Change the status, rating or note of a movie in the user's list
+      description: |
+        Send only what changes: the other fields keep their values. `rating`
+        is 0.5 to 10 in steps of 0.5; `null` removes it. An empty object is
+        refused. A movie that is not in the user's list, including one that is
+        in somebody else's, is `not_in_list`.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntryUpdate" }
+            example: { status: completed, rating: 7.5 }
+      responses:
+        "200":
+          description: The entry after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+              example: { titleId: 1, status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/NotInList" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: |
+            A field is wrong (`validation_failed`). `status`: `invalid` (not a
+            status). `rating`: `invalid` (not a number from 0.5 to 10 in steps
+            of 0.5). `note`: `too_long` (over 2000 characters). `body`:
+            `required` (no field was sent).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { rating: invalid }
+        "500": { $ref: "#/components/responses/Internal" }
+    delete:
+      tags: [list]
+      operationId: removeFromMyList
+      summary: Remove a movie from the user's list
+      description: |
+        Answers with the entry that was removed, so a client can offer "Undo"
+        by sending it back with `PUT`. The movie stays in the shared catalog.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The removed entry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+              example: { titleId: 1, status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/NotInList" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+    put:
+      tags: [list]
+      operationId: restoreListEntry
+      summary: Put a whole entry into the user's list (undo of a removal)
+      description: |
+        Writes the entry, creating it or replacing the existing one. It takes
+        exactly what `DELETE` answered, so "Undo" sends that back as it is;
+        `titleId` and `updatedAt` are ignored (the address and the server
+        decide them). The original `addedAt` is kept, unless it is in the future.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntryPut" }
+            example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z" }
+      responses:
+        "200":
+          description: The entry as saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+              example: { titleId: 1, status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:03:10.440Z" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "There is no such movie in the catalog (`movie_not_found`), or the address is not a movie id (`not_in_list`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: movie_not_found, message: no such movie in the catalog } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `note` is over 2000 characters (`too_long`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { status: invalid }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/images/{size}/{file}:
     get:
       tags: [movies]
@@ -941,6 +1059,9 @@ components:
           description: ISO 3166-1 country codes.
         overview: { type: string }
         backdropPath: { type: string, description: "As `posterPath`, for the wide picture." }
+        entry:
+          description: The user's own data for it (status, rating, note, when added). Only with the preview, and only when it is in their list.
+          $ref: "#/components/schemas/Entry"
 
     ListItem:
       type: object
@@ -955,12 +1076,54 @@ components:
         year: { type: [integer, "null"] }
         posterPath: { type: string }
         status: { $ref: "#/components/schemas/Status" }
-        rating:
-          type: [integer, "null"]
-          minimum: 1
-          maximum: 10
-          description: The user's rating; `null` until they give one.
+        rating: { $ref: "#/components/schemas/Rating" }
         addedAt: { type: string, format: date-time }
+
+    Rating:
+      type: [number, "null"]
+      minimum: 0.5
+      maximum: 10
+      multipleOf: 0.5
+      description: |
+        The user's rating, 0.5 to 10 in steps of 0.5 (7.5); `null` until they
+        give one. The database keeps it as whole half points (15), so it is exact.
+
+    Entry:
+      type: object
+      required: [titleId, status, rating, note, addedAt, updatedAt]
+      additionalProperties: false
+      description: A movie in the user's list, with what the user says about it.
+      properties:
+        titleId: { type: integer, format: int64 }
+        status: { $ref: "#/components/schemas/Status" }
+        rating: { $ref: "#/components/schemas/Rating" }
+        note: { type: string, description: 'Up to 2000 characters; "" when there is none.' }
+        addedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    EntryUpdate:
+      type: object
+      additionalProperties: false
+      description: What to change; a field that is not sent stays as it is. At least one is needed.
+      properties:
+        status: { $ref: "#/components/schemas/Status" }
+        rating:
+          description: 0.5 to 10 in steps of 0.5, or `null` to remove the rating.
+          $ref: "#/components/schemas/Rating"
+        note: { type: string, maxLength: 2000 }
+
+    EntryPut:
+      type: object
+      required: [status]
+      additionalProperties: false
+      description: A whole entry, as `DELETE` answered it.
+      properties:
+        titleId: { type: integer, format: int64, description: "Ignored; the address decides." }
+        status: { $ref: "#/components/schemas/Status" }
+        rating: { $ref: "#/components/schemas/Rating" }
+        note: { type: string, maxLength: 2000 }
+        addedAt: { type: string, format: date-time, description: "When it was first added; now when missing or in the future." }
+        updatedAt: { type: string, format: date-time, description: "Ignored." }
 
     Credentials:
       type: object
@@ -1111,6 +1274,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: internal, message: internal server error } }
+    NotInList:
+      description: "The movie is not in the user's list, or the address is not a movie id (`not_in_list`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: not_in_list, message: this movie is not in your list } }
     TMDBKeyMissing:
       description: "The server has no TMDB key (`tmdb_key_missing`); the administrator adds it in the server settings."
       content:
