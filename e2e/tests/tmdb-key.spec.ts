@@ -1,12 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ADMIN_STATE, tmdbKeys, type TMDBKeys } from './env'
+import { signInAs } from './fixtures'
 
 // The administrator sets the server's TMDB key (checked against the fake TMDB).
 //
 // The key is ONE setting for the whole server, and UI tests run in parallel.
-// So this file owns it: its tests run in order in one worker (serial), start
-// from "no key" and end with the key deleted. No other spec reads or writes
-// the key; if one ever needs it, it must play the answers with page.route.
+// Every other test needs a working key (search and adding use it): global.setup.ts
+// saves one. So this file runs on its own, in the "tmdb-key" project, after all
+// the others have finished (playwright.config.ts). Its tests run in order in one
+// worker (serial), start from "no key" and end with the key deleted. No other
+// spec may delete or replace the key; one that needs a state without a key
+// belongs here, or plays the server's answers with page.route.
 
 test.describe.configure({ mode: 'serial' })
 
@@ -49,6 +53,24 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 
 test.afterAll(async ({ playwright, baseURL }) => {
   await clearKey(baseURL, playwright.request)
+})
+
+test('no key yet: search offers the catalog only and points the administrator to the settings', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('combobox', { name: 'Search movies' }).fill('interstellar')
+  const results = page.getByRole('listbox', { name: 'Search results' })
+  await expect(results).toContainText('TMDB search is off: no TMDB key is set.')
+  await results.getByRole('link', { name: 'Add the key →' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
+})
+
+test('no key yet: a regular user is told the administrator has to add it', async ({ page }) => {
+  await signInAs(page, 'searcher') // only searches: its list stays empty
+  await page.goto('/')
+  await page.getByRole('combobox', { name: 'Search movies' }).fill('interstellar')
+  const results = page.getByRole('listbox', { name: 'Search results' })
+  await expect(results).toContainText('TMDB search is unavailable: the administrator hasn’t added a TMDB key yet.')
+  await expect(results.getByRole('link', { name: 'Add the key →' })).toHaveCount(0)
 })
 
 test('no key yet: wrong keys are explained and nothing is saved', async ({ page }) => {

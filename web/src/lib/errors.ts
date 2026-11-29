@@ -17,7 +17,16 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'forbidden') return t('error.forbidden')
   if (err instanceof ApiError && err.code === 'tmdb_unavailable') return t('error.tmdb_unavailable')
   if (err instanceof ApiError && err.code === 'tmdb_rate_limited') return t('error.tmdb_rate_limited')
+  if (err instanceof ApiError && err.code === 'tmdb_key_missing') return t('error.tmdb_key_missing')
+  if (err instanceof ApiError && err.code === 'tmdb_key_rejected') return t('error.tmdb_key_rejected')
+  if (err instanceof ApiError && err.code === 'movie_not_found') return t('error.movie_not_found')
   return t('error.generic')
+}
+
+/** Like errorMessage, for searching and adding movies: TMDB being down says nothing about a key being saved. */
+export function movieErrorMessage(t: TFunction, err: unknown): string {
+  if (err instanceof ApiError && err.code === 'tmdb_unavailable') return t('error.tmdb_unavailable_movies')
+  return errorMessage(t, err)
 }
 
 export function fieldMessage(t: TFunction, field: string, problem: string): string {

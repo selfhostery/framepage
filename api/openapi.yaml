@@ -38,6 +38,10 @@ tags:
     description: Protection of sign-in against password guessing.
   - name: tmdb
     description: The server's TMDB key (one for the whole server), administrators only.
+  - name: movies
+    description: Searching the shared catalog and TMDB, movie details, posters.
+  - name: list
+    description: The signed-in user's own list.
 
 paths:
   /api/health:
@@ -487,6 +491,276 @@ paths:
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/search:
+    get:
+      tags: [movies]
+      operationId: searchCatalog
+      summary: Search the shared catalog
+      description: |
+        Movies that anyone on this server has added, found by any of their titles
+        (original, Russian, English): every word of the query matches the start of
+        a word in a title, case and accents don't matter and `ё` is `е`. Movies
+        in the signed-in user's own list come first and carry their `status`.
+        Answers at once and never calls TMDB. Nobody can tell who added what.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: Up to 20 movies; an empty query finds nothing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                additionalProperties: false
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/Movie" }
+              example:
+                results:
+                  - { titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/search/tmdb:
+    get:
+      tags: [movies]
+      operationId: searchTMDB
+      summary: Search TMDB
+      description: |
+        Asks TMDB (the first page of results) with the server's key; only an
+        explicit search calls TMDB. Results that are already in the catalog carry
+        `titleId`, and `status` when they are in the user's list. Without a TMDB
+        key it answers `available: false` and no results, so clients can search
+        the catalog only.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: "`available` is false when the server has no TMDB key."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, results]
+                additionalProperties: false
+                properties:
+                  available: { type: boolean }
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/Movie" }
+              example:
+                available: true
+                results:
+                  - { tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: null, voteAverage: 8.4 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/movies/tmdb/{tmdbId}:
+    get:
+      tags: [movies]
+      operationId: getMovieByTMDBId
+      summary: Details of a movie, for the preview
+      description: |
+        From the catalog when the movie is there (no call to TMDB), otherwise one
+        request to TMDB; a movie that is only looked at is not saved. Texts, the
+        directors' names and the poster follow `lang`.
+      security:
+        - session: []
+      parameters:
+        - name: tmdbId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+          description: The movie's id on TMDB.
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The movie, with its details, and the user's `status` (null when it is not in their list).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movie" }
+              example:
+                titleId: 1
+                tmdbId: 100
+                title: Example movie
+                originalTitle: Example movie
+                year: 2014
+                releaseDate: "2014-11-05"
+                runtime: 120
+                directors: [Example Director]
+                genres: [Drama]
+                countries: [US]
+                overview: A short example.
+                posterPath: /example.jpg
+                backdropPath: /example-bg.jpg
+                voteAverage: 8.4
+                voteCount: 1000
+                status: null
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "TMDB has no such movie, or the id is not a number (`movie_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: movie_not_found, message: TMDB has no such movie } }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/list:
+    get:
+      tags: [list]
+      operationId: getMyList
+      summary: The user's list
+      description: Everything the user added, the most recently added first. Titles and posters follow `lang`. Lists are private.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The list; empty for a new user.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/ListItem" }
+              example:
+                items:
+                  - { titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+    post:
+      tags: [list]
+      operationId: addToMyList
+      summary: Add a movie to the user's list
+      description: |
+        A movie that is already in the catalog is added without TMDB, so adding
+        works without a TMDB key. A new one is fetched from TMDB in every
+        language and saved to the catalog first. A movie that is already in the
+        user's list is left exactly as it was (200 instead of 201).
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tmdbId, status]
+              additionalProperties: false
+              properties:
+                tmdbId: { type: integer, minimum: 1, description: "The movie's id on TMDB." }
+                status: { $ref: "#/components/schemas/Status" }
+                lang:
+                  type: string
+                  description: The language of the title and poster in the answer, `ru` or `en`; anything else is `en`.
+            example: { tmdbId: 100, status: planning, lang: en }
+      responses:
+        "200":
+          description: It was already in the user's list; the existing entry, unchanged.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListItem" }
+              example: { titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListItem" }
+              example: { titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "TMDB has no such movie (`movie_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: movie_not_found, message: TMDB has no such movie } }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`tmdbId` is missing or not positive (`required`), or `status` is not a status (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { status: invalid }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/images/{size}/{file}:
+    get:
+      tags: [movies]
+      operationId: getImage
+      summary: A poster or backdrop
+      description: |
+        Browsers load images only from here, never from TMDB. The first request
+        downloads the file from TMDB and keeps it in the data folder; every later
+        one is served from there. `size` and `file` are the parts of a TMDB image
+        address (`posterPath` is `/file`): sizes `w92`, `w185`, `w342`, `w500`,
+        `w780`, `w1280`; file names of letters, digits, `-` and `_` ending in
+        `.jpg`, `.jpeg`, `.png` or `.webp`. Signed-in users only, so the server
+        is not an open proxy. The file never changes, so it is cached for a year.
+      security:
+        - session: []
+      parameters:
+        - name: size
+          in: path
+          required: true
+          schema: { type: string, enum: [w92, w185, w342, w500, w780, w1280] }
+        - name: file
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$' }
+      responses:
+        "200":
+          description: The image.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "private, max-age=31536000, immutable" }
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        "304":
+          description: The browser's copy is still good (it sent `If-Modified-Since`).
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "The size or the file name is not allowed (`image_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: image_not_found, message: no such image } }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502":
+          description: "TMDB does not have the image or can't be reached (`image_unavailable`). Nothing is kept; the next request tries again."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: image_unavailable, message: the image is not available right now } }
+
   /api/register:
     post:
       tags: [registration]
@@ -616,6 +890,78 @@ components:
           format: password
           description: A TMDB API Read Access Token or API Key. Spaces around it are ignored.
 
+    Status:
+      type: string
+      enum: [planning, in_progress, completed, paused, dropped]
+      description: |
+        Where a work stands in a user's list: `planning` (plan to watch),
+        `in_progress`, `completed`, `paused`, `dropped`. Movies use `planning`,
+        `completed` and `dropped`; the others are for series and books later.
+
+    Movie:
+      type: object
+      required: [tmdbId, title, originalTitle, year, posterPath, status]
+      additionalProperties: false
+      description: |
+        A movie in one language. Search rows carry the first group of fields; the
+        details after `status` come only with the preview.
+      properties:
+        titleId:
+          type: integer
+          format: int64
+          description: Its id in the shared catalog. Absent for a TMDB result that nobody has added yet.
+        tmdbId: { type: integer }
+        title: { type: string, description: The title in the language asked for. }
+        originalTitle: { type: string }
+        year:
+          type: [integer, "null"]
+          description: The release year, `null` when unknown.
+        posterPath:
+          type: string
+          description: 'The poster for the language, as part of an image address; "" when there is none. Load it from `/api/images/{size}{posterPath}`.'
+        status:
+          description: The signed-in user's status for it; `null` when it is not in their list.
+          oneOf:
+            - $ref: "#/components/schemas/Status"
+            - type: "null"
+        voteAverage: { type: number, description: "TMDB's average vote, 0 to 10." }
+        voteCount: { type: integer }
+        releaseDate: { type: string, description: "YYYY-MM-DD." }
+        runtime: { type: integer, description: Minutes. }
+        directors:
+          type: array
+          items: { type: string }
+          description: Names in the language asked for.
+        genres:
+          type: array
+          items: { type: string }
+        countries:
+          type: array
+          items: { type: string }
+          description: ISO 3166-1 country codes.
+        overview: { type: string }
+        backdropPath: { type: string, description: "As `posterPath`, for the wide picture." }
+
+    ListItem:
+      type: object
+      required: [titleId, tmdbId, title, originalTitle, year, posterPath, status, rating, addedAt]
+      additionalProperties: false
+      description: A movie in the user's list.
+      properties:
+        titleId: { type: integer, format: int64 }
+        tmdbId: { type: integer }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"] }
+        posterPath: { type: string }
+        status: { $ref: "#/components/schemas/Status" }
+        rating:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 10
+          description: The user's rating; `null` until they give one.
+        addedAt: { type: string, format: date-time }
+
     Credentials:
       type: object
       required: [email, password]
@@ -720,6 +1066,20 @@ components:
                 type: string
                 enum: [required, too_short, too_long, invalid, weak, taken, rejected]
 
+  parameters:
+    Query:
+      name: q
+      in: query
+      required: false
+      schema: { type: string }
+      description: What to search for; spaces around it are ignored. Empty finds nothing.
+    Lang:
+      name: lang
+      in: query
+      required: false
+      schema: { type: string, default: en }
+      description: The language of titles, directors, genres and posters, `ru` or `en`; anything else is `en`.
+
   responses:
     BadRequest:
       description: "The body isn't one valid JSON object, is empty, has an unknown field, or is over 1 MiB (`bad_request`)."
@@ -751,3 +1111,21 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: internal, message: internal server error } }
+    TMDBKeyMissing:
+      description: "The server has no TMDB key (`tmdb_key_missing`); the administrator adds it in the server settings."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: tmdb_key_missing, message: "no TMDB key is set; the administrator adds it in server settings" } }
+    TMDBBusy:
+      description: "TMDB asks to slow down (`tmdb_rate_limited`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: tmdb_rate_limited, message: "TMDB asks to slow down; try again in a minute" } }
+    TMDBTrouble:
+      description: "TMDB refuses the server's key (`tmdb_key_rejected`), or can't be reached or answers with an error (`tmdb_unavailable`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: tmdb_unavailable, message: TMDB is not reachable right now } }

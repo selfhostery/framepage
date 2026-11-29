@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page, test as setup } from '@playw
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { ACCOUNTS_FILE, ACCOUNT_KEYS, ADMIN, ADMIN_STATE, newPassword, type Account, type AccountKey } from './env'
+import { ACCOUNTS_FILE, ACCOUNT_KEYS, ADMIN, ADMIN_STATE, newPassword, tmdbKeys, type Account, type AccountKey } from './env'
 import { fillAccountForm, signInWithForm } from './fixtures'
 
 // Runs once, before the other tests. The stand starts ONE fresh server per run,
@@ -10,6 +10,10 @@ import { fillAccountForm, signInWithForm } from './fixtures'
 // screen, and the signed-in session is saved for every test that needs one
 // (they start with it, see playwright.config.ts). Tests that need a visitor
 // who is not signed in say so with `test.use({ storageState: SIGNED_OUT })`.
+//
+// It also saves a working (fake) TMDB key, so search and adding work in every
+// test. The key is one setting for the whole server; tmdb-key.spec.ts, the only
+// spec that removes it, runs after all the others (see playwright.config.ts).
 
 setup('first run: create the administrator and keep the session', async ({ page, playwright, baseURL }) => {
   await page.goto('/')
@@ -24,12 +28,17 @@ setup('first run: create the administrator and keep the session', async ({ page,
     // Not a fresh server (a stand that was reused): sign in as the same administrator.
     await signInWithForm(page, ADMIN.email, ADMIN.password)
   }
-  await expect(page.getByRole('heading', { level: 1, name: 'Framepage' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
 
   // Only the cookies: the page's own storage (language, theme) must not leak into other tests.
   const { cookies } = await page.context().storageState()
   await mkdir(dirname(ADMIN_STATE), { recursive: true })
   await writeFile(ADMIN_STATE, JSON.stringify({ cookies, origins: [] }))
+
+  // A working TMDB key (the fake accepts it), saved through the API like the
+  // administrator would, which also checks it with the fake TMDB.
+  const saved = await page.request.put('/api/admin/tmdb', { data: { key: (await tmdbKeys()).token } })
+  expect(saved.status(), await saved.text()).toBe(200)
 
   // Accounts for the tests that change their own name, language or theme (see
   // ACCOUNT_KEYS in env.ts). Registration is open only while they are made:

@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"time"
 
+	"framepage/internal/catalog"
 	"framepage/internal/config"
+	"framepage/internal/images"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
@@ -16,6 +18,9 @@ import (
 // DataStore is everything the HTTP layer needs from the database.
 // *store.Store implements it; tests may stub parts of it.
 type DataStore interface {
+	// The movie service (search, preview, adding, my list) reads the same store.
+	catalog.Store
+
 	Ping(ctx context.Context) error
 
 	HasUsers(ctx context.Context) (bool, error)
@@ -43,8 +48,10 @@ type DataStore interface {
 	DeleteTMDBKey(ctx context.Context) error
 }
 
-// TMDB is what the HTTP layer needs from the TMDB client (*tmdb.Client).
+// TMDB is what the HTTP layer needs from the TMDB client (*tmdb.Client): the
+// key check, and searching and fetching movies for the movie service.
 type TMDB interface {
+	catalog.TMDB
 	CheckKey(ctx context.Context, key string) (tmdb.KeyFormat, error)
 }
 
@@ -63,14 +70,19 @@ type Deps struct {
 	Web fs.FS
 	// Now returns the current time; tests can pin it. Defaults to time.Now.
 	Now func() time.Time
-	// TMDB checks the TMDB key (and later searches). Required for the TMDB endpoints.
+	// TMDB checks the TMDB key, searches and fetches movies. Required for the TMDB endpoints.
 	TMDB TMDB
 	// Secrets encrypts the TMDB key at rest. Required for the TMDB endpoints.
 	Secrets Sealer
+	// Images keeps local copies of posters; browsers never talk to TMDB.
+	// Required for GET /api/images.
+	Images *images.Cache
 }
 
 type server struct {
 	Deps
+	// movies is the movie service, built from the same store, TMDB client and clock.
+	movies *catalog.Service
 }
 
 // New builds the HTTP handler with all routes and middleware.
@@ -81,7 +93,7 @@ func New(d Deps) http.Handler {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	s := &server{Deps: d}
+	s := &server{Deps: d, movies: &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now}}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -102,6 +114,13 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleGetTMDBKey)))
 	mux.Handle("PUT /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleSetTMDBKey)))
 	mux.Handle("DELETE /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleDeleteTMDBKey)))
+
+	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearchLocal)))
+	mux.Handle("GET /api/search/tmdb", s.requireUser(http.HandlerFunc(s.handleSearchTMDB)))
+	mux.Handle("GET /api/movies/tmdb/{tmdbId}", s.requireUser(http.HandlerFunc(s.handlePreview)))
+	mux.Handle("GET /api/list", s.requireUser(http.HandlerFunc(s.handleList)))
+	mux.Handle("POST /api/list", s.requireUser(http.HandlerFunc(s.handleAddToList)))
+	mux.Handle("GET /api/images/{size}/{file}", s.requireUser(http.HandlerFunc(s.handleImage)))
 
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)

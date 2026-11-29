@@ -49,7 +49,26 @@ export const SIGNED_OUT = { cookies: [], origins: [] }
  * registration open only for that moment), and saves their passwords in
  * e2e/.auth (git-ignored); tests sign in with `signInAs` from fixtures.ts.
  */
-export const ACCOUNT_KEYS = ['name', 'clearName', 'language', 'theme', 'colors', 'systemDark', 'lockout'] as const
+export const ACCOUNT_KEYS = [
+  'name',
+  'clearName',
+  'language',
+  'theme',
+  'colors',
+  'systemDark',
+  'lockout',
+  // search.spec.ts. A list belongs to its account, so every test that adds a
+  // movie has an account of its own; the others only look, and share 'searcher'
+  // (its list stays empty).
+  'searcher',
+  'adder',
+  'statusMenu',
+  'defaultAdd',
+  'catalogOwner',
+  'catalogReader',
+  'searchRu',
+  'localized',
+] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
 

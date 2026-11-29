@@ -7,6 +7,10 @@ Framepage keeps everything in one SQLite file, `framepage.db` in the data folder
 ```mermaid
 erDiagram
     users ||--o{ sessions : "signs in as"
+    users ||--o{ list_entries : "keeps in a list"
+    titles ||--o{ list_entries : "is listed in"
+    titles ||--o{ title_texts : "has texts in"
+    titles ||--|| titles_fts : "is searched by"
 
     users {
         INTEGER id PK
@@ -23,6 +27,47 @@ erDiagram
         INTEGER user_id FK
         TEXT created_at
         TEXT expires_at
+    }
+    titles {
+        INTEGER id PK
+        TEXT type "movie (more types later)"
+        INTEGER tmdb_id UK "with type"
+        TEXT original_title
+        TEXT original_language
+        TEXT release_date "YYYY-MM-DD or empty"
+        INTEGER year "NULL = unknown"
+        INTEGER runtime "minutes, NULL = unknown"
+        TEXT poster_path "fallback"
+        TEXT backdrop_path "fallback"
+        TEXT directors "JSON array, fallback"
+        REAL vote_average "NULL = no votes"
+        INTEGER vote_count
+        TEXT countries "JSON array of ISO codes"
+        TEXT created_at
+        TEXT refreshed_at "last data from TMDB"
+    }
+    title_texts {
+        INTEGER title_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT title
+        TEXT overview
+        TEXT genres "JSON array"
+        TEXT poster_path
+        TEXT backdrop_path
+        TEXT directors "JSON array"
+    }
+    titles_fts {
+        INTEGER rowid "= titles.id"
+        TEXT names "all titles, normalized"
+    }
+    list_entries {
+        INTEGER user_id PK, FK
+        INTEGER title_id PK, FK
+        TEXT status "planning | in_progress | completed | paused | dropped"
+        INTEGER rating "1-10, NULL = none"
+        TEXT note
+        TEXT added_at
+        TEXT updated_at
     }
     login_attempts {
         TEXT key PK "email:<address> or ip:<address>"
@@ -43,7 +88,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app). `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app) and any number of list entries. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -101,6 +146,89 @@ Example row:
 | `9f86d081884c7d65…` (64 hex) | 1 | `2026-11-29T14:05:31.311Z` | `2026-12-29T14:05:31.311Z` |
 
 Signing out deletes the row.
+
+### `titles` — the shared catalog
+
+Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it in their list; nobody can tell who added what. For now every row is a movie; series, books and the rest will use the same table (`type`). A row is created the first time any user adds the movie (the data comes from TMDB, once) and is never deleted while someone lists it.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | the work's id in Framepage |
+| `type` | TEXT | not null | `movie` (more later) |
+| `tmdb_id` | INTEGER | not null; unique together with `type` | the work's id on TMDB |
+| `original_title` | TEXT | not null | the title in the original language |
+| `original_language` | TEXT | not null, default `''` | the original language code, e.g. `ja` |
+| `release_date` | TEXT | not null, default `''` | `YYYY-MM-DD`, or `''` when unknown |
+| `year` | INTEGER | nullable | the release year; `NULL` = unknown |
+| `runtime` | INTEGER | nullable | minutes; `NULL` = unknown |
+| `poster_path` | TEXT | not null, default `''` | a TMDB image path such as `/abc.jpg`; the **fallback** (taken from the English answer) for a language that has none of its own |
+| `backdrop_path` | TEXT | not null, default `''` | the same, for the wide picture |
+| `directors` | TEXT | not null, default `'[]'` | JSON array of names; the fallback, as above |
+| `vote_average` | REAL | nullable | TMDB's average vote, 0 to 10; `NULL` when nobody voted |
+| `vote_count` | INTEGER | nullable | the number of votes |
+| `countries` | TEXT | not null, default `'[]'` | JSON array of ISO 3166-1 codes of the production countries (kept, not shown yet) |
+| `created_at` | TEXT | not null | when it entered the catalog |
+| `refreshed_at` | TEXT | not null | when its data last came from TMDB |
+
+Example row:
+
+| id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | directors | vote_average | vote_count | countries | created_at | refreshed_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | `["Example Director"]` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` |
+
+### `title_texts` — what is different per language
+
+Added in `0005_catalog.sql`. One row per work and language (`ru` and `en`). TMDB localizes more than titles: the people's names and the poster and backdrop it picks depend on the language too, so all of it is kept per language, and a client shows the row of the language of the interface. If a language lacks a value, the server falls back to English, then Russian, then the `titles` row.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `title_id` | INTEGER | primary key with `lang`, → `titles.id`, `ON DELETE CASCADE` | the work |
+| `lang` | TEXT | primary key with `title_id` | `ru` or `en` |
+| `title` | TEXT | not null | the title in that language |
+| `overview` | TEXT | not null, default `''` | the short description |
+| `genres` | TEXT | not null, default `'[]'` | JSON array of genre names in that language |
+| `poster_path` | TEXT | not null, default `''` | the poster TMDB picked for that language |
+| `backdrop_path` | TEXT | not null, default `''` | the backdrop picked for it |
+| `directors` | TEXT | not null, default `'[]'` | JSON array of the directors' names in that language |
+
+Example rows:
+
+| title_id | lang | title | overview | genres | poster_path | backdrop_path | directors |
+|---|---|---|---|---|---|---|---|
+| 1 | `en` | `Example movie` | `A short example.` | `["Drama"]` | `/example.jpg` | `/example-bg.jpg` | `["Example Director"]` |
+| 1 | `ru` | `Пример` | `Короткий пример.` | `["драма"]` | `/example-ru.jpg` | `/example-bg.jpg` | `["Пример Режиссёров"]` |
+
+### `titles_fts` — the search index
+
+Added in `0005_catalog.sql`. An [FTS5](https://www.sqlite.org/fts5.html) virtual table (so not `STRICT`) with one column, `names`, and `rowid` = `titles.id`. It holds every title of a work (the original and each language) in one text, **normalized by the app**: lower case and `ё` written as `е`. The `unicode61` tokenizer removes accents (`remove_diacritics 2`), so `amelie` finds «Amélie». A query matches when **every word is the start of a word** in `names` (`интерст` finds «Интерстеллар»); works in the user's own list come first. The app writes the row together with the work, in the same transaction, and writes it again when the work is refreshed.
+
+Example row:
+
+| rowid | names |
+|---|---|
+| 1 | `example movie` ⏎ `example movie` ⏎ `пример` (the three titles, separated by a line break) |
+
+### `list_entries` — users' lists
+
+Added in `0005_catalog.sql`. A user's own list: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose list; deleting the account deletes its list |
+| `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the work; a work that is in somebody's list can't be deleted from the catalog |
+| `status` | TEXT | not null, one of `planning`, `in_progress`, `completed`, `paused`, `dropped` | where it stands: plan to watch, watching, watched, paused, dropped. Movies use `planning`, `completed` and `dropped` |
+| `rating` | INTEGER | nullable, 1 to 10 | the user's rating; `NULL` = none yet (not set by any screen yet) |
+| `note` | TEXT | not null, default `''` | the user's note (not set by any screen yet) |
+| `added_at` | TEXT | not null | when it was added; My list shows the newest first |
+| `updated_at` | TEXT | not null | when the entry last changed |
+
+Index `list_entries_user_added` on (`user_id`, `added_at` descending) — a user's list, newest first. Adding a work that is already in the list changes nothing.
+
+Example row:
+
+| user_id | title_id | status | rating | note | added_at | updated_at |
+|---|---|---|---|---|---|---|
+| 2 | 1 | `planning` | `NULL` | `''` | `2026-11-29T15:20:11.050Z` | `2026-11-29T15:20:11.050Z` |
 
 ### `login_attempts` — failed sign-ins
 
@@ -171,6 +299,7 @@ Example rows on a fresh database:
 | 3 | 2 | 1 | `2026-11-29 00:33:30` |
 | 4 | 3 | 1 | `2026-11-29 00:33:30` |
 | 5 | 4 | 1 | `2026-11-29 00:33:30` |
+| 6 | 5 | 1 | `2026-11-29 00:33:30` |
 
 ## Migrations
 
@@ -180,3 +309,4 @@ Example rows on a fresh database:
 | `0002_accounts.sql` | `users`, `sessions` |
 | `0003_user_preferences.sql` | `users.locale`, `users.theme` |
 | `0004_login_attempts.sql` | `login_attempts` |
+| `0005_catalog.sql` | `titles`, `title_texts`, `titles_fts`, `list_entries` |

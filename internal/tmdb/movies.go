@@ -1,0 +1,153 @@
+package tmdb
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+)
+
+// Key is a stored TMDB key with its detected format.
+type Key struct {
+	Value  string
+	Format KeyFormat
+}
+
+// ErrNotFound means TMDB has no such movie.
+var ErrNotFound = errors.New("tmdb: not found")
+
+// tmdbLanguage maps app locales to TMDB language codes.
+func tmdbLanguage(lang string) string {
+	switch lang {
+	case "ru":
+		return "ru-RU"
+	default:
+		return "en-US"
+	}
+}
+
+// SearchResult is one movie from /search/movie.
+type SearchResult struct {
+	ID               int     `json:"id"`
+	Title            string  `json:"title"`
+	OriginalTitle    string  `json:"original_title"`
+	OriginalLanguage string  `json:"original_language"`
+	ReleaseDate      string  `json:"release_date"`
+	PosterPath       string  `json:"poster_path"`
+	BackdropPath     string  `json:"backdrop_path"`
+	Overview         string  `json:"overview"`
+	VoteAverage      float64 `json:"vote_average"`
+	VoteCount        int     `json:"vote_count"`
+}
+
+// Movie is /movie/{id} with credits.
+type Movie struct {
+	ID               int     `json:"id"`
+	Title            string  `json:"title"`
+	OriginalTitle    string  `json:"original_title"`
+	OriginalLanguage string  `json:"original_language"`
+	ReleaseDate      string  `json:"release_date"`
+	Runtime          int     `json:"runtime"`
+	Overview         string  `json:"overview"`
+	PosterPath       string  `json:"poster_path"`
+	BackdropPath     string  `json:"backdrop_path"`
+	VoteAverage      float64 `json:"vote_average"`
+	VoteCount        int     `json:"vote_count"`
+	Genres           []struct {
+		ID   int    `json:"id"`
+		Name string `json:"name"`
+	} `json:"genres"`
+	ProductionCountries []struct {
+		ISO string `json:"iso_3166_1"`
+	} `json:"production_countries"`
+	Credits struct {
+		Crew []struct {
+			Job  string `json:"job"`
+			Name string `json:"name"`
+		} `json:"crew"`
+	} `json:"credits"`
+}
+
+// Directors lists the movie's directors in TMDB order.
+func (m Movie) Directors() []string {
+	var out []string
+	for _, c := range m.Credits.Crew {
+		if c.Job == "Director" {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// GenreNames lists genre names in the language the movie was fetched in.
+func (m Movie) GenreNames() []string {
+	out := make([]string, 0, len(m.Genres))
+	for _, g := range m.Genres {
+		out = append(out, g.Name)
+	}
+	return out
+}
+
+// Countries lists production country codes.
+func (m Movie) Countries() []string {
+	out := make([]string, 0, len(m.ProductionCountries))
+	for _, c := range m.ProductionCountries {
+		out = append(out, c.ISO)
+	}
+	return out
+}
+
+// get performs an authenticated GET and decodes JSON into out.
+func (c *Client) get(ctx context.Context, key Key, path string, params map[string]string, out any) error {
+	req, err := c.request(ctx, key.Value, key.Format, path)
+	if err != nil {
+		return err
+	}
+	q := req.URL.Query()
+	for k, v := range params {
+		q.Set(k, v)
+	}
+	req.URL.RawQuery = q.Encode()
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return ErrUnavailable // never wrap: the URL may hold ?api_key=
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized:
+		return ErrRejected
+	case http.StatusNotFound:
+		return ErrNotFound
+	case http.StatusTooManyRequests:
+		return ErrRateLimited
+	default:
+		return fmt.Errorf("%w (status %d)", ErrUnavailable, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("%w: bad response: %v", ErrUnavailable, err)
+	}
+	return nil
+}
+
+// SearchMovies returns the first page of TMDB movie search results in lang ("ru"/"en").
+func (c *Client) SearchMovies(ctx context.Context, key Key, query, lang string) ([]SearchResult, error) {
+	var body struct {
+		Results []SearchResult `json:"results"`
+	}
+	err := c.get(ctx, key, "/search/movie", map[string]string{
+		"query": query, "language": tmdbLanguage(lang), "include_adult": "false", "page": "1",
+	}, &body)
+	return body.Results, err
+}
+
+// Movie returns full details with credits in lang ("ru"/"en").
+func (c *Client) Movie(ctx context.Context, key Key, id int, lang string) (Movie, error) {
+	var m Movie
+	err := c.get(ctx, key, "/movie/"+strconv.Itoa(id), map[string]string{
+		"language": tmdbLanguage(lang), "append_to_response": "credits",
+	}, &m)
+	return m, err
+}

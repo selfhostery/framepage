@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 )
@@ -63,12 +64,12 @@ func KnownKeys() Keys {
 	return Keys{Token: ValidToken, APIKey: ValidAPIKey, Rejected: RejectedAPIKey, Broken: BrokenAPIKey, Busy: BusyAPIKey}
 }
 
-// Requests counts API calls, so tests can check that pages don't call TMDB.
-// Reset it with Requests.Store(0).
+// Requests counts API calls (not image downloads), so tests can check that
+// pages don't call TMDB. Reset it with Requests.Store(0).
 var Requests atomic.Int64
 
-// Handler returns the fake API (under /3), and under /fake the helpers for
-// tests (the keys the fake knows).
+// Handler returns the fake API (under /3), the image server (under /t/p) and,
+// under /fake, the helpers for tests (the keys the fake knows).
 func Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /fake/keys", func(w http.ResponseWriter, r *http.Request) {
@@ -81,8 +82,97 @@ func Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "status_code": 1, "status_message": "Success."})
 	})
+	mux.HandleFunc("GET /3/search/movie", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		lang := r.URL.Query().Get("language")
+		q := foldForSearch(r.URL.Query().Get("query"))
+		results := []map[string]any{}
+		for _, m := range Movies {
+			tx := m.text(lang)
+			if q == "" || !strings.Contains(foldForSearch(m.OriginalTitle+" "+m.RU.Title+" "+m.EN.Title), q) {
+				continue
+			}
+			results = append(results, map[string]any{
+				"id": m.ID, "title": tx.Title, "original_title": m.OriginalTitle, "original_language": m.OriginalLanguage,
+				"release_date": m.ReleaseDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
+				"overview": tx.Overview, "vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genre_ids": []int{},
+			})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"page": 1, "results": results, "total_pages": 1, "total_results": len(results)})
+	})
+	mux.HandleFunc("GET /3/movie/{id}", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		m, ok := movieByID(id)
+		if !ok {
+			notFound(w)
+			return
+		}
+		tx := m.text(r.URL.Query().Get("language"))
+		genres := []map[string]any{}
+		for i, g := range tx.Genres {
+			genres = append(genres, map[string]any{"id": i + 1, "name": g})
+		}
+		countries := []map[string]any{}
+		for _, c := range m.Countries {
+			countries = append(countries, map[string]any{"iso_3166_1": c, "name": c})
+		}
+		crew := []map[string]any{{"job": "Screenplay", "name": "Someone Else"}}
+		for _, d := range tx.Directors {
+			crew = append(crew, map[string]any{"job": "Director", "name": d})
+		}
+		body := map[string]any{
+			"id": m.ID, "title": tx.Title, "original_title": m.OriginalTitle, "original_language": m.OriginalLanguage,
+			"release_date": m.ReleaseDate, "runtime": m.Runtime, "overview": tx.Overview,
+			"poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
+			"vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genres": genres, "production_countries": countries,
+		}
+		if strings.Contains(r.URL.Query().Get("append_to_response"), "credits") {
+			body["credits"] = map[string]any{"cast": []any{}, "crew": crew}
+		}
+		writeJSON(w, http.StatusOK, body)
+	})
+	// Posters and backdrops: the same tiny image for every file, except the
+	// names that make the fake misbehave (see ImageMissing and ImageBroken).
+	mux.HandleFunc("GET /t/p/{size}/{file}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.PathValue("file") {
+		case ImageMissing:
+			http.NotFound(w, r)
+		case ImageBroken:
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<html>not an image</html>"))
+		default:
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(PNG)
+		}
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { notFound(w) })
 	return mux
+}
+
+// File names under /t/p/{size}/ that make the fake misbehave: ImageMissing is
+// answered with 404, ImageBroken with something that is not an image.
+const (
+	ImageMissing = "missing.jpg"
+	ImageBroken  = "broken.jpg"
+)
+
+// foldForSearch lower-cases and turns the Russian yo into e, like the real search does.
+func foldForSearch(s string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), "ё", "е")
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // authorize answers like TMDB for bad keys and reports whether to continue.

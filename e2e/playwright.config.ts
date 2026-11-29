@@ -8,6 +8,8 @@ import { ADMIN_STATE } from './tests/env'
 // the first test (global.setup.ts) is its first run.
 const baseURL = process.env.BASE_URL ?? 'http://127.0.0.1:4080'
 
+const TMDB_KEY_SPEC = /tmdb-key\.spec\.ts/
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -30,7 +32,18 @@ export default defineConfig({
       // Tests start signed in as that administrator; a test that needs a visitor
       // who is not signed in says so: test.use({ storageState: SIGNED_OUT }).
       use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+      testIgnore: TMDB_KEY_SPEC,
       dependencies: ['setup'],
+    },
+    {
+      // The server's TMDB key is ONE setting: the setup project saves a working
+      // one for every other test, and this spec deletes and replaces it. So it
+      // runs on its own, after all of them have finished (and is skipped if one
+      // of them failed: fix that first).
+      name: 'tmdb-key',
+      testMatch: TMDB_KEY_SPEC,
+      use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+      dependencies: ['chromium'],
     },
   ],
 })

@@ -5,7 +5,7 @@ import { signInWithForm, startOwnSession } from './fixtures'
 // Sign in, sign out and the guard around the app. Tests start signed in as the
 // shared administrator (see global.setup.ts); the ones that need a visitor say so.
 
-const start = (page: Page) => page.getByRole('heading', { level: 1, name: 'Framepage' })
+const start = (page: Page) => page.getByRole('heading', { level: 1, name: 'My list' })
 
 test.describe('signed out', () => {
   test.use({ storageState: SIGNED_OUT })

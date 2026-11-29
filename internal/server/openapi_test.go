@@ -32,6 +32,13 @@ var (
 	specErr    error
 )
 
+func init() {
+	// Posters are binary: the checker must not try to read them as text.
+	for _, t := range []string{"image/jpeg", "image/png", "image/webp"} {
+		openapi3filter.RegisterBodyDecoder(t, openapi3filter.FileBodyDecoder)
+	}
+}
+
 // loadSpec reads and parses the spec once per test binary.
 func loadSpec(t testing.TB) (*openapi3.T, routers.Router) {
 	t.Helper()
@@ -205,5 +212,25 @@ func TestOpenAPIOperationsExist(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Binary answers are checked too: an image of a kind the spec doesn't list fails.
+func TestSpecCheckHandlesImages(t *testing.T) {
+	_, router := loadSpec(t)
+	r := httptest.NewRequest("GET", "/api/images/w92/a.jpg", nil)
+	for contentType, wantOK := range map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": false, "text/html": false} {
+		res := &http.Response{StatusCode: 200, Header: http.Header{
+			"Content-Type": {contentType}, "Cache-Control": {"private, max-age=31536000, immutable"},
+		}}
+		err := checkResponse(router, r, res, []byte("\x89PNG not really"))
+		if (err == nil) != wantOK {
+			t.Errorf("%s: checkResponse = %v, want ok=%v", contentType, err, wantOK)
+		}
+	}
+	// A missing Cache-Control or a wrong one is a mismatch as well.
+	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"image/jpeg"}, "Cache-Control": {"no-store"}}}
+	if err := checkResponse(router, r, res, []byte("x")); err == nil {
+		t.Error("a wrong Cache-Control must not match the spec")
 	}
 }
