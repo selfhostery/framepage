@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ApiError } from '../api/client'
 import type { Credentials } from '../api/auth'
 import { useTranslation } from 'react-i18next'
@@ -49,8 +50,12 @@ export function AccountForm({ submitLabel, submittingLabel, pending, error, onSu
       password: checkPassword(form.password),
       password2: form.password2 !== form.password ? 'mismatch' : null,
     })
-    setLocal(found)
-    setTouched(new Set())
+    // flushSync: the error text and aria-describedby must be in the page
+    // before focus moves to the field, so screen readers read the error.
+    flushSync(() => {
+      setLocal(found)
+      setTouched(new Set())
+    })
     const first = (['email', 'password', 'password2'] as const).find((f) => f in found)
     if (first) {
       // Move focus to the first wrong field, so screen readers announce its error.

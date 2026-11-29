@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useLogin } from '../api/auth'
 import { AuthLayout } from '../components/AuthLayout'
@@ -23,7 +24,8 @@ export function LoginPage() {
     const found: Record<string, string> = {}
     if (!email.trim()) found.email = 'required'
     if (!password) found.password = 'required'
-    setProblems(found)
+    // flushSync: the error must be in the page before focus moves to the field.
+    flushSync(() => setProblems(found))
     const first = (['email', 'password'] as const).find((f) => f in found)
     if (first) {
       // Move focus to the first wrong field, so screen readers announce its error.

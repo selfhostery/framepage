@@ -37,6 +37,7 @@ test.describe('signed out', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByText('Fill this in.')).toHaveCount(2)
     await expect(page.getByLabel('E-mail')).toBeFocused()
+    await expect(page.getByLabel('E-mail')).toHaveAccessibleDescription(/Fill this in\./)
   })
 
   test('signing in goes back to where you wanted to go, and survives a reload', async ({ page }) => {

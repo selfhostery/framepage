@@ -69,6 +69,7 @@ test('the form explains what is wrong before asking the server', async ({ page }
   await expect(page.getByText('Fill this in.')).toHaveCount(2) // e-mail, password
   // Focus moves to the first wrong field, so screen readers announce it.
   await expect(page.getByLabel('E-mail')).toBeFocused()
+  await expect(page.getByLabel('E-mail')).toHaveAccessibleDescription(/Fill this in\./)
 
   await fillAccountForm(page, 'admin', 'weakpassword', 'other')
   await createButton(page).click()
