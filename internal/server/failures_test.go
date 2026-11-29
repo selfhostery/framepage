@@ -53,6 +53,13 @@ func (f *flakyStore) RegisterUser(ctx context.Context, email, hash string) (stor
 	return f.DataStore.RegisterUser(ctx, email, hash)
 }
 
+func (f *flakyStore) UpdateProfile(ctx context.Context, userID int64, p store.Profile) (store.User, error) {
+	if f.failing("UpdateProfile") {
+		return store.User{}, errDiskOnFire
+	}
+	return f.DataStore.UpdateProfile(ctx, userID, p)
+}
+
 func (f *flakyStore) RegistrationOpen(ctx context.Context) (bool, error) {
 	if f.failing("RegistrationOpen") {
 		return false, errDiskOnFire
@@ -238,4 +245,19 @@ func TestRegisterDatabaseErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A failed save answers 500 and changes nothing; the same request works once the database is back.
+func TestUpdateMeDatabaseError(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	c := env.setupAdmin(t)
+	fs.set("UpdateProfile", true)
+	expectInternal(t, c.do(t, http.MethodPatch, "/api/me", map[string]string{"displayName": "Victor", "theme": "dark"}))
+	var u userBody
+	decode(t, c.do(t, http.MethodGet, "/api/auth/me", nil), &u)
+	if u.DisplayName != "" || u.Preferences.Theme != "system" {
+		t.Fatalf("a failed save must change nothing: %+v", u)
+	}
+	fs.set("UpdateProfile", false)
+	expectStatus(t, c.do(t, http.MethodPatch, "/api/me", map[string]string{"displayName": "Victor"}), http.StatusOK)
 }

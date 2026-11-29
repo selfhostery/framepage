@@ -7,7 +7,7 @@ import { fillAccountForm } from './fixtures'
 // real one has its administrator by now (and it can only be created once).
 test.use({ storageState: SIGNED_OUT })
 
-const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin' }
+const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' } }
 
 /** The server says "needs setup"; POST /api/setup is answered by `onPost`. */
 async function freshServer(page: Page, onPost?: (route: Route, request: Request) => Promise<void>) {

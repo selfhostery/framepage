@@ -44,12 +44,12 @@ Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is cl
 cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id) and session tokens
-internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration
+internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences
 internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose)
 internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
-web/src/pages/      one file per screen (first run, sign-in, sign-up, start page, server settings)
+web/src/pages/      one file per screen (first run, sign-in, sign-up, start page, account settings, server settings)
 web/src/components/ shared parts; components/ui has the basic form pieces
 web/src/api/        server calls as TanStack Query hooks
 web/src/lib/        helpers: theme, validation, error texts, safe redirects

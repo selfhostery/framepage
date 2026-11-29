@@ -114,6 +114,12 @@ type userBody struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
+	Preferences struct {
+		// Locale is nil (JSON null) until a language is chosen; kept as an
+		// interface so userBody stays comparable with ==.
+		Locale any    `json:"locale"`
+		Theme  string `json:"theme"`
+	} `json:"preferences"`
 }
 
 // setupAdmin runs first-run setup and returns a client signed in as the administrator.
@@ -520,8 +526,8 @@ func TestPasswordHashNeverReturned(t *testing.T) {
 	} {
 		var raw map[string]any
 		decode(t, resp, &raw)
-		if len(raw) != 4 {
-			t.Fatalf("user = %v, want exactly id, email, displayName, role", raw)
+		if len(raw) != 5 {
+			t.Fatalf("user = %v, want exactly id, email, displayName, role, preferences", raw)
 		}
 		for k := range raw {
 			if l := strings.ToLower(k); strings.Contains(l, "password") || strings.Contains(l, "hash") {

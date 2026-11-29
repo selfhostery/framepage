@@ -270,3 +270,95 @@ func TestRegisterUserOnlyWhileOpen(t *testing.T) {
 		t.Fatalf("no account may be created after closing: err = %v", err)
 	}
 }
+
+func TestNewUserHasDefaultPreferences(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	admin, err := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := s.CreateUser(ctx, "anna@example.com", "hash", RoleUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []User{admin, user} {
+		if u.Locale != nil || u.Theme != "system" {
+			t.Fatalf("%s: locale=%v theme=%q, want nil and system", u.Email, u.Locale, u.Theme)
+		}
+	}
+}
+
+func str(s string) *string { return &s }
+
+func TestUpdateProfile(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
+	other, _ := s.CreateUser(ctx, "anna@example.com", "hash", RoleUser)
+
+	got, err := s.UpdateProfile(ctx, u.ID, Profile{DisplayName: str("Victor")})
+	if err != nil || got.DisplayName != "Victor" || got.Locale != nil || got.Theme != "system" {
+		t.Fatalf("name only: %+v %v", got, err)
+	}
+	got, err = s.UpdateProfile(ctx, u.ID, Profile{Locale: str("ru"), Theme: str("dark")})
+	if err != nil || got.DisplayName != "Victor" || got.Locale == nil || *got.Locale != "ru" || got.Theme != "dark" {
+		t.Fatalf("locale and theme: %+v %v", got, err)
+	}
+	// An empty name clears it (it is a value, not "leave as it is").
+	got, err = s.UpdateProfile(ctx, u.ID, Profile{DisplayName: str("")})
+	if err != nil || got.DisplayName != "" || got.Locale == nil || *got.Locale != "ru" {
+		t.Fatalf("cleared name: %+v %v", got, err)
+	}
+	// Nothing given: the account is returned unchanged.
+	same, err := s.UpdateProfile(ctx, u.ID, Profile{})
+	if err != nil || same.Theme != "dark" || same.Locale == nil || *same.Locale != "ru" {
+		t.Fatalf("empty profile: %+v %v", same, err)
+	}
+	// What was saved is what every read returns, and other accounts are untouched.
+	if byID, _ := s.UserByID(ctx, u.ID); byID.Theme != "dark" || byID.Locale == nil || *byID.Locale != "ru" {
+		t.Fatalf("UserByID: %+v", byID)
+	}
+	if o, _ := s.UserByID(ctx, other.ID); o.Locale != nil || o.Theme != "system" || o.DisplayName != "" {
+		t.Fatalf("another account changed: %+v", o)
+	}
+	if _, err := s.UpdateProfile(ctx, u.ID+100, Profile{Theme: str("dark")}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown user: err = %v, want ErrNotFound", err)
+	}
+}
+
+// The session lookup carries the preferences too.
+func TestUserBySessionHasPreferences(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
+	if err := s.CreateSession(ctx, "h1", u.ID, testNow, testNow.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateProfile(ctx, u.ID, Profile{Locale: str("en"), Theme: str("light")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.UserBySession(ctx, "h1", testNow)
+	if err != nil || got.Locale == nil || *got.Locale != "en" || got.Theme != "light" {
+		t.Fatalf("UserBySession: %+v %v", got, err)
+	}
+}
+
+// The database refuses what the HTTP layer would already have refused.
+func TestPreferenceConstraints(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
+	if _, err := s.UpdateProfile(ctx, u.ID, Profile{Locale: str("de")}); err == nil {
+		t.Fatal("an unknown locale must be refused by the database (CHECK)")
+	}
+	if _, err := s.UpdateProfile(ctx, u.ID, Profile{Theme: str("neon")}); err == nil {
+		t.Fatal("an unknown theme must be refused by the database (CHECK)")
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO users (email, password_hash, role, theme) VALUES ('a@example.com', 'h', 'user', NULL)`); err == nil {
+		t.Fatal("a NULL theme must be refused by the database")
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO users (email, password_hash, role, locale) VALUES ('a@example.com', 'h', 'user', 'de')`); err == nil {
+		t.Fatal("an unknown locale must be refused by the database (CHECK)")
+	}
+}

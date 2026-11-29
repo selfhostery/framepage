@@ -1,12 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Language } from '../i18n'
+import type { Theme } from '../lib/theme'
 import { ApiError, api, post } from './client'
+
+/** Interface choices kept in the account, so they follow the user to every device. */
+export interface Preferences {
+  /** null until the user picks a language (the browser's language is used). */
+  locale: Language | null
+  theme: Theme
+}
 
 export interface User {
   id: number
   email: string
-  /** "" until the user sets a name. */
+  /** "" until the user sets a name in the settings. */
   displayName: string
   role: 'admin' | 'user'
+  preferences: Preferences
+}
+
+/** What a user can change about their own account; only the fields given are changed. */
+export interface MePatch {
+  displayName?: string
+  locale?: Language
+  theme?: Theme
 }
 
 /** Body of first-run setup and sign-in. */
@@ -70,6 +87,34 @@ export function useLogin() {
       await qc.cancelQueries({ queryKey: meKey })
       qc.setQueryData(meKey, user)
     },
+  })
+}
+
+/**
+ * Saves the name, language or theme in the account. A language or theme shows
+ * at once (the cached user is updated before the server answers) and is rolled
+ * back if the server refuses; the name waits for the answer, so the form can
+ * show the server's complaint next to the field.
+ */
+export function useUpdateMe() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: MePatch) => api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: meKey })
+      const before = qc.getQueryData<User | null>(meKey)
+      if (before && (patch.locale || patch.theme)) {
+        const preferences = { ...before.preferences }
+        if (patch.locale) preferences.locale = patch.locale
+        if (patch.theme) preferences.theme = patch.theme
+        qc.setQueryData(meKey, { ...before, preferences })
+      }
+      return { before }
+    },
+    onError: (_err, _patch, ctx) => {
+      if (ctx?.before) qc.setQueryData(meKey, ctx.before)
+    },
+    onSuccess: (user) => qc.setQueryData(meKey, user),
   })
 }
 

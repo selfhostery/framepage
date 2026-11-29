@@ -90,7 +90,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 1, email: admin@example.com, displayName: "", role: admin }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "409":
@@ -138,7 +138,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 1, email: admin@example.com, displayName: "", role: admin }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
           description: "Wrong e-mail or password (`invalid_credentials`)."
@@ -194,8 +194,52 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 1, email: admin@example.com, displayName: "", role: admin }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me:
+    patch:
+      tags: [accounts]
+      operationId: updateMe
+      summary: Change the signed-in user's name, language or theme
+      description: |
+        Send only what changes: the other fields keep their values. The name is
+        trimmed and `""` clears it. The language and the theme belong to the
+        account, so they apply on every device the user signs in on. An empty
+        object is refused: send at least one field.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+            example: { displayName: Anna, locale: en, theme: dark }
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example: { id: 2, email: anna@example.com, displayName: Anna, role: user, preferences: { locale: en, theme: dark } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: |
+            A field is wrong (`validation_failed`). `displayName`: `too_long`
+            (over 64 characters). `locale` and `theme`: `invalid` (not one of the
+            listed values). `body`: `required` (no field was sent).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { theme: invalid }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/registration:
@@ -279,7 +323,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 2, email: anna@example.com, displayName: "", role: user }
+              example: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403":
           description: "Registration is closed (`registration_closed`), or the request looks cross-site (`cross_site`)."
@@ -353,7 +397,7 @@ components:
 
     User:
       type: object
-      required: [id, email, displayName, role]
+      required: [id, email, displayName, role, preferences]
       additionalProperties: false
       description: An account. The password hash never leaves the server.
       properties:
@@ -365,6 +409,33 @@ components:
           type: string
           description: '"" until the user sets a name; clients then show the e-mail.'
         role: { type: string, enum: [admin, user] }
+        preferences: { $ref: "#/components/schemas/Preferences" }
+
+    Preferences:
+      type: object
+      required: [locale, theme]
+      additionalProperties: false
+      description: Interface choices stored in the account, so they follow the user to every device.
+      properties:
+        locale:
+          type: [string, "null"]
+          enum: [ru, en, null]
+          description: "`null` until the user chooses a language; clients then use the browser's."
+        theme:
+          type: string
+          enum: [system, light, dark]
+          description: "`system` follows the device's light or dark setting."
+
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      description: Any of the fields; at least one. Fields that are left out don't change.
+      properties:
+        displayName:
+          type: string
+          description: 'Shown instead of the e-mail. `""` clears it. Up to 64 characters after trimming (`too_long` otherwise).'
+        locale: { type: string, enum: [ru, en] }
+        theme: { type: string, enum: [system, light, dark] }
 
     Error:
       type: object

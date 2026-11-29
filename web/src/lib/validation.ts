@@ -3,6 +3,7 @@
 
 export const LIMITS = {
   emailMax: 254,
+  displayNameMax: 64,
   passwordMin: 10,
   passwordMax: 256,
 } as const
@@ -26,6 +27,11 @@ export function checkEmail(raw: string): Problem | null {
   const dot = domain.lastIndexOf('.')
   if (dot <= 0 || dot === domain.length - 1 || domain.includes('..')) return 'invalid'
   return null
+}
+
+/** The optional name: only its length is limited (spaces around it are trimmed, as on the server). */
+export function checkDisplayName(raw: string): Problem | null {
+  return len(raw.trim()) > LIMITS.displayNameMax ? 'too_long' : null
 }
 
 export type PasswordRule = 'length' | 'lower' | 'upper' | 'digit' | 'symbol'
