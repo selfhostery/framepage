@@ -1,0 +1,124 @@
+# Database
+
+Framepage keeps everything in one SQLite file, `framepage.db` in the data folder (see [Development](development.md#database) for WAL mode, the driver and how migrations run). This page describes what is inside: every table, its columns and how the tables are linked. It is updated together with every migration.
+
+## Diagram
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "signs in as"
+
+    users {
+        INTEGER id PK
+        TEXT email UK "lower-case"
+        TEXT display_name "'' = not set"
+        TEXT password_hash "argon2id"
+        TEXT role "admin | user"
+        TEXT created_at
+    }
+    sessions {
+        TEXT id PK "SHA-256 of the cookie token"
+        INTEGER user_id FK
+        TEXT created_at
+        TEXT expires_at
+    }
+    app_settings {
+        TEXT key PK
+        TEXT value
+        TEXT updated_at
+    }
+    goose_db_version {
+        INTEGER id PK
+        INTEGER version_id "migration number"
+        INTEGER is_applied
+        TIMESTAMP tstamp
+    }
+```
+
+One user has any number of sessions (one per signed-in browser or app). `app_settings` and `goose_db_version` stand on their own.
+
+## Conventions
+
+- **Tables are `STRICT`**: SQLite refuses a value of the wrong type instead of storing it anyway.
+- **Ids** are `INTEGER PRIMARY KEY` (SQLite's row id), except where noted.
+- **Times** are `TEXT` in UTC, ISO 8601 with milliseconds: `2026-11-29T14:05:31.204Z`. Sorting them as text sorts them by time.
+- **Foreign keys** are enforced (`PRAGMA foreign_keys = ON`).
+- **Empty text instead of NULL** for optional text: `''` means "not set".
+
+## Tables
+
+### `users` — accounts
+
+Added in `0002_accounts.sql`. The first account, created by `POST /api/setup`, is the administrator.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | account id, used in the API |
+| `email` | TEXT | not null, unique | the account name; trimmed and lower-cased before it is stored, so unique regardless of case |
+| `display_name` | TEXT | not null, default `''` | the name shown in the interface; `''` = not set, clients show the e-mail |
+| `password_hash` | TEXT | not null | argon2id hash in PHC format, with its parameters; never sent to clients |
+| `role` | TEXT | not null, `admin` or `user` | what the account may do |
+| `created_at` | TEXT | not null, default now | when the account was created |
+
+Example row:
+
+| id | email | display_name | password_hash | role | created_at |
+|---|---|---|---|---|---|
+| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `2026-11-29T14:05:31.204Z` |
+
+### `sessions` — signed-in browsers
+
+Added in `0002_accounts.sql`. One row per sign-in. The browser keeps a random token in the `framepage_session` cookie; the table stores only its SHA-256, so the tokens can't be read from a copy of the database.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | TEXT | primary key | SHA-256 of the cookie token, 64 hex characters |
+| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose session it is; deleting the account deletes its sessions |
+| `created_at` | TEXT | not null | when the user signed in |
+| `expires_at` | TEXT | not null | 30 days after sign-in; an expired session no longer signs anyone in |
+
+Index `sessions_user_id` on `user_id` — finding all sessions of an account.
+
+Example row:
+
+| id | user_id | created_at | expires_at |
+|---|---|---|---|
+| `9f86d081884c7d65…` (64 hex) | 1 | `2026-11-29T14:05:31.311Z` | `2026-12-29T14:05:31.311Z` |
+
+Signing out deletes the row.
+
+### `app_settings` — server-wide settings
+
+Added in `0001_init.sql`. Key/value pairs for settings of the whole server, for example whether registration is open. No keys are used yet.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `key` | TEXT | primary key | setting name |
+| `value` | TEXT | not null | setting value as text |
+| `updated_at` | TEXT | not null, default now | when it was last changed |
+
+### `goose_db_version` — applied migrations
+
+Created and kept by [goose](https://github.com/pressly/goose), not by Framepage's own migrations. Don't change it by hand.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER | row number (autoincrement) |
+| `version_id` | INTEGER | the number in the migration file name: `2` for `0002_accounts.sql`; `0` is goose's own starting row |
+| `is_applied` | INTEGER | `1` = applied |
+| `tstamp` | TIMESTAMP | when it was applied (UTC) |
+
+Example rows on a fresh database:
+
+| id | version_id | is_applied | tstamp |
+|---|---|---|---|
+| 1 | 0 | 1 | `2026-11-29 00:33:30` |
+| 2 | 1 | 1 | `2026-11-29 00:33:30` |
+| 3 | 2 | 1 | `2026-11-29 00:33:30` |
+
+## Migrations
+
+| File | What it adds |
+|---|---|
+| `0001_init.sql` | `app_settings` |
+| `0002_accounts.sql` | `users`, `sessions` |

@@ -33,6 +33,9 @@ reviews:
         - Tests use the standard testing and net/http/httptest packages.
         - Every endpoint needs an API test, including its error cases.
         - Tests must never call real outside services such as TMDB; they use fakes.
+    - path: "internal/store/migrations/*.sql"
+      instructions: |
+        - Every migration must be reflected in docs/database.md in the same pull request: the Mermaid diagram, the table's columns with types and rules, an example row, and the Migrations list.
     - path: "**/*.md"
       instructions: |
         - README.md stays short and written for people: what Framepage is, why, status, plans. Details belong in docs/.
