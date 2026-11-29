@@ -130,7 +130,10 @@ export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
       }
       return api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) })
     },
-    onSuccess: (saved, { patch }) => {
+    onSuccess: async (saved, { patch }) => {
+      // A refetch started after an earlier failed save may carry older data:
+      // stop it before writing what the server just confirmed.
+      await qc.cancelQueries({ queryKey: meKey })
       // Only while the same account is still signed in: an answer that arrives
       // after signing out (null) or into another account is dropped.
       qc.setQueryData<User | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
