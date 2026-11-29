@@ -61,6 +61,14 @@ export function UserMenu({ user }: { user: User }) {
               {t(`role.${user.role}`)}
             </div>
           </div>
+          <Link
+            to="/settings"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="mt-1 block w-full rounded-lg px-2.5 py-2 text-left text-sm hover:bg-bg"
+          >
+            {t('menu.settings')}
+          </Link>
           {user.role === 'admin' && (
             <Link
               to="/server"

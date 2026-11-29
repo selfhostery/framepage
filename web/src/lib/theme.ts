@@ -1,7 +1,9 @@
 // Light, dark or the system's choice. The colors themselves are CSS tokens in
 // index.css: without a data-theme attribute on <html> they follow the system
 // (prefers-color-scheme); data-theme="light" or "dark" is the user's choice.
-// The choice is kept in this browser for now; later it moves to the account.
+// Signed in, the choice lives in the account (components/PreferencesSync.tsx
+// applies it); this module also keeps the last one in this browser, so the page
+// starts with the right colors before the app has loaded and on the sign-in pages.
 import { useCallback, useSyncExternalStore } from 'react'
 
 export const THEMES = ['system', 'light', 'dark'] as const

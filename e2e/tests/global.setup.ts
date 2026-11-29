@@ -1,7 +1,8 @@
-import { expect, test as setup } from '@playwright/test'
+import { type APIRequestContext, expect, type Page, test as setup } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { ADMIN, ADMIN_STATE } from './env'
+import { randomBytes } from 'node:crypto'
+import { ACCOUNTS_FILE, ACCOUNT_KEYS, ADMIN, ADMIN_STATE, newPassword, type Account, type AccountKey } from './env'
 import { fillAccountForm, signInWithForm } from './fixtures'
 
 // Runs once, before the other tests. The stand starts ONE fresh server per run,
@@ -10,7 +11,7 @@ import { fillAccountForm, signInWithForm } from './fixtures'
 // (they start with it, see playwright.config.ts). Tests that need a visitor
 // who is not signed in say so with `test.use({ storageState: SIGNED_OUT })`.
 
-setup('first run: create the administrator and keep the session', async ({ page }) => {
+setup('first run: create the administrator and keep the session', async ({ page, playwright, baseURL }) => {
   await page.goto('/')
   const setupForm = page.getByRole('heading', { name: 'Create the administrator' })
   const signInForm = page.getByRole('heading', { name: 'Sign in' })
@@ -29,4 +30,37 @@ setup('first run: create the administrator and keep the session', async ({ page 
   const { cookies } = await page.context().storageState()
   await mkdir(dirname(ADMIN_STATE), { recursive: true })
   await writeFile(ADMIN_STATE, JSON.stringify({ cookies, origins: [] }))
+
+  // Accounts for the tests that change their own name, language or theme (see
+  // ACCOUNT_KEYS in env.ts). Registration is open only while they are made:
+  // this runs before every other test, so nothing can notice, and the switch
+  // goes back to what it was, whatever happens.
+  const status = await page.request.get('/api/registration')
+  expect(status.status(), await status.text()).toBe(200)
+  const wasOpen = ((await status.json()) as { open: boolean }).open
+  if (!wasOpen) await setRegistration(page, true)
+  let visitor: APIRequestContext | undefined
+  try {
+    visitor = await playwright.request.newContext({ baseURL })
+    const run = randomBytes(4).toString('hex')
+    const accounts = {} as Record<AccountKey, Account>
+    for (const key of ACCOUNT_KEYS) {
+      accounts[key] = { email: `${key.toLowerCase()}-${run}@example.com`, password: newPassword() }
+      const res = await visitor.post('/api/register', { data: accounts[key] })
+      expect(res.status(), await res.text()).toBe(201)
+    }
+    await writeFile(ACCOUNTS_FILE, JSON.stringify(accounts))
+  } finally {
+    // Restore the switch whatever happened, also if disposing fails.
+    try {
+      await visitor?.dispose()
+    } finally {
+      if (!wasOpen) await setRegistration(page, false)
+    }
+  }
 })
+
+async function setRegistration(page: Page, open: boolean) {
+  const res = await page.request.put('/api/admin/registration', { data: { open } })
+  expect(res.status(), await res.text()).toBe(200)
+}

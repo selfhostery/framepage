@@ -1,6 +1,7 @@
 // Interface languages with i18next (https://www.i18next.com/) and react-i18next.
-// The language is chosen once: the user's last choice (kept in this browser),
-// else the browser's language, else English. Later it moves to the account.
+// Signed in, the language saved in the account wins (components/PreferencesSync.tsx).
+// Otherwise (and on the sign-in pages): the last language used in this browser,
+// else the browser's language, else English.
 import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'
@@ -38,6 +39,16 @@ void i18n
 const setHtmlLang = (lng: string) => document.documentElement.setAttribute('lang', lng.split('-')[0] ?? 'en')
 setHtmlLang(i18n.resolvedLanguage ?? 'en')
 i18n.on('languageChanged', setHtmlLang)
+
+/** The browser's preferred language among ours, else English. */
+export function browserLanguage(): Language {
+  for (const tag of navigator.languages ?? []) {
+    const base = tag.split('-')[0]?.toLowerCase()
+    const found = LANGUAGES.find((l) => l === base)
+    if (found) return found
+  }
+  return 'en'
+}
 
 /** The current interface language, one of LANGUAGES. */
 export function currentLanguage(): Language {

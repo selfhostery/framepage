@@ -21,6 +21,7 @@ type DataStore interface {
 	CreateFirstAdmin(ctx context.Context, email, passwordHash string) (store.User, error)
 	UserByEmail(ctx context.Context, email string) (store.User, error)
 	RegisterUser(ctx context.Context, email, passwordHash string) (store.User, error)
+	UpdateProfile(ctx context.Context, userID int64, p store.Profile) (store.User, error)
 
 	CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
@@ -64,6 +65,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/me", s.requireUser(http.HandlerFunc(s.handleMe)))
+	mux.Handle("PATCH /api/me", s.requireUser(http.HandlerFunc(s.handleUpdateMe)))
 
 	mux.HandleFunc("GET /api/registration", s.handleRegistrationStatus)
 	mux.HandleFunc("POST /api/register", s.handleRegister)

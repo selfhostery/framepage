@@ -14,6 +14,8 @@ erDiagram
         TEXT display_name "'' = not set"
         TEXT password_hash "argon2id"
         TEXT role "admin | user"
+        TEXT locale "ru | en | NULL = not chosen"
+        TEXT theme "system | light | dark"
         TEXT created_at
     }
     sessions {
@@ -45,13 +47,13 @@ These apply to Framepage's own tables. `goose_db_version` belongs to goose and f
 - **Ids** are `INTEGER PRIMARY KEY` (SQLite's row id), except where noted.
 - **Times** are `TEXT` in UTC, ISO 8601 with milliseconds: `2026-11-29T14:05:31.204Z`. Sorting them as text sorts them by time.
 - **Foreign keys** are enforced (`PRAGMA foreign_keys = ON`).
-- **Empty text instead of NULL** for optional text: `''` means "not set".
+- **Empty text instead of NULL** for optional text: `''` means "not set". The exception is a choice that has a different meaning when it was never made, like `users.locale` (`NULL` = not chosen yet, the browser's language is used).
 
 ## Tables
 
 ### `users` — accounts
 
-Added in `0002_accounts.sql`. The first account, created by `POST /api/setup`, is the administrator.
+Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferences.sql`. The first account, created by `POST /api/setup`, is the administrator.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -60,13 +62,18 @@ Added in `0002_accounts.sql`. The first account, created by `POST /api/setup`, i
 | `display_name` | TEXT | not null, default `''` | the name shown in the interface; `''` = not set, clients show the e-mail |
 | `password_hash` | TEXT | not null | argon2id hash in PHC format, with its parameters; never sent to clients |
 | `role` | TEXT | not null, `admin` or `user` | what the account may do |
+| `locale` | TEXT | nullable, `ru` or `en` | the interface language the user chose; `NULL` = not chosen yet, clients use the browser's language |
+| `theme` | TEXT | not null, default `system`, `system`, `light` or `dark` | the interface theme; `system` follows the device's light or dark setting |
 | `created_at` | TEXT | not null, default now | when the account was created |
 
-Example row:
+`display_name`, `locale` and `theme` are changed by `PATCH /api/me`. Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`.
 
-| id | email | display_name | password_hash | role | created_at |
-|---|---|---|---|---|---|
-| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `2026-11-29T14:05:31.204Z` |
+Example rows:
+
+| id | email | display_name | password_hash | role | locale | theme | created_at |
+|---|---|---|---|---|---|---|---|
+| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` |
+| 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` |
 
 ### `sessions` — signed-in browsers
 
@@ -129,6 +136,7 @@ Example rows on a fresh database:
 | 1 | 0 | 1 | `2026-11-29 00:33:30` |
 | 2 | 1 | 1 | `2026-11-29 00:33:30` |
 | 3 | 2 | 1 | `2026-11-29 00:33:30` |
+| 4 | 3 | 1 | `2026-11-29 00:33:30` |
 
 ## Migrations
 
@@ -136,3 +144,4 @@ Example rows on a fresh database:
 |---|---|
 | `0001_init.sql` | `app_settings` |
 | `0002_accounts.sql` | `users`, `sessions` |
+| `0003_user_preferences.sql` | `users.locale`, `users.theme` |

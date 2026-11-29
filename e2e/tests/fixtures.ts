@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { account, type AccountKey } from './env'
 
 // Small helpers shared by UI tests.
 
@@ -24,4 +25,11 @@ export async function signInWithForm(page: Page, email: string, password: string
 export async function startOwnSession(page: Page, email: string, password: string) {
   const res = await page.request.post('/api/auth/login', { data: { email, password } })
   expect(res.status(), await res.text()).toBe(200)
+}
+
+/** Signs in (through the API) as one of the test accounts made for tests that change their own settings. */
+export async function signInAs(page: Page, key: AccountKey): Promise<{ email: string; password: string }> {
+  const a = account(key)
+  await startOwnSession(page, a.email, a.password)
+  return a
 }

@@ -15,10 +15,22 @@ type userJSON struct {
 	// DisplayName is "" until the user sets a name.
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
+	// Preferences follow the account to every device.
+	Preferences preferencesJSON `json:"preferences"`
+}
+
+// preferencesJSON: Locale is nil until the user chooses a language (clients
+// then use the browser's).
+type preferencesJSON struct {
+	Locale *string `json:"locale"`
+	Theme  string  `json:"theme"`
 }
 
 func toUserJSON(u store.User) userJSON {
-	return userJSON{ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, Role: string(u.Role)}
+	return userJSON{
+		ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, Role: string(u.Role),
+		Preferences: preferencesJSON{Locale: u.Locale, Theme: u.Theme},
+	}
 }
 
 // GET /api/setup → {"needsSetup": true} while no administrator exists.

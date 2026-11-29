@@ -1,12 +1,29 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Language } from '../i18n'
+import type { Theme } from '../lib/theme'
 import { ApiError, api, post } from './client'
+
+/** Interface choices kept in the account, so they follow the user to every device. */
+export interface Preferences {
+  /** null until the user picks a language (the browser's language is used). */
+  locale: Language | null
+  theme: Theme
+}
 
 export interface User {
   id: number
   email: string
-  /** "" until the user sets a name. */
+  /** "" until the user sets a name in the settings. */
   displayName: string
   role: 'admin' | 'user'
+  preferences: Preferences
+}
+
+/** What a user can change about their own account; only the fields given are changed. */
+export interface MePatch {
+  displayName?: string
+  locale?: Language
+  theme?: Theme
 }
 
 /** Body of first-run setup and sign-in. */
@@ -73,13 +90,93 @@ export function useLogin() {
   })
 }
 
+const updateMeKey = ['update-me'] as const
+
+/**
+ * Saves the name, language or theme in the account.
+ *
+ * The cached user (meKey) only ever holds what the server confirmed. A
+ * language or theme still being saved is shown on top of it by
+ * useShownPreferences, from the pending saves themselves: when a save fails
+ * its choice simply disappears, so there is nothing to roll back and no other
+ * save's value can be undone. Saves run one after another (scope).
+ */
+/** A save and the account it was made for. */
+interface QueuedPatch {
+  patch: MePatch
+  userId: number
+}
+
+/**
+ * Outcome of each save. Passed to useMutation itself (not to mutate), so it is
+ * called for every save even when a newer one has started meanwhile.
+ */
+export interface SaveHandlers {
+  onSaved?: (saved: User, patch: MePatch) => void
+  onFailed?: (error: unknown, patch: MePatch) => void
+}
+
+export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
+  const qc = useQueryClient()
+  const mutation = useMutation({
+    mutationKey: updateMeKey,
+    scope: { id: 'update-me' },
+    mutationFn: async ({ patch, userId }: QueuedPatch) => {
+      // A save waits in line behind earlier ones. If its account signed out
+      // meanwhile (or another one signed in), it must not be sent at all:
+      // the browser's session cookie would now belong to someone else.
+      if (qc.getQueryData<User | null>(meKey)?.id !== userId) {
+        throw new ApiError(401, 'unauthenticated', 'the account that made this change is no longer signed in')
+      }
+      return api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) })
+    },
+    onSuccess: async (saved, { patch }) => {
+      // A refetch started after an earlier failed save may carry older data:
+      // stop it before writing what the server just confirmed.
+      await qc.cancelQueries({ queryKey: meKey })
+      // Only while the same account is still signed in: an answer that arrives
+      // after signing out (null) or into another account is dropped.
+      qc.setQueryData<User | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
+      handlers.onSaved?.(saved, patch)
+    },
+    onError: (error, { patch }) => {
+      // The server may have saved it although the answer was lost: ask again.
+      void qc.invalidateQueries({ queryKey: meKey })
+      handlers.onFailed?.(error, patch)
+    },
+  })
+  /** Saves the given fields for this user. */
+  const save = (patch: MePatch, options?: { onSuccess?: (saved: User) => void }) =>
+    mutation.mutate({ patch, userId: user.id }, options)
+  return { ...mutation, save }
+}
+
+/** The account's language and theme, with choices that are still being saved on top. */
+export function useShownPreferences(user: User): Preferences {
+  const pending = useMutationState({
+    filters: { mutationKey: updateMeKey, status: 'pending' },
+    select: (m) => m.state.variables as QueuedPatch | undefined,
+  })
+  const shown = { ...user.preferences }
+  for (const queued of pending) {
+    if (!queued || queued.userId !== user.id) continue
+    const { patch } = queued
+    if (patch.locale) shown.locale = patch.locale
+    if (patch.theme) shown.theme = patch.theme
+  }
+  return shown
+}
+
 export function useLogout() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api<void>('/auth/logout', post()),
     // Only once the server confirms: if signing out fails the session is still
     // valid, so the user stays signed in and sees the error (UserMenu).
-    onSuccess: () => {
+    onSuccess: async () => {
+      // A /auth/me still on its way (e.g. after a failed save) must not bring
+      // the signed-out user back.
+      await qc.cancelQueries({ queryKey: meKey })
       // Mark as signed out (the app is subscribed to this query, so it must be
       // updated, not removed), then forget everything else cached for this user.
       qc.setQueryData(meKey, null)

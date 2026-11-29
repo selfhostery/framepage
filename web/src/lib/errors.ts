@@ -22,6 +22,8 @@ export function fieldMessage(t: TFunction, field: string, problem: string): stri
       return t('fieldError.email.too_long')
     case 'email.taken':
       return t('fieldError.email.taken')
+    case 'displayName.too_long':
+      return t('fieldError.displayName.too_long')
     case 'password.too_short':
       return t('fieldError.password.too_short')
     case 'password.too_long':

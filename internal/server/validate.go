@@ -19,9 +19,10 @@ const (
 
 // Limits clients show to the user as well; change them together.
 const (
-	emailMax    = 254
-	passwordMin = 10
-	passwordMax = 256
+	emailMax       = 254
+	displayNameMax = 64
+	passwordMin    = 10
+	passwordMax    = 256
 )
 
 // normalizeEmail trims and lower-cases; e-mails are case-insensitive here.
@@ -44,6 +45,14 @@ func checkEmail(e string) string {
 	dot := strings.LastIndex(domain, ".")
 	if dot <= 0 || dot == len(domain)-1 || strings.Contains(domain, "..") {
 		return problemInvalid
+	}
+	return ""
+}
+
+// checkDisplayName: the name is optional ("" clears it); the caller trims it first.
+func checkDisplayName(n string) string {
+	if utf8.RuneCountInString(n) > displayNameMax {
+		return problemTooLong
 	}
 	return ""
 }

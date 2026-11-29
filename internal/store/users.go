@@ -32,7 +32,11 @@ type User struct {
 	DisplayName  string
 	PasswordHash string
 	Role         Role
-	CreatedAt    time.Time
+	// Locale is "ru" or "en"; nil = not chosen (the browser language is used).
+	Locale *string
+	// Theme is "system", "light" or "dark".
+	Theme     string
+	CreatedAt time.Time
 }
 
 const timeFormat = "2006-01-02T15:04:05.000Z07:00"
@@ -43,12 +47,12 @@ func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
 func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
 
-const userColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.created_at`
+const userColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.locale, u.theme, u.created_at`
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var created string
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &created); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Locale, &u.Theme, &created); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return User{}, ErrNotFound
 		}
@@ -152,6 +156,33 @@ func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 // UserByEmail loads an account by its (lower-case) e-mail.
 func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u WHERE u.email = ?`, email))
+}
+
+// Profile is a partial update of the account: nil fields stay as they are.
+// DisplayName "" clears the name. Values must be validated by the caller;
+// the database CHECKs are the last line of defence.
+type Profile struct {
+	DisplayName *string
+	Locale      *string
+	Theme       *string
+}
+
+// UpdateProfile saves the given fields and returns the updated account.
+func (s *Store) UpdateProfile(ctx context.Context, userID int64, p Profile) (User, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE users SET
+			display_name = COALESCE(?, display_name),
+			locale = COALESCE(?, locale),
+			theme = COALESCE(?, theme)
+		WHERE id = ?`,
+		p.DisplayName, p.Locale, p.Theme, userID)
+	if err != nil {
+		return User{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.UserByID(ctx, userID)
 }
 
 // CreateSession stores a signed-in session (tokenHash = auth.HashToken(cookie)).

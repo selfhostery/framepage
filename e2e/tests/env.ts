@@ -40,3 +40,23 @@ export const ADMIN_STATE = join(AUTH_DIR, 'admin.json')
 
 /** Use in a spec (`test.use({ storageState: SIGNED_OUT })`) to start as a visitor who is not signed in. */
 export const SIGNED_OUT = { cookies: [], origins: [] }
+
+/**
+ * Accounts for tests that change their own account's name, language or theme.
+ * Those choices are stored per account, so a test that changes them must not
+ * use the shared administrator: every such test names its own account here.
+ * global.setup.ts registers all of them, once, before any test runs (it holds
+ * registration open only for that moment), and saves their passwords in
+ * e2e/.auth (git-ignored); tests sign in with `signInAs` from fixtures.ts.
+ */
+export const ACCOUNT_KEYS = ['name', 'clearName', 'language', 'theme', 'colors', 'systemDark'] as const
+export type AccountKey = (typeof ACCOUNT_KEYS)[number]
+export type Account = { email: string; password: string }
+
+export const ACCOUNTS_FILE = join(AUTH_DIR, 'accounts.json')
+
+/** A registered test account (see ACCOUNT_KEYS). */
+export function account(key: AccountKey): Account {
+  const all = JSON.parse(readFileSync(ACCOUNTS_FILE, 'utf8')) as Record<AccountKey, Account>
+  return all[key]
+}
