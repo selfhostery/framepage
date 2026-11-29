@@ -100,6 +100,7 @@ export const ACCOUNT_KEYS = [
   'listChange',
   'listRussian',
   'listNarrow',
+  'listLoading',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

@@ -177,10 +177,16 @@ test('changing a movie updates the counts and the filtered list', async ({ page 
   await page.goto('/?status=dropped')
   await titles(page).toHaveText(['Spirited Away'])
 
-  const res = await page.request.get('/api/list?lang=en&status=dropped')
-  const { items } = (await res.json()) as { items: { titleId: number }[] }
-  await page.request.patch(`/api/list/${items[0].titleId}`, { data: { status: 'completed' } })
-  await page.goto('/?status=dropped')
+  // Like a person: open the movie, change its status there, come back by the link
+  // (no reload, so the list must be refreshed by the app itself).
+  await page.getByRole('link', { name: /Spirited Away/ }).click()
+  const mine = page.getByRole('region', { name: 'Mine' })
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+  await mine.getByRole('button', { name: /^Status / }).click()
+  await mine.getByRole('listbox', { name: 'Status' }).getByRole('option', { name: /^Watched/ }).click()
+  await saved
+  await page.getByRole('link', { name: 'My list' }).click()
+  await filters(page).getByRole('button', { name: /^Dropped/ }).click()
   await expect(page.getByText('Nothing here yet')).toBeVisible()
   await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched3', 'Dropped0'])
 })
@@ -215,3 +221,22 @@ test('on a narrow phone screen the controls wrap without page scroll', async ({ 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })
+
+test('while a new filter loads, the old selection is not shown under it', async ({ page }) => {
+  await seed(page, 'listLoading')
+  await page.goto('/')
+  await expect(cards(page)).toHaveCount(5)
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/list?*status=completed*', async (route) => {
+    await gate
+    await route.continue()
+  })
+  await filters(page).getByRole('button', { name: /^Watched/ }).click()
+  await expect(page.getByText('Loading…')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'My list' })).toHaveCount(0)
+  release()
+  await expect(page.getByText('Loading…')).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+})
+

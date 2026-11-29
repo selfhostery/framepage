@@ -88,7 +88,10 @@ export function HomePage() {
               </select>
             </div>
           </div>
-          {items.length === 0 ? (
+          {list.isPlaceholderData ? (
+            // A new filter or sort is on its way: don't show the old selection under it.
+            <p className="py-10 text-center text-muted">{t('common.loading')}</p>
+          ) : items.length === 0 ? (
             <p className="py-10 text-center text-muted">{t('list.nothing')}</p>
           ) : (
             <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
