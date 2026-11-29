@@ -117,6 +117,11 @@ func checkResponse(router routers.Router, r *http.Request, res *http.Response, b
 		}
 		return fmt.Errorf("openapi: %s %s -> %d: not described in the spec (%v)", r.Method, r.URL.Path, res.StatusCode, err)
 	}
+	// ValidateResponse lets 301, 304, 307 and 308 through without looking at
+	// IncludeResponseStatus, so check that the status is documented first.
+	if route.Operation.Responses.Status(res.StatusCode) == nil {
+		return fmt.Errorf("openapi: %s %s -> %d: status not documented for this operation", r.Method, r.URL.Path, res.StatusCode)
+	}
 	in := &openapi3filter.ResponseValidationInput{
 		RequestValidationInput: &openapi3filter.RequestValidationInput{
 			Request:    r,
@@ -150,6 +155,8 @@ func TestSpecCheckCatchesMismatches(t *testing.T) {
 		{"wrong type", "GET", "/api/setup", 200, `{"needsSetup":"yes"}`, false},
 		{"wrong enum", "GET", "/api/auth/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"root"}`, false},
 		{"undocumented status", "GET", "/api/health", 418, `{"error":{"code":"teapot","message":"x"}}`, false},
+		{"undocumented 304", "GET", "/api/health", 304, ``, false},
+		{"undocumented redirect", "GET", "/api/health", 307, ``, false},
 		{"undocumented path", "GET", "/api/nope", 200, `{}`, false},
 		{"catch-all 404", "GET", "/api/nope", 404, `{"error":{"code":"not_found","message":"no such API endpoint"}}`, true},
 	}

@@ -131,7 +131,13 @@ go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/f
 
 Every endpoint is described in **[`api/openapi.yaml`](../api/openapi.yaml)** ([OpenAPI](https://spec.openapis.org/oas/v3.1.0) 3.1): requests, answers with their status codes, JSON schemas, examples and error codes. Any OpenAPI viewer shows it (for example the OpenAPI extension of your editor, or paste it into [editor.swagger.io](https://editor.swagger.io)).
 
-The spec is checked by the Go tests: it must be valid, every answer the API tests get must match it (status documented, body matches the schema), and every operation in it must exist in the server. So a change to an endpoint changes `api/openapi.yaml` in the same pull request, or the tests fail.
+The spec is checked by the Go tests:
+
+- it must be valid OpenAPI;
+- every `/api` answer the API tests get must match it: the status is documented for that operation and the body matches its schema. Two kinds of answers are let through without a schema check: the catch-all `404 not_found` for paths that don't exist, and the CSRF guard's `403 cross_site` / `415 json_required` for a method the path doesn't have (the guard answers before routing);
+- every operation in it must exist in the server.
+
+The tests see only what they exercise: a changed answer, status or route makes them fail, but something no test touches — say, a new optional request field — doesn't. So every change to an endpoint updates `api/openapi.yaml` in the same pull request, together with an API test for it.
 
 The rules shared by all endpoints are in the spec's description: errors are `{"error": {"code", "message"}}` with a stable `code`; state-changing requests send `Content-Type: application/json`; bodies are one JSON object up to 1 MiB with no unknown fields. Paths outside `/api` serve the web app (see [The web app](#the-web-app)).
 
@@ -180,7 +186,7 @@ In Docker: `docker compose run --rm server <command>`. For the web app (in `web/
 
 Go tests live next to the code they test (`internal/**/*_test.go`) and use only the standard library:
 
-- **API tests** start the real HTTP handler on a local port with `net/http/httptest`, with a real SQLite database in a temporary folder, and check status codes, headers and JSON bodies. Every `/api` answer they get is also checked against `api/openapi.yaml` ([kin-openapi](https://github.com/getkin/kin-openapi)).
+- **API tests** start the real HTTP handler on a local port with `net/http/httptest`, with a real SQLite database in a temporary folder, and check status codes, headers and JSON bodies. Every `/api` answer they get is also checked against `api/openapi.yaml` with [kin-openapi](https://github.com/getkin/kin-openapi), with the exceptions listed under [API](#api).
 - **Database tests** open a fresh database in a temporary folder: migrations run once, WAL and foreign keys are on.
 - **Web app serving** is tested against a small in-memory build (`testing/fstest`): pages get `index.html`, assets are cached, `/api` is not swallowed.
 - **Unit tests** cover small pieces of logic, such as reading settings, choosing the log level, password hashing and the validation rules.
