@@ -84,6 +84,12 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 - UI tests (`e2e/tests`) cover what a person does in the web app; every user-visible feature gets one. Find elements by role, label or text; simulate server problems with `page.route`.
 - Settings are read through `config.LoadFrom(getenv)`, so tests pass a map instead of touching the real environment.
 
+## Security
+
+- Vulnerabilities are reported privately ([SECURITY.md](SECURITY.md)), never in public issues.
+- GitHub secret scanning with push protection is on: a push that contains a token or key is refused. Still never commit secrets (see the rules above).
+- Dependabot opens pull requests for vulnerable dependencies; they go through the same review as any other pull request.
+
 ## Pull requests
 
 - Every change reaches `main` through a pull request; nothing is pushed to `main` directly. GitHub enforces it with two rulesets on `main`:
