@@ -49,6 +49,10 @@ internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by g
 internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
+web/src/pages/      one file per screen (first run, sign-in, start page)
+web/src/components/ shared parts; components/ui has the basic form pieces
+web/src/api/        server calls as TanStack Query hooks
+web/src/lib/        helpers: theme, validation, error texts, safe redirects
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```

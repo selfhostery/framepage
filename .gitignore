@@ -8,6 +8,8 @@
 # UI test output (reports, traces of failed tests)
 /e2e/test-results/
 /e2e/playwright-report/
+# the signed-in session the UI tests save (a login cookie)
+/e2e/.auth/
 
 # dependencies
 node_modules/

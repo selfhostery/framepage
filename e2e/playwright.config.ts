@@ -1,9 +1,11 @@
 import { defineConfig, devices } from '@playwright/test'
+import { ADMIN_STATE } from './tests/env'
 
 // UI tests drive a real browser against a real Framepage server: the built
 // web app embedded into the Go binary, with a fresh database. In Docker the
 // test stand starts that server for you (see docs/development.md); without
-// Docker, start one yourself and point BASE_URL at it.
+// Docker, start one yourself and point BASE_URL at it. The server is fresh, so
+// the first test (global.setup.ts) is its first run.
 const baseURL = process.env.BASE_URL ?? 'http://127.0.0.1:4080'
 
 export default defineConfig({
@@ -20,5 +22,15 @@ export default defineConfig({
     colorScheme: 'light',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // Creates the administrator through the first-run screen, once, and saves its session.
+    { name: 'setup', testMatch: /global\.setup\.ts/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      // Tests start signed in as that administrator; a test that needs a visitor
+      // who is not signed in says so: test.use({ storageState: SIGNED_OUT }).
+      use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+      dependencies: ['setup'],
+    },
+  ],
 })

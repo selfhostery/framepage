@@ -1,0 +1,27 @@
+import { expect, type Page } from '@playwright/test'
+
+// Small helpers shared by UI tests.
+
+/** Fills the first-run form (e-mail, password, repeat). */
+export async function fillAccountForm(page: Page, email: string, password: string, repeat = password) {
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByLabel('Repeat password').fill(repeat)
+}
+
+/** Fills the sign-in form like a person and presses the button. */
+export async function signInWithForm(page: Page, email: string, password: string) {
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+/**
+ * Signs in through the API: a NEW session for this page's browser context.
+ * Use it when a test would end its session (sign out) — never touch the shared
+ * administrator session that other tests run with.
+ */
+export async function startOwnSession(page: Page, email: string, password: string) {
+  const res = await page.request.post('/api/auth/login', { data: { email, password } })
+  expect(res.status(), await res.text()).toBe(200)
+}

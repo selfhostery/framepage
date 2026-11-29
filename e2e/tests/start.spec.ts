@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // The start page: the server status, the language and the theme.
+// Tests start signed in as the administrator (see global.setup.ts).
 
 const status = (page: Page) => page.getByTestId('server-status')
 const language = (page: Page) => page.getByRole('combobox', { name: /Language|Язык/ })
@@ -24,9 +25,10 @@ test('says so when the server does not answer', async ({ page }) => {
   await expect(status(page)).toHaveText('Server is not answering')
 })
 
-test('any page address opens the web app', async ({ page }) => {
+test('an address the app does not have leads to the start page', async ({ page }) => {
   await page.goto('/movies/157336')
   await expect(page.getByRole('heading', { level: 1, name: 'Framepage' })).toBeVisible()
+  await expect(page).toHaveURL('/')
 })
 
 test('switching to Russian changes the texts and stays after a reload', async ({ page }) => {
