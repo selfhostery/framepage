@@ -262,7 +262,7 @@ func TestFTSQuery(t *testing.T) {
 		`a"b`:               `"a"* "b"*`,
 		"Ёлки-палки":        `"елки"* "палки"*`,
 		"":                  "",
-		"Amélie":       `"amélie"*`, // decomposed accent stays in the word
+		"Amélie":           `"amélie"*`, // decomposed accent stays in the word
 	}
 	for in, want := range cases {
 		if got := ftsQuery(in); got != want {

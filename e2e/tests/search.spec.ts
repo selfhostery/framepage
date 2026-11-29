@@ -266,13 +266,11 @@ test('a preview that cannot be loaded says why', async ({ page }) => {
 })
 
 test('the preview keeps focus inside, ignores "/" and returns focus to where it came from', async ({ page }) => {
+  // My list cards open the movie page, so the preview is opened from a search result here.
   await signInAs(page, 'previewFocus')
-  const added = await page.request.post('/api/list', { data: { tmdbId: 27205, status: 'planning', lang: 'en' } })
-  expect(added.status()).toBe(201)
   await page.goto('/')
-  const card = myList(page).getByRole('button', { name: /Inception/ })
-  await card.focus()
-  await page.keyboard.press('Enter')
+  await search(page).fill('inception')
+  await row(page, 'Inception').click()
   const dialog = page.getByRole('dialog', { name: 'Inception' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
@@ -294,7 +292,8 @@ test('the preview keeps focus inside, ignores "/" and returns focus to where it 
 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(card).toBeFocused()
+  // The result row went away with the results list: focus goes back to the search field.
+  await expect(search(page)).toBeFocused()
 })
 
 test('closing a preview opened from a search result focuses the search field', async ({ page }) => {

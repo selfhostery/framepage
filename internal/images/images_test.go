@@ -99,7 +99,7 @@ func TestPathWhenTMDBCannotHelp(t *testing.T) {
 			w.Header().Set("Content-Type", "image/jpeg")
 			_, _ = w.Write(make([]byte, 10<<20+10))
 		},
-		"empty": func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "image/jpeg") },
+		"empty":      func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "image/jpeg") },
 		"disconnect": func(w http.ResponseWriter, r *http.Request) { panic(http.ErrAbortHandler) },
 	} {
 		t.Run(name, func(t *testing.T) {
