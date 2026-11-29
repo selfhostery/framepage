@@ -6,22 +6,35 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"framepage/internal/config"
+	"framepage/internal/store"
 )
 
-// Pinger is what the health check needs from the data layer.
-type Pinger interface {
+// DataStore is everything the HTTP layer needs from the database.
+// *store.Store implements it; tests may stub parts of it.
+type DataStore interface {
 	Ping(ctx context.Context) error
+
+	HasUsers(ctx context.Context) (bool, error)
+	CreateFirstAdmin(ctx context.Context, email, passwordHash string) (store.User, error)
+	UserByEmail(ctx context.Context, email string) (store.User, error)
+
+	CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error
+	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
+	DeleteSession(ctx context.Context, tokenHash string) error
 }
 
 // Deps are the server's dependencies, passed in so tests can swap them.
 type Deps struct {
 	Config config.Config
-	Store  Pinger
+	Store  DataStore
 	Logger *slog.Logger
 	// Web is the built web app (index.html and assets). May be nil in API-only tests.
 	Web fs.FS
+	// Now returns the current time; tests can pin it. Defaults to time.Now.
+	Now func() time.Time
 }
 
 type server struct {
@@ -33,14 +46,25 @@ func New(d Deps) http.Handler {
 	if d.Logger == nil {
 		d.Logger = slog.New(slog.DiscardHandler)
 	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
 	s := &server{Deps: d}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
+
+	mux.HandleFunc("GET /api/setup", s.handleSetupStatus)
+	mux.HandleFunc("POST /api/setup", s.handleSetup)
+
+	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	mux.Handle("GET /api/auth/me", s.requireUser(http.HandlerFunc(s.handleMe)))
+
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)
 	// Everything else is the web app.
 	mux.Handle("/", s.spaHandler(d.Web))
 
-	return chain(mux, s.recoverPanics, s.logRequests)
+	return chain(mux, s.recoverPanics, s.logRequests, s.guardCrossSite, s.loadSession)
 }

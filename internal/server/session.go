@@ -1,0 +1,137 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"framepage/internal/auth"
+	"framepage/internal/store"
+)
+
+const (
+	sessionCookie   = "framepage_session"
+	sessionLifetime = 30 * 24 * time.Hour
+)
+
+type ctxKey int
+
+const userKey ctxKey = iota
+
+// currentUser returns the signed-in user, if any. Use it in handlers behind
+// requireUser; the role in it comes from the database, read on every request.
+func currentUser(r *http.Request) (store.User, bool) {
+	u, ok := r.Context().Value(userKey).(store.User)
+	return u, ok
+}
+
+// loadSession attaches the signed-in user (from the session cookie) to API requests.
+func (s *server) loadSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		c, err := r.Cookie(sessionCookie)
+		if err != nil || c.Value == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		u, err := s.Store.UserBySession(r.Context(), auth.HashToken(c.Value), s.Now())
+		switch {
+		case err == nil:
+			r = r.WithContext(context.WithValue(r.Context(), userKey, u))
+		case errors.Is(err, store.ErrNotFound):
+			clearSessionCookie(w, r) // expired or signed out elsewhere
+		default:
+			s.internalError(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// requireUser answers 401 unless someone is signed in. Wrap every endpoint
+// that needs an account with it.
+func (s *server) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := currentUser(r); !ok {
+			writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in first")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// guardCrossSite blocks state-changing API requests coming from other sites
+// (CSRF). Together with SameSite=Lax cookies: such requests must be JSON
+// (a plain HTML form can't send that) and, when the browser says where they
+// come from, come from this same host.
+func (s *server) guardCrossSite(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" {
+			writeError(w, http.StatusForbidden, "cross_site", "cross-site request refused")
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			if u, err := url.Parse(origin); err != nil || u.Host != r.Host {
+				writeError(w, http.StatusForbidden, "cross_site", "cross-site request refused")
+				return
+			}
+		}
+		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			writeError(w, http.StatusUnsupportedMediaType, "json_required", "send Content-Type: application/json")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// startSession signs the user in on this browser.
+func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.User) error {
+	token, hash, err := auth.NewSessionToken()
+	if err != nil {
+		return err
+	}
+	now := s.Now()
+	expires := now.Add(sessionLifetime)
+	if err := s.Store.CreateSession(r.Context(), hash, u.ID, now, expires); err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		Expires:  expires,
+		MaxAge:   int(sessionLifetime / time.Second),
+		HttpOnly: true,
+		Secure:   isHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+	return nil
+}
+
+func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// isHTTPS is true for direct TLS or behind a TLS-terminating proxy
+// (tailscale serve, nginx) that sets X-Forwarded-Proto.
+func isHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}

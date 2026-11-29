@@ -1,0 +1,137 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Errors callers can check with errors.Is.
+var (
+	ErrNotFound     = errors.New("store: not found")
+	ErrAlreadySetUp = errors.New("store: an administrator already exists")
+)
+
+// Role of an account.
+type Role string
+
+const (
+	RoleAdmin Role = "admin"
+	RoleUser  Role = "user"
+)
+
+// User is an account. PasswordHash never leaves the server.
+type User struct {
+	ID int64
+	// Email identifies the account (stored lower-case).
+	Email string
+	// DisplayName is optional ("" = not set).
+	DisplayName  string
+	PasswordHash string
+	Role         Role
+	CreatedAt    time.Time
+}
+
+const timeFormat = "2006-01-02T15:04:05.000Z07:00"
+
+// Times are stored as UTC text in a fixed format, so comparing them in SQL
+// (expires_at > ?) orders them correctly.
+func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
+
+func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
+
+const userColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.created_at`
+
+func scanUser(row interface{ Scan(...any) error }) (User, error) {
+	var u User
+	var created string
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &created); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return User{}, ErrNotFound
+		}
+		return User{}, err
+	}
+	t, err := parseTime(created)
+	if err != nil {
+		return User{}, fmt.Errorf("user %d created_at: %w", u.ID, err)
+	}
+	u.CreatedAt = t
+	return u, nil
+}
+
+// HasUsers reports whether any account exists (false = first run).
+func (s *Store) HasUsers(ctx context.Context) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM users LIMIT 1`).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// CreateFirstAdmin creates the administrator, but only while there are no
+// accounts at all. The check and the insert are one statement, so two setup
+// requests racing each other can't both win.
+func (s *Store) CreateFirstAdmin(ctx context.Context, email, passwordHash string) (User, error) {
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO users (email, display_name, password_hash, role)
+		SELECT ?, '', ?, 'admin'
+		WHERE NOT EXISTS (SELECT 1 FROM users)`,
+		email, passwordHash)
+	if err != nil {
+		return User{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return User{}, ErrAlreadySetUp
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+	return s.UserByID(ctx, id)
+}
+
+// UserByID loads an account.
+func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
+	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u WHERE u.id = ?`, id))
+}
+
+// UserByEmail loads an account by its (lower-case) e-mail.
+func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
+	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u WHERE u.email = ?`, email))
+}
+
+// CreateSession stores a signed-in session (tokenHash = auth.HashToken(cookie)).
+func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+		tokenHash, userID, formatTime(now), formatTime(expires))
+	return err
+}
+
+// UserBySession returns the account of a live session, or ErrNotFound when
+// the session does not exist or has expired. The account is read fresh, so
+// a changed role applies at once.
+func (s *Store) UserBySession(ctx context.Context, tokenHash string, now time.Time) (User, error) {
+	return scanUser(s.db.QueryRowContext(ctx, `
+		SELECT `+userColumns+`
+		FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.id = ? AND s.expires_at > ?`, tokenHash, formatTime(now)))
+}
+
+// DeleteSession signs a session out. Deleting a missing session is not an error.
+func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, tokenHash)
+	return err
+}
+
+// DeleteExpiredSessions removes sessions that ended at or before now.
+func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, formatTime(now))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

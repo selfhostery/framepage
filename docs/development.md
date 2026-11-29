@@ -1,6 +1,6 @@
 # Development
 
-How to build and run Framepage from source. For now the project is the server with its database, the start of the web app, and tests.
+How to build and run Framepage from source. For now the project is the server with its database and accounts (first-run setup, sign-in), the start of the web app, and tests.
 
 **The recommended way to work on Framepage is with Docker**: nothing else to install, the same environment on every computer, the server restarts and the web app refreshes by themselves when you change the code. Running it with Go installed on your computer still works and is described below, but Docker is the default for development.
 
@@ -132,8 +132,33 @@ go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/f
 | Request | Answer |
 |---|---|
 | `GET /api/health` | 200 `{"status": "ok", "version": "…"}`; 503 `db_unavailable` when the database doesn't answer |
+| `GET /api/setup` | 200 `{"needsSetup": true}` while no administrator exists, `false` afterwards |
+| `POST /api/setup` `{"email", "password"}` | 201 the new user (below) and a session cookie: creates the administrator and signs in. Works once; afterwards 409 `already_set_up` (even for an invalid body). 422 `validation_failed` |
+| `POST /api/auth/login` `{"email", "password"}` | 200 the user and a session cookie. 401 `invalid_credentials` — the same answer for an unknown e-mail and a wrong password. 422 `validation_failed` when a field is empty |
+| `POST /api/auth/logout` | 204; ends this browser's session on the server and clears the cookie (other sessions stay). Works signed out too |
+| `GET /api/auth/me` | 200 the current user; 401 `unauthenticated` without a valid session |
 | any other `/api/…` path | 404 `{"error": {"code": "not_found", "message": "…"}}` |
 | any other path | the web app (`index.html` or a file from `web/dist`); only GET and HEAD, otherwise 405 `method_not_allowed`; 404 `web_not_built` before the app is built. Errors are JSON, as in the API |
+
+A **user** is `{"id": 1, "email": "…", "displayName": "", "role": "admin"}`; `role` is `admin` or `user`, `displayName` is `""` until a name is set. The password hash never leaves the server.
+
+Errors for every endpoint:
+
+| Status | `error.code` | When |
+|---|---|---|
+| 400 | `bad_request` | the body isn't a single valid JSON object, is empty, has an unknown field, or is larger than 1 MiB |
+| 401 | `unauthenticated` | the endpoint needs a signed-in user |
+| 403 | `cross_site` | a state-changing request that looks cross-site (see [Accounts and security](#accounts-and-security)) |
+| 415 | `json_required` | a state-changing request whose `Content-Type` isn't `application/json` |
+| 422 | `validation_failed` | `error.fields` maps each wrong field to a code: `required`, `too_long`, `too_short`, `invalid` (not an e-mail) or `weak` (password rules) |
+
+## Accounts and security
+
+- **The first account is the administrator.** On a fresh database `GET /api/setup` says `needsSetup`, and `POST /api/setup` creates the administrator. The check "no users yet" and the insert are one SQL statement, so two simultaneous setups can't create two administrators.
+- **E-mail** is the account name. It is trimmed and lower-cased, and must have one `@`, text before it, a dot in the domain, no spaces, at most 254 characters.
+- **Passwords** are 10–256 characters with a lower-case letter, an upper-case letter, a digit and a symbol (any alphabet). They are hashed with **argon2id** (19 MiB of memory, 2 passes, 1 thread — the OWASP minimum) into a self-describing string, so the parameters can be raised later and old hashes still verify. Signing in with an unknown e-mail runs a dummy hash check, so it takes as long as with a wrong password, and the answer is the same.
+- **Sessions:** signing in sets the cookie `framepage_session` — `HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days, and `Secure` when the request came over HTTPS (directly or `X-Forwarded-Proto: https` from a proxy). The cookie holds a random 256-bit token; the database stores only its **SHA-256**, so a copy of the database can't be used to sign in. The user and their role are read from the database on every request. Signing out deletes that session on the server.
+- **CSRF:** `POST`, `PUT`, `PATCH` and `DELETE` requests under `/api` are refused when the browser says the request is cross-site (`Sec-Fetch-Site: cross-site` or `same-site`), when an `Origin` header names another host than the request's, or when the body isn't `Content-Type: application/json` (a plain HTML form can't send that). Together with `SameSite=Lax` this closes the usual cross-site tricks. Clients other than browsers just send JSON. A proxy in front of the server must keep the browser's `Host` header (the Vite dev server does: `changeOrigin: false` in `web/vite.config.ts`), otherwise `Origin` and `Host` differ and every change is refused.
 
 ## Database
 
@@ -173,7 +198,8 @@ Go tests live next to the code they test (`internal/**/*_test.go`) and use only 
 - **API tests** start the real HTTP handler on a local port with `net/http/httptest`, with a real SQLite database in a temporary folder, and check status codes, headers and JSON bodies.
 - **Database tests** open a fresh database in a temporary folder: migrations run once, WAL and foreign keys are on.
 - **Web app serving** is tested against a small in-memory build (`testing/fstest`): pages get `index.html`, assets are cached, `/api` is not swallowed.
-- **Unit tests** cover small pieces of logic, such as reading settings and choosing the log level.
+- **Unit tests** cover small pieces of logic, such as reading settings, choosing the log level, password hashing and the validation rules.
+- API tests that need a signed-in user use a small client with its own cookie jar and a server clock the test can move forward (to expire sessions).
 
 ### UI tests
 
