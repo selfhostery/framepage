@@ -1,0 +1,66 @@
+# Roadmap
+
+What Framepage is going to do, roughly in order. It is a plan, not a promise: the order and the details change as we go. What already works is summed up in the [README](../README.md#status); how it is built is in [development.md](development.md).
+
+## Principles that stay
+
+Every step below keeps these:
+
+- **Private lists, shared catalog.** Each user's statuses, ratings and history are theirs alone. Data about a title is stored once per server and shared, and never shows who added it.
+- **Fast.** Pages read only the local database. Outside services (TMDB, Plex and the like) are called in the background or on an explicit action, never while a page opens.
+- **One API.** The web app, the Android app, the Telegram bot and AI assistants all use the same API and the same rules on the server.
+- **Simple to host.** One program with a built-in database.
+- **Ready for every kind of title.** A title has a type (`movie` now; later `series`, `anime`, `book`, `manga`). Things only one type has (seasons and episodes, volumes and chapters, editions) are added with that type, without changing the core.
+
+## 1. Movies — the first version
+
+Done: accounts with an administrator, open or closed registration, English and Russian, light and dark themes, search in the catalog and TMDB, adding movies with a status, My list with filters and sorting, the movie page with half-star ratings and a personal poster.
+
+Still to do before the first release:
+
+- **User management** for the administrator: list users, reset a password, delete an account.
+- **Catalog refresh in the background:** movie data is brought up to date by age — released in the last three months daily, in the last year weekly, older monthly; a page shows the saved data at once and picks up fresher data when it arrives.
+- **Poster cache limits:** downloaded posters are cleaned up instead of growing without end.
+- **Footer** with the TMDB attribution that TMDB's terms ask for, and a "Powered by Framepage" line.
+- **Accessibility:** a more visible keyboard focus in the light theme.
+
+## 2. Easy self-hosting
+
+- **A Docker image** and a short setup guide: one `docker compose up`.
+- **Running behind a reverse proxy:** trust forwarded headers (client address, HTTPS) only from the proxy, so sign-in protection keeps working per visitor.
+- **Backups:** a guide for backing up the database together with its key file, and what happens if the key file is lost.
+
+## 3. Plex
+
+- **What you have:** every title is marked when it is in one of your Plex libraries — kept up to date by a regular library scan and by Plex webhooks, so a filter like "want to watch, not in Plex" is instant.
+- **What you watched:** importing your Plex watch history in one go, then marking new plays as they happen.
+
+## 4. History and import
+
+- **Watch dates and rewatches:** every time you watched or read something, not just "watched".
+- **Import** from CSV exports of other trackers.
+
+## 5. Series and anime
+
+Seasons and episodes, progress per episode, and the statuses *Watching* and *Paused*. Data from TMDB, later anime catalogs as well.
+
+## 6. Books and manga
+
+Books, then manga: progress in pages, volumes or chapters; data from book and manga catalogs; possibly audiobook servers such as Audiobookshelf as a source of "what you have".
+
+## 7. More ways in
+
+- **An Android app.**
+- **AI assistants** through MCP on the same server: ask what to watch next, log what you watched.
+- **A Telegram bot.**
+- **Access tokens** for all of these: stored only as hashes, with their own permissions and expiry, revocable at any time.
+
+## Later, when there is e-mail
+
+- Confirming the e-mail address, changing it, and resetting a forgotten password by mail.
+
+## Ideas, not decided yet
+
+- Readable movie addresses with the title in them (`/movies/1423191-resident-evil`), with the old ones still working.
+- An API reference page in the app, built from `api/openapi.yaml`.
+- Downloading the server log from the administrator's settings, with secrets removed.

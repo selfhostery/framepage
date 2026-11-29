@@ -11,6 +11,7 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 1. **Docs follow the code.** A change that affects what the project does, how it is run or how it is built updates the matching docs in the same pull request.
    - [README.md](README.md) stays **short and written for people**: what Framepage is, why, its status and plans. Details go to `docs/`, and README only links to them.
    - This file is updated whenever the way of working changes.
+   - [docs/roadmap.md](docs/roadmap.md) holds the plans. A pull request that finishes or changes a planned step updates it.
 2. **Tests are part of the work.** A feature is finished only with its tests, and only when the whole suite passes. Priority: UI tests → API tests → unit tests where the logic is tricky. Tests never call real outside services; they use fakes.
 3. **One API for every client.** The web app, and later Android, a Telegram bot and AI assistants, all go through the same API and the same rules. Permissions are decided on the server, never only in a client.
 4. **Speed is a requirement.** Opening a page never waits on an outside service. External calls happen only on an explicit user action or in the background.
