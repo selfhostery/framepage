@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Theme } from '../lib/theme'
 import { ApiError, api, post } from './client'
@@ -90,43 +90,48 @@ export function useLogin() {
   })
 }
 
+const updateMeKey = ['update-me'] as const
+
 /**
- * Saves the name, language or theme in the account. A language or theme shows
- * at once (the cached user is updated before the server answers) and is rolled
- * back if the server refuses; the name waits for the answer, so the form can
- * show the server's complaint next to the field.
+ * Saves the name, language or theme in the account.
+ *
+ * The cached user (meKey) only ever holds what the server confirmed. A
+ * language or theme still being saved is shown on top of it by
+ * useShownPreferences, from the pending saves themselves: when a save fails
+ * its choice simply disappears, so there is nothing to roll back and no other
+ * save's value can be undone. Saves run one after another (scope).
  */
 export function useUpdateMe() {
   const qc = useQueryClient()
   return useMutation({
-    // One after another: overlapping saves could otherwise finish out of order.
+    mutationKey: updateMeKey,
     scope: { id: 'update-me' },
     mutationFn: (patch: MePatch) => api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
-    onMutate: async (patch) => {
-      await qc.cancelQueries({ queryKey: meKey })
-      const before = qc.getQueryData<User | null>(meKey)
-      if (before && (patch.locale || patch.theme)) {
-        const preferences = { ...before.preferences }
-        if (patch.locale) preferences.locale = patch.locale
-        if (patch.theme) preferences.theme = patch.theme
-        qc.setQueryData(meKey, { ...before, preferences })
-      }
-      return { before }
-    },
-    onError: (_err, patch, ctx) => {
-      const before = ctx?.before
-      if (!before) return
-      // Restore only the fields this save changed; others may have been saved since.
-      qc.setQueryData<User | null>(meKey, (current) => {
-        if (!current) return current
-        const preferences = { ...current.preferences }
-        if (patch.locale) preferences.locale = before.preferences.locale
-        if (patch.theme) preferences.theme = before.preferences.theme
-        return { ...current, preferences }
-      })
-    },
-    onSuccess: (user) => qc.setQueryData(meKey, user),
+    // Remember whose save this is, so a late answer can't touch another account.
+    onMutate: () => ({ userId: qc.getQueryData<User | null>(meKey)?.id }),
+    onSuccess: (user) =>
+      // Only while the same account is still signed in: an answer that arrives
+      // after signing out (null) or into another account is dropped.
+      qc.setQueryData<User | null>(meKey, (current) => (current && current.id === user.id ? user : current)),
   })
+}
+
+/** The account's language and theme, with choices that are still being saved on top. */
+export function useShownPreferences(user: User): Preferences {
+  const pending = useMutationState({
+    filters: { mutationKey: updateMeKey, status: 'pending' },
+    select: (m) => ({
+      patch: m.state.variables as MePatch | undefined,
+      userId: (m.state.context as { userId?: number } | undefined)?.userId,
+    }),
+  })
+  const shown = { ...user.preferences }
+  for (const { patch, userId } of pending) {
+    if (!patch || userId !== user.id) continue
+    if (patch.locale) shown.locale = patch.locale
+    if (patch.theme) shown.theme = patch.theme
+  }
+  return shown
 }
 
 export function useLogout() {

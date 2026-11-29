@@ -100,6 +100,29 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     await expect(html(page)).not.toHaveAttribute('data-theme')
   })
 
+  test('two choices saved one after another: the newer shows while waiting, and if both fail the saved theme comes back', async ({ page }) => {
+    // Hold every save until the test lets it fail.
+    const held: Array<() => Promise<void>> = []
+    await page.route('**/api/me', (route) => {
+      held.push(() => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }))
+    })
+    await page.goto('/settings')
+    await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
+
+    await chooseTheme(page, 'Dark')
+    await chooseTheme(page, 'Light')
+    await expect(page.getByRole('radio', { name: 'Light' })).toBeChecked()
+    await expect(html(page)).toHaveAttribute('data-theme', 'light')
+
+    // Saves go one after another: let each fail as it arrives.
+    for (let i = 0; i < 2; i++) {
+      await expect.poll(() => held.length).toBeGreaterThan(0)
+      await held.shift()!()
+    }
+    await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
+    await expect(html(page)).not.toHaveAttribute('data-theme')
+  })
+
   test('if saving the language fails, the old language comes back', async ({ page }) => {
     await page.route('**/api/me', (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),

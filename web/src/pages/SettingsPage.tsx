@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useUpdateMe, type User } from '../api/auth'
+import { useShownPreferences, useUpdateMe, type User } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -117,9 +117,11 @@ function ProfileSection({ user }: { user: User }) {
 function InterfaceSection({ user }: { user: User }) {
   const { t } = useTranslation()
   const update = useUpdateMe()
-  const { theme } = user.preferences
+  // Choices still being saved show at once; a failed save drops back to the saved value.
+  const preferences = useShownPreferences(user)
+  const { theme } = preferences
   // Until a language is chosen the interface is in the browser's language: show that one.
-  const language = user.preferences.locale ?? currentLanguage()
+  const language = preferences.locale ?? currentLanguage()
 
   return (
     <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-interface">
