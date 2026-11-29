@@ -237,6 +237,8 @@ test('the Undo toast appears even if the page was left before the removal finish
   await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
   release()
   await expect(toast(page)).toContainText('“Parasite” removed from your list')
+  // The list has caught up with the removal, so the check below proves that Undo brought it back.
+  await expect(page.getByRole('main').getByRole('link', { name: /Parasite/ })).toHaveCount(0)
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
 })
