@@ -35,15 +35,17 @@ test.describe('administrator and visitors, on the real switch', () => {
     await expect(page).toHaveURL('/server')
     await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
 
-    const toggle = page.getByRole('switch', { name: 'Registration' })
+    const section = page.getByRole('region', { name: 'Registration' })
+    const toggle = section.getByRole('switch', { name: 'Registration' })
+    const link = section.getByText(new URL('/register', page.url()).href, { exact: true })
     await expect(toggle).toHaveAttribute('aria-checked', 'false')
-    await expect(page.getByTestId('registration-state')).toHaveText('Closed')
-    await expect(page.getByTestId('registration-link')).toHaveCount(0)
+    await expect(section.getByText('Closed', { exact: true })).toBeVisible()
+    await expect(link).toHaveCount(0)
 
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('registration-state')).toHaveText('Open')
-    await expect(page.getByTestId('registration-link')).toHaveText(new URL('/register', page.url()).href)
+    await expect(section.getByText('Open', { exact: true })).toBeVisible()
+    await expect(link).toBeVisible()
 
     // It is saved on the server, not only shown.
     await page.reload()
@@ -64,8 +66,9 @@ test.describe('administrator and visitors, on the real switch', () => {
     await expect(start(page)).toBeVisible()
     await expect(page).toHaveURL('/')
     await page.getByRole('button', { name: 'Account menu' }).click()
-    await expect(page.getByTestId('menu-display-name')).toHaveText(VISITOR.email)
-    await expect(page.getByTestId('menu-role')).toHaveText('user')
+    const menu = page.getByRole('menu')
+    await expect(menu.getByText(VISITOR.email, { exact: true })).toBeVisible()
+    await expect(menu.getByText('user', { exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Server settings' })).toHaveCount(0)
 
     // Signed in for good: still there after a reload, and /register leads back into the app.
@@ -106,12 +109,14 @@ test.describe('administrator and visitors, on the real switch', () => {
 
   test('the administrator closes registration again: no link, and the sign-up page says so', async ({ page, browser }) => {
     await page.goto('/server')
-    const toggle = page.getByRole('switch', { name: 'Registration' })
+    const section = page.getByRole('region', { name: 'Registration' })
+    const toggle = section.getByRole('switch', { name: 'Registration' })
+    const link = section.getByText(new URL('/register', page.url()).href, { exact: true })
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-checked', 'false')
-    await expect(page.getByTestId('registration-state')).toHaveText('Closed')
-    await expect(page.getByTestId('registration-link')).toHaveCount(0)
+    await expect(section.getByText('Closed', { exact: true })).toBeVisible()
+    await expect(link).toHaveCount(0)
 
     const context = await browser.newContext({ storageState: SIGNED_OUT })
     const visitor = await context.newPage()

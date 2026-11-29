@@ -49,15 +49,15 @@ export function UserMenu({ user }: { user: User }) {
       {open && (
         <div role="menu" className="absolute top-11 right-0 z-40 min-w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
           <div className="max-w-72 border-b border-line px-2.5 pt-1.5 pb-2.5 text-sm">
-            <div className="truncate font-bold" data-testid="menu-display-name">
+            <div className="truncate font-bold">
               {shownName(user)}
             </div>
             {user.displayName && (
-              <div className="truncate text-muted" data-testid="menu-email">
+              <div className="truncate text-muted">
                 {user.email}
               </div>
             )}
-            <div className="text-muted" data-testid="menu-role">
+            <div className="text-muted">
               {t(`role.${user.role}`)}
             </div>
           </div>

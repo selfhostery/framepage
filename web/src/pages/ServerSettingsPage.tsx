@@ -48,14 +48,14 @@ export function ServerSettingsPage() {
               className={`absolute top-[3px] size-5 rounded-full bg-white shadow transition-[left] ${open ? 'left-[23px]' : 'left-[3px]'}`}
             />
           </button>
-          <span className="font-bold" data-testid="registration-state">
+          <span className="font-bold">
             {open ? t('server.registrationOpen') : t('server.registrationClosed')}
           </span>
         </div>
         <p className="text-sm text-muted">{open ? t('server.registrationOpenHint') : t('server.registrationClosedHint')}</p>
         {open && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg px-3 py-2">
-            <code className="min-w-0 flex-1 overflow-x-auto font-mono text-sm" data-testid="registration-link">
+            <code className="min-w-0 flex-1 overflow-x-auto font-mono text-sm">
               {link}
             </code>
             <Button variant="ghost" className="px-3 py-1.5" onClick={copy}>
