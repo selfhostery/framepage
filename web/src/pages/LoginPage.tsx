@@ -24,7 +24,13 @@ export function LoginPage() {
     if (!email.trim()) found.email = 'required'
     if (!password) found.password = 'required'
     setProblems(found)
-    if (Object.keys(found).length) return
+    const first = (['email', 'password'] as const).find((f) => f in found)
+    if (first) {
+      // Move focus to the first wrong field, so screen readers announce its error.
+      const input = (e.currentTarget as HTMLFormElement).elements.namedItem(first)
+      if (input instanceof HTMLInputElement) input.focus()
+      return
+    }
     login.mutate({ email, password }, { onSuccess: () => navigate(safeNext(params.get('next')), { replace: true }) })
   }
 
@@ -37,6 +43,7 @@ export function LoginPage() {
         {/* autoComplete="username": password managers fill the e-mail here */}
         <TextField
           label={t('field.email')}
+          name="email"
           type="email"
           autoComplete="username"
           autoCapitalize="none"
@@ -47,6 +54,7 @@ export function LoginPage() {
         />
         <TextField
           label={t('field.password')}
+          name="password"
           type="password"
           autoComplete="current-password"
           value={password}

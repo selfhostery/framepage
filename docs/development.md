@@ -243,7 +243,7 @@ Stop the server with Ctrl+C and delete `tmp/e2e-data` afterwards, so the next ru
 
 **Signed-in state.** The test stand starts one fresh server per run and the tests run in parallel, so they share one account:
 
-- The `setup` project (`e2e/tests/global.setup.ts`) runs first and is the real first run: it creates the administrator (`admin@example.com`, an example password) through the first-run screen and saves the session cookie to `e2e/.auth/admin.json` (git-ignored). Against a server that already has its administrator it signs in instead.
+- The `setup` project (`e2e/tests/global.setup.ts`) runs first and is the real first run: it creates the administrator (`admin@example.com`) through the first-run screen and saves the session cookie to `e2e/.auth/admin.json`. Test passwords are never written in the code: they are generated at run time (`newPassword()` in `e2e/tests/env.ts`), and the administrator's is kept in `e2e/.auth/admin-password`. The whole `e2e/.auth/` folder is git-ignored. Against a server that already has its administrator it signs in instead.
 - Every other test starts signed in with that session (`playwright.config.ts`). A test that needs a visitor who is not signed in says `test.use({ storageState: SIGNED_OUT })` (from `tests/env.ts`).
 - A test that ends its session (sign out) must not use the shared one: it signs in again with `startOwnSession` (`tests/fixtures.ts`), which makes a new session.
 - The real server can create its administrator only once, so `first-run.spec.ts` plays a server without one with `page.route` (`GET /api/setup` answers `needsSetup`, and the answers to `POST /api/setup` are made up, including the `422` field problems).

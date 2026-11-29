@@ -52,7 +52,10 @@ export function useSetup() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: Credentials) => api<User>('/setup', post(input)),
-    onSuccess: (user) => {
+    onSuccess: async (user) => {
+      // A /auth/me started before setup (answering "signed out") must not
+      // overwrite the administrator stored here.
+      await qc.cancelQueries({ queryKey: meKey })
       qc.setQueryData(meKey, user)
       qc.setQueryData(setupKey, { needsSetup: false })
     },
@@ -63,7 +66,10 @@ export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: Credentials) => api<User>('/auth/login', post(input)),
-    onSuccess: (user) => qc.setQueryData(meKey, user),
+    onSuccess: async (user) => {
+      await qc.cancelQueries({ queryKey: meKey })
+      qc.setQueryData(meKey, user)
+    },
   })
 }
 
@@ -71,7 +77,9 @@ export function useLogout() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api<void>('/auth/logout', post()),
-    onSettled: () => {
+    // Only once the server confirms: if signing out fails the session is still
+    // valid, so the user stays signed in and sees the error (UserMenu).
+    onSuccess: () => {
       // Mark as signed out (the app is subscribed to this query, so it must be
       // updated, not removed), then forget everything else cached for this user.
       qc.setQueryData(meKey, null)

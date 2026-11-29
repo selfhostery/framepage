@@ -18,19 +18,16 @@ export function App() {
   const me = useMe()
   const location = useLocation()
 
-  if (setup.isError || me.isError) {
-    return (
-      <Splash
-        error
-        onRetry={() => {
-          void setup.refetch()
-          void me.refetch()
-        }}
-      />
-    )
+  const retry = () => {
+    void setup.refetch()
+    void me.refetch()
   }
+  // Setup first: on a fresh server the setup form shows even if /auth/me fails,
+  // and a failing /auth/me never replaces a form that is being filled in.
+  if (setup.isError) return <Splash error onRetry={retry} />
   if (setup.isPending) return <Splash />
   if (setup.data.needsSetup) return <SetupPage />
+  if (me.isError) return <Splash error onRetry={retry} />
   if (me.isPending) return <Splash />
 
   const user = me.data

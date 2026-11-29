@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { shownName, useLogout, type User } from '../api/auth'
 import { useTranslation } from 'react-i18next'
+import { errorMessage } from '../lib/errors'
 
 export function UserMenu({ user }: { user: User }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const logout = useLogout()
 
   useEffect(() => {
@@ -13,7 +15,12 @@ export function UserMenu({ user }: { user: User }) {
     const onDown = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // The focused item disappears with the menu; give focus back to the button.
+      buttonRef.current?.focus()
+    }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
@@ -25,6 +32,7 @@ export function UserMenu({ user }: { user: User }) {
   return (
     <div ref={ref} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         aria-label={t('menu.open')}
         aria-haspopup="menu"
@@ -61,6 +69,11 @@ export function UserMenu({ user }: { user: User }) {
           >
             {t('menu.signOut')}
           </button>
+          {logout.isError && (
+            <p role="alert" className="px-2.5 pt-1 pb-1.5 text-sm font-semibold text-status-drop">
+              {errorMessage(t, logout.error)}
+            </p>
+          )}
         </div>
       )}
     </div>

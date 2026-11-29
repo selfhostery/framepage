@@ -51,7 +51,13 @@ export function AccountForm({ submitLabel, submittingLabel, pending, error, onSu
     })
     setLocal(found)
     setTouched(new Set())
-    if (Object.keys(found).length) return
+    const first = (['email', 'password', 'password2'] as const).find((f) => f in found)
+    if (first) {
+      // Move focus to the first wrong field, so screen readers announce its error.
+      const input = (e.currentTarget as HTMLFormElement).elements.namedItem(first)
+      if (input instanceof HTMLInputElement) input.focus()
+      return
+    }
     onSubmit({ email: form.email.trim(), password: form.password })
   }
 
@@ -63,6 +69,7 @@ export function AccountForm({ submitLabel, submittingLabel, pending, error, onSu
       <FormError>{formError}</FormError>
       <TextField
         label={t('field.email')}
+        name="email"
         type="email"
         inputMode="email"
         autoComplete="email"
@@ -75,6 +82,7 @@ export function AccountForm({ submitLabel, submittingLabel, pending, error, onSu
       />
       <TextField
         label={t('field.password')}
+        name="password"
         type="password"
         autoComplete="new-password"
         value={form.password}
@@ -84,6 +92,7 @@ export function AccountForm({ submitLabel, submittingLabel, pending, error, onSu
       />
       <TextField
         label={t('field.password2')}
+        name="password2"
         type="password"
         autoComplete="new-password"
         value={form.password2}

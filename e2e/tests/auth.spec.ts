@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ADMIN, SIGNED_OUT } from './env'
+import { ADMIN, SIGNED_OUT, newPassword } from './env'
 import { signInWithForm, startOwnSession } from './fixtures'
 
 // Sign in, sign out and the guard around the app. Tests start signed in as the
@@ -26,7 +26,7 @@ test.describe('signed out', () => {
 
   test('wrong password shows an error and keeps you signed out', async ({ page }) => {
     await page.goto('/login')
-    await signInWithForm(page, ADMIN.email, 'Not-the-password-1')
+    await signInWithForm(page, ADMIN.email, newPassword())
     await expect(page.getByRole('alert')).toHaveText('Wrong e-mail or password.')
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     expect((await page.request.get('/api/auth/me')).status()).toBe(401)
@@ -36,21 +36,36 @@ test.describe('signed out', () => {
     await page.goto('/login')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByText('Fill this in.')).toHaveCount(2)
+    await expect(page.getByLabel('E-mail')).toBeFocused()
   })
 
   test('signing in goes back to where you wanted to go, and survives a reload', async ({ page }) => {
-    await page.goto('/login?next=%2Funknown%3Fa%3D1')
+    await page.goto('/login?next=%2F%3Fa%3D1')
     await signInWithForm(page, ADMIN.email.toUpperCase(), ADMIN.password)
-    // The unknown address is not a page of the app: it ends up on the start page.
     await expect(start(page)).toBeVisible()
-    await expect(page).toHaveURL('/')
+    await expect(page).toHaveURL('/?a=1')
 
     await page.reload()
     await expect(start(page)).toBeVisible()
   })
 
+  test('an address the app does not have ends up on the start page after signing in', async ({ page }) => {
+    await page.goto('/login?next=%2Funknown')
+    await signInWithForm(page, ADMIN.email, ADMIN.password)
+    await expect(start(page)).toBeVisible()
+    await expect(page).toHaveURL('/')
+  })
+
   test('only addresses inside the app are followed after signing in', async ({ page }) => {
     await page.goto('/login?next=https%3A%2F%2Fevil.example%2F')
+    await signInWithForm(page, ADMIN.email, ADMIN.password)
+    await expect(start(page)).toBeVisible()
+    await expect(page).toHaveURL('/')
+  })
+
+  test('a tab or newline cannot sneak another site into ?next=', async ({ page }) => {
+    // The URL parser drops tabs and newlines, so "/\t/evil.example" would become "//evil.example".
+    await page.goto('/login?next=%2F%09%2Fevil.example')
     await signInWithForm(page, ADMIN.email, ADMIN.password)
     await expect(start(page)).toBeVisible()
     await expect(page).toHaveURL('/')
@@ -62,7 +77,7 @@ test.describe('signed out', () => {
     await page.goto('/login')
     await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
     await page.getByLabel('Email').fill(ADMIN.email)
-    await page.getByLabel('Пароль').fill('Wrong-password-1')
+    await page.getByLabel('Пароль').fill(newPassword())
     await page.getByRole('button', { name: 'Войти' }).click()
     await expect(page.getByRole('alert')).toHaveText('Неверный email или пароль.')
     await context.close()
@@ -73,7 +88,7 @@ test.describe('signed out', () => {
     await startOwnSession(page, ADMIN.email, ADMIN.password)
     await page.goto('/')
     await page.getByRole('button', { name: 'Account menu' }).click()
-    await expect(page.getByTestId('menu-display-name')).toHaveText(ADMIN.email)
+    await expect(page.getByRole('menu').getByText(ADMIN.email, { exact: true })).toBeVisible()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await expect(page).toHaveURL(/\/login/)
@@ -105,8 +120,21 @@ test.describe('signed in', () => {
   })
 
   test('the sign-in page follows ?next= for someone already signed in', async ({ page }) => {
-    await page.goto('/login?next=%2Fsomewhere')
+    await page.goto('/login?next=%2F%3Fa%3D1')
     await expect(start(page)).toBeVisible()
+    await expect(page).toHaveURL('/?a=1')
+  })
+
+  test('if signing out fails, you stay signed in and see why', async ({ page }) => {
+    await page.route('**/api/auth/logout', (route) =>
+      route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
+    )
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(start(page)).toBeVisible()
+    await expect(page).toHaveURL('/')
   })
 
   test('the account menu shows who you are, and closes with Escape and by clicking outside', async ({ page }) => {
@@ -114,10 +142,12 @@ test.describe('signed in', () => {
     const button = page.getByRole('button', { name: 'Account menu' })
     await button.click()
     await expect(page.getByRole('menu')).toBeVisible()
-    await expect(page.getByTestId('menu-display-name')).toHaveText(ADMIN.email)
-    await expect(page.getByTestId('menu-role')).toHaveText('administrator')
+    const menu = page.getByRole('menu')
+    await expect(menu.getByText(ADMIN.email, { exact: true })).toBeVisible()
+    await expect(menu.getByText('administrator', { exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(button).toBeFocused()
     await button.click()
     await start(page).click()
     await expect(page.getByRole('menu')).toHaveCount(0)

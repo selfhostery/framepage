@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test'
-import { SIGNED_OUT } from './env'
+import { SIGNED_OUT, newPassword } from './env'
 import { fillAccountForm } from './fixtures'
 
 // The first-run screen. The real first run happens once in global.setup.ts; here
@@ -18,6 +18,8 @@ async function freshServer(page: Page, onPost?: (route: Route, request: Request)
   })
 }
 
+const password = newPassword()
+
 const createButton = (page: Page) => page.getByRole('button', { name: 'Create and sign in' })
 
 test('any address shows the setup form while there is no administrator', async ({ page }) => {
@@ -31,21 +33,29 @@ test('any address shows the setup form while there is no administrator', async (
 test('password rules turn green as they are met', async ({ page }) => {
   await freshServer(page)
   await page.goto('/')
-  const rules = page.getByTestId('password-rules')
-  const rule = (name: string) => rules.locator(`[data-rule="${name}"]`)
-  for (const r of ['length', 'lower', 'upper', 'digit', 'symbol']) await expect(rule(r)).toHaveAttribute('data-met', 'false')
+  // Rules are found by their text; whether each is met is checked separately.
+  const rules = page.getByRole('list', { name: 'Password rules' })
+  const rule = (text: string) => rules.getByRole('listitem').filter({ hasText: text })
+  const length = rule('At least 10 characters')
+  const lower = rule('A lowercase letter')
+  const upper = rule('An uppercase letter')
+  const digit = rule('A digit')
+  const symbol = rule('A symbol')
+  const met = async (item: ReturnType<typeof rule>, yes: boolean) =>
+    yes ? expect(item).toContainText('done') : expect(item).not.toContainText('done')
+  for (const r of [length, lower, upper, digit, symbol]) await met(r, false)
 
-  const password = page.getByLabel('Password', { exact: true })
-  await password.fill('a')
-  await expect(rule('lower')).toHaveAttribute('data-met', 'true')
-  await expect(rule('upper')).toHaveAttribute('data-met', 'false')
-  await password.fill('aB3!')
-  await expect(rule('upper')).toHaveAttribute('data-met', 'true')
-  await expect(rule('digit')).toHaveAttribute('data-met', 'true')
-  await expect(rule('symbol')).toHaveAttribute('data-met', 'true')
-  await expect(rule('length')).toHaveAttribute('data-met', 'false')
-  await password.fill('aB3!aB3!aB')
-  await expect(rules.locator('[data-met="true"]')).toHaveCount(5)
+  const field = page.getByLabel('Password', { exact: true })
+  await field.fill('a')
+  await met(lower, true)
+  await met(upper, false)
+  await field.fill('aB3!')
+  await met(upper, true)
+  await met(digit, true)
+  await met(symbol, true)
+  await met(length, false)
+  await field.fill('aB3!aB3!aB')
+  for (const r of [length, lower, upper, digit, symbol]) await met(r, true)
 })
 
 test('the form explains what is wrong before asking the server', async ({ page }) => {
@@ -57,6 +67,8 @@ test('the form explains what is wrong before asking the server', async ({ page }
   await page.goto('/')
   await createButton(page).click()
   await expect(page.getByText('Fill this in.')).toHaveCount(2) // e-mail, password
+  // Focus moves to the first wrong field, so screen readers announce it.
+  await expect(page.getByLabel('E-mail')).toBeFocused()
 
   await fillAccountForm(page, 'admin', 'weakpassword', 'other')
   await createButton(page).click()
@@ -79,14 +91,14 @@ test('problems the server finds are shown next to the field', async ({ page }) =
   )
   await page.goto('/')
   // Fine for the browser's own checks, the (pretend) server disagrees.
-  await fillAccountForm(page, 'admin@example.com', 'Admin-password-1')
+  await fillAccountForm(page, 'admin@example.com', password)
   await createButton(page).click()
   await expect(page.getByText('Enter an e-mail like name@example.com.')).toBeVisible()
   await expect(page.getByText('The password doesn’t meet all the rules below.')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 
   // Editing a field clears its message.
-  await page.getByLabel('E-mail').fill('admin@example.org')
+  await page.getByLabel('E-mail').fill('admin2@example.com')
   await expect(page.getByText('Enter an e-mail like name@example.com.')).toHaveCount(0)
   await expect(page.getByText('The password doesn’t meet all the rules below.')).toBeVisible()
 })
@@ -96,7 +108,7 @@ test('says so when the administrator already exists', async ({ page }) => {
     route.fulfill({ status: 409, json: { error: { code: 'already_set_up', message: 'the administrator already exists' } } }),
   )
   await page.goto('/')
-  await fillAccountForm(page, 'admin@example.com', 'Admin-password-1')
+  await fillAccountForm(page, 'admin@example.com', password)
   await createButton(page).click()
   await expect(page.getByRole('alert')).toHaveText('The administrator already exists. Reload the page and sign in.')
 })
@@ -108,15 +120,16 @@ test('creating the administrator signs you in and opens the app', async ({ page 
     return route.fulfill({ status: 201, json: user })
   })
   await page.goto('/movies/1')
-  await fillAccountForm(page, 'Admin@Example.com', 'Admin-password-1')
+  await fillAccountForm(page, 'Admin@Example.com', password)
   await createButton(page).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'Framepage' })).toBeVisible()
   await expect(page).toHaveURL('/')
-  expect(body).toEqual({ email: 'Admin@Example.com', password: 'Admin-password-1' })
+  expect(body).toEqual({ email: 'Admin@Example.com', password: password })
   await page.getByRole('button', { name: 'Account menu' }).click()
-  await expect(page.getByTestId('menu-display-name')).toHaveText('admin@example.com')
-  await expect(page.getByTestId('menu-role')).toHaveText('administrator')
+  const menu = page.getByRole('menu')
+  await expect(menu.getByText('admin@example.com', { exact: true })).toBeVisible()
+  await expect(menu.getByText('administrator', { exact: true })).toBeVisible()
 })
 
 test('on a server that has its administrator the form is gone and cannot be used', async ({ page }) => {
@@ -124,6 +137,6 @@ test('on a server that has its administrator the form is gone and cannot be used
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Create the administrator' })).toHaveCount(0)
 
-  const again = await page.request.post('/api/setup', { data: { email: 'eve@example.com', password: 'Another-pass-1' } })
+  const again = await page.request.post('/api/setup', { data: { email: 'eve@example.com', password: newPassword() } })
   expect(again.status()).toBe(409)
 })
