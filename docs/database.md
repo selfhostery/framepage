@@ -39,6 +39,8 @@ One user has any number of sessions (one per signed-in browser or app). `app_set
 
 ## Conventions
 
+These apply to Framepage's own tables. `goose_db_version` belongs to goose and follows its own format (not `STRICT`, `TIMESTAMP` column, times like `2026-11-29 00:33:30`).
+
 - **Tables are `STRICT`**: SQLite refuses a value of the wrong type instead of storing it anyway.
 - **Ids** are `INTEGER PRIMARY KEY` (SQLite's row id), except where noted.
 - **Times** are `TEXT` in UTC, ISO 8601 with milliseconds: `2026-11-29T14:05:31.204Z`. Sorting them as text sorts them by time.
