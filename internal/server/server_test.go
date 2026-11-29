@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"framepage/internal/config"
+	"framepage/internal/images"
 	"framepage/internal/secret"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -53,6 +54,8 @@ type testEnv struct {
 	tmdb *httptest.Server
 	// box opens what the server sealed (the TMDB key at rest).
 	box *secret.Box
+	// dataDir is the server's data folder in the test (key file, downloaded posters).
+	dataDir string
 
 	mu     sync.Mutex
 	offset time.Duration
@@ -77,15 +80,17 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	box, err := secret.LoadOrCreate(filepath.Join(t.TempDir(), "secret.key"))
+	dataDir := t.TempDir()
+	box, err := secret.LoadOrCreate(filepath.Join(dataDir, "secret.key"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &testEnv{store: st, db: db, tmdb: httptest.NewServer(tmdbfake.Handler()), box: box}
+	e := &testEnv{store: st, db: db, tmdb: httptest.NewServer(tmdbfake.Handler()), box: box, dataDir: dataDir}
 	t.Cleanup(func() { e.tmdb.Close() })
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
 		Config: config.Config{}, Store: wrap(st), Now: e.now,
 		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box,
+		Images: images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
 	})))
 	t.Cleanup(e.srv.Close)
 	e.url, _ = url.Parse(e.srv.URL)

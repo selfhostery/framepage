@@ -1,0 +1,249 @@
+// Package catalog is the service layer for movies: search (own catalog and
+// TMDB), preview, adding to a user's list. HTTP handlers, and later MCP and
+// the Telegram bot, call this — rules live here, not in the handlers.
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"framepage/internal/store"
+	"framepage/internal/tmdb"
+)
+
+// Errors callers can check with errors.Is.
+var (
+	ErrNoKey     = errors.New("catalog: no TMDB key configured")
+	ErrBadStatus = errors.New("catalog: unknown status")
+	ErrNotFound  = errors.New("catalog: movie not found")
+)
+
+// Languages the catalog keeps texts in.
+var Languages = []string{"ru", "en"}
+
+// Statuses a movie can have in a list.
+var Statuses = []string{store.StatusPlanning, store.StatusInProgress, store.StatusCompleted, store.StatusPaused, store.StatusDropped}
+
+// Store is what the service needs from the database (*store.Store).
+type Store interface {
+	GetTMDBKey(ctx context.Context) (store.TMDBKey, bool, error)
+	SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]store.SearchHit, error)
+	LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error)
+	TitleByTMDB(ctx context.Context, typ string, tmdbID int) (store.Title, error)
+	UpsertTitle(ctx context.Context, t store.Title, now time.Time) (store.Title, error)
+	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
+	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
+	ListEntries(ctx context.Context, userID int64) ([]store.ListItem, error)
+}
+
+// TMDB is what the service needs from TMDB (*tmdb.Client).
+type TMDB interface {
+	SearchMovies(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
+	Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error)
+}
+
+// Opener decrypts the stored TMDB key (*secret.Box).
+type Opener interface {
+	Open(sealed string) (string, error)
+}
+
+// Service implements catalog use cases.
+type Service struct {
+	Store   Store
+	TMDB    TMDB
+	Secrets Opener
+	Now     func() time.Time
+}
+
+// key returns the server's TMDB key, or ErrNoKey.
+func (s *Service) key(ctx context.Context) (tmdb.Key, error) {
+	k, ok, err := s.Store.GetTMDBKey(ctx)
+	if err != nil {
+		return tmdb.Key{}, err
+	}
+	if !ok {
+		return tmdb.Key{}, ErrNoKey
+	}
+	plain, err := s.Secrets.Open(k.Sealed)
+	if err != nil {
+		return tmdb.Key{}, fmt.Errorf("open TMDB key (was data/secret.key replaced?): %w", err)
+	}
+	return tmdb.Key{Value: plain, Format: tmdb.KeyFormat(k.Format)}, nil
+}
+
+// HasKey reports whether TMDB can be used.
+func (s *Service) HasKey(ctx context.Context) (bool, error) {
+	_, ok, err := s.Store.GetTMDBKey(ctx)
+	return ok, err
+}
+
+// SearchLocal finds movies in the shared catalog; the user's own come first.
+func (s *Service) SearchLocal(ctx context.Context, userID int64, query string) ([]store.SearchHit, error) {
+	return s.Store.SearchTitles(ctx, userID, query, 20)
+}
+
+// TMDBHit is a TMDB search result, marked if it's already in the catalog.
+type TMDBHit struct {
+	tmdb.SearchResult
+	TitleID int64  // 0 if not in the catalog yet
+	Status  string // user's status, "" if not in their list
+}
+
+// SearchTMDB searches TMDB in lang. ErrNoKey when no key is configured.
+func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang string) ([]TMDBHit, error) {
+	key, err := s.key(ctx)
+	if err != nil {
+		return nil, err
+	}
+	results, err := s.TMDB.SearchMovies(ctx, key, query, lang)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int, len(results))
+	for i, r := range results {
+		ids[i] = r.ID
+	}
+	known, err := s.Store.LookupTMDB(ctx, userID, store.TitleTypeMovie, ids)
+	if err != nil {
+		return nil, err
+	}
+	hits := make([]TMDBHit, len(results))
+	for i, r := range results {
+		hits[i] = TMDBHit{SearchResult: r, TitleID: known[r.ID].TitleID, Status: known[r.ID].Status}
+	}
+	return hits, nil
+}
+
+// Preview is what the preview card shows. From the catalog when the movie is
+// there (no TMDB call), otherwise fetched from TMDB on demand.
+type Preview struct {
+	Title  store.Title // Texts hold only the requested language when from TMDB
+	Status string      // user's status, "" if not in their list
+}
+
+// Preview returns details for a TMDB movie id in lang.
+func (s *Service) Preview(ctx context.Context, userID int64, tmdbID int, lang string) (Preview, error) {
+	t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeMovie, tmdbID)
+	if err == nil {
+		p := Preview{Title: t}
+		e, err := s.Store.EntryFor(ctx, userID, t.ID)
+		switch {
+		case err == nil:
+			p.Status = e.Status
+		case !errors.Is(err, store.ErrNotFound):
+			return Preview{}, err
+		}
+		return p, nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return Preview{}, err
+	}
+	key, err := s.key(ctx)
+	if err != nil {
+		return Preview{}, err
+	}
+	m, err := s.TMDB.Movie(ctx, key, tmdbID, lang)
+	if errors.Is(err, tmdb.ErrNotFound) {
+		return Preview{}, ErrNotFound
+	}
+	if err != nil {
+		return Preview{}, err
+	}
+	t = fromTMDB(m)
+	t.Texts = map[string]store.TitleText{lang: textFromTMDB(m)}
+	return Preview{Title: t}, nil
+}
+
+// Add puts a movie into the user's list with status. If the movie isn't in
+// the catalog yet, its data is fetched from TMDB in every language and saved
+// first. created is false if it was already in the list (left unchanged).
+func (s *Service) Add(ctx context.Context, userID int64, tmdbID int, status string) (store.Entry, store.Title, bool, error) {
+	if !slices.Contains(Statuses, status) {
+		return store.Entry{}, store.Title{}, false, ErrBadStatus
+	}
+	t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeMovie, tmdbID)
+	if errors.Is(err, store.ErrNotFound) {
+		t, err = s.fetchAndSave(ctx, tmdbID)
+	}
+	if err != nil {
+		return store.Entry{}, store.Title{}, false, err
+	}
+	e, created, err := s.Store.AddEntry(ctx, userID, t.ID, status, s.Now())
+	return e, t, created, err
+}
+
+// fetchAndSave loads a movie from TMDB in all catalog languages and stores it.
+func (s *Service) fetchAndSave(ctx context.Context, tmdbID int) (store.Title, error) {
+	key, err := s.key(ctx)
+	if err != nil {
+		return store.Title{}, err
+	}
+	var t store.Title
+	texts := map[string]store.TitleText{}
+	for _, lang := range Languages {
+		m, err := s.TMDB.Movie(ctx, key, tmdbID, lang)
+		if errors.Is(err, tmdb.ErrNotFound) {
+			return store.Title{}, ErrNotFound
+		}
+		if err != nil {
+			return store.Title{}, err
+		}
+		// Language-neutral fields (and fallbacks) come from the English answer.
+		if lang == "en" || t.TMDBID == 0 {
+			t = fromTMDB(m)
+		}
+		texts[lang] = textFromTMDB(m)
+	}
+	t.Texts = texts
+	return s.Store.UpsertTitle(ctx, t, s.Now())
+}
+
+// List returns the user's list, newest first.
+func (s *Service) List(ctx context.Context, userID int64) ([]store.ListItem, error) {
+	return s.Store.ListEntries(ctx, userID)
+}
+
+func fromTMDB(m tmdb.Movie) store.Title {
+	t := store.Title{
+		Type: store.TitleTypeMovie, TMDBID: m.ID, OriginalTitle: m.OriginalTitle, OriginalLanguage: m.OriginalLanguage,
+		ReleaseDate: m.ReleaseDate, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
+		Directors: m.Directors(), Countries: m.Countries(),
+	}
+	if y := YearOf(m.ReleaseDate); y != nil {
+		t.Year = y
+	}
+	if m.Runtime > 0 {
+		r := m.Runtime
+		t.Runtime = &r
+	}
+	if m.VoteCount > 0 {
+		avg, n := m.VoteAverage, m.VoteCount
+		t.VoteAverage, t.VoteCount = &avg, &n
+	}
+	return t
+}
+
+// textFromTMDB keeps everything TMDB localizes: title, overview, genres, and
+// also directors' names and the poster/backdrop chosen for the language.
+func textFromTMDB(m tmdb.Movie) store.TitleText {
+	return store.TitleText{
+		Title: m.Title, Overview: m.Overview, Genres: m.GenreNames(),
+		PosterPath: m.PosterPath, BackdropPath: m.BackdropPath, Directors: m.Directors(),
+	}
+}
+
+// YearOf takes the year from a YYYY-MM-DD date, or nil.
+func YearOf(date string) *int {
+	if len(date) < 4 {
+		return nil
+	}
+	y, err := strconv.Atoi(date[:4])
+	if err != nil || y < 1800 {
+		return nil
+	}
+	return &y
+}

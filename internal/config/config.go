@@ -23,21 +23,28 @@ const DefaultDataDir = "data"
 // DefaultTMDBAPIURL is the real TMDB API, used when FRAMEPAGE_TMDB_API_URL is empty.
 const DefaultTMDBAPIURL = "https://api.themoviedb.org/3"
 
-// ErrTMDBNotHTTPS: FRAMEPAGE_TMDB_API_URL must use HTTPS, because the TMDB key
-// travels with every request. Plain HTTP is only for the fake TMDB in tests,
+// DefaultTMDBImageURL is where TMDB serves posters and backdrops, used when
+// FRAMEPAGE_TMDB_IMAGE_URL is empty.
+const DefaultTMDBImageURL = "https://image.tmdb.org/t/p"
+
+// ErrTMDBNotHTTPS: the TMDB addresses must use HTTPS: the TMDB key
+// travels with every API request, and posters should not be swappable on the way. Plain HTTP is only for the fake TMDB in tests,
 // and only with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
-var ErrTMDBNotHTTPS = errors.New("config: FRAMEPAGE_TMDB_API_URL must be an https:// address (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
+var ErrTMDBNotHTTPS = errors.New("config: FRAMEPAGE_TMDB_API_URL and FRAMEPAGE_TMDB_IMAGE_URL must be https:// addresses (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
 
 // Config holds everything the server needs to start.
 type Config struct {
 	// Addr is the host:port the HTTP server listens on (FRAMEPAGE_ADDR).
 	Addr string
-	// DataDir holds the SQLite database and the key file that encrypts the
-	// server's secrets (FRAMEPAGE_DATA_DIR).
+	// DataDir holds the SQLite database, the key file that encrypts the
+	// server's secrets and the downloaded posters (FRAMEPAGE_DATA_DIR).
 	DataDir string
 	// TMDBAPIURL is the TMDB API (v3) base address (FRAMEPAGE_TMDB_API_URL).
 	// Only tests point it elsewhere, at a fake.
 	TMDBAPIURL string
+	// TMDBImageURL is where posters and backdrops are downloaded from, once
+	// (FRAMEPAGE_TMDB_IMAGE_URL). Only tests point it elsewhere, at the fake.
+	TMDBImageURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -51,15 +58,18 @@ func Load() (Config, error) {
 // LoadFrom reads the configuration using getenv, which makes it easy to test.
 func LoadFrom(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Addr:       valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
-		DataDir:    valueOr(getenv("FRAMEPAGE_DATA_DIR"), DefaultDataDir),
-		TMDBAPIURL: valueOr(getenv("FRAMEPAGE_TMDB_API_URL"), DefaultTMDBAPIURL),
-		LogLevel:   logLevelFor(version.Version),
+		Addr:         valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
+		DataDir:      valueOr(getenv("FRAMEPAGE_DATA_DIR"), DefaultDataDir),
+		TMDBAPIURL:   valueOr(getenv("FRAMEPAGE_TMDB_API_URL"), DefaultTMDBAPIURL),
+		TMDBImageURL: valueOr(getenv("FRAMEPAGE_TMDB_IMAGE_URL"), DefaultTMDBImageURL),
+		LogLevel:     logLevelFor(version.Version),
 	}
-	u, err := url.Parse(cfg.TMDBAPIURL)
 	allowHTTP := strings.TrimSpace(getenv("FRAMEPAGE_TMDB_ALLOW_HTTP")) == "1"
-	if err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
-		return Config{}, ErrTMDBNotHTTPS
+	for _, raw := range []string{cfg.TMDBAPIURL, cfg.TMDBImageURL} {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
+			return Config{}, ErrTMDBNotHTTPS
+		}
 	}
 	return cfg, nil
 }

@@ -54,6 +54,21 @@ func TestTMDBAPIURL(t *testing.T) {
 	}
 }
 
+func TestTMDBImageURL(t *testing.T) {
+	cfg, _ := LoadFrom(env(nil))
+	if cfg.TMDBImageURL != DefaultTMDBImageURL {
+		t.Fatalf("TMDBImageURL = %q, want the real TMDB", cfg.TMDBImageURL)
+	}
+	cfg, _ = LoadFrom(env(map[string]string{"FRAMEPAGE_TMDB_IMAGE_URL": " http://tmdbfake:18081/t/p ", "FRAMEPAGE_TMDB_ALLOW_HTTP": "1"}))
+	if cfg.TMDBImageURL != "http://tmdbfake:18081/t/p" {
+		t.Fatalf("TMDBImageURL = %q (spaces trimmed)", cfg.TMDBImageURL)
+	}
+	cfg, _ = LoadFrom(env(map[string]string{"FRAMEPAGE_TMDB_IMAGE_URL": "  "}))
+	if cfg.TMDBImageURL != DefaultTMDBImageURL {
+		t.Fatalf("blank TMDBImageURL = %q, want the default", cfg.TMDBImageURL)
+	}
+}
+
 func TestDataDirFromEnvironment(t *testing.T) {
 	cfg, _ := LoadFrom(env(map[string]string{"FRAMEPAGE_DATA_DIR": " /data "}))
 	if cfg.DataDir != "/data" {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"framepage/internal/config"
+	"framepage/internal/images"
 	"framepage/internal/secret"
 	"framepage/internal/server"
 	"framepage/internal/store"
@@ -112,6 +113,7 @@ func run() error {
 		Handler: server.New(server.Deps{
 			Config: cfg, Store: st, Logger: log, Web: web.Dist(),
 			TMDB: tmdb.New(cfg.TMDBAPIURL), Secrets: box,
+			Images: images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,

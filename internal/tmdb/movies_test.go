@@ -1,0 +1,113 @@
+package tmdb_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"framepage/internal/tmdb"
+	"framepage/internal/tmdb/tmdbfake"
+)
+
+func fakeClient(t *testing.T) *tmdb.Client {
+	t.Helper()
+	srv := httptest.NewServer(tmdbfake.Handler())
+	t.Cleanup(srv.Close)
+	return tmdb.New(srv.URL + "/3")
+}
+
+func TestSearchMovies(t *testing.T) {
+	c := fakeClient(t)
+	ctx := context.Background()
+	for _, key := range []tmdb.Key{
+		{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken},
+		{Value: tmdbfake.ValidAPIKey, Format: tmdb.FormatAPIKey},
+	} {
+		res, err := c.SearchMovies(ctx, key, "интерстел", "ru")
+		if err != nil || len(res) != 1 || res[0].ID != 157336 || res[0].Title != "Интерстеллар" || res[0].OriginalTitle != "Interstellar" {
+			t.Fatalf("%s: %+v %v", key.Format, res, err)
+		}
+	}
+	res, err := c.SearchMovies(ctx, tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}, "nothing like this", "en")
+	if err != nil || len(res) != 0 {
+		t.Fatalf("no results: %+v %v", res, err)
+	}
+	if _, err := c.SearchMovies(ctx, tmdb.Key{Value: tmdbfake.RejectedAPIKey, Format: tmdb.FormatAPIKey}, "x", "en"); !errors.Is(err, tmdb.ErrRejected) {
+		t.Fatalf("bad key: %v", err)
+	}
+}
+
+func TestMovieDetails(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	m, err := c.Movie(context.Background(), key, 129, "ru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Title != "Унесённые призраками" || m.OriginalTitle != "千と千尋の神隠し" || m.Runtime != 125 ||
+		len(m.Directors()) != 1 || m.Directors()[0] != "Хаяо Миядзаки" || m.PosterPath != "/spirited-ru.jpg" ||
+		m.GenreNames()[0] != "мультфильм" || m.Countries()[0] != "JP" {
+		t.Fatalf("details: %+v", m)
+	}
+	if _, err := c.Movie(context.Background(), key, 1, "en"); !errors.Is(err, tmdb.ErrNotFound) {
+		t.Fatalf("missing movie: %v", err)
+	}
+}
+
+// TMDB's own failures reach the caller as the errors the client already knows.
+func TestMovieRequestsReportTMDBTrouble(t *testing.T) {
+	c := fakeClient(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		key  string
+		want error
+	}{
+		{"rejected", tmdbfake.RejectedAPIKey, tmdb.ErrRejected},
+		{"busy", tmdbfake.BusyAPIKey, tmdb.ErrRateLimited},
+		{"down", tmdbfake.BrokenAPIKey, tmdb.ErrUnavailable},
+	} {
+		key := tmdb.Key{Value: tc.key, Format: tmdb.FormatAPIKey}
+		if _, err := c.SearchMovies(ctx, key, "inter", "en"); !errors.Is(err, tc.want) {
+			t.Errorf("%s: search: %v", tc.name, err)
+		}
+		if _, err := c.Movie(ctx, key, 157336, "en"); !errors.Is(err, tc.want) {
+			t.Errorf("%s: movie: %v", tc.name, err)
+		}
+	}
+}
+
+// The key must never end up in an error: it would reach the logs.
+func TestMovieRequestsNeverPutTheKeyInErrors(t *testing.T) {
+	srv := httptest.NewServer(tmdbfake.Handler())
+	url := srv.URL + "/3"
+	srv.Close() // nobody listens any more
+	key := tmdb.Key{Value: tmdbfake.ValidAPIKey, Format: tmdb.FormatAPIKey}
+	_, err := tmdb.New(url).SearchMovies(context.Background(), key, "inter", "en")
+	if !errors.Is(err, tmdb.ErrUnavailable) || strings.Contains(err.Error(), tmdbfake.ValidAPIKey) {
+		t.Fatalf("unreachable TMDB: %v", err)
+	}
+}
+
+// The language names TMDB understands, and a bad body.
+func TestMovieLanguagesAndBadBody(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	en, err := c.Movie(context.Background(), key, 157336, "en")
+	if err != nil || en.Title != "Interstellar" || en.Directors()[0] != "Christopher Nolan" || en.PosterPath != "/interstellar.jpg" {
+		t.Fatalf("en: %+v %v", en, err)
+	}
+	ru, err := c.Movie(context.Background(), key, 157336, "ru")
+	if err != nil || ru.Title != "Интерстеллар" || ru.Directors()[0] != "Кристофер Нолан" || ru.PosterPath != "/interstellar-ru.jpg" {
+		t.Fatalf("ru: %+v %v", ru, err)
+	}
+
+	html := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>")) }))
+	defer html.Close()
+	if _, err := tmdb.New(html.URL).Movie(context.Background(), key, 1, "en"); !errors.Is(err, tmdb.ErrUnavailable) {
+		t.Fatalf("not JSON: %v", err)
+	}
+}

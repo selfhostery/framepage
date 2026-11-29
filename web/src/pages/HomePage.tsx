@@ -1,37 +1,52 @@
 import { useTranslation } from 'react-i18next'
-import { useHealth } from '../api/health'
-import { Logo } from '../components/Logo'
+import { useMyList } from '../api/catalog'
+import { Poster } from '../components/Poster'
+import { StatusChip } from '../components/StatusChip'
+import { errorMessage } from '../lib/errors'
+import { useMoviePreview } from '../lib/moviePreview'
+import { useLocale } from '../lib/useLocale'
 
-// Start page: proves the whole chain works (browser → /api → database).
-// Real screens replace it as features land.
+/** "My list": everything the user added, newest first. Filters and sorting come later. */
 export function HomePage() {
   const { t } = useTranslation()
-  const health = useHealth()
-  const state = health.isPending ? 'pending' : health.isSuccess ? 'ok' : 'down'
+  const locale = useLocale()
+  const list = useMyList(locale)
+  const preview = useMoviePreview()
+  const items = list.data?.items ?? []
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-4">
-        <Logo size={64} />
-        <div>
-          <h1 className="text-4xl font-extrabold tracking-tight">Framepage</h1>
-          <p className="text-muted">{t('app.tagline')}</p>
-        </div>
+    <div className="flex flex-col gap-6">
+      <div className="flex items-baseline gap-3">
+        <h1 className="text-3xl font-extrabold tracking-tight">{t('list.title')}</h1>
+        {items.length > 0 && <span className="text-muted">{t('list.count', { n: items.length })}</span>}
       </div>
-      <p className="max-w-prose">{t('app.intro')}</p>
-      <p data-testid="server-status" data-state={state} className="flex items-center gap-2 text-sm font-semibold">
-        <span
-          aria-hidden="true"
-          className={`inline-block size-2.5 rounded-full ${state === 'ok' ? 'bg-status-done' : state === 'down' ? 'bg-status-drop' : 'bg-muted'}`}
-        />
-        {state === 'pending' && t('health.checking')}
-        {state === 'ok' && (
-          <>
-            {t('health.ok')} <span className="font-normal text-muted">· {t('health.version', { version: health.data?.version ?? '' })}</span>
-          </>
-        )}
-        {state === 'down' && t('health.down')}
-      </p>
+      {list.isError ? (
+        <p role="alert" className="text-status-drop">
+          {errorMessage(t, list.error)}
+        </p>
+      ) : list.isPending ? (
+        <p className="text-muted">{t('common.loading')}</p>
+      ) : items.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-16 text-center">
+          <h2 className="text-lg font-bold">{t('list.emptyTitle')}</h2>
+          <p className="max-w-prose text-muted">{t('list.emptyText')}</p>
+        </div>
+      ) : (
+        <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
+          {items.map((m) => (
+            <li key={m.titleId}>
+              <button type="button" onClick={() => preview.open(m.tmdbId)} className="group flex w-full flex-col gap-2 text-left">
+                <Poster path={m.posterPath} title={m.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
+                <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>
+                <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                  {m.year}
+                  <StatusChip status={m.status} />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

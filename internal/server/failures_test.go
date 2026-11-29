@@ -165,6 +165,55 @@ func (f *flakyStore) DeleteTMDBKey(ctx context.Context) error {
 	return f.DataStore.DeleteTMDBKey(ctx)
 }
 
+func (f *flakyStore) SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]store.SearchHit, error) {
+	if f.failing("SearchTitles") {
+		return nil, errDiskOnFire
+	}
+	return f.DataStore.SearchTitles(ctx, userID, query, limit)
+}
+
+func (f *flakyStore) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error) {
+	if f.failing("LookupTMDB") {
+		return nil, errDiskOnFire
+	}
+	return f.DataStore.LookupTMDB(ctx, userID, typ, tmdbIDs)
+}
+
+func (f *flakyStore) TitleByTMDB(ctx context.Context, typ string, tmdbID int) (store.Title, error) {
+	if f.failing("TitleByTMDB") {
+		return store.Title{}, errDiskOnFire
+	}
+	return f.DataStore.TitleByTMDB(ctx, typ, tmdbID)
+}
+
+func (f *flakyStore) UpsertTitle(ctx context.Context, t store.Title, now time.Time) (store.Title, error) {
+	if f.failing("UpsertTitle") {
+		return store.Title{}, errDiskOnFire
+	}
+	return f.DataStore.UpsertTitle(ctx, t, now)
+}
+
+func (f *flakyStore) AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error) {
+	if f.failing("AddEntry") {
+		return store.Entry{}, false, errDiskOnFire
+	}
+	return f.DataStore.AddEntry(ctx, userID, titleID, status, now)
+}
+
+func (f *flakyStore) EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error) {
+	if f.failing("EntryFor") {
+		return store.Entry{}, errDiskOnFire
+	}
+	return f.DataStore.EntryFor(ctx, userID, titleID)
+}
+
+func (f *flakyStore) ListEntries(ctx context.Context, userID int64) ([]store.ListItem, error) {
+	if f.failing("ListEntries") {
+		return nil, errDiskOnFire
+	}
+	return f.DataStore.ListEntries(ctx, userID)
+}
+
 func newFlakyEnv(t *testing.T) (*testEnv, *flakyStore) {
 	t.Helper()
 	var fs *flakyStore
@@ -323,4 +372,76 @@ func TestUpdateMeDatabaseError(t *testing.T) {
 	}
 	fs.set("UpdateProfile", false)
 	expectStatus(t, c.do(t, http.MethodPatch, "/api/me", map[string]string{"displayName": "Victor"}), http.StatusOK)
+}
+
+// movieClient is a signed-in user of a flaky server that has a working TMDB key.
+func movieClient(t *testing.T) (*testEnv, *flakyStore, *client) {
+	t.Helper()
+	env, fs := newFlakyEnv(t)
+	admin := env.setupAdmin(t)
+	setRegistration(t, admin, true)
+	withMovieKey(t, admin)
+	return env, fs, env.registerUser(t, annaEmail, annaPassword)
+}
+
+func TestSearchDatabaseErrors(t *testing.T) {
+	for _, tc := range []struct{ method, path string }{
+		{"SearchTitles", "/api/search?q=inter"},
+		{"GetTMDBKey", "/api/search/tmdb?q=inter"},
+		{"LookupTMDB", "/api/search/tmdb?q=inter"},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			_, fs, user := movieClient(t)
+			fs.set(tc.method, true)
+			expectInternal(t, user.do(t, http.MethodGet, tc.path, nil))
+			fs.set(tc.method, false)
+			expectStatus(t, user.do(t, http.MethodGet, tc.path, nil), http.StatusOK)
+		})
+	}
+}
+
+func TestPreviewDatabaseErrors(t *testing.T) {
+	// A movie that is not in the catalog yet: looking it up, or reading the key, fails.
+	for _, method := range []string{"TitleByTMDB", "GetTMDBKey"} {
+		t.Run(method, func(t *testing.T) {
+			_, fs, user := movieClient(t)
+			fs.set(method, true)
+			expectInternal(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil))
+			fs.set(method, false)
+			expectStatus(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil), http.StatusOK)
+		})
+	}
+	// A movie in the catalog: the user's status can't be read.
+	t.Run("EntryFor", func(t *testing.T) {
+		_, fs, user := movieClient(t)
+		addToList(t, user, 157336, "planning", http.StatusCreated)
+		fs.set("EntryFor", true)
+		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil))
+		fs.set("EntryFor", false)
+		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil), http.StatusOK)
+	})
+}
+
+// A failed add changes nothing; the same request works once the database is back.
+func TestAddDatabaseErrors(t *testing.T) {
+	for _, method := range []string{"TitleByTMDB", "GetTMDBKey", "UpsertTitle", "AddEntry"} {
+		t.Run(method, func(t *testing.T) {
+			_, fs, user := movieClient(t)
+			fs.set(method, true)
+			expectInternal(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"tmdbId": 157336, "status": "planning"}))
+			fs.set(method, false)
+			if l := myList(t, user, "en"); len(l) != 0 {
+				t.Fatalf("a failed add must not change the list: %+v", l)
+			}
+			addToList(t, user, 157336, "planning", http.StatusCreated)
+		})
+	}
+}
+
+func TestListDatabaseError(t *testing.T) {
+	_, fs, user := movieClient(t)
+	fs.set("ListEntries", true)
+	expectInternal(t, user.do(t, http.MethodGet, "/api/list", nil))
+	fs.set("ListEntries", false)
+	expectStatus(t, user.do(t, http.MethodGet, "/api/list", nil), http.StatusOK)
 }

@@ -1,31 +1,61 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// The start page and the app around it. Language and theme live in the settings (settings.spec.ts).
-// Tests start signed in as the administrator (see global.setup.ts).
+// The start page ("My list") and the app around it. Language and theme live in the
+// settings (settings.spec.ts); search and adding movies are in search.spec.ts.
+// Tests start signed in as the administrator (see global.setup.ts). The
+// administrator's list is never filled by any test, so it is empty here.
 
-const status = (page: Page) => page.getByTestId('server-status')
 const html = (page: Page) => page.locator('html')
+const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'My list' })
 
-test('shows that the server is up, with its version', async ({ page }) => {
+test('the start page is my list, empty until a movie is added', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveTitle('Framepage')
-  await expect(page.getByRole('heading', { level: 1, name: 'Framepage' })).toBeVisible()
-  await expect(status(page)).toHaveAttribute('data-state', 'ok')
-  await expect(status(page)).toHaveText(/^Server is up · version \S+$/)
+  await expect(heading(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+  await expect(page.getByText('Find a movie with the search at the top and add it to your list.')).toBeVisible()
+  // The header: home, search, my list and the account menu.
+  await expect(page.getByRole('link', { name: 'Framepage' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Search movies' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
 })
 
-test('says so when the server does not answer', async ({ page }) => {
-  await page.route('**/api/health', (route) =>
-    route.fulfill({ status: 503, json: { error: { code: 'db_unavailable', message: 'database is not available' } } }),
+test('the server answers health checks', async ({ request }) => {
+  const res = await request.get('/api/health')
+  expect(res.status()).toBe(200)
+  expect(await res.json()).toMatchObject({ status: 'ok' })
+})
+
+test('says so when the list cannot be loaded', async ({ page }) => {
+  await page.route('**/api/list?*', (route) =>
+    route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
   )
   await page.goto('/')
-  await expect(status(page)).toHaveAttribute('data-state', 'down')
-  await expect(status(page)).toHaveText('Server is not answering')
+  await expect(heading(page)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
+  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
+})
+
+test('shows that the list is loading, not an empty list', async ({ page }) => {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/list?*', async (route) => {
+    await gate
+    await route.continue()
+  })
+  await page.goto('/')
+  await expect(heading(page)).toBeVisible()
+  await expect(page.getByText('Loading…')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
+  release()
+  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+  await expect(page.getByText('Loading…')).toHaveCount(0)
 })
 
 test('an address the app does not have leads to the start page', async ({ page }) => {
   await page.goto('/movies/157336')
-  await expect(page.getByRole('heading', { level: 1, name: 'Framepage' })).toBeVisible()
+  await expect(heading(page)).toBeVisible()
   await expect(page).toHaveURL('/')
 })
 
@@ -36,14 +66,18 @@ test.describe('with a Russian browser', () => {
   test('the interface starts in Russian', async ({ page }) => {
     await page.goto('/')
     await expect(html(page)).toHaveAttribute('lang', 'ru')
-    await expect(status(page)).toHaveText(/^Сервер работает/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Мой список' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Список пока пуст' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Поиск фильмов' })).toBeVisible()
   })
 })
 
 test('language and theme are not in the page header any more: they are in the settings', async ({ page }) => {
   await page.goto('/')
-  await expect(status(page)).toBeVisible()
-  await expect(page.getByRole('combobox')).toHaveCount(0)
+  await expect(heading(page)).toBeVisible()
+  // The only combobox is the search field.
+  await expect(page.getByRole('combobox')).toHaveCount(1)
+  await expect(page.locator('select')).toHaveCount(0)
   await expect(page.getByRole('radio')).toHaveCount(0)
 })
 
