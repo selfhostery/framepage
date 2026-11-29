@@ -76,7 +76,9 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
       })
   }
   const openPicker = () => {
-    set.reset()
+    // Not while a save is running: resetting would detach the reopened picker from it,
+    // and its result (or failure) would show nowhere.
+    if (!set.isPending) set.reset()
     setViewer(false)
     setPicker(true)
   }

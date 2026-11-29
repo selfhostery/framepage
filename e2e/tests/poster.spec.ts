@@ -575,6 +575,27 @@ test('a failed save is told in a toast when the picker was closed meanwhile', as
   await expect(toast(page)).toContainText('The poster was not saved. No connection to the server')
 })
 
+test('reopening the picker while a save is running still shows its failure', async ({ page }) => {
+  await start(page, 'posterReopenFails', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let held = 0
+  await page.route('**/api/list/*/poster', async (route) => {
+    held++
+    await gate
+    await route.abort('failed')
+  })
+  await tiles(page).nth(1).click()
+  await expect.poll(() => held).toBe(1)
+  await page.keyboard.press('Escape')
+  await openPicker(page)
+  await expect(tiles(page).nth(1)).toBeDisabled() // still saving
+  release()
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+})
+
 test('an open picker shows the right current poster after an Undo finishes', async ({ page }) => {
   await start(page, 'posterPickerFresh', 157336)
   await page.goto('/movies/157336')
