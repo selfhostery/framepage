@@ -30,7 +30,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 
 func newTestServerWith(t *testing.T, st DataStore) *httptest.Server {
 	t.Helper()
-	ts := httptest.NewServer(New(Deps{Config: config.Config{}, Store: st}))
+	ts := httptest.NewServer(specChecked(t, New(Deps{Config: config.Config{}, Store: st})))
 	t.Cleanup(ts.Close)
 	return ts
 }
@@ -69,7 +69,7 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	}
 	t.Cleanup(func() { db.Close() })
 	e := &testEnv{store: st, db: db}
-	e.srv = httptest.NewServer(New(Deps{Config: config.Config{}, Store: wrap(st), Now: e.now}))
+	e.srv = httptest.NewServer(specChecked(t, New(Deps{Config: config.Config{}, Store: wrap(st), Now: e.now})))
 	t.Cleanup(e.srv.Close)
 	e.url, _ = url.Parse(e.srv.URL)
 	return e

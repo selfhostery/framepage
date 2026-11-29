@@ -1,0 +1,319 @@
+openapi: 3.1.0
+info:
+  title: Framepage API
+  version: 0.0.0-dev
+  summary: The REST API shared by every Framepage client (web, later Android, MCP, Telegram).
+  description: |
+    All endpoints live under `/api` and speak JSON.
+
+    **Errors** are always JSON: `{"error": {"code": "...", "message": "..."}}`.
+    `code` is stable and meant for programs; `message` is for people and may change.
+
+    **Signing in** sets the `framepage_session` cookie (HttpOnly, SameSite=Lax,
+    30 days, Secure over HTTPS). Browsers send it by themselves; other clients
+    keep it and send it back.
+
+    **State-changing requests** (POST, PUT, PATCH, DELETE) must send
+    `Content-Type: application/json` (415 `json_required` otherwise, even
+    without a body) and must not look cross-site (403 `cross_site`): see
+    "Accounts and security" in docs/development.md.
+
+    **Request bodies** are one JSON object of at most 1 MiB; unknown fields
+    are refused (400 `bad_request`).
+  license:
+    name: AGPL-3.0-only
+    identifier: AGPL-3.0-only
+
+servers:
+  - url: /
+
+tags:
+  - name: system
+    description: Server status.
+  - name: accounts
+    description: First run, sign-in, sessions.
+
+paths:
+  /api/health:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: Is the server up
+      description: Also checks that the database answers. The response is never cached.
+      responses:
+        "200":
+          description: The server and its database work.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: ok, version: dev }
+        "503":
+          description: "The database doesn't answer (`db_unavailable`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: db_unavailable, message: database is not available } }
+
+  /api/setup:
+    get:
+      tags: [accounts]
+      operationId: getSetupStatus
+      summary: Does the server still need its first account
+      responses:
+        "200":
+          description: "`needsSetup` is true until the administrator exists."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupStatus" }
+              example: { needsSetup: true }
+        "500": { $ref: "#/components/responses/Internal" }
+    post:
+      tags: [accounts]
+      operationId: setup
+      summary: Create the administrator and sign in
+      description: |
+        Works once, on a fresh server. Afterwards it answers 409
+        `already_set_up` at once, before looking at the body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+            example: { email: admin@example.com, password: Admin-password-1 }
+      responses:
+        "201":
+          description: The administrator is created and signed in on this client.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "409":
+          description: "The administrator already exists (`already_set_up`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: already_set_up, message: the administrator already exists } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: |
+            A field is wrong (`validation_failed`). E-mail: `required`, `too_long`
+            (over 254 characters) or `invalid`. Password: `required`, `too_short`
+            (under 10), `too_long` (over 256) or `weak` (needs a lower-case and an
+            upper-case letter, a digit and a symbol).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { email: invalid, password: weak }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/auth/login:
+    post:
+      tags: [accounts]
+      operationId: login
+      summary: Sign in
+      description: |
+        The e-mail is case-insensitive. An unknown e-mail and a wrong password
+        get the same answer and take about the same time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+            example: { email: admin@example.com, password: Admin-password-1 }
+      responses:
+        "200":
+          description: Signed in on this client.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: "Wrong e-mail or password (`invalid_credentials`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: invalid_credentials, message: wrong e-mail or password } }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "A field is empty (`validation_failed`, field code `required`). The format is not checked here."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { password: required }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/auth/logout:
+    post:
+      tags: [accounts]
+      operationId: logout
+      summary: Sign out on this client
+      description: |
+        Ends this client's session on the server and clears the cookie; other
+        sessions of the account stay. Works when signed out too. No body, but
+        `Content-Type: application/json` is still required.
+      responses:
+        "204":
+          description: Signed out.
+          headers:
+            Set-Cookie:
+              description: Clears `framepage_session`.
+              schema: { type: string }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/auth/me:
+    get:
+      tags: [accounts]
+      operationId: getMe
+      summary: The signed-in user
+      description: The role is read from the database on every request.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: framepage_session
+      description: Set by `POST /api/setup` and `POST /api/auth/login`.
+
+  headers:
+    SessionCookie:
+      description: "`framepage_session=<token>; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax` (+ `Secure` over HTTPS)."
+      schema: { type: string }
+
+  schemas:
+    Health:
+      type: object
+      required: [status, version]
+      additionalProperties: false
+      properties:
+        status: { type: string, const: ok }
+        version:
+          type: string
+          description: The server build; `dev` for development builds.
+
+    SetupStatus:
+      type: object
+      required: [needsSetup]
+      additionalProperties: false
+      properties:
+        needsSetup: { type: boolean }
+
+    Credentials:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email: { type: string, examples: [admin@example.com] }
+        password: { type: string, format: password }
+
+    User:
+      type: object
+      required: [id, email, displayName, role]
+      additionalProperties: false
+      description: An account. The password hash never leaves the server.
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        email:
+          type: string
+          description: Lower-case.
+        displayName:
+          type: string
+          description: '"" until the user sets a name; clients then show the e-mail.'
+        role: { type: string, enum: [admin, user] }
+
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              description: Stable, for programs.
+            message:
+              type: string
+              description: For people; may change.
+
+    ValidationError:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message, fields]
+          additionalProperties: false
+          properties:
+            code: { type: string, const: validation_failed }
+            message: { type: string }
+            fields:
+              type: object
+              description: Each wrong field and what is wrong with it.
+              additionalProperties:
+                type: string
+                enum: [required, too_short, too_long, invalid, weak]
+
+  responses:
+    BadRequest:
+      description: "The body isn't one valid JSON object, is empty, has an unknown field, or is over 1 MiB (`bad_request`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: bad_request, message: "json: unknown field \"role\"" } }
+    CrossSite:
+      description: "The request looks cross-site (`cross_site`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: cross_site, message: cross-site request refused } }
+    JSONRequired:
+      description: "`Content-Type` isn't `application/json` (`json_required`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: json_required, message: "send Content-Type: application/json" } }
+    Unauthenticated:
+      description: "No valid session (`unauthenticated`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: unauthenticated, message: sign in first } }
+    Internal:
+      description: "Something failed on the server (`internal`); details are only in the server log."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: internal, message: internal server error } }
