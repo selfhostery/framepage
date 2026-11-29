@@ -6,13 +6,16 @@ export class ApiError extends Error {
   readonly code: string
   /** Field problems of a 422 validation_failed: {field: code}. */
   readonly fields: Record<string, string>
+  /** Seconds to wait before trying again (too_many_attempts); 0 when the server didn't say. */
+  readonly retryAfter: number
 
-  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}) {
+  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}, retryAfter = 0) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.fields = fields
+    this.retryAfter = retryAfter
   }
 }
 
@@ -41,15 +44,19 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     let code = 'http_' + res.status
     let message = res.statusText
     let fields: Record<string, string> = {}
+    let retryAfter = 0
     try {
-      const body = (await res.json()) as { error?: { code?: string; message?: string; fields?: Record<string, string> } }
+      const body = (await res.json()) as {
+        error?: { code?: string; message?: string; fields?: Record<string, string>; retryAfter?: number }
+      }
       code = body.error?.code ?? code
       message = body.error?.message ?? message
       fields = body.error?.fields ?? {}
+      retryAfter = body.error?.retryAfter ?? 0
     } catch {
       // not JSON
     }
-    throw new ApiError(res.status, code, message, fields)
+    throw new ApiError(res.status, code, message, fields, retryAfter)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T

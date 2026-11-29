@@ -34,6 +34,8 @@ tags:
     description: First run, sign-in, sessions.
   - name: registration
     description: Whether visitors may create accounts, and creating them.
+  - name: security
+    description: Protection of sign-in against password guessing.
 
 paths:
   /api/health:
@@ -124,6 +126,15 @@ paths:
       description: |
         The e-mail is case-insensitive. An unknown e-mail and a wrong password
         get the same answer and take about the same time.
+
+        **Protection against guessing.** Failed attempts are counted per e-mail
+        (also for e-mails without an account) and per client address (the
+        connection's address; `X-Forwarded-For` is ignored). After the
+        administrator's limit of failures within 15 minutes (`GET
+        /api/admin/security`) the e-mail is locked for 15 minutes; one client
+        address gets 4 times as many failures. While locked, even the right
+        password is refused, without checking it: 429 `too_many_attempts`. A
+        successful sign-in starts the e-mail's count over (not the address's).
       requestBody:
         required: true
         content:
@@ -148,6 +159,16 @@ paths:
               example: { error: { code: invalid_credentials, message: wrong e-mail or password } }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
+        "429":
+          description: "Too many failed attempts for this e-mail or from this client address (`too_many_attempts`). `error.retryAfter` and the `Retry-After` header say how many seconds to wait."
+          headers:
+            Retry-After:
+              description: Seconds until the lock ends, rounded up.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TooManyAttempts" }
+              example: { error: { code: too_many_attempts, message: "too many failed attempts; try again later", retryAfter: 900 } }
         "422":
           description: "A field is empty (`validation_failed`, field code `required`). The format is not checked here."
           content:
@@ -299,6 +320,70 @@ paths:
                   fields: { open: required }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/admin/security:
+    get:
+      tags: [security]
+      operationId: getSecurity
+      summary: Sign-in protection settings
+      description: Administrators only.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The current settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecuritySettings" }
+              example: { maxLoginAttempts: 5 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "500": { $ref: "#/components/responses/Internal" }
+    put:
+      tags: [security]
+      operationId: setSecurity
+      summary: Change the sign-in protection settings
+      description: Administrators only. The new limit applies from the next failed attempt; locks that are already running are not shortened.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SecuritySettings" }
+            example: { maxLoginAttempts: 8 }
+      responses:
+        "200":
+          description: The new settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SecuritySettings" }
+              example: { maxLoginAttempts: 8 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`maxLoginAttempts` is missing (`required`), not a whole number from 3 to 20 (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { maxLoginAttempts: invalid }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/register:
     post:
       tags: [registration]
@@ -387,6 +472,18 @@ components:
           type: boolean
           description: True while visitors may create accounts.
 
+    SecuritySettings:
+      type: object
+      required: [maxLoginAttempts]
+      additionalProperties: false
+      properties:
+        maxLoginAttempts:
+          type: integer
+          minimum: 3
+          maximum: 20
+          default: 5
+          description: Failed sign-in attempts for one e-mail (within 15 minutes) before it is locked for 15 minutes. One client address gets 4 times as many.
+
     Credentials:
       type: object
       required: [email, password]
@@ -454,6 +551,23 @@ components:
             message:
               type: string
               description: For people; may change.
+
+    TooManyAttempts:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message, retryAfter]
+          additionalProperties: false
+          properties:
+            code: { type: string, const: too_many_attempts }
+            message: { type: string }
+            retryAfter:
+              type: integer
+              minimum: 1
+              description: Seconds to wait before trying again (same as the `Retry-After` header).
 
     ValidationError:
       type: object

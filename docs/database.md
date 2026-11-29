@@ -24,6 +24,12 @@ erDiagram
         TEXT created_at
         TEXT expires_at
     }
+    login_attempts {
+        TEXT key PK "email:<address> or ip:<address>"
+        INTEGER failures
+        TEXT window_start
+        TEXT locked_until "NULL = not locked"
+    }
     app_settings {
         TEXT key PK
         TEXT value
@@ -37,7 +43,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app). `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app). `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -96,6 +102,29 @@ Example row:
 
 Signing out deletes the row.
 
+### `login_attempts` — failed sign-ins
+
+Added in `0004_login_attempts.sql`. Counts failed sign-ins to stop password guessing; the rules are in [Development](development.md#accounts-and-security). One row per counted thing, in the `key` column:
+
+- `email:<e-mail>` — the trimmed, lower-cased e-mail that was typed, also when no account has it, so the answer never reveals whether one exists;
+- `ip:<address>` — the client address of the connection (never `X-Forwarded-For`, which anyone can send).
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `key` | TEXT | primary key | what is counted, as above (an e-mail key is cut to 254 characters) |
+| `failures` | INTEGER | not null | failed attempts in the current window |
+| `window_start` | TEXT | not null | when the first of them happened; failures add up for 15 minutes from here, then the count starts over |
+| `locked_until` | TEXT | nullable | sign-in is refused until this time; `NULL` = not locked |
+
+When `failures` reaches the limit (the administrator's `login_max_attempts` for an e-mail, 4 times as many for an address), `locked_until` is set 15 minutes ahead. A successful sign-in deletes the e-mail's row. A row whose window and lock have both passed is useless and is deleted by the hourly cleanup (which also deletes expired sessions). The counters live in the database, so restarting the server doesn't reset them.
+
+Example rows (the limit for an e-mail is 5):
+
+| key | failures | window_start | locked_until |
+|---|---|---|---|
+| `email:anna@example.com` | 5 | `2026-11-29T16:02:10.114Z` | `2026-11-29T16:17:44.902Z` |
+| `ip:127.0.0.1` | 6 | `2026-11-29T16:02:10.114Z` | `NULL` |
+
 ### `app_settings` — server-wide settings
 
 Added in `0001_init.sql`. Key/value pairs for settings of the whole server. A key that has never been set simply has no row, and the server then uses its default.
@@ -111,12 +140,14 @@ Known keys:
 | Key | Values | Default (no row) | Meaning |
 |---|---|---|---|
 | `registration_open` | `1` = anyone may sign up, `0` = closed; any other value counts as closed | closed | whether `POST /api/register` accepts new accounts; changed by an administrator with `PUT /api/admin/registration` |
+| `login_max_attempts` | a whole number from 3 to 20; anything else counts as the default | `5` | failed sign-ins for one e-mail before it is locked (one client address gets 4 times as many); changed by an administrator with `PUT /api/admin/security` |
 
 Example rows:
 
 | key | value | updated_at |
 |---|---|---|
 | `registration_open` | `1` | `2026-11-29T14:20:07.518Z` |
+| `login_max_attempts` | `8` | `2026-11-29T14:25:41.060Z` |
 
 ### `goose_db_version` — applied migrations
 
@@ -137,6 +168,7 @@ Example rows on a fresh database:
 | 2 | 1 | 1 | `2026-11-29 00:33:30` |
 | 3 | 2 | 1 | `2026-11-29 00:33:30` |
 | 4 | 3 | 1 | `2026-11-29 00:33:30` |
+| 5 | 4 | 1 | `2026-11-29 00:33:30` |
 
 ## Migrations
 
@@ -145,3 +177,4 @@ Example rows on a fresh database:
 | `0001_init.sql` | `app_settings` |
 | `0002_accounts.sql` | `users`, `sessions` |
 | `0003_user_preferences.sql` | `users.locale`, `users.theme` |
+| `0004_login_attempts.sql` | `login_attempts` |

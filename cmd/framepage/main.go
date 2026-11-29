@@ -28,6 +28,40 @@ func main() {
 	}
 }
 
+// cleanupInterval is how often expired sessions and sign-in counters are deleted.
+const cleanupInterval = time.Hour
+
+// cleanupLoop deletes expired sessions and expired sign-in attempt rows once
+// at start and then every interval, until ctx ends. It logs (INFO) only when
+// something was deleted.
+func cleanupLoop(ctx context.Context, st *store.Store, log *slog.Logger, interval time.Duration) {
+	clean := func() {
+		now := time.Now()
+		sessions, err := st.DeleteExpiredSessions(ctx, now)
+		if err != nil && ctx.Err() == nil {
+			log.Error("cleanup: expired sessions", "err", err)
+		}
+		attempts, err := st.DeleteExpiredLoginAttempts(ctx, now)
+		if err != nil && ctx.Err() == nil {
+			log.Error("cleanup: expired sign-in attempts", "err", err)
+		}
+		if sessions > 0 || attempts > 0 {
+			log.Info("cleanup", "sessions_deleted", sessions, "login_attempts_deleted", attempts)
+		}
+	}
+	clean()
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			clean()
+		}
+	}
+}
+
 func run() error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -48,6 +82,19 @@ func run() error {
 		return err
 	}
 	defer st.Close()
+
+	// Regular cleanup of expired sessions and sign-in counters. Stopped (and
+	// waited for) before the database closes.
+	cleanCtx, stopCleanup := context.WithCancel(ctx)
+	cleanDone := make(chan struct{})
+	go func() {
+		defer close(cleanDone)
+		cleanupLoop(cleanCtx, st, log, cleanupInterval)
+	}()
+	defer func() {
+		stopCleanup()
+		<-cleanDone
+	}()
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

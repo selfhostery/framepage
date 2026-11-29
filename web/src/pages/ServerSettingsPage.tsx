@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRegistrationStatus, useSetRegistration } from '../api/registration'
+import { SecuritySection } from '../components/SecuritySection'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
 import { errorMessage } from '../lib/errors'
 
-/** Administrator only: server-wide settings (for now: who may register). */
+/** Administrator only: server-wide settings: who may register, sign-in protection. */
 export function ServerSettingsPage() {
   const { t } = useTranslation()
   const status = useRegistrationStatus()
@@ -76,6 +77,8 @@ export function ServerSettingsPage() {
           </div>
         )}
       </section>
+
+      <SecuritySection />
     </div>
   )
 }

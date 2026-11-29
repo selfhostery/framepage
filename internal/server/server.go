@@ -29,6 +29,13 @@ type DataStore interface {
 
 	RegistrationOpen(ctx context.Context) (bool, error)
 	SetRegistrationOpen(ctx context.Context, open bool) error
+
+	LoginMaxAttempts(ctx context.Context) (int, error)
+	SetLoginMaxAttempts(ctx context.Context, n int) error
+	LoginLockRemaining(ctx context.Context, now time.Time, keys ...string) (time.Duration, error)
+	ReserveLoginAttempt(ctx context.Context, key string, limit int, now time.Time) (bool, error)
+	ReleaseLoginAttempt(ctx context.Context, key string, limit int) error
+	ClearLoginAttempts(ctx context.Context, key string) error
 }
 
 // Deps are the server's dependencies, passed in so tests can swap them.
@@ -70,6 +77,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/registration", s.handleRegistrationStatus)
 	mux.HandleFunc("POST /api/register", s.handleRegister)
 	mux.Handle("PUT /api/admin/registration", s.requireAdmin(http.HandlerFunc(s.handleSetRegistration)))
+	mux.Handle("GET /api/admin/security", s.requireAdmin(http.HandlerFunc(s.handleGetSecurity)))
+	mux.Handle("PUT /api/admin/security", s.requireAdmin(http.HandlerFunc(s.handleSetSecurity)))
 
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)

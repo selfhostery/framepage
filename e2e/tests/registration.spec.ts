@@ -104,6 +104,10 @@ test.describe('administrator and visitors, on the real switch', () => {
     const res = await page.request.put('/api/admin/registration', { data: { open: false } })
     expect(res.status()).toBe(403)
     expect((await page.request.get('/api/registration')).ok()).toBe(true)
+    // Sign-in protection is the administrator's too: no section, and the API says no.
+    await expect(page.getByRole('heading', { name: 'Sign-in protection' })).toHaveCount(0)
+    expect((await page.request.get('/api/admin/security')).status()).toBe(403)
+    expect((await page.request.put('/api/admin/security', { data: { maxLoginAttempts: 20 } })).status()).toBe(403)
     await context.close()
   })
 

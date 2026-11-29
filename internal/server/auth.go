@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"framepage/internal/auth"
 	"framepage/internal/store"
@@ -103,7 +105,9 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/auth/login {email, password} → 200 user + session cookie, or
 // 401 invalid_credentials: the same answer, and about the same time, for an
-// unknown e-mail and a wrong password. The e-mail is not format-checked here.
+// unknown e-mail and a wrong password; or 429 too_many_attempts + Retry-After
+// while the e-mail or the client address is locked after too many failures
+// (see security.go). The e-mail is not format-checked here.
 func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req credentialsRequest
 	if !decodeJSON(w, r, &req) {
@@ -121,27 +125,75 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	u, err := s.Store.UserByEmail(r.Context(), email)
+	ctx := r.Context()
+	now := s.Now()
+	emailKey, ipKey := loginKeys(r, email)
+	limit, err := s.Store.LoginMaxAttempts(ctx)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	// Count the attempt BEFORE checking the password, so that concurrent
+	// requests can't all pass the lock check: at most N attempts per e-mail
+	// (and 4×N per address) are ever checked. Locked: refused before any
+	// lookup or password work, even if the password is right.
+	if ok, err := s.Store.ReserveLoginAttempt(ctx, ipKey, limit*ipLimitFactor, now); err != nil || !ok {
+		s.refuseLogin(w, r, err, now, ipKey)
+		return
+	}
+	if ok, err := s.Store.ReserveLoginAttempt(ctx, emailKey, limit, now); err != nil || !ok {
+		// Not checked, so not a failure from this address.
+		if rerr := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); rerr != nil && err == nil {
+			err = rerr
+		}
+		s.refuseLogin(w, r, err, now, emailKey, ipKey)
+		return
+	}
+	// An attempt that ends without an answer about the password (database
+	// error, the client went away) was not a failure: give both back, also
+	// when the request's context is already cancelled.
+	release := func() {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = s.Store.ReleaseLoginAttempt(cctx, emailKey, limit)
+		_ = s.Store.ReleaseLoginAttempt(cctx, ipKey, limit*ipLimitFactor)
+	}
+	u, err := s.Store.UserByEmail(ctx, email)
 	known := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		release()
 		s.internalError(w, r, err)
 		return
 	}
 	ok := false
 	if known {
-		ok, err = auth.VerifyPassword(r.Context(), req.Password, u.PasswordHash)
+		ok, err = auth.VerifyPassword(ctx, req.Password, u.PasswordHash)
 	} else {
-		err = auth.BurnTime(r.Context(), req.Password)
+		err = auth.BurnTime(ctx, req.Password)
 	}
-	if r.Context().Err() != nil {
+	if ctx.Err() != nil {
+		release()
 		return // the client went away while waiting for a derivation slot
 	}
 	if err != nil {
+		release()
 		s.internalError(w, r, err)
 		return
 	}
 	if !ok {
+		// Already counted (unknown e-mails like known ones).
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
+		return
+	}
+	// Signed in: the e-mail counter starts over, and this attempt is given back
+	// to the address (its other failures stay: someone else may be guessing
+	// from the same place).
+	if err := s.Store.ClearLoginAttempts(ctx, emailKey); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if err := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); err != nil {
+		s.internalError(w, r, err)
 		return
 	}
 	if err := s.startSession(w, r, u); err != nil {
@@ -168,4 +220,19 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
+// refuseLogin answers a sign-in that was not let through: 500 on a database
+// error, otherwise 429 with the time left on the longest lock of keys.
+func (s *server) refuseLogin(w http.ResponseWriter, r *http.Request, err error, now time.Time, keys ...string) {
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	wait, err := s.Store.LoginLockRemaining(r.Context(), now, keys...)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeTooManyAttempts(w, wait)
 }

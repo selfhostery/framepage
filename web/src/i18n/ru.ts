@@ -59,6 +59,11 @@ export const ru: Record<MessageKey, string> = {
   'server.copy': 'Копировать',
   'server.copied': 'Скопировано',
 
+  'security.title': 'Защита входа',
+  'security.attempts': 'Неудачных попыток до блокировки',
+  'security.hint': 'После {{n}} неудачных попыток подряд вход для этого e-mail закрывается на 15 минут. С одного устройства или сети — не больше {{ip}} неудачных попыток на все e-mail вместе.',
+  'security.save': 'Сохранить',
+
   'field.email': 'Email',
   'field.password': 'Пароль',
   'field.password2': 'Повторите пароль',
@@ -79,6 +84,7 @@ export const ru: Record<MessageKey, string> = {
   'role.user': 'пользователь',
 
   'error.invalid_credentials': 'Неверный email или пароль.',
+  'error.too_many_attempts': 'Слишком много неудачных попыток. Попробуйте через {{n}} мин.',
   'error.already_set_up': 'Администратор уже создан. Обновите страницу и войдите.',
   'error.registration_closed': 'Регистрация закрыта. Попросите администратора открыть её.',
   'error.forbidden': 'Это может только администратор.',
@@ -95,4 +101,5 @@ export const ru: Record<MessageKey, string> = {
   'fieldError.password.too_short': 'Не меньше 10 символов.',
   'fieldError.password.too_long': 'Не больше 256 символов.',
   'fieldError.password2.mismatch': 'Пароли не совпадают.',
+  'fieldError.maxLoginAttempts.invalid': 'Введите целое число от 3 до 20.',
 }

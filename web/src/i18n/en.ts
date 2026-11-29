@@ -58,6 +58,11 @@ export const en = {
   'server.copy': 'Copy',
   'server.copied': 'Copied',
 
+  'security.title': 'Sign-in protection',
+  'security.attempts': 'Failed attempts before a lock',
+  'security.hint': 'After {{n}} failed attempts in a row, sign-in for that e-mail is locked for 15 minutes. One device or network gets at most {{ip}} failed attempts across all e-mails.',
+  'security.save': 'Save',
+
   'field.email': 'E-mail',
   'field.password': 'Password',
   'field.password2': 'Repeat password',
@@ -78,6 +83,7 @@ export const en = {
   'role.user': 'user',
 
   'error.invalid_credentials': 'Wrong e-mail or password.',
+  'error.too_many_attempts': 'Too many failed attempts. Try again in {{n}} min.',
   'error.already_set_up': 'The administrator already exists. Reload the page and sign in.',
   'error.registration_closed': 'Registration is closed. Ask the administrator to open it.',
   'error.forbidden': 'Only the administrator can do this.',
@@ -94,6 +100,7 @@ export const en = {
   'fieldError.password.too_short': 'At least 10 characters.',
   'fieldError.password.too_long': 'At most 256 characters.',
   'fieldError.password2.mismatch': 'Passwords don’t match.',
+  'fieldError.maxLoginAttempts.invalid': 'Enter a whole number from 3 to 20.',
 } as const
 
 export type MessageKey = keyof typeof en
