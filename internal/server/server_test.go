@@ -51,6 +51,12 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
+	return newTestEnvWith(t, func(s *store.Store) DataStore { return s })
+}
+
+// newTestEnvWith is newTestEnv with the store wrapped, e.g. to inject failures.
+func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.db")
 	st, err := store.Open(context.Background(), path)
 	if err != nil {
@@ -63,7 +69,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 	t.Cleanup(func() { db.Close() })
 	e := &testEnv{store: st, db: db}
-	e.srv = httptest.NewServer(New(Deps{Config: config.Config{}, Store: st, Now: e.now}))
+	e.srv = httptest.NewServer(New(Deps{Config: config.Config{}, Store: wrap(st), Now: e.now}))
 	t.Cleanup(e.srv.Close)
 	e.url, _ = url.Parse(e.srv.URL)
 	return e

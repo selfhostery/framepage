@@ -44,20 +44,30 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	// Answer "already set up" before validating or hashing: after the first
+	// run this endpoint must cost nothing. CreateFirstAdmin below still
+	// guards the race between two setups.
+	has, err := s.Store.HasUsers(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if has {
+		writeError(w, http.StatusConflict, "already_set_up", "the administrator already exists")
+		return
+	}
 	email := normalizeEmail(req.Email)
 	p := problems{}
 	p.add("email", checkEmail(email))
 	p.add("password", checkPassword(req.Password))
 	if len(p) > 0 {
-		// Still say "already set up" first if that is the real reason.
-		if has, err := s.Store.HasUsers(r.Context()); err == nil && has {
-			writeError(w, http.StatusConflict, "already_set_up", "the administrator already exists")
-			return
-		}
 		writeValidation(w, p)
 		return
 	}
-	hash, err := auth.HashPassword(req.Password)
+	hash, err := auth.HashPassword(r.Context(), req.Password)
+	if r.Context().Err() != nil {
+		return // the client went away while waiting for a derivation slot
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -107,12 +117,16 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ok := false
 	if known {
-		if ok, err = auth.VerifyPassword(req.Password, u.PasswordHash); err != nil {
-			s.internalError(w, r, err)
-			return
-		}
+		ok, err = auth.VerifyPassword(r.Context(), req.Password, u.PasswordHash)
 	} else {
-		auth.BurnTime(req.Password)
+		err = auth.BurnTime(r.Context(), req.Password)
+	}
+	if r.Context().Err() != nil {
+		return // the client went away while waiting for a derivation slot
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
 	}
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")

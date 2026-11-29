@@ -327,6 +327,14 @@ func TestRejectsBadJSON(t *testing.T) {
 	expectError(t, c.do(t, http.MethodPost, "/api/setup", "{not json"), http.StatusBadRequest, "bad_request")
 	expectError(t, c.do(t, http.MethodPost, "/api/setup", ""), http.StatusBadRequest, "bad_request")
 	expectError(t, c.do(t, http.MethodPost, "/api/setup", `{"email":"v@example.com","password":"Long-enough-1"} {}`), http.StatusBadRequest, "bad_request")
+	// A stray closing bracket or other text after the object is refused too.
+	expectError(t, c.do(t, http.MethodPost, "/api/setup", `{"email":"v@example.com","password":"Long-enough-1"}]`), http.StatusBadRequest, "bad_request")
+	expectError(t, c.do(t, http.MethodPost, "/api/setup", `{"email":"v@example.com","password":"Long-enough-1"} x`), http.StatusBadRequest, "bad_request")
+	if !needsSetup(t, c) {
+		t.Fatal("a refused body must not create the administrator")
+	}
+	// Trailing whitespace is fine.
+	expectStatus(t, c.do(t, http.MethodPost, "/api/setup", "{\"email\":\"v@example.com\",\"password\":\"Long-enough-1\"}\n  "), http.StatusCreated)
 	// Unknown fields are refused, so a client can't think it set something the server ignored.
 	e := expectError(t, c.do(t, http.MethodPost, "/api/setup", `{"email":"v@example.com","password":"Long-enough-1","role":"admin"}`), http.StatusBadRequest, "bad_request")
 	if !strings.Contains(e.Message, "role") {
@@ -341,6 +349,15 @@ func TestRejectsTooLargeBody(t *testing.T) {
 	e := expectError(t, c.do(t, http.MethodPost, "/api/setup", big), http.StatusBadRequest, "bad_request")
 	if !strings.Contains(e.Message, "too large") {
 		t.Fatalf("message = %q", e.Message)
+	}
+	// The limit also covers whitespace after a valid object.
+	padded := `{"email":"v@example.com","password":"Long-enough-1"}` + strings.Repeat(" ", 1<<20+1024)
+	e = expectError(t, c.do(t, http.MethodPost, "/api/setup", padded), http.StatusBadRequest, "bad_request")
+	if !strings.Contains(e.Message, "too large") {
+		t.Fatalf("message = %q", e.Message)
+	}
+	if !needsSetup(t, c) {
+		t.Fatal("a refused body must not create the administrator")
 	}
 }
 

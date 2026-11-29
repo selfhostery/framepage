@@ -68,8 +68,15 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		writeError(w, http.StatusBadRequest, "bad_request", msg)
 		return false
 	}
-	if dec.More() {
-		writeError(w, http.StatusBadRequest, "bad_request", "request body must be a single JSON object")
+	// Only whitespace may follow the object: a second decode must hit EOF.
+	// (dec.More() is not enough: it returns false on a stray ']' or '}'.)
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		msg := "request body must be a single JSON object"
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			msg = "request body is too large"
+		}
+		writeError(w, http.StatusBadRequest, "bad_request", msg)
 		return false
 	}
 	return true
