@@ -17,7 +17,10 @@ import (
 	"time"
 
 	"framepage/internal/config"
+	"framepage/internal/secret"
 	"framepage/internal/store"
+	"framepage/internal/tmdb"
+	"framepage/internal/tmdb/tmdbfake"
 	"framepage/internal/version"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver for testEnv.db
@@ -46,6 +49,10 @@ type testEnv struct {
 	// db is a second connection to the same database file, for tests that
 	// change data directly (the store has no such methods on purpose).
 	db *sql.DB
+	// tmdb is the fake TMDB the server talks to; tests never reach the real one.
+	tmdb *httptest.Server
+	// box opens what the server sealed (the TMDB key at rest).
+	box *secret.Box
 
 	mu     sync.Mutex
 	offset time.Duration
@@ -70,8 +77,16 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	e := &testEnv{store: st, db: db}
-	e.srv = httptest.NewServer(specChecked(t, New(Deps{Config: config.Config{}, Store: wrap(st), Now: e.now})))
+	box, err := secret.LoadOrCreate(filepath.Join(t.TempDir(), "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &testEnv{store: st, db: db, tmdb: httptest.NewServer(tmdbfake.Handler()), box: box}
+	t.Cleanup(func() { e.tmdb.Close() })
+	e.srv = httptest.NewServer(specChecked(t, New(Deps{
+		Config: config.Config{}, Store: wrap(st), Now: e.now,
+		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box,
+	})))
 	t.Cleanup(e.srv.Close)
 	e.url, _ = url.Parse(e.srv.URL)
 	return e

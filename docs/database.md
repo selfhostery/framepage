@@ -140,6 +140,7 @@ Known keys:
 | Key | Values | Default (no row) | Meaning |
 |---|---|---|---|
 | `registration_open` | `1` = anyone may sign up, `0` = closed; any other value counts as closed | closed | whether `POST /api/register` accepts new accounts; changed by an administrator with `PUT /api/admin/registration` |
+| `tmdb_key` | a JSON object: `sealed` (the key **encrypted** with AES-256-GCM, base64), `format` (`token` or `api_key`), `last4` (last 4 characters, to recognise it), `checkedAt` (when TMDB accepted it) | no key | the server's TMDB key; set by an administrator with `PUT /api/admin/tmdb`, removed with `DELETE`. The key itself is never stored in plain text: the encryption key is the file `secret.key` in the data folder (back it up with the database, never commit it) |
 | `login_max_attempts` | a whole number from 3 to 20; anything else counts as the default | `5` | failed sign-ins for one e-mail before it is locked (one client address gets 4 times as many); changed by an administrator with `PUT /api/admin/security` |
 
 Example rows:
@@ -148,6 +149,7 @@ Example rows:
 |---|---|---|
 | `registration_open` | `1` | `2026-11-29T14:20:07.518Z` |
 | `login_max_attempts` | `8` | `2026-11-29T14:25:41.060Z` |
+| `tmdb_key` | `{"sealed":"<encrypted, base64>","format":"token","last4":"wxyz","checkedAt":"2026-11-29T14:30:02.117Z"}` | `2026-11-29T14:30:02.121Z` |
 
 ### `goose_db_version` — applied migrations
 

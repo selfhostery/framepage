@@ -18,12 +18,19 @@ const DefaultAddr = "127.0.0.1:4080"
 // next to where the server is started.
 const DefaultDataDir = "data"
 
+// DefaultTMDBAPIURL is the real TMDB API, used when FRAMEPAGE_TMDB_API_URL is empty.
+const DefaultTMDBAPIURL = "https://api.themoviedb.org/3"
+
 // Config holds everything the server needs to start.
 type Config struct {
 	// Addr is the host:port the HTTP server listens on (FRAMEPAGE_ADDR).
 	Addr string
-	// DataDir holds the SQLite database (FRAMEPAGE_DATA_DIR).
+	// DataDir holds the SQLite database and the key file that encrypts the
+	// server's secrets (FRAMEPAGE_DATA_DIR).
 	DataDir string
+	// TMDBAPIURL is the TMDB API (v3) base address (FRAMEPAGE_TMDB_API_URL).
+	// Only tests point it elsewhere, at a fake.
+	TMDBAPIURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -37,9 +44,10 @@ func Load() (Config, error) {
 // LoadFrom reads the configuration using getenv, which makes it easy to test.
 func LoadFrom(getenv func(string) string) (Config, error) {
 	return Config{
-		Addr:     valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
-		DataDir:  valueOr(getenv("FRAMEPAGE_DATA_DIR"), DefaultDataDir),
-		LogLevel: logLevelFor(version.Version),
+		Addr:       valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
+		DataDir:    valueOr(getenv("FRAMEPAGE_DATA_DIR"), DefaultDataDir),
+		TMDBAPIURL: valueOr(getenv("FRAMEPAGE_TMDB_API_URL"), DefaultTMDBAPIURL),
+		LogLevel:   logLevelFor(version.Version),
 	}, nil
 }
 

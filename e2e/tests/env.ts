@@ -60,3 +60,29 @@ export function account(key: AccountKey): Account {
   const all = JSON.parse(readFileSync(ACCOUNTS_FILE, 'utf8')) as Record<AccountKey, Account>
   return all[key]
 }
+
+/** Where the fake TMDB runs (compose.test.yaml starts it; `go run ./cmd/tmdbfake` does the same by hand). */
+export const TMDB_FAKE_URL = process.env.TMDB_FAKE_URL ?? 'http://127.0.0.1:18081'
+
+export interface TMDBKeys {
+  /** An API Read Access Token the fake accepts. */
+  token: string
+  /** An API Key the fake accepts. */
+  apiKey: string
+  /** The shape of a key, but the fake says no (401). */
+  rejected: string
+  /** The fake answers 503, as if TMDB were down. */
+  broken: string
+  /** The fake answers 429. */
+  busy: string
+}
+
+/**
+ * The keys the fake TMDB knows. They are derived by the fake at run time and
+ * never written in the code, so the fake tells us (GET /fake/keys).
+ */
+export async function tmdbKeys(): Promise<TMDBKeys> {
+  const res = await fetch(`${TMDB_FAKE_URL}/fake/keys`)
+  if (!res.ok) throw new Error(`fake TMDB: GET /fake/keys answered ${res.status}`)
+  return (await res.json()) as TMDBKeys
+}

@@ -1,0 +1,126 @@
+// Package tmdbfake is a fake TMDB API for tests. It answers like the real
+// TMDB v3 API for the endpoints Framepage uses, so API and UI tests never call
+// the real service. Grow it together with the TMDB client.
+package tmdbfake
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync/atomic"
+)
+
+// The keys the fake knows have the real shapes, so format detection works on
+// them, but none is written in the code: each is derived at run time from a
+// plain phrase, so the source holds nothing that looks like a key or a token
+// (secret scanners would, rightly, flag one). UI tests, which run in another
+// process, ask the fake for them: GET /fake/keys.
+var (
+	// ValidToken is accepted as a v4 Read Access Token (Authorization: Bearer).
+	ValidToken = fakeToken("valid token")
+	// ValidAPIKey is accepted as a v3 API key (?api_key=).
+	ValidAPIKey = fakeAPIKey("valid api key")
+	// RejectedAPIKey has the shape of a key, but TMDB doesn't know it: 401.
+	RejectedAPIKey = fakeAPIKey("rejected api key")
+	// BrokenAPIKey makes the fake answer 503, as if TMDB were down.
+	BrokenAPIKey = fakeAPIKey("broken api key")
+	// BusyAPIKey makes the fake answer 429 (rate limited).
+	BusyAPIKey = fakeAPIKey("busy api key")
+)
+
+func digest(phrase string) [sha256.Size]byte {
+	return sha256.Sum256([]byte("framepage fake tmdb: " + phrase))
+}
+
+// fakeAPIKey is 32 hex characters, the shape of a v3 API key.
+func fakeAPIKey(phrase string) string {
+	d := digest(phrase)
+	return hex.EncodeToString(d[:16])
+}
+
+// fakeToken has the three dot-separated parts of a JWT, the shape of a v4
+// Read Access Token (which always starts with "eyJ").
+func fakeToken(phrase string) string {
+	enc := base64.RawURLEncoding.EncodeToString
+	a, b, c := digest(phrase+" 1"), digest(phrase+" 2"), digest(phrase+" 3")
+	return "eyJ" + enc(a[:12]) + "." + enc(b[:24]) + "." + enc(c[:])
+}
+
+// Keys is what GET /fake/keys answers: every key the fake knows.
+type Keys struct {
+	Token    string `json:"token"`
+	APIKey   string `json:"apiKey"`
+	Rejected string `json:"rejected"`
+	Broken   string `json:"broken"`
+	Busy     string `json:"busy"`
+}
+
+// KnownKeys returns the keys of this fake.
+func KnownKeys() Keys {
+	return Keys{Token: ValidToken, APIKey: ValidAPIKey, Rejected: RejectedAPIKey, Broken: BrokenAPIKey, Busy: BusyAPIKey}
+}
+
+// Requests counts API calls, so tests can check that pages don't call TMDB.
+// Reset it with Requests.Store(0).
+var Requests atomic.Int64
+
+// Handler returns the fake API (under /3), and under /fake the helpers for
+// tests (the keys the fake knows).
+func Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /fake/keys", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, KnownKeys())
+	})
+	mux.HandleFunc("GET /3/authentication", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "status_code": 1, "status_message": "Success."})
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { notFound(w) })
+	return mux
+}
+
+// authorize answers like TMDB for bad keys and reports whether to continue.
+func authorize(w http.ResponseWriter, r *http.Request) bool {
+	switch key(r) {
+	case ValidToken, ValidAPIKey:
+		return true
+	case BrokenAPIKey:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"success": false, "status_code": 9, "status_message": "Service offline - try again later.",
+		})
+	case BusyAPIKey:
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"success": false, "status_code": 25, "status_message": "Your request count is over the allowed limit.",
+		})
+	default:
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"success": false, "status_code": 7, "status_message": "Invalid API key: You must be granted a valid key.",
+		})
+	}
+	return false
+}
+
+func notFound(w http.ResponseWriter) {
+	writeJSON(w, http.StatusNotFound, map[string]any{
+		"success": false, "status_code": 34, "status_message": "The resource you requested could not be found.",
+	})
+}
+
+func key(r *http.Request) string {
+	if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		return bearer
+	}
+	return r.URL.Query().Get("api_key")
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json;charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

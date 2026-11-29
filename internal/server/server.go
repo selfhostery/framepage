@@ -10,6 +10,7 @@ import (
 
 	"framepage/internal/config"
 	"framepage/internal/store"
+	"framepage/internal/tmdb"
 )
 
 // DataStore is everything the HTTP layer needs from the database.
@@ -36,6 +37,21 @@ type DataStore interface {
 	ReserveLoginAttempt(ctx context.Context, key string, limit int, now time.Time) (bool, error)
 	ReleaseLoginAttempt(ctx context.Context, key string, limit int) error
 	ClearLoginAttempts(ctx context.Context, key string) error
+
+	GetTMDBKey(ctx context.Context) (store.TMDBKey, bool, error)
+	SetTMDBKey(ctx context.Context, k store.TMDBKey) error
+	DeleteTMDBKey(ctx context.Context) error
+}
+
+// TMDB is what the HTTP layer needs from the TMDB client (*tmdb.Client).
+type TMDB interface {
+	CheckKey(ctx context.Context, key string) (tmdb.KeyFormat, error)
+}
+
+// Sealer encrypts secrets before they are stored (*secret.Box).
+type Sealer interface {
+	Seal(plaintext string) (string, error)
+	Open(sealed string) (string, error)
 }
 
 // Deps are the server's dependencies, passed in so tests can swap them.
@@ -47,6 +63,10 @@ type Deps struct {
 	Web fs.FS
 	// Now returns the current time; tests can pin it. Defaults to time.Now.
 	Now func() time.Time
+	// TMDB checks the TMDB key (and later searches). Required for the TMDB endpoints.
+	TMDB TMDB
+	// Secrets encrypts the TMDB key at rest. Required for the TMDB endpoints.
+	Secrets Sealer
 }
 
 type server struct {
@@ -79,6 +99,9 @@ func New(d Deps) http.Handler {
 	mux.Handle("PUT /api/admin/registration", s.requireAdmin(http.HandlerFunc(s.handleSetRegistration)))
 	mux.Handle("GET /api/admin/security", s.requireAdmin(http.HandlerFunc(s.handleGetSecurity)))
 	mux.Handle("PUT /api/admin/security", s.requireAdmin(http.HandlerFunc(s.handleSetSecurity)))
+	mux.Handle("GET /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleGetTMDBKey)))
+	mux.Handle("PUT /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleSetTMDBKey)))
+	mux.Handle("DELETE /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleDeleteTMDBKey)))
 
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)

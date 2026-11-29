@@ -3,11 +3,17 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"time"
 )
 
 // Server-wide setting keys (table app_settings; see docs/database.md).
-const settingRegistrationOpen = "registration_open"
+const (
+	settingRegistrationOpen = "registration_open"
+	settingTMDBKey          = "tmdb_key"
+)
 
 func (s *Store) getSetting(ctx context.Context, key string) (string, bool, error) {
 	var v string
@@ -39,4 +45,39 @@ func (s *Store) SetRegistrationOpen(ctx context.Context, open bool) error {
 		v = "1"
 	}
 	return s.setSetting(ctx, settingRegistrationOpen, v)
+}
+
+// TMDBKey is the server's TMDB key as stored: the key itself only encrypted.
+type TMDBKey struct {
+	Sealed    string    `json:"sealed"` // the key sealed by internal/secret; never the key itself
+	Format    string    `json:"format"` // "token" or "api_key"
+	Last4     string    `json:"last4"`  // shown to the administrator to recognise the key
+	CheckedAt time.Time `json:"checkedAt"`
+}
+
+// GetTMDBKey returns the stored key; ok is false when none is set.
+func (s *Store) GetTMDBKey(ctx context.Context) (k TMDBKey, ok bool, err error) {
+	v, ok, err := s.getSetting(ctx, settingTMDBKey)
+	if err != nil || !ok {
+		return TMDBKey{}, false, err
+	}
+	if err := json.Unmarshal([]byte(v), &k); err != nil {
+		return TMDBKey{}, false, fmt.Errorf("stored TMDB key: %w", err)
+	}
+	return k, true, nil
+}
+
+// SetTMDBKey stores (replaces) the server's TMDB key.
+func (s *Store) SetTMDBKey(ctx context.Context, k TMDBKey) error {
+	b, err := json.Marshal(k)
+	if err != nil {
+		return err
+	}
+	return s.setSetting(ctx, settingTMDBKey, string(b))
+}
+
+// DeleteTMDBKey removes the key. Deleting a missing key is not an error.
+func (s *Store) DeleteTMDBKey(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM app_settings WHERE key = ?`, settingTMDBKey)
+	return err
 }

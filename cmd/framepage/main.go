@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"framepage/internal/config"
+	"framepage/internal/secret"
 	"framepage/internal/server"
 	"framepage/internal/store"
+	"framepage/internal/tmdb"
 	"framepage/internal/version"
 	"framepage/web"
 )
@@ -83,6 +85,15 @@ func run() error {
 	}
 	defer st.Close()
 
+	// Encrypts the TMDB key in the database. Created on first start, next to
+	// the database; it must be backed up with it and never replaced or deleted,
+	// or the stored key can't be read any more (the administrator then enters
+	// it again).
+	box, err := secret.LoadOrCreate(filepath.Join(cfg.DataDir, "secret.key"))
+	if err != nil {
+		return err
+	}
+
 	// Regular cleanup of expired sessions and sign-in counters. Stopped (and
 	// waited for) before the database closes.
 	cleanCtx, stopCleanup := context.WithCancel(ctx)
@@ -97,8 +108,11 @@ func run() error {
 	}()
 
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           server.New(server.Deps{Config: cfg, Store: st, Logger: log, Web: web.Dist()}),
+		Addr: cfg.Addr,
+		Handler: server.New(server.Deps{
+			Config: cfg, Store: st, Logger: log, Web: web.Dist(),
+			TMDB: tmdb.New(cfg.TMDBAPIURL), Secrets: box,
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

@@ -26,6 +26,7 @@ export const en = {
   'theme.dark': 'Dark',
 
   'common.loading': 'Loading…',
+  'common.cancel': 'Cancel',
   'splash.errorTitle': 'Can’t reach the server',
   'splash.retry': 'Try again',
 
@@ -63,6 +64,24 @@ export const en = {
   'security.hint': 'After {{n}} failed attempts in a row, sign-in for that e-mail is locked for 15 minutes. One device or network gets at most {{ip}} failed attempts across all e-mails.',
   'security.save': 'Save',
 
+  'tmdb.title': 'TMDB key',
+  'tmdb.about': 'One key for the whole server, used to search TMDB and to fetch movie data. Both the API Read Access Token and the API Key work: the format is detected automatically.',
+  'tmdb.keyLabel': 'TMDB key',
+  'tmdb.keyPlaceholder': 'Paste the key, then press “Check and save”',
+  'tmdb.check': 'Check and save',
+  'tmdb.checking': 'Checking the key with TMDB…',
+  'tmdb.where': 'Where to get it: themoviedb.org → Settings → API.',
+  'tmdb.works': 'Key works',
+  'tmdb.formatToken': 'API Read Access Token',
+  'tmdb.formatApiKey': 'API Key',
+  'tmdb.checkedAt': 'Checked {{date}}',
+  'tmdb.saved': 'Key saved',
+  'tmdb.replace': 'Replace key',
+  'tmdb.delete': 'Delete key',
+  'tmdb.deleteQuestion': 'Delete the TMDB key?',
+  'tmdb.deleteExplain': 'Everything that needs TMDB stops until a new key is set.',
+  'tmdb.deleteConfirm': 'Delete',
+
   'field.email': 'E-mail',
   'field.password': 'Password',
   'field.password2': 'Repeat password',
@@ -87,6 +106,8 @@ export const en = {
   'error.already_set_up': 'The administrator already exists. Reload the page and sign in.',
   'error.registration_closed': 'Registration is closed. Ask the administrator to open it.',
   'error.forbidden': 'Only the administrator can do this.',
+  'error.tmdb_unavailable': 'TMDB is not responding right now. The key was not saved: try again in a minute.',
+  'error.tmdb_rate_limited': 'TMDB asks to slow down. Try again in a minute.',
   'error.network': 'No connection to the server. Check that it’s running and try again.',
   'error.generic': 'Something went wrong. Try again.',
 
@@ -101,6 +122,8 @@ export const en = {
   'fieldError.password.too_long': 'At most 256 characters.',
   'fieldError.password2.mismatch': 'Passwords don’t match.',
   'fieldError.maxLoginAttempts.invalid': 'Enter a whole number from 3 to 20.',
+  'fieldError.key.invalid': 'This doesn’t look like a TMDB key. Copy the API Read Access Token or the API Key.',
+  'fieldError.key.rejected': 'TMDB didn’t accept this key. Check that you copied all of it.',
 } as const
 
 export type MessageKey = keyof typeof en
