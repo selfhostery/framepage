@@ -173,7 +173,10 @@ export function useLogout() {
     mutationFn: () => api<void>('/auth/logout', post()),
     // Only once the server confirms: if signing out fails the session is still
     // valid, so the user stays signed in and sees the error (UserMenu).
-    onSuccess: () => {
+    onSuccess: async () => {
+      // A /auth/me still on its way (e.g. after a failed save) must not bring
+      // the signed-out user back.
+      await qc.cancelQueries({ queryKey: meKey })
       // Mark as signed out (the app is subscribed to this query, so it must be
       // updated, not removed), then forget everything else cached for this user.
       qc.setQueryData(meKey, null)
