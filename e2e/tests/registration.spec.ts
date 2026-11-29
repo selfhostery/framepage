@@ -187,6 +187,20 @@ test.describe('sign-up screens with made-up answers', () => {
     expect(asked).toBe(false)
   })
 
+  test('when the server does not say whether sign-up is open, the page offers to retry', async ({ page }) => {
+    let fail = true
+    await page.route('**/api/registration', (route) =>
+      fail ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }) : route.fulfill({ json: { open: true } }),
+    )
+    await page.goto('/register')
+    const retry = page.getByRole('button', { name: 'Try again' })
+    await expect(retry).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Registration is closed' })).toHaveCount(0)
+    fail = false
+    await retry.click()
+    await expect(page.getByRole('heading', { name: 'Register' })).toBeVisible()
+  })
+
   test('the sign-up page works in Russian', async ({ browser }) => {
     const context = await browser.newContext({ locale: 'ru-RU', storageState: SIGNED_OUT })
     const page = await context.newPage()
@@ -202,5 +216,21 @@ test.describe('signed in', () => {
     await page.goto('/register')
     await expect(start(page)).toBeVisible()
     await expect(page).toHaveURL('/')
+  })
+
+  test('server settings do not show "Closed" when the server did not answer', async ({ page }) => {
+    let fail = true
+    await page.route('**/api/registration', (route) =>
+      fail ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }) : route.fulfill({ json: { open: false } }),
+    )
+    await page.goto('/server')
+    const section = page.getByRole('region', { name: 'Registration' })
+    await expect(section.getByRole('alert')).toBeVisible()
+    await expect(section.getByRole('switch', { name: 'Registration' })).toBeDisabled()
+    await expect(section.getByText('Closed', { exact: true })).toHaveCount(0)
+    fail = false
+    await section.getByRole('button', { name: 'Try again' }).click()
+    await expect(section.getByText('Closed', { exact: true })).toBeVisible()
+    await expect(section.getByRole('switch', { name: 'Registration' })).toBeEnabled()
   })
 })

@@ -46,11 +46,11 @@ func (f *flakyStore) CreateFirstAdmin(ctx context.Context, email, hash string) (
 	return f.DataStore.CreateFirstAdmin(ctx, email, hash)
 }
 
-func (f *flakyStore) CreateUser(ctx context.Context, email, hash string, role store.Role) (store.User, error) {
-	if f.failing("CreateUser") {
+func (f *flakyStore) RegisterUser(ctx context.Context, email, hash string) (store.User, error) {
+	if f.failing("RegisterUser") {
 		return store.User{}, errDiskOnFire
 	}
-	return f.DataStore.CreateUser(ctx, email, hash, role)
+	return f.DataStore.RegisterUser(ctx, email, hash)
 }
 
 func (f *flakyStore) RegistrationOpen(ctx context.Context) (bool, error) {
@@ -221,7 +221,7 @@ func TestSetRegistrationDatabaseError(t *testing.T) {
 }
 
 func TestRegisterDatabaseErrors(t *testing.T) {
-	for _, method := range []string{"RegistrationOpen", "CreateUser", "CreateSession"} {
+	for _, method := range []string{"RegistrationOpen", "RegisterUser", "CreateSession"} {
 		t.Run(method, func(t *testing.T) {
 			env, fs := newFlakyEnv(t)
 			setRegistration(t, env.setupAdmin(t), true)
@@ -232,7 +232,7 @@ func TestRegisterDatabaseErrors(t *testing.T) {
 				t.Fatal("a failed sign-up must not set a session cookie")
 			}
 			fs.set(method, false)
-			if method == "CreateUser" {
+			if method == "RegisterUser" {
 				// Nothing was created, so the same sign-up works once the database is back.
 				expectStatus(t, c.do(t, http.MethodPost, "/api/register", anna), http.StatusCreated)
 			}

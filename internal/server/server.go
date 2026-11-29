@@ -20,7 +20,7 @@ type DataStore interface {
 	HasUsers(ctx context.Context) (bool, error)
 	CreateFirstAdmin(ctx context.Context, email, passwordHash string) (store.User, error)
 	UserByEmail(ctx context.Context, email string) (store.User, error)
-	CreateUser(ctx context.Context, email, passwordHash string, role store.Role) (store.User, error)
+	RegisterUser(ctx context.Context, email, passwordHash string) (store.User, error)
 
 	CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)

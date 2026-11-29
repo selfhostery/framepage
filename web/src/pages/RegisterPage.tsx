@@ -13,6 +13,8 @@ export function RegisterPage() {
   const register = useRegister()
 
   if (status.isPending) return <Splash />
+  // Unknown is not "closed": say the server didn't answer and offer to retry.
+  if (status.isError && !register.isSuccess) return <Splash error onRetry={() => void status.refetch()} />
 
   const toLogin = (
     <p className="text-sm text-muted">

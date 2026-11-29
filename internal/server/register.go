@@ -79,7 +79,13 @@ func (s *server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	u, err := s.Store.CreateUser(r.Context(), email, hash, store.RoleUser)
+	// RegisterUser checks the switch again in the same statement: closing
+	// registration also stops sign-ups that passed the check above.
+	u, err := s.Store.RegisterUser(r.Context(), email, hash)
+	if errors.Is(err, store.ErrRegistrationClosed) {
+		writeError(w, http.StatusForbidden, "registration_closed", "registration is closed")
+		return
+	}
 	if errors.Is(err, store.ErrEmailTaken) {
 		writeValidation(w, problems{"email": problemTaken})
 		return

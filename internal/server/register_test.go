@@ -2,15 +2,18 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 )
 
 const (
-	annaEmail    = "anna@example.com"
-	annaPassword = "Anna-password-1"
+	annaEmail = "anna@example.com"
 )
+
+// Generated at run time: no passwords written in the code.
+var annaPassword = newPassword()
 
 var anna = map[string]string{"email": annaEmail, "password": annaPassword}
 
@@ -94,7 +97,7 @@ func TestAdminOpensAndClosesRegistration(t *testing.T) {
 		t.Fatal("registration should be closed again")
 	}
 	expectError(t, late.do(t, http.MethodPost, "/api/register",
-		map[string]string{"email": "boris@example.com", "password": "Boris-password-1"}),
+		map[string]string{"email": "boris@example.com", "password": newPassword()}),
 		http.StatusForbidden, "registration_closed")
 
 	// Closing sign-up doesn't lock out people who already have accounts.
@@ -195,7 +198,7 @@ func TestRegisteredUserIsNotAdmin(t *testing.T) {
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
 	expectError(t, env.newClient().do(t, http.MethodPost, "/api/register",
-		`{"email":"mallory@example.com","password":"Mallory-pass-1","role":"admin"}`),
+		fmt.Sprintf(`{"email":"mallory@example.com","password":%q,"role":"admin"}`, newPassword())),
 		http.StatusBadRequest, "bad_request")
 
 	user := env.registerUser(t, annaEmail, annaPassword)
@@ -218,7 +221,7 @@ func TestRegisteredUserCanSignInAgain(t *testing.T) {
 	expectStatus(t, first.do(t, http.MethodPost, "/api/auth/logout", nil), http.StatusNoContent)
 
 	again := env.newClient()
-	expectError(t, again.login(t, annaEmail, "Wrong-password-1"), http.StatusUnauthorized, "invalid_credentials")
+	expectError(t, again.login(t, annaEmail, newPassword()), http.StatusUnauthorized, "invalid_credentials")
 	resp := again.login(t, "ANNA@example.com", annaPassword)
 	expectStatus(t, resp, http.StatusOK)
 	var u userBody

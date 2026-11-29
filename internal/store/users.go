@@ -114,6 +114,36 @@ func (s *Store) CreateUser(ctx context.Context, email, passwordHash string, role
 	return s.UserByID(ctx, id)
 }
 
+// RegisterUser creates a regular account, but only while registration is
+// open: the check and the insert are one statement, so closing registration
+// also stops sign-ups that were already on their way (hashing the password).
+// ErrRegistrationClosed when closed, ErrEmailTaken when the e-mail is in use.
+func (s *Store) RegisterUser(ctx context.Context, email, passwordHash string) (User, error) {
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO users (email, display_name, password_hash, role)
+		SELECT ?, '', ?, ?
+		WHERE EXISTS (SELECT 1 FROM app_settings WHERE key = ? AND value = '1')`,
+		email, passwordHash, RoleUser, settingRegistrationOpen)
+	if isUniqueViolation(err) {
+		return User{}, ErrEmailTaken
+	}
+	if err != nil {
+		return User{}, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return User{}, err
+	}
+	if n == 0 {
+		return User{}, ErrRegistrationClosed
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+	return s.UserByID(ctx, id)
+}
+
 // UserByID loads an account.
 func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u WHERE u.id = ?`, id))

@@ -81,7 +81,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/Credentials" }
-            example: { email: admin@example.com, password: Admin-password-1 }
+            example: { email: admin@example.com, password: "<password>" }
       responses:
         "201":
           description: The administrator is created and signed in on this client.
@@ -129,7 +129,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/Credentials" }
-            example: { email: admin@example.com, password: Admin-password-1 }
+            example: { email: admin@example.com, password: "<password>" }
       responses:
         "200":
           description: Signed in on this client.
@@ -261,7 +261,7 @@ paths:
       operationId: register
       summary: Create an account and sign in
       description: |
-        Works only while registration is open; otherwise it answers 403
+        Works only while registration is open; closing it also stops sign-ups that are already being processed; otherwise it answers 403
         `registration_closed` at once, before looking at the fields. The new
         account is always a regular user (`role: user`). The e-mail is
         case-insensitive.
@@ -270,7 +270,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/Credentials" }
-            example: { email: anna@example.com, password: Anna-password-1 }
+            example: { email: anna@example.com, password: "<password>" }
       responses:
         "201":
           description: The account is created and signed in on this client.

@@ -22,7 +22,11 @@ export function useSetRegistration() {
   return useMutation({
     mutationFn: (open: boolean) =>
       api<{ open: boolean }>('/admin/registration', { method: 'PUT', body: JSON.stringify({ open }) }),
-    onSuccess: (data) => qc.setQueryData(registrationKey, data),
+    onSuccess: async (data) => {
+      // A status request started before the change must not overwrite it.
+      await qc.cancelQueries({ queryKey: registrationKey })
+      qc.setQueryData(registrationKey, data)
+    },
   })
 }
 
@@ -31,6 +35,9 @@ export function useRegister() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: Credentials) => api<User>('/register', post(input)),
-    onSuccess: (user) => qc.setQueryData(meKey, user),
+    onSuccess: async (user) => {
+      await qc.cancelQueries({ queryKey: meKey })
+      qc.setQueryData(meKey, user)
+    },
   })
 }

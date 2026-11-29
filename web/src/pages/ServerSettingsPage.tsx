@@ -17,12 +17,14 @@ export function ServerSettingsPage() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
     } catch {
-      // clipboard unavailable: the link is selectable text anyway
+      // Clipboard unavailable: say nothing was copied; the link is selectable text anyway.
     }
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 2000)
   }
+  // Until the server has answered, the state is unknown, not "closed".
+  const known = status.data !== undefined
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
@@ -33,13 +35,23 @@ export function ServerSettingsPage() {
           {t('server.registration')}
         </h2>
         <FormError>{setReg.error ? errorMessage(t, setReg.error) : null}</FormError>
+        {status.isError && !known && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm font-semibold text-status-drop">
+              {errorMessage(t, status.error)}
+            </p>
+            <Button variant="ghost" className="px-3 py-1.5" onClick={() => void status.refetch()}>
+              {t('splash.retry')}
+            </Button>
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <button
             type="button"
             role="switch"
             aria-checked={open}
             aria-labelledby="server-registration"
-            disabled={status.isPending || setReg.isPending}
+            disabled={!known || setReg.isPending}
             onClick={() => setReg.mutate(!open)}
             className={`relative h-[26px] w-[46px] shrink-0 rounded-full transition-colors disabled:opacity-60 ${open ? 'bg-status-done' : 'bg-line'}`}
           >
@@ -48,11 +60,11 @@ export function ServerSettingsPage() {
               className={`absolute top-[3px] size-5 rounded-full bg-white shadow transition-[left] ${open ? 'left-[23px]' : 'left-[3px]'}`}
             />
           </button>
-          <span className="font-bold">
-            {open ? t('server.registrationOpen') : t('server.registrationClosed')}
-          </span>
+          {known && (
+            <span className="font-bold">{open ? t('server.registrationOpen') : t('server.registrationClosed')}</span>
+          )}
         </div>
-        <p className="text-sm text-muted">{open ? t('server.registrationOpenHint') : t('server.registrationClosedHint')}</p>
+        {known && <p className="text-sm text-muted">{open ? t('server.registrationOpenHint') : t('server.registrationClosedHint')}</p>}
         {open && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg px-3 py-2">
             <code className="min-w-0 flex-1 overflow-x-auto font-mono text-sm">
