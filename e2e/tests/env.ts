@@ -68,6 +68,7 @@ export const ACCOUNT_KEYS = [
   'catalogReader',
   'searchRu',
   'localized',
+  'previewFocus',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

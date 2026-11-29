@@ -259,3 +259,74 @@ test('a preview that cannot be loaded says why', async ({ page }) => {
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toHaveCount(0)
 })
+
+test('the preview keeps focus inside, ignores "/" and returns focus to where it came from', async ({ page }) => {
+  await signInAs(page, 'previewFocus')
+  const added = await page.request.post('/api/list', { data: { tmdbId: 27205, status: 'planning', lang: 'en' } })
+  expect(added.status()).toBe(201)
+  await page.goto('/')
+  const card = myList(page).getByRole('button', { name: /Inception/ })
+  await card.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Inception' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
+
+  // Tab and Shift+Tab never reach the page behind the dialog. (At the end of
+  // the dialog the browser may pass focus through its own interface, which the
+  // page sees as <body>; the next Tab comes back to the dialog.)
+  const inDialogOrBody = () => page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('dialog'))
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key)
+    expect(await inDialogOrBody()).toBe(true)
+  }
+  await expect(search(page)).not.toBeFocused()
+  await dialog.getByRole('button', { name: 'Close' }).focus()
+  // "/" does not pull focus to the search field behind the dialog.
+  await page.keyboard.press('/')
+  await expect(search(page)).not.toBeFocused()
+  expect(await inDialogOrBody()).toBe(true)
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(card).toBeFocused()
+})
+
+test('closing a preview opened from a search result focuses the search field', async ({ page }) => {
+  await signInAs(page, 'searcher')
+  await page.goto('/')
+  await search(page).fill('arrival')
+  await row(page, 'Arrival').click()
+  const dialog = page.getByRole('dialog', { name: 'Arrival' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(search(page)).toBeFocused()
+})
+
+test('Arrow keys and Enter never use TMDB results that are not on screen', async ({ page }) => {
+  await signInAs(page, 'searcher')
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/search/tmdb?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('q') === 'zeta') {
+      return route.fulfill({
+        json: { available: true, results: [{ tmdbId: 900001, title: 'Phantom Result', originalTitle: 'Phantom Result', year: 2020, posterPath: '', status: null }] },
+      })
+    }
+    await gate // the second search stays "loading"
+    return route.fulfill({ json: { available: true, results: [] } })
+  })
+  await page.goto('/')
+  await search(page).fill('zeta')
+  await expect(row(page, 'Phantom Result')).toBeVisible()
+
+  await search(page).fill('zetb')
+  await expect(group(page, 'TMDB')).toContainText('Searching TMDB…')
+  await expect(row(page, 'Phantom Result')).toHaveCount(0)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  release()
+  await expect(group(page, 'TMDB')).toContainText('Nothing found.')
+})

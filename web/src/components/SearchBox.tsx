@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import type { User } from '../api/auth'
 import { tmdbMovieUrl, useAddToList, useCatalogSearch, useTMDBSearch, type Movie } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
-import { useMoviePreview } from '../lib/moviePreview'
+import { SEARCH_INPUT_ID, useMoviePreview } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
@@ -40,13 +40,23 @@ export function SearchBox({ user }: { user: User }) {
   const mine = localResults.filter((m) => m.status)
   const catalog = localResults.filter((m) => !m.status)
   const shownIds = new Set(localResults.map((m) => m.tmdbId))
-  const tmdbResults = tmdbQ && tmdb.data?.available ? tmdb.data.results.filter((m) => !shownIds.has(m.tmdbId)) : []
+  const tmdbPending = tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data)
+  // TMDB rows exist only while the TMDB section actually lists them (not while
+  // it says "loading", shows an error or the missing-key note).
+  const tmdbResults =
+    tmdbQ && tmdb.data?.available && !tmdb.isError && !tmdbPending ? tmdb.data.results.filter((m) => !shownIds.has(m.tmdbId)) : []
+  // The keyboard walks exactly the rows on screen.
   const rows = [...mine, ...catalog, ...tmdbResults]
+  // The highlighted row must still exist; otherwise nothing is highlighted.
+  const activeIndex = active < rows.length ? active : -1
+  const activeRow = rows[activeIndex]
 
   // "/" focuses the search from anywhere (except while typing elsewhere).
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const el = document.activeElement
+      // Not behind an open preview dialog.
+      if (document.querySelector('dialog[open]')) return
       if (e.key === '/' && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) {
         e.preventDefault()
         inputRef.current?.focus()
@@ -77,17 +87,16 @@ export function SearchBox({ user }: { user: User }) {
     } else if (e.key === 'ArrowDown' && rows.length) {
       e.preventDefault()
       setOpen(true)
-      setActive((i) => Math.min(i + 1, rows.length - 1))
+      setActive(Math.min(activeIndex + 1, rows.length - 1))
     } else if (e.key === 'ArrowUp' && rows.length) {
       e.preventDefault()
-      setActive((i) => Math.max(i - 1, 0))
-    } else if (e.key === 'Enter' && active >= 0 && rows[active]) {
+      setActive(Math.max(activeIndex - 1, 0))
+    } else if (e.key === 'Enter' && activeRow) {
       e.preventDefault()
-      openPreview(rows[active])
+      openPreview(activeRow)
     }
   }
 
-  const tmdbPending = tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data)
   let index = 0
   const section = (title: string, items: Movie[], kind: Kind) =>
     items.length > 0 && (
@@ -95,7 +104,7 @@ export function SearchBox({ user }: { user: User }) {
         <GroupTitle title={title} count={items.length} />
         {items.map((m) => {
           const i = index++
-          return <ResultRow key={`${kind}-${m.tmdbId}`} movie={m} kind={kind} active={i === active} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
+          return <ResultRow key={`${kind}-${m.tmdbId}`} movie={m} kind={kind} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
         })}
       </div>
     )
@@ -116,11 +125,12 @@ export function SearchBox({ user }: { user: User }) {
       </svg>
       <input
         ref={inputRef}
+        id={SEARCH_INPUT_ID}
         type="search"
         role="combobox"
         aria-expanded={open && q.trim().length > 0}
         aria-controls="search-results"
-        aria-activedescendant={active >= 0 ? `search-row-${active}` : undefined}
+        aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
         aria-label={t('search.label')}
         placeholder={t('search.placeholder')}
         autoComplete="off"
@@ -167,7 +177,7 @@ export function SearchBox({ user }: { user: User }) {
             ) : (
               tmdbResults.map((m) => {
                 const i = index++
-                return <ResultRow key={`tmdb-${m.tmdbId}`} movie={m} kind="tmdb" active={i === active} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
+                return <ResultRow key={`tmdb-${m.tmdbId}`} movie={m} kind="tmdb" active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
               })
             )}
           </div>

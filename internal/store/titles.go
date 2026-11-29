@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // TitleTypeMovie is the only type in the MVP; series, books… come later.
@@ -57,8 +59,14 @@ func (t Title) Text(lang string) TitleText {
 		if !ok {
 			continue
 		}
-		if out.Title == "" && tx.Title != "" {
-			out.Title, out.Overview, out.Genres = tx.Title, tx.Overview, tx.Genres
+		if out.Title == "" {
+			out.Title = tx.Title
+		}
+		if out.Overview == "" {
+			out.Overview = tx.Overview
+		}
+		if len(out.Genres) == 0 {
+			out.Genres = tx.Genres
 		}
 		if out.PosterPath == "" {
 			out.PosterPath = tx.PosterPath
@@ -272,8 +280,10 @@ type SearchHit struct {
 // ftsQuery turns user input into an FTS5 query: every word must match the
 // start of a word in a title ("интерст" finds "Интерстеллар").
 func ftsQuery(q string) string {
-	words := strings.FieldsFunc(NormalizeSearch(q), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	// NFC first: "e" + combining accent is one letter for the user, and the
+	// tokenizer treats the accent as part of the word (marks are kept).
+	words := strings.FieldsFunc(NormalizeSearch(norm.NFC.String(q)), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
 	})
 	parts := make([]string, 0, len(words))
 	for _, w := range words {

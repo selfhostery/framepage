@@ -37,6 +37,22 @@ test('says so when the list cannot be loaded', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
 })
 
+test('shows that the list is loading, not an empty list', async ({ page }) => {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/list?*', async (route) => {
+    await gate
+    await route.continue()
+  })
+  await page.goto('/')
+  await expect(heading(page)).toBeVisible()
+  await expect(page.getByText('Loading…')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
+  release()
+  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+  await expect(page.getByText('Loading…')).toHaveCount(0)
+})
+
 test('an address the app does not have leads to the start page', async ({ page }) => {
   await page.goto('/movies/157336')
   await expect(heading(page)).toBeVisible()

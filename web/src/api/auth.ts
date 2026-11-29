@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Theme } from '../lib/theme'
 import { ApiError, api, post } from './client'
@@ -40,6 +40,16 @@ export function shownName(u: Pick<User, 'displayName' | 'email'>): string {
 export const setupKey = ['setup'] as const
 export const meKey = ['auth', 'me'] as const
 
+/**
+ * Forgets everything cached for the previous account (lists, searches,
+ * previews, settings). Used whenever another account takes over the browser:
+ * sign-out, sign-in, first-run setup and registration. The setup status and the
+ * current user (the app is subscribed to them) stay.
+ */
+export function clearAccountCache(qc: QueryClient) {
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'setup' && q.queryKey[0] !== 'auth' })
+}
+
 /** Whether the server still needs its administrator (first run). */
 export function useSetupStatus() {
   return useQuery({
@@ -73,6 +83,7 @@ export function useSetup() {
       // A /auth/me started before setup (answering "signed out") must not
       // overwrite the administrator stored here.
       await qc.cancelQueries({ queryKey: meKey })
+      clearAccountCache(qc)
       qc.setQueryData(meKey, user)
       qc.setQueryData(setupKey, { needsSetup: false })
     },
@@ -85,6 +96,7 @@ export function useLogin() {
     mutationFn: (input: Credentials) => api<User>('/auth/login', post(input)),
     onSuccess: async (user) => {
       await qc.cancelQueries({ queryKey: meKey })
+      clearAccountCache(qc)
       qc.setQueryData(meKey, user)
     },
   })
@@ -180,7 +192,7 @@ export function useLogout() {
       // Mark as signed out (the app is subscribed to this query, so it must be
       // updated, not removed), then forget everything else cached for this user.
       qc.setQueryData(meKey, null)
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'setup' && q.queryKey[0] !== 'auth' })
+      clearAccountCache(qc)
     },
   })
 }

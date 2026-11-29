@@ -94,6 +94,15 @@ func TestTextPerLanguageWithFallbacks(t *testing.T) {
 	if de := tt.Text("de"); de.Title != "English" || de.Directors[0] != "Zach Cregger" {
 		t.Fatalf("de: %+v", de)
 	}
+	// Each piece falls back on its own: an English title with no overview or
+	// genres still gets them from another language.
+	part := Title{OriginalTitle: "Original", Texts: map[string]TitleText{
+		"en": {Title: "English"},
+		"ru": {Title: "Русское", Overview: "Описание", Genres: []string{"Драма"}},
+	}}
+	if p := part.Text("en"); p.Title != "English" || p.Overview != "Описание" || len(p.Genres) != 1 || p.Genres[0] != "Драма" {
+		t.Fatalf("per-field fallback: %+v", p)
+	}
 	// No texts at all → title-level values.
 	bare := Title{OriginalTitle: "Original", PosterPath: "/base.jpg", Directors: []string{"Base Director"}}
 	if b := bare.Text("en"); b.Title != "Original" || b.PosterPath != "/base.jpg" || b.Directors[0] != "Base Director" {
@@ -194,11 +203,20 @@ func TestFTSQuery(t *testing.T) {
 		`a"b`:               `"a"* "b"*`,
 		"Ёлки-палки":        `"елки"* "палки"*`,
 		"":                  "",
+		"Amélie":       `"amélie"*`, // decomposed accent stays in the word
 	}
 	for in, want := range cases {
 		if got := ftsQuery(in); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestSearchFindsADecomposedAccent(t *testing.T) {
+	s, u, _ := seedCatalog(t)
+	hits, err := s.SearchTitles(context.Background(), u.ID, "Amélie", 10)
+	if err != nil || len(hits) != 1 || hits[0].TMDBID != 194 {
+		t.Fatalf("hits = %+v, %v", hits, err)
 	}
 }
 

@@ -39,7 +39,21 @@ type Cache struct {
 
 // New makes a cache in dir that downloads from baseURL (e.g. https://image.tmdb.org/t/p).
 func New(dir, baseURL string) *Cache {
-	return &Cache{dir: dir, baseURL: strings.TrimRight(baseURL, "/"), http: &http.Client{Timeout: 20 * time.Second}}
+	return &Cache{dir: dir, baseURL: strings.TrimRight(baseURL, "/"), http: &http.Client{Timeout: 20 * time.Second, CheckRedirect: sameOrigin}}
+}
+
+// sameOrigin follows redirects only within the first request's scheme and
+// host: a download must not be downgraded from HTTPS to HTTP or sent to
+// another server. The image server does not redirect in normal operation.
+func sameOrigin(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	first := via[0].URL
+	if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {
+		return fmt.Errorf("redirect to %s://%s refused", req.URL.Scheme, req.URL.Host)
+	}
+	return nil
 }
 
 // Path returns the local file for size/file, downloading it on first use.
@@ -78,6 +92,10 @@ func (c *Cache) Path(ctx context.Context, size, file string) (string, error) {
 	}
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	if n == 0 {
+		// An empty "image" must not be cached: the next request tries again.
+		return "", fmt.Errorf("%w: empty image", ErrUnavailable)
 	}
 	if n > maxBytes {
 		return "", fmt.Errorf("%w: image too large", ErrUnavailable)

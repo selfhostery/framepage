@@ -24,7 +24,9 @@ export function HomePage() {
         <p role="alert" className="text-status-drop">
           {errorMessage(t, list.error)}
         </p>
-      ) : list.isPending ? null : items.length === 0 ? (
+      ) : list.isPending ? (
+        <p className="text-muted">{t('common.loading')}</p>
+      ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-16 text-center">
           <h2 className="text-lg font-bold">{t('list.emptyTitle')}</h2>
           <p className="max-w-prose text-muted">{t('list.emptyText')}</p>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, usePreview, type Movie, type Status } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
-import { MoviePreviewContext } from '../lib/moviePreview'
+import { MoviePreviewContext, SEARCH_INPUT_ID } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 import { useToast } from '../lib/toast'
@@ -99,23 +99,26 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
   const preview = usePreview(tmdbId, locale)
   const add = useAddToList(locale)
   const toast = useToast()
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   // Status menu of the "Add to my list ▾" button; Escape closes it first, then the dialog.
   const [menuOpen, setMenuOpen] = useState(false)
 
+  // A native modal dialog keeps Tab inside and makes the page behind inert.
+  // When it closes, focus goes back to where it was; if that element is gone
+  // (a search result row, say), to the search field.
   useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const before = document.activeElement
+    if (!dialog.open) dialog.showModal()
     closeRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      if (menuOpen) setMenuOpen(false)
-      else onClose()
+    return () => {
+      const back =
+        before instanceof HTMLElement && before !== document.body && before.isConnected ? before : document.getElementById(SEARCH_INPUT_ID)
+      back?.focus()
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [menuOpen, onClose])
+  }, [])
 
   const m: Movie | undefined = preview.data
   const runtime = m?.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
@@ -126,13 +129,24 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
     )
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={m?.title ?? t('common.loading')}
-        className="relative max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl bg-surface shadow-2xl"
-      >
+    <dialog
+      ref={dialogRef}
+      aria-label={m?.title ?? t('common.loading')}
+      // Escape: an open status menu closes first, then the dialog.
+      onCancel={(e) => {
+        e.preventDefault()
+        if (menuOpen) setMenuOpen(false)
+        else onClose()
+      }}
+      onClose={onClose}
+      // A press on the backdrop (not on the scrollbar) closes it.
+      onMouseDown={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose()
+      }}
+      className="m-auto max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl bg-surface p-0 text-text shadow-2xl backdrop:bg-black/60"
+    >
+      <div>
         <button
           ref={closeRef}
           type="button"
@@ -211,6 +225,6 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
           </div>
         ) : null}
       </div>
-    </div>
+    </dialog>
   )
 }

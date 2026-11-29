@@ -99,6 +99,7 @@ func TestPathWhenTMDBCannotHelp(t *testing.T) {
 			w.Header().Set("Content-Type", "image/jpeg")
 			_, _ = w.Write(make([]byte, 10<<20+10))
 		},
+		"empty": func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "image/jpeg") },
 		"disconnect": func(w http.ResponseWriter, r *http.Request) { panic(http.ErrAbortHandler) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -166,4 +167,32 @@ func TestPathConcurrentRequests(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// A redirect to another server (or from HTTPS to HTTP) is not followed.
+func TestPathRefusesRedirectsToAnotherOrigin(t *testing.T) {
+	other, otherHits := source(t, serveImage)
+	srv, _ := source(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	})
+	if _, err := images.New(t.TempDir(), srv.URL).Path(context.Background(), "w92", "a.jpg"); !errors.Is(err, images.ErrUnavailable) {
+		t.Fatalf("err = %v, want ErrUnavailable", err)
+	}
+	if otherHits.Load() != 0 {
+		t.Fatal("the redirect target must not be asked")
+	}
+}
+
+// A redirect inside the same server still works.
+func TestPathFollowsRedirectsOnTheSameServer(t *testing.T) {
+	srv, _ := source(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/old/") {
+			http.Redirect(w, r, "/new/"+strings.TrimPrefix(r.URL.Path, "/old/"), http.StatusFound)
+			return
+		}
+		serveImage(w, r)
+	})
+	if _, err := images.New(t.TempDir(), srv.URL+"/old").Path(context.Background(), "w92", "a.jpg"); err != nil {
+		t.Fatal(err)
+	}
 }
