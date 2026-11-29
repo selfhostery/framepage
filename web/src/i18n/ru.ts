@@ -19,6 +19,7 @@ export const ru: Record<MessageKey, string> = {
   'settings.saved': 'Сохранено',
   'settings.interface': 'Интерфейс',
   'settings.language': 'Язык',
+  'settings.languageBrowser': 'Как в браузере ({{name}})',
   'settings.theme': 'Тема',
   'settings.syncHint': 'Хранится в аккаунте: одинаково на всех устройствах, где вы вошли.',
   'theme.system': 'Как в системе',

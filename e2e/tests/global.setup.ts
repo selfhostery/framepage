@@ -1,4 +1,4 @@
-import { expect, test as setup, type Page } from '@playwright/test'
+import { type APIRequestContext, expect, type Page, test as setup } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -39,8 +39,9 @@ setup('first run: create the administrator and keep the session', async ({ page,
   expect(status.status(), await status.text()).toBe(200)
   const wasOpen = ((await status.json()) as { open: boolean }).open
   if (!wasOpen) await setRegistration(page, true)
-  const visitor = await playwright.request.newContext({ baseURL })
+  let visitor: APIRequestContext | undefined
   try {
+    visitor = await playwright.request.newContext({ baseURL })
     const run = randomBytes(4).toString('hex')
     const accounts = {} as Record<AccountKey, Account>
     for (const key of ACCOUNT_KEYS) {
@@ -50,8 +51,12 @@ setup('first run: create the administrator and keep the session', async ({ page,
     }
     await writeFile(ACCOUNTS_FILE, JSON.stringify(accounts))
   } finally {
-    await visitor.dispose()
-    if (!wasOpen) await setRegistration(page, false)
+    // Restore the switch whatever happened, also if disposing fails.
+    try {
+      await visitor?.dispose()
+    } finally {
+      if (!wasOpen) await setRegistration(page, false)
+    }
   }
 })
 

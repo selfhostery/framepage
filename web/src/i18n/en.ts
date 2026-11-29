@@ -18,6 +18,7 @@ export const en = {
   'settings.saved': 'Saved',
   'settings.interface': 'Interface',
   'settings.language': 'Language',
+  'settings.languageBrowser': 'As in the browser ({{name}})',
   'settings.theme': 'Theme',
   'settings.syncHint': 'Saved in your account: the same on every device you sign in on.',
   'theme.system': 'System',

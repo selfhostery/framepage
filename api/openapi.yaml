@@ -428,6 +428,7 @@ components:
 
     ProfileUpdate:
       type: object
+      minProperties: 1
       additionalProperties: false
       description: Any of the fields; at least one. Fields that are left out don't change.
       properties:

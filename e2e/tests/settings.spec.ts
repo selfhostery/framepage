@@ -147,6 +147,20 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     expect(patches).toBe(1)
   })
 
+  test('choosing the language the interface already shows saves it in the account', async ({ page }) => {
+    let sent: unknown
+    await page.route('**/api/me', async (route) => {
+      sent = route.request().postDataJSON()
+      const me = await (await page.request.get('/api/auth/me')).json()
+      await route.fulfill({ json: { ...me, preferences: { ...me.preferences, locale: 'en' } } })
+    })
+    await page.goto('/settings')
+    await expect(page.getByLabel('Language')).toHaveValue('')
+    await page.getByLabel('Language').selectOption('en')
+    await expect(interfaceSaved(page)).toHaveText('✓ Saved')
+    expect(sent).toEqual({ locale: 'en' })
+  })
+
   test('if saving the language fails, the old language comes back', async ({ page }) => {
     await page.route('**/api/me', (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
@@ -155,7 +169,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     await page.getByLabel('Language').selectOption('ru')
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(html(page)).toHaveAttribute('lang', 'en')
-    await expect(page.getByLabel('Language')).toHaveValue('en')
+    await expect(page.getByLabel('Language')).toHaveValue('')
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   })
 })
@@ -226,7 +240,9 @@ test.describe('with their own account', () => {
     const a = await signInAs(page, 'language')
     await page.goto('/settings')
     await expect(html(page)).toHaveAttribute('lang', 'en')
-    await expect(page.getByLabel('Language')).toHaveValue('en')
+    // No language chosen yet: "as in the browser" is its own option.
+    await expect(page.getByLabel('Language')).toHaveValue('')
+    await expect(page.getByLabel('Language').locator('option:checked')).toHaveText('As in the browser (English)')
 
     await page.getByLabel('Language').selectOption('ru')
     await expect(html(page)).toHaveAttribute('lang', 'ru')
@@ -257,6 +273,7 @@ test.describe('with their own account', () => {
     await page.getByLabel('Язык').selectOption('en')
     await expect(html(page)).toHaveAttribute('lang', 'en')
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+    await expect(interfaceSaved(page)).toHaveText('✓ Saved')
     await page.reload()
     await expect(html(page)).toHaveAttribute('lang', 'en')
   })
@@ -295,6 +312,7 @@ test.describe('with their own account', () => {
 
     await chooseTheme(page, 'System')
     await expect(html(page)).not.toHaveAttribute('data-theme')
+    await expect(interfaceSaved(page)).toHaveText('✓ Saved')
     await page.reload()
     await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
   })

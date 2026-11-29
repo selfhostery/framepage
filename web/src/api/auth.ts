@@ -107,7 +107,16 @@ interface QueuedPatch {
   userId: number
 }
 
-export function useUpdateMe(user: User) {
+/**
+ * Outcome of each save. Passed to useMutation itself (not to mutate), so it is
+ * called for every save even when a newer one has started meanwhile.
+ */
+export interface SaveHandlers {
+  onSaved?: (saved: User, patch: MePatch) => void
+  onFailed?: (error: unknown, patch: MePatch) => void
+}
+
+export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
   const qc = useQueryClient()
   const mutation = useMutation({
     mutationKey: updateMeKey,
@@ -121,10 +130,17 @@ export function useUpdateMe(user: User) {
       }
       return api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) })
     },
-    onSuccess: (user) =>
+    onSuccess: (saved, { patch }) => {
       // Only while the same account is still signed in: an answer that arrives
       // after signing out (null) or into another account is dropped.
-      qc.setQueryData<User | null>(meKey, (current) => (current && current.id === user.id ? user : current)),
+      qc.setQueryData<User | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
+      handlers.onSaved?.(saved, patch)
+    },
+    onError: (error, { patch }) => {
+      // The server may have saved it although the answer was lost: ask again.
+      void qc.invalidateQueries({ queryKey: meKey })
+      handlers.onFailed?.(error, patch)
+    },
   })
   /** Saves the given fields for this user. */
   const save = (patch: MePatch, options?: { onSuccess?: (saved: User) => void }) =>

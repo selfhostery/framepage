@@ -116,12 +116,24 @@ function ProfileSection({ user }: { user: User }) {
 
 function InterfaceSection({ user }: { user: User }) {
   const { t } = useTranslation()
-  const update = useUpdateMe(user)
+  // The outcome of every save, also when another one started meanwhile: a
+  // failure is not hidden by a later success, and "Saved" only shows when the
+  // last save to finish went through.
+  const [outcome, setOutcome] = useState<{ error: unknown } | 'saved' | null>(null)
+  const update = useUpdateMe(user, {
+    onSaved: () => setOutcome((o) => (o && o !== 'saved' ? o : 'saved')),
+    onFailed: (error) => setOutcome({ error }),
+  })
+  const save = (patch: Parameters<typeof update.save>[0]) => {
+    setOutcome(null)
+    update.save(patch)
+  }
   // Choices still being saved show at once; a failed save drops back to the saved value.
   const preferences = useShownPreferences(user)
   const { theme } = preferences
-  // Until a language is chosen the interface is in the browser's language: show that one.
-  const language = preferences.locale ?? currentLanguage()
+  // No language chosen yet: the interface follows the browser. That is its own
+  // option, so choosing the browser's language saves it like any other.
+  const language = preferences.locale ?? ''
 
   return (
     <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-interface">
@@ -129,9 +141,9 @@ function InterfaceSection({ user }: { user: User }) {
         <h2 id="settings-interface" className="text-lg font-bold">
           {t('settings.interface')}
         </h2>
-        <Saved show={update.isSuccess} />
+        <Saved show={outcome === 'saved' && !update.isPending} />
       </div>
-      <FormError>{update.error ? errorMessage(t, update.error) : null}</FormError>
+      <FormError>{outcome && outcome !== 'saved' ? errorMessage(t, outcome.error) : null}</FormError>
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="settings-language" className="text-sm font-semibold">
@@ -142,9 +154,14 @@ function InterfaceSection({ user }: { user: User }) {
           className="max-w-xs rounded-xl border border-line bg-bg px-3 py-2.5"
           value={language}
           onChange={(e) => {
-            if (isLanguage(e.target.value)) update.save({ locale: e.target.value })
+            if (isLanguage(e.target.value)) save({ locale: e.target.value })
           }}
         >
+          {language === '' && (
+            <option value="" disabled>
+              {t('settings.languageBrowser', { name: LANGUAGE_NAMES[currentLanguage()] })}
+            </option>
+          )}
           {LANGUAGES.map((l) => (
             <option key={l} value={l}>
               {LANGUAGE_NAMES[l]}
@@ -170,7 +187,7 @@ function InterfaceSection({ user }: { user: User }) {
                 value={th}
                 className="sr-only"
                 checked={theme === th}
-                onChange={() => update.save({ theme: th })}
+                onChange={() => save({ theme: th })}
               />
               {t(THEME_LABELS[th])}
             </label>
