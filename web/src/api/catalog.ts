@@ -144,9 +144,13 @@ export function useUpdateEntry(tmdbId: number, lang: Language) {
     },
     onSuccess: (entry) => {
       // While newer changes are still queued, keep their optimistic values on screen.
-      // A page without an entry (it was removed) stays without one.
+      // A page without an entry isn't given this one blindly.
       const cur = qc.getQueryData<Movie>(key)
-      if (cur?.entry && qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<Movie>(key, { ...cur, entry, status: entry.status })
+      const last = qc.isMutating({ mutationKey }) <= 1
+      if (cur?.entry && last) qc.setQueryData<Movie>(key, { ...cur, entry, status: entry.status })
+      // Saved, but the page shows no entry (it was removed and added back
+      // elsewhere meanwhile): ask the server what is really there.
+      else if (!cur?.entry && last) void qc.invalidateQueries({ queryKey: key })
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
     },
