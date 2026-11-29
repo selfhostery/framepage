@@ -103,7 +103,9 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/auth/login {email, password} → 200 user + session cookie, or
 // 401 invalid_credentials: the same answer, and about the same time, for an
-// unknown e-mail and a wrong password. The e-mail is not format-checked here.
+// unknown e-mail and a wrong password; or 429 too_many_attempts + Retry-After
+// while the e-mail or the client address is locked after too many failures
+// (see security.go). The e-mail is not format-checked here.
 func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req credentialsRequest
 	if !decodeJSON(w, r, &req) {
@@ -121,7 +123,20 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	u, err := s.Store.UserByEmail(r.Context(), email)
+	ctx := r.Context()
+	now := s.Now()
+	emailKey, ipKey := loginKeys(r, email)
+	// Locked: refuse before any lookup or password work, even if the password is right.
+	wait, err := s.Store.LoginLockRemaining(ctx, now, emailKey, ipKey)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if wait > 0 {
+		writeTooManyAttempts(w, wait)
+		return
+	}
+	u, err := s.Store.UserByEmail(ctx, email)
 	known := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.internalError(w, r, err)
@@ -129,11 +144,11 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ok := false
 	if known {
-		ok, err = auth.VerifyPassword(r.Context(), req.Password, u.PasswordHash)
+		ok, err = auth.VerifyPassword(ctx, req.Password, u.PasswordHash)
 	} else {
-		err = auth.BurnTime(r.Context(), req.Password)
+		err = auth.BurnTime(ctx, req.Password)
 	}
-	if r.Context().Err() != nil {
+	if ctx.Err() != nil {
 		return // the client went away while waiting for a derivation slot
 	}
 	if err != nil {
@@ -141,7 +156,25 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
+		// Unknown e-mails are counted like known ones.
+		limit, err := s.Store.LoginMaxAttempts(ctx)
+		if err == nil {
+			err = s.Store.RecordLoginFailure(ctx, emailKey, limit, now)
+		}
+		if err == nil {
+			err = s.Store.RecordLoginFailure(ctx, ipKey, limit*ipLimitFactor, now)
+		}
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
+		return
+	}
+	// The e-mail counter starts over; the address counter does not (someone
+	// else may be guessing from the same place).
+	if err := s.Store.ClearLoginAttempts(ctx, emailKey); err != nil {
+		s.internalError(w, r, err)
 		return
 	}
 	if err := s.startSession(w, r, u); err != nil {

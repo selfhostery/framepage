@@ -19,6 +19,8 @@ type errorBody struct {
 	Message string `json:"message"`
 	// Fields maps a request field to a problem code, for validation_failed.
 	Fields map[string]string `json:"fields,omitempty"`
+	// RetryAfter is in seconds, for too_many_attempts: when to try again.
+	RetryAfter int `json:"retryAfter,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

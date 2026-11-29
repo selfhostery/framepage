@@ -102,6 +102,41 @@ func (f *flakyStore) DeleteSession(ctx context.Context, tokenHash string) error 
 	return f.DataStore.DeleteSession(ctx, tokenHash)
 }
 
+func (f *flakyStore) LoginMaxAttempts(ctx context.Context) (int, error) {
+	if f.failing("LoginMaxAttempts") {
+		return 0, errDiskOnFire
+	}
+	return f.DataStore.LoginMaxAttempts(ctx)
+}
+
+func (f *flakyStore) SetLoginMaxAttempts(ctx context.Context, n int) error {
+	if f.failing("SetLoginMaxAttempts") {
+		return errDiskOnFire
+	}
+	return f.DataStore.SetLoginMaxAttempts(ctx, n)
+}
+
+func (f *flakyStore) LoginLockRemaining(ctx context.Context, now time.Time, keys ...string) (time.Duration, error) {
+	if f.failing("LoginLockRemaining") {
+		return 0, errDiskOnFire
+	}
+	return f.DataStore.LoginLockRemaining(ctx, now, keys...)
+}
+
+func (f *flakyStore) RecordLoginFailure(ctx context.Context, key string, limit int, now time.Time) error {
+	if f.failing("RecordLoginFailure") {
+		return errDiskOnFire
+	}
+	return f.DataStore.RecordLoginFailure(ctx, key, limit, now)
+}
+
+func (f *flakyStore) ClearLoginAttempts(ctx context.Context, key string) error {
+	if f.failing("ClearLoginAttempts") {
+		return errDiskOnFire
+	}
+	return f.DataStore.ClearLoginAttempts(ctx, key)
+}
+
 func newFlakyEnv(t *testing.T) (*testEnv, *flakyStore) {
 	t.Helper()
 	var fs *flakyStore

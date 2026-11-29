@@ -44,7 +44,7 @@ Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is cl
 cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id) and session tokens
-internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences
+internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences, sign-in protection
 internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose)
 internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
