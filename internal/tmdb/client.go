@@ -59,7 +59,21 @@ type Client struct {
 func New(baseURL string) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
-		http:    &http.Client{Timeout: 10 * time.Second},
+		http: &http.Client{
+			Timeout: 10 * time.Second,
+			// The key travels with the request (header or query): never follow a
+			// redirect to another scheme or host, where it could leak or go out
+			// in clear text.
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 10 {
+					return errors.New("tmdb: too many redirects")
+				}
+				if req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
+					return errors.New("tmdb: redirect to another address refused")
+				}
+				return nil
+			},
+		},
 	}
 }
 

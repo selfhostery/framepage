@@ -61,12 +61,14 @@ func LoadOrCreate(path string) (*Box, error) {
 		if err != nil {
 			return nil, fmt.Errorf("secret: create key file: %w", err)
 		}
-		if _, err := f.Write(key); err != nil {
-			f.Close()
-			return nil, err
-		}
-		if err := f.Close(); err != nil {
-			return nil, err
+		_, werr := f.Write(key)
+		cerr := f.Close()
+		if werr != nil || cerr != nil {
+			// Don't leave an empty or partial key file behind: every later start
+			// would read it and refuse to run. This file was created just now
+			// (O_EXCL), so removing it never touches an existing key.
+			_ = os.Remove(path)
+			return nil, fmt.Errorf("secret: write key file: %w", errors.Join(werr, cerr))
 		}
 	} else if err != nil {
 		return nil, fmt.Errorf("secret: read key file: %w", err)

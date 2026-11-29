@@ -89,6 +89,9 @@ export function TMDBKeySection() {
                 </Button>
                 <Button
                   variant="ghost"
+                  // Not while deleting: the request can't be called back, and a
+                  // replacement saved meanwhile could be deleted by it.
+                  disabled={remove.isPending}
                   onClick={() => {
                     remove.reset()
                     setConfirmDelete(false)

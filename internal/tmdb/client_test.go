@@ -3,8 +3,10 @@ package tmdb_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"framepage/internal/tmdb"
@@ -84,5 +86,25 @@ func TestCheckKeyErrorsNeverContainTheKey(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), k) {
 			t.Errorf("err = %v must exist and not contain the key", err)
 		}
+	}
+}
+
+// The key travels with the request, so a redirect to another address is
+// refused and the other address never sees the key.
+func TestNoRedirectToAnotherAddress(t *testing.T) {
+	var reached atomic.Int64
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+	}))
+	defer other.Close()
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer first.Close()
+	if _, err := tmdb.New(first.URL+"/3").CheckKey(context.Background(), tmdbfake.ValidToken); err == nil {
+		t.Fatal("a redirect to another address must fail the check")
+	}
+	if n := reached.Load(); n != 0 {
+		t.Fatalf("the other address was reached %d times", n)
 	}
 }
