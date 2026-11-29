@@ -129,28 +129,11 @@ go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/f
 
 ## API
 
-| Request | Answer |
-|---|---|
-| `GET /api/health` | 200 `{"status": "ok", "version": "…"}`; 503 `db_unavailable` when the database doesn't answer |
-| `GET /api/setup` | 200 `{"needsSetup": true}` while no administrator exists, `false` afterwards |
-| `POST /api/setup` `{"email", "password"}` | 201 the new user (below) and a session cookie: creates the administrator and signs in. Works once; afterwards 409 `already_set_up` (even for an invalid body). 422 `validation_failed` |
-| `POST /api/auth/login` `{"email", "password"}` | 200 the user and a session cookie. 401 `invalid_credentials` — the same answer for an unknown e-mail and a wrong password. 422 `validation_failed` when a field is empty |
-| `POST /api/auth/logout` | 204; ends this browser's session on the server and clears the cookie (other sessions stay). Works signed out too |
-| `GET /api/auth/me` | 200 the current user; 401 `unauthenticated` without a valid session |
-| any other `/api/…` path | 404 `{"error": {"code": "not_found", "message": "…"}}` |
-| any other path | the web app (`index.html` or a file from `web/dist`); only GET and HEAD, otherwise 405 `method_not_allowed`; 404 `web_not_built` before the app is built. Errors are JSON, as in the API |
+Every endpoint is described in **[`api/openapi.yaml`](../api/openapi.yaml)** ([OpenAPI](https://spec.openapis.org/oas/v3.1.0) 3.1): requests, answers with their status codes, JSON schemas, examples and error codes. Any OpenAPI viewer shows it (for example the OpenAPI extension of your editor, or paste it into [editor.swagger.io](https://editor.swagger.io)).
 
-A **user** is `{"id": 1, "email": "…", "displayName": "", "role": "admin"}`; `role` is `admin` or `user`, `displayName` is `""` until a name is set. The password hash never leaves the server.
+The spec is checked by the Go tests: it must be valid, every answer the API tests get must match it (status documented, body matches the schema), and every operation in it must exist in the server. So a change to an endpoint changes `api/openapi.yaml` in the same pull request, or the tests fail.
 
-Errors for every endpoint:
-
-| Status | `error.code` | When |
-|---|---|---|
-| 400 | `bad_request` | the body isn't a single valid JSON object, is empty, has an unknown field, or is larger than 1 MiB |
-| 401 | `unauthenticated` | the endpoint needs a signed-in user |
-| 403 | `cross_site` | a state-changing request that looks cross-site (see [Accounts and security](#accounts-and-security)) |
-| 415 | `json_required` | a state-changing request whose `Content-Type` isn't `application/json` |
-| 422 | `validation_failed` | `error.fields` maps each wrong field to a code: `required`, `too_long`, `too_short`, `invalid` (not an e-mail) or `weak` (password rules) |
+The rules shared by all endpoints are in the spec's description: errors are `{"error": {"code", "message"}}` with a stable `code`; state-changing requests send `Content-Type: application/json`; bodies are one JSON object up to 1 MiB with no unknown fields. Paths outside `/api` serve the web app (see [The web app](#the-web-app)).
 
 ## Accounts and security
 
@@ -197,7 +180,7 @@ In Docker: `docker compose run --rm server <command>`. For the web app (in `web/
 
 Go tests live next to the code they test (`internal/**/*_test.go`) and use only the standard library:
 
-- **API tests** start the real HTTP handler on a local port with `net/http/httptest`, with a real SQLite database in a temporary folder, and check status codes, headers and JSON bodies.
+- **API tests** start the real HTTP handler on a local port with `net/http/httptest`, with a real SQLite database in a temporary folder, and check status codes, headers and JSON bodies. Every `/api` answer they get is also checked against `api/openapi.yaml` ([kin-openapi](https://github.com/getkin/kin-openapi)).
 - **Database tests** open a fresh database in a temporary folder: migrations run once, WAL and foreign keys are on.
 - **Web app serving** is tested against a small in-memory build (`testing/fstest`): pages get `index.html`, assets are cached, `/api` is not swallowed.
 - **Unit tests** cover small pieces of logic, such as reading settings, choosing the log level, password hashing and the validation rules.

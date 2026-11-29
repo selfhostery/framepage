@@ -33,6 +33,10 @@ reviews:
         - Tests use the standard testing and net/http/httptest packages.
         - Every endpoint needs an API test, including its error cases.
         - Tests must never call real outside services such as TMDB; they use fakes.
+    - path: "api/openapi.yaml"
+      instructions: |
+        - The spec must describe the server code as it is in this pull request: paths, methods, status codes, schemas, error codes.
+        - Endpoints are documented only here, not repeated in docs/*.md.
     - path: "internal/store/migrations/*.sql"
       instructions: |
         - Every migration must be reflected in docs/database.md in the same pull request: the Mermaid diagram, the table's columns with types and rules, an example row, and the Migrations list.
@@ -48,7 +52,8 @@ reviews:
         instructions: |
           Pass if the docs changed in this pull request match its code changes, or if the change needs no doc update.
           Fail if the pull request changes behaviour, the API, configuration, commands or how to build, run or test
-          the project, and the matching file (README.md, AGENTS.md or docs/) is not updated in the same pull request.
+          the project, and the matching file (README.md, AGENTS.md, docs/, or api/openapi.yaml for the API) is not
+          updated in the same pull request.
       - name: No secrets or personal data
         mode: error
         instructions: |
