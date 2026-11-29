@@ -196,6 +196,75 @@ func TestEntriesAndLookup(t *testing.T) {
 	}
 }
 
+func TestUpdateDeletePutEntry(t *testing.T) {
+	s, u, saved := seedCatalog(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
+	id := saved[0].ID
+	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, t0); err != nil {
+		t.Fatal(err)
+	}
+	done, seven5, note := StatusCompleted, 15, "Сцена с волнами" // 15 half points = 7.5
+	e, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: &done, Rating: &seven5, Note: &note}, t0.Add(time.Hour))
+	if err != nil || e.Status != done || *e.Rating != 15 || e.Note != note || !e.AddedAt.Equal(t0) || !e.UpdatedAt.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("update: %+v %v", e, err)
+	}
+	// Only the note changes; rating and status stay.
+	other := "другая заметка"
+	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{Note: &other}, t0); e.Status != done || *e.Rating != 15 || e.Note != other {
+		t.Fatalf("partial update: %+v", e)
+	}
+	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, t0); e.Rating != nil || e.Note != other {
+		t.Fatalf("clear rating: %+v", e)
+	}
+	tooHigh := 21 // 10.5 of 10
+	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: &tooHigh}, t0); err == nil {
+		t.Fatal("rating 10.5 must be refused by the database")
+	}
+	zero, top := 0, 20
+	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: &zero}, t0); err == nil {
+		t.Fatal("rating 0 must be refused by the database")
+	}
+	if e, err = s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: &top}, t0); err != nil || *e.Rating != 20 {
+		t.Fatalf("rating 10: %+v %v", e, err)
+	}
+	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, t0); e.Rating != nil {
+		t.Fatalf("clear rating again: %+v", e)
+	}
+	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Note: &other}, t0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("not in list: %v", err)
+	}
+
+	removed, err := s.DeleteEntry(ctx, u.ID, id)
+	if err != nil || removed.Note != other || removed.UserID != u.ID || removed.TitleID != id || removed.Status != done ||
+		removed.Rating != nil || !removed.AddedAt.Equal(t0) || !removed.UpdatedAt.Equal(t0) {
+		t.Fatalf("delete must return the removed row as it was: %+v %v", removed, err)
+	}
+	if _, err := s.EntryFor(ctx, u.ID, id); !errors.Is(err, ErrNotFound) {
+		t.Fatal("entry must be gone")
+	}
+	if _, err := s.TitleByID(ctx, id); err != nil {
+		t.Fatal("the movie must stay in the catalog")
+	}
+	if _, err := s.DeleteEntry(ctx, u.ID, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete: %v", err)
+	}
+
+	back, err := s.PutEntry(ctx, removed)
+	if err != nil || back.Status != removed.Status || back.Note != other || !back.AddedAt.Equal(t0) {
+		t.Fatalf("restore: %+v %v", back, err)
+	}
+	// Restoring never replaces an existing entry.
+	newer := removed
+	newer.Status, newer.Note = StatusPlanning, "newer"
+	if _, err := s.PutEntry(ctx, newer); !errors.Is(err, ErrEntryExists) {
+		t.Fatalf("restore over an existing entry: %v", err)
+	}
+	if kept, err := s.EntryFor(ctx, u.ID, id); err != nil || kept.Note != other || kept.Status != done {
+		t.Fatalf("the existing entry must stay as it was: %+v %v", kept, err)
+	}
+}
+
 func TestFTSQuery(t *testing.T) {
 	cases := map[string]string{
 		"Интерстеллар":      `"интерстеллар"*`,
@@ -203,7 +272,7 @@ func TestFTSQuery(t *testing.T) {
 		`a"b`:               `"a"* "b"*`,
 		"Ёлки-палки":        `"елки"* "палки"*`,
 		"":                  "",
-		"Amélie":       `"amélie"*`, // decomposed accent stays in the word
+		"Amélie":           `"amélie"*`, // decomposed accent stays in the word
 	}
 	for in, want := range cases {
 		if got := ftsQuery(in); got != want {

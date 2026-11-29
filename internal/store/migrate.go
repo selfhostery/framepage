@@ -25,13 +25,19 @@ func (s *Store) migrations() (*goose.Provider, error) {
 	return goose.NewProvider(goose.DialectSQLite3, s.db, dir)
 }
 
-// migrate applies pending migrations.
-func (s *Store) migrate(ctx context.Context) error {
+// migrate applies pending migrations up to version upTo (0 = all). Only tests
+// pass a version, to build an older database and check a migration's data changes.
+func (s *Store) migrate(ctx context.Context, upTo int) error {
 	p, err := s.migrations()
 	if err != nil {
 		return fmt.Errorf("load migrations: %w", err)
 	}
-	if _, err := p.Up(ctx); err != nil {
+	if upTo > 0 {
+		_, err = p.UpTo(ctx, int64(upTo))
+	} else {
+		_, err = p.Up(ctx)
+	}
+	if err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 	return nil

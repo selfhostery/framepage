@@ -54,7 +54,7 @@ test('shows that the list is loading, not an empty list', async ({ page }) => {
 })
 
 test('an address the app does not have leads to the start page', async ({ page }) => {
-  await page.goto('/movies/157336')
+  await page.goto('/no/such/page')
   await expect(heading(page)).toBeVisible()
   await expect(page).toHaveURL('/')
 })

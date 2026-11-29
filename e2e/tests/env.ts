@@ -69,6 +69,25 @@ export const ACCOUNT_KEYS = [
   'searchRu',
   'localized',
   'previewFocus',
+  // movie.spec.ts: the movie page. Each test adds, rates or removes movies in its own list.
+  'movieDetails',
+  'movieStatus',
+  'movieRating',
+  'movieKeys',
+  'movieRemove',
+  'movieAddAgain',
+  'movieDirect',
+  'movieRussian',
+  'movieErrors',
+  'movieUndo',
+  'movieLoading',
+  'movieMenuKeys',
+  'movieGone',
+  'movieToast',
+  'movieLeave',
+  'movieUndoConflict',
+  'movieLeaveFail',
+  'movieTab',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

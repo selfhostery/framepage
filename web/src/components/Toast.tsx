@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ToastContext } from '../lib/toast'
+import { useTranslation } from 'react-i18next'
+import { ToastContext, type ToastAction } from '../lib/toast'
 
-/** One short message at the bottom of the screen ("added to your list"); it goes away by itself. */
+/** One short message at the bottom of the screen ("added to your list"), optionally with an action ("Undo"); a plain message goes away by itself, one with an action stays until the action is used or it is dismissed. */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [text, setText] = useState<string | null>(null)
+  const { t } = useTranslation()
+  const [toast, setToast] = useState<{ text: string; action?: ToastAction } | null>(null)
   const timer = useRef<number | undefined>(undefined)
-  const show = useCallback((message: string) => {
-    setText(message)
+  const show = useCallback((text: string, action?: ToastAction) => {
+    setToast({ text, action })
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setText(null), 4000)
+    // A message with an action ("Undo") must not vanish before it is pressed.
+    if (!action) timer.current = window.setTimeout(() => setToast(null), 4000)
   }, [])
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const value = useMemo(() => ({ show }), [show])
@@ -16,9 +19,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4">
-        {text && (
-          <div role="status" className="pointer-events-auto rounded-xl bg-text px-4 py-2.5 text-sm font-semibold text-bg shadow-xl">
-            {text}
+        {toast && (
+          <div role="status" className="pointer-events-auto flex items-center gap-4 rounded-xl bg-text px-4 py-2.5 text-sm font-semibold text-bg shadow-xl">
+            <span>{toast.text}</span>
+            {toast.action && (
+              <>
+                <button
+                  type="button"
+                  className="font-bold text-amber hover:underline"
+                  onClick={() => {
+                    toast.action?.onClick()
+                    setToast(null)
+                  }}
+                >
+                  {toast.action.label}
+                </button>
+                <button type="button" aria-label={t('toast.dismiss')} className="-mr-1 text-lg leading-none opacity-70 hover:opacity-100" onClick={() => setToast(null)}>
+                  ×
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -41,6 +41,22 @@ type titleJSON struct {
 	VoteCount     *int     `json:"voteCount,omitempty"`
 	// Status is the signed-in user's status, null if not in their list.
 	Status *string `json:"status"`
+	// Entry is the user's own data (detail responses only), null if not in their list.
+	Entry *entryJSON `json:"entry,omitempty"`
+}
+
+// entryJSON is the user's own data about a movie.
+type entryJSON struct {
+	TitleID   int64     `json:"titleId"`
+	Status    string    `json:"status"`
+	Rating    *float64  `json:"rating"` // 0.5 … 10, step 0.5
+	Note      string    `json:"note"`
+	AddedAt   time.Time `json:"addedAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func toEntryJSON(e store.Entry) *entryJSON {
+	return &entryJSON{TitleID: e.TitleID, Status: e.Status, Rating: ratingFromHalves(e.Rating), Note: e.Note, AddedAt: e.AddedAt, UpdatedAt: e.UpdatedAt}
 }
 
 func strPtr(s string) *string {
@@ -169,7 +185,11 @@ func (s *server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, toTitleJSON(p.Title, lang(r), p.Status, false))
+	j := toTitleJSON(p.Title, lang(r), p.Status, false)
+	if p.Entry != nil {
+		j.Entry = toEntryJSON(*p.Entry)
+	}
+	writeJSON(w, http.StatusOK, j)
 }
 
 // POST /api/list {"tmdbId": 157336, "status": "planning"} → 201 (added) or
@@ -219,7 +239,7 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 
 type listItemJSON struct {
 	titleJSON
-	Rating  *int      `json:"rating"`
+	Rating  *float64  `json:"rating"`
 	AddedAt time.Time `json:"addedAt"`
 }
 
@@ -233,7 +253,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]listItemJSON, 0, len(items))
 	for _, it := range items {
-		out = append(out, listItemJSON{titleJSON: toTitleJSON(it.Title, lang(r), it.Status, true), Rating: it.Rating, AddedAt: it.AddedAt})
+		out = append(out, listItemJSON{titleJSON: toTitleJSON(it.Title, lang(r), it.Status, true), Rating: ratingFromHalves(it.Rating), AddedAt: it.AddedAt})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 	"testing"
@@ -212,6 +213,34 @@ func (f *flakyStore) ListEntries(ctx context.Context, userID int64) ([]store.Lis
 		return nil, errDiskOnFire
 	}
 	return f.DataStore.ListEntries(ctx, userID)
+}
+
+func (f *flakyStore) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error) {
+	if f.failing("UpdateEntry") {
+		return store.Entry{}, errDiskOnFire
+	}
+	return f.DataStore.UpdateEntry(ctx, userID, titleID, p, now)
+}
+
+func (f *flakyStore) DeleteEntry(ctx context.Context, userID, titleID int64) (store.Entry, error) {
+	if f.failing("DeleteEntry") {
+		return store.Entry{}, errDiskOnFire
+	}
+	return f.DataStore.DeleteEntry(ctx, userID, titleID)
+}
+
+func (f *flakyStore) PutEntry(ctx context.Context, e store.Entry) (store.Entry, error) {
+	if f.failing("PutEntry") {
+		return store.Entry{}, errDiskOnFire
+	}
+	return f.DataStore.PutEntry(ctx, e)
+}
+
+func (f *flakyStore) TitleByID(ctx context.Context, id int64) (store.Title, error) {
+	if f.failing("TitleByID") {
+		return store.Title{}, errDiskOnFire
+	}
+	return f.DataStore.TitleByID(ctx, id)
 }
 
 func newFlakyEnv(t *testing.T) (*testEnv, *flakyStore) {
@@ -444,4 +473,50 @@ func TestListDatabaseError(t *testing.T) {
 	expectInternal(t, user.do(t, http.MethodGet, "/api/list", nil))
 	fs.set("ListEntries", false)
 	expectStatus(t, user.do(t, http.MethodGet, "/api/list", nil), http.StatusOK)
+}
+
+// Changing, removing and restoring an entry: a failed request changes nothing,
+// and the same request works once the database is back.
+func TestEntryDatabaseErrors(t *testing.T) {
+	update := func(user *client, id int64) *http.Response {
+		return user.do(t, http.MethodPatch, fmt.Sprintf("/api/list/%d", id), map[string]any{"rating": 8})
+	}
+	t.Run("UpdateEntry", func(t *testing.T) {
+		_, fs, user := movieClient(t)
+		m := addToList(t, user, 157336, "planning", http.StatusCreated)
+		fs.set("UpdateEntry", true)
+		expectInternal(t, update(user, m.TitleID))
+		fs.set("UpdateEntry", false)
+		if l := myList(t, user, "en"); l[0].Rating != nil {
+			t.Fatalf("a failed update must not change the entry: %+v", l[0])
+		}
+		expectStatus(t, update(user, m.TitleID), http.StatusOK)
+	})
+	t.Run("DeleteEntry", func(t *testing.T) {
+		_, fs, user := movieClient(t)
+		m := addToList(t, user, 157336, "planning", http.StatusCreated)
+		fs.set("DeleteEntry", true)
+		expectInternal(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil))
+		fs.set("DeleteEntry", false)
+		if l := myList(t, user, "en"); len(l) != 1 {
+			t.Fatalf("a failed removal must keep the entry: %+v", l)
+		}
+		expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil), http.StatusOK)
+	})
+	for _, method := range []string{"TitleByID", "PutEntry"} {
+		t.Run(method, func(t *testing.T) {
+			_, fs, user := movieClient(t)
+			m := addToList(t, user, 157336, "planning", http.StatusCreated)
+			body := map[string]any{"status": "completed"}
+			path := fmt.Sprintf("/api/list/%d", m.TitleID)
+			expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
+			fs.set(method, true)
+			expectInternal(t, user.do(t, http.MethodPut, path, body))
+			fs.set(method, false)
+			if l := myList(t, user, "en"); len(l) != 0 {
+				t.Fatalf("a failed restore must not add the entry: %+v", l)
+			}
+			expectStatus(t, user.do(t, http.MethodPut, path, body), http.StatusOK)
+		})
+	}
 }

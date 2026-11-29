@@ -9,3 +9,12 @@ export const STATUS_TEXT = {
   paused: 'status.paused',
   dropped: 'status.dropped',
 } as const satisfies Record<Status, MessageKey>
+
+/** The short explanation under a status in the status dropdown. */
+export const STATUS_HINT = {
+  planning: 'statusHint.planning',
+  in_progress: 'statusHint.in_progress',
+  completed: 'statusHint.completed',
+  paused: 'statusHint.paused',
+  dropped: 'statusHint.dropped',
+} as const satisfies Record<Status, MessageKey>

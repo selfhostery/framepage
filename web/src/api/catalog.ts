@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
-import { api, post } from './client'
+import { ApiError, api, post } from './client'
 
 export type Status = 'planning' | 'in_progress' | 'completed' | 'paused' | 'dropped'
 
@@ -25,6 +25,24 @@ export interface Movie {
   backdropPath?: string
   voteAverage?: number
   voteCount?: number
+  /** The user's own data; present in details when the movie is in their list. */
+  entry?: Entry
+}
+
+/** The user's own data about a movie in their list. */
+export interface Entry {
+  titleId: number
+  status: Status
+  rating: number | null // 0.5 … 10 in steps of 0.5
+  note: string
+  addedAt: string
+  updatedAt: string
+}
+
+export interface EntryPatch {
+  status?: Status
+  rating?: number | null // null removes the rating
+  note?: string
 }
 
 export interface ListItem extends Movie {
@@ -89,8 +107,93 @@ export function useAddToList(lang: Language) {
   })
 }
 
+/** Changes and the removal of one movie's entry share a scope, so they reach the server in the order they were made. */
+const entryScope = (tmdbId: number) => ({ id: `entry-${tmdbId}` })
+
+/**
+ * Changes status, rating or note. The movie page updates at once (optimistic)
+ * and rolls back if the server refuses; then the page is fetched again, so
+ * what is shown matches the server. Changes of one movie go to the server
+ * one after another (a mutation scope): with quick clicks or arrow keys,
+ * parallel requests could arrive out of order and the last one wouldn't win.
+ */
+export function useUpdateEntry(tmdbId: number, lang: Language) {
+  const qc = useQueryClient()
+  const key = ['preview', lang, tmdbId]
+  const mutationKey = ['entry', tmdbId]
+  return useMutation({
+    mutationKey,
+    scope: entryScope(tmdbId),
+    mutationFn: (v: { titleId: number; patch: EntryPatch }) => api<Entry>(`/list/${v.titleId}`, { method: 'PATCH', body: JSON.stringify(v.patch) }),
+    onMutate: async ({ patch }) => {
+      await qc.cancelQueries({ queryKey: key })
+      const before = qc.getQueryData<Movie>(key)
+      if (before?.entry) {
+        const entry = { ...before.entry, ...patch }
+        qc.setQueryData<Movie>(key, { ...before, entry, status: entry.status })
+      }
+      return { before }
+    },
+    onError: (e, _v, ctx) => {
+      // The entry is gone (removed elsewhere): the old snapshot would bring it back on screen.
+      // Otherwise take the change back, and once nothing else is queued, ask the server
+      // what is really there.
+      const gone = e instanceof ApiError && e.code === 'not_in_list'
+      if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
+      if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
+    },
+    onSuccess: async (entry) => {
+      // A refetch still in flight would overwrite the saved value with older data.
+      await qc.cancelQueries({ queryKey: key })
+      // While newer changes are still queued, keep their optimistic values on screen.
+      // A page without an entry isn't given this one blindly.
+      const cur = qc.getQueryData<Movie>(key)
+      const last = qc.isMutating({ mutationKey }) <= 1
+      if (cur?.entry && last) qc.setQueryData<Movie>(key, { ...cur, entry, status: entry.status })
+      // Saved, but the page shows no entry (it was removed and added back
+      // elsewhere meanwhile): ask the server what is really there.
+      else if (!cur?.entry && last) void qc.invalidateQueries({ queryKey: key })
+      void qc.invalidateQueries({ queryKey: ['list'] })
+      void qc.invalidateQueries({ queryKey: ['search'] })
+    },
+  })
+}
+
+function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: ['preview'] })
+  void qc.invalidateQueries({ queryKey: ['list'] })
+  void qc.invalidateQueries({ queryKey: ['search'] })
+}
+
+/** Removes a movie from the list; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */
+export function useRemoveEntry(tmdbId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    scope: entryScope(tmdbId),
+    mutationFn: (titleId: number) => api<Entry>(`/list/${titleId}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateMovie(qc),
+  })
+}
+
+/**
+ * Puts a removed entry back exactly as it was. Never replaces: if the movie is in
+ * the list again, the server answers `already_in_list` and we just refetch.
+ * Same scope as the movie's other changes, so it doesn't overtake them.
+ */
+export function useRestoreEntry(tmdbId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    scope: entryScope(tmdbId),
+    mutationFn: (e: Entry) => api<Entry>(`/list/${e.titleId}`, { method: 'PUT', body: JSON.stringify(e) }),
+    onSuccess: () => invalidateMovie(qc),
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
+    },
+  })
+}
+
 /** Address of a TMDB image on OUR server (it keeps a copy); null when there is none. */
-export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' | 'w342' | 'w780'): string | null {
+export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' | 'w342' | 'w780' | 'w1280'): string | null {
   return path ? `/api/images/${size}${path}` : null
 }
 

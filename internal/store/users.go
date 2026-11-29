@@ -13,6 +13,7 @@ var (
 	ErrNotFound     = errors.New("store: not found")
 	ErrAlreadySetUp = errors.New("store: an administrator already exists")
 	ErrEmailTaken   = errors.New("store: e-mail is already in use")
+	ErrEntryExists  = errors.New("store: the work is already in the list")
 )
 
 // Role of an account.

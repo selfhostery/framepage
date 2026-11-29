@@ -23,6 +23,11 @@ var ErrPathHasQuestionMark = errors.New(`database path must not contain "?"`)
 
 // Open opens (or creates) the database file at path and applies pending migrations.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return openUpTo(ctx, path, 0)
+}
+
+// openUpTo applies migrations up to version upTo (0 = all).
+func openUpTo(ctx context.Context, path string, upTo int) (*Store, error) {
 	// Settings go to the driver after a "?" in the same string, and the driver
 	// cuts the file name at the first "?". A "?" in the path itself would make
 	// it silently open a different file, so refuse such a path instead.
@@ -47,7 +52,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	s := &Store{db: db}
-	if err := s.migrate(ctx); err != nil {
+	if err := s.migrate(ctx, upTo); err != nil {
 		db.Close()
 		return nil, err
 	}
