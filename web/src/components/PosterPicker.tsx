@@ -194,7 +194,8 @@ export function PosterPicker({
   const locale = useLocale()
   const q = useMoviePosters(titleId, locale, true)
   // Any poster save of this movie (a choice here, or an Undo from a toast) still running.
-  const pending = useIsMutating({ mutationKey: posterMutationKey(titleId) }) > 0
+  // Any save for this movie (choose or Undo) running, or the picker's "current" being refreshed after one.
+  const pending = useIsMutating({ mutationKey: posterMutationKey(titleId) }) > 0 || q.isRefetching
   const [viewing, setViewing] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   useRestoreFocus()
@@ -204,7 +205,7 @@ export function PosterPicker({
   useEffect(() => {
     const root = dialogRef.current
     if (!root) return
-    const target = data ? root.querySelector<HTMLElement>('[aria-checked="true"]') : null
+    const target = data ? root.querySelector<HTMLElement>('[aria-pressed="true"]') : null
     ;(target ?? root.querySelector<HTMLElement>('[data-close]'))?.focus()
   }, [data])
 
@@ -265,8 +266,6 @@ export function PosterPicker({
             ) : data ? (
               <>
                 <div
-                  role="radiogroup"
-                  aria-labelledby="poster-dialog-title"
                   className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-3 pt-1"
                 >
                   {data.posters.map((p, i) => {
@@ -275,8 +274,8 @@ export function PosterPicker({
                       <div key={p.path} className="relative flex flex-col gap-1">
                         <button
                           type="button"
-                          role="radio"
-                          aria-checked={checked}
+                          // Each tile acts at once (saves), so it is a button that says whether it is the current one.
+                          aria-pressed={checked}
                           aria-label={t('poster.option', { n: i + 1 })}
                           disabled={pending}
                           onClick={() => choose(p.path)}

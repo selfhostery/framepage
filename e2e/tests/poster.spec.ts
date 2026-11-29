@@ -25,7 +25,7 @@ async function start(page: Page, key: AccountKey, ...tmdbIds: number[]) {
 const hero = (page: Page, name = 'Poster') => page.getByRole('group', { name })
 const heroImg = (page: Page, name = 'Poster') => hero(page, name).locator('img')
 const picker = (page: Page, name = 'Poster') => page.getByRole('dialog', { name, exact: true })
-const tiles = (page: Page, name = 'Poster') => picker(page, name).getByRole('radio')
+const tiles = (page: Page, name = 'Poster') => picker(page, name).getByRole('button', { name: /^(Poster|Постер) \d+$/ })
 const viewer = (page: Page, name = 'Poster at full size') => page.getByRole('dialog', { name })
 const toast = (page: Page) => page.getByRole('status')
 
@@ -52,9 +52,9 @@ test('change the poster from a tile: hero, toast, my list, reload', async ({ pag
   await openPicker(page)
   await expect(picker(page)).toContainText('English posters from TMDB. Only you see your choice.')
   await expect(tiles(page)).toHaveCount(3)
-  await expect(tiles(page).first()).toHaveAttribute('aria-checked', 'true')
-  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'false')
-  await expect(picker(page).getByRole('radiogroup')).toBeVisible()
+  await expect(tiles(page).first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-pressed', 'false')
+  await expect(tiles(page).first()).toBeVisible()
   await expect(tiles(page).first()).toContainText('default')
   await expect(tiles(page).nth(1)).not.toContainText('default')
 
@@ -69,8 +69,8 @@ test('change the poster from a tile: hero, toast, my list, reload', async ({ pag
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
   // The picker remembers it, too.
   await openPicker(page)
-  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'true')
-  await expect(tiles(page).first()).toHaveAttribute('aria-checked', 'false')
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(tiles(page).first()).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('undo restores the previous poster', async ({ page }) => {
@@ -495,7 +495,7 @@ test('undo restores what the server replaced, even when an earlier undo was stil
 
   // The picker still shows B as current, but takes no choice while the undo runs.
   await openPicker(page)
-  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'true')
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
   await expect(tiles(page).nth(2)).toBeDisabled()
   release()
   await expect(tiles(page).nth(2)).toBeEnabled()
@@ -619,14 +619,14 @@ test('an open picker shows the right current poster after an Undo finishes', asy
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => held).toBe(1)
   await openPicker(page)
-  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'true')
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
   // While the Undo runs, nothing can be chosen (a click on "current" would just close the picker).
   await expect(tiles(page).nth(1)).toBeDisabled()
   await expect(tiles(page).first()).toBeDisabled()
 
   release()
-  await expect(tiles(page).first()).toHaveAttribute('aria-checked', 'true')
-  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'false')
+  await expect(tiles(page).first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-pressed', 'false')
   await expect(tiles(page).first()).toBeEnabled()
   await expect(tiles(page).nth(1)).toBeEnabled()
 })

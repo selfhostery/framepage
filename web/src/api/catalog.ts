@@ -247,9 +247,11 @@ function posterMutation(qc: QueryClient, scopeTitleId: number) {
     scope: { id: `poster-${scopeTitleId}` },
     mutationFn: (v: PosterSave) =>
       api<PosterSaved>(`/list/${v.titleId}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) }),
+    // Returned, so the save stays pending until an open picker has its new "current":
+    // until then it must not act on the old one.
     onSuccess: (_: PosterSaved, v: PosterSave) => {
       invalidateMovie(qc)
-      void qc.invalidateQueries({ queryKey: ['posters', v.lang, v.titleId] })
+      return qc.invalidateQueries({ queryKey: ['posters', v.lang, v.titleId] })
     },
   }
 }
