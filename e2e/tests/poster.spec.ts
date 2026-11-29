@@ -337,12 +337,20 @@ const focusedIn = (page: Page) =>
     return d.getAttribute('aria-label') ?? document.getElementById(d.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''
   })
 
-/** Presses a key, and the focus must be in the dialog `name` (or passing through the browser). */
+/**
+ * Presses a key `times` times. Each time the focus must be in the dialog `name`, or
+ * passing through the browser, and the dialog must be seen at least once (a run
+ * of presses may not stay in the browser's own interface).
+ */
 async function tabInside(page: Page, name: string, key = 'Tab', times = 1) {
+  const seen: string[] = []
   for (let i = 0; i < times; i++) {
     await page.keyboard.press(key)
-    expect([name, 'browser']).toContain(await focusedIn(page))
+    const where = await focusedIn(page)
+    expect([name, 'browser']).toContain(where)
+    seen.push(where)
   }
+  expect(seen).toContain(name)
 }
 
 test('Tab stays inside the dialog on top: picker, then the viewer opened from it', async ({ page }) => {
@@ -495,4 +503,117 @@ test('undo restores what the server replaced, even when an earlier undo was stil
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
   await page.reload()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
+})
+
+test('a save finished after leaving the page still shows its toast, and Undo works', async ({ page }) => {
+  await start(page, 'posterLeft', 157336)
+  await page.goto('/')
+  await page.getByRole('link', { name: /Interstellar/ }).click()
+  await openPicker(page)
+
+  // The save is held back by the "server"; meanwhile the user leaves the page.
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let held = 0
+  await page.route('**/api/list/*/poster', async (route) => {
+    held++
+    await gate
+    await route.fallback()
+  })
+  await tiles(page).nth(1).click()
+  await expect.poll(() => held).toBe(1)
+  await page.goBack()
+  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+
+  release()
+  await expect(toast(page)).toContainText('Poster changed')
+  await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+  await page.unroute('**/api/list/*/poster')
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar.jpg'))
+})
+
+test('a failed save after leaving the page is told in a toast', async ({ page }) => {
+  await start(page, 'posterLeftFails', 157336)
+  await page.goto('/')
+  await page.getByRole('link', { name: /Interstellar/ }).click()
+  await openPicker(page)
+
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let held = 0
+  await page.route('**/api/list/*/poster', async (route) => {
+    held++
+    await gate
+    await route.abort('failed')
+  })
+  await tiles(page).nth(1).click()
+  await expect.poll(() => held).toBe(1)
+  await page.goBack()
+  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+  release()
+  await expect(toast(page)).toContainText('The poster was not saved. No connection to the server')
+})
+
+test('an open picker shows the right current poster after an Undo finishes', async ({ page }) => {
+  await start(page, 'posterPickerFresh', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  await tiles(page).nth(1).click()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+
+  // The Undo is held back; the picker opens meanwhile and still shows the own poster as current.
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let held = 0
+  await page.route('**/api/list/*/poster', async (route) => {
+    held++
+    await gate
+    await route.fallback()
+  })
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => held).toBe(1)
+  await openPicker(page)
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'true')
+
+  release()
+  await expect(tiles(page).first()).toHaveAttribute('aria-checked', 'true')
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'false')
+})
+
+test("an Undo keeps its own movie's order after the user went to another movie and back", async ({ page }) => {
+  await start(page, 'posterUndoScope', 157336, 129)
+  await page.goto('/')
+  await page.getByRole('link', { name: /Interstellar/ }).click()
+  await openPicker(page)
+  await tiles(page).nth(1).click()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+
+  // The Undo's request is held back by the "server"; later ones are recorded.
+  const sent: (string | null)[] = []
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/list/*/poster', async (route) => {
+    sent.push((route.request().postDataJSON() as { path: string | null }).path)
+    if (sent.length === 1) await gate
+    await route.fallback()
+  })
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => sent.length).toBe(1)
+
+  // To the other movie and back, without reloading: the Undo must still be queued with the first movie's saves.
+  await page.goBack()
+  await page.getByRole('link', { name: /Spirited Away/ }).click()
+  await expect(hero(page)).toBeVisible()
+  await page.goBack()
+  await page.getByRole('link', { name: /Interstellar/ }).click()
+  await openPicker(page)
+  await tiles(page).nth(2).click()
+  await page.waitForTimeout(500)
+  expect(sent).toEqual([null]) // the new choice waits for the Undo
+
+  release()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
+  expect(sent).toEqual([null, '/interstellar-en-3.jpg'])
+  expect((await (await page.request.get('/api/movies/tmdb/157336?lang=en')).json()).posterPath).toBe('/interstellar-en-3.jpg')
 })

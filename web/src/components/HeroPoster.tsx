@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSetPoster, type Movie } from '../api/catalog'
+import { useSetPoster, useUndoPoster, type Movie } from '../api/catalog'
 import type { Language } from '../i18n'
 import { errorMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
@@ -23,11 +23,22 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const [picker, setPicker] = useState(false)
   const changeRef = useRef<HTMLButtonElement>(null)
 
-  // Undo runs from the toast, after the picker is gone: a failure is shown in a new
-  // toast that keeps "Undo", so it can be tried again. It restores the language the
-  // choice was made in, whatever the interface language is by then.
+  const savePoster = useUndoPoster()
+  // The save finishes (and is announced) even after the user left the page; the dialog and the focus are only touched while it is here.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+
+  // Undo runs from the toast, after the picker is gone, and maybe from another movie's page:
+  // it is saved in its own movie's scope. A failure is shown in a new toast that keeps "Undo",
+  // so it can be tried again. It restores the language the choice was made in, whatever the
+  // interface language is by then.
   const undo = (id: number, lang: Language, path: string | null) => {
-    set.mutateAsync({ titleId: id, lang, path }).catch((err: unknown) => {
+    savePoster({ titleId: id, lang, path }).catch((err: unknown) => {
       toast.show(t('poster.undoFailed', { reason: errorMessage(t, err) }), {
         label: t('toast.undo'),
         onClick: () => undo(id, lang, path),
@@ -38,21 +49,25 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const choose = (next: string | null) => {
     if (titleId === undefined) return
     const lang = locale
-    set.mutate(
-      { titleId, lang, path: next },
-      {
-        // Undo restores what the server says this save replaced; the picker's
-        // "current" can be stale while an earlier save is still queued.
-        onSuccess: ({ previous }) => {
+    // mutateAsync, not per-call callbacks: those don't run once the user has left the page,
+    // and the toast must appear anyway. Undo restores what the server says this save replaced;
+    // the picker's "current" can be stale while an earlier save is still queued.
+    set
+      .mutateAsync({ titleId, lang, path: next })
+      .then(({ previous }) => {
+        toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
+          label: t('toast.undo'),
+          onClick: () => undo(titleId, lang, previous),
+        })
+        if (here.current) {
           setPicker(false)
-          toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
-            label: t('toast.undo'),
-            onClick: () => undo(titleId, lang, previous),
-          })
           changeRef.current?.focus()
-        },
-      },
-    )
+        }
+      })
+      .catch((err: unknown) => {
+        // While the picker is open the failure shows in it (set.error); after the user left, only a toast can tell.
+        if (!here.current) toast.show(t('poster.saveFailed', { reason: errorMessage(t, err) }))
+      })
   }
   const openPicker = () => {
     set.reset()

@@ -94,6 +94,7 @@ export const en = {
   'poster.counter': '{{n}} / {{total}}',
   'poster.changed': 'Poster changed',
   'poster.changedToDefault': 'Back to the default poster',
+  'poster.saveFailed': 'The poster was not saved. {{reason}}',
   'poster.undoFailed': 'The poster was not restored. {{reason}}',
 
   'settings.title': 'Settings',

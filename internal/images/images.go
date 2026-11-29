@@ -22,6 +22,11 @@ var Sizes = []string{"w92", "w185", "w342", "w500", "w780", "w1280"}
 
 var fileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$`)
 
+// ValidFileName reports whether file is a name the cache accepts (and so a
+// TMDB image file name the app may store): one name, no folders, no dots but
+// the extension's.
+func ValidFileName(file string) bool { return fileName.MatchString(file) }
+
 // ErrBadRequest means the size or file name is not allowed.
 var ErrBadRequest = errors.New("images: bad size or file name")
 

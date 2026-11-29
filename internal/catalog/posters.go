@@ -74,6 +74,14 @@ func (s *Service) Posters(ctx context.Context, userID, titleID int64, lang strin
 		return PosterChoices{}, err
 	}
 	out.Current = ts[0].Text(lang).PosterPath
+	// TMDB may no longer list the saved poster: it is still the current one, so the picker must show it.
+	if out.Current != "" && !slices.ContainsFunc(out.Posters, func(o PosterOption) bool { return o.Path == out.Current }) {
+		at := 0
+		if len(out.Posters) > 0 && out.Posters[0].Path == def {
+			at = 1
+		}
+		out.Posters = slices.Insert(out.Posters, at, PosterOption{Path: out.Current})
+	}
 	return out, nil
 }
 

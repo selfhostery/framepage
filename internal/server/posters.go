@@ -3,14 +3,18 @@ package server
 import (
 	"errors"
 	"net/http"
-	"regexp"
 	"slices"
+	"strings"
 
 	"framepage/internal/catalog"
+	"framepage/internal/images"
 )
 
-// A TMDB image path: one file name, no folders.
-var posterPathRe = regexp.MustCompile(`^/[A-Za-z0-9._-]+\.(jpg|jpeg|png)$`)
+// validPosterPath: a TMDB image path is "/" and one file name the image cache
+// accepts, so a saved choice can always be served.
+func validPosterPath(p string) bool {
+	return strings.HasPrefix(p, "/") && images.ValidFileName(p[1:])
+}
 
 func (s *server) writePosterError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
@@ -83,7 +87,7 @@ func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !req.Path.set:
 		p.add("path", problemRequired)
-	case !req.Path.null && !posterPathRe.MatchString(req.Path.value):
+	case !req.Path.null && !validPosterPath(req.Path.value):
 		p.add("path", problemInvalid)
 	}
 	if len(p) > 0 {

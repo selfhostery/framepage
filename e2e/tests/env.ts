@@ -122,6 +122,10 @@ export const ACCOUNT_KEYS = [
   'posterUndoLanguage',
   'posterOrder',
   'posterUndoQueued',
+  'posterLeft',
+  'posterLeftFails',
+  'posterPickerFresh',
+  'posterUndoScope',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

@@ -248,9 +248,21 @@ func TestPosterEndpointsErrors(t *testing.T) {
 	if got := getPosters(t, user, m.TitleID, "en"); got.CurrentPath != "/kept.jpg" {
 		t.Fatalf("the choice was changed by a request without path: %q", got.CurrentPath)
 	}
-	for _, p := range []string{"/a.jpg", "/a_b-c.1.png", "/ABC123.jpeg"} {
+	// TMDB does not list /kept.jpg, but it is the current poster: the picker still offers (and so can mark) it.
+	if got := getPosters(t, user, m.TitleID, "en"); fmt.Sprint(got.paths()) != "[/interstellar.jpg /kept.jpg /interstellar-en-2.jpg /interstellar-en-3.jpg]" {
+		t.Fatalf("a saved poster TMDB does not list is missing from the options: %v", got.paths())
+	}
+	for _, p := range []string{"/a.jpg", "/a_b-c.png", "/ABC123.jpeg"} {
 		setPoster(t, user, m.TitleID, "en", p)
 	}
+	// Only names the image cache can serve: no dots but the extension's, at most 100 characters, no folders.
+	for _, p := range []string{"/a_b-c.1.png", "/" + strings.Repeat("a", 101) + ".jpg", "/a/b.jpg", "a.jpg"} {
+		resp := user.do(t, http.MethodPut, path, map[string]any{"lang": "en", "path": p})
+		if e := expectError(t, resp, http.StatusUnprocessableEntity, "validation_failed"); e.Fields["path"] != "invalid" {
+			t.Fatalf("%q: fields = %v, want path: invalid", p, e.Fields)
+		}
+	}
+	setPoster(t, user, m.TitleID, "en", "/"+strings.Repeat("a", 100)+".jpg")
 	e = expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%d/posters?lang=de", m.TitleID), nil), http.StatusUnprocessableEntity, "validation_failed")
 	if _, ok := e.Fields["lang"]; !ok {
 		t.Fatalf("lang field: %v", e.Fields)

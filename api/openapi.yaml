@@ -896,7 +896,8 @@ paths:
         Asks TMDB, so a client calls it only when the poster picker opens. Only
         posters with text in the asked language are listed (textless ones and
         other languages are left out), in TMDB's order; the default poster is
-        always among them. `imageBaseUrl` is TMDB's image server: a client
+        always among them, and so is the user's current poster even when TMDB
+        no longer lists it. `imageBaseUrl` is TMDB's image server: a client
         shows these posters straight from it (no key needed), so only the poster
         the user picks is saved by the server. A movie that is not in the user's
         list is `not_in_list`.
@@ -985,7 +986,7 @@ paths:
               additionalProperties: false
               properties:
                 lang: { type: string, enum: [ru, en] }
-                path: { type: [string, "null"], description: "A file name with a leading slash and no folders, ending in `.jpg`, `.jpeg` or `.png`. Must be sent; `null` goes back to the default." }
+                path: { type: [string, "null"], pattern: '^/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$', description: "A file name with a leading slash, no folders and no dots but the extension's, up to 100 characters before it; the same rule as for `/api/images`. Must be sent; `null` goes back to the default." }
             example: { lang: en, path: /example-2.jpg }
       responses:
         "200":

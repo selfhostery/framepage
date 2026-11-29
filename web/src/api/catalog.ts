@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MutationObserver, keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import { ApiError, api, post } from './client'
 
@@ -230,25 +230,51 @@ export function useMoviePosters(titleId: number, lang: Language, enabled: boolea
   })
 }
 
+type PosterSave = { titleId: number; lang: Language; path: string | null }
+type PosterSaved = { posterPath: string; posterCustom: boolean; previous: string | null }
+
+/**
+ * The options of a poster save for one movie. The scope makes saves for one
+ * movie run one after another, like its other changes. After a save the movie
+ * everywhere, and a picker that is open for it (its "current"), are refetched.
+ */
+function posterMutation(qc: QueryClient, scopeTitleId: number) {
+  return {
+    scope: { id: `poster-${scopeTitleId}` },
+    mutationFn: (v: PosterSave) =>
+      api<PosterSaved>(`/list/${v.titleId}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) }),
+    onSuccess: (_: PosterSaved, v: PosterSave) => {
+      invalidateMovie(qc)
+      void qc.invalidateQueries({ queryKey: ['posters', v.lang, v.titleId] })
+    },
+  }
+}
+
 /**
  * Picks the user's own poster for a language; path null goes back to the
- * default. The language is part of the call (not of the hook), so an Undo that
- * runs after the interface language changed still restores the right one. Saves
- * for one movie run one after another (a mutation scope), like its other changes.
- * The answer says which own poster the save replaced (null: the default), read
- * by the server right before the write: that is what an Undo restores.
+ * default. The language is part of the call (not of the hook), so it is saved in
+ * the language it was chosen in. Saves for one movie run one after another (a
+ * mutation scope). The answer says which own poster the save replaced (null: the
+ * default), read by the server right before the write: that is what an Undo
+ * restores. For the movie the page shows; an Undo, which can run on another
+ * page, uses {@link useUndoPoster}.
  */
 export function useSetPoster(titleId: number | undefined) {
   const qc = useQueryClient()
-  return useMutation({
-    scope: { id: `poster-${titleId ?? 0}` },
-    mutationFn: (v: { titleId: number; lang: Language; path: string | null }) =>
-      api<{ posterPath: string; posterCustom: boolean; previous: string | null }>(`/list/${v.titleId}/poster`, {
-        method: 'PUT',
-        body: JSON.stringify({ lang: v.lang, path: v.path }),
-      }),
-    onSuccess: () => invalidateMovie(qc),
-  })
+  return useMutation(posterMutation(qc, titleId ?? 0))
+}
+
+/**
+ * Saves a poster for the movie in the call, in that movie's scope, wherever the
+ * user is by now. A hook's scope is fixed by the movie of the page it was made
+ * on, so an Undo made there would queue (or not queue) in the wrong place after
+ * the user went to another movie; this makes one observer per call instead, with
+ * the scope of the call's own movie. Nothing here belongs to a component, so it
+ * works after the page is gone.
+ */
+export function useUndoPoster() {
+  const qc = useQueryClient()
+  return (v: PosterSave) => new MutationObserver(qc, posterMutation(qc, v.titleId)).mutate(v)
 }
 
 /** Address of a TMDB image on OUR server (it keeps a copy); null when there is none. */

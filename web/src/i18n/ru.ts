@@ -95,6 +95,7 @@ export const ru: Record<MessageKey, string> = {
   'poster.counter': '{{n}} / {{total}}',
   'poster.changed': 'Постер изменён',
   'poster.changedToDefault': 'Вернули постер по умолчанию',
+  'poster.saveFailed': 'Постер не сохранён. {{reason}}',
   'poster.undoFailed': 'Постер не восстановлен. {{reason}}',
 
   'settings.title': 'Настройки',
