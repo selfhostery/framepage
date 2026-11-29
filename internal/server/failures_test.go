@@ -46,6 +46,27 @@ func (f *flakyStore) CreateFirstAdmin(ctx context.Context, email, hash string) (
 	return f.DataStore.CreateFirstAdmin(ctx, email, hash)
 }
 
+func (f *flakyStore) RegisterUser(ctx context.Context, email, hash string) (store.User, error) {
+	if f.failing("RegisterUser") {
+		return store.User{}, errDiskOnFire
+	}
+	return f.DataStore.RegisterUser(ctx, email, hash)
+}
+
+func (f *flakyStore) RegistrationOpen(ctx context.Context) (bool, error) {
+	if f.failing("RegistrationOpen") {
+		return false, errDiskOnFire
+	}
+	return f.DataStore.RegistrationOpen(ctx)
+}
+
+func (f *flakyStore) SetRegistrationOpen(ctx context.Context, open bool) error {
+	if f.failing("SetRegistrationOpen") {
+		return errDiskOnFire
+	}
+	return f.DataStore.SetRegistrationOpen(ctx, open)
+}
+
 func (f *flakyStore) UserByEmail(ctx context.Context, email string) (store.User, error) {
 	if f.failing("UserByEmail") {
 		return store.User{}, errDiskOnFire
@@ -180,4 +201,41 @@ func TestSessionLoadDatabaseError(t *testing.T) {
 	}
 	fs.set("UserBySession", false)
 	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+}
+
+func TestRegistrationStatusDatabaseError(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	fs.set("RegistrationOpen", true)
+	expectInternal(t, env.newClient().do(t, http.MethodGet, "/api/registration", nil))
+}
+
+func TestSetRegistrationDatabaseError(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	admin := env.setupAdmin(t)
+	fs.set("SetRegistrationOpen", true)
+	expectInternal(t, admin.do(t, http.MethodPut, "/api/admin/registration", map[string]bool{"open": true}))
+	fs.set("SetRegistrationOpen", false)
+	if registrationOpen(t, admin) {
+		t.Fatal("a failed change must leave registration closed")
+	}
+}
+
+func TestRegisterDatabaseErrors(t *testing.T) {
+	for _, method := range []string{"RegistrationOpen", "RegisterUser", "CreateSession"} {
+		t.Run(method, func(t *testing.T) {
+			env, fs := newFlakyEnv(t)
+			setRegistration(t, env.setupAdmin(t), true)
+			fs.set(method, true)
+			c := env.newClient()
+			expectInternal(t, c.do(t, http.MethodPost, "/api/register", anna))
+			if c.cookie(sessionCookie) != nil {
+				t.Fatal("a failed sign-up must not set a session cookie")
+			}
+			fs.set(method, false)
+			if method == "RegisterUser" {
+				// Nothing was created, so the same sign-up works once the database is back.
+				expectStatus(t, c.do(t, http.MethodPost, "/api/register", anna), http.StatusCreated)
+			}
+		})
+	}
 }

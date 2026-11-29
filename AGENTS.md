@@ -44,12 +44,12 @@ Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is cl
 cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id) and session tokens
-internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts
+internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts, registration
 internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose)
 internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
-web/src/pages/      one file per screen (first run, sign-in, start page)
+web/src/pages/      one file per screen (first run, sign-in, sign-up, start page, server settings)
 web/src/components/ shared parts; components/ui has the basic form pieces
 web/src/api/        server calls as TanStack Query hooks
 web/src/lib/        helpers: theme, validation, error texts, safe redirects
@@ -61,9 +61,9 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 
 **Go**
 - HTTP routing uses `net/http` with Go 1.22 patterns.
-- Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it. Validation errors are 422 `validation_failed` with `fields: {name: code}` (`required`, `too_short`, `too_long`, `invalid`, `weak`).
+- Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it. Validation errors are 422 `validation_failed` with `fields: {name: code}` (`required`, `too_short`, `too_long`, `invalid`, `weak`, `taken`).
 - The API is described in `api/openapi.yaml`, not in prose docs. Adding or changing an endpoint, a status code, a field or an error code changes the spec in the same pull request. The API tests check the answers they get against it (except the catch-all 404 and the CSRF guard's answers for methods a path doesn't have), so a change no test exercises, such as a new request field, still needs the spec updated by hand and an API test.
-- New endpoints: wrap anything that needs an account in `requireUser` and take the user from `currentUser(r)`; the role comes from the database on every request, never from the client. Request bodies are JSON read with `decodeJSON` (unknown fields are refused); state-changing requests pass the CSRF guard in `guardCrossSite`. Passwords go only through `internal/auth`, and session tokens are stored only as their SHA-256. Details: [docs/development.md](docs/development.md#accounts-and-security).
+- New endpoints: wrap anything that needs an account in `requireUser` (administrators only: `requireAdmin`) and take the user from `currentUser(r)`; the role comes from the database on every request, never from the client. Request bodies are JSON read with `decodeJSON` (unknown fields are refused); state-changing requests pass the CSRF guard in `guardCrossSite`. Passwords go only through `internal/auth`, and session tokens are stored only as their SHA-256. Details: [docs/development.md](docs/development.md#accounts-and-security).
 - `gofmt` is mandatory; comments explain *why*.
 - Only `internal/store` talks to the database. Migrations: a new numbered file in `internal/store/migrations` starting with `-- +goose Up`; never edit one that has been applied; tables are `STRICT`. Every migration updates `docs/database.md` (diagram, tables, example rows) in the same pull request.
 

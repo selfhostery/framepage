@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useLogin } from '../api/auth'
+import { useRegistrationStatus } from '../api/registration'
 import { AuthLayout } from '../components/AuthLayout'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -15,6 +16,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const login = useLogin()
+  const registration = useRegistrationStatus()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [problems, setProblems] = useState<Record<string, string>>({})
@@ -67,6 +69,14 @@ export function LoginPage() {
           {login.isPending ? t('login.submitting') : t('login.submit')}
         </Button>
       </form>
+      {registration.data?.open && (
+        <p className="text-sm text-muted">
+          {t('login.noAccount')}{' '}
+          <Link to="/register" className="font-semibold text-accent-text hover:underline">
+            {t('login.toRegister')}
+          </Link>
+        </p>
+      )}
     </AuthLayout>
   )
 }

@@ -12,6 +12,7 @@ import (
 var (
 	ErrNotFound     = errors.New("store: not found")
 	ErrAlreadySetUp = errors.New("store: an administrator already exists")
+	ErrEmailTaken   = errors.New("store: e-mail is already in use")
 )
 
 // Role of an account.
@@ -85,6 +86,56 @@ func (s *Store) CreateFirstAdmin(ctx context.Context, email, passwordHash string
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return User{}, ErrAlreadySetUp
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+	return s.UserByID(ctx, id)
+}
+
+// CreateUser adds an account; email must already be lower-case. ErrEmailTaken
+// if an account with that e-mail exists (decided by the UNIQUE constraint, so
+// two racing sign-ups can't both win).
+func (s *Store) CreateUser(ctx context.Context, email, passwordHash string, role Role) (User, error) {
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO users (email, display_name, password_hash, role) VALUES (?, '', ?, ?)`,
+		email, passwordHash, role)
+	if isUniqueViolation(err) {
+		return User{}, ErrEmailTaken
+	}
+	if err != nil {
+		return User{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+	return s.UserByID(ctx, id)
+}
+
+// RegisterUser creates a regular account, but only while registration is
+// open: the check and the insert are one statement, so closing registration
+// also stops sign-ups that were already on their way (hashing the password).
+// ErrRegistrationClosed when closed, ErrEmailTaken when the e-mail is in use.
+func (s *Store) RegisterUser(ctx context.Context, email, passwordHash string) (User, error) {
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO users (email, display_name, password_hash, role)
+		SELECT ?, '', ?, ?
+		WHERE EXISTS (SELECT 1 FROM app_settings WHERE key = ? AND value = '1')`,
+		email, passwordHash, RoleUser, settingRegistrationOpen)
+	if isUniqueViolation(err) {
+		return User{}, ErrEmailTaken
+	}
+	if err != nil {
+		return User{}, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return User{}, err
+	}
+	if n == 0 {
+		return User{}, ErrRegistrationClosed
 	}
 	id, err := res.LastInsertId()
 	if err != nil {

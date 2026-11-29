@@ -66,6 +66,18 @@ func (s *server) requireUser(next http.Handler) http.Handler {
 	})
 }
 
+// requireAdmin answers 401 when signed out and 403 for non-administrators.
+// The role is the one just read from the database.
+func (s *server) requireAdmin(next http.Handler) http.Handler {
+	return s.requireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, _ := currentUser(r); u.Role != store.RoleAdmin {
+			writeError(w, http.StatusForbidden, "forbidden", "administrators only")
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
 // guardCrossSite blocks state-changing API requests coming from other sites
 // (CSRF). Together with SameSite=Lax cookies: such requests must be JSON
 // (a plain HTML form can't send that) and, when the browser says where they

@@ -14,6 +14,7 @@ const (
 	problemTooLong  = "too_long"
 	problemInvalid  = "invalid"
 	problemWeak     = "weak"
+	problemTaken    = "taken"
 )
 
 // Limits clients show to the user as well; change them together.

@@ -71,6 +71,35 @@ func TestFirstAdminConcurrent(t *testing.T) {
 	}
 }
 
+func TestCreateUser(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	u, err := s.CreateUser(ctx, "anna@example.com", "hash", RoleUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Role != RoleUser || u.Email != "anna@example.com" || u.DisplayName != "" || u.PasswordHash != "hash" || u.ID == 0 || u.CreatedAt.IsZero() {
+		t.Fatalf("unexpected user: %+v", u)
+	}
+	if got, err := s.UserByEmail(ctx, "anna@example.com"); err != nil || got != u {
+		t.Fatalf("UserByEmail: %+v %v", got, err)
+	}
+	if _, err := s.CreateUser(ctx, "anna@example.com", "other", RoleUser); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("same e-mail: err = %v, want ErrEmailTaken", err)
+	}
+	// An administrator's address is taken too.
+	if _, err := s.CreateUser(ctx, "victor@example.com", "hash", RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateUser(ctx, "victor@example.com", "hash", RoleUser); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("admin's e-mail: err = %v, want ErrEmailTaken", err)
+	}
+	// A role the table doesn't know is a plain database error, not "taken".
+	if _, err := s.CreateUser(ctx, "x@example.com", "hash", Role("root")); err == nil || errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("unknown role: err = %v", err)
+	}
+}
+
 func TestUserLookups(t *testing.T) {
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	ctx := context.Background()
@@ -208,5 +237,36 @@ func TestDeletingUserDeletesSessions(t *testing.T) {
 	// A session for a user that doesn't exist is refused (foreign keys are on).
 	if err := s.CreateSession(ctx, "h2", 999, testNow, testNow.Add(time.Hour)); err == nil {
 		t.Fatal("session for a missing user must be refused")
+	}
+}
+
+func TestRegisterUserOnlyWhileOpen(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	if _, err := s.RegisterUser(ctx, "anna@example.com", "hash"); !errors.Is(err, ErrRegistrationClosed) {
+		t.Fatalf("closed by default: err = %v, want ErrRegistrationClosed", err)
+	}
+	if err := s.SetRegistrationOpen(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.RegisterUser(ctx, "anna@example.com", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Role != RoleUser || u.Email != "anna@example.com" {
+		t.Fatalf("user = %+v", u)
+	}
+	if _, err := s.RegisterUser(ctx, "anna@example.com", "hash"); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("same e-mail: err = %v, want ErrEmailTaken", err)
+	}
+	// Closing stops a sign-up that was already admitted by the handler's early check.
+	if err := s.SetRegistrationOpen(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RegisterUser(ctx, "boris@example.com", "hash"); !errors.Is(err, ErrRegistrationClosed) {
+		t.Fatalf("after closing: err = %v, want ErrRegistrationClosed", err)
+	}
+	if _, err := s.UserByEmail(ctx, "boris@example.com"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no account may be created after closing: err = %v", err)
 	}
 }

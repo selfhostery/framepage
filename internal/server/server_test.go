@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -173,4 +175,14 @@ func TestPanicBecomesJSONError(t *testing.T) {
 	if body.Error.Code != "internal" {
 		t.Fatalf("body = %+v", body)
 	}
+}
+
+// newPassword returns a random password that meets the rules. Tests never
+// write passwords in the code (the repository's "no secrets" check).
+func newPassword() string {
+	b := make([]byte, 9)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return "Pw-" + base64.RawURLEncoding.EncodeToString(b) + "-7a"
 }

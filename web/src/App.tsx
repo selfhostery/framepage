@@ -4,14 +4,16 @@ import { AppShell } from './components/AppShell'
 import { safeNext } from './lib/redirect'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
+import { ServerSettingsPage } from './pages/ServerSettingsPage'
 import { SetupPage } from './pages/SetupPage'
 import { Splash } from './pages/Splash'
 
 /**
  * Decides what the visitor sees:
  * - server without accounts → first-run setup (whatever the URL);
- * - signed out → /login (remembering where they wanted to go);
- * - signed in → the app.
+ * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
+ * - signed in → the app (/server only for administrators).
  */
 export function App() {
   const setup = useSetupStatus()
@@ -37,8 +39,10 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to={safeNext(next)} replace /> : <LoginPage />} />
+      <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
       <Route element={user ? <AppShell user={user} /> : <Navigate to={loginTarget} replace />}>
         <Route index element={<HomePage />} />
+        {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
