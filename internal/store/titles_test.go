@@ -506,3 +506,44 @@ func TestAFreshSaveGivesAMissingPublicID(t *testing.T) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 }
+
+func TestAPlannedEntryHasNoRating(t *testing.T) {
+	s, u, saved := seedCatalog(t)
+	ctx := context.Background()
+	now := time.Now()
+	id := saved[0].ID
+	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, now); err != nil {
+		t.Fatal(err)
+	}
+	str := func(v string) *string { return &v }
+	// Rating a planned entry is refused, and nothing changes.
+	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrRatingNotAllowed) {
+		t.Fatalf("rate planned: %v", err)
+	}
+	// So is moving to planning and rating in one go.
+	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusPlanning), Rating: intp(14)}, now); !errors.Is(err, ErrRatingNotAllowed) {
+		t.Fatalf("planning + rating: %v", err)
+	}
+	// Watched and rated in one request is fine.
+	e, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusCompleted), Rating: intp(14)}, now)
+	if err != nil || e.Rating == nil || *e.Rating != 14 {
+		t.Fatalf("watched + rating: %+v %v", e, err)
+	}
+	// Back to planning: the rating goes.
+	e, err = s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusPlanning)}, now)
+	if err != nil || e.Rating != nil || e.Status != StatusPlanning {
+		t.Fatalf("back to planning: %+v %v", e, err)
+	}
+	// Clearing a rating that isn't there, or changing the note, still works.
+	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true, Note: str("n")}, now); err != nil {
+		t.Fatalf("clear + note: %v", err)
+	}
+	// Not in the list at all is still ErrNotFound.
+	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("not in the list: %v", err)
+	}
+	// Putting back a planned entry with a rating is refused too.
+	if _, err := s.PutEntry(ctx, Entry{UserID: u.ID, TitleID: saved[2].ID, Status: StatusPlanning, Rating: intp(10), AddedAt: now, UpdatedAt: now}); !errors.Is(err, ErrRatingNotAllowed) {
+		t.Fatalf("put planned + rating: %v", err)
+	}
+}

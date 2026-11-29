@@ -14,6 +14,8 @@ var (
 	ErrAlreadySetUp = errors.New("store: an administrator already exists")
 	ErrEmailTaken   = errors.New("store: e-mail is already in use")
 	ErrEntryExists  = errors.New("store: the work is already in the list")
+	// ErrRatingNotAllowed: a planned work can't have a rating (see RatingAllowed).
+	ErrRatingNotAllowed = errors.New("store: a planned work has no rating")
 )
 
 // Role of an account.

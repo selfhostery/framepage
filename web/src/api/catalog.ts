@@ -175,6 +175,8 @@ export function useUpdateEntry(tmdbId: number, lang: Language) {
       const before = qc.getQueryData<Movie>(key)
       if (before?.entry) {
         const entry = { ...before.entry, ...patch }
+        // The server removes the rating of a movie moved to "Plan to watch".
+        if (patch.status === 'planning') entry.rating = null
         qc.setQueryData<Movie>(key, { ...before, entry, status: entry.status })
       }
       return { before }

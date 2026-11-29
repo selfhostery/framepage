@@ -42,7 +42,7 @@ async function rate(page: Page, name: string) {
 }
 
 test('opens from my list and shows the details', async ({ page }) => {
-  await start(page, 'movieDetails', 157336)
+  await start(page, 'movieDetails', 157336, 'completed')
   await page.goto('/')
   await page.getByRole('list', { name: 'My list' }).getByRole('link', { name: /Interstellar/ }).click()
 
@@ -55,7 +55,7 @@ test('opens from my list and shows the details', async ({ page }) => {
   await expect(about).toContainText('November 5, 2014')
   await expect(about).toContainText('Adventure, Drama, Science Fiction')
   await expect(page.getByRole('link', { name: 'Open on TMDB ↗' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336')
-  await expect(status(page)).toContainText('Plan to watch')
+  await expect(status(page)).toContainText('Watched')
   await expect(stars(page)).toHaveAttribute('aria-valuetext', 'No rating')
   // No rating is 0 on the slider, which starts at 0 (never below its minimum).
   await expect(stars(page)).toHaveAttribute('aria-valuenow', '0')
@@ -152,7 +152,7 @@ test('rating: clicking the same value clears it; the keyboard moves by a half', 
 })
 
 test('a change the server refuses is taken back, with a message', async ({ page }) => {
-  await start(page, 'movieErrors', 129)
+  await start(page, 'movieErrors', 129, 'completed') // rated below: a planned movie has no rating
   await gotoMovie(page, 129)
   await page.route('**/api/list/*', (route) =>
     route.request().method() === 'PATCH'
@@ -288,7 +288,7 @@ test('the Undo toast appears even if the page was left before the removal finish
 })
 
 test('a rating saved for a movie removed elsewhere does not bring it back', async ({ page }) => {
-  await start(page, 'movieGone', 129)
+  await start(page, 'movieGone', 129, 'completed')
   await gotoMovie(page, 129)
   await expect(stars(page)).toBeVisible()
   // Removed in another tab or on another device while this page stays open.
@@ -418,7 +418,7 @@ test('a wrong address says the movie is not found', async ({ page }) => {
 })
 
 test('the movie page works in Russian', async ({ page }) => {
-  await start(page, 'movieRussian', 129)
+  await start(page, 'movieRussian', 129, 'completed')
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
   await gotoMovie(page, 129)
   await expect(page.getByRole('heading', { level: 1, name: 'Унесённые призраками' })).toBeVisible()
@@ -426,10 +426,50 @@ test('the movie page works in Russian', async ({ page }) => {
   await expect(about).toContainText('Хаяо Миядзаки')
   await expect(about).toContainText('20 июля 2001')
   const moi = mine(page, 'Моё')
-  await expect(status(page, 'Статус', 'Моё')).toContainText('Хочу посмотреть')
+  await expect(status(page, 'Статус', 'Моё')).toContainText('Просмотрено')
   await saved(page, () => moi.getByTitle('6,5 из 10', { exact: true }).click())
   await expect(moi.getByText('6,5', { exact: true })).toBeVisible()
   await expect(moi.getByRole('slider', { name: 'Моя оценка' })).toHaveAttribute('aria-valuetext', '6,5 из 10')
   await page.goto('/')
   await expect(page.getByRole('list', { name: 'Мой список' })).toContainText('★ 6,5')
+})
+
+test('a movie you plan to watch has no rating; moving a rated one back asks first', async ({ page }) => {
+  await start(page, 'movieRatingPlanned', 157336)
+  await gotoMovie(page, 157336)
+  await expect(status(page)).toContainText('Plan to watch')
+  await expect(stars(page)).toHaveCount(0)
+  await expect(mine(page)).toContainText('You can rate it once you’ve watched it.')
+
+  // No rating yet: changing the status asks nothing.
+  await saved(page, () => pickStatus(page, /Dropped/))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await saved(page, () => pickStatus(page, /Plan to watch/))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await saved(page, () => pickStatus(page, /Watched/))
+  await saved(page, () => rate(page, '7.5'))
+  await expect(stars(page)).toHaveAttribute('aria-valuetext', '7.5 out of 10')
+
+  // With a rating it asks; Cancel (and Escape) leave everything as it was.
+  const dialog = page.getByRole('dialog', { name: 'Remove your rating?' })
+  await pickStatus(page, /Plan to watch/)
+  await expect(dialog).toContainText('“Interstellar” will move to Plan to watch, and your rating of 7.5 will be removed.')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await pickStatus(page, /Plan to watch/)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(status(page)).toContainText('Watched')
+  await expect(stars(page)).toHaveAttribute('aria-valuetext', '7.5 out of 10')
+
+  // Confirmed: the status changes and the rating goes, for good.
+  await pickStatus(page, /Plan to watch/)
+  await saved(page, () => dialog.getByRole('button', { name: 'Remove rating' }).click())
+  await expect(status(page)).toContainText('Plan to watch')
+  await expect(stars(page)).toHaveCount(0)
+  await page.reload()
+  await expect(status(page)).toContainText('Plan to watch')
+  await expect(mine(page)).toContainText('You can rate it once you’ve watched it.')
 })

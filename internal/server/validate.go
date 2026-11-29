@@ -13,8 +13,11 @@ const (
 	problemTooShort = "too_short"
 	problemTooLong  = "too_long"
 	problemInvalid  = "invalid"
-	problemWeak     = "weak"
-	problemTaken    = "taken"
+	// problemNotAllowed: a valid value that the current state doesn't accept
+	// (a rating for a movie the user only plans to watch).
+	problemNotAllowed = "not_allowed"
+	problemWeak       = "weak"
+	problemTaken      = "taken"
 )
 
 // Limits clients show to the user as well; change them together.

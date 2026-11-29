@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, usePreview, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
@@ -8,8 +8,10 @@ import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
 import { HeroPoster } from '../components/HeroPoster'
 import { StarRating } from '../components/StarRating'
 import { StatusSelect } from '../components/StatusSelect'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { FormError } from '../components/ui/FormError'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { formatRating } from '../lib/rating'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
@@ -160,7 +162,7 @@ function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
         {t('movie.mine')}
       </h2>
       {entry ? (
-        <EntryEditor entry={entry} movie={m} tmdbId={tmdbId} />
+        <EntryEditor key={entry.titleId} entry={entry} movie={m} tmdbId={tmdbId} />
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-muted">{t('movie.notInList')}</p>
@@ -204,6 +206,13 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
         },
       },
     )
+  // A movie you only plan to watch has no rating: moving a rated one to
+  // "Plan to watch" removes the rating, so ask first.
+  const [confirmPlanning, setConfirmPlanning] = useState(false)
+  const changeStatus = (s: Status) => {
+    if (s === 'planning' && entry.status !== 'planning' && entry.rating !== null) setConfirmPlanning(true)
+    else patch({ status: s })
+  }
   const failure = update.error ?? remove.error ?? restore.error
   // The restore runs from the toast, after this editor is gone: a failure is shown in
   // a new toast that keeps "Undo", so it can be tried again.
@@ -225,20 +234,36 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
 
   return (
     <>
+      {confirmPlanning && entry.rating !== null && (
+        <ConfirmDialog
+          title={t('movie.planningQuestion')}
+          text={t('movie.planningExplain', { title: m.title, rating: formatRating(locale, entry.rating) })}
+          confirmLabel={t('movie.planningConfirm')}
+          onConfirm={() => {
+            setConfirmPlanning(false)
+            patch({ status: 'planning' })
+          }}
+          onCancel={() => setConfirmPlanning(false)}
+        />
+      )}
       <FormError>{failure ? movieErrorMessage(t, failure) : null}</FormError>
       <div className="grid items-center gap-x-7 gap-y-5 lg:grid-cols-[minmax(240px,320px)_1fr_auto]">
         <div className="flex flex-col gap-2">
           <span id="mine-status" className="text-sm font-semibold">
             {t('movie.status')}
           </span>
-          <StatusSelect value={entry.status} options={statuses} labelId="mine-status" onChange={(s) => patch({ status: s })} />
+          <StatusSelect value={entry.status} options={statuses} labelId="mine-status" onChange={changeStatus} />
         </div>
 
         <div className="flex flex-col gap-2">
           <span id="mine-rating" className="text-sm font-semibold">
             {t('movie.myRating')}
           </span>
-          <StarRating value={entry.rating} labelId="mine-rating" onChange={(v) => patch({ rating: v })} />
+          {entry.status === 'planning' ? (
+            <p className="text-sm text-muted">{t('movie.rateAfterWatching')}</p>
+          ) : (
+            <StarRating value={entry.rating} labelId="mine-rating" onChange={(v) => patch({ rating: v })} />
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-line pt-4 text-[13px] lg:flex-col lg:items-end lg:border-0 lg:pt-0">

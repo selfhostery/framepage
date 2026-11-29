@@ -885,7 +885,11 @@ paths:
       summary: Change the status, rating or note of a movie in the user's list
       description: |
         Send only what changes: the other fields keep their values. `rating`
-        is 0.5 to 10 in steps of 0.5; `null` removes it. An empty object is
+        is 0.5 to 10 in steps of 0.5; `null` removes it. A movie the user only
+        plans to watch has no rating: moving it to `planning` removes the
+        rating (the answer shows it gone), and a rating for a movie that is or
+        becomes `planning` is refused. Status and rating can change together,
+        e.g. `{"status": "completed", "rating": 7.5}`. An empty object is
         refused. A movie that is not in the user's list, including one that is
         in somebody else's, is `not_in_list`.
       security:
@@ -912,8 +916,10 @@ paths:
           description: |
             A field is wrong (`validation_failed`). `status`: `invalid` (not a
             status). `rating`: `invalid` (not a number from 0.5 to 10 in steps
-            of 0.5). `note`: `too_long` (over 2000 characters). `body`:
-            `required` (no field was sent).
+            of 0.5), or `not_allowed` (the movie is, or would become,
+            `planning`: a movie the user only plans to watch has no rating).
+            `note`: `too_long` (over 2000 characters). `body`: `required` (no
+            field was sent).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -987,7 +993,7 @@ paths:
               example: { error: { code: already_in_list, message: this movie is already in your list } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `note` is over 2000 characters (`too_long`) (`validation_failed`)."
+          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), `rating` is given with the status `planning` (`not_allowed`), or `note` is over 2000 characters (`too_long`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -1569,7 +1575,7 @@ components:
               description: Each wrong field and what is wrong with it.
               additionalProperties:
                 type: string
-                enum: [required, too_short, too_long, invalid, weak, taken, rejected]
+                enum: [required, too_short, too_long, invalid, weak, taken, rejected, not_allowed]
 
   parameters:
     Query:
