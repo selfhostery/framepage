@@ -391,3 +391,18 @@ func TestLockedSignInDatabaseError(t *testing.T) {
 	fs.set("LoginLockRemaining", true)
 	expectInternal(t, c.login(t, "locked@example.com", wrongPassword))
 }
+
+// A sign-in that fails inside the server is not a failed attempt: it doesn't
+// count towards the lock, so the right password works once the database is back.
+func TestInternalErrorsDontLockSignIn(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	admin := env.setupAdmin(t)
+	setMaxAttempts(t, admin, 3)
+	c := env.newClient()
+	fs.set("UserByEmail", true)
+	for i := 0; i < 5; i++ {
+		expectInternal(t, c.login(t, adminEmail, adminPassword))
+	}
+	fs.set("UserByEmail", false)
+	expectStatus(t, c.login(t, adminEmail, adminPassword), http.StatusOK)
+}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -148,9 +149,19 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.refuseLogin(w, r, err, now, emailKey, ipKey)
 		return
 	}
+	// An attempt that ends without an answer about the password (database
+	// error, the client went away) was not a failure: give both back, also
+	// when the request's context is already cancelled.
+	release := func() {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = s.Store.ReleaseLoginAttempt(cctx, emailKey, limit)
+		_ = s.Store.ReleaseLoginAttempt(cctx, ipKey, limit*ipLimitFactor)
+	}
 	u, err := s.Store.UserByEmail(ctx, email)
 	known := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		release()
 		s.internalError(w, r, err)
 		return
 	}
@@ -161,9 +172,11 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		err = auth.BurnTime(ctx, req.Password)
 	}
 	if ctx.Err() != nil {
+		release()
 		return // the client went away while waiting for a derivation slot
 	}
 	if err != nil {
+		release()
 		s.internalError(w, r, err)
 		return
 	}
