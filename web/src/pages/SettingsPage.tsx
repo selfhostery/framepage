@@ -56,7 +56,9 @@ function ProfileSection({ user }: { user: User }) {
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
     setName(e.target.value)
     setLocal(null)
-    update.reset() // the old complaint is about the old text
+    // Clear a finished save's complaint (it is about the old text); never
+    // detach a save that is still running.
+    if (!update.isPending) update.reset()
   }
 
   const submit = (e: FormEvent) => {
@@ -70,7 +72,12 @@ function ProfileSection({ user }: { user: User }) {
       if (input instanceof HTMLInputElement) input.focus()
       return
     }
-    update.mutate({ displayName: name.trim() }, { onSuccess: (u) => setName(u.displayName) })
+    const submitted = name.trim()
+    update.mutate(
+      { displayName: submitted },
+      // Keep what was typed meanwhile; only the submitted text takes the saved form.
+      { onSuccess: (u) => setName((draft) => (draft.trim() === submitted ? u.displayName : draft)) },
+    )
   }
 
   return (

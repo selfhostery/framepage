@@ -99,6 +99,8 @@ export function useLogin() {
 export function useUpdateMe() {
   const qc = useQueryClient()
   return useMutation({
+    // One after another: overlapping saves could otherwise finish out of order.
+    scope: { id: 'update-me' },
     mutationFn: (patch: MePatch) => api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
     onMutate: async (patch) => {
       await qc.cancelQueries({ queryKey: meKey })
@@ -111,8 +113,17 @@ export function useUpdateMe() {
       }
       return { before }
     },
-    onError: (_err, _patch, ctx) => {
-      if (ctx?.before) qc.setQueryData(meKey, ctx.before)
+    onError: (_err, patch, ctx) => {
+      const before = ctx?.before
+      if (!before) return
+      // Restore only the fields this save changed; others may have been saved since.
+      qc.setQueryData<User | null>(meKey, (current) => {
+        if (!current) return current
+        const preferences = { ...current.preferences }
+        if (patch.locale) preferences.locale = before.preferences.locale
+        if (patch.theme) preferences.theme = before.preferences.theme
+        return { ...current, preferences }
+      })
     },
     onSuccess: (user) => qc.setQueryData(meKey, user),
   })

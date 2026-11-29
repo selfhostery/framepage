@@ -35,7 +35,9 @@ setup('first run: create the administrator and keep the session', async ({ page,
   // ACCOUNT_KEYS in env.ts). Registration is open only while they are made:
   // this runs before every other test, so nothing can notice, and the switch
   // goes back to what it was, whatever happens.
-  const wasOpen = ((await (await page.request.get('/api/registration')).json()) as { open: boolean }).open
+  const status = await page.request.get('/api/registration')
+  expect(status.status(), await status.text()).toBe(200)
+  const wasOpen = ((await status.json()) as { open: boolean }).open
   if (!wasOpen) await setRegistration(page, true)
   const visitor = await playwright.request.newContext({ baseURL })
   try {

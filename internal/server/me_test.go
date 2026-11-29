@@ -149,6 +149,17 @@ func TestUpdateMeValidation(t *testing.T) {
 		})
 	}
 
+	// An explicit null is refused, also next to a valid field: nothing is saved.
+	for _, body := range []string{`{"locale":null,"theme":"dark"}`, `{"theme":null}`, `{"displayName":null,"locale":"ru"}`} {
+		e := expectError(t, patchMe(t, c, body), http.StatusUnprocessableEntity, "validation_failed")
+		if len(e.Fields) != 1 {
+			t.Fatalf("%s: fields = %v, want one invalid field", body, e.Fields)
+		}
+	}
+	if u := getMe(t, c); u.DisplayName != "Victor" || u.Preferences.Locale != "en" || u.Preferences.Theme != "light" {
+		t.Fatalf("a request with null changed something: %+v", u)
+	}
+
 	// One wrong field refuses the whole request: nothing is saved.
 	e := expectError(t, patchMe(t, c, map[string]string{"displayName": "Other", "theme": "neon"}), http.StatusUnprocessableEntity, "validation_failed")
 	if len(e.Fields) != 1 || e.Fields["theme"] != "invalid" {

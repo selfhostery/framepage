@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,11 +16,37 @@ var (
 	supportedThemes  = []string{"system", "light", "dark"}
 )
 
+// optString is a field that may be left out. Unlike *string it tells
+// "not sent" (keep the value) from an explicit null (refused: none of these
+// fields can be null).
+type optString struct {
+	set, null bool
+	value     string
+}
+
+func (o *optString) UnmarshalJSON(b []byte) error {
+	o.set = true
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		o.null = true
+		return nil
+	}
+	return json.Unmarshal(b, &o.value)
+}
+
+// ptr is the value to save: nil when the field was not sent.
+func (o optString) ptr() *string {
+	if !o.set || o.null {
+		return nil
+	}
+	v := o.value
+	return &v
+}
+
 type updateMeRequest struct {
 	// DisplayName: "" clears it (the UI then shows the e-mail).
-	DisplayName *string `json:"displayName"`
-	Locale      *string `json:"locale"`
-	Theme       *string `json:"theme"`
+	DisplayName optString `json:"displayName"`
+	Locale      optString `json:"locale"`
+	Theme       optString `json:"theme"`
 }
 
 // PATCH /api/me {displayName?, locale?, theme?} → 200 user.
@@ -30,18 +58,24 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := problems{}
-	if req.DisplayName != nil {
-		trimmed := strings.TrimSpace(*req.DisplayName)
-		req.DisplayName = &trimmed
+	for field, o := range map[string]optString{"displayName": req.DisplayName, "locale": req.Locale, "theme": req.Theme} {
+		if o.null {
+			p.add(field, problemInvalid)
+		}
+	}
+	name := req.DisplayName.ptr()
+	if name != nil {
+		trimmed := strings.TrimSpace(*name)
+		name = &trimmed
 		p.add("displayName", checkDisplayName(trimmed))
 	}
-	if req.Locale != nil && !slices.Contains(supportedLocales, *req.Locale) {
+	if l := req.Locale.ptr(); l != nil && !slices.Contains(supportedLocales, *l) {
 		p.add("locale", problemInvalid)
 	}
-	if req.Theme != nil && !slices.Contains(supportedThemes, *req.Theme) {
+	if th := req.Theme.ptr(); th != nil && !slices.Contains(supportedThemes, *th) {
 		p.add("theme", problemInvalid)
 	}
-	if req.DisplayName == nil && req.Locale == nil && req.Theme == nil {
+	if !req.DisplayName.set && !req.Locale.set && !req.Theme.set {
 		p.add("body", problemRequired)
 	}
 	if len(p) > 0 {
@@ -49,7 +83,7 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := s.Store.UpdateProfile(r.Context(), u.ID, store.Profile{
-		DisplayName: req.DisplayName, Locale: req.Locale, Theme: req.Theme,
+		DisplayName: name, Locale: req.Locale.ptr(), Theme: req.Theme.ptr(),
 	})
 	if err != nil {
 		s.internalError(w, r, err)
