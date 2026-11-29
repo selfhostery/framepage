@@ -34,6 +34,8 @@ To run it for development, `docker compose up` is all you need; see [docs/develo
 4. **Series and anime**, then **books and manga**.
 5. **More ways in** — an Android app, a Telegram bot, and access for AI assistants.
 
+The details are in the [roadmap](docs/roadmap.md).
+
 ## Built with AI
 
 Framepage is developed with AI coding assistants based on large language models (mainly Claude). The author decides what to build, approves designs and checks every step in the running app; the code, tests and docs are largely written by the AI. Every change goes through tests and a pull request, and commits made with AI carry a `Co-Authored-By` line.
