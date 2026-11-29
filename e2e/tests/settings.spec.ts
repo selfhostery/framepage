@@ -123,6 +123,30 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     await expect(html(page)).not.toHaveAttribute('data-theme')
   })
 
+  test('a save still waiting in line is not sent after signing out', async ({ page }) => {
+    let patches = 0
+    const held: Array<() => Promise<void>> = []
+    await page.route('**/api/me', (route) => {
+      patches++
+      held.push(() => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }))
+    })
+    // Sign-out is made up too: the shared administrator session must stay valid.
+    await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 204 }))
+    await page.goto('/settings')
+    await chooseTheme(page, 'Dark') // sent at once
+    await chooseTheme(page, 'Light') // waits in line behind it
+    await expect.poll(() => patches).toBe(1)
+
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+
+    await held.shift()!()
+    // Give the queued save every chance to go out; it must not.
+    await page.waitForTimeout(500)
+    expect(patches).toBe(1)
+  })
+
   test('if saving the language fails, the old language comes back', async ({ page }) => {
     await page.route('**/api/me', (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),

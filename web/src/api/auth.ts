@@ -101,33 +101,47 @@ const updateMeKey = ['update-me'] as const
  * its choice simply disappears, so there is nothing to roll back and no other
  * save's value can be undone. Saves run one after another (scope).
  */
-export function useUpdateMe() {
+/** A save and the account it was made for. */
+interface QueuedPatch {
+  patch: MePatch
+  userId: number
+}
+
+export function useUpdateMe(user: User) {
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: updateMeKey,
     scope: { id: 'update-me' },
-    mutationFn: (patch: MePatch) => api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
-    // Remember whose save this is, so a late answer can't touch another account.
-    onMutate: () => ({ userId: qc.getQueryData<User | null>(meKey)?.id }),
+    mutationFn: async ({ patch, userId }: QueuedPatch) => {
+      // A save waits in line behind earlier ones. If its account signed out
+      // meanwhile (or another one signed in), it must not be sent at all:
+      // the browser's session cookie would now belong to someone else.
+      if (qc.getQueryData<User | null>(meKey)?.id !== userId) {
+        throw new ApiError(401, 'unauthenticated', 'the account that made this change is no longer signed in')
+      }
+      return api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) })
+    },
     onSuccess: (user) =>
       // Only while the same account is still signed in: an answer that arrives
       // after signing out (null) or into another account is dropped.
       qc.setQueryData<User | null>(meKey, (current) => (current && current.id === user.id ? user : current)),
   })
+  /** Saves the given fields for this user. */
+  const save = (patch: MePatch, options?: { onSuccess?: (saved: User) => void }) =>
+    mutation.mutate({ patch, userId: user.id }, options)
+  return { ...mutation, save }
 }
 
 /** The account's language and theme, with choices that are still being saved on top. */
 export function useShownPreferences(user: User): Preferences {
   const pending = useMutationState({
     filters: { mutationKey: updateMeKey, status: 'pending' },
-    select: (m) => ({
-      patch: m.state.variables as MePatch | undefined,
-      userId: (m.state.context as { userId?: number } | undefined)?.userId,
-    }),
+    select: (m) => m.state.variables as QueuedPatch | undefined,
   })
   const shown = { ...user.preferences }
-  for (const { patch, userId } of pending) {
-    if (!patch || userId !== user.id) continue
+  for (const queued of pending) {
+    if (!queued || queued.userId !== user.id) continue
+    const { patch } = queued
     if (patch.locale) shown.locale = patch.locale
     if (patch.theme) shown.theme = patch.theme
   }

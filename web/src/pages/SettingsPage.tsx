@@ -43,7 +43,7 @@ function Saved({ show }: { show: boolean }) {
 
 function ProfileSection({ user }: { user: User }) {
   const { t } = useTranslation()
-  const update = useUpdateMe()
+  const update = useUpdateMe(user)
   const [name, setName] = useState(user.displayName)
   const [local, setLocal] = useState<string | null>(null)
   const changed = name.trim() !== user.displayName
@@ -73,7 +73,7 @@ function ProfileSection({ user }: { user: User }) {
       return
     }
     const submitted = name.trim()
-    update.mutate(
+    update.save(
       { displayName: submitted },
       // Keep what was typed meanwhile; only the submitted text takes the saved form.
       { onSuccess: (u) => setName((draft) => (draft.trim() === submitted ? u.displayName : draft)) },
@@ -116,7 +116,7 @@ function ProfileSection({ user }: { user: User }) {
 
 function InterfaceSection({ user }: { user: User }) {
   const { t } = useTranslation()
-  const update = useUpdateMe()
+  const update = useUpdateMe(user)
   // Choices still being saved show at once; a failed save drops back to the saved value.
   const preferences = useShownPreferences(user)
   const { theme } = preferences
@@ -142,7 +142,7 @@ function InterfaceSection({ user }: { user: User }) {
           className="max-w-xs rounded-xl border border-line bg-bg px-3 py-2.5"
           value={language}
           onChange={(e) => {
-            if (isLanguage(e.target.value)) update.mutate({ locale: e.target.value })
+            if (isLanguage(e.target.value)) update.save({ locale: e.target.value })
           }}
         >
           {LANGUAGES.map((l) => (
@@ -170,7 +170,7 @@ function InterfaceSection({ user }: { user: User }) {
                 value={th}
                 className="sr-only"
                 checked={theme === th}
-                onChange={() => update.mutate({ theme: th })}
+                onChange={() => update.save({ theme: th })}
               />
               {t(THEME_LABELS[th])}
             </label>
