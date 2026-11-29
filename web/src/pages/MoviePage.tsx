@@ -162,7 +162,7 @@ function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
         {t('movie.mine')}
       </h2>
       {entry ? (
-        <EntryEditor entry={entry} movie={m} tmdbId={tmdbId} />
+        <EntryEditor key={entry.titleId} entry={entry} movie={m} tmdbId={tmdbId} />
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-muted">{t('movie.notInList')}</p>

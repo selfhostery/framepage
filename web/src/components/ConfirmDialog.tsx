@@ -30,6 +30,9 @@ export function ConfirmDialog({
     if (!dialog.open) dialog.showModal()
     dialog.querySelector<HTMLButtonElement>('[data-cancel]')?.focus()
     return () => {
+      // Close first: while the modal is open the rest of the page is inert and
+      // can't take focus (React's Strict Mode runs this cleanup with it open).
+      if (dialog.open) dialog.close()
       if (before instanceof HTMLElement && before.isConnected) before.focus()
     }
   }, [])
