@@ -3,8 +3,8 @@
 // docs/assets/). Colours are the fixed brand tokens from index.css (the same in
 // both themes). Below 40 px the simplified mark is drawn: no hinge dot, two
 // stripes, no page edges, so it stays readable.
-const NAVY = 'var(--color-brand)'
-const GOLD = 'var(--color-amber)'
+const NAVY = 'var(--brand)'
+const GOLD = 'var(--amber)'
 
 export function Logo({ size = 32 }: { size?: number }) {
   return size < 40 ? <SmallMark size={size} /> : <Mark size={size} />

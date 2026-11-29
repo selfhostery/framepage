@@ -17,6 +17,9 @@
   --status-plan: #3f63d8;
   --status-done: #2d8a4e;
   --status-drop: #c23b4e;
+  /* Brand colours: the same in both themes (logo, focus ring). */
+  --brand: #071a33;
+  --amber: #ffb91f;
   color-scheme: light;
 }
 
@@ -65,8 +68,8 @@
   --color-primary-fg: var(--primary-fg);
   --color-accent-text: var(--accent-text);
   --color-star: var(--star);
-  --color-brand: #071a33;
-  --color-amber: #ffb91f;
+  --color-brand: var(--brand);
+  --color-amber: var(--amber);
   --color-status-plan: var(--status-plan);
   --color-status-done: var(--status-done);
   --color-status-drop: var(--status-drop);
