@@ -60,7 +60,7 @@ func TestMoviePosters(t *testing.T) {
 	if _, err := c.MoviePosters(ctx, key, 1, "en"); !errors.Is(err, tmdb.ErrNotFound) {
 		t.Fatalf("missing movie: %v", err)
 	}
-	if _, err := c.MoviePosters(ctx, tmdb.Key{Value: "ffffffffffffffffffffffffffffffff", Format: tmdb.FormatAPIKey}, 129, "en"); !errors.Is(err, tmdb.ErrRejected) {
+	if _, err := c.MoviePosters(ctx, tmdb.Key{Value: tmdbfake.RejectedAPIKey, Format: tmdb.FormatAPIKey}, 129, "en"); !errors.Is(err, tmdb.ErrRejected) {
 		t.Fatalf("bad key: %v", err)
 	}
 }
