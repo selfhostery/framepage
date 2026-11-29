@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" color="#071A33" viewBox="223 160 790 840" width="790" height="840">
+  <!-- The mark without its tile: one colour, the dark details are cut out, so it works on any background. -->
+  <defs>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254">
+      <rect width="1254" height="1254" fill="#fff"/>
+      <g transform="translate(605 332) rotate(-14)">
+        <circle cx="-330" cy="0" r="24" fill="#000"/>
+        <g fill="#000" stroke="#000" stroke-width="10" stroke-linejoin="round">
+          <path d="M -270 -42 L -175 -42 L -120 42 L -215 42 Z"/>
+          <path d="M -63 -42 L 32 -42 L 87 42 L -8 42 Z"/>
+          <path d="M 144 -42 L 239 -42 L 294 42 L 199 42 Z"/>
+        </g>
+      </g>
+      <rect x="606" y="530" width="27" height="330" rx="13.5" fill="#000"/>
+      <g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+        <path stroke-width="34" d="M 312 834 C 410 800 530 808 606 856"/>
+        <path stroke-width="34" d="M 928 834 C 830 800 710 808 634 856"/>
+        <path stroke-width="52" d="M 722 650 L 785 712 L 900 582"/>
+      </g>
+    </mask>
+  </defs>
+  <g fill="currentColor" mask="url(#cut)">
+    <rect x="-382" y="-53" width="764" height="106" rx="42" transform="translate(605 332) rotate(-14)"/>
+    <path d="M 620 560 C 590 505 505 470 420 470 C 330 470 262 498 254 540 Q 252 548 252 560 L 252 860 C 252 893 278 918 312 914 C 420 900 530 908 596 958 Q 620 980 644 958 C 710 908 820 900 928 914 C 962 918 988 893 988 860 L 988 560 Q 988 548 986 540 C 978 498 910 470 820 470 C 735 470 650 505 620 560 Z"/>
+  </g>
+</svg>

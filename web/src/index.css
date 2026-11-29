@@ -1,18 +1,19 @@
 @import 'tailwindcss';
 
-/* Palette "Graphite + amber" (docs: Решения.md → Палитра интерфейса).
-   Tokens switch with the theme; Tailwind utilities read them (bg-bg, text-muted…).
+/* Palette "Deep navy + golden" — the logo's colours (docs: Решения.md → Палитра интерфейса).
+   Neutrals lean slightly towards the navy. Tokens switch with the theme; Tailwind
+   utilities read them (bg-bg, text-muted…).
    Theme: no data-theme attribute = follow the OS; data-theme="light|dark" = user choice. */
 :root {
-  --bg: #f3f5f7;
+  --bg: #f3f6fa;
   --surface: #ffffff;
-  --line: #dfe4ea;
-  --text: #17202b;
-  --muted: #5a6675;
-  --primary: #1f2a37;
+  --line: #dbe2ec;
+  --text: #0b1b30;
+  --muted: #546378;
+  --primary: #071a33;
   --primary-fg: #ffffff;
-  --accent-text: #9a620a;
-  --star: #e09a12;
+  --accent-text: #8a5800;
+  --star: #e8a10c;
   --status-plan: #3f63d8;
   --status-done: #2d8a4e;
   --status-drop: #c23b4e;
@@ -21,15 +22,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0e141b;
-    --surface: #17202a;
-    --line: #283442;
-    --text: #e7ecf1;
-    --muted: #8c99a8;
-    --primary: #f2b134;
-    --primary-fg: #1f2a37;
-    --accent-text: #f2b134;
-    --star: #f2b134;
+    --bg: #06111f;
+    --surface: #0c1d33;
+    --line: #1c3150;
+    --text: #e8eef6;
+    --muted: #8fa0b6;
+    --primary: #ffb91f;
+    --primary-fg: #071a33;
+    --accent-text: #ffb91f;
+    --star: #ffb91f;
     --status-plan: #8fa6ff;
     --status-done: #6bd68f;
     --status-drop: #ff8a98;
@@ -38,15 +39,15 @@
 }
 
 :root[data-theme='dark'] {
-  --bg: #0e141b;
-  --surface: #17202a;
-  --line: #283442;
-  --text: #e7ecf1;
-  --muted: #8c99a8;
-  --primary: #f2b134;
-  --primary-fg: #1f2a37;
-  --accent-text: #f2b134;
-  --star: #f2b134;
+  --bg: #06111f;
+  --surface: #0c1d33;
+  --line: #1c3150;
+  --text: #e8eef6;
+  --muted: #8fa0b6;
+  --primary: #ffb91f;
+  --primary-fg: #071a33;
+  --accent-text: #ffb91f;
+  --star: #ffb91f;
   --status-plan: #8fa6ff;
   --status-done: #6bd68f;
   --status-drop: #ff8a98;
@@ -64,8 +65,8 @@
   --color-primary-fg: var(--primary-fg);
   --color-accent-text: var(--accent-text);
   --color-star: var(--star);
-  --color-brand: #1f2a37;
-  --color-amber: #f2b134;
+  --color-brand: #071a33;
+  --color-amber: #ffb91f;
   --color-status-plan: var(--status-plan);
   --color-status-done: var(--status-done);
   --color-status-drop: var(--status-drop);

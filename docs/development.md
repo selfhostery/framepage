@@ -81,7 +81,7 @@ npm run dev      # http://127.0.0.1:5173
 
 ## The web app
 
-`web/` is a React app in TypeScript, built with [Vite](https://vite.dev/), styled with [Tailwind CSS](https://tailwindcss.com/) and the Framepage palette ("Graphite + amber", tokens in `web/src/index.css`). Server data is loaded with [TanStack Query](https://tanstack.com/query). The Noto Sans font is bundled, not loaded from Google.
+`web/` is a React app in TypeScript, built with [Vite](https://vite.dev/), styled with [Tailwind CSS](https://tailwindcss.com/) and the Framepage palette ("Deep navy + golden", the logo's colours `#071A33` and `#FFB91F`; tokens in `web/src/index.css`). The logo's source files are in `docs/assets/`: `logo.svg` (the mark on its tile), `logo-glyph.svg` (one colour, no tile, for any background) and `logo-small.svg` (simplified for 16–32 px); the app draws them in `web/src/components/Logo.tsx`, and `web/public/` has the favicons and the iOS icon made from them. Server data is loaded with [TanStack Query](https://tanstack.com/query). The Noto Sans font is bundled, not loaded from Google.
 
 - **In development** the Vite dev server serves the app with hot reload and passes `/api` to the Go server.
 - **For release** `npm run build` writes the app to `web/dist`, and the Go binary **embeds** it: one program serves both the web app and the API. Any address that isn't `/api` or a real file gets `index.html`, so the app's own page addresses work; content-hashed files in `assets/` are cached by browsers for a year.
