@@ -244,7 +244,7 @@ Example row:
 
 ### `poster_choices` — a user's own posters
 
-Added in `0006_poster_choices.sql`. A user's own poster for a work, **separately for each language** (the posters TMDB has differ by language). **Private**: nobody else sees it, and the shared catalog is never changed. Chosen on the movie page; the picker lists only posters in the interface language.
+Added in `0007_poster_choices.sql`. A user's own poster for a work, **separately for each language** (the posters TMDB has differ by language). **Private**: nobody else sees it, and the shared catalog is never changed. Chosen on the movie page; the picker lists only posters in the interface language.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
