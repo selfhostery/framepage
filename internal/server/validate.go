@@ -1,0 +1,88 @@
+package server
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Field problem codes sent in validation_failed responses. Clients translate
+// them; keep them stable.
+const (
+	problemRequired = "required"
+	problemTooShort = "too_short"
+	problemTooLong  = "too_long"
+	problemInvalid  = "invalid"
+	problemWeak     = "weak"
+)
+
+// Limits clients show to the user as well; change them together.
+const (
+	emailMax    = 254
+	passwordMin = 10
+	passwordMax = 256
+)
+
+// normalizeEmail trims and lower-cases; e-mails are case-insensitive here.
+func normalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// checkEmail is a practical check, not full RFC 5322: one "@", something
+// before it, a dotted domain after it, no spaces. Real proof of ownership
+// would need a confirmation e-mail.
+func checkEmail(e string) string {
+	if e == "" {
+		return problemRequired
+	}
+	if len(e) > emailMax {
+		return problemTooLong
+	}
+	local, domain, ok := strings.Cut(e, "@")
+	if !ok || local == "" || strings.Contains(domain, "@") || strings.ContainsAny(e, " \t\r\n") {
+		return problemInvalid
+	}
+	dot := strings.LastIndex(domain, ".")
+	if dot <= 0 || dot == len(domain)-1 || strings.Contains(domain, "..") {
+		return problemInvalid
+	}
+	return ""
+}
+
+// checkPassword: 10–256 characters with a lowercase and an uppercase letter,
+// a digit and a symbol (any alphabet counts).
+func checkPassword(p string) string {
+	n := utf8.RuneCountInString(p)
+	switch {
+	case n == 0:
+		return problemRequired
+	case n < passwordMin:
+		return problemTooShort
+	case n > passwordMax:
+		return problemTooLong
+	}
+	var lower, upper, digit, symbol bool
+	for _, c := range p {
+		switch {
+		case unicode.IsLower(c):
+			lower = true
+		case unicode.IsUpper(c):
+			upper = true
+		case unicode.IsDigit(c):
+			digit = true
+		case !unicode.IsLetter(c):
+			symbol = true // punctuation, symbols, spaces
+		}
+	}
+	if !(lower && upper && digit && symbol) {
+		return problemWeak
+	}
+	return ""
+}
+
+// problems collects field problems; empty means valid.
+type problems map[string]string
+
+func (p problems) add(field, problem string) {
+	if problem != "" {
+		p[field] = problem
+	}
+}

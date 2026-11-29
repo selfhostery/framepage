@@ -2,40 +2,94 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"framepage/internal/config"
 	"framepage/internal/store"
 	"framepage/internal/version"
+
+	_ "modernc.org/sqlite" // registers the "sqlite" driver for testEnv.db
 )
 
 // newTestServer starts the real handler on a local port with a real SQLite
 // database in a temporary folder; both are closed when the test ends.
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	return newTestServerWith(t, st)
+	return newTestEnv(t).srv
 }
 
-func newTestServerWith(t *testing.T, st Pinger) *httptest.Server {
+func newTestServerWith(t *testing.T, st DataStore) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(New(Deps{Config: config.Config{}, Store: st}))
 	t.Cleanup(ts.Close)
 	return ts
 }
 
+// testEnv is a running test server with its database and a clock the test
+// can move forward (the server reads time only through Deps.Now).
+type testEnv struct {
+	srv   *httptest.Server
+	url   *url.URL
+	store *store.Store
+	// db is a second connection to the same database file, for tests that
+	// change data directly (the store has no such methods on purpose).
+	db *sql.DB
+
+	mu     sync.Mutex
+	offset time.Duration
+}
+
+func newTestEnv(t *testing.T) *testEnv {
+	t.Helper()
+	return newTestEnvWith(t, func(s *store.Store) DataStore { return s })
+}
+
+// newTestEnvWith is newTestEnv with the store wrapped, e.g. to inject failures.
+func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() }) // runs after the server below is closed (cleanups are LIFO)
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	e := &testEnv{store: st, db: db}
+	e.srv = httptest.NewServer(New(Deps{Config: config.Config{}, Store: wrap(st), Now: e.now}))
+	t.Cleanup(e.srv.Close)
+	e.url, _ = url.Parse(e.srv.URL)
+	return e
+}
+
+func (e *testEnv) now() time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return time.Now().Add(e.offset)
+}
+
+// advance moves the server's clock forward, e.g. to expire sessions.
+func (e *testEnv) advance(d time.Duration) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.offset += d
+}
+
 // brokenStore is a database that doesn't answer.
-type brokenStore struct{}
+type brokenStore struct{ DataStore }
 
 func (brokenStore) Ping(context.Context) error { return errors.New("disk on fire") }
 

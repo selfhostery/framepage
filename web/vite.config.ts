@@ -17,7 +17,10 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': apiProxy },
+    // changeOrigin: false keeps the browser's Host (127.0.0.1:5173). The Go
+    // server's cross-site guard compares it with Origin; the short form
+    // `'/api': url` would rewrite Host to the target and every POST would be refused.
+    proxy: { '/api': { target: apiProxy, changeOrigin: false } },
     watch: poll ? { usePolling: true, interval: 300 } : undefined,
   },
   build: {

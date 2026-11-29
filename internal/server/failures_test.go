@@ -1,0 +1,183 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sync"
+	"testing"
+	"time"
+
+	"framepage/internal/store"
+)
+
+// flakyStore is the real store with failures switched on per method.
+type flakyStore struct {
+	DataStore
+	mu   sync.Mutex
+	fail map[string]bool
+}
+
+var errDiskOnFire = errors.New("disk on fire")
+
+func (f *flakyStore) set(method string, failing bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fail[method] = failing
+}
+
+func (f *flakyStore) failing(method string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fail[method]
+}
+
+func (f *flakyStore) HasUsers(ctx context.Context) (bool, error) {
+	if f.failing("HasUsers") {
+		return false, errDiskOnFire
+	}
+	return f.DataStore.HasUsers(ctx)
+}
+
+func (f *flakyStore) CreateFirstAdmin(ctx context.Context, email, hash string) (store.User, error) {
+	if f.failing("CreateFirstAdmin") {
+		return store.User{}, errDiskOnFire
+	}
+	return f.DataStore.CreateFirstAdmin(ctx, email, hash)
+}
+
+func (f *flakyStore) UserByEmail(ctx context.Context, email string) (store.User, error) {
+	if f.failing("UserByEmail") {
+		return store.User{}, errDiskOnFire
+	}
+	return f.DataStore.UserByEmail(ctx, email)
+}
+
+func (f *flakyStore) CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error {
+	if f.failing("CreateSession") {
+		return errDiskOnFire
+	}
+	return f.DataStore.CreateSession(ctx, tokenHash, userID, now, expires)
+}
+
+func (f *flakyStore) UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error) {
+	if f.failing("UserBySession") {
+		return store.User{}, errDiskOnFire
+	}
+	return f.DataStore.UserBySession(ctx, tokenHash, now)
+}
+
+func (f *flakyStore) DeleteSession(ctx context.Context, tokenHash string) error {
+	if f.failing("DeleteSession") {
+		return errDiskOnFire
+	}
+	return f.DataStore.DeleteSession(ctx, tokenHash)
+}
+
+func newFlakyEnv(t *testing.T) (*testEnv, *flakyStore) {
+	t.Helper()
+	var fs *flakyStore
+	env := newTestEnvWith(t, func(s *store.Store) DataStore {
+		fs = &flakyStore{DataStore: s, fail: map[string]bool{}}
+		return fs
+	})
+	return env, fs
+}
+
+func expectInternal(t *testing.T, resp *http.Response) {
+	t.Helper()
+	e := expectError(t, resp, http.StatusInternalServerError, "internal")
+	if e.Message != "internal server error" {
+		t.Fatalf("message = %q: internal details must not leak", e.Message)
+	}
+}
+
+var adminCreds = map[string]string{"email": adminEmail, "password": adminPassword}
+
+func TestSetupStatusDatabaseError(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	fs.set("HasUsers", true)
+	expectInternal(t, env.newClient().do(t, http.MethodGet, "/api/setup", nil))
+}
+
+func TestSetupDatabaseErrors(t *testing.T) {
+	for _, method := range []string{"HasUsers", "CreateFirstAdmin"} {
+		t.Run(method, func(t *testing.T) {
+			env, fs := newFlakyEnv(t)
+			fs.set(method, true)
+			c := env.newClient()
+			expectInternal(t, c.do(t, http.MethodPost, "/api/setup", adminCreds))
+			if c.cookie(sessionCookie) != nil {
+				t.Fatal("a failed setup must not set a session cookie")
+			}
+			fs.set(method, false)
+			if !needsSetup(t, c) {
+				t.Fatal("a failed setup must not create the administrator")
+			}
+		})
+	}
+}
+
+// The administrator is created, then the session can't be saved: setup
+// answers 500 without a cookie, and the administrator can still sign in.
+func TestSetupSessionFailureThenSignIn(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	fs.set("CreateSession", true)
+	c := env.newClient()
+	expectInternal(t, c.do(t, http.MethodPost, "/api/setup", adminCreds))
+	if c.cookie(sessionCookie) != nil {
+		t.Fatal("no session was saved, so no cookie may be set")
+	}
+	if needsSetup(t, c) {
+		t.Fatal("the administrator was created before the session failed")
+	}
+	expectError(t, c.do(t, http.MethodPost, "/api/setup", adminCreds), http.StatusConflict, "already_set_up")
+	fs.set("CreateSession", false)
+	expectStatus(t, c.login(t, adminEmail, adminPassword), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+}
+
+func TestLoginDatabaseErrors(t *testing.T) {
+	for _, method := range []string{"UserByEmail", "CreateSession"} {
+		t.Run(method, func(t *testing.T) {
+			env, fs := newFlakyEnv(t)
+			env.setupAdmin(t)
+			fs.set(method, true)
+			c := env.newClient()
+			expectInternal(t, c.login(t, adminEmail, adminPassword))
+			if c.cookie(sessionCookie) != nil {
+				t.Fatal("a failed login must not set a session cookie")
+			}
+		})
+	}
+}
+
+// If the session can't be deleted, sign-out reports it and the cookie stays,
+// so the user can try again (the session is still valid on the server).
+func TestLogoutDatabaseError(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	c := env.setupAdmin(t)
+	fs.set("DeleteSession", true)
+	expectInternal(t, c.do(t, http.MethodPost, "/api/auth/logout", nil))
+	if c.cookie(sessionCookie) == nil {
+		t.Fatal("the cookie must stay when the session wasn't deleted")
+	}
+	fs.set("DeleteSession", false)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodPost, "/api/auth/logout", nil), http.StatusNoContent)
+	expectError(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusUnauthorized, "unauthenticated")
+}
+
+// A database error while reading the session is a 500, not "signed out":
+// the cookie stays, and the next request works again.
+func TestSessionLoadDatabaseError(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	c := env.setupAdmin(t)
+	fs.set("UserBySession", true)
+	expectInternal(t, c.do(t, http.MethodGet, "/api/auth/me", nil))
+	if c.cookie(sessionCookie) == nil {
+		t.Fatal("a database error must not clear the session cookie")
+	}
+	fs.set("UserBySession", false)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+}

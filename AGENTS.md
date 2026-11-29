@@ -43,7 +43,8 @@ Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is cl
 ```
 cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
 internal/config/    settings from environment variables
-internal/server/    HTTP: routes, JSON responses and errors, middleware
+internal/auth/      password hashing (argon2id) and session tokens
+internal/server/    HTTP: routes, JSON responses and errors, middleware, sessions, accounts
 internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose)
 internal/version/   build version
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
@@ -55,7 +56,8 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 
 **Go**
 - HTTP routing uses `net/http` with Go 1.22 patterns.
-- Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it.
+- Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it. Validation errors are 422 `validation_failed` with `fields: {name: code}` (`required`, `too_short`, `too_long`, `invalid`, `weak`).
+- New endpoints: wrap anything that needs an account in `requireUser` and take the user from `currentUser(r)`; the role comes from the database on every request, never from the client. Request bodies are JSON read with `decodeJSON` (unknown fields are refused); state-changing requests pass the CSRF guard in `guardCrossSite`. Passwords go only through `internal/auth`, and session tokens are stored only as their SHA-256. Details: [docs/development.md](docs/development.md#accounts-and-security).
 - `gofmt` is mandatory; comments explain *why*.
 - Only `internal/store` talks to the database. Migrations: a new numbered file in `internal/store/migrations` starting with `-- +goose Up`; never edit one that has been applied; tables are `STRICT`.
 
