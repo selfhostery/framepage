@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { account, TMDB_FAKE_URL, type AccountKey } from './env'
-import { signInAs } from './fixtures'
+import { gotoMovie, signInAs } from './fixtures'
 
 // The personal poster: a picker on the movie page (posters in the interface
 // language from TMDB), a full-size viewer, and a choice that is per user and
@@ -46,11 +46,11 @@ const file = (name: string) => new RegExp(`/api/images/w\\d+/${name.replace('.',
 
 test('change the poster from a tile: hero, toast, my list, reload', async ({ page }) => {
   await start(page, 'posterChange', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
 
   await openPicker(page)
-  await expect(picker(page)).toContainText('English posters from TMDB. Only you see your choice.')
+  await expect(picker(page)).toContainText('English posters. Only you see your choice.')
   await expect(tiles(page)).toHaveCount(3)
   await expect(tiles(page).first()).toHaveAttribute('aria-pressed', 'true')
   await expect(tiles(page).nth(1)).toHaveAttribute('aria-pressed', 'false')
@@ -65,7 +65,7 @@ test('change the poster from a tile: hero, toast, my list, reload', async ({ pag
 
   await page.goto('/')
   await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
   // The picker remembers it, too.
   await openPicker(page)
@@ -75,7 +75,7 @@ test('change the poster from a tile: hero, toast, my list, reload', async ({ pag
 
 test('undo restores the previous poster', async ({ page }) => {
   await start(page, 'posterUndo', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click()
   await toast(page).getByRole('button', { name: 'Undo' }).click()
@@ -96,7 +96,7 @@ test('undo restores the previous poster', async ({ page }) => {
 
 test('choosing the default poster goes back to the default', async ({ page }) => {
   await start(page, 'posterDefault', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(2).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
@@ -115,7 +115,7 @@ test('choosing the default poster goes back to the default', async ({ page }) =>
 
 test('full-size viewer from a tile: counter, arrows, keys, use this poster', async ({ page }) => {
   await start(page, 'posterViewer', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
 
   await picker(page).getByRole('button', { name: 'View full poster' }).nth(1).click()
@@ -145,7 +145,7 @@ test('full-size viewer from a tile: counter, arrows, keys, use this poster', asy
 
 test('Escape closes the viewer first (back to the picker), then the picker', async ({ page }) => {
   await start(page, 'posterEscape', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   const zoom = picker(page).getByRole('button', { name: 'View full poster' }).first()
   await zoom.click()
@@ -170,7 +170,7 @@ test('Escape closes the viewer first (back to the picker), then the picker', asy
 
 test('the hero poster opens at full size; "Change poster" there opens the picker', async ({ page }) => {
   await start(page, 'posterHero', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await hero(page).getByRole('button', { name: 'View full poster' }).click()
   await expect(viewer(page)).toBeVisible()
   await expect(viewer(page).getByRole('img')).toHaveAttribute('src', file('interstellar.jpg'))
@@ -187,7 +187,7 @@ test('the hero poster opens at full size; "Change poster" there opens the picker
 
 test('a movie that is not in my list: the viewer works, no way to change', async ({ page }) => {
   await start(page, 'posterNotInList')
-  await page.goto('/movies/329865')
+  await gotoMovie(page, 329865)
   await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
   await expect(hero(page).getByRole('button', { name: 'Change poster' })).toHaveCount(0)
   await hero(page).getByRole('button', { name: 'View full poster' }).click()
@@ -203,11 +203,11 @@ test('TMDB is asked for posters only when the picker opens', async ({ page }) =>
     if (r.url().includes('/posters')) asked.push(r.url())
   })
   await start(page, 'posterAsks', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await expect(heroImg(page)).toBeVisible()
   await page.goto('/')
   await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await hero(page).getByRole('button', { name: 'View full poster' }).click()
   await page.keyboard.press('Escape')
   expect(asked).toEqual([])
@@ -218,7 +218,7 @@ test('TMDB is asked for posters only when the picker opens', async ({ page }) =>
 
 test('the picker offers only posters in the interface language', async ({ page }) => {
   await start(page, 'posterLanguage', 157336, 129)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   const srcs = await sources(page)
   expect(srcs).toHaveLength(3)
@@ -226,23 +226,23 @@ test('the picker offers only posters in the interface language', async ({ page }
   // Thumbnails come straight from TMDB's image server, not through our cache.
   for (const s of srcs) expect(s.startsWith(`${TMDB_IMAGES}/w185/`)).toBe(true)
   await expect(picker(page).locator('img').first()).toHaveAttribute('referrerpolicy', 'no-referrer')
-  await expect(picker(page)).not.toContainText('TMDB has no other English posters yet.')
+  await expect(picker(page)).not.toContainText('There are no other English posters yet.')
 
   // One poster only: say so.
   await page.keyboard.press('Escape')
-  await page.goto('/movies/129')
+  await gotoMovie(page, 129)
   await openPicker(page)
   await expect(tiles(page)).toHaveCount(1)
-  await expect(picker(page)).toContainText('TMDB has no other English posters yet.')
+  await expect(picker(page)).toContainText('There are no other English posters yet.')
 })
 
 test('Russian interface: Russian texts and Russian posters', async ({ page }) => {
   await start(page, 'posterRussian', 157336, 129)
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await expect(heroImg(page, 'Постер')).toHaveAttribute('src', file('interstellar-ru.jpg'))
   await openPicker(page, 'Сменить постер', 'Постер')
-  await expect(picker(page, 'Постер')).toContainText('Постеры на русском из TMDB. Выбор видите только вы.')
+  await expect(picker(page, 'Постер')).toContainText('Постеры на русском. Выбор видите только вы.')
   await expect(tiles(page, 'Постер')).toHaveCount(2)
   await expect(tiles(page, 'Постер').first()).toContainText('по умолчанию')
   expect(await sources(page, 'Постер')).toEqual([expect.stringMatching(/interstellar-ru\.jpg$/), expect.stringMatching(/interstellar-ru-2\.jpg$/)])
@@ -255,28 +255,28 @@ test('Russian interface: Russian texts and Russian posters', async ({ page }) =>
   await toast(page).getByRole('button', { name: 'Отменить' }).click()
   await expect(heroImg(page, 'Постер')).toHaveAttribute('src', file('interstellar-ru.jpg'))
 
-  await page.goto('/movies/129')
+  await gotoMovie(page, 129)
   await openPicker(page, 'Сменить постер', 'Постер')
   await expect(tiles(page, 'Постер')).toHaveCount(1)
-  await expect(picker(page, 'Постер')).toContainText('Других постеров на русском в TMDB пока нет.')
+  await expect(picker(page, 'Постер')).toContainText('Других постеров на русском пока нет.')
 })
 
 test('the choice is separate for each language', async ({ page }) => {
   await start(page, 'posterSeparate', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await expect(heroImg(page, 'Постер')).toHaveAttribute('src', file('interstellar-ru.jpg'))
   await openPicker(page, 'Сменить постер', 'Постер')
   await tiles(page, 'Постер').nth(1).click()
   await expect(heroImg(page, 'Постер')).toHaveAttribute('src', file('interstellar-ru-2.jpg'))
 
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
   await page.goto('/')
   await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
@@ -284,7 +284,7 @@ test('the choice is separate for each language', async ({ page }) => {
 
 test('removing the movie hides my poster; undo brings it back', async ({ page }) => {
   await start(page, 'posterRemove', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
@@ -299,7 +299,7 @@ test('removing the movie hides my poster; undo brings it back', async ({ page })
 
 test('another user does not see my poster', async ({ page, playwright, baseURL }) => {
   await start(page, 'posterPrivate', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
@@ -355,7 +355,7 @@ async function tabInside(page: Page, name: string, key = 'Tab', times = 1) {
 
 test('Tab stays inside the dialog on top: picker, then the viewer opened from it', async ({ page }) => {
   await start(page, 'posterFocus', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   // More Tab presses than there are controls on the page: focus must wrap around inside the picker.
   await tabInside(page, 'Poster', 'Tab', 12)
@@ -382,7 +382,7 @@ test('Tab stays inside the dialog on top: picker, then the viewer opened from it
 
 test('a failed save from the full-size viewer is shown there, and can be retried', async ({ page }) => {
   await start(page, 'posterSaveFails', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await picker(page).getByRole('button', { name: 'View full poster' }).nth(1).click()
   await expect(viewer(page)).toBeVisible()
@@ -402,7 +402,7 @@ test('a failed save from the full-size viewer is shown there, and can be retried
 
 test('a failed undo says so in a toast and can be tried again', async ({ page }) => {
   await start(page, 'posterUndoFails', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
@@ -419,7 +419,7 @@ test('a failed undo says so in a toast and can be tried again', async ({ page })
 
 test('undo restores the language the choice was made in, not the current one', async ({ page }) => {
   await start(page, 'posterUndoLanguage', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click()
   await expect(toast(page)).toContainText('Poster changed')
@@ -477,7 +477,7 @@ test("a movie's poster saves go to the server one after another, and the picker 
 
 test('undo restores what the server replaced, even when an earlier undo was still queued', async ({ page }) => {
   await start(page, 'posterUndoQueued', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click() // B
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
@@ -561,7 +561,7 @@ test('a failed save after leaving the page is told in a toast', async ({ page })
 
 test('a failed save is told in a toast when the picker was closed meanwhile', async ({ page }) => {
   await start(page, 'posterClosedFails', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
@@ -581,7 +581,7 @@ test('a failed save is told in a toast when the picker was closed meanwhile', as
 
 test('reopening the picker while a save is running still shows its failure', async ({ page }) => {
   await start(page, 'posterReopenFails', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
@@ -602,7 +602,7 @@ test('reopening the picker while a save is running still shows its failure', asy
 
 test('an open picker shows the right current poster after an Undo finishes', async ({ page }) => {
   await start(page, 'posterPickerFresh', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await tiles(page).nth(1).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
@@ -631,19 +631,19 @@ test('an open picker shows the right current poster after an Undo finishes', asy
   await expect(tiles(page).nth(1)).toBeEnabled()
 })
 
-test('a failure to load the posters does not talk about a TMDB key', async ({ page }) => {
+test('a failure to load the posters reads neutrally and points to the administrator', async ({ page }) => {
   await start(page, 'posterLoadFails', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await page.route('**/api/list/*/posters*', (route) =>
     route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is down' } } }),
   )
   await hero(page).getByRole('button', { name: 'Change poster' }).click()
-  await expect(picker(page).getByRole('alert')).toHaveText('TMDB is not responding right now. Try again in a minute.')
+  await expect(picker(page).getByRole('alert')).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
 })
 
 test('a movie without a default poster: the own choice can be cleared from the picker', async ({ page }) => {
   await start(page, 'posterNoDefault', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   // TMDB "has" no default poster; the user's own choice is the current one.
   await page.route('**/api/list/*/posters*', (route) =>
     route.fulfill({
@@ -667,7 +667,7 @@ test('a movie without a default poster: the own choice can be cleared from the p
 
 test('a movie with a default poster has no "no poster" button', async ({ page }) => {
   await start(page, 'posterHasDefault', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await openPicker(page)
   await expect(picker(page).getByRole('button', { name: 'Use the default (no poster)' })).toHaveCount(0)
 })

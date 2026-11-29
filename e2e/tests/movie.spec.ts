@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
-import { type AccountKey } from './env'
-import { signInAs } from './fixtures'
+import { movieId, moviePath, type AccountKey } from './env'
+import { gotoMovie, signInAs } from './fixtures'
 
 // The movie page: details and the user's own band "Mine" (status dropdown,
 // half-star rating, removal with undo).
@@ -46,7 +46,7 @@ test('opens from my list and shows the details', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('list', { name: 'My list' }).getByRole('link', { name: /Interstellar/ }).click()
 
-  await expect(page).toHaveURL(/\/movies\/157336$/)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
   await expect(page.getByText('2014 · 2h 49m · Christopher Nolan')).toBeVisible()
   await expect(page.getByText('★ 8.4')).toBeVisible()
@@ -68,7 +68,7 @@ test('opens from my list and shows the details', async ({ page }) => {
 
 test('status: pick from the dropdown, also with the keyboard', async ({ page }) => {
   await start(page, 'movieStatus', 329865)
-  await page.goto('/movies/329865')
+  await gotoMovie(page, 329865)
   await expect(status(page)).toHaveAttribute('aria-expanded', 'false')
   await status(page).click()
   await expect(statusList(page).getByRole('option')).toHaveText([/Plan to watch/, /Watched/, /Dropped/])
@@ -105,7 +105,7 @@ test('status: pick from the dropdown, also with the keyboard', async ({ page }) 
 
 test('rating with halves: pick 7.5, keep after reload, show it in my list, clear', async ({ page }) => {
   await start(page, 'movieRating', 27205, 'completed')
-  await page.goto('/movies/27205')
+  await gotoMovie(page, 27205)
   await saved(page, () => rate(page, '7.5'))
   await expect(stars(page)).toHaveAttribute('aria-valuenow', '7.5')
   await expect(mine(page).getByText('7.5', { exact: true })).toBeVisible()
@@ -114,7 +114,7 @@ test('rating with halves: pick 7.5, keep after reload, show it in my list, clear
 
   await page.goto('/')
   await expect(page.getByRole('list', { name: 'My list' })).toContainText('★ 7.5')
-  await page.goto('/movies/27205')
+  await gotoMovie(page, 27205)
   await saved(page, () => rate(page, '10'))
   await expect(mine(page).getByText('10', { exact: true })).toBeVisible()
   await saved(page, () => mine(page).getByRole('button', { name: 'Clear' }).click())
@@ -125,7 +125,7 @@ test('rating with halves: pick 7.5, keep after reload, show it in my list, clear
 
 test('rating: clicking the same value clears it; the keyboard moves by a half', async ({ page }) => {
   await start(page, 'movieKeys', 27205, 'completed')
-  await page.goto('/movies/27205')
+  await gotoMovie(page, 27205)
   await rate(page, '0.5')
   await expect(mine(page).getByText('0.5', { exact: true })).toBeVisible()
   await rate(page, '0.5')
@@ -153,7 +153,7 @@ test('rating: clicking the same value clears it; the keyboard moves by a half', 
 
 test('a change the server refuses is taken back, with a message', async ({ page }) => {
   await start(page, 'movieErrors', 129)
-  await page.goto('/movies/129')
+  await gotoMovie(page, 129)
   await page.route('**/api/list/*', (route) =>
     route.request().method() === 'PATCH'
       ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
@@ -172,7 +172,7 @@ test('a change the server refuses is taken back, with a message', async ({ page 
 
 test('remove from my list, then undo brings everything back', async ({ page }) => {
   await start(page, 'movieRemove', 496243)
-  await page.goto('/movies/496243')
+  await gotoMovie(page, 496243)
   await pickStatus(page, /Watched/)
   await rate(page, '9.5')
   await expect(stars(page)).toHaveAttribute('aria-valuenow', '9.5')
@@ -190,7 +190,7 @@ test('remove from my list, then undo brings everything back', async ({ page }) =
 
 test('undo that fails says so and keeps Undo for another try', async ({ page }) => {
   await start(page, 'movieUndo', 496243, 'completed')
-  await page.goto('/movies/496243')
+  await gotoMovie(page, 496243)
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await expect(mine(page)).toContainText('This movie isn’t in your list.')
 
@@ -212,7 +212,7 @@ test('undo that fails says so and keeps Undo for another try', async ({ page }) 
 
 test('undo when the movie is already back in the list says so and does not offer Undo again', async ({ page }) => {
   await start(page, 'movieUndoConflict', 496243, 'completed')
-  await page.goto('/movies/496243')
+  await gotoMovie(page, 496243)
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await expect(mine(page)).toContainText('This movie isn’t in your list.')
 
@@ -235,7 +235,7 @@ test('a removal that fails after the page was left is told in a toast', async ({
     await gate
     return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
   })
-  await page.goto('/movies/496243')
+  await gotoMovie(page, 496243)
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await page.getByRole('link', { name: 'My list' }).click()
   await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
@@ -246,7 +246,7 @@ test('a removal that fails after the page was left is told in a toast', async ({
 
 test('the status list closes when Tab moves the focus on', async ({ page }) => {
   await start(page, 'movieTab', 329865)
-  await page.goto('/movies/329865')
+  await gotoMovie(page, 329865)
   await status(page).click()
   await expect(statusList(page)).toBeVisible()
   await page.keyboard.press('Tab')
@@ -257,7 +257,7 @@ test('the status list closes when Tab moves the focus on', async ({ page }) => {
 test('a toast with Undo stays until it is used or dismissed', async ({ page }) => {
   await start(page, 'movieToast', 496243)
   await page.clock.install()
-  await page.goto('/movies/496243')
+  await gotoMovie(page, 496243)
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await expect(toast(page)).toContainText('“Parasite” removed from your list')
   await page.clock.fastForward('02:00')
@@ -275,7 +275,7 @@ test('the Undo toast appears even if the page was left before the removal finish
     await gate
     return route.continue()
   })
-  await page.goto('/movies/496243')
+  await gotoMovie(page, 496243)
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await page.getByRole('link', { name: 'My list' }).click()
   await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
@@ -289,7 +289,7 @@ test('the Undo toast appears even if the page was left before the removal finish
 
 test('a rating saved for a movie removed elsewhere does not bring it back', async ({ page }) => {
   await start(page, 'movieGone', 129)
-  await page.goto('/movies/129')
+  await gotoMovie(page, 129)
   await expect(stars(page)).toBeVisible()
   // Removed in another tab or on another device while this page stays open.
   const movie = await (await page.request.get('/api/movies/tmdb/129?lang=en')).json()
@@ -303,20 +303,20 @@ test('a rating saved for a movie removed elsewhere does not bring it back', asyn
 
 test('removed for good: the page offers to add it again', async ({ page }) => {
   await start(page, 'movieAddAgain', 157336)
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await expect(mine(page)).toContainText('This movie isn’t in your list.')
   await page.goto('/')
   await expect(page.getByText('Your list is empty')).toBeVisible()
 
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await mine(page).getByRole('button', { name: 'Add to my list' }).click()
   await expect(status(page)).toContainText('Plan to watch')
 })
 
 test('a direct link works for a movie that is not in my list', async ({ page }) => {
   await start(page, 'movieDirect')
-  await page.goto('/movies/329865')
+  await gotoMovie(page, 329865)
   await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
   await expect(mine(page)).toContainText('This movie isn’t in your list.')
   await mine(page).getByRole('button', { name: 'Add with another status' }).click()
@@ -328,28 +328,28 @@ test('a direct link shows the page at once and loads the details in the backgrou
   await start(page, 'movieLoading')
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/movies/tmdb/157336*', async (route) => {
+  await page.route(`**/api/movies/${movieId(157336)}*`, async (route) => {
     await gate
     await route.continue()
   })
-  await page.goto('/movies/157336')
+  await gotoMovie(page, 157336)
   await expect(page.getByRole('banner')).toBeVisible()
-  await expect(page.getByRole('status')).toHaveText('Loading details from TMDB…')
+  await expect(page.getByRole('status')).toHaveText('Loading the movie…')
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toHaveCount(0)
 
   release()
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
-  await expect(page.getByText('Loading details from TMDB…')).toHaveCount(0)
+  await expect(page.getByText('Loading the movie…')).toHaveCount(0)
 })
 
 test('a direct link that fails to load shows the error with Retry', async ({ page }) => {
   await start(page, 'movieLoading')
   let fail = true
-  await page.route('**/api/movies/tmdb/27205*', (route) =>
+  await page.route(`**/api/movies/${movieId(27205)}*`, (route) =>
     fail ? route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is down' } } }) : route.continue(),
   )
-  await page.goto('/movies/27205')
-  await expect(page.getByRole('alert')).toHaveText('TMDB is not responding right now. Try again in a minute.')
+  await gotoMovie(page, 27205)
+  await expect(page.getByRole('alert')).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
   fail = false
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible()
@@ -358,7 +358,7 @@ test('a direct link that fails to load shows the error with Retry', async ({ pag
 
 test('the "Add with another status" menu works with the keyboard', async ({ page }) => {
   await start(page, 'movieMenuKeys')
-  await page.goto('/movies/329865')
+  await gotoMovie(page, 329865)
   const toggle = mine(page).getByRole('button', { name: 'Add with another status' })
   const menu = mine(page).getByRole('menu', { name: 'Add with another status' })
   const items = menu.getByRole('menuitem')
@@ -408,16 +408,19 @@ test('the "Add with another status" menu works with the keyboard', async ({ page
 
 test('a wrong address says the movie is not found', async ({ page }) => {
   await start(page, 'searcher')
-  await page.goto('/movies/1')
-  await expect(page.getByRole('alert')).toHaveText('TMDB has no such movie.')
+  // Not a movie id at all (an old TMDB-number address, say), and an id no movie in the catalog has.
+  await page.goto('/movies/27205')
+  await expect(page.getByText('There is no such movie.')).toBeVisible()
   await page.goto('/movies/abc')
-  await expect(page.getByText('TMDB has no such movie.')).toBeVisible()
+  await expect(page.getByText('There is no such movie.')).toBeVisible()
+  await page.goto(moviePath(999999999))
+  await expect(page.getByRole('alert')).toHaveText('There is no such movie.')
 })
 
 test('the movie page works in Russian', async ({ page }) => {
   await start(page, 'movieRussian', 129)
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
-  await page.goto('/movies/129')
+  await gotoMovie(page, 129)
   await expect(page.getByRole('heading', { level: 1, name: 'Унесённые призраками' })).toBeVisible()
   const about = page.getByRole('region', { name: 'О фильме' })
   await expect(about).toContainText('Хаяо Миядзаки')

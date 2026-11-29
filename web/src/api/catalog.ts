@@ -10,6 +10,8 @@ export const MOVIE_STATUSES: Status[] = ['planning', 'completed', 'dropped']
 
 /** A movie as the API returns it; the details are present in previews only. */
 export interface Movie {
+  /** Public id, used in the movie page's address; missing = not in the catalog yet (TMDB only). */
+  id?: string
   titleId?: number // missing = not in the catalog yet (TMDB only)
   tmdbId: number
   title: string
@@ -49,6 +51,7 @@ export interface EntryPatch {
 }
 
 export interface ListItem extends Movie {
+  id: string
   titleId: number
   status: Status
   rating: number | null
@@ -79,12 +82,40 @@ export function useTMDBSearch(q: string, lang: Language) {
   })
 }
 
-/** Details for the preview card (from the catalog, or from TMDB on demand). */
+/** A movie for the preview card and the movie page; the server imports it into the catalog the first time anyone opens it. */
 export function usePreview(tmdbId: number | null, lang: Language) {
   return useQuery({
     queryKey: ['preview', lang, tmdbId],
     queryFn: () => api<Movie>(`/movies/tmdb/${tmdbId}?lang=${lang}`),
     enabled: tmdbId !== null,
+    retry: false,
+    // Changes invalidate it explicitly; this keeps a movie that useMovie just
+    // loaded from being asked for again right away.
+    staleTime: 30_000,
+  })
+}
+
+/** Looks like a public movie id (the movie page's address). */
+export const isMovieId = (s: string) => /^[0-9a-hjkmnp-tv-z]{10}$/.test(s)
+
+/**
+ * A movie of the catalog by its public id, for the movie page. The answer also
+ * fills usePreview's cache for its TMDB id, which the rest of the page (and the
+ * changes to the user's entry) work with.
+ */
+export function useMovie(id: string | null, lang: Language) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: ['movie', lang, id],
+    queryFn: async () => {
+      const m = await api<Movie>(`/movies/${id}?lang=${lang}`)
+      // Only fill an empty entry: one that is already there may be newer (a change
+      // made while this request was on its way), and must not be overwritten.
+      const key = ['preview', lang, m.tmdbId]
+      if (qc.getQueryData(key) === undefined) qc.setQueryData(key, m)
+      return m
+    },
+    enabled: id !== null,
     retry: false,
   })
 }

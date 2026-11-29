@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { account } from './env'
+import { account, moviePath } from './env'
 import { signInAs } from './fixtures'
 
 // Search under the header field, the preview card and adding to my list.
@@ -10,26 +10,29 @@ import { signInAs } from './fixtures'
 // A list belongs to its account, and tests run in parallel, so every test that
 // ADDS a movie signs in as an account of its own (ACCOUNT_KEYS in env.ts). The
 // tests that only look share 'searcher', whose list stays empty. The shared
-// CATALOG is another matter: a movie is in it as soon as anyone adds it, so a
-// result may sit under "In the Framepage catalog" or only under "TMDB" depending
-// on what the other tests did. Assertions accept either, unless the test set
-// that up itself (a movie only that test adds).
+// CATALOG is another matter: a movie is in it as soon as anyone opens or adds
+// it, so a result may come from the catalog or from TMDB depending on what the
+// other tests did. The results are one list either way, so assertions don't
+// depend on where a row came from, unless the test set that up itself.
 
 const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies' })
 const results = (page: Page) => page.getByRole('listbox', { name: 'Search results' })
 const row = (page: Page, title: string) => results(page).getByRole('option').filter({ hasText: title })
-const group = (page: Page, name: string) => results(page).getByRole('group', { name })
 const myList = (page: Page, name = 'My list') => page.getByRole('list', { name })
 const toast = (page: Page) => page.getByRole('status')
 
-test('typing shows results right under the field, TMDB a moment later', async ({ page }) => {
+test('typing shows results right under the field, in one list', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.goto('/')
   await search(page).fill('interst')
   await expect(results(page)).toBeVisible()
   await expect(row(page, 'Interstellar')).toBeVisible()
   await expect(row(page, 'Interstellar')).toContainText('2014')
-  await expect(group(page, 'In my list')).toHaveCount(0)
+  // One list: no sections, and nothing says where a movie comes from.
+  await expect(results(page).getByRole('group')).toHaveCount(0)
+  await expect(results(page)).not.toContainText('Searching…')
+  await expect(results(page)).not.toContainText('TMDB')
+  await expect(row(page, 'Interstellar').getByRole('link')).toHaveCount(0)
   await expect(page).toHaveURL(/\/$/) // still on the same page
 
   await search(page).fill('nothing like this at all')
@@ -47,10 +50,9 @@ test('adding from the results puts the movie into my list', async ({ page }) => 
   await row(page, 'Arrival').getByRole('button', { name: '+ Add' }).click()
   await expect(toast(page)).toHaveText('“Arrival” added to your list: Plan to watch')
 
-  // Now it is under "In my list", with its status.
-  const mine = group(page, 'In my list')
-  await expect(mine.getByRole('option')).toHaveCount(1)
-  await expect(mine).toContainText('Arrival')
+  // Now the row shows its status instead of the button.
+  const mine = row(page, 'Arrival')
+  await expect(mine).toHaveCount(1)
   await expect(mine).toContainText('Plan to watch')
   await expect(mine.getByRole('button', { name: '+ Add' })).toHaveCount(0)
 
@@ -108,7 +110,7 @@ test('preview shows details and adds with a chosen status', async ({ page }) => 
   await search(page).fill('spirited')
   await row(page, 'Spirited Away').click()
   await page.getByRole('dialog', { name: 'Spirited Away' }).getByRole('link', { name: 'Open the movie page →' }).click()
-  await expect(page).toHaveURL(/\/movies\/129$/)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(129)}$`))
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
 })
@@ -166,14 +168,12 @@ test('a movie someone else added shows up from the catalog, without anyone\'s st
   await page.goto('/')
   await expect(page.getByText('Your list is empty')).toBeVisible()
   await search(page).fill('inception')
-  const catalog = group(page, 'In the Framepage catalog')
-  await expect(catalog.getByRole('option').filter({ hasText: 'Inception' })).toBeVisible()
-  await expect(catalog).not.toContainText('Watched')
-  // Not repeated under TMDB: wait until TMDB has answered, then look.
-  await expect(group(page, 'TMDB')).toContainText('Nothing more on TMDB.')
-  await expect(group(page, 'TMDB')).not.toContainText('Inception')
-  // And it is not in the reader's own list.
-  await expect(group(page, 'In my list')).toHaveCount(0)
+  await expect(row(page, 'Inception')).toBeVisible()
+  // Once TMDB has answered too, it is still there once, without the owner's status.
+  await expect(results(page)).not.toContainText('Searching…')
+  await expect(row(page, 'Inception')).toHaveCount(1)
+  await expect(row(page, 'Inception')).not.toContainText('Watched')
+  await expect(row(page, 'Inception').getByRole('button', { name: '+ Add' })).toBeVisible()
 })
 
 test('the Russian interface searches and shows Russian titles', async ({ page }) => {
@@ -211,7 +211,7 @@ test('names and posters follow the interface language after adding', async ({ pa
   const enCard = myList(page).getByRole('link', { name: /Interstellar/ })
   await expect(enCard.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar.jpg')
   await enCard.click()
-  await expect(page).toHaveURL(/\/movies\/157336$/)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
   await expect(page.getByText('2014 · 2h 49m · Christopher Nolan')).toBeVisible()
 })
 
@@ -246,12 +246,12 @@ test('says so when adding fails, and the button works again', async ({ page }) =
   await search(page).fill('arrival')
   const add = row(page, 'Arrival').getByRole('button', { name: '+ Add' })
   await add.click()
-  await expect(toast(page)).toHaveText('TMDB is not responding right now. Try again in a minute.')
+  await expect(toast(page)).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
   await expect(add).toBeEnabled()
   await expect(myList(page)).toHaveCount(0)
 })
 
-test('a preview that cannot be loaded says why', async ({ page }) => {
+test('a preview that cannot be loaded says so neutrally and points to the administrator', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.route('**/api/movies/tmdb/*', (route) =>
     route.fulfill({ status: 409, json: { error: { code: 'tmdb_key_missing', message: 'no TMDB key is set' } } }),
@@ -260,7 +260,7 @@ test('a preview that cannot be loaded says why', async ({ page }) => {
   await search(page).fill('arrival')
   await row(page, 'Arrival').click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('alert')).toHaveText('No TMDB key is set. The administrator adds it in server settings.')
+  await expect(dialog.getByRole('alert')).toHaveText('Movies can’t be loaded: the server isn’t set up for that yet. Tell the server’s administrator.')
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toHaveCount(0)
 })
@@ -326,11 +326,91 @@ test('Arrow keys and Enter never use TMDB results that are not on screen', async
   await expect(row(page, 'Phantom Result')).toBeVisible()
 
   await search(page).fill('zetb')
-  await expect(group(page, 'TMDB')).toContainText('Searching TMDB…')
+  await expect(results(page)).toContainText('Searching…')
   await expect(row(page, 'Phantom Result')).toHaveCount(0)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   release()
-  await expect(group(page, 'TMDB')).toContainText('Nothing found.')
+  await expect(results(page)).toContainText('Nothing found.')
+})
+
+test('catalog results show at once; more results are added below without moving them', async ({ page }) => {
+  await signInAs(page, 'searcher')
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const movie = (tmdbId: number, title: string) => ({ tmdbId, title, originalTitle: title, year: 2020, posterPath: '', status: null })
+  await page.route('**/api/search?*', (route) => route.fulfill({ json: { results: [movie(900011, 'Omega Saved')] } }))
+  await page.route('**/api/search/tmdb?*', async (route) => {
+    await gate
+    // TMDB knows the catalog's movie too: it must not show twice.
+    return route.fulfill({ json: { available: true, results: [movie(900012, 'Omega Found'), movie(900011, 'Omega Saved')] } })
+  })
+  await page.goto('/')
+  await search(page).fill('omega')
+  await expect(row(page, 'Omega Saved')).toBeVisible()
+  await expect(results(page)).toContainText('Searching…')
+  release()
+  await expect(results(page).getByRole('option')).toHaveText([/Omega Saved/, /Omega Found/])
+  await expect(results(page)).not.toContainText('Searching…')
+})
+
+test('rows found elsewhere wait for the catalog, even when they come first', async ({ page }) => {
+  await signInAs(page, 'searcher')
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const movie = (tmdbId: number, title: string) => ({ tmdbId, title, originalTitle: title, year: 2020, posterPath: '', status: null })
+  await page.route('**/api/search?*', async (route) => {
+    await gate
+    return route.fulfill({ json: { results: [movie(900031, 'Kappa Saved')] } })
+  })
+  await page.route('**/api/search/tmdb?*', (route) =>
+    route.fulfill({ json: { available: true, results: [movie(900032, 'Kappa Found'), movie(900031, 'Kappa Saved')] } }),
+  )
+  await page.goto('/')
+  const tmdbAnswered = page.waitForResponse((r) => r.url().includes('/api/search/tmdb?'))
+  await search(page).fill('kappa')
+  await tmdbAnswered
+  await expect(results(page)).toContainText('Searching…')
+  await expect(results(page).getByRole('option')).toHaveCount(0)
+  release()
+  await expect(results(page).getByRole('option')).toHaveText([/Kappa Saved/, /Kappa Found/])
+})
+
+test('when part of the search fails, what was found is still shown', async ({ page }) => {
+  await signInAs(page, 'searcher')
+  await page.route('**/api/search/tmdb?*', (route) =>
+    route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is not reachable right now' } } }),
+  )
+  await page.route('**/api/search?*', (route) =>
+    route.fulfill({ json: { results: [{ tmdbId: 900021, title: 'Sigma Saved', originalTitle: 'Sigma Saved', year: 2020, posterPath: '', status: null }] } }),
+  )
+  await page.goto('/')
+  await search(page).fill('sigma')
+  await expect(row(page, 'Sigma Saved')).toBeVisible()
+  await expect(results(page)).toContainText('Not everything could be searched right now.')
+  await expect(results(page)).not.toContainText('TMDB')
+})
+
+test('opening a movie puts it in the shared catalog', async ({ page, playwright, baseURL }) => {
+  // The reader only opens the preview; then someone else finds it in the catalog.
+  await signInAs(page, 'searcher')
+  await page.goto('/')
+  await search(page).fill('parasite')
+  await row(page, 'Parasite').click()
+  await expect(page.getByRole('dialog', { name: 'Parasite' })).toBeVisible()
+
+  const other = account('catalogReader')
+  const api = await playwright.request.newContext({ baseURL })
+  try {
+    expect((await api.post('/api/auth/login', { data: { email: other.email, password: other.password } })).status()).toBe(200)
+    const found = await api.get('/api/search?q=parasite&lang=en')
+    const body = (await found.json()) as { results: { tmdbId: number; status: string | null }[] }
+    expect(body.results).toContainEqual(expect.objectContaining({ tmdbId: 496243, status: null }))
+  } finally {
+    await api.dispose()
+  }
+  // Opening it doesn't put it in the reader's list.
+  await page.keyboard.press('Escape')
+  await expect(myList(page)).toHaveCount(0)
 })

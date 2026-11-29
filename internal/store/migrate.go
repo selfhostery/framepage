@@ -12,7 +12,8 @@ import (
 // Migrations are SQL files named NNNN_description.sql, run by goose
 // (github.com/pressly/goose). Each starts with "-- +goose Up" and runs once,
 // in order, in its own transaction; goose records them in goose_db_version.
-// Never edit an applied file; add a new one instead.
+// Never edit an applied file; add a new one instead. A migration that needs Go
+// (version 8, migrate_public_ids.go) is registered in migrations() instead of a file.
 //
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
@@ -22,7 +23,7 @@ func (s *Store) migrations() (*goose.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return goose.NewProvider(goose.DialectSQLite3, s.db, dir)
+	return goose.NewProvider(goose.DialectSQLite3, s.db, dir, goose.WithGoMigrations(publicIDsMigration))
 }
 
 // migrate applies pending migrations up to version upTo (0 = all). Only tests

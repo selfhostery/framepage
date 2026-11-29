@@ -114,10 +114,12 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleGetTMDBKey)))
 	mux.Handle("PUT /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleSetTMDBKey)))
 	mux.Handle("DELETE /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleDeleteTMDBKey)))
+	mux.Handle("GET /api/admin/catalog", s.requireAdmin(http.HandlerFunc(s.handleAdminCatalog)))
 
 	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearchLocal)))
 	mux.Handle("GET /api/search/tmdb", s.requireUser(http.HandlerFunc(s.handleSearchTMDB)))
 	mux.Handle("GET /api/movies/tmdb/{tmdbId}", s.requireUser(http.HandlerFunc(s.handlePreview)))
+	mux.Handle("GET /api/movies/{id}", s.requireUser(http.HandlerFunc(s.handleMovie)))
 	mux.Handle("GET /api/list", s.requireUser(http.HandlerFunc(s.handleList)))
 	mux.Handle("POST /api/list", s.requireUser(http.HandlerFunc(s.handleAddToList)))
 	mux.Handle("PATCH /api/list/{titleId}", s.requireUser(http.HandlerFunc(s.handleUpdateEntry)))

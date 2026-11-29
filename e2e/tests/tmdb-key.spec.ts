@@ -59,17 +59,18 @@ test('no key yet: search offers the catalog only and points the administrator to
   await page.goto('/')
   await page.getByRole('combobox', { name: 'Search movies' }).fill('interstellar')
   const results = page.getByRole('listbox', { name: 'Search results' })
-  await expect(results).toContainText('TMDB search is off: no TMDB key is set.')
+  await expect(results).toContainText('Only the catalog is searched: no TMDB key is set, so movies that aren’t in the catalog yet can’t be found.')
   await results.getByRole('link', { name: 'Add the key →' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
 })
 
-test('no key yet: a regular user is told the administrator has to add it', async ({ page }) => {
+test('no key yet: a regular user just searches the catalog, with no word about TMDB', async ({ page }) => {
   await signInAs(page, 'searcher') // only searches: its list stays empty
   await page.goto('/')
   await page.getByRole('combobox', { name: 'Search movies' }).fill('interstellar')
   const results = page.getByRole('listbox', { name: 'Search results' })
-  await expect(results).toContainText('TMDB search is unavailable: the administrator hasn’t added a TMDB key yet.')
+  await expect(results).not.toContainText('Searching…')
+  await expect(results).not.toContainText('TMDB')
   await expect(results.getByRole('link', { name: 'Add the key →' })).toHaveCount(0)
 })
 

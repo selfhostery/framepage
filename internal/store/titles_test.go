@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
+
+	"framepage/internal/publicid"
 )
 
 func intp(v int) *int { return &v }
@@ -377,5 +380,129 @@ func TestLookupTMDBWithNoIDs(t *testing.T) {
 	}
 	if _, err := s.EntryFor(context.Background(), u.ID, 12345); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing entry: %v", err)
+	}
+}
+
+func TestCatalogPage(t *testing.T) {
+	s, _, saved := seedCatalog(t)
+	ctx := context.Background()
+	page, total, err := s.CatalogPage(ctx, "", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Newest first: the seed adds them a minute apart.
+	if total != 4 || len(page) != 2 || page[0].ID != saved[3].ID || page[1].ID != saved[2].ID || page[0].Text("ru").Title != "Ёлки" {
+		t.Fatalf("first page: total %d, %+v", total, page)
+	}
+	page, total, err = s.CatalogPage(ctx, "", 2, 2)
+	if err != nil || total != 4 || len(page) != 2 || page[1].ID != saved[0].ID {
+		t.Fatalf("second page: total %d, %+v, %v", total, page, err)
+	}
+	page, total, err = s.CatalogPage(ctx, "spirited", 0, 10)
+	if err != nil || total != 1 || len(page) != 1 || page[0].TMDBID != 129 {
+		t.Fatalf("search: total %d, %+v, %v", total, page, err)
+	}
+	page, total, err = s.CatalogPage(ctx, "!!!", 0, 10)
+	if err != nil || total != 0 || len(page) != 0 {
+		t.Fatalf("query without words: total %d, %+v, %v", total, page, err)
+	}
+}
+
+func TestMigrationGivesExistingTitlesTheirPublicIDs(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "test.db")
+	// A database from before version 8, with two movies in the catalog.
+	old, err := openUpTo(ctx, path, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tmdbID := range []int{27205, 129} {
+		if _, err := old.db.ExecContext(ctx, `INSERT INTO titles (type, tmdb_id, original_title, created_at, refreshed_at)
+			VALUES ('movie', ?, 'x', '2026-11-29T12:00:00Z', '2026-11-29T12:00:00Z')`, tmdbID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old.Close()
+
+	s := openTemp(t, path)
+	got, err := s.TitleByTMDB(ctx, TitleTypeMovie, 27205)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same id a new import would get (and any other server has).
+	if got.PublicID != publicid.For("tmdb", "movie", 27205, 0) {
+		t.Fatalf("public id = %q", got.PublicID)
+	}
+	byID, err := s.TitleByPublicID(ctx, got.PublicID)
+	if err != nil || byID.ID != got.ID {
+		t.Fatalf("by public id: %+v %v", byID, err)
+	}
+	other, _ := s.TitleByTMDB(ctx, TitleTypeMovie, 129)
+	if other.PublicID == "" || other.PublicID == got.PublicID {
+		t.Fatalf("second title: %q", other.PublicID)
+	}
+}
+
+func TestPublicIDIsSetOnceAndStaysOnRefresh(t *testing.T) {
+	s, _, saved := seedCatalog(t)
+	ctx := context.Background()
+	first := saved[0]
+	if first.PublicID != publicid.For("tmdb", "movie", first.TMDBID, 0) {
+		t.Fatalf("public id = %q", first.PublicID)
+	}
+	again, err := s.UpsertTitle(ctx, sampleTitles()[0], time.Now())
+	if err != nil || again.PublicID != first.PublicID || again.ID != first.ID {
+		t.Fatalf("refresh: %+v %v", again, err)
+	}
+	if _, err := s.TitleByPublicID(ctx, "zzzzzzzzzz"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown id: %v", err)
+	}
+}
+
+func TestATakenPublicIDMovesToTheNextAttempt(t *testing.T) {
+	s, _, saved := seedCatalog(t)
+	ctx := context.Background()
+	// Pretend another title already holds the id a new movie would get.
+	want := publicid.For("tmdb", "movie", 424242, 0)
+	if _, err := s.db.ExecContext(ctx, `UPDATE titles SET public_id = ? WHERE id = ?`, want, saved[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.UpsertTitle(ctx, Title{Type: TitleTypeMovie, TMDBID: 424242, OriginalTitle: "New", Texts: map[string]TitleText{"en": {Title: "New"}}}, time.Now())
+	if err != nil || got.PublicID != publicid.For("tmdb", "movie", 424242, 1) {
+		t.Fatalf("got %+v %v", got, err)
+	}
+}
+
+// Imports of different movies at the same moment must all succeed: each upsert
+// takes the write lock first, so none works from an outdated snapshot.
+func TestConcurrentImportsOfDifferentMovies(t *testing.T) {
+	s, _, _ := seedCatalog(t)
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	errs := make([]error, 12)
+	for i := range errs {
+		wg.Go(func() {
+			_, errs[i] = s.UpsertTitle(ctx, Title{Type: TitleTypeMovie, TMDBID: 700000 + i, OriginalTitle: "Movie",
+				Texts: map[string]TitleText{"en": {Title: "Movie"}}}, time.Now())
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("import %d: %v", i, err)
+		}
+	}
+}
+
+func TestAFreshSaveGivesAMissingPublicID(t *testing.T) {
+	s, _, saved := seedCatalog(t)
+	ctx := context.Background()
+	// As if an older version had written the row after the migration.
+	if _, err := s.db.ExecContext(ctx, `UPDATE titles SET public_id = NULL WHERE id = ?`, saved[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.UpsertTitle(ctx, sampleTitles()[0], time.Now())
+	if err != nil || got.PublicID != publicid.For("tmdb", "movie", saved[0].TMDBID, 0) {
+		t.Fatalf("got %+v %v", got, err)
 	}
 }
