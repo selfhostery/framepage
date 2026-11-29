@@ -48,6 +48,8 @@ export const ru: Record<MessageKey, string> = {
   'toast.removed': '«{{title}}» убран из списка',
   'toast.undo': 'Отменить',
   'toast.dismiss': 'Скрыть',
+  'toast.alreadyInList': '«{{title}}» уже в вашем списке.',
+  'toast.removeFailed': '«{{title}}» не удалось убрать. {{reason}}',
   'toast.undoFailed': '«{{title}}» не удалось вернуть. {{reason}}',
   'preview.openPage': 'Открыть страницу фильма →',
 

@@ -111,15 +111,21 @@ func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64) (Entry, 
 		RETURNING user_id, title_id, status, rating, note, added_at, updated_at`, userID, titleID))
 }
 
-// PutEntry writes a whole entry (creating or replacing it), e.g. to undo a removal.
+// PutEntry inserts a whole entry, e.g. to undo a removal. It never replaces:
+// if the user already has an entry for the work (a newer one), nothing changes
+// and the error is ErrEntryExists.
 func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
-	_, err := s.db.ExecContext(ctx, `
+	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, title_id) DO UPDATE SET status = excluded.status, rating = excluded.rating,
-			note = excluded.note, added_at = excluded.added_at, updated_at = excluded.updated_at`,
+		ON CONFLICT (user_id, title_id) DO NOTHING`,
 		e.UserID, e.TitleID, e.Status, e.Rating, e.Note, formatTime(e.AddedAt), formatTime(e.UpdatedAt))
 	if err != nil {
 		return Entry{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return Entry{}, err
+	} else if n == 0 {
+		return Entry{}, ErrEntryExists
 	}
 	return s.EntryFor(ctx, e.UserID, e.TitleID)
 }

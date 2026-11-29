@@ -69,7 +69,12 @@ func (s *Service) Remove(ctx context.Context, userID, titleID int64) (store.Entr
 	return e, err
 }
 
-// Restore puts an entry back exactly as it was (undo of Remove).
+// ErrAlreadyInList means the user already has an entry for the movie (restore
+// never overwrites a newer one).
+var ErrAlreadyInList = errors.New("catalog: already in your list")
+
+// Restore puts an entry back exactly as it was (undo of Remove). If the movie
+// is in the list again, nothing changes: ErrAlreadyInList.
 func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, error) {
 	if !slices.Contains(Statuses, e.Status) {
 		return store.Entry{}, ErrBadStatus
@@ -83,7 +88,11 @@ func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, erro
 	if e.AddedAt.IsZero() {
 		e.AddedAt = e.UpdatedAt
 	}
-	return s.Store.PutEntry(ctx, e)
+	saved, err := s.Store.PutEntry(ctx, e)
+	if errors.Is(err, store.ErrEntryExists) {
+		return store.Entry{}, ErrAlreadyInList
+	}
+	return saved, err
 }
 
 // TMDB is what the service needs from TMDB (*tmdb.Client).

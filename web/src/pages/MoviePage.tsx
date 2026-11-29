@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import {
@@ -199,7 +200,7 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
   const locale = useLocale()
   const update = useUpdateEntry(tmdbId, locale)
   const remove = useRemoveEntry(tmdbId)
-  const restore = useRestoreEntry()
+  const restore = useRestoreEntry(tmdbId)
   const toast = useToast()
   const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
@@ -215,11 +216,21 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
   const failure = update.error ?? remove.error ?? restore.error
   // The restore runs from the toast, after this editor is gone: a failure is shown in
   // a new toast that keeps "Undo", so it can be tried again.
+  // If the movie is already in the list again, Undo has nothing to do: say so, without offering it again.
   const undo = (removed: Entry) => {
-    restore.mutateAsync(removed).catch((err: unknown) =>
-      toast.show(t('toast.undoFailed', { title: m.title, reason: movieErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) }),
-    )
+    restore.mutateAsync(removed).catch((err: unknown) => {
+      if (err instanceof ApiError && err.code === 'already_in_list') toast.show(t('toast.alreadyInList', { title: m.title }))
+      else toast.show(t('toast.undoFailed', { title: m.title, reason: movieErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) })
+    })
   }
+  // While the page is open a failed removal shows in the line above; after the user left, only a toast can tell.
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
 
   return (
     <>
@@ -252,7 +263,9 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
               remove
                 .mutateAsync(entry.titleId)
                 .then((removed) => toast.show(t('toast.removed', { title: m.title }), { label: t('toast.undo'), onClick: () => undo(removed) }))
-                .catch(() => {})
+                .catch((err: unknown) => {
+                  if (!open.current) toast.show(t('toast.removeFailed', { title: m.title, reason: movieErrorMessage(t, err) }))
+                })
             }
             className="inline-flex items-center gap-1.5 font-semibold text-status-drop hover:underline"
           >

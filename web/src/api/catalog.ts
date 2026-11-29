@@ -175,12 +175,20 @@ export function useRemoveEntry(tmdbId: number) {
   })
 }
 
-/** Puts a removed entry back exactly as it was. */
-export function useRestoreEntry() {
+/**
+ * Puts a removed entry back exactly as it was. Never replaces: if the movie is in
+ * the list again, the server answers `already_in_list` and we just refetch.
+ * Same scope as the movie's other changes, so it doesn't overtake them.
+ */
+export function useRestoreEntry(tmdbId: number) {
   const qc = useQueryClient()
   return useMutation({
+    scope: entryScope(tmdbId),
     mutationFn: (e: Entry) => api<Entry>(`/list/${e.titleId}`, { method: 'PUT', body: JSON.stringify(e) }),
     onSuccess: () => invalidateMovie(qc),
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
+    },
   })
 }
 

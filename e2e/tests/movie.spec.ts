@@ -210,6 +210,50 @@ test('undo that fails says so and keeps Undo for another try', async ({ page }) 
   await expect(status(page)).toContainText('Watched')
 })
 
+test('undo when the movie is already back in the list says so and does not offer Undo again', async ({ page }) => {
+  await start(page, 'movieUndoConflict', 496243, 'completed')
+  await page.goto('/movies/496243')
+  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+
+  await page.route('**/api/list/*', (route) =>
+    route.request().method() === 'PUT'
+      ? route.fulfill({ status: 409, json: { error: { code: 'already_in_list', message: 'this movie is already in your list' } } })
+      : route.continue(),
+  )
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(toast(page)).toContainText('“Parasite” is already in your list.')
+  await expect(toast(page).getByRole('button', { name: 'Undo' })).toHaveCount(0)
+})
+
+test('a removal that fails after the page was left is told in a toast', async ({ page }) => {
+  await start(page, 'movieLeaveFail', 496243)
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/list/*', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue()
+    await gate
+    return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
+  })
+  await page.goto('/movies/496243')
+  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await page.getByRole('link', { name: 'My list' }).click()
+  await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
+  release()
+  await expect(toast(page)).toContainText('“Parasite” was not removed. Something went wrong. Try again.')
+  await expect(toast(page).getByRole('button', { name: 'Undo' })).toHaveCount(0)
+})
+
+test('the status list closes when Tab moves the focus on', async ({ page }) => {
+  await start(page, 'movieTab', 329865)
+  await page.goto('/movies/329865')
+  await status(page).click()
+  await expect(statusList(page)).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(statusList(page)).toBeHidden()
+  await expect(status(page)).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('a toast with Undo stays until it is used or dismissed', async ({ page }) => {
   await start(page, 'movieToast', 496243)
   await page.clock.install()

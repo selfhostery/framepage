@@ -155,6 +155,26 @@ func TestRemoveAndUndo(t *testing.T) {
 	}
 }
 
+func TestUndoDoesNotOverwriteANewerEntry(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	path := fmt.Sprintf("/api/list/%d", m.TitleID)
+	resp := user.do(t, http.MethodDelete, path, nil)
+	expectStatus(t, resp, http.StatusOK)
+	var removed entryBody
+	decode(t, resp, &removed)
+	// The movie is added again and changed before "Undo" is pressed.
+	addToList(t, user, 157336, "planning", http.StatusCreated)
+	patchEntry(t, user, m.TitleID, map[string]any{"status": "completed", "rating": 9, "note": "новее"}, http.StatusOK)
+	before := previewEntry(t, user, 157336)
+
+	expectError(t, user.do(t, http.MethodPut, path, removed), http.StatusConflict, "already_in_list")
+	after := previewEntry(t, user, 157336)
+	if after.Status != "completed" || *after.Rating != 9 || after.Note != "новее" || !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("a refused restore must not change the entry: %+v, was %+v", after, before)
+	}
+}
+
 func TestPutEntryValidation(t *testing.T) {
 	_, _, user := movieEnv(t)
 	m := addToList(t, user, 157336, "planning", http.StatusCreated)
@@ -166,7 +186,8 @@ func TestPutEntryValidation(t *testing.T) {
 		expectError(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d", m.TitleID), body), http.StatusUnprocessableEntity, "validation_failed")
 	}
 	expectError(t, user.do(t, http.MethodPut, "/api/list/999999", map[string]any{"status": "planning"}), http.StatusNotFound, "movie_not_found")
-	// A future "added" date is ignored (set to now).
+	// A future "added" date is ignored (set to now). Restoring needs the entry to be gone.
+	expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil), http.StatusOK)
 	resp := user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d", m.TitleID), map[string]any{"status": "planning", "addedAt": "2999-01-01T00:00:00Z"})
 	expectStatus(t, resp, http.StatusOK)
 	var e entryBody

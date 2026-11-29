@@ -85,6 +85,9 @@ export const ACCOUNT_KEYS = [
   'movieGone',
   'movieToast',
   'movieLeave',
+  'movieUndoConflict',
+  'movieLeaveFail',
+  'movieTab',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

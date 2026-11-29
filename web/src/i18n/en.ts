@@ -47,6 +47,8 @@ export const en = {
   'toast.removed': '“{{title}}” removed from your list',
   'toast.undo': 'Undo',
   'toast.dismiss': 'Dismiss',
+  'toast.alreadyInList': '“{{title}}” is already in your list.',
+  'toast.removeFailed': '“{{title}}” was not removed. {{reason}}',
   'toast.undoFailed': '“{{title}}” was not restored. {{reason}}',
   'preview.openPage': 'Open the movie page →',
 

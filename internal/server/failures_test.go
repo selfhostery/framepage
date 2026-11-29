@@ -509,11 +509,12 @@ func TestEntryDatabaseErrors(t *testing.T) {
 			m := addToList(t, user, 157336, "planning", http.StatusCreated)
 			body := map[string]any{"status": "completed"}
 			path := fmt.Sprintf("/api/list/%d", m.TitleID)
+			expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
 			fs.set(method, true)
 			expectInternal(t, user.do(t, http.MethodPut, path, body))
 			fs.set(method, false)
-			if l := myList(t, user, "en"); *l[0].Status != "planning" {
-				t.Fatalf("a failed restore must not change the entry: %+v", l[0])
+			if l := myList(t, user, "en"); len(l) != 0 {
+				t.Fatalf("a failed restore must not add the entry: %+v", l)
 			}
 			expectStatus(t, user.do(t, http.MethodPut, path, body), http.StatusOK)
 		})

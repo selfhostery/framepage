@@ -254,6 +254,15 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	if err != nil || back.Status != removed.Status || back.Note != other || !back.AddedAt.Equal(t0) {
 		t.Fatalf("restore: %+v %v", back, err)
 	}
+	// Restoring never replaces an existing entry.
+	newer := removed
+	newer.Status, newer.Note = StatusPlanning, "newer"
+	if _, err := s.PutEntry(ctx, newer); !errors.Is(err, ErrEntryExists) {
+		t.Fatalf("restore over an existing entry: %v", err)
+	}
+	if kept, err := s.EntryFor(ctx, u.ID, id); err != nil || kept.Note != other || kept.Status != done {
+		t.Fatalf("the existing entry must stay as it was: %+v %v", kept, err)
+	}
 }
 
 func TestFTSQuery(t *testing.T) {

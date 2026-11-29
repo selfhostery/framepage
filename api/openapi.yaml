@@ -787,7 +787,9 @@ paths:
       operationId: restoreListEntry
       summary: Put a whole entry into the user's list (undo of a removal)
       description: |
-        Writes the entry, creating it or replacing the existing one. It takes
+        Adds the entry back. It never replaces: if the user already has an
+        entry for this movie (a newer one), nothing changes and the answer is
+        409 `already_in_list`. It takes
         exactly what `DELETE` answered, so "Undo" sends that back as it is;
         `titleId` and `updatedAt` are ignored (the address and the server
         decide them). The original `addedAt` is kept, unless it is in the future.
@@ -815,6 +817,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: movie_not_found, message: no such movie in the catalog } }
+        "409":
+          description: The movie is already in the user's list (`already_in_list`); the existing entry is left as it is.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: already_in_list, message: this movie is already in your list } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
           description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `note` is over 2000 characters (`too_long`) (`validation_failed`)."

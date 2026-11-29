@@ -97,7 +97,10 @@ export function StatusSelect({
       }
       return
     }
-    if (e.key === 'Escape') {
+    if (e.key === 'Tab') {
+      // Let the focus move on, and close the list behind it.
+      setOpen(false)
+    } else if (e.key === 'Escape') {
       e.preventDefault()
       setOpen(false)
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -111,7 +114,15 @@ export function StatusSelect({
   }
 
   return (
-    <div ref={ref} className="relative" onKeyDown={onKey}>
+    <div
+      ref={ref}
+      className="relative"
+      onKeyDown={onKey}
+      onBlur={(e) => {
+        // Focus left the whole component (not just moved between its parts).
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      }}
+    >
       <button
         ref={button}
         type="button"

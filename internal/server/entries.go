@@ -90,6 +90,8 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 	switch {
 	case errors.Is(err, catalog.ErrNotInList):
 		writeError(w, http.StatusNotFound, "not_in_list", "this movie is not in your list")
+	case errors.Is(err, catalog.ErrAlreadyInList):
+		writeError(w, http.StatusConflict, "already_in_list", "this movie is already in your list")
 	case errors.Is(err, catalog.ErrNotFound):
 		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie in the catalog")
 	case errors.Is(err, catalog.ErrBadStatus):
@@ -169,7 +171,8 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 }
 
 // PUT /api/list/{titleId} {status, rating, note, addedAt?} → 200 entry.
-// Writes the whole entry; used to undo a removal (keeps the original addedAt).
+// Inserts the whole entry; used to undo a removal (keeps the original addedAt).
+// Never replaces: an existing entry is 409 already_in_list and stays as it is.
 func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	titleID, ok := titleIDParam(w, r)
