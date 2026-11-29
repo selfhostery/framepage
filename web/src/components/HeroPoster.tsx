@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMe } from '../api/auth'
 import { useSetPoster, useUndoPoster, type Movie } from '../api/catalog'
 import type { Language } from '../i18n'
 import { errorMessage } from '../lib/errors'
@@ -19,6 +20,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const toast = useToast()
   const titleId = m.entry ? m.titleId : undefined
   const set = useSetPoster(titleId)
+  const userId = useMe().data?.id ?? 0
   const [viewer, setViewer] = useState(false)
   const [picker, setPicker] = useState(false)
   // Read in the save's continuation, which outlives the render it started in.
@@ -42,11 +44,11 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   // it is saved in its own movie's scope. A failure is shown in a new toast that keeps "Undo",
   // so it can be tried again. It restores the language the choice was made in, whatever the
   // interface language is by then.
-  const undo = (id: number, lang: Language, path: string | null) => {
-    savePoster({ titleId: id, lang, path }).catch((err: unknown) => {
+  const undo = (id: number, lang: Language, path: string | null, user: number) => {
+    savePoster({ titleId: id, lang, path, userId: user }).catch((err: unknown) => {
       toast.show(t('poster.undoFailed', { reason: errorMessage(t, err) }), {
         label: t('toast.undo'),
-        onClick: () => undo(id, lang, path),
+        onClick: () => undo(id, lang, path, user),
       })
     })
   }
@@ -58,11 +60,11 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
     // and the toast must appear anyway. Undo restores what the server says this save replaced;
     // the picker's "current" can be stale while an earlier save is still queued.
     set
-      .mutateAsync({ titleId, lang, path: next })
+      .mutateAsync({ titleId, lang, path: next, userId })
       .then(({ previous }) => {
         toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
           label: t('toast.undo'),
-          onClick: () => undo(titleId, lang, previous),
+          onClick: () => undo(titleId, lang, previous, userId),
         })
         if (here.current) {
           setPicker(false)

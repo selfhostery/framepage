@@ -1,5 +1,6 @@
 import { MutationObserver, keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
+import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 
 export type Status = 'planning' | 'in_progress' | 'completed' | 'paused' | 'dropped'
@@ -230,7 +231,8 @@ export function useMoviePosters(titleId: number, lang: Language, enabled: boolea
   })
 }
 
-type PosterSave = { titleId: number; lang: Language; path: string | null }
+/** userId: the account that made the choice; the save is not sent for another one. */
+type PosterSave = { titleId: number; lang: Language; path: string | null; userId: number }
 type PosterSaved = { posterPath: string; posterCustom: boolean; previous: string | null }
 
 /** Key shared by all poster saves of one movie (choose and Undo), to tell whether any is running. */
@@ -245,8 +247,14 @@ function posterMutation(qc: QueryClient, scopeTitleId: number) {
   return {
     mutationKey: posterMutationKey(scopeTitleId),
     scope: { id: `poster-${scopeTitleId}` },
-    mutationFn: (v: PosterSave) =>
-      api<PosterSaved>(`/list/${v.titleId}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) }),
+    mutationFn: async (v: PosterSave) => {
+      // A save can wait in line behind another one for the movie. If its account has signed
+      // out meanwhile (or another one signed in), it must not be sent with that session.
+      if (qc.getQueryData<User | null>(meKey)?.id !== v.userId) {
+        throw new ApiError(401, 'unauthenticated', 'the account that chose this poster is no longer signed in')
+      }
+      return api<PosterSaved>(`/list/${v.titleId}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) })
+    },
     // Returned, so the save stays pending until an open picker has its new "current":
     // until then it must not act on the old one.
     onSuccess: (_: PosterSaved, v: PosterSave) => {
@@ -280,7 +288,11 @@ export function useSetPoster(titleId: number | undefined) {
  */
 export function useUndoPoster() {
   const qc = useQueryClient()
-  return (v: PosterSave) => new MutationObserver(qc, posterMutation(qc, v.titleId)).mutate(v)
+  return (v: PosterSave) => {
+    const observer = new MutationObserver(qc, posterMutation(qc, v.titleId))
+    // Released once settled, so finished Undos don't pile up in the mutation cache.
+    return observer.mutate(v).finally(() => observer.reset())
+  }
 }
 
 /** Address of a TMDB image on OUR server (it keeps a copy); null when there is none. */
