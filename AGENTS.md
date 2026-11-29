@@ -87,7 +87,7 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 ## Security
 
 - Vulnerabilities are reported privately ([SECURITY.md](SECURITY.md)), never in public issues.
-- GitHub secret scanning with push protection is on: a push that contains a token or key is refused. Still never commit secrets (see the rules above).
+- GitHub secret scanning with push protection is on: a push containing a token or key that GitHub recognizes is refused. It knows many formats, not all, so it is a safety net only: never commit secrets (see the rules above).
 - Dependabot opens pull requests for vulnerable dependencies; they go through the same review as any other pull request.
 
 ## Pull requests
