@@ -10,6 +10,7 @@ import (
 
 	"framepage/internal/catalog"
 	"framepage/internal/images"
+	"framepage/internal/publicid"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
@@ -24,6 +25,7 @@ func lang(r *http.Request) string {
 
 // titleJSON is a movie as clients see it, texts in one language.
 type titleJSON struct {
+	ID            string   `json:"id,omitempty"`      // public id (addresses); "" = not in the catalog yet
 	TitleID       int64    `json:"titleId,omitempty"` // 0 = not in the catalog yet
 	TMDBID        int      `json:"tmdbId"`
 	Title         string   `json:"title"`
@@ -73,7 +75,7 @@ func strPtr(s string) *string {
 func toTitleJSON(t store.Title, lang, status string, short bool) titleJSON {
 	tx := t.Text(lang)
 	j := titleJSON{
-		TitleID: t.ID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
+		ID: t.PublicID, TitleID: t.ID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
 		PosterPath: tx.PosterPath, Status: strPtr(status),
 	}
 	if !short {
@@ -153,6 +155,7 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 		}
 		if h.TitleID != 0 {
 			row["titleId"] = h.TitleID
+			row["id"] = h.PublicID
 		}
 		out = append(out, row)
 	}
@@ -178,9 +181,27 @@ func (s *server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.movies.Preview(r.Context(), u.ID, id)
+	s.writeMovie(w, r, p, err)
+}
+
+// GET /api/movies/{id}?lang=… → a movie of the catalog by its public id (the
+// movie page). Never calls TMDB.
+func (s *server) handleMovie(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	id := r.PathValue("id")
+	if !publicid.Valid(id) {
+		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie")
+		return
+	}
+	p, err := s.movies.Movie(r.Context(), u.ID, id)
+	s.writeMovie(w, r, p, err)
+}
+
+// writeMovie answers with a movie and the user's own data, or the error.
+func (s *server) writeMovie(w http.ResponseWriter, r *http.Request, p catalog.Preview, err error) {
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
-		writeError(w, http.StatusNotFound, "movie_not_found", "TMDB has no such movie")
+		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie")
 		return
 	case err != nil:
 		if !s.writeTMDBError(w, err) {

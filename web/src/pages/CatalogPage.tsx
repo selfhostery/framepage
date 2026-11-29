@@ -69,7 +69,7 @@ export function CatalogPage() {
             <li key={m.titleId} className="flex items-center gap-3 px-4 py-2.5">
               <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
               <div className="min-w-0 flex-1">
-                <Link to={`/movies/${m.tmdbId}`} className="block truncate font-bold hover:underline">
+                <Link to={`/movies/${m.id}`} className="block truncate font-bold hover:underline">
                   {m.title}
                 </Link>
                 <div className="truncate text-xs text-muted">

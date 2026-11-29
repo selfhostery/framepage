@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -168,3 +168,21 @@ export async function tmdbKeys(): Promise<TMDBKeys> {
   if (!res.ok) throw new Error(`fake TMDB: GET /fake/keys answered ${res.status}`)
   return (await res.json()) as TMDBKeys
 }
+
+/**
+ * A movie's public id, the one its page's address uses: the first 50 bits of
+ * SHA-256("framepage:v1:tmdb:movie:<tmdbId>") in lower-case Crockford base32
+ * (internal/publicid). Worked out here on its own, so the tests also check that
+ * the server's ids follow the formula.
+ */
+export function movieId(tmdbId: number): string {
+  const sum = createHash('sha256').update(`framepage:v1:tmdb:movie:${tmdbId}`).digest()
+  const bits = sum.readBigUInt64BE(0) >> 14n
+  const alphabet = '0123456789abcdefghjkmnpqrstvwxyz'
+  let id = ''
+  for (let i = 9; i >= 0; i--) id += alphabet[Number((bits >> BigInt(5 * i)) & 31n)]
+  return id
+}
+
+/** The address of a movie's page. */
+export const moviePath = (tmdbId: number) => `/movies/${movieId(tmdbId)}`

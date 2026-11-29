@@ -12,12 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"framepage/internal/publicid"
 	"framepage/internal/store"
 	"framepage/internal/tmdb/tmdbfake"
 )
 
 // A movie as the API returns it (search rows, previews and list cards).
 type movieBody struct {
+	ID            string   `json:"id"`
 	TitleID       int64    `json:"titleId"`
 	TMDBID        int      `json:"tmdbId"`
 	Title         string   `json:"title"`
@@ -143,7 +145,7 @@ func TestMovieEndpointsNeedSignIn(t *testing.T) {
 	env.setupAdmin(t)
 	guest := env.newClient()
 	for _, p := range []string{
-		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/tmdb/157336", "/api/list", "/api/images/w92/a.jpg",
+		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/tmdb/157336", "/api/movies/gr8ghvg26m", "/api/list", "/api/images/w92/a.jpg",
 	} {
 		expectError(t, guest.do(t, http.MethodGet, p, nil), http.StatusUnauthorized, "unauthenticated")
 	}
@@ -213,6 +215,10 @@ func TestPreviewImportsIntoTheCatalog(t *testing.T) {
 	before := tmdbfake.Requests.Load()
 	if again := preview(t, user, "129", "ru"); again.TitleID != p.TitleID || again.Title != "Унесённые призраками" || tmdbfake.Requests.Load() != before {
 		t.Fatalf("second open: %+v (TMDB calls: %d)", again, tmdbfake.Requests.Load()-before)
+	}
+	// Its public id is the same on every server (derived from the TMDB id).
+	if p.ID != publicid.For("tmdb", "movie", 129, 0) {
+		t.Fatalf("public id = %q", p.ID)
 	}
 	for _, id := range []string{"1", "0", "-5", "abc"} {
 		expectError(t, user.do(t, http.MethodGet, "/api/movies/tmdb/"+id, nil), http.StatusNotFound, "movie_not_found")
@@ -489,5 +495,40 @@ func TestAddedMovieIsInTheDatabase(t *testing.T) {
 	got, err := env.store.TitleByTMDB(context.Background(), store.TitleTypeMovie, 27205)
 	if err != nil || got.ID != m.TitleID || got.Text("ru").Title != "Начало" || got.Text("en").Title != "Inception" {
 		t.Fatalf("catalog row: %+v %v", got, err)
+	}
+}
+
+func TestMovieByPublicID(t *testing.T) {
+	_, _, user := movieEnv(t)
+	imported := preview(t, user, "129", "en")
+	added := addToList(t, user, 129, "completed", http.StatusCreated)
+	if added.ID != imported.ID {
+		t.Fatalf("list item id = %q, want %q", added.ID, imported.ID)
+	}
+	if l := myList(t, user, "en"); len(l) != 1 || l[0].ID != imported.ID {
+		t.Fatalf("list: %+v", l)
+	}
+	if r := searchLocal(t, user, "spirited", "en"); len(r) != 1 || r[0].ID != imported.ID {
+		t.Fatalf("catalog search: %+v", r)
+	}
+	if r := searchTMDB(t, user, "spirited", "en"); len(r.Results) == 0 || r.Results[0].ID != imported.ID {
+		t.Fatalf("TMDB search of a catalog movie: %+v", r)
+	}
+
+	before := tmdbfake.Requests.Load()
+	resp := user.do(t, http.MethodGet, "/api/movies/"+imported.ID+"?lang=ru", nil)
+	expectStatus(t, resp, http.StatusOK)
+	var m movieBody
+	decode(t, resp, &m)
+	if m.ID != imported.ID || m.TMDBID != 129 || m.Title != "Унесённые призраками" || m.Status == nil || *m.Status != "completed" || m.Overview == "" {
+		t.Fatalf("by id: %+v", m)
+	}
+	if tmdbfake.Requests.Load() != before {
+		t.Fatalf("opening by id called TMDB %d times", tmdbfake.Requests.Load()-before)
+	}
+
+	// A valid id that no movie has, and things that aren't ids.
+	for _, id := range []string{publicid.For("tmdb", "movie", 157336, 0), "129", "GR8GHVG26M", "abc"} {
+		expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusNotFound, "movie_not_found")
 	}
 }

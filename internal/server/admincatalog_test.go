@@ -8,6 +8,7 @@ import (
 type catalogBody struct {
 	Total int `json:"total"`
 	Items []struct {
+		ID          string `json:"id"`
 		TitleID     int64  `json:"titleId"`
 		TMDBID      int    `json:"tmdbId"`
 		Title       string `json:"title"`
@@ -37,7 +38,7 @@ func TestAdminSeesTheWholeCatalog(t *testing.T) {
 
 	b := adminCatalog(t, admin, "?lang=ru")
 	if b.Total != 2 || len(b.Items) != 2 || b.Items[0].TMDBID != 157336 || b.Items[0].Title != "Интерстеллар" ||
-		b.Items[1].TMDBID != 129 || b.Items[0].AddedAt == "" || b.Items[0].RefreshedAt == "" {
+		b.Items[1].TMDBID != 129 || b.Items[0].ID == "" || b.Items[0].AddedAt == "" || b.Items[0].RefreshedAt == "" {
 		t.Fatalf("catalog: %+v", b)
 	}
 	if b := adminCatalog(t, admin, "?limit=1&offset=1&lang=en"); b.Total != 2 || len(b.Items) != 1 || b.Items[0].Title != "Spirited Away" {

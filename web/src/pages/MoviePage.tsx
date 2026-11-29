@@ -1,19 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
-import {
-  MOVIE_STATUSES,
-  imageUrl,
-  tmdbMovieUrl,
-  useAddToList,
-  usePreview,
-  useRemoveEntry,
-  useRestoreEntry,
-  useUpdateEntry,
-  type Entry,
-  type Movie,
-  type Status,
-} from '../api/catalog'
+import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, usePreview, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { AddToListButton } from '../components/AddToListButton'
 import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
@@ -26,18 +14,20 @@ import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
 
-/** /movies/:tmdbId — everything about a movie, and the user's own status and rating. */
+/** /movies/:id — everything about a movie, and the user's own status and rating; the id is the movie's public id. */
 export function MoviePage() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const { tmdbId: param } = useParams()
-  const tmdbId = Number(param)
-  const valid = Number.isInteger(tmdbId) && tmdbId > 0
-  const movie = usePreview(valid ? tmdbId : null, locale)
+  const { id = '' } = useParams()
+  const valid = isMovieId(id)
+  const byId = useMovie(valid ? id : null, locale)
+  // Once the id is known, the page works with the movie's TMDB id, like the preview.
+  const tmdbId = byId.data?.tmdbId ?? 0
+  const preview = usePreview(byId.data ? tmdbId : null, locale)
+  const movie = byId.data ? preview : byId
 
   if (!valid) return <FormError>{t('error.movie_not_found')}</FormError>
-  // The page does not wait for TMDB: a movie that is not in the catalog yet is fetched in the
-  // background, and the frame of the page is there at once.
+  // The frame of the page is there at once, while the movie loads.
   if (movie.isPending || (movie.isError && movie.isFetching)) return <MovieFrame />
   if (movie.isError) {
     if (movie.error instanceof ApiError && movie.error.code === 'movie_not_found') return <FormError>{movieErrorMessage(t, movie.error)}</FormError>

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { moviePath } from './env'
 import { signInAs } from './fixtures'
 
 // The administrator's view of the shared catalog: how it fills up and what is in
@@ -37,7 +38,7 @@ test('a movie someone opened is in the catalog, and the catalog can be searched'
   await expect(item).toContainText('Added')
   await expect(item).toContainText('Updated')
   await item.getByRole('link', { name: 'Arrival' }).click()
-  await expect(page).toHaveURL(/\/movies\/329865$/)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(329865)}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
 })
 

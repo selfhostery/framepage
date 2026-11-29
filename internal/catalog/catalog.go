@@ -41,6 +41,7 @@ type Store interface {
 	SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]store.SearchHit, error)
 	LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error)
 	TitleByTMDB(ctx context.Context, typ string, tmdbID int) (store.Title, error)
+	TitleByPublicID(ctx context.Context, publicID string) (store.Title, error)
 	UpsertTitle(ctx context.Context, t store.Title, now time.Time) (store.Title, error)
 	CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
@@ -158,8 +159,9 @@ func (s *Service) SearchLocal(ctx context.Context, userID int64, query string) (
 // TMDBHit is a TMDB search result, marked if it's already in the catalog.
 type TMDBHit struct {
 	tmdb.SearchResult
-	TitleID int64  // 0 if not in the catalog yet
-	Status  string // user's status, "" if not in their list
+	TitleID  int64  // 0 if not in the catalog yet
+	PublicID string // "" if not in the catalog yet
+	Status   string // user's status, "" if not in their list
 }
 
 // SearchTMDB searches TMDB in lang. ErrNoKey when no key is configured.
@@ -182,7 +184,8 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 	}
 	hits := make([]TMDBHit, len(results))
 	for i, r := range results {
-		hits[i] = TMDBHit{SearchResult: r, TitleID: known[r.ID].TitleID, Status: known[r.ID].Status}
+		k := known[r.ID]
+		hits[i] = TMDBHit{SearchResult: r, TitleID: k.TitleID, PublicID: k.PublicID, Status: k.Status}
 	}
 	return hits, nil
 }
@@ -203,6 +206,24 @@ func (s *Service) Preview(ctx context.Context, userID int64, tmdbID int) (Previe
 	if err != nil {
 		return Preview{}, err
 	}
+	return s.forUser(ctx, userID, t)
+}
+
+// Movie returns a movie of the catalog by its public id (the movie page's
+// address). It never calls TMDB: a movie gets its id when it is imported.
+func (s *Service) Movie(ctx context.Context, userID int64, publicID string) (Preview, error) {
+	t, err := s.Store.TitleByPublicID(ctx, publicID)
+	if errors.Is(err, store.ErrNotFound) {
+		return Preview{}, ErrNotFound
+	}
+	if err != nil {
+		return Preview{}, err
+	}
+	return s.forUser(ctx, userID, t)
+}
+
+// forUser adds the user's own poster, status and entry to a catalog movie.
+func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Preview, error) {
 	ts := []store.Title{t}
 	if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
 		return Preview{}, err

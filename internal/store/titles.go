@@ -19,6 +19,7 @@ const TitleTypeMovie = "movie"
 // Title is a work in the shared catalog.
 type Title struct {
 	ID               int64
+	PublicID         string // the id addresses use (internal/publicid)
 	Type             string
 	TMDBID           int
 	OriginalTitle    string
@@ -104,7 +105,7 @@ func NormalizeSearch(s string) string {
 	return strings.NewReplacer("ё", "е").Replace(s)
 }
 
-const titleColumns = `t.id, t.type, t.tmdb_id, t.original_title, t.original_language, t.release_date, t.year,
+const titleColumns = `t.id, COALESCE(t.public_id, ''), t.type, t.tmdb_id, t.original_title, t.original_language, t.release_date, t.year,
 	t.runtime, t.poster_path, t.backdrop_path, t.vote_average, t.vote_count, t.directors, t.countries,
 	t.created_at, t.refreshed_at`
 
@@ -113,7 +114,7 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	var year, runtime, votes sql.NullInt64
 	var avg sql.NullFloat64
 	var directors, countries, created, refreshed string
-	dest := []any{&t.ID, &t.Type, &t.TMDBID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
+	dest := []any{&t.ID, &t.PublicID, &t.Type, &t.TMDBID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
 		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &directors, &countries, &created, &refreshed}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -207,11 +208,16 @@ func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title,
 	}
 	defer tx.Rollback()
 
+	// The public id is chosen on the first save only; ON CONFLICT never changes it.
+	pid, err := freePublicID(ctx, tx, t.Type, t.TMDBID)
+	if err != nil {
+		return Title{}, fmt.Errorf("public id: %w", err)
+	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO titles (type, tmdb_id, original_title, original_language, release_date, year, runtime,
+		INSERT INTO titles (public_id, type, tmdb_id, original_title, original_language, release_date, year, runtime,
 			poster_path, backdrop_path, vote_average, vote_count, directors, countries, created_at, refreshed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (type, tmdb_id) DO UPDATE SET
 			original_title = excluded.original_title, original_language = excluded.original_language,
 			release_date = excluded.release_date, year = excluded.year, runtime = excluded.runtime,
@@ -219,7 +225,7 @@ func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title,
 			vote_average = excluded.vote_average, vote_count = excluded.vote_count,
 			directors = excluded.directors, countries = excluded.countries, refreshed_at = excluded.refreshed_at
 		RETURNING id`,
-		t.Type, t.TMDBID, t.OriginalTitle, t.OriginalLanguage, t.ReleaseDate, t.Year, t.Runtime,
+		pid, t.Type, t.TMDBID, t.OriginalTitle, t.OriginalLanguage, t.ReleaseDate, t.Year, t.Runtime,
 		t.PosterPath, t.BackdropPath, t.VoteAverage, t.VoteCount, jsonList(t.Directors), jsonList(t.Countries),
 		formatTime(now), formatTime(now)).Scan(&id)
 	if err != nil {
@@ -255,6 +261,17 @@ func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title,
 // TitleByID loads a work with its texts.
 func (s *Store) TitleByID(ctx context.Context, id int64) (Title, error) {
 	t, err := scanTitle(s.db.QueryRowContext(ctx, `SELECT `+titleColumns+` FROM titles t WHERE t.id = ?`, id))
+	if err != nil {
+		return Title{}, err
+	}
+	ts := []Title{t}
+	err = s.loadTexts(ctx, ts)
+	return ts[0], err
+}
+
+// TitleByPublicID loads a work by its public id (the one addresses use).
+func (s *Store) TitleByPublicID(ctx context.Context, publicID string) (Title, error) {
+	t, err := scanTitle(s.db.QueryRowContext(ctx, `SELECT `+titleColumns+` FROM titles t WHERE t.public_id = ?`, publicID))
 	if err != nil {
 		return Title{}, err
 	}
@@ -346,8 +363,9 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 // KnownTMDB tells, for TMDB ids, which are already in the catalog and the
 // user's status for them.
 type KnownTMDB struct {
-	TitleID int64
-	Status  string
+	TitleID  int64
+	PublicID string
+	Status   string
 }
 
 // LookupTMDB returns catalog info for the given TMDB ids of one type.
@@ -363,7 +381,7 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 		marks[i] = "?"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT t.tmdb_id, t.id, COALESCE(e.status, '')
+		SELECT t.tmdb_id, t.id, COALESCE(t.public_id, ''), COALESCE(e.status, '')
 		FROM titles t LEFT JOIN list_entries e ON e.title_id = t.id AND e.user_id = ?
 		WHERE t.type = ? AND t.tmdb_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
@@ -373,7 +391,7 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	for rows.Next() {
 		var tmdbID int
 		var k KnownTMDB
-		if err := rows.Scan(&tmdbID, &k.TitleID, &k.Status); err != nil {
+		if err := rows.Scan(&tmdbID, &k.TitleID, &k.PublicID, &k.Status); err != nil {
 			return nil, err
 		}
 		out[tmdbID] = k

@@ -45,7 +45,7 @@ export function App() {
       <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
       <Route element={user ? <AppShell user={user} /> : <Navigate to={loginTarget} replace />}>
         <Route index element={<HomePage />} />
-        <Route path="movies/:tmdbId" element={<MoviePage />} />
+        <Route path="movies/:id" element={<MoviePage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
         {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage />} />}

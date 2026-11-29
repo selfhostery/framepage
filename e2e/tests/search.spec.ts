@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { account } from './env'
+import { account, moviePath } from './env'
 import { signInAs } from './fixtures'
 
 // Search under the header field, the preview card and adding to my list.
@@ -110,7 +110,7 @@ test('preview shows details and adds with a chosen status', async ({ page }) => 
   await search(page).fill('spirited')
   await row(page, 'Spirited Away').click()
   await page.getByRole('dialog', { name: 'Spirited Away' }).getByRole('link', { name: 'Open the movie page →' }).click()
-  await expect(page).toHaveURL(/\/movies\/129$/)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(129)}$`))
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
 })
@@ -211,7 +211,7 @@ test('names and posters follow the interface language after adding', async ({ pa
   const enCard = myList(page).getByRole('link', { name: /Interstellar/ })
   await expect(enCard.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar.jpg')
   await enCard.click()
-  await expect(page).toHaveURL(/\/movies\/157336$/)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
   await expect(page.getByText('2014 · 2h 49m · Christopher Nolan')).toBeVisible()
 })
 

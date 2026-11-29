@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { account, type AccountKey } from './env'
+import { account, moviePath, type AccountKey } from './env'
 
 // Small helpers shared by UI tests.
 
@@ -32,4 +32,14 @@ export async function signInAs(page: Page, key: AccountKey): Promise<{ email: st
   const a = account(key)
   await startOwnSession(page, a.email, a.password)
   return a
+}
+
+/**
+ * Opens a movie's page. Only movies in the shared catalog have one, so the movie
+ * is opened through the API first, as a preview does (it imports a new movie).
+ */
+export async function gotoMovie(page: Page, tmdbId: number) {
+  const res = await page.request.get(`/api/movies/tmdb/${tmdbId}?lang=en`)
+  expect(res.status(), await res.text()).toBe(200)
+  await page.goto(moviePath(tmdbId))
 }

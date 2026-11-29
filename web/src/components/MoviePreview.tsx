@@ -124,7 +124,7 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
                 )}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
-                <Link to={`/movies/${tmdbId}`} onClick={onClose} className="text-accent-text hover:underline">
+                <Link to={`/movies/${m.id}`} onClick={onClose} className="text-accent-text hover:underline">
                   {t('preview.openPage')}
                 </Link>
                 <a href={tmdbMovieUrl(tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">
