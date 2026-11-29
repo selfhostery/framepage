@@ -1,0 +1,31 @@
+import { ApiError, NetworkError } from '../api/client'
+import type { useTranslation } from 'react-i18next'
+
+type TFunction = ReturnType<typeof useTranslation>['t']
+
+// Turns error codes from the server into text in the user's language.
+
+export function errorMessage(t: TFunction, err: unknown): string {
+  if (err instanceof NetworkError) return t('error.network')
+  if (err instanceof ApiError && err.code === 'invalid_credentials') return t('error.invalid_credentials')
+  if (err instanceof ApiError && err.code === 'already_set_up') return t('error.already_set_up')
+  return t('error.generic')
+}
+
+export function fieldMessage(t: TFunction, field: string, problem: string): string {
+  switch (`${field}.${problem}`) {
+    case 'email.invalid':
+      return t('fieldError.email.invalid')
+    case 'email.too_long':
+      return t('fieldError.email.too_long')
+    case 'password.too_short':
+      return t('fieldError.password.too_short')
+    case 'password.too_long':
+      return t('fieldError.password.too_long')
+    case 'password.weak':
+      return t('fieldError.password.weak')
+    case 'password2.mismatch':
+      return t('fieldError.password2.mismatch')
+  }
+  return problem === 'required' ? t('fieldError.required') : t('fieldError.invalid')
+}

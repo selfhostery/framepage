@@ -97,11 +97,24 @@ Until the web app is built, `web/dist` holds only a placeholder and the server a
 
 Package versions are pinned exactly in `web/package.json`; `package-lock.json` is committed.
 
+### Screens and routing
+
+Pages are routed with [React Router](https://reactrouter.com/) (`BrowserRouter` in `main.tsx`). `App.tsx` decides what a visitor sees, using `GET /api/setup` and `GET /api/auth/me`:
+
+| Situation | What is shown |
+|---|---|
+| the server has no administrator yet | the first-run screen (`pages/SetupPage.tsx`) at **any** address; creating the administrator signs them in |
+| signed out | `/login` (`pages/LoginPage.tsx`); any other address redirects there and remembers itself as `?next=` (only addresses inside the app are followed: `lib/redirect.ts`) |
+| signed in | the app inside `components/AppShell.tsx` (header with language, theme and the account menu with **Sign out**); `/` is the start page (`pages/HomePage.tsx`), an unknown address leads back to `/`; `/login` leads into the app |
+| the server doesn't answer | an error screen with **Try again** (`pages/Splash.tsx`) |
+
+Layout: `web/src/pages` — one file per screen; `web/src/components` — shared parts, `components/ui` — basic form pieces (`Button`, `TextField`, `FormError`); `web/src/lib/validation.ts` repeats the server's e-mail and password rules for instant feedback (the server stays the authority), and `lib/errors.ts` turns server error codes into texts. Field problems of a `422 validation_failed` are shown next to the fields.
+
 ### Languages and themes
 
 - **Languages:** English and Russian, with [i18next](https://www.i18next.com/) and react-i18next. Texts live in `web/src/i18n/en.ts` (the source of keys) and `ru.ts`; TypeScript reports a key missing from `ru.ts` and a mistyped key in `t('…')`. Keys are flat strings like `health.ok`. The language is the user's last choice, else the browser's language, else English; `<html lang>` follows it.
 - **Themes:** system, light or dark (`web/src/lib/theme.ts`). The choice sets `data-theme` on `<html>`; without it the colors follow the system. A small synchronous script in `web/index.html` applies the saved choice before anything is drawn, so the page doesn't flash the other theme (it uses the same storage key as `theme.ts`).
-- For now both are chosen in the page header and kept in this browser (`localStorage`); they move to the account settings once accounts exist.
+- For now both are chosen in the page header of the signed-in app and kept in this browser (`localStorage`); they move to the account settings later.
 
 ## Configuration
 
@@ -227,6 +240,13 @@ npx playwright test                    # BASE_URL=http://… to test another add
 ```
 
 Stop the server with Ctrl+C and delete `tmp/e2e-data` afterwards, so the next run starts with an empty database again (`tmp/` is ignored by git).
+
+**Signed-in state.** The test stand starts one fresh server per run and the tests run in parallel, so they share one account:
+
+- The `setup` project (`e2e/tests/global.setup.ts`) runs first and is the real first run: it creates the administrator (`admin@example.com`, an example password) through the first-run screen and saves the session cookie to `e2e/.auth/admin.json` (git-ignored). Against a server that already has its administrator it signs in instead.
+- Every other test starts signed in with that session (`playwright.config.ts`). A test that needs a visitor who is not signed in says `test.use({ storageState: SIGNED_OUT })` (from `tests/env.ts`).
+- A test that ends its session (sign out) must not use the shared one: it signs in again with `startOwnSession` (`tests/fixtures.ts`), which makes a new session.
+- The real server can create its administrator only once, so `first-run.spec.ts` plays a server without one with `page.route` (`GET /api/setup` answers `needsSetup`, and the answers to `POST /api/setup` are made up, including the `422` field problems).
 
 Writing UI tests:
 

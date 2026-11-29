@@ -1,0 +1,129 @@
+import { expect, test, type Page, type Request, type Route } from '@playwright/test'
+import { SIGNED_OUT } from './env'
+import { fillAccountForm } from './fixtures'
+
+// The first-run screen. The real first run happens once in global.setup.ts; here
+// a server that still has no administrator is played with page.route, because the
+// real one has its administrator by now (and it can only be created once).
+test.use({ storageState: SIGNED_OUT })
+
+const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin' }
+
+/** The server says "needs setup"; POST /api/setup is answered by `onPost`. */
+async function freshServer(page: Page, onPost?: (route: Route, request: Request) => Promise<void>) {
+  await page.route('**/api/setup', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { needsSetup: true } })
+    if (onPost) return onPost(route, route.request())
+    return route.abort()
+  })
+}
+
+const createButton = (page: Page) => page.getByRole('button', { name: 'Create and sign in' })
+
+test('any address shows the setup form while there is no administrator', async ({ page }) => {
+  await freshServer(page)
+  for (const path of ['/', '/login', '/movies/1']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Create the administrator' })).toBeVisible()
+  }
+})
+
+test('password rules turn green as they are met', async ({ page }) => {
+  await freshServer(page)
+  await page.goto('/')
+  const rules = page.getByTestId('password-rules')
+  const rule = (name: string) => rules.locator(`[data-rule="${name}"]`)
+  for (const r of ['length', 'lower', 'upper', 'digit', 'symbol']) await expect(rule(r)).toHaveAttribute('data-met', 'false')
+
+  const password = page.getByLabel('Password', { exact: true })
+  await password.fill('a')
+  await expect(rule('lower')).toHaveAttribute('data-met', 'true')
+  await expect(rule('upper')).toHaveAttribute('data-met', 'false')
+  await password.fill('aB3!')
+  await expect(rule('upper')).toHaveAttribute('data-met', 'true')
+  await expect(rule('digit')).toHaveAttribute('data-met', 'true')
+  await expect(rule('symbol')).toHaveAttribute('data-met', 'true')
+  await expect(rule('length')).toHaveAttribute('data-met', 'false')
+  await password.fill('aB3!aB3!aB')
+  await expect(rules.locator('[data-met="true"]')).toHaveCount(5)
+})
+
+test('the form explains what is wrong before asking the server', async ({ page }) => {
+  let posted = false
+  await freshServer(page, (route) => {
+    posted = true
+    return route.abort()
+  })
+  await page.goto('/')
+  await createButton(page).click()
+  await expect(page.getByText('Fill this in.')).toHaveCount(2) // e-mail, password
+
+  await fillAccountForm(page, 'admin', 'weakpassword', 'other')
+  await createButton(page).click()
+  await expect(page.getByText('Enter an e-mail like name@example.com.')).toBeVisible()
+  await expect(page.getByText('The password doesn’t meet all the rules below.')).toBeVisible()
+  await expect(page.getByText('Passwords don’t match.')).toBeVisible()
+
+  await page.getByLabel('Password', { exact: true }).fill('Ab1!')
+  await createButton(page).click()
+  await expect(page.getByText('At least 10 characters.', { exact: true })).toBeVisible()
+  expect(posted).toBe(false)
+})
+
+test('problems the server finds are shown next to the field', async ({ page }) => {
+  await freshServer(page, (route) =>
+    route.fulfill({
+      status: 422,
+      json: { error: { code: 'validation_failed', message: 'invalid input', fields: { email: 'invalid', password: 'weak' } } },
+    }),
+  )
+  await page.goto('/')
+  // Fine for the browser's own checks, the (pretend) server disagrees.
+  await fillAccountForm(page, 'admin@example.com', 'Admin-password-1')
+  await createButton(page).click()
+  await expect(page.getByText('Enter an e-mail like name@example.com.')).toBeVisible()
+  await expect(page.getByText('The password doesn’t meet all the rules below.')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  // Editing a field clears its message.
+  await page.getByLabel('E-mail').fill('admin@example.org')
+  await expect(page.getByText('Enter an e-mail like name@example.com.')).toHaveCount(0)
+  await expect(page.getByText('The password doesn’t meet all the rules below.')).toBeVisible()
+})
+
+test('says so when the administrator already exists', async ({ page }) => {
+  await freshServer(page, (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'already_set_up', message: 'the administrator already exists' } } }),
+  )
+  await page.goto('/')
+  await fillAccountForm(page, 'admin@example.com', 'Admin-password-1')
+  await createButton(page).click()
+  await expect(page.getByRole('alert')).toHaveText('The administrator already exists. Reload the page and sign in.')
+})
+
+test('creating the administrator signs you in and opens the app', async ({ page }) => {
+  let body: unknown
+  await freshServer(page, (route, request) => {
+    body = request.postDataJSON()
+    return route.fulfill({ status: 201, json: user })
+  })
+  await page.goto('/movies/1')
+  await fillAccountForm(page, 'Admin@Example.com', 'Admin-password-1')
+  await createButton(page).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Framepage' })).toBeVisible()
+  await expect(page).toHaveURL('/')
+  expect(body).toEqual({ email: 'Admin@Example.com', password: 'Admin-password-1' })
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  await expect(page.getByTestId('menu-display-name')).toHaveText('admin@example.com')
+  await expect(page.getByTestId('menu-role')).toHaveText('administrator')
+})
+
+test('on a server that has its administrator the form is gone and cannot be used', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Create the administrator' })).toHaveCount(0)
+
+  const again = await page.request.post('/api/setup', { data: { email: 'eve@example.com', password: 'Another-pass-1' } })
+  expect(again.status()).toBe(409)
+})
