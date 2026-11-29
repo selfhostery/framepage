@@ -66,7 +66,7 @@ export const en = {
   'movie.myRating': 'My rating',
   'movie.rateAfterWatching': 'You can rate it once you’ve watched it.',
   'movie.planningQuestion': 'Remove your rating?',
-  'movie.planningExplain': 'A movie you plan to watch has no rating. Your rating of “{{title}}”, {{rating}}, will be removed.',
+  'movie.planningExplain': '“{{title}}” will move to Plan to watch, and your rating of {{rating}} will be removed.',
   'movie.planningConfirm': 'Remove rating',
   'movie.ratingValue': '{{n}} out of 10',
   'movie.noRating': 'No rating',

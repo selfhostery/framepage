@@ -67,7 +67,7 @@ export const ru: Record<MessageKey, string> = {
   'movie.myRating': 'Моя оценка',
   'movie.rateAfterWatching': 'Оценку можно поставить после просмотра.',
   'movie.planningQuestion': 'Убрать оценку?',
-  'movie.planningExplain': 'У фильма, который вы хотите посмотреть, оценки нет. Ваша оценка «{{title}}» — {{rating}} — будет удалена.',
+  'movie.planningExplain': '«{{title}}» перейдёт в «Хочу посмотреть», а ваша оценка {{rating}} будет удалена.',
   'movie.planningConfirm': 'Убрать оценку',
   'movie.ratingValue': '{{n}} из 10',
   'movie.noRating': 'Нет оценки',

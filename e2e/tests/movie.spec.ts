@@ -454,7 +454,7 @@ test('a movie you plan to watch has no rating; moving a rated one back asks firs
   // With a rating it asks; Cancel (and Escape) leave everything as it was.
   const dialog = page.getByRole('dialog', { name: 'Remove your rating?' })
   await pickStatus(page, /Plan to watch/)
-  await expect(dialog).toContainText('Your rating of “Interstellar”, 7.5, will be removed.')
+  await expect(dialog).toContainText('“Interstellar” will move to Plan to watch, and your rating of 7.5 will be removed.')
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toHaveCount(0)
