@@ -1,10 +1,10 @@
 // Framepage mark: an open book with a clapperboard above it and a check on the
-// right page — books and manga, films and series, "done" (docs: Решения.md →
-// Логотип; source files in docs/assets/). Colours are fixed brand colours.
-// Below 40 px the simplified mark is drawn: no hinge dot, two stripes, no page
-// edges, so it stays readable.
-const NAVY = '#071A33'
-const GOLD = '#FFB91F'
+// right page — books and manga, films and series, "done" (source files in
+// docs/assets/). Colours are the fixed brand tokens from index.css (the same in
+// both themes). Below 40 px the simplified mark is drawn: no hinge dot, two
+// stripes, no page edges, so it stays readable.
+const NAVY = 'var(--color-brand)'
+const GOLD = 'var(--color-amber)'
 
 export function Logo({ size = 32 }: { size?: number }) {
   return size < 40 ? <SmallMark size={size} /> : <Mark size={size} />
