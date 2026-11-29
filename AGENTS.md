@@ -86,7 +86,9 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 
 ## Pull requests
 
-- Every change reaches `main` through a pull request; nothing is pushed to `main` directly.
+- Every change reaches `main` through a pull request; nothing is pushed to `main` directly. GitHub enforces it with two rulesets on `main`:
+  - **for everyone, including administrators:** no direct pushes, no force pushes, `main` can't be deleted, linear history, every review conversation resolved, **squash merge only** (other branches may be merged any way);
+  - **the owner's approval:** one approving review from a code owner ([.github/CODEOWNERS](.github/CODEOWNERS)); a new commit dismisses the approval. Repository administrators may bypass only this one, and only when merging a pull request (`gh pr merge <N> --squash --admin`) — that is how the owner's own pull requests are merged, since GitHub doesn't let authors approve their own.
 - One pull request is one step that makes sense on its own. Its description says what changed and why, in plain English.
 - Commit messages: one short summary line; the details go in the pull request description.
 - Before opening a pull request: the checks and the full test suite pass, and the docs are up to date.
