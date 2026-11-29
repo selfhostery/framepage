@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -186,17 +187,18 @@ func TestPreview(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
 
-	// Not in the catalog: from TMDB, in the language asked for, and not saved.
+	// Not in the catalog: imported in every language (one request per language), then found by search.
 	before := tmdbfake.Requests.Load()
-	p, err := e.svc.Preview(ctx, e.user.ID, 129, "ru")
-	if err != nil || p.Status != "" || p.Title.Text("ru").Title != "Унесённые призраками" || p.Title.Text("ru").Directors[0] != "Хаяо Миядзаки" {
-		t.Fatalf("from TMDB: %+v %v", p, err)
+	p, err := e.svc.Preview(ctx, e.user.ID, 129)
+	if err != nil || p.Status != "" || p.Title.ID == 0 || p.Title.Text("ru").Title != "Унесённые призраками" ||
+		p.Title.Text("ru").Directors[0] != "Хаяо Миядзаки" || p.Title.Text("en").Title != "Spirited Away" {
+		t.Fatalf("imported: %+v %v", p, err)
 	}
-	if tmdbfake.Requests.Load() != before+1 {
-		t.Fatalf("TMDB calls = %d, want exactly one", tmdbfake.Requests.Load()-before)
+	if got := tmdbfake.Requests.Load() - before; got != int64(len(catalog.Languages)) {
+		t.Fatalf("TMDB calls = %d, want one per language", got)
 	}
-	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "унесенные"); len(hits) != 0 {
-		t.Fatalf("a preview must not fill the catalog: %+v", hits)
+	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "унесенные"); len(hits) != 1 || hits[0].ID != p.Title.ID {
+		t.Fatalf("a preview fills the catalog: %+v", hits)
 	}
 
 	// In the catalog: no TMDB call, with the user's status.
@@ -204,20 +206,44 @@ func TestPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = tmdbfake.Requests.Load()
-	p, err = e.svc.Preview(ctx, e.user.ID, 129, "en")
+	p, err = e.svc.Preview(ctx, e.user.ID, 129)
 	if err != nil || p.Status != store.StatusDropped || p.Title.Text("en").Title != "Spirited Away" || tmdbfake.Requests.Load() != before {
 		t.Fatalf("from the catalog: %+v %v (TMDB calls: %d)", p, err, tmdbfake.Requests.Load()-before)
 	}
 
-	if _, err := e.svc.Preview(ctx, e.user.ID, 1, "en"); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := e.svc.Preview(ctx, e.user.ID, 1); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("unknown movie: %v", err)
+	}
+}
+
+func TestPreviewsOfANewMovieAtOnceShareOneImport(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	before := tmdbfake.Requests.Load()
+	var wg sync.WaitGroup
+	ids := make([]int64, 8)
+	for i := range ids {
+		wg.Go(func() {
+			if p, err := e.svc.Preview(ctx, e.user.ID, 27205); err == nil {
+				ids[i] = p.Title.ID
+			}
+		})
+	}
+	wg.Wait()
+	for _, id := range ids {
+		if id == 0 || id != ids[0] {
+			t.Fatalf("title ids: %v", ids)
+		}
+	}
+	if got := tmdbfake.Requests.Load() - before; got != int64(len(catalog.Languages)) {
+		t.Fatalf("TMDB calls = %d, want one import (%d)", got, len(catalog.Languages))
 	}
 }
 
 func TestPreviewNeedsAKeyOnlyForMoviesTheCatalogLacks(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, false)
-	if _, err := e.svc.Preview(ctx, e.user.ID, 129, "en"); !errors.Is(err, catalog.ErrNoKey) {
+	if _, err := e.svc.Preview(ctx, e.user.ID, 129); !errors.Is(err, catalog.ErrNoKey) {
 		t.Fatalf("err = %v, want ErrNoKey", err)
 	}
 }
@@ -245,7 +271,7 @@ func TestTMDBErrorsPassThrough(t *testing.T) {
 		t.Fatalf("add: %v", err)
 	}
 	e.setKey(t, tmdbfake.BusyAPIKey, "api_key")
-	if _, err := e.svc.Preview(ctx, e.user.ID, 157336, "en"); !errors.Is(err, tmdb.ErrRateLimited) {
+	if _, err := e.svc.Preview(ctx, e.user.ID, 157336); !errors.Is(err, tmdb.ErrRateLimited) {
 		t.Fatalf("preview: %v", err)
 	}
 	if res, _ := e.svc.List(ctx, e.user.ID, catalog.ListOptions{}); len(res.Items) != 0 {

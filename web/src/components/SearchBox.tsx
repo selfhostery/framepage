@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { User } from '../api/auth'
-import { tmdbMovieUrl, useAddToList, useCatalogSearch, useTMDBSearch, type Movie } from '../api/catalog'
+import { useAddToList, useCatalogSearch, useTMDBSearch, type Movie } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID, useMoviePreview } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
@@ -12,12 +12,12 @@ import { useLocale } from '../lib/useLocale'
 import { Poster } from './Poster'
 import { StatusChip } from './StatusChip'
 
-type Kind = 'mine' | 'catalog' | 'tmdb'
-
 /**
- * Search in the header. Results open right under the field, in three groups:
- * in my list → in the shared catalog → TMDB (loads a moment later).
- * Without a TMDB key only the catalog is searched.
+ * Search in the header. Results open right under the field as one list: the
+ * catalog's matches at once (my list first), then movies found elsewhere a
+ * moment later, added below so nothing already shown moves. People don't see
+ * where a movie comes from; opening one puts it in the catalog. Without a
+ * TMDB key only the catalog is searched (the administrator is told).
  */
 export function SearchBox({ user }: { user: User }) {
   const { t } = useTranslation()
@@ -37,16 +37,15 @@ export function SearchBox({ user }: { user: User }) {
   const tmdb = useTMDBSearch(tmdbQ, locale)
 
   const localResults = useMemo(() => (localQ ? (local.data?.results ?? []) : []), [localQ, local.data])
-  const mine = localResults.filter((m) => m.status)
-  const catalog = localResults.filter((m) => !m.status)
   const shownIds = new Set(localResults.map((m) => m.tmdbId))
-  const tmdbPending = tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data)
-  // TMDB rows exist only while the TMDB section actually lists them (not while
-  // it says "loading", shows an error or the missing-key note).
-  const tmdbResults =
-    tmdbQ && tmdb.data?.available && !tmdb.isError && !tmdbPending ? tmdb.data.results.filter((m) => !shownIds.has(m.tmdbId)) : []
+  const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
+  const tmdbReady = !!tmdbQ && !!tmdb.data?.available && !tmdb.isError && !tmdbPending
+  const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => !shownIds.has(m.tmdbId)) : []
   // The keyboard walks exactly the rows on screen.
-  const rows = [...mine, ...catalog, ...tmdbResults]
+  const rows = [...localResults, ...moreResults]
+  const localPending = localQ !== q.trim() || (local.isFetching && !local.data)
+  const searching = tmdbPending || localPending
+  const noKey = tmdb.data && !tmdb.data.available
   // The highlighted row must still exist; otherwise nothing is highlighted.
   const activeIndex = active < rows.length ? active : -1
   const activeRow = rows[activeIndex]
@@ -97,18 +96,6 @@ export function SearchBox({ user }: { user: User }) {
     }
   }
 
-  let index = 0
-  const section = (title: string, items: Movie[], kind: Kind) =>
-    items.length > 0 && (
-      <div role="group" aria-label={title}>
-        <GroupTitle title={title} count={items.length} />
-        {items.map((m) => {
-          const i = index++
-          return <ResultRow key={`${kind}-${m.tmdbId}`} movie={m} kind={kind} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
-        })}
-      </div>
-    )
-
   return (
     <div ref={boxRef} className="relative min-w-0 flex-1 basis-60 sm:max-w-xl">
       <svg
@@ -151,47 +138,26 @@ export function SearchBox({ user }: { user: User }) {
           aria-label={t('search.results')}
           className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl"
         >
-          {section(t('search.mine'), mine, 'mine')}
-          {section(t('search.catalog'), catalog, 'catalog')}
-          <div role="group" aria-label="TMDB">
-            <GroupTitle title="TMDB" count={tmdb.data?.available && !tmdbPending ? tmdbResults.length : null} />
-            {tmdb.data && !tmdb.data.available ? (
-              <Note>
-                {user.role === 'admin' ? (
-                  <>
-                    {t('search.noKeyAdmin')}{' '}
-                    <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">
-                      {t('search.addKey')}
-                    </Link>
-                  </>
-                ) : (
-                  t('search.noKeyUser')
-                )}
-              </Note>
-            ) : tmdb.isError ? (
-              <Note>{movieErrorMessage(t, tmdb.error)}</Note>
-            ) : tmdbPending ? (
-              <Note>{t('search.tmdbLoading')}</Note>
-            ) : tmdbResults.length === 0 ? (
-              <Note>{localResults.length ? t('search.tmdbNoMore') : t('search.nothing')}</Note>
-            ) : (
-              tmdbResults.map((m) => {
-                const i = index++
-                return <ResultRow key={`tmdb-${m.tmdbId}`} movie={m} kind="tmdb" active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
-              })
-            )}
-          </div>
+          {rows.map((m, i) => (
+            <ResultRow key={m.tmdbId} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
+          ))}
+          {searching ? (
+            <Note>{t('search.searching')}</Note>
+          ) : tmdb.isError && tmdbQ ? (
+            <Note>{t('search.partial')}</Note>
+          ) : rows.length === 0 ? (
+            <Note>{t('search.nothing')}</Note>
+          ) : null}
+          {noKey && user.role === 'admin' && !searching && (
+            <Note>
+              {t('search.noKeyAdmin')}{' '}
+              <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">
+                {t('search.addKey')}
+              </Link>
+            </Note>
+          )}
         </div>
       )}
-    </div>
-  )
-}
-
-function GroupTitle({ title, count }: { title: string; count: number | null }) {
-  return (
-    <div aria-hidden="true" className="flex justify-between px-3 pt-2.5 pb-1 text-[11px] font-bold tracking-widest text-muted uppercase">
-      <span>{title}</span>
-      {count !== null && <span>{count}</span>}
     </div>
   )
 }
@@ -200,7 +166,7 @@ function Note({ children }: { children: ReactNode }) {
   return <p className="mx-1.5 my-1 rounded-xl bg-bg px-3 py-2.5 text-sm text-muted">{children}</p>
 }
 
-function ResultRow({ movie: m, kind, active, id, onOpen }: { movie: Movie; kind: Kind; active: boolean; id: string; onOpen: () => void }) {
+function ResultRow({ movie: m, active, id, onOpen }: { movie: Movie; active: boolean; id: string; onOpen: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const add = useAddToList(locale)
@@ -223,13 +189,7 @@ function ResultRow({ movie: m, kind, active, id, onOpen }: { movie: Movie; kind:
         {m.status ? (
           <StatusChip status={m.status} />
         ) : (
-          <>
-            {kind === 'tmdb' && (
-              <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-accent-text hover:underline">
-                {t('search.openTmdb')}
-              </a>
-            )}
-            <button
+          <button
               type="button"
               disabled={add.isPending || add.isSuccess}
               onClick={() =>
@@ -243,9 +203,8 @@ function ResultRow({ movie: m, kind, active, id, onOpen }: { movie: Movie; kind:
               }
               className="rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-fg disabled:opacity-60"
             >
-              {add.isPending ? '…' : `+ ${t('search.add')}`}
-            </button>
-          </>
+            {add.isPending ? '…' : `+ ${t('search.add')}`}
+          </button>
         )}
       </div>
     </div>

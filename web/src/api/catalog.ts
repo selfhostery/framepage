@@ -79,7 +79,7 @@ export function useTMDBSearch(q: string, lang: Language) {
   })
 }
 
-/** Details for the preview card (from the catalog, or from TMDB on demand). */
+/** A movie for the preview card and the movie page; the server imports it into the catalog the first time anyone opens it. */
 export function usePreview(tmdbId: number | null, lang: Language) {
   return useQuery({
     queryKey: ['preview', lang, tmdbId],

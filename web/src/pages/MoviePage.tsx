@@ -177,7 +177,7 @@ function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
           <FormError>{add.error ? movieErrorMessage(t, add.error) : null}</FormError>
           {add.isPending ? (
             <p role="status" className="text-sm font-semibold text-muted">
-              {m.titleId ? t('preview.adding') : t('preview.saving')}
+              {t('preview.adding')}
             </p>
           ) : (
             <AddToListButton

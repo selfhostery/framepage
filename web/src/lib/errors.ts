@@ -24,9 +24,14 @@ export function errorMessage(t: TFunction, err: unknown): string {
   return t('error.generic')
 }
 
-/** Like errorMessage, for searching and adding movies: TMDB being down says nothing about a key being saved. */
+/**
+ * Like errorMessage, for opening and adding movies. People don't need to know
+ * where movie data comes from: trouble with TMDB or its key reads neutrally
+ * and sends them to the administrator (who sees the details in server settings).
+ */
 export function movieErrorMessage(t: TFunction, err: unknown): string {
-  if (err instanceof ApiError && err.code === 'tmdb_unavailable') return t('error.tmdb_unavailable_movies')
+  if (err instanceof ApiError && (err.code === 'tmdb_unavailable' || err.code === 'tmdb_rate_limited')) return t('error.tmdb_unavailable_movies')
+  if (err instanceof ApiError && (err.code === 'tmdb_key_missing' || err.code === 'tmdb_key_rejected')) return t('error.movies_not_set_up')
   return errorMessage(t, err)
 }
 

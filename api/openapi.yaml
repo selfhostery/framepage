@@ -491,6 +491,75 @@ paths:
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/admin/catalog:
+    get:
+      tags: [movies]
+      operationId: getCatalog
+      summary: The whole shared catalog
+      description: |
+        Administrators only. Every movie in the shared catalog, the most recently
+        imported first, a page at a time; `q` narrows it by title the same way
+        as `searchCatalog`. It shows what the catalog holds and when the data
+        came from TMDB, never who has a movie in their list.
+      security:
+        - session: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+          description: Titles to look for; empty lists everything.
+        - $ref: "#/components/parameters/Lang"
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: How many movies to skip.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+          description: How many movies to return.
+      responses:
+        "200":
+          description: "`total` counts every match, not only this page."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                additionalProperties: false
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/CatalogItem" }
+              example:
+                total: 1
+                items:
+                  - titleId: 1
+                    tmdbId: 100
+                    title: Example movie
+                    originalTitle: Example movie
+                    year: 2014
+                    posterPath: /example.jpg
+                    addedAt: "2026-11-29T12:00:00Z"
+                    refreshedAt: "2026-11-29T12:00:00Z"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "422":
+          description: "`offset` or `limit` is out of range or not a number (`validation_failed`, field code `invalid`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/search:
     get:
       tags: [movies]
@@ -569,11 +638,14 @@ paths:
     get:
       tags: [movies]
       operationId: getMovieByTMDBId
-      summary: Details of a movie, for the preview
+      summary: A movie, for the preview and the movie page
       description: |
-        From the catalog when the movie is there (no call to TMDB), otherwise one
-        request to TMDB; a movie that is only looked at is not saved. Texts, the
-        directors' names and the poster follow `lang`.
+        Always from the shared catalog. The first time anyone opens a movie the
+        catalog doesn't have yet, it is imported from TMDB in every language
+        (Russian and English) and saved — this is the only time the answer waits
+        on TMDB; later opens never call TMDB. Opening a movie doesn't put it in
+        the user's list. Texts, the directors' names and the poster follow
+        `lang`.
       security:
         - session: []
       parameters:
@@ -1218,7 +1290,7 @@ components:
         titleId:
           type: integer
           format: int64
-          description: Its id in the shared catalog. Absent for a TMDB result that nobody has added yet.
+          description: Its id in the shared catalog. Absent for a TMDB search result that isn't in the catalog yet.
         tmdbId: { type: integer }
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
@@ -1254,6 +1326,21 @@ components:
         entry:
           description: The user's own data for it (status, rating, note, when added). Only with the preview, and only when it is in their list.
           $ref: "#/components/schemas/Entry"
+
+    CatalogItem:
+      type: object
+      required: [titleId, tmdbId, title, originalTitle, year, posterPath, addedAt, refreshedAt]
+      additionalProperties: false
+      description: A movie in the shared catalog, as the administrator's catalog lists it.
+      properties:
+        titleId: { type: integer, format: int64 }
+        tmdbId: { type: integer }
+        title: { type: string, description: The title in the language asked for. }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"] }
+        posterPath: { type: string, description: 'As in `Movie`; "" when there is none.' }
+        addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
+        refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
 
     ListItem:
       type: object

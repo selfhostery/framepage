@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { ApiError } from '../api/client'
 import { useDeleteTMDBKey, useSetTMDBKey, useTMDBKey } from '../api/tmdb'
 import { errorMessage, fieldMessage } from '../lib/errors'
@@ -52,7 +53,12 @@ export function TMDBKeySection() {
       <h2 id="server-tmdb" className="text-lg font-bold">
         {t('tmdb.title')}
       </h2>
-      <p className="text-sm text-muted">{t('tmdb.about')}</p>
+      <p className="text-sm text-muted">
+        {t('tmdb.about')}{' '}
+        <Link to="/catalog" className="font-semibold text-accent-text hover:underline">
+          {t('tmdb.catalogLink')}
+        </Link>
+      </p>
 
       {info.isPending ? null : info.isError ? (
         <p role="alert" className="text-sm font-semibold text-status-drop">

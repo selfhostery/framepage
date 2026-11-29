@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MoviePage } from './pages/MoviePage'
 import { RegisterPage } from './pages/RegisterPage'
+import { CatalogPage } from './pages/CatalogPage'
 import { ServerSettingsPage } from './pages/ServerSettingsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SetupPage } from './pages/SetupPage'
@@ -47,6 +48,7 @@ export function App() {
         <Route path="movies/:tmdbId" element={<MoviePage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
+        {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

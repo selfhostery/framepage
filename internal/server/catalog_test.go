@@ -195,16 +195,24 @@ func TestTMDBSearch(t *testing.T) {
 	}
 }
 
-func TestPreviewFromTMDB(t *testing.T) {
+func TestPreviewImportsIntoTheCatalog(t *testing.T) {
 	_, _, user := movieEnv(t)
 	p := preview(t, user, "129", "en")
 	if p.Title != "Spirited Away" || p.OriginalTitle != "千と千尋の神隠し" || *p.Runtime != 125 || p.Directors[0] != "Hayao Miyazaki" ||
-		p.Genres[0] != "Animation" || p.Countries[0] != "JP" || p.Overview == "" || *p.VoteAverage != 8.5 || p.TitleID != 0 || p.Status != nil {
+		p.Genres[0] != "Animation" || p.Countries[0] != "JP" || p.Overview == "" || *p.VoteAverage != 8.5 || p.TitleID == 0 || p.Status != nil {
 		t.Fatalf("preview: %+v", p)
 	}
-	// A movie nobody added is not saved by looking at it.
-	if r := searchLocal(t, user, "spirited", "en"); len(r) != 0 {
-		t.Fatalf("a preview must not fill the catalog: %+v", r)
+	// Looking at a movie puts it in the shared catalog (in both languages),
+	// not in the user's list; opening it again doesn't call TMDB.
+	if r := searchLocal(t, user, "унесенные", "ru"); len(r) != 1 || r[0].TitleID != p.TitleID || r[0].Status != nil {
+		t.Fatalf("imported into the catalog: %+v", r)
+	}
+	if l := myList(t, user, "en"); len(l) != 0 {
+		t.Fatalf("a preview must not touch the list: %+v", l)
+	}
+	before := tmdbfake.Requests.Load()
+	if again := preview(t, user, "129", "ru"); again.TitleID != p.TitleID || again.Title != "Унесённые призраками" || tmdbfake.Requests.Load() != before {
+		t.Fatalf("second open: %+v (TMDB calls: %d)", again, tmdbfake.Requests.Load()-before)
 	}
 	for _, id := range []string{"1", "0", "-5", "abc"} {
 		expectError(t, user.do(t, http.MethodGet, "/api/movies/tmdb/"+id, nil), http.StatusNotFound, "movie_not_found")

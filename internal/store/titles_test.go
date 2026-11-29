@@ -379,3 +379,28 @@ func TestLookupTMDBWithNoIDs(t *testing.T) {
 		t.Fatalf("missing entry: %v", err)
 	}
 }
+
+func TestCatalogPage(t *testing.T) {
+	s, _, saved := seedCatalog(t)
+	ctx := context.Background()
+	page, total, err := s.CatalogPage(ctx, "", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Newest first: the seed adds them a minute apart.
+	if total != 4 || len(page) != 2 || page[0].ID != saved[3].ID || page[1].ID != saved[2].ID || page[0].Text("ru").Title != "Ёлки" {
+		t.Fatalf("first page: total %d, %+v", total, page)
+	}
+	page, total, err = s.CatalogPage(ctx, "", 2, 2)
+	if err != nil || total != 4 || len(page) != 2 || page[1].ID != saved[0].ID {
+		t.Fatalf("second page: total %d, %+v, %v", total, page, err)
+	}
+	page, total, err = s.CatalogPage(ctx, "spirited", 0, 10)
+	if err != nil || total != 1 || len(page) != 1 || page[0].TMDBID != 129 {
+		t.Fatalf("search: total %d, %+v, %v", total, page, err)
+	}
+	page, total, err = s.CatalogPage(ctx, "!!!", 0, 10)
+	if err != nil || total != 0 || len(page) != 0 {
+		t.Fatalf("query without words: total %d, %+v, %v", total, page, err)
+	}
+}

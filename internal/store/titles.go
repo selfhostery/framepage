@@ -380,3 +380,40 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	}
 	return out, rows.Err()
 }
+
+// CatalogPage is one page of the whole catalog (the administrator's view):
+// newest first, optionally narrowed by a title search. Total counts every
+// match, not only this page. Nothing about lists or users is read.
+func (s *Store) CatalogPage(ctx context.Context, query string, offset, limit int) (titles []Title, total int, err error) {
+	from, args := `FROM titles t`, []any{}
+	if strings.TrimSpace(query) != "" {
+		q := ftsQuery(query)
+		if q == "" {
+			return nil, 0, nil
+		}
+		from, args = `FROM titles_fts f JOIN titles t ON t.id = f.rowid WHERE titles_fts MATCH ?`, []any{q}
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("catalog count: %w", err)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+titleColumns+` `+from+` ORDER BY t.created_at DESC, t.id DESC LIMIT ? OFFSET ?`,
+		append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("catalog page: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		t, err := scanTitle(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		titles = append(titles, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if err := s.loadTexts(ctx, titles); err != nil {
+		return nil, 0, err
+	}
+	return titles, total, nil
+}

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
@@ -41,6 +42,7 @@ type Store interface {
 	LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error)
 	TitleByTMDB(ctx context.Context, typ string, tmdbID int) (store.Title, error)
 	UpsertTitle(ctx context.Context, t store.Title, now time.Time) (store.Title, error)
+	CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
 	ListEntries(ctx context.Context, userID int64) ([]store.ListItem, error)
@@ -122,6 +124,8 @@ type Service struct {
 	TMDB    TMDB
 	Secrets Opener
 	Now     func() time.Time
+
+	imports singleflight.Group // imports of movies by TMDB id, see fetchAndSave
 }
 
 // key returns the server's TMDB key, or ErrNoKey.
@@ -183,50 +187,51 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 	return hits, nil
 }
 
-// Preview is what the preview card shows. From the catalog when the movie is
-// there (no TMDB call), otherwise fetched from TMDB on demand.
+// Preview is what the preview card and the movie page show. It always comes
+// from the catalog: a movie that isn't there yet is imported from TMDB first
+// (every language), so the catalog fills up as people look at movies.
 type Preview struct {
-	Title  store.Title // Texts hold only the requested language when from TMDB
-	Status string      // user's status, "" if not in their list
+	Title  store.Title
+	Status string // user's status, "" if not in their list
 	Entry  *store.Entry
 }
 
-// Preview returns details for a TMDB movie id in lang.
-func (s *Service) Preview(ctx context.Context, userID int64, tmdbID int, lang string) (Preview, error) {
+// Preview returns a movie by its TMDB id, importing it into the catalog the
+// first time anyone opens it.
+func (s *Service) Preview(ctx context.Context, userID int64, tmdbID int) (Preview, error) {
+	t, err := s.titleOrImport(ctx, tmdbID)
+	if err != nil {
+		return Preview{}, err
+	}
+	ts := []store.Title{t}
+	if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
+		return Preview{}, err
+	}
+	p := Preview{Title: ts[0]}
+	e, err := s.Store.EntryFor(ctx, userID, t.ID)
+	switch {
+	case err == nil:
+		p.Status = e.Status
+		p.Entry = &e
+	case !errors.Is(err, store.ErrNotFound):
+		return Preview{}, err
+	}
+	return p, nil
+}
+
+// titleOrImport loads a movie from the catalog, or imports it from TMDB.
+func (s *Service) titleOrImport(ctx context.Context, tmdbID int) (store.Title, error) {
 	t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeMovie, tmdbID)
-	if err == nil {
-		ts := []store.Title{t}
-		if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
-			return Preview{}, err
-		}
-		p := Preview{Title: ts[0]}
-		e, err := s.Store.EntryFor(ctx, userID, t.ID)
-		switch {
-		case err == nil:
-			p.Status = e.Status
-			p.Entry = &e
-		case !errors.Is(err, store.ErrNotFound):
-			return Preview{}, err
-		}
-		return p, nil
+	if errors.Is(err, store.ErrNotFound) {
+		return s.fetchAndSave(ctx, tmdbID)
 	}
-	if !errors.Is(err, store.ErrNotFound) {
-		return Preview{}, err
-	}
-	key, err := s.key(ctx)
-	if err != nil {
-		return Preview{}, err
-	}
-	m, err := s.TMDB.Movie(ctx, key, tmdbID, lang)
-	if errors.Is(err, tmdb.ErrNotFound) {
-		return Preview{}, ErrNotFound
-	}
-	if err != nil {
-		return Preview{}, err
-	}
-	t = fromTMDB(m)
-	t.Texts = map[string]store.TitleText{lang: textFromTMDB(m)}
-	return Preview{Title: t}, nil
+	return t, err
+}
+
+// CatalogPage is one page of the whole shared catalog, newest first, for the
+// administrator. It never says who has a movie in their list.
+func (s *Service) CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error) {
+	return s.Store.CatalogPage(ctx, query, offset, limit)
 }
 
 // Add puts a movie into the user's list with status. If the movie isn't in
@@ -236,10 +241,7 @@ func (s *Service) Add(ctx context.Context, userID int64, tmdbID int, status stri
 	if !slices.Contains(Statuses, status) {
 		return store.Entry{}, store.Title{}, false, ErrBadStatus
 	}
-	t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeMovie, tmdbID)
-	if errors.Is(err, store.ErrNotFound) {
-		t, err = s.fetchAndSave(ctx, tmdbID)
-	}
+	t, err := s.titleOrImport(ctx, tmdbID)
 	if err != nil {
 		return store.Entry{}, store.Title{}, false, err
 	}
@@ -258,8 +260,26 @@ func (s *Service) Add(ctx context.Context, userID int64, tmdbID int, status stri
 	return e, ts[0], created, nil
 }
 
-// fetchAndSave loads a movie from TMDB in all catalog languages and stores it.
+// fetchAndSave imports a movie: loads it from TMDB in every catalog language
+// and stores it. Several people opening the same new movie at once share one
+// import (one set of TMDB requests).
 func (s *Service) fetchAndSave(ctx context.Context, tmdbID int) (store.Title, error) {
+	// The shared import must not fail because the first caller went away.
+	ctx = context.WithoutCancel(ctx)
+	v, err, _ := s.imports.Do(strconv.Itoa(tmdbID), func() (any, error) {
+		// A caller that missed the movie just before another import saved it.
+		if t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeMovie, tmdbID); !errors.Is(err, store.ErrNotFound) {
+			return t, err
+		}
+		return s.importMovie(ctx, tmdbID)
+	})
+	if err != nil {
+		return store.Title{}, err
+	}
+	return v.(store.Title), nil
+}
+
+func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, error) {
 	key, err := s.key(ctx)
 	if err != nil {
 		return store.Title{}, err

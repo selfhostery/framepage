@@ -168,15 +168,16 @@ func tmdbIDParam(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return id, true
 }
 
-// GET /api/movies/tmdb/{tmdbId}?lang=… → preview details. From the catalog if
-// the movie is there, otherwise one request to TMDB.
+// GET /api/movies/tmdb/{tmdbId}?lang=… → the movie for the preview and the
+// movie page, always from the catalog: the first time anyone opens a movie
+// the catalog lacks, it is imported from TMDB (the only time it waits on TMDB).
 func (s *server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	id, ok := tmdbIDParam(w, r)
 	if !ok {
 		return
 	}
-	p, err := s.movies.Preview(r.Context(), u.ID, id, lang(r))
+	p, err := s.movies.Preview(r.Context(), u.ID, id)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
 		writeError(w, http.StatusNotFound, "movie_not_found", "TMDB has no such movie")

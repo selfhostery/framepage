@@ -79,6 +79,16 @@ export function UserMenu({ user }: { user: User }) {
               {t('menu.server')}
             </Link>
           )}
+          {user.role === 'admin' && (
+            <Link
+              to="/catalog"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="mt-1 block w-full rounded-lg px-2.5 py-2 text-left text-sm hover:bg-bg"
+            >
+              {t('menu.catalog')}
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"

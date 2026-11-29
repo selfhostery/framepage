@@ -50,7 +50,7 @@ test('change the poster from a tile: hero, toast, my list, reload', async ({ pag
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
 
   await openPicker(page)
-  await expect(picker(page)).toContainText('English posters from TMDB. Only you see your choice.')
+  await expect(picker(page)).toContainText('English posters. Only you see your choice.')
   await expect(tiles(page)).toHaveCount(3)
   await expect(tiles(page).first()).toHaveAttribute('aria-pressed', 'true')
   await expect(tiles(page).nth(1)).toHaveAttribute('aria-pressed', 'false')
@@ -226,14 +226,14 @@ test('the picker offers only posters in the interface language', async ({ page }
   // Thumbnails come straight from TMDB's image server, not through our cache.
   for (const s of srcs) expect(s.startsWith(`${TMDB_IMAGES}/w185/`)).toBe(true)
   await expect(picker(page).locator('img').first()).toHaveAttribute('referrerpolicy', 'no-referrer')
-  await expect(picker(page)).not.toContainText('TMDB has no other English posters yet.')
+  await expect(picker(page)).not.toContainText('There are no other English posters yet.')
 
   // One poster only: say so.
   await page.keyboard.press('Escape')
   await page.goto('/movies/129')
   await openPicker(page)
   await expect(tiles(page)).toHaveCount(1)
-  await expect(picker(page)).toContainText('TMDB has no other English posters yet.')
+  await expect(picker(page)).toContainText('There are no other English posters yet.')
 })
 
 test('Russian interface: Russian texts and Russian posters', async ({ page }) => {
@@ -242,7 +242,7 @@ test('Russian interface: Russian texts and Russian posters', async ({ page }) =>
   await page.goto('/movies/157336')
   await expect(heroImg(page, 'Постер')).toHaveAttribute('src', file('interstellar-ru.jpg'))
   await openPicker(page, 'Сменить постер', 'Постер')
-  await expect(picker(page, 'Постер')).toContainText('Постеры на русском из TMDB. Выбор видите только вы.')
+  await expect(picker(page, 'Постер')).toContainText('Постеры на русском. Выбор видите только вы.')
   await expect(tiles(page, 'Постер')).toHaveCount(2)
   await expect(tiles(page, 'Постер').first()).toContainText('по умолчанию')
   expect(await sources(page, 'Постер')).toEqual([expect.stringMatching(/interstellar-ru\.jpg$/), expect.stringMatching(/interstellar-ru-2\.jpg$/)])
@@ -258,7 +258,7 @@ test('Russian interface: Russian texts and Russian posters', async ({ page }) =>
   await page.goto('/movies/129')
   await openPicker(page, 'Сменить постер', 'Постер')
   await expect(tiles(page, 'Постер')).toHaveCount(1)
-  await expect(picker(page, 'Постер')).toContainText('Других постеров на русском в TMDB пока нет.')
+  await expect(picker(page, 'Постер')).toContainText('Других постеров на русском пока нет.')
 })
 
 test('the choice is separate for each language', async ({ page }) => {
@@ -631,14 +631,14 @@ test('an open picker shows the right current poster after an Undo finishes', asy
   await expect(tiles(page).nth(1)).toBeEnabled()
 })
 
-test('a failure to load the posters does not talk about a TMDB key', async ({ page }) => {
+test('a failure to load the posters reads neutrally and points to the administrator', async ({ page }) => {
   await start(page, 'posterLoadFails', 157336)
   await page.goto('/movies/157336')
   await page.route('**/api/list/*/posters*', (route) =>
     route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is down' } } }),
   )
   await hero(page).getByRole('button', { name: 'Change poster' }).click()
-  await expect(picker(page).getByRole('alert')).toHaveText('TMDB is not responding right now. Try again in a minute.')
+  await expect(picker(page).getByRole('alert')).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
 })
 
 test('a movie without a default poster: the own choice can be cleared from the picker', async ({ page }) => {

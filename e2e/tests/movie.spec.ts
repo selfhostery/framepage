@@ -334,12 +334,12 @@ test('a direct link shows the page at once and loads the details in the backgrou
   })
   await page.goto('/movies/157336')
   await expect(page.getByRole('banner')).toBeVisible()
-  await expect(page.getByRole('status')).toHaveText('Loading details from TMDB…')
+  await expect(page.getByRole('status')).toHaveText('Loading the movie…')
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toHaveCount(0)
 
   release()
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
-  await expect(page.getByText('Loading details from TMDB…')).toHaveCount(0)
+  await expect(page.getByText('Loading the movie…')).toHaveCount(0)
 })
 
 test('a direct link that fails to load shows the error with Retry', async ({ page }) => {
@@ -349,7 +349,7 @@ test('a direct link that fails to load shows the error with Retry', async ({ pag
     fail ? route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is down' } } }) : route.continue(),
   )
   await page.goto('/movies/27205')
-  await expect(page.getByRole('alert')).toHaveText('TMDB is not responding right now. Try again in a minute.')
+  await expect(page.getByRole('alert')).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
   fail = false
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible()
@@ -409,9 +409,9 @@ test('the "Add with another status" menu works with the keyboard', async ({ page
 test('a wrong address says the movie is not found', async ({ page }) => {
   await start(page, 'searcher')
   await page.goto('/movies/1')
-  await expect(page.getByRole('alert')).toHaveText('TMDB has no such movie.')
+  await expect(page.getByRole('alert')).toHaveText('There is no such movie.')
   await page.goto('/movies/abc')
-  await expect(page.getByText('TMDB has no such movie.')).toBeVisible()
+  await expect(page.getByText('There is no such movie.')).toBeVisible()
 })
 
 test('the movie page works in Russian', async ({ page }) => {

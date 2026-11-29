@@ -117,7 +117,7 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
                   </p>
                 ) : add.isPending ? (
                   <p role="status" className="text-sm font-semibold text-muted">
-                    {m.titleId ? t('preview.adding') : t('preview.saving')}
+                    {t('preview.adding')}
                   </p>
                 ) : (
                   <AddToListButton menuOpen={menuOpen} setMenuOpen={setMenuOpen} onAdd={addAs} />
