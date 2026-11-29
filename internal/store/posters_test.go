@@ -47,7 +47,7 @@ func TestPosterChoices(t *testing.T) {
 		t.Fatalf("before: %q %v", p, mine)
 	}
 	// A choice shows up for that user and language only.
-	if err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en.jpg", now); err != nil {
+	if _, err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en.jpg", now); err != nil {
 		t.Fatal(err)
 	}
 	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/mine-en.jpg" || !mine {
@@ -60,10 +60,10 @@ func TestPosterChoices(t *testing.T) {
 		t.Fatalf("other user: %q %v", p, mine)
 	}
 	// Replacing, and a separate Russian choice.
-	if err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en-2.jpg", now); err != nil {
+	if _, err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en-2.jpg", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetPosterChoice(ctx, u.ID, id, "ru", "/mine-ru.jpg", now); err != nil {
+	if _, err := s.SetPosterChoice(ctx, u.ID, id, "ru", "/mine-ru.jpg", now); err != nil {
 		t.Fatal(err)
 	}
 	if p, _ := shownInList(t, s, u.ID, id, "en"); p != "/mine-en-2.jpg" {
@@ -104,10 +104,10 @@ func TestPosterChoices(t *testing.T) {
 	}
 
 	// Clearing goes back to the default; clearing nothing is fine.
-	if err := s.ClearPosterChoice(ctx, u.ID, id, "en"); err != nil {
+	if _, err := s.ClearPosterChoice(ctx, u.ID, id, "en"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ClearPosterChoice(ctx, u.ID, id, "en"); err != nil {
+	if _, err := s.ClearPosterChoice(ctx, u.ID, id, "en"); err != nil {
 		t.Fatal(err)
 	}
 	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
@@ -128,7 +128,7 @@ func TestPosterChoiceDoesNotLeakToOtherLanguage(t *testing.T) {
 	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetPosterChoice(ctx, u.ID, id, "ru", "/mine-ru.jpg", now); err != nil {
+	if _, err := s.SetPosterChoice(ctx, u.ID, id, "ru", "/mine-ru.jpg", now); err != nil {
 		t.Fatal(err)
 	}
 	if p, mine := shownInList(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" || !mine {
@@ -137,13 +137,40 @@ func TestPosterChoiceDoesNotLeakToOtherLanguage(t *testing.T) {
 	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
 		t.Fatalf("en must keep the default: %q %v", p, mine)
 	}
-	if err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en.jpg", now); err != nil {
+	if _, err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en.jpg", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ClearPosterChoice(ctx, u.ID, id, "ru"); err != nil {
+	if _, err := s.ClearPosterChoice(ctx, u.ID, id, "ru"); err != nil {
 		t.Fatal(err)
 	}
 	if p, mine := shownInList(t, s, u.ID, id, "ru"); p != "/inter.jpg" || mine {
 		t.Fatalf("ru must keep the default: %q %v", p, mine)
 	}
+}
+
+// The write reports the choice it replaced, as stored right before it.
+func TestPosterChoiceReportsReplacedValue(t *testing.T) {
+	s, u, saved := seedCatalog(t)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	id := saved[0].ID
+	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, now); err != nil {
+		t.Fatal(err)
+	}
+	step := func(name string, got string, err error, want string) {
+		t.Helper()
+		if err != nil || got != want {
+			t.Fatalf("%s: previous %q, err %v; want %q", name, got, err, want)
+		}
+	}
+	prev, err := s.SetPosterChoice(ctx, u.ID, id, "en", "/b.jpg", now)
+	step("default to B", prev, err, "")
+	prev, err = s.SetPosterChoice(ctx, u.ID, id, "en", "/c.jpg", now)
+	step("B to C", prev, err, "/b.jpg")
+	prev, err = s.SetPosterChoice(ctx, u.ID, id, "ru", "/r.jpg", now)
+	step("other language", prev, err, "")
+	prev, err = s.ClearPosterChoice(ctx, u.ID, id, "en")
+	step("clear C", prev, err, "/c.jpg")
+	prev, err = s.ClearPosterChoice(ctx, u.ID, id, "en")
+	step("clear nothing", prev, err, "")
 }

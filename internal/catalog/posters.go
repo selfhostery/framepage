@@ -79,21 +79,28 @@ func (s *Service) Posters(ctx context.Context, userID, titleID int64, lang strin
 
 // SetPoster saves the user's poster for a movie in their list in lang. A nil
 // path, or the default poster itself, goes back to the default. It returns
-// the poster the user now sees and whether it is their own choice. No TMDB call.
-func (s *Service) SetPoster(ctx context.Context, userID, titleID int64, lang string, path *string) (string, bool, error) {
+// the poster the user now sees, whether it is their own choice, and the own
+// choice it replaced ("" when the default was shown) as stored right before
+// this write. No TMDB call.
+func (s *Service) SetPoster(ctx context.Context, userID, titleID int64, lang string, path *string) (string, bool, string, error) {
 	if !slices.Contains(Languages, lang) {
-		return "", false, ErrBadLang
+		return "", false, "", ErrBadLang
 	}
 	t, err := s.titleInList(ctx, userID, titleID)
 	if err != nil {
-		return "", false, err
+		return "", false, "", err
 	}
 	def := t.Text(lang).PosterPath
 	if path == nil || *path == def {
-		return def, false, s.Store.ClearPosterChoice(ctx, userID, titleID, lang)
+		prev, err := s.Store.ClearPosterChoice(ctx, userID, titleID, lang)
+		if err != nil {
+			return "", false, "", err
+		}
+		return def, false, prev, nil
 	}
-	if err := s.Store.SetPosterChoice(ctx, userID, titleID, lang, *path, s.Now()); err != nil {
-		return "", false, err
+	prev, err := s.Store.SetPosterChoice(ctx, userID, titleID, lang, *path, s.Now())
+	if err != nil {
+		return "", false, "", err
 	}
-	return *path, true, nil
+	return *path, true, prev, nil
 }

@@ -235,13 +235,15 @@ export function useMoviePosters(titleId: number, lang: Language, enabled: boolea
  * default. The language is part of the call (not of the hook), so an Undo that
  * runs after the interface language changed still restores the right one. Saves
  * for one movie run one after another (a mutation scope), like its other changes.
+ * The answer says which own poster the save replaced (null: the default), read
+ * by the server right before the write: that is what an Undo restores.
  */
 export function useSetPoster(titleId: number | undefined) {
   const qc = useQueryClient()
   return useMutation({
     scope: { id: `poster-${titleId ?? 0}` },
     mutationFn: (v: { titleId: number; lang: Language; path: string | null }) =>
-      api<{ posterPath: string; posterCustom: boolean }>(`/list/${v.titleId}/poster`, {
+      api<{ posterPath: string; posterCustom: boolean; previous: string | null }>(`/list/${v.titleId}/poster`, {
         method: 'PUT',
         body: JSON.stringify({ lang: v.lang, path: v.path }),
       }),

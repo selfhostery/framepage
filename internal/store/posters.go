@@ -2,24 +2,56 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"time"
 )
 
 // SetPosterChoice saves the user's poster for a work in a language
-// (replacing the previous one). The caller checks that the work is in the list.
-func (s *Store) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO poster_choices (user_id, title_id, lang, poster_path, updated_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, title_id, lang) DO UPDATE SET poster_path = excluded.poster_path, updated_at = excluded.updated_at`,
-		userID, titleID, lang, path, formatTime(now))
-	return err
+// (replacing the previous one) and returns the choice it replaced as stored
+// immediately before this write ("" when there was none, i.e. the default).
+// The caller checks that the work is in the list.
+func (s *Store) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error) {
+	return s.changePosterChoice(ctx, userID, titleID, lang, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO poster_choices (user_id, title_id, lang, poster_path, updated_at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (user_id, title_id, lang) DO UPDATE SET poster_path = excluded.poster_path, updated_at = excluded.updated_at`,
+			userID, titleID, lang, path, formatTime(now))
+		return err
+	})
 }
 
 // ClearPosterChoice goes back to the default poster; nothing to clear is fine.
-func (s *Store) ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM poster_choices WHERE user_id = ? AND title_id = ? AND lang = ?`, userID, titleID, lang)
-	return err
+// It returns the choice it removed ("" when there was none).
+func (s *Store) ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error) {
+	return s.changePosterChoice(ctx, userID, titleID, lang, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM poster_choices WHERE user_id = ? AND title_id = ? AND lang = ?`, userID, titleID, lang)
+		return err
+	})
+}
+
+// changePosterChoice reads the stored choice and applies write in one
+// transaction. A no-op write first takes the write lock, so the read cannot
+// be overtaken by another writer between the read and the write.
+func (s *Store) changePosterChoice(ctx context.Context, userID, titleID int64, lang string, write func(*sql.Tx) error) (string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE poster_choices SET updated_at = updated_at WHERE user_id = ? AND title_id = ? AND lang = ?`, userID, titleID, lang); err != nil {
+		return "", err
+	}
+	var previous string
+	err = tx.QueryRowContext(ctx, `SELECT poster_path FROM poster_choices WHERE user_id = ? AND title_id = ? AND lang = ?`, userID, titleID, lang).Scan(&previous)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if err := write(tx); err != nil {
+		return "", err
+	}
+	return previous, tx.Commit()
 }
 
 // ApplyPosterChoices puts the user's own posters into the titles' Texts (and

@@ -176,7 +176,7 @@ export function PosterViewer({
 /**
  * Picker of the user's own poster: the posters TMDB has in the interface
  * language (fetched only now, when the dialog opens). A click on a tile picks
- * it; onChoose(next, previous) gets the new choice (null = default poster).
+ * it; onChoose(next) gets the new choice (null = default poster).
  */
 export function PosterPicker({
   titleId,
@@ -188,7 +188,7 @@ export function PosterPicker({
   titleId: number
   pending: boolean
   error: unknown
-  onChoose: (next: string | null, previous: string | null) => void
+  onChoose: (next: string | null) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -212,8 +212,7 @@ export function PosterPicker({
       if (data && path === data.currentPath) onClose()
       return
     }
-    const previous = data.currentPath === data.defaultPath ? null : data.currentPath
-    onChoose(path === data.defaultPath ? null : path, previous)
+    onChoose(path === data.defaultPath ? null : path)
   }
 
   const viewed = data && viewing !== null ? data.posters[viewing] : undefined

@@ -48,8 +48,8 @@ type Store interface {
 	DeleteEntry(ctx context.Context, userID, titleID int64) (store.Entry, error)
 	PutEntry(ctx context.Context, e store.Entry) (store.Entry, error)
 	TitleByID(ctx context.Context, id int64) (store.Title, error)
-	SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) error
-	ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) error
+	SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error)
+	ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error)
 	ApplyPosterChoices(ctx context.Context, userID int64, titles []store.Title) error
 }
 

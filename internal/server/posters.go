@@ -58,9 +58,11 @@ func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
 }
 
 // PUT /api/list/{titleId}/poster {"lang": "ru|en", "path": "/x.jpg" | null} →
-// {"posterPath", "posterCustom"}. My own poster for that language; null (or
+// {"posterPath", "posterCustom", "previous"}. My own poster for that language; null (or
 // the default poster) goes back to the default. "path" must be sent: leaving it
-// out is 422 `required`, not a silent clear. No TMDB call.
+// out is 422 `required`, not a silent clear. "previous" is the own poster this
+// write replaced (null: the default was shown), read in the same transaction.
+// No TMDB call.
 func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	titleID, ok := titleIDParam(w, r)
@@ -88,10 +90,14 @@ func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	path, custom, err := s.movies.SetPoster(r.Context(), u.ID, titleID, req.Lang, req.Path.ptr())
+	path, custom, prev, err := s.movies.SetPoster(r.Context(), u.ID, titleID, req.Lang, req.Path.ptr())
 	if err != nil {
 		s.writePosterError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"posterPath": path, "posterCustom": custom})
+	var previous *string
+	if prev != "" {
+		previous = &prev
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"posterPath": path, "posterCustom": custom, "previous": previous})
 }

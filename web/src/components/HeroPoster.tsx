@@ -35,13 +35,15 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
     })
   }
 
-  const choose = (next: string | null, previous: string | null) => {
+  const choose = (next: string | null) => {
     if (titleId === undefined) return
     const lang = locale
     set.mutate(
       { titleId, lang, path: next },
       {
-        onSuccess: () => {
+        // Undo restores what the server says this save replaced; the picker's
+        // "current" can be stale while an earlier save is still queued.
+        onSuccess: ({ previous }) => {
           setPicker(false)
           toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
             label: t('toast.undo'),

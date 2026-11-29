@@ -464,3 +464,35 @@ test("a movie's poster saves go to the server one after another", async ({ page 
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
   expect(sent).toEqual([null, '/interstellar-en-3.jpg'])
 })
+
+test('undo restores what the server replaced, even when an earlier undo was still queued', async ({ page }) => {
+  await start(page, 'posterUndoQueued', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  await tiles(page).nth(1).click() // B
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+
+  // The undo of B is held back by the "server".
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let held = 0
+  await page.route('**/api/list/*/poster', async (route) => {
+    if (held++ === 0) await gate
+    await route.fallback()
+  })
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => held).toBe(1)
+
+  // The picker still shows B as current; choosing C is queued behind the undo.
+  await openPicker(page)
+  await expect(tiles(page).nth(1)).toHaveAttribute('aria-checked', 'true')
+  await tiles(page).nth(2).click() // C
+  release()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
+
+  // Undo of C goes back to the default (what was stored right before C), not to B.
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
+  await page.reload()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
+})

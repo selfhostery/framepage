@@ -989,17 +989,18 @@ paths:
             example: { lang: en, path: /example-2.jpg }
       responses:
         "200":
-          description: The poster the user sees now.
+          description: The poster the user sees now, and the choice this call replaced.
           content:
             application/json:
               schema:
                 type: object
-                required: [posterPath, posterCustom]
+                required: [posterPath, posterCustom, previous]
                 additionalProperties: false
                 properties:
                   posterPath: { type: string }
                   posterCustom: { type: boolean, description: "True when it is the user's own choice, false for the default." }
-              example: { posterPath: /example-2.jpg, posterCustom: true }
+                  previous: { type: [string, "null"], description: "The user's own poster for this language as stored right before this write (read and written in one transaction), so an Undo restores exactly it; `null` when the default was shown." }
+              example: { posterPath: /example-2.jpg, posterCustom: true, previous: null }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }

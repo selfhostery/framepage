@@ -36,8 +36,9 @@ func getPosters(t *testing.T, c *client, titleID int64, lang string) postersBody
 }
 
 type posterSet struct {
-	PosterPath   string `json:"posterPath"`
-	PosterCustom bool   `json:"posterCustom"`
+	PosterPath   string  `json:"posterPath"`
+	PosterCustom bool    `json:"posterCustom"`
+	Previous     *string `json:"previous"`
 }
 
 func setPoster(t *testing.T, c *client, titleID int64, lang string, path any) posterSet {
@@ -269,4 +270,29 @@ func TestPosterEndpointsErrors(t *testing.T) {
 	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)
 	setPoster(t, user, m.TitleID, "en", "/interstellar-en-2.jpg")
 	expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%d/posters?lang=en", m.TitleID), nil), http.StatusConflict, "tmdb_key_missing")
+}
+
+// The answer carries the own poster this write replaced (null: the default).
+func TestSetPosterReportsReplacedChoice(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addEN(t, user, 157336)
+	str := func(p *string) string {
+		if p == nil {
+			return "<null>"
+		}
+		return *p
+	}
+	for i, step := range []struct {
+		path any
+		want string
+	}{
+		{"/interstellar-en-2.jpg", "<null>"},
+		{"/interstellar-en-3.jpg", "/interstellar-en-2.jpg"},
+		{nil, "/interstellar-en-3.jpg"},
+		{nil, "<null>"},
+	} {
+		if got := setPoster(t, user, m.TitleID, "en", step.path); str(got.Previous) != step.want {
+			t.Fatalf("step %d: previous = %s, want %s", i, str(got.Previous), step.want)
+		}
+	}
 }

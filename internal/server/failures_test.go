@@ -243,16 +243,16 @@ func (f *flakyStore) TitleByID(ctx context.Context, id int64) (store.Title, erro
 	return f.DataStore.TitleByID(ctx, id)
 }
 
-func (f *flakyStore) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) error {
+func (f *flakyStore) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error) {
 	if f.failing("SetPosterChoice") {
-		return errDiskOnFire
+		return "", errDiskOnFire
 	}
 	return f.DataStore.SetPosterChoice(ctx, userID, titleID, lang, path, now)
 }
 
-func (f *flakyStore) ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) error {
+func (f *flakyStore) ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error) {
 	if f.failing("ClearPosterChoice") {
-		return errDiskOnFire
+		return "", errDiskOnFire
 	}
 	return f.DataStore.ClearPosterChoice(ctx, userID, titleID, lang)
 }
