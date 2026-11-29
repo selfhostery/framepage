@@ -19,7 +19,26 @@ services:
       - .:/src
       - web-node-modules:/src/web/node_modules
 
-  # 2. The server as users get it: one binary with the web app inside.
+  # 2. A fake TMDB: the server and the tests never reach the real one. It
+  # derives the keys it accepts and tells the tests (GET /fake/keys).
+  tmdbfake:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["go", "run", "./cmd/tmdbfake"]
+    environment:
+      TMDBFAKE_ADDR: 0.0.0.0:18081
+    volumes:
+      - .:/src
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18081/fake/keys"]
+      interval: 2s
+      timeout: 2s
+      retries: 90
+
+  # 3. The server as users get it: one binary with the web app inside.
   server:
     build:
       context: .
@@ -29,6 +48,10 @@ services:
       FRAMEPAGE_ADDR: 0.0.0.0:4080
       # Inside the container, so every run starts with an empty database.
       FRAMEPAGE_DATA_DIR: /tmp/framepage-data
+      # TMDB is the fake above, never the real service.
+      FRAMEPAGE_TMDB_API_URL: http://tmdbfake:18081/3
+      # The fake speaks plain HTTP; the real server insists on HTTPS.
+      FRAMEPAGE_TMDB_ALLOW_HTTP: "1"
     volumes:
       - .:/src
       - go-mod:/go/pkg/mod
@@ -41,14 +64,17 @@ services:
     depends_on:
       web-build:
         condition: service_completed_successfully
+      tmdbfake:
+        condition: service_healthy
 
-  # 3. Playwright with its browsers (the image version matches @playwright/test).
+  # 4. Playwright with its browsers (the image version matches @playwright/test).
   e2e:
     image: mcr.microsoft.com/playwright:v1.65.1-noble
     working_dir: /src/e2e
     command: ["sh", "-c", "npm ci --no-audit --no-fund && npx playwright test"]
     environment:
       BASE_URL: http://server:4080
+      TMDB_FAKE_URL: http://tmdbfake:18081
       CI: "1"
     # Chromium needs more shared memory than Docker gives by default.
     ipc: host
@@ -57,6 +83,8 @@ services:
       - e2e-node-modules:/src/e2e/node_modules
     depends_on:
       server:
+        condition: service_healthy
+      tmdbfake:
         condition: service_healthy
 
 volumes:

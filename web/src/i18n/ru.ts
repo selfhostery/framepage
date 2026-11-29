@@ -27,6 +27,7 @@ export const ru: Record<MessageKey, string> = {
   'theme.dark': 'Тёмная',
 
   'common.loading': 'Загрузка…',
+  'common.cancel': 'Отмена',
   'splash.errorTitle': 'Сервер не отвечает',
   'splash.retry': 'Повторить',
 
@@ -64,6 +65,24 @@ export const ru: Record<MessageKey, string> = {
   'security.hint': 'После {{n}} неудачных попыток подряд вход для этого e-mail закрывается на 15 минут. С одного устройства или сети — не больше {{ip}} неудачных попыток на все e-mail вместе.',
   'security.save': 'Сохранить',
 
+  'tmdb.title': 'Ключ TMDB',
+  'tmdb.about': 'Один ключ на весь сервер: им ищут в TMDB и загружают данные фильмов. Подходит и API Read Access Token, и API Key: формат определяется сам.',
+  'tmdb.keyLabel': 'Ключ TMDB',
+  'tmdb.keyPlaceholder': 'Вставьте ключ и нажмите «Проверить и сохранить»',
+  'tmdb.check': 'Проверить и сохранить',
+  'tmdb.checking': 'Проверяем ключ в TMDB…',
+  'tmdb.where': 'Где взять: themoviedb.org → Настройки → API.',
+  'tmdb.works': 'Ключ работает',
+  'tmdb.formatToken': 'API Read Access Token',
+  'tmdb.formatApiKey': 'API Key',
+  'tmdb.checkedAt': 'Проверен {{date}}',
+  'tmdb.saved': 'Ключ сохранён',
+  'tmdb.replace': 'Заменить ключ',
+  'tmdb.delete': 'Удалить ключ',
+  'tmdb.deleteQuestion': 'Удалить ключ TMDB?',
+  'tmdb.deleteExplain': 'Всё, что нуждается в TMDB, перестанет работать, пока не будет задан новый ключ.',
+  'tmdb.deleteConfirm': 'Удалить',
+
   'field.email': 'Email',
   'field.password': 'Пароль',
   'field.password2': 'Повторите пароль',
@@ -88,6 +107,8 @@ export const ru: Record<MessageKey, string> = {
   'error.already_set_up': 'Администратор уже создан. Обновите страницу и войдите.',
   'error.registration_closed': 'Регистрация закрыта. Попросите администратора открыть её.',
   'error.forbidden': 'Это может только администратор.',
+  'error.tmdb_unavailable': 'TMDB сейчас не отвечает. Ключ не сохранён: попробуйте через минуту.',
+  'error.tmdb_rate_limited': 'TMDB просит снизить частоту запросов. Попробуйте через минуту.',
   'error.network': 'Нет связи с сервером. Проверьте, что он запущен, и повторите.',
   'error.generic': 'Что-то пошло не так. Повторите.',
 
@@ -102,4 +123,6 @@ export const ru: Record<MessageKey, string> = {
   'fieldError.password.too_long': 'Не больше 256 символов.',
   'fieldError.password2.mismatch': 'Пароли не совпадают.',
   'fieldError.maxLoginAttempts.invalid': 'Введите целое число от 3 до 20.',
+  'fieldError.key.invalid': 'Это не похоже на ключ TMDB. Скопируйте API Read Access Token или API Key.',
+  'fieldError.key.rejected': 'TMDB не принял этот ключ. Проверьте, что скопировали его целиком.',
 }

@@ -2,7 +2,9 @@
 package config
 
 import (
+	"errors"
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 
@@ -18,12 +20,24 @@ const DefaultAddr = "127.0.0.1:4080"
 // next to where the server is started.
 const DefaultDataDir = "data"
 
+// DefaultTMDBAPIURL is the real TMDB API, used when FRAMEPAGE_TMDB_API_URL is empty.
+const DefaultTMDBAPIURL = "https://api.themoviedb.org/3"
+
+// ErrTMDBNotHTTPS: FRAMEPAGE_TMDB_API_URL must use HTTPS, because the TMDB key
+// travels with every request. Plain HTTP is only for the fake TMDB in tests,
+// and only with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
+var ErrTMDBNotHTTPS = errors.New("config: FRAMEPAGE_TMDB_API_URL must be an https:// address (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
+
 // Config holds everything the server needs to start.
 type Config struct {
 	// Addr is the host:port the HTTP server listens on (FRAMEPAGE_ADDR).
 	Addr string
-	// DataDir holds the SQLite database (FRAMEPAGE_DATA_DIR).
+	// DataDir holds the SQLite database and the key file that encrypts the
+	// server's secrets (FRAMEPAGE_DATA_DIR).
 	DataDir string
+	// TMDBAPIURL is the TMDB API (v3) base address (FRAMEPAGE_TMDB_API_URL).
+	// Only tests point it elsewhere, at a fake.
+	TMDBAPIURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -36,11 +50,18 @@ func Load() (Config, error) {
 
 // LoadFrom reads the configuration using getenv, which makes it easy to test.
 func LoadFrom(getenv func(string) string) (Config, error) {
-	return Config{
-		Addr:     valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
-		DataDir:  valueOr(getenv("FRAMEPAGE_DATA_DIR"), DefaultDataDir),
-		LogLevel: logLevelFor(version.Version),
-	}, nil
+	cfg := Config{
+		Addr:       valueOr(getenv("FRAMEPAGE_ADDR"), DefaultAddr),
+		DataDir:    valueOr(getenv("FRAMEPAGE_DATA_DIR"), DefaultDataDir),
+		TMDBAPIURL: valueOr(getenv("FRAMEPAGE_TMDB_API_URL"), DefaultTMDBAPIURL),
+		LogLevel:   logLevelFor(version.Version),
+	}
+	u, err := url.Parse(cfg.TMDBAPIURL)
+	allowHTTP := strings.TrimSpace(getenv("FRAMEPAGE_TMDB_ALLOW_HTTP")) == "1"
+	if err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
+		return Config{}, ErrTMDBNotHTTPS
+	}
+	return cfg, nil
 }
 
 // logLevelFor picks the log level from the build version. `go run` and plain

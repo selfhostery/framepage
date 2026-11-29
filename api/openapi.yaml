@@ -36,6 +36,8 @@ tags:
     description: Whether visitors may create accounts, and creating them.
   - name: security
     description: Protection of sign-in against password guessing.
+  - name: tmdb
+    description: The server's TMDB key (one for the whole server), administrators only.
 
 paths:
   /api/health:
@@ -384,6 +386,107 @@ paths:
                   fields: { maxLoginAttempts: invalid }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/admin/tmdb:
+    get:
+      tags: [tmdb]
+      operationId: getTMDBKey
+      summary: The server's TMDB key, described
+      description: |
+        Administrators only. Says whether a key is set, its format, its last 4
+        characters and when TMDB last accepted it. **The key itself is never
+        returned.** Answered from the database; TMDB is not called.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "The current key, or only `configured: false` when none is set."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TMDBKey" }
+              example: { configured: true, format: token, last4: wxyz, checkedAt: "2026-11-29T14:20:07.518Z" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "500": { $ref: "#/components/responses/Internal" }
+    put:
+      tags: [tmdb]
+      operationId: setTMDBKey
+      summary: Check a TMDB key and save it
+      description: |
+        Administrators only. Both kinds of key work, the API Read Access Token
+        and the API Key; the format is detected from the key's shape. The key is
+        trimmed, **checked with TMDB first**, and only a working key is saved,
+        encrypted. Any failure leaves the key that is already saved untouched.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TMDBKeyInput" }
+            example: { key: "<tmdb key>" }
+      responses:
+        "200":
+          description: The key works and is saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TMDBKey" }
+              example: { configured: true, format: api_key, last4: wxyz, checkedAt: "2026-11-29T14:20:07.518Z" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`key` is empty (`required`), is not the shape of a TMDB key (`invalid`) or TMDB refused it (`rejected`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { key: rejected }
+        "429":
+          description: "TMDB asks to slow down (`tmdb_rate_limited`). Nothing is saved."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: tmdb_rate_limited, message: "TMDB asks to slow down; try again in a minute" } }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502":
+          description: "TMDB can't be reached or answers with an error (`tmdb_unavailable`). Nothing is saved."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: tmdb_unavailable, message: TMDB is not reachable right now } }
+    delete:
+      tags: [tmdb]
+      operationId: deleteTMDBKey
+      summary: Delete the TMDB key
+      description: Administrators only. Features that need TMDB stop until a new key is set. Also answers 204 when there was no key. No body, but `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "204": { description: "The key is gone." }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/register:
     post:
       tags: [registration]
@@ -483,6 +586,35 @@ components:
           maximum: 20
           default: 5
           description: Failed sign-in attempts for one e-mail (within 15 minutes) before it is locked for 15 minutes. One client address gets 4 times as many.
+
+    TMDBKey:
+      type: object
+      required: [configured]
+      additionalProperties: false
+      description: The server's TMDB key without the key. Only `configured` is present when no key is set.
+      properties:
+        configured: { type: boolean }
+        format:
+          type: string
+          enum: [token, api_key]
+          description: "`token` is the API Read Access Token, `api_key` the API Key."
+        last4:
+          type: string
+          description: The last 4 characters of the key, to recognise it.
+        checkedAt:
+          type: string
+          format: date-time
+          description: When TMDB accepted the key.
+
+    TMDBKeyInput:
+      type: object
+      required: [key]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          format: password
+          description: A TMDB API Read Access Token or API Key. Spaces around it are ignored.
 
     Credentials:
       type: object
@@ -586,7 +718,7 @@ components:
               description: Each wrong field and what is wrong with it.
               additionalProperties:
                 type: string
-                enum: [required, too_short, too_long, invalid, weak, taken]
+                enum: [required, too_short, too_long, invalid, weak, taken, rejected]
 
   responses:
     BadRequest:

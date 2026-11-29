@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"log/slog"
 	"testing"
 
@@ -22,6 +23,34 @@ func TestDefaults(t *testing.T) {
 	}
 	if cfg.DataDir != DefaultDataDir {
 		t.Fatalf("DataDir = %q, want %q", cfg.DataDir, DefaultDataDir)
+	}
+}
+
+func TestTMDBAPIURL(t *testing.T) {
+	cfg, _ := LoadFrom(env(nil))
+	if cfg.TMDBAPIURL != DefaultTMDBAPIURL {
+		t.Fatalf("TMDBAPIURL = %q, want the real TMDB", cfg.TMDBAPIURL)
+	}
+	cfg, _ = LoadFrom(env(map[string]string{"FRAMEPAGE_TMDB_API_URL": " https://tmdb.example.com/3 "}))
+	if cfg.TMDBAPIURL != "https://tmdb.example.com/3" {
+		t.Fatalf("TMDBAPIURL = %q (spaces trimmed)", cfg.TMDBAPIURL)
+	}
+	// Plain HTTP only when tests say so explicitly: the key travels with every request.
+	if _, err := LoadFrom(env(map[string]string{"FRAMEPAGE_TMDB_API_URL": "http://tmdbfake:18081/3"})); !errors.Is(err, ErrTMDBNotHTTPS) {
+		t.Fatalf("http without FRAMEPAGE_TMDB_ALLOW_HTTP: err = %v, want ErrTMDBNotHTTPS", err)
+	}
+	cfg, err := LoadFrom(env(map[string]string{"FRAMEPAGE_TMDB_API_URL": "http://tmdbfake:18081/3", "FRAMEPAGE_TMDB_ALLOW_HTTP": "1"}))
+	if err != nil || cfg.TMDBAPIURL != "http://tmdbfake:18081/3" {
+		t.Fatalf("http with FRAMEPAGE_TMDB_ALLOW_HTTP=1: %q %v", cfg.TMDBAPIURL, err)
+	}
+	for _, bad := range []string{"ftp://tmdb.example.com/3", "tmdb.example.com/3", "https://"} {
+		if _, err := LoadFrom(env(map[string]string{"FRAMEPAGE_TMDB_API_URL": bad, "FRAMEPAGE_TMDB_ALLOW_HTTP": "1"})); !errors.Is(err, ErrTMDBNotHTTPS) {
+			t.Fatalf("%q: err = %v, want ErrTMDBNotHTTPS", bad, err)
+		}
+	}
+	cfg, _ = LoadFrom(env(map[string]string{"FRAMEPAGE_TMDB_API_URL": "  "}))
+	if cfg.TMDBAPIURL != DefaultTMDBAPIURL {
+		t.Fatalf("blank TMDBAPIURL = %q, want the default", cfg.TMDBAPIURL)
 	}
 }
 

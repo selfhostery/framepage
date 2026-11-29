@@ -15,6 +15,8 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'already_set_up') return t('error.already_set_up')
   if (err instanceof ApiError && err.code === 'registration_closed') return t('error.registration_closed')
   if (err instanceof ApiError && err.code === 'forbidden') return t('error.forbidden')
+  if (err instanceof ApiError && err.code === 'tmdb_unavailable') return t('error.tmdb_unavailable')
+  if (err instanceof ApiError && err.code === 'tmdb_rate_limited') return t('error.tmdb_rate_limited')
   return t('error.generic')
 }
 
@@ -38,6 +40,10 @@ export function fieldMessage(t: TFunction, field: string, problem: string): stri
       return t('fieldError.password2.mismatch')
     case 'maxLoginAttempts.invalid':
       return t('fieldError.maxLoginAttempts.invalid')
+    case 'key.invalid':
+      return t('fieldError.key.invalid')
+    case 'key.rejected':
+      return t('fieldError.key.rejected')
   }
   return problem === 'required' ? t('fieldError.required') : t('fieldError.invalid')
 }

@@ -144,6 +144,27 @@ func (f *flakyStore) ClearLoginAttempts(ctx context.Context, key string) error {
 	return f.DataStore.ClearLoginAttempts(ctx, key)
 }
 
+func (f *flakyStore) GetTMDBKey(ctx context.Context) (store.TMDBKey, bool, error) {
+	if f.failing("GetTMDBKey") {
+		return store.TMDBKey{}, false, errDiskOnFire
+	}
+	return f.DataStore.GetTMDBKey(ctx)
+}
+
+func (f *flakyStore) SetTMDBKey(ctx context.Context, k store.TMDBKey) error {
+	if f.failing("SetTMDBKey") {
+		return errDiskOnFire
+	}
+	return f.DataStore.SetTMDBKey(ctx, k)
+}
+
+func (f *flakyStore) DeleteTMDBKey(ctx context.Context) error {
+	if f.failing("DeleteTMDBKey") {
+		return errDiskOnFire
+	}
+	return f.DataStore.DeleteTMDBKey(ctx)
+}
+
 func newFlakyEnv(t *testing.T) (*testEnv, *flakyStore) {
 	t.Helper()
 	var fs *flakyStore
