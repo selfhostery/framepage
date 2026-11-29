@@ -54,7 +54,8 @@ export function MoviePage() {
         {m.backdropPath && <img src={imageUrl(m.backdropPath, 'w1280') ?? ''} alt="" className="absolute inset-0 size-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/40" />
         <div className="relative flex flex-wrap gap-6 p-6 sm:p-8">
-          <HeroPoster movie={m} />
+          {/* key: a new instance per movie, so a save still running for another movie can't touch this one's dialogs */}
+          <HeroPoster key={tmdbId} movie={m} />
           <div className="flex min-w-60 flex-1 flex-col gap-3">
             <h1 id="movie-title" className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
               {m.title}

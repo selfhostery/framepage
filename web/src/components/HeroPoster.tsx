@@ -21,6 +21,11 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const set = useSetPoster(titleId)
   const [viewer, setViewer] = useState(false)
   const [picker, setPicker] = useState(false)
+  // Read in the save's continuation, which outlives the render it started in.
+  const pickerOpen = useRef(false)
+  useEffect(() => {
+    pickerOpen.current = picker
+  }, [picker])
   const changeRef = useRef<HTMLButtonElement>(null)
 
   const savePoster = useUndoPoster()
@@ -65,8 +70,9 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
         }
       })
       .catch((err: unknown) => {
-        // While the picker is open the failure shows in it (set.error); after the user left, only a toast can tell.
-        if (!here.current) toast.show(t('poster.saveFailed', { reason: errorMessage(t, err) }))
+        // While the picker is open the failure shows in it (set.error); once it is closed or the
+        // user has left, only a toast can tell.
+        if (!here.current || !pickerOpen.current) toast.show(t('poster.saveFailed', { reason: errorMessage(t, err) }))
       })
   }
   const openPicker = () => {
