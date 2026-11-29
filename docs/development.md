@@ -175,6 +175,8 @@ CREATE TABLE example (...) STRICT;
 
 Never edit a migration that has already been applied: someone's database already ran it. Tables are `STRICT`, so SQLite checks column types.
 
+What is in the database — every table, column and link, with a diagram — is described in [Database](database.md). Update it in the same pull request as the migration.
+
 ## Checks and tests
 
 There are three kinds of tests, in this order of importance:

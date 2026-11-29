@@ -59,7 +59,7 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 - Every error response is JSON: `{"error": {"code", "message"}}`. `code` is stable and machine-readable; clients translate it. Validation errors are 422 `validation_failed` with `fields: {name: code}` (`required`, `too_short`, `too_long`, `invalid`, `weak`).
 - New endpoints: wrap anything that needs an account in `requireUser` and take the user from `currentUser(r)`; the role comes from the database on every request, never from the client. Request bodies are JSON read with `decodeJSON` (unknown fields are refused); state-changing requests pass the CSRF guard in `guardCrossSite`. Passwords go only through `internal/auth`, and session tokens are stored only as their SHA-256. Details: [docs/development.md](docs/development.md#accounts-and-security).
 - `gofmt` is mandatory; comments explain *why*.
-- Only `internal/store` talks to the database. Migrations: a new numbered file in `internal/store/migrations` starting with `-- +goose Up`; never edit one that has been applied; tables are `STRICT`.
+- Only `internal/store` talks to the database. Migrations: a new numbered file in `internal/store/migrations` starting with `-- +goose Up`; never edit one that has been applied; tables are `STRICT`. Every migration updates `docs/database.md` (diagram, tables, example rows) in the same pull request.
 
 **Web**
 - TypeScript strict; server data through TanStack Query hooks in `web/src/api/`.
