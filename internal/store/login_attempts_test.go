@@ -166,3 +166,86 @@ func TestDeleteExpiredLoginAttempts(t *testing.T) {
 		t.Fatalf("deleted %d err=%v, want 2", n, err)
 	}
 }
+
+func TestReserveLoginAttempt(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	key := "email:anna@example.com"
+	// Three attempts are let through; the third reaches the limit and locks.
+	for i := 1; i <= 3; i++ {
+		ok, err := s.ReserveLoginAttempt(ctx, key, 3, now)
+		if err != nil || !ok {
+			t.Fatalf("attempt %d: ok=%v err=%v", i, ok, err)
+		}
+	}
+	// Locked: refused, and nothing more is counted.
+	ok, err := s.ReserveLoginAttempt(ctx, key, 3, now.Add(time.Second))
+	if err != nil || ok {
+		t.Fatalf("while locked: ok=%v err=%v, want refused", ok, err)
+	}
+	if d, _ := s.LoginLockRemaining(ctx, now, key); d != LoginLockDuration {
+		t.Fatalf("lock = %v, want %v (not extended by refused attempts)", d, LoginLockDuration)
+	}
+	// After the lock a new window starts.
+	ok, err = s.ReserveLoginAttempt(ctx, key, 3, now.Add(LoginLockDuration+time.Second))
+	if err != nil || !ok {
+		t.Fatalf("after the lock: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestReleaseLoginAttempt(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	key := "ip:192.0.2.1"
+	for i := 0; i < 2; i++ {
+		if _, err := s.ReserveLoginAttempt(ctx, key, 3, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Two given back: the next two still pass, the third of them locks.
+	for i := 0; i < 2; i++ {
+		if err := s.ReleaseLoginAttempt(ctx, key, 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 3; i++ {
+		if ok, _ := s.ReserveLoginAttempt(ctx, key, 3, now); !ok {
+			t.Fatalf("attempt %d refused after releasing", i)
+		}
+	}
+	if ok, _ := s.ReserveLoginAttempt(ctx, key, 3, now); ok {
+		t.Fatal("the limit must still lock")
+	}
+	// Releasing an unknown key is not an error.
+	if err := s.ReleaseLoginAttempt(ctx, "ip:198.51.100.1", 3); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A reserved attempt that reached the limit but was not a failure (a successful
+// sign-in) takes its lock back with it.
+func TestReleaseUndoesTheLockItSet(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	key := "ip:192.0.2.1"
+	for i := 0; i < 3; i++ {
+		if _, err := s.ReserveLoginAttempt(ctx, key, 3, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d, _ := s.LoginLockRemaining(ctx, now, key); d == 0 {
+		t.Fatal("the third attempt must lock")
+	}
+	if err := s.ReleaseLoginAttempt(ctx, key, 3); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := s.LoginLockRemaining(ctx, now, key); d != 0 {
+		t.Fatalf("lock = %v after giving back the attempt that set it", d)
+	}
+	if ok, _ := s.ReserveLoginAttempt(ctx, key, 3, now); !ok {
+		t.Fatal("the next attempt must be let through")
+	}
+}

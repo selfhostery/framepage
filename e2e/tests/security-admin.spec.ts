@@ -99,3 +99,22 @@ test('a refusal from the server is shown next to the field', async ({ page }) =>
   await expect(section(page).getByText('Enter a whole number from 3 to 20.')).toBeVisible()
   await expect(section(page).getByRole('status')).toHaveCount(0)
 })
+
+test('when the saved limit cannot be loaded, the section says so and offers to retry', async ({ page }) => {
+  let fail = true
+  await page.route('**/api/admin/security', (route) =>
+    fail
+      ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
+      : route.fulfill({ json: { maxLoginAttempts: 5 } }),
+  )
+  await page.goto('/server')
+  const section = page.getByRole('region', { name: 'Sign-in protection' })
+  const retry = section.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+  await expect(section.getByRole('alert')).toBeVisible()
+  await expect(section.getByRole('spinbutton')).toHaveCount(0)
+  fail = false
+  await retry.click()
+  await expect(section.getByRole('spinbutton')).toHaveValue('5')
+})
+

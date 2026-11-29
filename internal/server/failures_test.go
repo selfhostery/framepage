@@ -123,11 +123,18 @@ func (f *flakyStore) LoginLockRemaining(ctx context.Context, now time.Time, keys
 	return f.DataStore.LoginLockRemaining(ctx, now, keys...)
 }
 
-func (f *flakyStore) RecordLoginFailure(ctx context.Context, key string, limit int, now time.Time) error {
-	if f.failing("RecordLoginFailure") {
+func (f *flakyStore) ReserveLoginAttempt(ctx context.Context, key string, limit int, now time.Time) (bool, error) {
+	if f.failing("ReserveLoginAttempt") {
+		return false, errDiskOnFire
+	}
+	return f.DataStore.ReserveLoginAttempt(ctx, key, limit, now)
+}
+
+func (f *flakyStore) ReleaseLoginAttempt(ctx context.Context, key string, limit int) error {
+	if f.failing("ReleaseLoginAttempt") {
 		return errDiskOnFire
 	}
-	return f.DataStore.RecordLoginFailure(ctx, key, limit, now)
+	return f.DataStore.ReleaseLoginAttempt(ctx, key, limit)
 }
 
 func (f *flakyStore) ClearLoginAttempts(ctx context.Context, key string) error {

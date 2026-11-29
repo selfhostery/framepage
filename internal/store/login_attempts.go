@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -87,6 +89,46 @@ func (s *Store) RecordLoginFailure(ctx context.Context, key string, limit int, n
 				WHEN locked_until > ?2 THEN locked_until -- never shorten a lock that is still running
 				END`,
 		key, formatTime(now), formatTime(now.Add(-LoginWindow)), limit, formatTime(now.Add(LoginLockDuration)))
+	return err
+}
+
+// ReserveLoginAttempt counts one attempt for key BEFORE the password is
+// checked, so that concurrent requests can't all pass a lock check made before
+// any of them was counted: at most limit attempts per window are ever checked.
+// Counting is the same as RecordLoginFailure (the attempt that reaches limit
+// locks the key). ok is false, and nothing is counted, while key is locked.
+// One statement: the check and the count can't interleave.
+func (s *Store) ReserveLoginAttempt(ctx context.Context, key string, limit int, now time.Time) (ok bool, err error) {
+	// ?1 key, ?2 now, ?3 oldest window start that still counts, ?4 limit, ?5 lock end
+	var failures int
+	err = s.db.QueryRowContext(ctx, `
+		INSERT INTO login_attempts (key, failures, window_start, locked_until)
+		VALUES (?1, 1, ?2, CASE WHEN 1 >= ?4 THEN ?5 END)
+		ON CONFLICT (key) DO UPDATE SET
+			failures     = CASE WHEN window_start > ?3 THEN failures + 1 ELSE 1 END,
+			window_start = CASE WHEN window_start > ?3 THEN window_start ELSE ?2 END,
+			locked_until = CASE
+				WHEN (CASE WHEN window_start > ?3 THEN failures + 1 ELSE 1 END) >= ?4 THEN ?5
+				END
+		WHERE locked_until IS NULL OR locked_until <= ?2
+		RETURNING failures`,
+		key, formatTime(now), formatTime(now.Add(-LoginWindow)), limit, formatTime(now.Add(LoginLockDuration))).Scan(&failures)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil // locked: the update was skipped
+	}
+	return err == nil, err
+}
+
+// ReleaseLoginAttempt gives back one reserved attempt that turned out not to
+// be a failure (a successful sign-in, or a request refused for another key).
+// If that attempt was the one that reached limit, the lock it set goes too:
+// only failures lock.
+func (s *Store) ReleaseLoginAttempt(ctx context.Context, key string, limit int) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE login_attempts SET
+			failures = failures - 1,
+			locked_until = CASE WHEN failures - 1 < ? THEN NULL ELSE locked_until END
+		WHERE key = ? AND failures > 0`, limit, key)
 	return err
 }
 

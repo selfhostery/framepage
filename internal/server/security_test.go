@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -226,15 +227,15 @@ func TestLoginNewLimitAppliesToNextAttempt(t *testing.T) {
 }
 
 func TestLoginProtectionDatabaseErrors(t *testing.T) {
-	for _, method := range []string{"LoginLockRemaining", "LoginMaxAttempts", "RecordLoginFailure", "ClearLoginAttempts"} {
+	for _, method := range []string{"LoginMaxAttempts", "ReserveLoginAttempt", "ClearLoginAttempts", "ReleaseLoginAttempt"} {
 		t.Run(method, func(t *testing.T) {
 			env, fs := newFlakyEnv(t)
 			env.setupAdmin(t)
 			fs.set(method, true)
 			c := env.newClient()
 			password := wrongPassword
-			if method == "ClearLoginAttempts" {
-				password = adminPassword // only a successful sign-in clears the counter
+			if method == "ClearLoginAttempts" || method == "ReleaseLoginAttempt" {
+				password = adminPassword // only a successful sign-in clears or gives back
 			}
 			expectInternal(t, c.login(t, adminEmail, password))
 			if c.cookie(sessionCookie) != nil {
@@ -342,4 +343,51 @@ func TestAdminSecurityAdministratorsOnly(t *testing.T) {
 	if b.MaxLoginAttempts != store.DefaultLoginMaxAttempts {
 		t.Fatalf("a normal user changed the limit: %d", b.MaxLoginAttempts)
 	}
+}
+
+// The lock check can't be raced: requests sent at the same time are counted
+// before their passwords are checked, so no more than the limit get an answer
+// about the password; the rest are refused as locked.
+func TestConcurrentSignInsCantPassTheLimit(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	setMaxAttempts(t, admin, 3)
+	const n = 10
+	codes := make(chan int, n)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp := env.newClient().login(t, "race@example.com", wrongPassword)
+			codes <- resp.StatusCode
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	checked, locked := 0, 0
+	for code := range codes {
+		switch code {
+		case http.StatusUnauthorized:
+			checked++
+		case http.StatusTooManyRequests:
+			locked++
+		default:
+			t.Errorf("unexpected status %d", code)
+		}
+	}
+	if checked != 3 || locked != n-3 {
+		t.Fatalf("checked=%d locked=%d, want 3 and %d", checked, locked, n-3)
+	}
+}
+
+// When the database fails while reading how long a lock lasts, the refusal is a 500.
+func TestLockedSignInDatabaseError(t *testing.T) {
+	env, fs := newFlakyEnv(t)
+	admin := env.setupAdmin(t)
+	setMaxAttempts(t, admin, 3)
+	c := env.newClient()
+	failLogins(t, c, "locked@example.com", 3)
+	fs.set("LoginLockRemaining", true)
+	expectInternal(t, c.login(t, "locked@example.com", wrongPassword))
 }

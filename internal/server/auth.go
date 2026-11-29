@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"framepage/internal/auth"
 	"framepage/internal/store"
@@ -126,14 +127,25 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	now := s.Now()
 	emailKey, ipKey := loginKeys(r, email)
-	// Locked: refuse before any lookup or password work, even if the password is right.
-	wait, err := s.Store.LoginLockRemaining(ctx, now, emailKey, ipKey)
+	limit, err := s.Store.LoginMaxAttempts(ctx)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if wait > 0 {
-		writeTooManyAttempts(w, wait)
+	// Count the attempt BEFORE checking the password, so that concurrent
+	// requests can't all pass the lock check: at most N attempts per e-mail
+	// (and 4×N per address) are ever checked. Locked: refused before any
+	// lookup or password work, even if the password is right.
+	if ok, err := s.Store.ReserveLoginAttempt(ctx, ipKey, limit*ipLimitFactor, now); err != nil || !ok {
+		s.refuseLogin(w, r, err, now, ipKey)
+		return
+	}
+	if ok, err := s.Store.ReserveLoginAttempt(ctx, emailKey, limit, now); err != nil || !ok {
+		// Not checked, so not a failure from this address.
+		if rerr := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); rerr != nil && err == nil {
+			err = rerr
+		}
+		s.refuseLogin(w, r, err, now, emailKey, ipKey)
 		return
 	}
 	u, err := s.Store.UserByEmail(ctx, email)
@@ -156,24 +168,18 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		// Unknown e-mails are counted like known ones.
-		limit, err := s.Store.LoginMaxAttempts(ctx)
-		if err == nil {
-			err = s.Store.RecordLoginFailure(ctx, emailKey, limit, now)
-		}
-		if err == nil {
-			err = s.Store.RecordLoginFailure(ctx, ipKey, limit*ipLimitFactor, now)
-		}
-		if err != nil {
-			s.internalError(w, r, err)
-			return
-		}
+		// Already counted (unknown e-mails like known ones).
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
 		return
 	}
-	// The e-mail counter starts over; the address counter does not (someone
-	// else may be guessing from the same place).
+	// Signed in: the e-mail counter starts over, and this attempt is given back
+	// to the address (its other failures stay: someone else may be guessing
+	// from the same place).
 	if err := s.Store.ClearLoginAttempts(ctx, emailKey); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if err := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -201,4 +207,19 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
+// refuseLogin answers a sign-in that was not let through: 500 on a database
+// error, otherwise 429 with the time left on the longest lock of keys.
+func (s *server) refuseLogin(w http.ResponseWriter, r *http.Request, err error, now time.Time, keys ...string) {
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	wait, err := s.Store.LoginLockRemaining(r.Context(), now, keys...)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeTooManyAttempts(w, wait)
 }

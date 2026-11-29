@@ -17,6 +17,10 @@ export function useSetSecurity() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (s: SecuritySettings) => api<SecuritySettings>('/admin/security', { method: 'PUT', body: JSON.stringify(s) }),
-    onSuccess: (s) => qc.setQueryData(securityKey, s),
+    onSuccess: async (s) => {
+      // A read started before the save must not overwrite what was just saved.
+      await qc.cancelQueries({ queryKey: securityKey })
+      qc.setQueryData(securityKey, s)
+    },
   })
 }

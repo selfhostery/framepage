@@ -43,7 +43,18 @@ export function SecuritySection() {
       <h2 id="server-security" className="text-lg font-bold">
         {t('security.title')}
       </h2>
-      {info.isPending ? null : (
+      {info.isError && !info.data && (
+        // Unknown is not "the default": say the server didn't answer and offer to retry.
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm font-semibold text-status-drop">
+            {errorMessage(t, info.error)}
+          </p>
+          <Button variant="ghost" className="px-3 py-1.5" onClick={() => void info.refetch()}>
+            {t('splash.retry')}
+          </Button>
+        </div>
+      )}
+      {info.isPending || (info.isError && !info.data) ? null : (
         <form className="flex flex-col gap-3" onSubmit={onSubmit} noValidate>
           <FormError>{formError}</FormError>
           <TextField

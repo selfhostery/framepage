@@ -33,7 +33,8 @@ type DataStore interface {
 	LoginMaxAttempts(ctx context.Context) (int, error)
 	SetLoginMaxAttempts(ctx context.Context, n int) error
 	LoginLockRemaining(ctx context.Context, now time.Time, keys ...string) (time.Duration, error)
-	RecordLoginFailure(ctx context.Context, key string, limit int, now time.Time) error
+	ReserveLoginAttempt(ctx context.Context, key string, limit int, now time.Time) (bool, error)
+	ReleaseLoginAttempt(ctx context.Context, key string, limit int) error
 	ClearLoginAttempts(ctx context.Context, key string) error
 }
 
