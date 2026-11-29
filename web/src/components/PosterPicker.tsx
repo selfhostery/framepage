@@ -17,6 +17,50 @@ function useRestoreFocus() {
   }, [])
 }
 
+/**
+ * A native modal dialog: Tab stays inside it and everything behind (including a
+ * dialog it was opened from) is inert, so only the top one is interactive.
+ * Escape reaches only the one on top; a press on the backdrop (outside the box)
+ * closes it. The caller decides what unmounts it.
+ */
+function Modal({
+  onClose,
+  className,
+  children,
+  ...aria
+}: {
+  onClose: () => void
+  className: string
+  children: ReactNode
+  'aria-label'?: string
+  'aria-labelledby'?: string
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      {...aria}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClose={onClose}
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        const r = e.currentTarget.getBoundingClientRect()
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose()
+      }}
+      className={className}
+    >
+      {children}
+    </dialog>
+  )
+}
+
 const ZoomIcon = () => (
   <svg
     viewBox="0 0 24 24"
@@ -35,7 +79,9 @@ const ZoomIcon = () => (
 /**
  * A poster at full size over everything else. With several posters it has
  * ←/→ (buttons and keys) and a counter; `action` is the button next to them.
- * Escape or a click on the dark background closes only the viewer.
+ * A native modal dialog: Escape or a click on the dark background closes only
+ * the viewer, and while it is open nothing behind it can be reached with Tab.
+ * `error` is shown next to the action, so a failed "use this poster" is seen here.
  */
 export function PosterViewer({
   paths,
@@ -43,6 +89,7 @@ export function PosterViewer({
   onIndex,
   onClose,
   action,
+  error,
   tmdbBase,
 }: {
   paths: string[]
@@ -50,6 +97,8 @@ export function PosterViewer({
   onIndex: (i: number) => void
   onClose: () => void
   action?: ReactNode
+  /** A message for the whole viewer, e.g. why the action failed. */
+  error?: string | null
   /** Load straight from TMDB (picker: just looking, nothing saved) instead of our cache. */
   tmdbBase?: string
 }) {
@@ -62,13 +111,12 @@ export function PosterViewer({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      else if (n > 1 && e.key === 'ArrowLeft') onIndex((index - 1 + n) % n)
+      if (n > 1 && e.key === 'ArrowLeft') onIndex((index - 1 + n) % n)
       else if (n > 1 && e.key === 'ArrowRight') onIndex((index + 1) % n)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [n, index, onIndex, onClose])
+  }, [n, index, onIndex])
 
   useEffect(() => {
     // The main button first (choose / change), else the close button.
@@ -78,17 +126,12 @@ export function PosterViewer({
 
   const btn = 'grid size-10 place-items-center rounded-xl bg-white/15 text-lg font-extrabold text-white hover:bg-white/25'
   return (
-    <div
-      className="fixed inset-0 z-[45] grid place-items-center bg-black/85 p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    <Modal
+      aria-label={t('poster.viewer')}
+      onClose={onClose}
+      className="m-auto max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-white backdrop:bg-black/85"
     >
-      <div
-        ref={innerRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('poster.viewer')}
-        className="relative flex max-w-full flex-col items-center gap-3.5"
-      >
+      <div ref={innerRef} className="relative flex max-w-[calc(100vw-2rem)] flex-col items-center gap-3.5">
         <button
           type="button"
           aria-label={t('preview.close')}
@@ -103,7 +146,7 @@ export function PosterViewer({
           alt={t('poster.title')}
           className="aspect-[2/3] h-[min(78vh,860px)] max-w-[calc(100vw-2rem)] rounded-2xl bg-white/10 object-contain"
         />
-        <div className="flex w-full items-center gap-2.5 text-white">
+        <div className="flex w-full items-center gap-2.5">
           {many && (
             <>
               <button type="button" aria-label={t('poster.prev')} onClick={() => step(-1)} className={btn}>
@@ -120,8 +163,13 @@ export function PosterViewer({
           <span className="flex-1" />
           {action}
         </div>
+        {error && (
+          <div className="w-full rounded-xl bg-surface">
+            <FormError>{error}</FormError>
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -150,15 +198,6 @@ export function PosterPicker({
   const dialogRef = useRef<HTMLDivElement>(null)
   useRestoreFocus()
 
-  // Escape closes the picker, unless the full-size viewer is open (it closes first).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && viewing === null) onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [viewing, onClose])
-
   const data = q.data
   // Focus the current poster once the tiles are there (before that: the close button).
   useEffect(() => {
@@ -181,17 +220,13 @@ export function PosterPicker({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-40 grid place-items-center bg-black/55 p-4"
-        onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      {/* Escape reaches only the dialog on top: the viewer closes first, then the picker. */}
+      <Modal
+        aria-labelledby="poster-dialog-title"
+        onClose={onClose}
+        className="m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-3xl flex-col overflow-auto rounded-2xl border-0 bg-surface p-0 text-text shadow-2xl backdrop:bg-black/55 open:flex"
       >
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="poster-dialog-title"
-          className="flex max-h-full w-full max-w-3xl flex-col overflow-auto rounded-2xl bg-surface text-text shadow-2xl"
-        >
+        <div ref={dialogRef} className="contents">
           <div className="sticky top-0 z-10 flex items-start gap-3 bg-surface px-5 pt-5 pb-3">
             <div>
               <h2 id="poster-dialog-title" className="text-xl font-bold">
@@ -285,7 +320,7 @@ export function PosterPicker({
             ) : null}
           </div>
         </div>
-      </div>
+      </Modal>
       {data && viewing !== null && viewed && (
         <PosterViewer
           paths={data.posters.map((p) => p.path)}
@@ -293,6 +328,7 @@ export function PosterPicker({
           index={viewing}
           onIndex={setViewing}
           onClose={() => setViewing(null)}
+          error={error ? errorMessage(t, error) : null}
           action={
             viewed.path === data.currentPath ? (
               <span className="font-bold text-amber">✓ {t('poster.selected')}</span>

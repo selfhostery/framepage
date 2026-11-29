@@ -601,7 +601,13 @@ func TestPosterDatabaseErrors(t *testing.T) {
 	t.Run("apply in add", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		fs.set("ApplyPosterChoices", true)
-		expectInternal(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"tmdbId": 157336, "status": "planning", "lang": "en"}))
+		// The entry is saved, so the add succeeds (with the default poster) even
+		// though the user's own poster could not be applied.
+		resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"tmdbId": 157336, "status": "planning", "lang": "en"})
+		expectStatus(t, resp, http.StatusCreated)
 		fs.set("ApplyPosterChoices", false)
+		if d := details(t, user, 157336, "en"); d.PosterPath == "" {
+			t.Fatalf("the entry must be in the list: %+v", d)
+		}
 	})
 }

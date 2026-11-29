@@ -323,3 +323,144 @@ test('another user does not see my poster', async ({ page, playwright, baseURL }
   expect(mine.posterPath).toBe('/interstellar-en-2.jpg')
   expect(mine.posterCustom).toBe(true)
 })
+
+/**
+ * Where the focus is: the name of the dialog it is in, or "outside". At the end
+ * of a dialog the browser may pass focus through its own interface, which the
+ * page sees as <body> ("browser"); the next Tab comes back into the dialog.
+ */
+const focusedIn = (page: Page) =>
+  page.evaluate(() => {
+    if (document.activeElement === document.body) return 'browser'
+    const d = document.activeElement?.closest('dialog')
+    if (!d) return 'outside'
+    return d.getAttribute('aria-label') ?? document.getElementById(d.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''
+  })
+
+/** Presses a key, and the focus must be in the dialog `name` (or passing through the browser). */
+async function tabInside(page: Page, name: string, key = 'Tab', times = 1) {
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.press(key)
+    expect([name, 'browser']).toContain(await focusedIn(page))
+  }
+}
+
+test('Tab stays inside the dialog on top: picker, then the viewer opened from it', async ({ page }) => {
+  await start(page, 'posterFocus', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  // More Tab presses than there are controls on the page: focus must wrap around inside the picker.
+  await tabInside(page, 'Poster', 'Tab', 12)
+  await tabInside(page, 'Poster', 'Shift+Tab', 3)
+
+  // The viewer on top of the picker: the picker behind it can no longer be reached.
+  await picker(page).getByRole('button', { name: 'View full poster' }).nth(1).click()
+  await expect(viewer(page)).toBeVisible()
+  await tabInside(page, 'Poster at full size', 'Tab', 12)
+  await tabInside(page, 'Poster at full size', 'Shift+Tab', 3)
+
+  // Back to the picker (focus on the tile that opened the viewer), and Tab stays there.
+  await page.keyboard.press('Escape')
+  await expect(viewer(page)).toBeHidden()
+  await tabInside(page, 'Poster', 'Tab', 3)
+  await page.keyboard.press('Escape')
+  await expect(picker(page)).toBeHidden()
+
+  // The hero's viewer is a dialog of its own, too.
+  await hero(page).getByRole('button', { name: 'View full poster' }).click()
+  await expect(viewer(page)).toBeVisible()
+  await tabInside(page, 'Poster at full size', 'Tab', 6)
+})
+
+test('a failed save from the full-size viewer is shown there, and can be retried', async ({ page }) => {
+  await start(page, 'posterSaveFails', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  await picker(page).getByRole('button', { name: 'View full poster' }).nth(1).click()
+  await expect(viewer(page)).toBeVisible()
+
+  await page.route('**/api/list/*/poster', (route) => route.abort('failed'))
+  await viewer(page).getByRole('button', { name: 'Use this poster' }).click()
+  await expect(viewer(page).getByRole('alert')).toContainText('No connection to the server')
+  await expect(viewer(page)).toBeVisible() // still there, to try again
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
+
+  await page.unroute('**/api/list/*/poster')
+  await viewer(page).getByRole('button', { name: 'Use this poster' }).click()
+  await expect(viewer(page)).toBeHidden()
+  await expect(picker(page)).toBeHidden()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+})
+
+test('a failed undo says so in a toast and can be tried again', async ({ page }) => {
+  await start(page, 'posterUndoFails', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  await tiles(page).nth(1).click()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+
+  await page.route('**/api/list/*/poster', (route) => route.abort('failed'))
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(toast(page)).toContainText('The poster was not restored. No connection to the server')
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+
+  await page.unroute('**/api/list/*/poster')
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
+})
+
+test('undo restores the language the choice was made in, not the current one', async ({ page }) => {
+  await start(page, 'posterUndoLanguage', 157336)
+  await page.goto('/movies/157336')
+  await openPicker(page)
+  await tiles(page).nth(1).click()
+  await expect(toast(page)).toContainText('Poster changed')
+
+  // Switch the interface to Russian without reloading, so the toast stays.
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await page.getByLabel('Language').selectOption('ru')
+  await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible()
+
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/poster'))
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  expect((await sent).postDataJSON()).toEqual({ lang: 'en', path: null })
+
+  // The English choice is gone; the Russian poster was never touched.
+  await expect.poll(async () => (await (await page.request.get('/api/movies/tmdb/157336?lang=en')).json()).posterCustom).toBe(false)
+  expect((await (await page.request.get('/api/movies/tmdb/157336?lang=ru')).json()).posterCustom).toBe(false)
+})
+
+test("a movie's poster saves go to the server one after another", async ({ page }) => {
+  await start(page, 'posterOrder', 157336)
+  await page.goto('/')
+  await page.getByRole('link', { name: /Interstellar/ }).click()
+  await openPicker(page)
+  await tiles(page).nth(1).click()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+
+  // The undo's request is held back by the "server"; later ones are recorded.
+  const sent: (string | null)[] = []
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/list/*/poster', async (route) => {
+    sent.push((route.request().postDataJSON() as { path: string | null }).path)
+    if (sent.length === 1) await gate
+    await route.fallback()
+  })
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => sent.length).toBe(1)
+
+  // Leave the page and come back: a new component, which does not know about the running save.
+  await page.goBack()
+  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+  await page.goForward()
+  await openPicker(page)
+  await tiles(page).nth(2).click()
+  await page.waitForTimeout(500)
+  expect(sent).toEqual([null]) // the second save waits for the first
+
+  release()
+  await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
+  expect(sent).toEqual([null, '/interstellar-en-3.jpg'])
+})

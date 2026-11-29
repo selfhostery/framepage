@@ -230,14 +230,20 @@ export function useMoviePosters(titleId: number, lang: Language, enabled: boolea
   })
 }
 
-/** Picks the user's own poster for the interface language; path null goes back to the default. */
-export function useSetPoster(lang: Language) {
+/**
+ * Picks the user's own poster for a language; path null goes back to the
+ * default. The language is part of the call (not of the hook), so an Undo that
+ * runs after the interface language changed still restores the right one. Saves
+ * for one movie run one after another (a mutation scope), like its other changes.
+ */
+export function useSetPoster(titleId: number | undefined) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { titleId: number; path: string | null }) =>
+    scope: { id: `poster-${titleId ?? 0}` },
+    mutationFn: (v: { titleId: number; lang: Language; path: string | null }) =>
       api<{ posterPath: string; posterCustom: boolean }>(`/list/${v.titleId}/poster`, {
         method: 'PUT',
-        body: JSON.stringify({ lang, path: v.path }),
+        body: JSON.stringify({ lang: v.lang, path: v.path }),
       }),
     onSuccess: () => invalidateMovie(qc),
   })

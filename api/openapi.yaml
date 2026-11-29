@@ -985,7 +985,7 @@ paths:
               additionalProperties: false
               properties:
                 lang: { type: string, enum: [ru, en] }
-                path: { type: [string, "null"], description: "A file name with a leading slash and no folders, ending in `.jpg`, `.jpeg` or `.png`." }
+                path: { type: [string, "null"], description: "A file name with a leading slash and no folders, ending in `.jpg`, `.jpeg` or `.png`. Must be sent; `null` goes back to the default." }
             example: { lang: en, path: /example-2.jpg }
       responses:
         "200":
@@ -1006,7 +1006,7 @@ paths:
         "404": { $ref: "#/components/responses/NotInList" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`lang` is not `ru` or `en` (`invalid`), or `path` is not a poster file name (`invalid`) (`validation_failed`)."
+          description: "`lang` is not `ru` or `en` (`invalid`), or `path` is missing (`required`) or not a poster file name (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }

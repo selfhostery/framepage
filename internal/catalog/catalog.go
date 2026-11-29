@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
@@ -246,10 +247,13 @@ func (s *Service) Add(ctx context.Context, userID int64, tmdbID int, status stri
 	if err != nil {
 		return store.Entry{}, store.Title{}, false, err
 	}
-	// A poster chosen before the movie was removed comes back with it.
+	// A poster chosen before the movie was removed comes back with it. The
+	// entry is already saved, so a failure here must not report a failed add:
+	// answer with the unmodified title (the poster shows up on the next load).
 	ts := []store.Title{t}
 	if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
-		return store.Entry{}, store.Title{}, false, err
+		slog.Warn("poster choices not applied after adding a movie", "titleId", t.ID, "error", err)
+		return e, t, created, nil
 	}
 	return e, ts[0], created, nil
 }

@@ -52,28 +52,48 @@ func (s *Store) ApplyPosterChoices(ctx context.Context, userID int64, titles []T
 		return err
 	}
 	defer rows.Close()
+	found := map[int64]map[string]string{}
 	for rows.Next() {
 		var id int64
 		var lang, path string
 		if err := rows.Scan(&id, &lang, &path); err != nil {
 			return err
 		}
+		if found[id] == nil {
+			found[id] = map[string]string{}
+		}
+		found[id][lang] = path
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, chosen := range found {
 		t := &titles[idx[id]]
 		// Copy the maps: titles may share them with other copies of the same title.
-		texts := make(map[string]TitleText, len(t.Texts)+1)
+		texts := make(map[string]TitleText, len(t.Texts)+2)
 		for l, tx := range t.Texts {
 			texts[l] = tx
 		}
-		tx := texts[lang]
-		tx.PosterPath = path
-		texts[lang] = tx
-		t.Texts = texts
-		choices := make(map[string]string, len(t.PosterChoices)+1)
+		// Pin every language's default poster first. Text() falls back from a
+		// language with no poster of its own to the others, and without this a
+		// choice made for one language would leak into another one's fallback.
+		for _, l := range []string{"en", "ru"} {
+			tx := texts[l]
+			tx.PosterPath = t.Text(l).PosterPath
+			texts[l] = tx
+		}
+		choices := make(map[string]string, len(t.PosterChoices)+len(chosen))
 		for l, p := range t.PosterChoices {
 			choices[l] = p
 		}
-		choices[lang] = path
+		for lang, path := range chosen {
+			tx := texts[lang]
+			tx.PosterPath = path
+			texts[lang] = tx
+			choices[lang] = path
+		}
+		t.Texts = texts
 		t.PosterChoices = choices
 	}
-	return rows.Err()
+	return nil
 }

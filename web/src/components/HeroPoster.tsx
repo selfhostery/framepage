@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetPoster, type Movie } from '../api/catalog'
+import type { Language } from '../i18n'
+import { errorMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
 import { useToast } from '../lib/toast'
 import { Poster } from './Poster'
@@ -15,22 +17,35 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
-  const set = useSetPoster(locale)
+  const titleId = m.entry ? m.titleId : undefined
+  const set = useSetPoster(titleId)
   const [viewer, setViewer] = useState(false)
   const [picker, setPicker] = useState(false)
   const changeRef = useRef<HTMLButtonElement>(null)
-  const titleId = m.entry ? m.titleId : undefined
+
+  // Undo runs from the toast, after the picker is gone: a failure is shown in a new
+  // toast that keeps "Undo", so it can be tried again. It restores the language the
+  // choice was made in, whatever the interface language is by then.
+  const undo = (id: number, lang: Language, path: string | null) => {
+    set.mutateAsync({ titleId: id, lang, path }).catch((err: unknown) => {
+      toast.show(t('poster.undoFailed', { reason: errorMessage(t, err) }), {
+        label: t('toast.undo'),
+        onClick: () => undo(id, lang, path),
+      })
+    })
+  }
 
   const choose = (next: string | null, previous: string | null) => {
     if (titleId === undefined) return
+    const lang = locale
     set.mutate(
-      { titleId, path: next },
+      { titleId, lang, path: next },
       {
         onSuccess: () => {
           setPicker(false)
           toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
             label: t('toast.undo'),
-            onClick: () => set.mutate({ titleId, path: previous }),
+            onClick: () => undo(titleId, lang, previous),
           })
           changeRef.current?.focus()
         },

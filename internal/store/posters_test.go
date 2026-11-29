@@ -117,3 +117,33 @@ func TestPosterChoices(t *testing.T) {
 		t.Fatalf("ru must stay: %q", p)
 	}
 }
+
+// A choice for one language must not show up as another language's fallback
+// when that language has no localized poster of its own.
+func TestPosterChoiceDoesNotLeakToOtherLanguage(t *testing.T) {
+	s, u, saved := seedCatalog(t) // the sample movies have no localized poster paths
+	ctx := context.Background()
+	now := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	id := saved[0].ID
+	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPosterChoice(ctx, u.ID, id, "ru", "/mine-ru.jpg", now); err != nil {
+		t.Fatal(err)
+	}
+	if p, mine := shownInList(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" || !mine {
+		t.Fatalf("ru: %q %v", p, mine)
+	}
+	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
+		t.Fatalf("en must keep the default: %q %v", p, mine)
+	}
+	if err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en.jpg", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClearPosterChoice(ctx, u.ID, id, "ru"); err != nil {
+		t.Fatal(err)
+	}
+	if p, mine := shownInList(t, s, u.ID, id, "ru"); p != "/inter.jpg" || mine {
+		t.Fatalf("ru must keep the default: %q %v", p, mine)
+	}
+}

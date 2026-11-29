@@ -238,10 +238,19 @@ func TestPosterEndpointsErrors(t *testing.T) {
 			t.Fatalf("%v: fields = %v, want %s", body, e.Fields, field)
 		}
 	}
+	// Leaving "path" out must not clear the choice: it is `required`.
+	setPoster(t, user, m.TitleID, "en", "/kept.jpg")
+	e := expectError(t, user.do(t, http.MethodPut, path, map[string]any{"lang": "en"}), http.StatusUnprocessableEntity, "validation_failed")
+	if e.Fields["path"] != "required" {
+		t.Fatalf("fields = %v, want path: required", e.Fields)
+	}
+	if got := getPosters(t, user, m.TitleID, "en"); got.CurrentPath != "/kept.jpg" {
+		t.Fatalf("the choice was changed by a request without path: %q", got.CurrentPath)
+	}
 	for _, p := range []string{"/a.jpg", "/a_b-c.1.png", "/ABC123.jpeg"} {
 		setPoster(t, user, m.TitleID, "en", p)
 	}
-	e := expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%d/posters?lang=de", m.TitleID), nil), http.StatusUnprocessableEntity, "validation_failed")
+	e = expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%d/posters?lang=de", m.TitleID), nil), http.StatusUnprocessableEntity, "validation_failed")
 	if _, ok := e.Fields["lang"]; !ok {
 		t.Fatalf("lang field: %v", e.Fields)
 	}

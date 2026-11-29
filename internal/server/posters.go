@@ -59,7 +59,8 @@ func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
 
 // PUT /api/list/{titleId}/poster {"lang": "ru|en", "path": "/x.jpg" | null} →
 // {"posterPath", "posterCustom"}. My own poster for that language; null (or
-// the default poster) goes back to the default. No TMDB call.
+// the default poster) goes back to the default. "path" must be sent: leaving it
+// out is 422 `required`, not a silent clear. No TMDB call.
 func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	titleID, ok := titleIDParam(w, r)
@@ -67,8 +68,8 @@ func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Lang string  `json:"lang"`
-		Path *string `json:"path"`
+		Lang string    `json:"lang"`
+		Path optString `json:"path"` // null clears; leaving it out is an error
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -77,14 +78,17 @@ func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 	if !slices.Contains(catalog.Languages, req.Lang) {
 		p.add("lang", problemInvalid)
 	}
-	if req.Path != nil && !posterPathRe.MatchString(*req.Path) {
+	switch {
+	case !req.Path.set:
+		p.add("path", problemRequired)
+	case !req.Path.null && !posterPathRe.MatchString(req.Path.value):
 		p.add("path", problemInvalid)
 	}
 	if len(p) > 0 {
 		writeValidation(w, p)
 		return
 	}
-	path, custom, err := s.movies.SetPoster(r.Context(), u.ID, titleID, req.Lang, req.Path)
+	path, custom, err := s.movies.SetPoster(r.Context(), u.ID, titleID, req.Lang, req.Path.ptr())
 	if err != nil {
 		s.writePosterError(w, r, err)
 		return
