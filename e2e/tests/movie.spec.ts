@@ -57,6 +57,10 @@ test('opens from my list and shows the details', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Open on TMDB ↗' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336')
   await expect(status(page)).toContainText('Plan to watch')
   await expect(stars(page)).toHaveAttribute('aria-valuetext', 'No rating')
+  // No rating is 0 on the slider, which starts at 0 (never below its minimum).
+  await expect(stars(page)).toHaveAttribute('aria-valuenow', '0')
+  await expect(stars(page)).toHaveAttribute('aria-valuemin', '0')
+  await expect(stars(page)).toHaveAttribute('aria-valuemax', '10')
   await expect(mine(page).getByText('—', { exact: true })).toBeVisible()
   await expect(mine(page).getByText(/^Added on /)).toBeVisible()
   await expect(page.getByLabel('Note')).toHaveCount(0)
@@ -206,6 +210,37 @@ test('undo that fails says so and keeps Undo for another try', async ({ page }) 
   await expect(status(page)).toContainText('Watched')
 })
 
+test('a toast with Undo stays until it is used or dismissed', async ({ page }) => {
+  await start(page, 'movieToast', 496243)
+  await page.clock.install()
+  await page.goto('/movies/496243')
+  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await expect(toast(page)).toContainText('“Parasite” removed from your list')
+  await page.clock.fastForward('02:00')
+  await expect(toast(page).getByRole('button', { name: 'Undo' })).toBeVisible()
+  await toast(page).getByRole('button', { name: 'Dismiss' }).click()
+  await expect(toast(page)).toHaveCount(0)
+})
+
+test('the Undo toast appears even if the page was left before the removal finished', async ({ page }) => {
+  await start(page, 'movieLeave', 496243)
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/list/*', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue()
+    await gate
+    return route.continue()
+  })
+  await page.goto('/movies/496243')
+  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await page.getByRole('link', { name: 'My list' }).click()
+  await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
+  release()
+  await expect(toast(page)).toContainText('“Parasite” removed from your list')
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
+})
+
 test('a rating saved for a movie removed elsewhere does not bring it back', async ({ page }) => {
   await start(page, 'movieGone', 129)
   await page.goto('/movies/129')
@@ -343,7 +378,7 @@ test('the movie page works in Russian', async ({ page }) => {
   await expect(about).toContainText('20 июля 2001')
   const moi = mine(page, 'Моё')
   await expect(status(page, 'Статус', 'Моё')).toContainText('Хочу посмотреть')
-  await moi.getByTitle('6,5 из 10', { exact: true }).click()
+  await saved(page, () => moi.getByTitle('6,5 из 10', { exact: true }).click())
   await expect(moi.getByText('6,5', { exact: true })).toBeVisible()
   await expect(moi.getByRole('slider', { name: 'Моя оценка' })).toHaveAttribute('aria-valuetext', '6,5 из 10')
   await page.goto('/')

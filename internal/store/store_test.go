@@ -109,3 +109,46 @@ func TestOpenFailsOnBadPath(t *testing.T) {
 		t.Fatal("want an error for a path in a missing directory")
 	}
 }
+
+// 0006: whole ratings 1-10 become half points 1-20 (8 -> 16); no rating stays
+// empty; the new CHECK allows 20 and refuses 21.
+func TestMigrationHalfStarRatings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	ctx := context.Background()
+	old, err := openUpTo(ctx, path, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, display_name, password_hash, role) VALUES (1, 'a@example.com', '', 'x', 'user')`,
+		`INSERT INTO titles (id, type, tmdb_id, original_title, created_at, refreshed_at) VALUES (1, 'movie', 1, 'A', '2026', '2026'), (2, 'movie', 2, 'B', '2026', '2026')`,
+		`INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES
+			(1, 1, 'completed', 8, 'n', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+			(1, 2, 'planning', NULL, '', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')`,
+	} {
+		if _, err := old.db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%.60s: %v", q, err)
+		}
+	}
+	old.Close()
+
+	s := openTemp(t, path)
+	a, err := s.EntryFor(ctx, 1, 1)
+	if err != nil || a.Rating == nil || *a.Rating != 16 || a.Note != "n" || a.Status != StatusCompleted {
+		t.Fatalf("entry 1: %+v, %v", a, err)
+	}
+	b, err := s.EntryFor(ctx, 1, 2)
+	if err != nil || b.Rating != nil {
+		t.Fatalf("entry 2: %+v, %v", b, err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE list_entries SET rating = 20 WHERE title_id = 1`); err != nil {
+		t.Fatalf("rating 20 must be allowed: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE list_entries SET rating = 21 WHERE title_id = 1`); err == nil {
+		t.Fatal("rating 21 must be refused")
+	}
+	var idx int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='index' AND name='list_entries_user_added'`).Scan(&idx); err != nil || idx != 1 {
+		t.Fatalf("index kept: %d, %v", idx, err)
+	}
+}

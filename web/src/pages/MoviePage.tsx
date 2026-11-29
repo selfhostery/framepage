@@ -247,13 +247,12 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
             type="button"
             disabled={remove.isPending}
             onClick={() =>
-              remove.mutate(entry.titleId, {
-                onSuccess: (removed) =>
-                  toast.show(t('toast.removed', { title: m.title }), {
-                    label: t('toast.undo'),
-                    onClick: () => undo(removed),
-                  }),
-              })
+              // mutateAsync, not per-call callbacks: those don't run once the user has left the page,
+              // and the Undo toast must appear anyway (a failure is shown by remove.error while the page is open).
+              remove
+                .mutateAsync(entry.titleId)
+                .then((removed) => toast.show(t('toast.removed', { title: m.title }), { label: t('toast.undo'), onClick: () => undo(removed) }))
+                .catch(() => {})
             }
             className="inline-flex items-center gap-1.5 font-semibold text-status-drop hover:underline"
           >

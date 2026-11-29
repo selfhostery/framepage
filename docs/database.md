@@ -210,14 +210,14 @@ Example row:
 
 ### `list_entries` — users' lists
 
-Added in `0005_catalog.sql`. A user's own list: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
+Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `rating` column). A user's own list: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose list; deleting the account deletes its list |
 | `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the work; a work that is in somebody's list can't be deleted from the catalog |
 | `status` | TEXT | not null, one of `planning`, `in_progress`, `completed`, `paused`, `dropped` | where it stands: plan to watch, watching, watched, paused, dropped. Movies use `planning`, `completed` and `dropped` |
-| `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page |
+| `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Before `0006` it held whole points 1 to 10; that migration doubled them. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page |
 | `note` | TEXT | not null, default `''` | the user's note, up to 2000 characters (the API keeps it; no screen shows it yet) |
 | `added_at` | TEXT | not null | when it was added; My list shows the newest first |
 | `updated_at` | TEXT | not null | when the entry last changed |
@@ -313,3 +313,4 @@ Example rows on a fresh database:
 | `0003_user_preferences.sql` | `users.locale`, `users.theme` |
 | `0004_login_attempts.sql` | `login_attempts` |
 | `0005_catalog.sql` | `titles`, `title_texts`, `titles_fts`, `list_entries` |
+| `0006_half_star_ratings.sql` | `list_entries.rating` in half points (1 to 20): the table is rebuilt for the new `CHECK` and existing whole ratings (1 to 10) are doubled |

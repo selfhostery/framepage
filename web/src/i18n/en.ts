@@ -46,6 +46,7 @@ export const en = {
   'toast.added': '“{{title}}” added to your list: {{status}}',
   'toast.removed': '“{{title}}” removed from your list',
   'toast.undo': 'Undo',
+  'toast.dismiss': 'Dismiss',
   'toast.undoFailed': '“{{title}}” was not restored. {{reason}}',
   'preview.openPage': 'Open the movie page →',
 

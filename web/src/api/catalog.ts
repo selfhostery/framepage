@@ -142,7 +142,9 @@ export function useUpdateEntry(tmdbId: number, lang: Language) {
       if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
       if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
     },
-    onSuccess: (entry) => {
+    onSuccess: async (entry) => {
+      // A refetch still in flight would overwrite the saved value with older data.
+      await qc.cancelQueries({ queryKey: key })
       // While newer changes are still queued, keep their optimistic values on screen.
       // A page without an entry isn't given this one blindly.
       const cur = qc.getQueryData<Movie>(key)

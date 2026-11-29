@@ -9,6 +9,7 @@ const STAR = 'M12 2.6l2.85 5.95 6.55.85-4.8 4.5 1.22 6.5L12 17.25 6.18 20.4l1.22
  * My rating: a big number and ten stars with halves (0.5 … 10). Clicking the
  * left half of a star gives ".5"; clicking the current value again clears it.
  * Keyboard: the stars are one slider — ← → ↑ ↓ by a half, Home/End, Delete clears.
+ * The slider runs 0 (no rating) to 10; a saved rating is 0.5 … 10.
  * Each half has a title ("7.5 out of 10") for the mouse; the slider alone is
  * what assistive technology sees.
  */
@@ -55,7 +56,7 @@ export function StarRating({ value, onChange, labelId }: { value: number | null;
           role="slider"
           tabIndex={0}
           aria-labelledby={labelId}
-          aria-valuemin={0.5}
+          aria-valuemin={0}
           aria-valuemax={10}
           aria-valuenow={value ?? 0}
           aria-valuetext={value ? t('movie.ratingValue', { n: formatRating(locale, value) }) : t('movie.noRating')}
