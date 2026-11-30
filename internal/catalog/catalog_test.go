@@ -337,22 +337,33 @@ func TestAddSurvivesAFailingPosterOverlay(t *testing.T) {
 	}
 }
 
-// noID answers like TMDB but with the movie's id missing.
-type noID struct{ catalog.TMDB }
+// wrongID answers like TMDB, but in one language with another id.
+type wrongID struct {
+	catalog.TMDB
+	lang string
+	id   int
+}
 
-func (n noID) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
-	m, err := n.TMDB.Movie(ctx, key, id, lang)
-	m.ID = 0
+func (w wrongID) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
+	m, err := w.TMDB.Movie(ctx, key, id, lang)
+	if lang == w.lang {
+		m.ID = w.id
+	}
 	return m, err
 }
 
-func TestImportRefusesAnAnswerWithoutTheMovieID(t *testing.T) {
-	e := newEnv(t, true)
-	e.svc.TMDB = noID{e.svc.TMDB}
-	if _, err := e.svc.Movie(context.Background(), e.user.ID, pid(129)); !errors.Is(err, tmdb.ErrUnavailable) {
-		t.Fatalf("err = %v", err)
-	}
-	if _, err := e.svc.TitleID(context.Background(), pid(129)); !errors.Is(err, catalog.ErrNotFound) {
-		t.Fatalf("saved anyway: %v", err)
+func TestImportRefusesAnAnswerAboutAnotherMovie(t *testing.T) {
+	for _, c := range []struct {
+		lang string
+		id   int
+	}{{"en", 0}, {"ru", 0}, {"ru", 157336}} {
+		e := newEnv(t, true)
+		e.svc.TMDB = wrongID{e.svc.TMDB, c.lang, c.id}
+		if _, err := e.svc.Movie(context.Background(), e.user.ID, pid(129)); !errors.Is(err, tmdb.ErrUnavailable) {
+			t.Fatalf("%+v: err = %v", c, err)
+		}
+		if _, err := e.svc.TitleID(context.Background(), pid(129)); !errors.Is(err, catalog.ErrNotFound) {
+			t.Fatalf("%+v: saved anyway: %v", c, err)
+		}
 	}
 }
