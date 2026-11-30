@@ -405,21 +405,19 @@ func (s *Service) BackfillCredits(ctx context.Context, pause time.Duration, log 
 	}
 	backfillCredits(ctx, pause, log, next, func(ctx context.Context, ref store.TitleRef) error {
 		err := s.Reimport(ctx, ref.TMDBID)
-		if err == nil || !tmdbWide(err) {
+		if err == nil || movieOnly(err) {
 			s.backfillTried[ref.ID] = true
 		}
 		return err
 	})
 }
 
-// tmdbWide reports whether an import failed because of TMDB as a whole (the
-// key, the rate limit, TMDB down) rather than because of the one movie.
-func tmdbWide(err error) bool {
-	if errors.Is(err, errWrongAnswer) {
-		return false
-	}
-	return errors.Is(err, ErrNoKey) || errors.Is(err, tmdb.ErrRejected) ||
-		errors.Is(err, tmdb.ErrRateLimited) || errors.Is(err, tmdb.ErrUnavailable)
+// movieOnly reports whether an import failed because of that one movie (TMDB
+// doesn't have it, or answered about another one). Anything else — the key,
+// the rate limit, TMDB or the database in trouble — may hit every movie, so the
+// run stops and the movie is tried again next time.
+func movieOnly(err error) bool {
+	return errors.Is(err, ErrNotFound) || errors.Is(err, tmdb.ErrNotFound) || errors.Is(err, errWrongAnswer)
 }
 
 // backfillCredits is the loop: next finds the movie after an id, fill imports
@@ -460,20 +458,17 @@ func backfillCredits(ctx context.Context, pause time.Duration, log *slog.Logger,
 			filled++
 		case ctx.Err() != nil:
 			return
-		case errors.Is(err, ErrNotFound) || errors.Is(err, tmdb.ErrNotFound):
-			// TMDB no longer has this movie: leave it and go on.
+		case movieOnly(err):
+			// A problem of this one movie (TMDB no longer has it, or answers
+			// about another one): leave it and go on with the others.
 			failed++
-			log.Warn("credits backfill: TMDB has no such movie", "titleId", ref.ID)
-		case tmdbWide(err):
-			// The key, the rate limit or TMDB being down affect every movie:
-			// stop, the next run tries again.
+			log.Warn("credits backfill: movie skipped", "titleId", ref.ID, "err", err)
+		default:
+			// The key, the rate limit, TMDB or the database in trouble may
+			// affect every movie: stop, the next run tries again.
 			failed++
 			log.Warn("credits backfill stopped", "titleId", ref.ID, "err", err)
 			return
-		default:
-			// A problem of this one movie: leave it and go on with the others.
-			failed++
-			log.Warn("credits backfill: movie failed", "titleId", ref.ID, "err", err)
 		}
 	}
 }

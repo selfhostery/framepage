@@ -294,3 +294,17 @@ func TestBackfillGoesOnPastAMovieThatFailsOnItsOwn(t *testing.T) {
 		t.Fatalf("filled %v, log %q", f.filled, logs.String())
 	}
 }
+
+// Any other failure (a key that can't be opened, the database) may hit every
+// movie: the run stops, and nothing counts as tried.
+func TestBackfillStopsOnAnUnknownFailure(t *testing.T) {
+	f := &fakeCatalog{ids: []int64{1, 2}, fail: map[int64]error{1: errors.New("open TMDB key: cipher: message authentication failed")}}
+	var logs bytes.Buffer
+	backfillCredits(context.Background(), 0, logTo(&logs), f.next, f.fill)
+	if len(f.filled) != 0 || !strings.Contains(logs.String(), "stopped") {
+		t.Fatalf("filled %v, log %q", f.filled, logs.String())
+	}
+	if movieOnly(errors.New("open TMDB key")) || !movieOnly(fmt.Errorf("x: %w %w", errWrongAnswer, tmdb.ErrUnavailable)) || !movieOnly(tmdb.ErrNotFound) {
+		t.Fatal("movieOnly")
+	}
+}
