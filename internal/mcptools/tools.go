@@ -54,18 +54,20 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, nil)
 
-	f := false
+	// Open world: the tools that may ask TMDB (search, and opening or adding a
+	// movie the catalog doesn't have yet); the others only read or change the list.
+	f, tr := false, true
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &f}
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "search_movies",
 		Description: "Search for movies by title (any language). Use it to find a movie's id before get_movie or add_to_my_list. Results include whether each movie is already on the user's list.",
-		Annotations: readOnly,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &tr},
 	}, t.searchMovies)
 	// get_movie imports a movie the catalog doesn't have yet, so it is not read-only.
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_movie",
 		Description: "Get everything about one movie by its id (from search_movies or list_my_movies): title, year, runtime, directors, genres, overview, TMDB rating, a link to its page, and the user's own status and rating if it is on their list. Opening a movie that is new to this server adds it to the shared catalog; it needs only read access.",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &f, OpenWorldHint: &f},
+		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &f, OpenWorldHint: &tr},
 	}, t.getMovie)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_my_movies",
@@ -80,7 +82,7 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 		Description: "Put a movie on the user's list with a status (planning = plan to watch, completed = watched, dropped). Get the id from search_movies first. A movie already on the list is left as it is (added is false).",
 		// Write tools are not idempotent: a client may repeat such a call on its
 		// own, and if the list changed in between, the repeat would undo that.
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &f},
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &tr},
 	}, t.addToMyList)
 
 	updateSchema, err := jsonschema.For[updateIn](nil)

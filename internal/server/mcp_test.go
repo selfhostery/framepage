@@ -156,6 +156,13 @@ func TestMCPToolsListFollowsScopes(t *testing.T) {
 			t.Errorf("%s must be destructive: %+v", n, a)
 		}
 	}
+	// Open world: only the tools that may ask TMDB.
+	for n, want := range map[string]bool{"search_movies": true, "get_movie": true, "add_to_my_list": true,
+		"list_my_movies": false, "update_my_movie": false, "remove_from_my_list": false} {
+		if a := all[n].Annotations; a.OpenWorldHint == nil || *a.OpenWorldHint != want {
+			t.Errorf("%s: openWorldHint %v, want %v", n, a.OpenWorldHint, want)
+		}
+	}
 	for n, tool := range all {
 		if tool.Description == "" || tool.OutputSchema == nil {
 			t.Errorf("%s needs a description and an output schema", n)
@@ -398,9 +405,13 @@ func TestMCPListMyMovies(t *testing.T) {
 	}
 	var ids mcpSearch
 	call(t, s, "search_movies", map[string]any{"query": "interstellar"}, &ids)
-	call(t, s, "update_my_movie", map[string]any{"id": ids.Results[0].ID, "rating": 9.5}, nil)
+	if res := call(t, s, "update_my_movie", map[string]any{"id": ids.Results[0].ID, "rating": 9.5}, nil); res.IsError {
+		t.Fatalf("rate Interstellar: %s", resultText(res))
+	}
 	call(t, s, "search_movies", map[string]any{"query": "inception"}, &ids)
-	call(t, s, "update_my_movie", map[string]any{"id": ids.Results[0].ID, "rating": 8}, nil)
+	if res := call(t, s, "update_my_movie", map[string]any{"id": ids.Results[0].ID, "rating": 8}, nil); res.IsError {
+		t.Fatalf("rate Inception: %s", resultText(res))
+	}
 
 	all := list(nil)
 	if all.Total != 3 || len(all.Items) != 3 || all.Items[0].Title != "Arrival" || all.Counts["all"] != 3 ||
@@ -408,7 +419,8 @@ func TestMCPListMyMovies(t *testing.T) {
 		t.Fatalf("default: %+v", all)
 	}
 	done := list(map[string]any{"status": "completed", "sort": "rating"})
-	if done.Total != 2 || done.Items[0].Title != "Interstellar" || *done.Items[0].Rating != 9.5 || done.Counts["all"] != 3 {
+	if done.Total != 2 || done.Items[0].Title != "Interstellar" || *done.Items[0].Rating != 9.5 ||
+		done.Items[1].Title != "Inception" || done.Items[1].Rating == nil || *done.Items[1].Rating != 8 || done.Counts["all"] != 3 {
 		t.Fatalf("completed by rating: %+v", done)
 	}
 	if byTitle := list(map[string]any{"sort": "title"}); byTitle.Items[0].Title != "Arrival" || byTitle.Items[2].Title != "Interstellar" {

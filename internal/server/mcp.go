@@ -145,11 +145,6 @@ func (c *challengeWriter) Write(b []byte) (int, error) {
 	return c.ResponseWriter.Write(b)
 }
 
-// Unwrap lets http.ResponseController reach the real writer (streaming, flush).
+// Unwrap lets http.ResponseController reach the real writer (streaming, flush);
+// no Flush method here, so the controller keeps unwrapping down to it.
 func (c *challengeWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
-
-func (c *challengeWriter) Flush() {
-	if f, ok := c.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
