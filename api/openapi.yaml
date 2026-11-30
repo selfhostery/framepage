@@ -42,6 +42,8 @@ tags:
     description: Searching the shared catalog and TMDB, movie details, posters.
   - name: list
     description: The signed-in user's own list.
+  - name: tokens
+    description: The user's personal access tokens, for assistants (MCP) and other apps.
 
 paths:
   /api/health:
@@ -267,6 +269,113 @@ paths:
                   code: validation_failed
                   message: some fields are invalid
                   fields: { theme: invalid }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/tokens:
+    get:
+      tags: [tokens]
+      operationId: listAccessTokens
+      summary: The signed-in user's personal access tokens
+      description: |
+        Newest first. Never the token itself or its hash: the token is shown
+        once, when it is created. `expired` is true once `expiresAt` has passed;
+        an expired token stays listed until it is deleted. `lastUsedAt` is
+        updated at most once an hour.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                additionalProperties: false
+                properties:
+                  tokens:
+                    type: array
+                    items: { $ref: "#/components/schemas/AccessToken" }
+              example:
+                tokens:
+                  - { id: 2, name: Claude Code on the laptop, scopes: [read, write], createdAt: "2026-11-30T09:00:00.000Z", expiresAt: "2027-02-28T09:00:00.000Z", lastUsedAt: "2026-11-30T10:15:00.000Z", expired: false }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+    post:
+      tags: [tokens]
+      operationId: createAccessToken
+      summary: Create a personal access token
+      description: |
+        The answer carries the token **once**; the server keeps only its
+        SHA-256, so a lost token is deleted and a new one made. A token starts
+        with `fpat_`. Only a signed-in browser session can create tokens, never
+        another token. At most 25 tokens per account.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessTokenInput" }
+            example: { name: Claude Code on the laptop, scopes: [read, write], expiresInDays: 90 }
+      responses:
+        "201":
+          description: The new token, with its token string.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessTokenCreated" }
+              example: { token: "fpat_<token>", id: 2, name: Claude Code on the laptop, scopes: [read, write], createdAt: "2026-11-30T09:00:00.000Z", expiresAt: "2027-02-28T09:00:00.000Z", lastUsedAt: null, expired: false }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "409":
+          description: "The account has 25 tokens already (`too_many_tokens`); delete one first."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: too_many_tokens, message: "you have 25 access tokens already; delete one first" } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: |
+            A field is wrong (`validation_failed`). `name`: `required` (empty
+            after trimming) or `too_long` (over 100 characters). `scopes`:
+            `invalid` (not exactly `["read"]` or `["read","write"]`).
+            `expiresInDays`: `invalid` (not 30, 90, 365 or null).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { scopes: invalid }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/tokens/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+        description: The token's id (`id` in the list).
+    delete:
+      tags: [tokens]
+      operationId: deleteAccessToken
+      summary: Delete a personal access token
+      description: The token stops working at once. No body, but `Content-Type` must still be `application/json`. A token that is unknown or belongs to someone else is `token_not_found`.
+      security:
+        - session: []
+      responses:
+        "204": { description: The token is gone. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "No such token among the user's own (`token_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: token_not_found, message: no such access token } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/registration:
@@ -1456,6 +1565,56 @@ components:
           type: string
           enum: [system, light, dark]
           description: "`system` follows the device's light or dark setting."
+
+    AccessToken:
+      type: object
+      required: [id, name, scopes, createdAt, expiresAt, lastUsedAt, expired]
+      additionalProperties: false
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        scopes:
+          type: array
+          items: { type: string, enum: [read, write] }
+          description: "`read`: search, details, my list. `write`: also add, change and remove entries."
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time, description: "`null`: never expires." }
+        lastUsedAt: { type: [string, "null"], format: date-time, description: "`null`: never used. Updated at most once an hour." }
+        expired: { type: boolean, description: True once `expiresAt` has passed. }
+
+    AccessTokenCreated:
+      description: A token as listed, plus the token string, shown only in this answer.
+      type: object
+      required: [token, id, name, scopes, createdAt, expiresAt, lastUsedAt, expired]
+      additionalProperties: false
+      properties:
+        token: { type: string, description: "`fpat_` followed by 43 characters. Never shown again." }
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        scopes:
+          type: array
+          items: { type: string, enum: [read, write] }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time, description: "`null`: never expires." }
+        lastUsedAt: { type: "null", description: A new token has not been used. }
+        expired: { type: boolean }
+
+    AccessTokenInput:
+      type: object
+      required: [name, scopes]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: Which assistant or app the token is for. Trimmed; 1 to 100 characters.
+        scopes:
+          type: array
+          items: { type: string, enum: [read, write] }
+          description: 'Exactly `["read"]` or `["read","write"]` (any order).'
+        expiresInDays:
+          type: [integer, "null"]
+          enum: [30, 90, 365, null]
+          description: "Days until the token expires; `null` never. Left out: 90."
 
     ProfileUpdate:
       type: object

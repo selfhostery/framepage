@@ -33,6 +33,12 @@ type DataStore interface {
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 
+	CreateAccessToken(ctx context.Context, t store.AccessToken, hash string) (store.AccessToken, error)
+	AccessTokens(ctx context.Context, userID int64) ([]store.AccessToken, error)
+	DeleteAccessToken(ctx context.Context, userID, id int64) error
+	UserByAccessToken(ctx context.Context, hash string, now time.Time) (store.User, store.AccessToken, error)
+	TouchAccessToken(ctx context.Context, id int64, now time.Time) error
+
 	RegistrationOpen(ctx context.Context) (bool, error)
 	SetRegistrationOpen(ctx context.Context, open bool) error
 
@@ -105,6 +111,9 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/me", s.requireUser(http.HandlerFunc(s.handleMe)))
 	mux.Handle("PATCH /api/me", s.requireUser(http.HandlerFunc(s.handleUpdateMe)))
+	mux.Handle("GET /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleListTokens)))
+	mux.Handle("POST /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleCreateToken)))
+	mux.Handle("DELETE /api/me/tokens/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteToken)))
 
 	mux.HandleFunc("GET /api/registration", s.handleRegistrationStatus)
 	mux.HandleFunc("POST /api/register", s.handleRegister)

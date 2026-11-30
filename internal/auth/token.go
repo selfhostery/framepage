@@ -24,3 +24,18 @@ func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }
+
+// AccessTokenPrefix starts every personal access token, so people and secret
+// scanners can tell what a string is.
+const AccessTokenPrefix = "fpat_"
+
+// NewAccessToken returns a personal access token (shown to the user once) and
+// its hash for the database; like sessions, only the hash is stored.
+func NewAccessToken() (token, hash string, err error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", "", err
+	}
+	token = AccessTokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+	return token, HashToken(token), nil
+}
