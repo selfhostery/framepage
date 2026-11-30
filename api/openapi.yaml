@@ -151,8 +151,9 @@ paths:
         is not hashed: it is counted and answered exactly like a wrong password.
 
         **A new session replaces the old one.** If the request carries a session
-        cookie (also of another user), that session is deleted before the new one
-        is created. `POST /api/setup` and `POST /api/register` do the same.
+        cookie (also of another user), that session is deleted once the new one
+        exists; if creating the new one fails, the old one keeps working.
+        `POST /api/setup` and `POST /api/register` do the same.
       requestBody:
         required: true
         content:
