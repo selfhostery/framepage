@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -142,7 +143,17 @@ type Service struct {
 	Now     func() time.Time
 
 	imports singleflight.Group // imports of movies by TMDB id, see fetchAndSave
+
+	// backfillTried holds the movies the credits backfill has already tried
+	// since the server started, so an hourly run doesn't fetch again a movie
+	// TMDB has no credits for (or one that failed on its own).
+	backfillMu    sync.Mutex
+	backfillTried map[int64]bool
 }
+
+// errWrongAnswer marks a TMDB answer about another movie than the one asked
+// for: a problem of that one movie, not of TMDB as a whole.
+var errWrongAnswer = errors.New("tmdb answered about another movie")
 
 // key returns the server's TMDB key, or ErrNoKey.
 func (s *Service) key(ctx context.Context) (tmdb.Key, error) {
@@ -357,7 +368,7 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 		// The public id is made from the TMDB id: an answer about another movie,
 		// or with no id at all, is not one this import can save (in any language).
 		if m.ID != tmdbID {
-			return store.Title{}, fmt.Errorf("tmdb answered for movie %d (%s) with id %d: %w", tmdbID, lang, m.ID, tmdb.ErrUnavailable)
+			return store.Title{}, fmt.Errorf("tmdb answered for movie %d (%s) with id %d: %w %w", tmdbID, lang, m.ID, errWrongAnswer, tmdb.ErrUnavailable)
 		}
 		// Language-neutral fields (and fallbacks) come from the English answer.
 		if lang == "en" || t.TMDBID == 0 {

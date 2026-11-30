@@ -329,7 +329,7 @@ Example rows:
 
 ### `credits` — who is on a movie
 
-Added in `0011_people_credits.sql`. One row per work, person and job: a person with two jobs on one movie has two rows. A work's credits are **replaced as a whole** every time it is imported or refreshed (TMDB sends all of them in the answer the import already asks for), in the same transaction as the work. Movies that were in the catalog before this table have none until a background task at server start fills them in (one movie at a time, with a pause).
+Added in `0011_people_credits.sql`. One row per credit: a cast member gets one row for each role they play, a crew member one for each department and job (a person with two jobs on one movie has two rows). A work's credits are **replaced as a whole** every time it is imported or refreshed (TMDB sends all of them in the answer the import already asks for), in the same transaction as the work. Movies that were in the catalog before this table have none until a background task fills them in (at start and every hour, one movie at a time, with a pause; a movie it has tried is not tried again until the server restarts).
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|

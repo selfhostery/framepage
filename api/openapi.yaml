@@ -1561,7 +1561,7 @@ components:
             Music Composer; Director of Photography; Producer. People are ordered
             by their first key job, ties by their place in TMDB's list. Directors
             are the makers with the job `Director`.
-        castCount: { type: integer, description: How many people are in the cast (the full list's size). }
+        castCount: { type: integer, description: "How many different people are in the cast (an actor with two roles counts once, though the full list shows both roles)." }
         crewCount: { type: integer, description: How many different people are in the crew. }
 
     Person:

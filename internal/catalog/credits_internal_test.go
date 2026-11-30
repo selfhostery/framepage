@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -156,6 +157,12 @@ func TestCreditsFromTMDBJoinsLanguages(t *testing.T) {
 		w.Job != "Screenplay" || w.Position != 2 {
 		t.Fatalf("crew: %+v / %+v", d, w)
 	}
+	// A person's data is joined across all their credits: the screenplay credit,
+	// missing from the Russian answer, still has the Russian name, and the
+	// second role the photo and department of the first.
+	if w.Person.Names["ru"] != "Борис" || a2.Person.KnownFor != "Acting" || a2.Person.ProfilePath != "/a.jpg" {
+		t.Fatalf("person data not joined: %+v / %+v", w.Person, a2.Person)
+	}
 	// A person only the Russian answer has still gets a credit, with a Russian name.
 	if mixer.Person.TMDBID != 3 || mixer.Person.Names["ru"] != "Только русский" || len(mixer.Person.Names) != 1 {
 		t.Fatalf("russian-only: %+v", mixer)
@@ -274,5 +281,16 @@ func TestBackfillStopsOnADatabaseError(t *testing.T) {
 	})
 	if !strings.Contains(logs.String(), "disk on fire") {
 		t.Fatalf("log: %q", logs.String())
+	}
+}
+
+// A problem of one movie (TMDB answering about another one) skips it; the run goes on.
+func TestBackfillGoesOnPastAMovieThatFailsOnItsOwn(t *testing.T) {
+	wrong := fmt.Errorf("movie 2: %w %w", errWrongAnswer, tmdb.ErrUnavailable)
+	f := &fakeCatalog{ids: []int64{1, 2, 3}, fail: map[int64]error{2: wrong}}
+	var logs bytes.Buffer
+	backfillCredits(context.Background(), 0, logTo(&logs), f.next, f.fill)
+	if !slices.Equal(f.filled, []int64{1, 3}) || strings.Contains(logs.String(), "stopped") {
+		t.Fatalf("filled %v, log %q", f.filled, logs.String())
 	}
 }

@@ -337,6 +337,30 @@ func creditsFromTMDB(answers map[string]tmdb.Movie) []store.CreditInput {
 			}, lang, c.Name, "")
 		}
 	}
+	// One person may have several credits (two jobs, two roles), each seen in
+	// some languages only: give every credit the person's data from all of them.
+	people := map[int]store.PersonInput{}
+	for _, c := range out {
+		p, ok := people[c.Person.TMDBID]
+		if !ok {
+			p = store.PersonInput{TMDBID: c.Person.TMDBID, Names: map[string]string{}}
+		}
+		for lang, n := range c.Person.Names {
+			if n != "" && p.Names[lang] == "" {
+				p.Names[lang] = n
+			}
+		}
+		if p.ProfilePath == "" {
+			p.ProfilePath = c.Person.ProfilePath
+		}
+		if p.KnownFor == "" {
+			p.KnownFor = c.Person.KnownFor
+		}
+		people[c.Person.TMDBID] = p
+	}
+	for i := range out {
+		out[i].Person = people[out[i].Person.TMDBID]
+	}
 	return out
 }
 
@@ -365,9 +389,37 @@ func (s *Service) BackfillCredits(ctx context.Context, pause time.Duration, log 
 	} else if !ok {
 		return
 	}
-	backfillCredits(ctx, pause, log, s.Store.NextWithoutCredits, func(ctx context.Context, ref store.TitleRef) error {
-		return s.Reimport(ctx, ref.TMDBID)
+	s.backfillMu.Lock()
+	defer s.backfillMu.Unlock()
+	if s.backfillTried == nil {
+		s.backfillTried = map[int64]bool{}
+	}
+	next := func(ctx context.Context, after int64) (store.TitleRef, bool, error) {
+		for {
+			ref, ok, err := s.Store.NextWithoutCredits(ctx, after)
+			if err != nil || !ok || !s.backfillTried[ref.ID] {
+				return ref, ok, err
+			}
+			after = ref.ID // tried in an earlier run: TMDB has no credits for it, or it fails on its own
+		}
+	}
+	backfillCredits(ctx, pause, log, next, func(ctx context.Context, ref store.TitleRef) error {
+		err := s.Reimport(ctx, ref.TMDBID)
+		if err == nil || !tmdbWide(err) {
+			s.backfillTried[ref.ID] = true
+		}
+		return err
 	})
+}
+
+// tmdbWide reports whether an import failed because of TMDB as a whole (the
+// key, the rate limit, TMDB down) rather than because of the one movie.
+func tmdbWide(err error) bool {
+	if errors.Is(err, errWrongAnswer) {
+		return false
+	}
+	return errors.Is(err, ErrNoKey) || errors.Is(err, tmdb.ErrRejected) ||
+		errors.Is(err, tmdb.ErrRateLimited) || errors.Is(err, tmdb.ErrUnavailable)
 }
 
 // backfillCredits is the loop: next finds the movie after an id, fill imports
@@ -412,12 +464,16 @@ func backfillCredits(ctx context.Context, pause time.Duration, log *slog.Logger,
 			// TMDB no longer has this movie: leave it and go on.
 			failed++
 			log.Warn("credits backfill: TMDB has no such movie", "titleId", ref.ID)
-		default:
+		case tmdbWide(err):
 			// The key, the rate limit or TMDB being down affect every movie:
-			// stop, the next start tries again.
+			// stop, the next run tries again.
 			failed++
 			log.Warn("credits backfill stopped", "titleId", ref.ID, "err", err)
 			return
+		default:
+			// A problem of this one movie: leave it and go on with the others.
+			failed++
+			log.Warn("credits backfill: movie failed", "titleId", ref.ID, "err", err)
 		}
 	}
 }

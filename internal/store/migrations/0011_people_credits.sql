@@ -26,7 +26,8 @@ CREATE TABLE person_texts (
     PRIMARY KEY (person_id, lang)
 ) STRICT;
 
--- One row per movie, person and job. Deleting a title deletes its credits;
+-- One row per credit: an actor gets one per role, a crew member one per
+-- department and job. Deleting a title deletes its credits;
 -- a person stays (they may be on other movies).
 CREATE TABLE credits (
     id         INTEGER PRIMARY KEY,

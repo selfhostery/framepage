@@ -447,11 +447,12 @@ func TestBackfillFillsMoviesThatHaveNoCredits(t *testing.T) {
 	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "nolan"); len(hits) != 1 || hits[0].TMDBID != 157336 {
 		t.Fatalf("search by director: %+v", hits)
 	}
-	// Run again: only the movie TMDB doesn't know is still without credits, and it is tried (and skipped) alone.
+	// Run again: only the movie TMDB doesn't know is still without credits, and
+	// it was tried already, so the hourly run asks TMDB nothing.
 	before = tmdbfake.Requests.Load()
 	e.svc.BackfillCredits(ctx, 0, quietLog())
-	if n := tmdbfake.Requests.Load() - before; n != 1 {
-		t.Errorf("second run: %d requests, want 1", n)
+	if n := tmdbfake.Requests.Load() - before; n != 0 {
+		t.Errorf("second run: %d requests, want 0", n)
 	}
 }
 
@@ -484,5 +485,37 @@ func TestBackfillStopsWhenTheKeyIsRejected(t *testing.T) {
 	e.svc.BackfillCredits(ctx, 0, slog.New(slog.NewTextHandler(&logs, nil)))
 	if n := tmdbfake.Requests.Load() - before; n != 1 || !strings.Contains(logs.String(), "stopped") {
 		t.Fatalf("%d requests, log %q", n, logs.String())
+	}
+}
+
+// noCredits answers like TMDB without any credits, and counts the movie requests.
+type noCredits struct {
+	catalog.TMDB
+	calls *int
+}
+
+func (n noCredits) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
+	*n.calls++
+	m, err := n.TMDB.Movie(ctx, key, id, lang)
+	m.Credits.Cast, m.Credits.Crew = nil, nil
+	return m, err
+}
+
+// A movie TMDB has no credits for is tried once, not again on every hourly run.
+func TestBackfillTriesAMovieWithoutCreditsOnce(t *testing.T) {
+	e := newEnv(t, true)
+	ctx := context.Background()
+	calls := 0
+	e.svc.TMDB = noCredits{e.svc.TMDB, &calls}
+	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
+		t.Fatal(err)
+	}
+	calls = 0
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	e.svc.BackfillCredits(ctx, 0, log)
+	first := calls
+	e.svc.BackfillCredits(ctx, 0, log)
+	if first == 0 || calls != first {
+		t.Fatalf("TMDB calls: %d in the first run, %d after the second", first, calls)
 	}
 }
