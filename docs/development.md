@@ -190,6 +190,10 @@ The rules shared by all endpoints are in the spec's description: errors are `{"e
 - **Name, language and theme** belong to the account: every user the API returns carries them, and the user changes them on the settings page. The request and its rules are in [`api/openapi.yaml`](../api/openapi.yaml) (`PATCH /api/me`).
 - **CSRF:** `POST`, `PUT`, `PATCH` and `DELETE` requests under `/api` are refused when the browser says the request is cross-site (`Sec-Fetch-Site: cross-site` or `same-site`), when an `Origin` header names another host than the request's, or when the body isn't `Content-Type: application/json` (a plain HTML form can't send that). Together with `SameSite=Lax` this closes the usual cross-site tricks. Clients other than browsers just send JSON. A proxy in front of the server must keep the browser's `Host` header (the Vite dev server does: `changeOrigin: false` in `web/vite.config.ts`), otherwise `Origin` and `Host` differ and every change is refused.
 
+## MCP
+
+AI assistants connect through the Model Context Protocol at `POST /mcp`, with a personal access token. The tools live in `internal/mcptools` (no HTTP; they call `internal/catalog`), the endpoint, token check, scopes and Origin check in `internal/server/mcp.go`. How it works, the tools and how to connect an assistant: [MCP](mcp.md). The tests are in `internal/server/mcp_test.go`; `/mcp` is not part of `api/openapi.yaml`.
+
 ## Database
 
 Framepage keeps its data in **SQLite**: one file, `framepage.db` in the data folder, with its `-wal` and `-shm` companions. It runs in WAL mode (readers never wait for the writer) with foreign keys on. The driver is [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), written in pure Go, so no C compiler is needed.

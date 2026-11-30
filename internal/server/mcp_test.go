@@ -1,0 +1,513 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"framepage/internal/publicid"
+)
+
+// MCP tests use the SDK's own client against the real handler, with their own
+// HTTP client: /mcp is not part of api/openapi.yaml.
+
+const (
+	interstellar = 157336
+	inception    = 27205
+	arrival      = 329865
+)
+
+type bearerTransport struct{ token string }
+
+func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	if b.token != "" {
+		r.Header.Set("Authorization", "Bearer "+b.token)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// newMCPToken makes a token through the real API for the signed-in client.
+func newMCPToken(t *testing.T, c *client, scopes ...string) string {
+	t.Helper()
+	return createToken(t, c, map[string]any{"name": "assistant", "scopes": scopes}, http.StatusCreated).Token
+}
+
+func connectMCP(t *testing.T, env *testEnv, token string) *mcp.ClientSession {
+	t.Helper()
+	cl := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	s, err := cl.Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint: env.srv.URL + "/mcp", HTTPClient: &http.Client{Transport: bearerTransport{token}},
+	}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// call runs a tool and decodes its structured result into out (nil to skip).
+func call(t *testing.T, s *mcp.ClientSession, name string, args map[string]any, out any) *mcp.CallToolResult {
+	t.Helper()
+	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	if out != nil && !res.IsError {
+		b, _ := json.Marshal(res.StructuredContent)
+		if err := json.Unmarshal(b, out); err != nil {
+			t.Fatalf("%s: decode %s: %v", name, b, err)
+		}
+	}
+	return res
+}
+
+func resultText(res *mcp.CallToolResult) string {
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String()
+}
+
+func mustFail(t *testing.T, res *mcp.CallToolResult, contains string) {
+	t.Helper()
+	if !res.IsError || !strings.Contains(resultText(res), contains) {
+		t.Fatalf("want a tool error containing %q, got isError=%v %q", contains, res.IsError, resultText(res))
+	}
+}
+
+type mcpSearch struct {
+	Results []struct {
+		ID, Title     string
+		OriginalTitle string  `json:"original_title"`
+		Year          *int    `json:"year"`
+		MyStatus      *string `json:"my_status"`
+	}
+}
+
+type mcpEntry struct {
+	Status  string
+	Rating  *float64
+	AddedAt string `json:"added_at"`
+}
+
+type mcpEntryResult struct{ Entry mcpEntry }
+
+func mcpAdd(t *testing.T, s *mcp.ClientSession, id, status string) (mcpEntry, bool) {
+	t.Helper()
+	var out struct {
+		Entry mcpEntry
+		Added bool
+	}
+	args := map[string]any{"id": id}
+	if status != "" {
+		args["status"] = status
+	}
+	if res := call(t, s, "add_to_my_list", args, &out); res.IsError {
+		t.Fatalf("add: %s", resultText(res))
+	}
+	return out.Entry, out.Added
+}
+
+func TestMCPToolsListFollowsScopes(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	names := func(s *mcp.ClientSession) map[string]*mcp.Tool {
+		res, err := s.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]*mcp.Tool{}
+		for _, tool := range res.Tools {
+			m[tool.Name] = tool
+		}
+		return m
+	}
+
+	all := names(connectMCP(t, env, newMCPToken(t, anna, "read", "write")))
+	if len(all) != 6 {
+		t.Fatalf("read+write token sees %d tools", len(all))
+	}
+	for _, n := range []string{"search_movies", "list_my_movies"} {
+		if a := all[n].Annotations; a == nil || !a.ReadOnlyHint {
+			t.Errorf("%s must be read-only: %+v", n, a)
+		}
+	}
+	if a := all["get_movie"].Annotations; a == nil || a.ReadOnlyHint || !a.IdempotentHint || *a.DestructiveHint {
+		t.Errorf("get_movie imports, so it is idempotent but not read-only: %+v", a)
+	}
+	if a := all["remove_from_my_list"].Annotations; a == nil || !a.IdempotentHint || a.DestructiveHint != nil && !*a.DestructiveHint {
+		t.Errorf("remove must be destructive: %+v", a)
+	}
+	if a := all["update_my_movie"].Annotations; a == nil || !a.IdempotentHint || a.ReadOnlyHint {
+		t.Errorf("update: %+v", a)
+	}
+	for n, tool := range all {
+		if tool.Description == "" || tool.OutputSchema == nil {
+			t.Errorf("%s needs a description and an output schema", n)
+		}
+	}
+
+	roSession := connectMCP(t, env, newMCPToken(t, anna, "read"))
+	ro := names(roSession)
+	if _, err := roSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "remove_from_my_list", Arguments: map[string]any{"id": "x"}}); err == nil {
+		t.Error("a read-only token must not be able to call a write tool")
+	}
+	got := []string{}
+	for n := range ro {
+		got = append(got, n)
+	}
+	slices.Sort(got)
+	if strings.Join(got, ",") != "get_movie,list_my_movies,search_movies" {
+		t.Fatalf("read-only token sees %v", got)
+	}
+}
+
+func TestMCPAuthentication(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	post := func(token string, headers map[string]string) *http.Response {
+		req, _ := http.NewRequest(http.MethodPost, env.srv.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+
+	valid := newMCPToken(t, anna, "read")
+	deleted := createToken(t, anna, good("to delete"), http.StatusCreated)
+	expectStatus(t, anna.do(t, http.MethodDelete, "/api/me/tokens/"+strconv.FormatInt(deleted.ID, 10), nil), http.StatusNoContent)
+	short := createToken(t, anna, map[string]any{"name": "short", "scopes": []string{"read"}, "expiresInDays": 30}, http.StatusCreated)
+
+	for name, tok := range map[string]string{"no header": "", "wrong token": "fpat_" + strings.Repeat("x", 43), "deleted": deleted.Token} {
+		resp := post(tok, nil)
+		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") == "" {
+			t.Errorf("%s: status %d, WWW-Authenticate %q", name, resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+		}
+	}
+	// A session cookie is no way in.
+	req, _ := http.NewRequest(http.MethodPost, env.srv.URL+"/mcp", strings.NewReader(`{}`))
+	for _, c := range anna.http.Jar.Cookies(env.url) {
+		req.AddCookie(c)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("cookie only: status %d", resp.StatusCode)
+	}
+
+	if resp := post(valid, nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("valid token: status %d", resp.StatusCode)
+	}
+	if resp := post(valid, map[string]string{"Origin": "https://evil.example.com"}); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("foreign origin: status %d", resp.StatusCode)
+	}
+	if resp := post(valid, map[string]string{"Origin": env.srv.URL}); resp.StatusCode != http.StatusOK {
+		t.Errorf("same origin: status %d", resp.StatusCode)
+	}
+
+	env.advance(31 * 24 * time.Hour)
+	if resp := post(short.Token, nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("expired token: status %d", resp.StatusCode)
+	}
+}
+
+func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	addToList(t, anna, inception, "completed", http.StatusCreated)
+	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
+
+	var found mcpSearch
+	if res := call(t, s, "search_movies", map[string]any{"query": "inte"}, &found); res.IsError || resultText(res) == "" {
+		t.Fatalf("search: %q", resultText(res))
+	}
+	if len(found.Results) == 0 || found.Results[0].Title != "Interstellar" {
+		t.Fatalf("results: %+v", found.Results)
+	}
+	id := found.Results[0].ID
+	if !publicid.Valid(id) || id != publicid.For("tmdb", "movie", interstellar, 0) || found.Results[0].MyStatus != nil {
+		t.Fatalf("id %q, status %v", id, found.Results[0].MyStatus)
+	}
+	if local, _ := env.store.TitleByPublicID(context.Background(), id); local.ID != 0 {
+		t.Fatal("a TMDB-only result is not in the catalog yet")
+	}
+
+	// The catalog's own match comes first, then TMDB's, without repeats; the limit holds.
+	var two mcpSearch
+	call(t, s, "search_movies", map[string]any{"query": "in", "limit": 1}, &two)
+	if len(two.Results) != 1 {
+		t.Fatalf("limit 1: %+v", two.Results)
+	}
+	var inc mcpSearch
+	call(t, s, "search_movies", map[string]any{"query": "inception"}, &inc)
+	if len(inc.Results) != 1 || inc.Results[0].MyStatus == nil || *inc.Results[0].MyStatus != "completed" {
+		t.Fatalf("catalog + TMDB without repeats, with my status: %+v", inc.Results)
+	}
+	mustFail(t, call(t, s, "search_movies", map[string]any{"query": "inte", "limit": 21}, nil), "limit")
+	mustFail(t, call(t, s, "search_movies", map[string]any{"query": "  "}, nil), "empty")
+
+	var m struct {
+		ID             string
+		Title          string
+		OriginalTitle  string `json:"original_title"`
+		Year           int
+		ReleaseDate    string `json:"release_date"`
+		RuntimeMinutes int    `json:"runtime_minutes"`
+		Directors      []string
+		Genres         []string
+		Overview       string
+		TMDBRating     float64   `json:"tmdb_rating"`
+		TMDBVotes      int       `json:"tmdb_votes"`
+		PageURL        string    `json:"page_url"`
+		MyEntry        *mcpEntry `json:"my_entry"`
+	}
+	if res := call(t, s, "get_movie", map[string]any{"id": id}, &m); res.IsError {
+		t.Fatalf("get_movie: %s", resultText(res))
+	}
+	if m.ID != id || m.Title != "Interstellar" || m.Year != 2014 || m.RuntimeMinutes != 169 || m.ReleaseDate != "2014-11-05" ||
+		len(m.Directors) != 1 || m.Directors[0] != "Christopher Nolan" || len(m.Genres) != 3 || m.Overview == "" ||
+		m.TMDBRating != 8.4 || m.TMDBVotes != 37200 || m.PageURL != env.srv.URL+"/movies/"+id || m.MyEntry != nil {
+		t.Fatalf("movie: %+v", m)
+	}
+	// Opening it imported it into the catalog.
+	if hits := searchLocal(t, anna, "interstellar", "en"); len(hits) != 1 || hits[0].ID != id {
+		t.Fatalf("after get_movie: %+v", hits)
+	}
+
+	// An id found by search can also be added right away.
+	var found2 mcpSearch
+	call(t, s, "search_movies", map[string]any{"query": "arrival"}, &found2)
+	e, added := mcpAdd(t, s, found2.Results[0].ID, "")
+	if !added || e.Status != "planning" || e.Rating != nil || e.AddedAt == "" {
+		t.Fatalf("add: %+v %v", e, added)
+	}
+	call(t, s, "get_movie", map[string]any{"id": found2.Results[0].ID}, &m)
+	if m.MyEntry == nil || m.MyEntry.Status != "planning" {
+		t.Fatalf("my_entry: %+v", m.MyEntry)
+	}
+
+	mustFail(t, call(t, s, "get_movie", map[string]any{"id": publicid.For("tmdb", "movie", 1, 0)}, nil), "search for the movie first")
+	mustFail(t, call(t, s, "get_movie", map[string]any{"id": "nonsense"}, nil), "Unknown movie id")
+}
+
+func TestMCPPendingIDExpires(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	s := connectMCP(t, env, newMCPToken(t, anna, "read"))
+	var found mcpSearch
+	call(t, s, "search_movies", map[string]any{"query": "arrival"}, &found)
+	id := found.Results[0].ID
+	env.advance(2 * time.Hour)
+	token := newMCPToken(t, anna, "read") // a token made now lives on the advanced clock
+	s = connectMCP(t, env, token)
+	mustFail(t, call(t, s, "get_movie", map[string]any{"id": id}, nil), "search for the movie first")
+}
+
+func TestMCPWithoutTMDBKeyOrWhenItFails(t *testing.T) {
+	env, admin, anna := movieEnv(t)
+	addToList(t, anna, inception, "planning", http.StatusCreated)
+	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
+
+	storeKey(t, env, "rejected-key-value") // TMDB refuses it
+	var found mcpSearch
+	res := call(t, s, "search_movies", map[string]any{"query": "inception"}, &found)
+	if res.IsError || len(found.Results) != 1 || !strings.Contains(resultText(res), "TMDB") {
+		t.Fatalf("TMDB failure: %v %q %+v", res.IsError, resultText(res), found)
+	}
+
+	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)
+	res = call(t, s, "search_movies", map[string]any{"query": "inception"}, &found)
+	if res.IsError || len(found.Results) != 1 || strings.Contains(resultText(res), "TMDB") {
+		t.Fatalf("no key: %v %q", res.IsError, resultText(res))
+	}
+	call(t, s, "search_movies", map[string]any{"query": "arrival"}, &found)
+	if len(found.Results) != 0 {
+		t.Fatalf("no key, no catalog match: %+v", found)
+	}
+}
+
+func TestMCPListMyMovies(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	addToList(t, anna, interstellar, "completed", http.StatusCreated)
+	addToList(t, anna, inception, "completed", http.StatusCreated)
+	addToList(t, anna, arrival, "planning", http.StatusCreated)
+	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
+
+	type item struct {
+		ID, Title, Status string
+		Year              *int
+		Rating            *float64
+	}
+	type listed struct {
+		Items  []item
+		Total  int
+		Counts map[string]int
+	}
+	list := func(args map[string]any) listed {
+		var l listed
+		if res := call(t, s, "list_my_movies", args, &l); res.IsError {
+			t.Fatalf("list %v: %s", args, resultText(res))
+		}
+		return l
+	}
+	var ids mcpSearch
+	call(t, s, "search_movies", map[string]any{"query": "interstellar"}, &ids)
+	call(t, s, "update_my_movie", map[string]any{"id": ids.Results[0].ID, "rating": 9.5}, nil)
+	call(t, s, "search_movies", map[string]any{"query": "inception"}, &ids)
+	call(t, s, "update_my_movie", map[string]any{"id": ids.Results[0].ID, "rating": 8}, nil)
+
+	all := list(nil)
+	if all.Total != 3 || len(all.Items) != 3 || all.Items[0].Title != "Arrival" || all.Counts["all"] != 3 ||
+		all.Counts["completed"] != 2 || all.Counts["planning"] != 1 || all.Counts["dropped"] != 0 {
+		t.Fatalf("default: %+v", all)
+	}
+	done := list(map[string]any{"status": "completed", "sort": "rating"})
+	if done.Total != 2 || done.Items[0].Title != "Interstellar" || *done.Items[0].Rating != 9.5 || done.Counts["all"] != 3 {
+		t.Fatalf("completed by rating: %+v", done)
+	}
+	if byTitle := list(map[string]any{"sort": "title"}); byTitle.Items[0].Title != "Arrival" || byTitle.Items[2].Title != "Interstellar" {
+		t.Fatalf("by title: %+v", byTitle.Items)
+	}
+	if byYear := list(map[string]any{"sort": "year"}); byYear.Items[0].Title != "Arrival" || byYear.Items[2].Title != "Inception" {
+		t.Fatalf("by year: %+v", byYear.Items)
+	}
+	page := list(map[string]any{"sort": "title", "limit": 1, "offset": 1})
+	if page.Total != 3 || len(page.Items) != 1 || page.Items[0].Title != "Inception" {
+		t.Fatalf("page: %+v", page)
+	}
+	if past := list(map[string]any{"offset": 10}); past.Total != 3 || len(past.Items) != 0 {
+		t.Fatalf("past the end: %+v", past)
+	}
+	mustFail(t, call(t, s, "list_my_movies", map[string]any{"status": "watching"}, nil), "status")
+	mustFail(t, call(t, s, "list_my_movies", map[string]any{"sort": "mood"}, nil), "sort")
+	mustFail(t, call(t, s, "list_my_movies", map[string]any{"limit": 101}, nil), "limit")
+}
+
+func TestMCPAddUpdateRemove(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	addToList(t, anna, inception, "planning", http.StatusCreated) // in the catalog
+	rw := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
+	var f mcpSearch
+	call(t, rw, "search_movies", map[string]any{"query": "inception"}, &f)
+	id := f.Results[0].ID
+
+	if _, added := mcpAdd(t, rw, id, "completed"); added {
+		t.Fatal("already on the list: added must be false")
+	}
+	var again struct{ Entry mcpEntry }
+	call(t, rw, "add_to_my_list", map[string]any{"id": id}, &again)
+	if again.Entry.Status != "planning" {
+		t.Fatalf("an existing entry is left as it is: %+v", again.Entry)
+	}
+	mustFail(t, call(t, rw, "add_to_my_list", map[string]any{"id": id, "status": "watching"}, nil), "status")
+
+	update := func(args map[string]any) mcpEntry {
+		t.Helper()
+		args["id"] = id
+		var out mcpEntryResult
+		if res := call(t, rw, "update_my_movie", args, &out); res.IsError {
+			t.Fatalf("update %v: %s", args, resultText(res))
+		}
+		return out.Entry
+	}
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "rating": 8}, nil), "no rating")
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id}, nil), "status, a rating")
+	if e := update(map[string]any{"status": "completed", "rating": 7.5}); e.Status != "completed" || e.Rating == nil || *e.Rating != 7.5 {
+		t.Fatalf("status and rating: %+v", e)
+	}
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "rating": 7.3}, nil), "0.5")
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "rating": 11}, nil), "0.5")
+	if e := update(map[string]any{"rating": 9}); *e.Rating != 9 || e.Status != "completed" {
+		t.Fatalf("rating only: %+v", e)
+	}
+	if e := update(map[string]any{"rating": nil}); e.Rating != nil || e.Status != "completed" {
+		t.Fatalf("rating null removes it: %+v", e)
+	}
+	update(map[string]any{"rating": 6})
+	if e := update(map[string]any{"status": "planning"}); e.Status != "planning" || e.Rating != nil {
+		t.Fatalf("moving to planning clears the rating: %+v", e)
+	}
+
+	var removed mcpEntryResult
+	if res := call(t, rw, "remove_from_my_list", map[string]any{"id": id}, &removed); res.IsError || removed.Entry.Status != "planning" {
+		t.Fatalf("remove: %q %+v", resultText(res), removed)
+	}
+	mustFail(t, call(t, rw, "remove_from_my_list", map[string]any{"id": id}, nil), "not on the user's list")
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "completed"}, nil), "add_to_my_list")
+	if got := myList(t, anna, "en"); len(got) != 0 {
+		t.Fatalf("the web list: %+v", got)
+	}
+}
+
+func TestMCPLanguageFollowsAccount(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	addToList(t, anna, interstellar, "completed", http.StatusCreated)
+	s := connectMCP(t, env, newMCPToken(t, anna, "read"))
+	title := func() string {
+		var l struct{ Items []struct{ Title string } }
+		call(t, s, "list_my_movies", nil, &l)
+		return l.Items[0].Title
+	}
+	if got := title(); got != "Interstellar" {
+		t.Fatalf("no locale chosen: %q", got)
+	}
+	expectStatus(t, patchMe(t, anna, map[string]string{"locale": "ru"}), http.StatusOK)
+	// The account is read on every request, so the same connection follows the change.
+	if got := title(); got != "Интерстеллар" {
+		t.Fatalf("locale ru: %q", got)
+	}
+	var f mcpSearch
+	call(t, s, "search_movies", map[string]any{"query": "интерстеллар"}, &f)
+	if f.Results[0].Title != "Интерстеллар" {
+		t.Fatalf("search: %+v", f.Results)
+	}
+}
+
+func TestMCPListsArePrivate(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	bob := env.registerUser(t, "bob@example.com", newPassword())
+	addToList(t, anna, interstellar, "completed", http.StatusCreated)
+	addToList(t, bob, inception, "dropped", http.StatusCreated)
+	sa := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
+	sb := connectMCP(t, env, newMCPToken(t, bob, "read", "write"))
+
+	var l struct {
+		Items  []struct{ Title string }
+		Counts map[string]int
+	}
+	call(t, sa, "list_my_movies", nil, &l)
+	if len(l.Items) != 1 || l.Items[0].Title != "Interstellar" || l.Counts["all"] != 1 {
+		t.Fatalf("anna: %+v", l)
+	}
+	// The catalog is shared, so Anna can open Bob's movie, but it is not on her list.
+	var f mcpSearch
+	call(t, sa, "search_movies", map[string]any{"query": "inception"}, &f)
+	if f.Results[0].MyStatus != nil {
+		t.Fatalf("anna sees bob's status: %+v", f.Results)
+	}
+	mustFail(t, call(t, sa, "remove_from_my_list", map[string]any{"id": f.Results[0].ID}, nil), "not on the user's list")
+	call(t, sb, "list_my_movies", nil, &l)
+	if len(l.Items) != 1 || l.Items[0].Title != "Inception" || l.Items[0].Title == "Interstellar" {
+		t.Fatalf("bob: %+v", l)
+	}
+}

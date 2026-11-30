@@ -11,6 +11,7 @@ import (
 	"framepage/internal/catalog"
 	"framepage/internal/config"
 	"framepage/internal/images"
+	"framepage/internal/mcptools"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
@@ -89,6 +90,8 @@ type server struct {
 	Deps
 	// movies is the movie service, built from the same store, TMDB client and clock.
 	movies *catalog.Service
+	// mcpIDs remembers the ids of movies an MCP search found that the catalog lacks.
+	mcpIDs *mcptools.PendingIDs
 }
 
 // New builds the HTTP handler with all routes and middleware.
@@ -99,7 +102,7 @@ func New(d Deps) http.Handler {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	s := &server{Deps: d, movies: &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now}}
+	s := &server{Deps: d, movies: &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now}, mcpIDs: &mcptools.PendingIDs{Now: d.Now}}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -136,6 +139,9 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/list/{id}/posters", s.requireUser(http.HandlerFunc(s.handlePosters)))
 	mux.Handle("PUT /api/list/{id}/poster", s.requireUser(http.HandlerFunc(s.handleSetPoster)))
 	mux.Handle("GET /api/images/{size}/{file}", s.requireUser(http.HandlerFunc(s.handleImage)))
+
+	// MCP is another protocol with its own errors and no cookies, so it sits outside /api.
+	mux.Handle("/mcp", s.mcpHandler())
 
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)
