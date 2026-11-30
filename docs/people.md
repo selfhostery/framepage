@@ -6,7 +6,7 @@ A movie's page shows who made it and who is in it, and every person has a page o
 
 ## Principles
 
-- **The same rules as movies.** People come from TMDB, live in the shared catalog, and are read from the local database. TMDB is called only when the movie is imported (its credits come in the same request) and the first time anyone opens a person's page.
+- **The same rules as movies.** People come from TMDB, live in the shared catalog, and are read from the local database. TMDB is called only when the movie is imported (its credits come in the same request) and the first time anyone opens a person's page: like a movie's first open, that page waits for the import and is then drawn from our own data (the speed rule's exception in `AGENTS.md` covers both).
 - **Everything at once, pictures on demand.** TMDB sends a movie's full cast and crew in the answer we already ask for when importing it (`/movie/{id}?append_to_response=credits`). Keeping only the first few would save no request, so all of them are stored. Photos are not downloaded in advance: like posters, a photo is fetched into the local image cache the first time a page shows it.
 - **One id for everything a person sees.** A person has a public id like a movie's, the same on every server and reversible to the TMDB id (`/people/7xq2m4k9ta`, see [`internal/publicid`](../internal/publicid/publicid.go)). No TMDB numbers in addresses or answers, apart from the link to TMDB.
 
@@ -59,7 +59,7 @@ New tables (one migration; `docs/database.md` updated with it):
 
 - **A movie's import** (first open, add to list, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
 - **Movies already in the catalog** got no credits when they were imported. A background task at start fills them in, one movie at a time with a pause between, until none is missing; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
-- **A person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone, the same import-on-first-open rule as movies (with the same one-import-at-a-time guard). Later opens read the database.
+- **A person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
 - **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
 
 ## API
