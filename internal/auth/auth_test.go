@@ -133,3 +133,20 @@ func TestMinimumTwoDerivationSlots(t *testing.T) {
 		t.Fatalf("cap = %d, want at least 2", cap(derivations))
 	}
 }
+
+func TestNewAccessToken(t *testing.T) {
+	tok, hash, err := NewAccessToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(tok, "fpat_") || len(tok) != 5+43 {
+		t.Fatalf("token shape: %q", tok)
+	}
+	if hash != HashToken(tok) {
+		t.Fatal("hash must be HashToken(token)")
+	}
+	other, _, _ := NewAccessToken()
+	if other == tok {
+		t.Fatal("tokens must differ")
+	}
+}

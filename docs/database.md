@@ -7,6 +7,7 @@ Framepage keeps everything in one SQLite file, `framepage.db` in the data folder
 ```mermaid
 erDiagram
     users ||--o{ sessions : "signs in as"
+    users ||--o{ access_tokens : "creates"
     users ||--o{ list_entries : "keeps in a list"
     users ||--o{ poster_choices : "picks posters"
     titles ||--o{ poster_choices : "has own posters"
@@ -29,6 +30,16 @@ erDiagram
         INTEGER user_id FK
         TEXT created_at
         TEXT expires_at
+    }
+    access_tokens {
+        INTEGER id PK
+        INTEGER user_id FK
+        TEXT name
+        TEXT token_hash UK "SHA-256 of the token"
+        TEXT scopes "JSON array: read, write"
+        TEXT created_at
+        TEXT expires_at "NULL = never"
+        TEXT last_used_at "NULL = never used"
     }
     titles {
         INTEGER id PK
@@ -97,7 +108,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -155,6 +166,29 @@ Example row:
 | `9f86d081884c7d65…` (64 hex) | 1 | `2026-11-29T14:05:31.311Z` | `2026-12-29T14:05:31.311Z` |
 
 Signing out deletes the row.
+
+### `access_tokens` — personal access tokens
+
+Added in `0010_access_tokens.sql`. How an assistant (MCP) signs in instead of a browser. The user creates a token in the web app and sees it once; like sessions, the table stores only its SHA-256.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | the token's id in the API; never given to another token after this one is deleted, so a late revoke can't hit a newer token |
+| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose token it is; deleting the account deletes its tokens |
+| `name` | TEXT | not null | what the user calls it ("Claude Code on the laptop"), up to 100 characters |
+| `token_hash` | TEXT | not null, unique | SHA-256 of the token (`fpat_` + 43 characters), 64 hex characters |
+| `scopes` | TEXT | not null | JSON array: `["read"]` or `["read","write"]` |
+| `created_at` | TEXT | not null | when the token was made |
+| `expires_at` | TEXT | | when it stops working; `NULL` = never |
+| `last_used_at` | TEXT | | when it was last used, rewritten at most once an hour; `NULL` = never used |
+
+Index `access_tokens_user_id` on `user_id` — listing and counting an account's tokens (at most 25 each).
+
+Example row:
+
+| id | user_id | name | token_hash | scopes | created_at | expires_at | last_used_at |
+|---|---|---|---|---|---|---|---|
+| 1 | 2 | `Claude Code on the laptop` | `e3b0c44298fc1c14…` (64 hex) | `["read","write"]` | `2026-11-30T09:00:00.000Z` | `2027-02-28T09:00:00.000Z` | `2026-11-30T10:15:00.000Z` |
 
 ### `titles` — the shared catalog
 
@@ -347,3 +381,4 @@ Example rows on a fresh database:
 | `0007_poster_choices.sql` | `poster_choices` |
 | 8 (Go: `internal/store/migrate_public_ids.go`) | `titles.public_id` with its unique index, filled in for the movies already in the catalog (the encoding is written in Go; SQL can't do it) |
 | `0009_no_rating_while_planning.sql` | no new columns: clears `list_entries.rating` of entries with the status `planning` (a planned work has no rating from now on) |
+| `0010_access_tokens.sql` | `access_tokens` |

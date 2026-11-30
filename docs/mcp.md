@@ -38,7 +38,7 @@ An assistant signs in with a **personal access token** that the user creates in 
 - **Only a signed-in browser makes tokens.** The endpoints that create, list and delete tokens need a normal session; a token can't create other tokens.
 - Tokens are for MCP now; the Android app and the Telegram bot will use the same tokens later (with the scopes they need).
 
-Endpoints (in `api/openapi.yaml` once built), all for the signed-in user only:
+Endpoints (built; in `api/openapi.yaml`), all for the signed-in user only:
 
 | | |
 |---|---|
