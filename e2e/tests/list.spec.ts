@@ -22,7 +22,7 @@ async function seed(page: Page, key: AccountKey) {
     [496243, 'planning', null],
   ]
   for (const [tmdbId, status, rating] of movies) {
-    const added = await page.request.post('/api/list', { data: { id: movieId(tmdbId), status: 'planning', lang: 'en' } })
+    const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status: 'planning' } })
     expect(added.status()).toBe(201)
     const { id } = (await added.json()) as { id: string }
     const patch = await page.request.patch(`/api/list/${id}`, { data: { status, rating } })
@@ -148,7 +148,7 @@ test('Back returns to the previous filter', async ({ page }) => {
 
 test('a filter with no movies says so and keeps the filters', async ({ page }) => {
   await signInAs(page, 'listNothing')
-  const added = await page.request.post('/api/list', { data: { id: movieId(157336), status: 'planning', lang: 'en' } })
+  const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status()).toBe(201)
   await page.goto('/')
   await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch1', 'Watched0', 'Dropped0'])

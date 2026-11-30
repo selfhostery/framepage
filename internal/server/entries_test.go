@@ -88,6 +88,8 @@ func TestUpdateEntryValidation(t *testing.T) {
 		{`{"rating":-1}`, "rating"},
 		{`{"rating":"9"}`, "rating"},
 		{`{"status":"watching"}`, "status"},
+		{`{"status":null}`, "status"},
+		{`{"status":null,"rating":8}`, "status"},
 		{`{}`, "body"},
 	}
 	for _, tc := range cases {
@@ -138,14 +140,14 @@ func TestRemoveAndUndo(t *testing.T) {
 		t.Fatal("entry must be gone")
 	}
 	// The movie is still in the catalog (found locally, no status).
-	if r := searchLocal(t, user, "interstellar", "en"); len(r) != 1 || r[0].Status != nil {
+	if r := searchLocal(t, user, "interstellar", "en"); len(r) != 1 || r[0].Entry != nil {
 		t.Fatalf("catalog after remove: %+v", r)
 	}
 	expectError(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil), http.StatusNotFound, "not_in_list")
 
 	// Undo: put the removed entry back, with its original "added" date.
-	resp = user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s", m.ID), removed)
-	expectStatus(t, resp, http.StatusOK)
+	resp = user.do(t, http.MethodPost, fmt.Sprintf("/api/list/%s/restore", m.ID), removed)
+	expectStatus(t, resp, http.StatusCreated)
 	back := previewEntry(t, user, 157336)
 	if back.Status != "completed" || *back.Rating != 0.5 || !back.AddedAt.Equal(before.AddedAt) {
 		t.Fatalf("restored %+v, was %+v", back, before)
@@ -165,7 +167,7 @@ func TestUndoDoesNotOverwriteANewerEntry(t *testing.T) {
 	patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 9}, http.StatusOK)
 	before := previewEntry(t, user, 157336)
 
-	expectError(t, user.do(t, http.MethodPut, path, removed), http.StatusConflict, "already_in_list")
+	expectError(t, user.do(t, http.MethodPost, path+"/restore", removed), http.StatusConflict, "already_in_list")
 	after := previewEntry(t, user, 157336)
 	if after.Status != "completed" || *after.Rating != 9 || !after.UpdatedAt.Equal(before.UpdatedAt) {
 		t.Fatalf("a refused restore must not change the entry: %+v, was %+v", after, before)
@@ -180,13 +182,13 @@ func TestPutEntryValidation(t *testing.T) {
 		{"status": "completed", "rating": 12},
 		{"status": "completed", "rating": 6.25},
 	} {
-		expectError(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s", m.ID), body), http.StatusUnprocessableEntity, "validation_failed")
+		expectError(t, user.do(t, http.MethodPost, fmt.Sprintf("/api/list/%s/restore", m.ID), body), http.StatusUnprocessableEntity, "validation_failed")
 	}
-	expectError(t, user.do(t, http.MethodPut, "/api/list/"+pidOf(1), map[string]any{"status": "planning"}), http.StatusNotFound, "not_in_list")
+	expectError(t, user.do(t, http.MethodPost, "/api/list/"+pidOf(1)+"/restore", map[string]any{"status": "planning"}), http.StatusNotFound, "not_in_list")
 	// A future "added" date is ignored (set to now). Restoring needs the entry to be gone.
 	expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil), http.StatusOK)
-	resp := user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s", m.ID), map[string]any{"status": "planning", "addedAt": "2999-01-01T00:00:00Z"})
-	expectStatus(t, resp, http.StatusOK)
+	resp := user.do(t, http.MethodPost, fmt.Sprintf("/api/list/%s/restore", m.ID), map[string]any{"status": "planning", "addedAt": "2999-01-01T00:00:00Z"})
+	expectStatus(t, resp, http.StatusCreated)
 	var e entryBody
 	decode(t, resp, &e)
 	if e.AddedAt.Year() == 2999 {
@@ -225,7 +227,7 @@ func TestAPlannedMovieHasNoRating(t *testing.T) {
 
 	// Undo of a removal can't bring back a planned movie with a rating either.
 	expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
-	e2 := expectError(t, user.do(t, http.MethodPut, path, map[string]any{"status": "planning", "rating": 6}), http.StatusUnprocessableEntity, "validation_failed")
+	e2 := expectError(t, user.do(t, http.MethodPost, path+"/restore", map[string]any{"status": "planning", "rating": 6}), http.StatusUnprocessableEntity, "validation_failed")
 	if e2.Fields["rating"] != "not_allowed" {
 		t.Fatalf("put: fields = %v", e2.Fields)
 	}
@@ -242,10 +244,10 @@ func TestListRoutesRefuseUnknownIDs(t *testing.T) {
 			body           any
 		}{
 			{http.MethodPatch, "", map[string]any{"rating": 5}},
-			{http.MethodPut, "", map[string]any{"status": "planning"}},
+			{http.MethodPost, "/restore", map[string]any{"status": "planning"}},
 			{http.MethodDelete, "", nil},
 			{http.MethodGet, "/posters?lang=en", nil},
-			{http.MethodPut, "/poster", map[string]any{"lang": "en", "path": nil}},
+			{http.MethodPut, "/poster?lang=en", map[string]any{"path": nil}},
 		} {
 			expectError(t, user.do(t, c.method, "/api/list/"+id+c.suffix, c.body), http.StatusNotFound, "not_in_list")
 		}

@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
 	"framepage/internal/catalog"
@@ -26,7 +25,7 @@ func (s *server) writePosterError(w http.ResponseWriter, r *http.Request, err er
 	}
 }
 
-// GET /api/list/{id}/posters?lang=ru|en → the posters TMDB has in that
+// GET /api/list/{id}/posters?lang=ru|en (see langOf) → the posters TMDB has in that
 // language for a movie in my list: {"posters": [{path, width, height}],
 // "defaultPath", "currentPath", "imageBaseUrl"}. Asks TMDB, so the web UI
 // calls it only when the picker opens.
@@ -36,12 +35,7 @@ func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	l := r.URL.Query().Get("lang")
-	if !slices.Contains(catalog.Languages, l) {
-		writeValidation(w, problems{"lang": problemInvalid})
-		return
-	}
-	res, err := s.movies.Posters(r.Context(), u.ID, titleID, l)
+	res, err := s.movies.Posters(r.Context(), u.ID, titleID, langOf(r))
 	if err != nil {
 		s.writePosterError(w, r, err)
 		return
@@ -61,7 +55,7 @@ func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
 		"imageBaseUrl": s.Config.TMDBImageURL})
 }
 
-// PUT /api/list/{id}/poster {"lang": "ru|en", "path": "/x.jpg" | null} →
+// PUT /api/list/{id}/poster?lang=ru|en (see langOf) {"path": "/x.jpg" | null} →
 // {"posterPath", "posterCustom", "previous"}. My own poster for that language; null (or
 // the default poster) goes back to the default. "path" must be sent: leaving it
 // out is 422 `required`, not a silent clear. "previous" is the own poster this
@@ -74,16 +68,12 @@ func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Lang string    `json:"lang"`
 		Path optString `json:"path"` // null clears; leaving it out is an error
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
 	p := problems{}
-	if !slices.Contains(catalog.Languages, req.Lang) {
-		p.add("lang", problemInvalid)
-	}
 	switch {
 	case !req.Path.set:
 		p.add("path", problemRequired)
@@ -94,7 +84,7 @@ func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	path, custom, prev, err := s.movies.SetPoster(r.Context(), u.ID, titleID, req.Lang, req.Path.ptr())
+	path, custom, prev, err := s.movies.SetPoster(r.Context(), u.ID, titleID, langOf(r), req.Path.ptr())
 	if err != nil {
 		s.writePosterError(w, r, err)
 		return

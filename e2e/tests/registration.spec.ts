@@ -88,7 +88,7 @@ test.describe('administrator and visitors, on the real switch', () => {
     await page.getByRole('button', { name: 'Register' }).click()
     await expect(page.getByText('This e-mail is already registered. Sign in instead.')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Register' })).toBeVisible()
-    expect((await page.request.get('/api/auth/me')).status()).toBe(401)
+    expect((await page.request.get('/api/me')).status()).toBe(401)
     await context.close()
   })
 

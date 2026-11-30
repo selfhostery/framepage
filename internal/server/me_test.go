@@ -13,7 +13,7 @@ func patchMe(t *testing.T, c *client, body any) *http.Response {
 
 func getMe(t *testing.T, c *client) userBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/auth/me", nil)
+	resp := c.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var u userBody
 	decode(t, resp, &u)

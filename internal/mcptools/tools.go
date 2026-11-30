@@ -234,11 +234,12 @@ type searchOut struct {
 	Results []searchItem `json:"results"`
 }
 
-func strPtr(s string) *string {
-	if s == "" {
+// statusPtr is the status of an entry, nil when the movie is not on the list.
+func statusPtr(e *store.Entry) *string {
+	if e == nil {
 		return nil
 	}
-	return &s
+	return &e.Status
 }
 
 func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, searchOut, error) {
@@ -262,7 +263,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 	for _, h := range local {
 		seen[h.PublicID] = true
 		out.Results = append(out.Results, searchItem{
-			ID: h.PublicID, Title: h.Text(t.lang).Title, OriginalTitle: h.OriginalTitle, Year: h.Year, MyStatus: strPtr(h.Status),
+			ID: h.PublicID, Title: h.Text(t.lang).Title, OriginalTitle: h.OriginalTitle, Year: h.Year, MyStatus: statusPtr(h.Entry),
 		})
 	}
 	note := ""
@@ -282,7 +283,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 			}
 			seen[h.PublicID] = true
 			out.Results = append(out.Results, searchItem{
-				ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: catalog.YearOf(h.ReleaseDate), MyStatus: strPtr(h.Status),
+				ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: catalog.YearOf(h.ReleaseDate), MyStatus: statusPtr(h.Entry),
 			})
 		}
 	}

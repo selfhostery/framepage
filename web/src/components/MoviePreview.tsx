@@ -57,7 +57,7 @@ function PreviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const addAs = (status: Status) =>
     add.mutate(
       { id, status },
-      { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.status]) })) },
+      { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },
     )
 
   return (
@@ -111,9 +111,9 @@ function PreviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
 
               <FormError>{add.error ? movieErrorMessage(t, add.error) : null}</FormError>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                {m.status ? (
+                {m.entry ? (
                   <p className="flex items-center gap-2 text-sm font-semibold">
-                    {t('preview.inList')} <StatusChip status={m.status} />
+                    {t('preview.inList')} <StatusChip status={m.entry.status} />
                   </p>
                 ) : add.isPending ? (
                   <p role="status" className="text-sm font-semibold text-muted">
@@ -127,11 +127,9 @@ function PreviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
                 <Link to={`/movies/${m.id}`} onClick={onClose} className="text-accent-text hover:underline">
                   {t('preview.openPage')}
                 </Link>
-                {m.tmdbId !== undefined && (
-                  <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">
-                    {t('preview.openTmdb')}
-                  </a>
-                )}
+                <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">
+                  {t('preview.openTmdb')}
+                </a>
               </div>
             </div>
           </div>

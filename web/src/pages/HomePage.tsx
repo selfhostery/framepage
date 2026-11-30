@@ -102,10 +102,10 @@ export function HomePage() {
                     <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>
                     <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
                       {m.year}
-                      <StatusChip status={m.status} />
-                      {m.rating !== null && (
+                      <StatusChip status={m.entry.status} />
+                      {m.entry.rating !== null && (
                         <span className="font-semibold text-text">
-                          <span className="text-star">★</span> {formatRating(locale, m.rating)}
+                          <span className="text-star">★</span> {formatRating(locale, m.entry.rating)}
                         </span>
                       )}
                     </span>

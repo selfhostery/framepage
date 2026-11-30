@@ -171,7 +171,7 @@ func TestSetupCreatesAdminAndSignsIn(t *testing.T) {
 		t.Fatal("needsSetup must be false after setup")
 	}
 
-	me := c.do(t, http.MethodGet, "/api/auth/me", nil)
+	me := c.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, me, http.StatusOK)
 	var meBody userBody
 	decode(t, me, &meBody)
@@ -372,7 +372,7 @@ func TestLoginAndMe(t *testing.T) {
 	env.setupAdmin(t)
 	c := env.newClient()
 
-	expectError(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusUnauthorized, "unauthenticated")
+	expectError(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 
 	resp := c.login(t, strings.ToUpper(adminEmail), adminPassword) // e-mails are case-insensitive
 	expectStatus(t, resp, http.StatusOK)
@@ -384,7 +384,7 @@ func TestLoginAndMe(t *testing.T) {
 	if c.cookie(sessionCookie) == nil {
 		t.Fatal("login must set the session cookie")
 	}
-	me := c.do(t, http.MethodGet, "/api/auth/me", nil)
+	me := c.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, me, http.StatusOK)
 	var meBody userBody
 	decode(t, me, &meBody)
@@ -450,13 +450,13 @@ func TestLogoutEndsOnlyThisSession(t *testing.T) {
 	if phone.cookie(sessionCookie) != nil {
 		t.Fatal("logout must clear the cookie")
 	}
-	expectError(t, phone.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusUnauthorized, "unauthenticated")
+	expectError(t, phone.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 	// The session is dead on the server too, not just forgotten by the browser.
 	replay := env.newClient()
-	expectError(t, replay.doWith(t, http.MethodGet, "/api/auth/me", nil,
+	expectError(t, replay.doWith(t, http.MethodGet, "/api/me", nil,
 		map[string]string{"Cookie": sessionCookie + "=" + oldToken}), http.StatusUnauthorized, "unauthenticated")
 	// The other browser stays signed in.
-	expectStatus(t, desktop.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, desktop.do(t, http.MethodGet, "/api/me", nil), http.StatusOK)
 }
 
 func TestLogoutWhenSignedOut(t *testing.T) {
@@ -467,13 +467,13 @@ func TestLogoutWhenSignedOut(t *testing.T) {
 func TestExpiredSessionIsRefused(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
-	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusOK)
 
 	env.advance(29 * 24 * time.Hour)
-	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusOK)
 
 	env.advance(2 * 24 * time.Hour) // 31 days after sign-in
-	resp := c.do(t, http.MethodGet, "/api/auth/me", nil)
+	resp := c.do(t, http.MethodGet, "/api/me", nil)
 	expectError(t, resp, http.StatusUnauthorized, "unauthenticated")
 	if !strings.Contains(resp.Header.Get("Set-Cookie"), "Max-Age=0") {
 		t.Fatal("an expired session cookie should be cleared")
@@ -482,7 +482,7 @@ func TestExpiredSessionIsRefused(t *testing.T) {
 
 func TestGarbageSessionCookieIsIgnored(t *testing.T) {
 	c := newTestEnv(t).newClient()
-	resp := c.doWith(t, http.MethodGet, "/api/auth/me", nil, map[string]string{"Cookie": sessionCookie + "=garbage"})
+	resp := c.doWith(t, http.MethodGet, "/api/me", nil, map[string]string{"Cookie": sessionCookie + "=garbage"})
 	expectError(t, resp, http.StatusUnauthorized, "unauthenticated")
 	if !strings.Contains(resp.Header.Get("Set-Cookie"), "Max-Age=0") {
 		t.Fatal("an unknown session cookie should be cleared")
@@ -494,14 +494,14 @@ func TestRoleIsReadFromDatabaseEveryRequest(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
 	var u userBody
-	decode(t, c.do(t, http.MethodGet, "/api/auth/me", nil), &u)
+	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &u)
 	if u.Role != "admin" {
 		t.Fatalf("role = %q", u.Role)
 	}
 	if _, err := env.db.ExecContext(context.Background(), `UPDATE users SET role = 'user' WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	decode(t, c.do(t, http.MethodGet, "/api/auth/me", nil), &u)
+	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &u)
 	if u.Role != "user" {
 		t.Fatalf("role after the change = %q, want user", u.Role)
 	}
@@ -514,14 +514,14 @@ func TestSessionDiesWithItsUser(t *testing.T) {
 	if _, err := env.db.ExecContext(context.Background(), `DELETE FROM users`); err != nil {
 		t.Fatal(err)
 	}
-	expectError(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusUnauthorized, "unauthenticated")
+	expectError(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 }
 
 func TestPasswordHashNeverReturned(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
 	for _, resp := range []*http.Response{
-		c.do(t, http.MethodGet, "/api/auth/me", nil),
+		c.do(t, http.MethodGet, "/api/me", nil),
 		env.newClient().login(t, adminEmail, adminPassword),
 	} {
 		var raw map[string]any
@@ -569,7 +569,7 @@ func TestCrossSiteLogoutKeepsSession(t *testing.T) {
 	c := env.setupAdmin(t)
 	expectError(t, c.doWith(t, http.MethodPost, "/api/auth/logout", nil, map[string]string{"Sec-Fetch-Site": "cross-site"}),
 		http.StatusForbidden, "cross_site")
-	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusOK)
 }
 
 func TestSafeMethodsSkipCrossSiteGuard(t *testing.T) {

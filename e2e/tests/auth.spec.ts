@@ -32,7 +32,7 @@ test.describe('signed out', () => {
     await signInWithForm(page, ADMIN.email, newPassword())
     await expect(page.getByRole('alert')).toHaveText('Wrong e-mail or password.')
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    expect((await page.request.get('/api/auth/me')).status()).toBe(401)
+    expect((await page.request.get('/api/me')).status()).toBe(401)
   })
 
   test('an empty form asks to fill the fields', async ({ page }) => {
@@ -99,7 +99,7 @@ test.describe('signed out', () => {
 
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    expect((await page.request.get('/api/auth/me')).status()).toBe(401)
+    expect((await page.request.get('/api/me')).status()).toBe(401)
   })
 
   test('an error screen when the server is not reachable, and its retry works', async ({ page }) => {

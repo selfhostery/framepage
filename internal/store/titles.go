@@ -290,10 +290,11 @@ func (s *Store) TitleByTMDB(ctx context.Context, typ string, tmdbID int) (Title,
 	return ts[0], err
 }
 
-// SearchHit is a catalog match; Status is the searching user's status, or "".
+// SearchHit is a catalog match; Entry is the searching user's entry, nil if the
+// movie is not in their list.
 type SearchHit struct {
 	Title
-	Status string
+	Entry *Entry
 }
 
 // ftsQuery turns user input into an FTS5 query: every word must match the
@@ -319,7 +320,7 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 		return nil, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+titleColumns+`, COALESCE(e.status, '')
+		SELECT `+titleColumns+`, `+optEntryColumns+`
 		FROM titles_fts f
 		JOIN titles t ON t.id = f.rowid
 		LEFT JOIN list_entries e ON e.title_id = t.id AND e.user_id = ?
@@ -333,11 +334,15 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 	var hits []SearchHit
 	for rows.Next() {
 		var h SearchHit
-		t, err := scanTitle(rows, &h.Status)
+		var ne nullEntry
+		t, err := scanTitle(rows, ne.dest()...)
 		if err != nil {
 			return nil, err
 		}
 		h.Title = t
+		if h.Entry, err = ne.entry(userID, t.ID); err != nil {
+			return nil, err
+		}
 		hits = append(hits, h)
 	}
 	if err := rows.Err(); err != nil {
@@ -360,11 +365,11 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 }
 
 // KnownTMDB tells, for TMDB ids, which are already in the catalog and the
-// user's status for them.
+// user's entry for them (nil if not in their list).
 type KnownTMDB struct {
 	TitleID  int64
 	PublicID string
-	Status   string
+	Entry    *Entry
 }
 
 // LookupTMDB returns catalog info for the given TMDB ids of one type.
@@ -380,7 +385,7 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 		marks[i] = "?"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT t.tmdb_id, t.id, COALESCE(t.public_id, ''), COALESCE(e.status, '')
+		SELECT t.tmdb_id, t.id, COALESCE(t.public_id, ''), `+optEntryColumns+`
 		FROM titles t LEFT JOIN list_entries e ON e.title_id = t.id AND e.user_id = ?
 		WHERE t.type = ? AND t.tmdb_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
@@ -390,7 +395,12 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	for rows.Next() {
 		var tmdbID int
 		var k KnownTMDB
-		if err := rows.Scan(&tmdbID, &k.TitleID, &k.PublicID, &k.Status); err != nil {
+		var ne nullEntry
+		if err := rows.Scan(append([]any{&tmdbID, &k.TitleID, &k.PublicID}, ne.dest()...)...); err != nil {
+			return nil, err
+		}
+		var err error
+		if k.Entry, err = ne.entry(userID, k.TitleID); err != nil {
 			return nil, err
 		}
 		out[tmdbID] = k

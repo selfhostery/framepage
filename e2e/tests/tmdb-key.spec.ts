@@ -22,7 +22,7 @@ const masked = (last4: string) => `••••••••••••${last4}`
 
 /** What the server really holds, asked through the API. */
 async function savedKey(page: Page) {
-  return (await (await page.request.get('/api/admin/tmdb')).json()) as { configured: boolean; format?: string; last4?: string }
+  return (await (await page.request.get('/api/admin/tmdb')).json()) as { configured: boolean; format: string | null; last4: string | null; checkedAt: string | null }
 }
 
 async function clearKey(baseURL: string | undefined, playwright: typeof import('@playwright/test').request) {
@@ -99,7 +99,7 @@ test('no key yet: wrong keys are explained and nothing is saved', async ({ page 
   await check(page).click()
   await expect(s.getByRole('alert')).toHaveText('TMDB asks to slow down. Try again in a minute.')
 
-  expect(await savedKey(page)).toEqual({ configured: false })
+  expect(await savedKey(page)).toEqual({ configured: false, format: null, last4: null, checkedAt: null })
   await page.reload()
   await expect(keyField(page)).toBeVisible()
   await expect(s.getByText('Key works', { exact: false })).toHaveCount(0)
@@ -114,7 +114,7 @@ test('pasting does nothing by itself; the administrator saves with the button', 
   // Nothing was checked or saved on paste.
   await page.waitForTimeout(500)
   await expect(s.getByText('Checking the key with TMDB…')).toHaveCount(0)
-  expect(await savedKey(page)).toEqual({ configured: false })
+  expect(await savedKey(page)).toEqual({ configured: false, format: null, last4: null, checkedAt: null })
 
   await check(page).click()
   await expect(s.getByText('Key works · API Read Access Token')).toBeVisible()
@@ -161,7 +161,7 @@ test('deleting the key asks first', async ({ page }) => {
   await s.getByRole('button', { name: 'Delete key' }).click()
   await s.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(keyField(page)).toBeVisible()
-  expect(await savedKey(page)).toEqual({ configured: false })
+  expect(await savedKey(page)).toEqual({ configured: false, format: null, last4: null, checkedAt: null })
   await page.reload()
   await expect(keyField(page)).toBeVisible()
 })
@@ -192,7 +192,7 @@ async function russian(page: Page) {
 
 test('a regular user does not see server settings', async ({ page }) => {
   // The server refuses a non-administrator too (API tests); here the page for it is not offered.
-  await page.route('**/api/auth/me', async (route) => {
+  await page.route('**/api/me', async (route) => {
     const res = await route.fetch()
     const me = await res.json()
     await route.fulfill({ response: res, json: { ...me, role: 'user' } })

@@ -43,7 +43,7 @@ type posterSet struct {
 
 func setPoster(t *testing.T, c *client, id string, lang string, path any) posterSet {
 	t.Helper()
-	resp := c.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster", id), map[string]any{"lang": lang, "path": path})
+	resp := c.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=%s", id, lang), map[string]any{"path": path})
 	expectStatus(t, resp, http.StatusOK)
 	var b posterSet
 	decode(t, resp, &b)
@@ -79,7 +79,7 @@ func listPoster(t *testing.T, c *client, lang string) string {
 // addEN adds a movie to the list and returns it as the add response shows it in English.
 func addEN(t *testing.T, c *client, tmdbID int) movieBody {
 	t.Helper()
-	resp := c.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(tmdbID), "status": "planning", "lang": "en"})
+	resp := c.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": pidOf(tmdbID), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	var m movieBody
 	decode(t, resp, &m)
@@ -196,13 +196,13 @@ func TestPosterChoiceOnlyWhileInTheList(t *testing.T) {
 	if r := searchLocal(t, user, "interstellar", "en"); len(r) != 1 || r[0].PosterPath != "/interstellar.jpg" {
 		t.Fatalf("search after remove: %+v", r)
 	}
-	expectError(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster", m.ID), map[string]any{"lang": "en", "path": nil}),
+	expectError(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=en", m.ID), map[string]any{"path": nil}),
 		http.StatusNotFound, "not_in_list")
 	expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID), nil),
 		http.StatusNotFound, "not_in_list")
 
 	// Undo of the removal brings the poster back.
-	expectStatus(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s", m.ID), removed), http.StatusOK)
+	expectStatus(t, user.do(t, http.MethodPost, fmt.Sprintf("/api/list/%s/restore", m.ID), removed), http.StatusCreated)
 	if d := details(t, user, 157336, "en"); d.PosterPath != "/interstellar-en-2.jpg" || !d.PosterCustom {
 		t.Fatalf("restored: %+v", d)
 	}
@@ -219,29 +219,23 @@ func TestPosterEndpointsErrors(t *testing.T) {
 	path := fmt.Sprintf("/api/list/%s/poster", m.ID)
 
 	bad := []map[string]any{
-		{"lang": "de", "path": "/a.jpg"},
-		{"lang": "", "path": "/a.jpg"},
-		{"lang": "en", "path": "a.jpg"},
-		{"lang": "en", "path": "/dir/a.jpg"},
-		{"lang": "en", "path": "/a.gif"},
-		{"lang": "en", "path": "/a b.jpg"},
-		{"lang": "en", "path": "http://x.example/a.jpg"},
-		{"lang": "en", "path": "/../a.jpg"},
-		{"lang": "en", "path": ""},
+		{"path": "a.jpg"},
+		{"path": "/dir/a.jpg"},
+		{"path": "/a.gif"},
+		{"path": "/a b.jpg"},
+		{"path": "http://x.example/a.jpg"},
+		{"path": "/../a.jpg"},
+		{"path": ""},
 	}
 	for _, body := range bad {
-		e := expectError(t, user.do(t, http.MethodPut, path, body), http.StatusUnprocessableEntity, "validation_failed")
-		field := "path"
-		if body["lang"] != "en" {
-			field = "lang"
-		}
-		if _, ok := e.Fields[field]; !ok {
-			t.Fatalf("%v: fields = %v, want %s", body, e.Fields, field)
+		e := expectError(t, user.do(t, http.MethodPut, path+"?lang=en", body), http.StatusUnprocessableEntity, "validation_failed")
+		if _, ok := e.Fields["path"]; !ok {
+			t.Fatalf("%v: fields = %v, want path", body, e.Fields)
 		}
 	}
 	// Leaving "path" out must not clear the choice: it is `required`.
 	setPoster(t, user, m.ID, "en", "/kept.jpg")
-	e := expectError(t, user.do(t, http.MethodPut, path, map[string]any{"lang": "en"}), http.StatusUnprocessableEntity, "validation_failed")
+	e := expectError(t, user.do(t, http.MethodPut, path+"?lang=en", map[string]any{}), http.StatusUnprocessableEntity, "validation_failed")
 	if e.Fields["path"] != "required" {
 		t.Fatalf("fields = %v, want path: required", e.Fields)
 	}
@@ -257,26 +251,26 @@ func TestPosterEndpointsErrors(t *testing.T) {
 	}
 	// Only names the image cache can serve: no dots but the extension's, at most 100 characters, no folders.
 	for _, p := range []string{"/a_b-c.1.png", "/" + strings.Repeat("a", 101) + ".jpg", "/a/b.jpg", "a.jpg"} {
-		resp := user.do(t, http.MethodPut, path, map[string]any{"lang": "en", "path": p})
+		resp := user.do(t, http.MethodPut, path+"?lang=en", map[string]any{"path": p})
 		if e := expectError(t, resp, http.StatusUnprocessableEntity, "validation_failed"); e.Fields["path"] != "invalid" {
 			t.Fatalf("%q: fields = %v, want path: invalid", p, e.Fields)
 		}
 	}
 	setPoster(t, user, m.ID, "en", "/"+strings.Repeat("a", 100)+".jpg")
-	e = expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=de", m.ID), nil), http.StatusUnprocessableEntity, "validation_failed")
-	if _, ok := e.Fields["lang"]; !ok {
-		t.Fatalf("lang field: %v", e.Fields)
+	// A missing or unknown ?lang is not an error: the account's language is used (here none is saved: English).
+	for _, q := range []string{"", "?lang=de"} {
+		resp := user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters%s", m.ID, q), nil)
+		expectStatus(t, resp, http.StatusOK)
 	}
-	expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters", m.ID), nil), http.StatusUnprocessableEntity, "validation_failed")
 
 	// Someone else's movie, an unknown id and a guest.
 	boris := env.registerUser(t, "boris@example.com", newPassword())
-	expectError(t, boris.do(t, http.MethodPut, path, map[string]any{"lang": "en", "path": "/a.jpg"}), http.StatusNotFound, "not_in_list")
+	expectError(t, boris.do(t, http.MethodPut, path+"?lang=en", map[string]any{"path": "/a.jpg"}), http.StatusNotFound, "not_in_list")
 	expectError(t, boris.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID), nil), http.StatusNotFound, "not_in_list")
-	expectError(t, user.do(t, http.MethodPut, "/api/list/999999/poster", map[string]any{"lang": "en", "path": nil}), http.StatusNotFound, "not_in_list")
+	expectError(t, user.do(t, http.MethodPut, "/api/list/999999/poster?lang=en", map[string]any{"path": nil}), http.StatusNotFound, "not_in_list")
 	guest := env.newClient()
 	expectError(t, guest.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID), nil), http.StatusUnauthorized, "unauthenticated")
-	expectError(t, guest.do(t, http.MethodPut, path, map[string]any{"lang": "en", "path": nil}), http.StatusUnauthorized, "unauthenticated")
+	expectError(t, guest.do(t, http.MethodPut, path+"?lang=en", map[string]any{"path": nil}), http.StatusUnauthorized, "unauthenticated")
 
 	// Picking a poster needs no TMDB key; listing the posters does.
 	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)

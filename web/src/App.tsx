@@ -27,8 +27,8 @@ export function App() {
     void setup.refetch()
     void me.refetch()
   }
-  // Setup first: on a fresh server the setup form shows even if /auth/me fails,
-  // and a failing /auth/me never replaces a form that is being filled in.
+  // Setup first: on a fresh server the setup form shows even if /me fails,
+  // and a failing /me never replaces a form that is being filled in.
   if (setup.isError) return <Splash error onRetry={retry} />
   if (setup.isPending) return <Splash />
   if (setup.data.needsSetup) return <SetupPage />

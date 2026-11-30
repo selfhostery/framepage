@@ -172,8 +172,8 @@ func (s *Service) SearchLocal(ctx context.Context, userID int64, query string) (
 // TMDBHit is a TMDB search result, marked if it's already in the catalog.
 type TMDBHit struct {
 	tmdb.SearchResult
-	PublicID string // the movie's public id (known without the catalog: it encodes the TMDB id)
-	Status   string // user's status, "" if not in their list
+	PublicID string       // the movie's public id (known without the catalog: it encodes the TMDB id)
+	Entry    *store.Entry // the user's entry, nil if not in their list
 }
 
 // SearchTMDB searches TMDB in lang. ErrNoKey when no key is configured.
@@ -202,7 +202,7 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 		if !ok {
 			continue
 		}
-		hits = append(hits, TMDBHit{SearchResult: r, PublicID: pid, Status: known[r.ID].Status})
+		hits = append(hits, TMDBHit{SearchResult: r, PublicID: pid, Entry: known[r.ID].Entry})
 	}
 	return hits, nil
 }
@@ -211,9 +211,8 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 // from the catalog: a movie that isn't there yet is imported from TMDB first
 // (every language), so the catalog fills up as people look at movies.
 type Preview struct {
-	Title  store.Title
-	Status string // user's status, "" if not in their list
-	Entry  *store.Entry
+	Title store.Title
+	Entry *store.Entry // the user's entry, nil if not in their list
 }
 
 // Movie returns a movie by its public id, for the preview and the movie page.
@@ -274,7 +273,6 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)
 	switch {
 	case err == nil:
-		p.Status = e.Status
 		p.Entry = &e
 	case !errors.Is(err, store.ErrNotFound):
 		return Preview{}, err

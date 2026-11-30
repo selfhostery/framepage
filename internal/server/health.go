@@ -9,12 +9,13 @@ import (
 )
 
 type healthResponse struct {
-	Status  string `json:"status"`
-	Version string `json:"version"`
+	Status  string  `json:"status"`
+	Version *string `json:"version"` // null unless the caller is signed in
 }
 
 // handleHealth reports whether the server and its database are usable.
-// GET /api/health → 200 {"status": "ok", "version": "…"}, or 503 db_unavailable
+// GET /api/health → 200 {"status": "ok", "version": "…" | null} (the version
+// only for a signed-in user: anyone may ask, so it says no more than needed), or 503 db_unavailable
 // when the database does not answer.
 func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -24,5 +25,10 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "db_unavailable", "database is not available")
 		return
 	}
-	writeJSON(w, http.StatusOK, healthResponse{Status: "ok", Version: version.Version})
+	res := healthResponse{Status: "ok"}
+	if _, ok := currentUser(r); ok {
+		v := version.Version
+		res.Version = &v
+	}
+	writeJSON(w, http.StatusOK, res)
 }

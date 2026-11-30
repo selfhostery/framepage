@@ -162,7 +162,7 @@ func TestSearchPutsMyListFirstAndShowsStatus(t *testing.T) {
 	if err != nil || len(hits) != 2 {
 		t.Fatalf("hits=%v err=%v", hits, err)
 	}
-	if hits[0].TMDBID != 777 || hits[0].Status != StatusPlanning || hits[1].ID != saved[1].ID || hits[1].Status != "" {
+	if hits[0].TMDBID != 777 || hits[0].Entry == nil || hits[0].Entry.Status != StatusPlanning || hits[0].Entry.AddedAt.IsZero() || hits[1].ID != saved[1].ID || hits[1].Entry != nil {
 		t.Fatalf("order/status: %+v", hits)
 	}
 }
@@ -194,7 +194,7 @@ func TestEntriesAndLookup(t *testing.T) {
 	}
 
 	known, err := s.LookupTMDB(ctx, u.ID, TitleTypeMovie, []int{157336, 194, 424242})
-	if err != nil || len(known) != 2 || known[157336].Status != StatusPlanning || known[194].Status != "" || known[194].TitleID != saved[2].ID {
+	if err != nil || len(known) != 2 || known[157336].Entry == nil || known[157336].Entry.Status != StatusPlanning || known[157336].Entry.UpdatedAt.IsZero() || known[194].Entry != nil || known[194].TitleID != saved[2].ID {
 		t.Fatalf("lookup: %+v %v", known, err)
 	}
 }

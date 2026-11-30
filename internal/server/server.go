@@ -109,7 +109,7 @@ func New(d Deps) http.Handler {
 
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	mux.Handle("GET /api/auth/me", s.requireUser(http.HandlerFunc(s.handleMe)))
+	mux.Handle("GET /api/me", s.requireUser(http.HandlerFunc(s.handleMe)))
 	mux.Handle("PATCH /api/me", s.requireUser(http.HandlerFunc(s.handleUpdateMe)))
 	mux.Handle("GET /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleListTokens)))
 	mux.Handle("POST /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleCreateToken)))
@@ -131,7 +131,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/list", s.requireUser(http.HandlerFunc(s.handleList)))
 	mux.Handle("POST /api/list", s.requireUser(http.HandlerFunc(s.handleAddToList)))
 	mux.Handle("PATCH /api/list/{id}", s.requireUser(http.HandlerFunc(s.handleUpdateEntry)))
-	mux.Handle("PUT /api/list/{id}", s.requireUser(http.HandlerFunc(s.handlePutEntry)))
+	mux.Handle("POST /api/list/{id}/restore", s.requireUser(http.HandlerFunc(s.handleRestoreEntry)))
 	mux.Handle("DELETE /api/list/{id}", s.requireUser(http.HandlerFunc(s.handleRemoveEntry)))
 	mux.Handle("GET /api/list/{id}/posters", s.requireUser(http.HandlerFunc(s.handlePosters)))
 	mux.Handle("PUT /api/list/{id}/poster", s.requireUser(http.HandlerFunc(s.handleSetPoster)))

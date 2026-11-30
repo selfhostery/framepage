@@ -6,11 +6,11 @@ import { useLocale } from '../lib/useLocale'
 export function MovieMeta({ movie: m, className = 'text-sm text-muted' }: { movie: Movie; className?: string }) {
   const { t } = useTranslation()
   const runtime = m.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
-  return <p className={className}>{[m.year, runtime, m.directors?.join(', ')].filter(Boolean).join(' · ')}</p>
+  return <p className={className}>{[m.year, runtime, m.directors.join(', ')].filter(Boolean).join(' · ')}</p>
 }
 
-export function Genres({ genres, className = 'ring-line' }: { genres?: string[]; className?: string }) {
-  if (!genres?.length) return null
+export function Genres({ genres, className = 'ring-line' }: { genres: string[]; className?: string }) {
+  if (!genres.length) return null
   return (
     <ul className="flex flex-wrap gap-1.5">
       {genres.map((g) => (
@@ -26,7 +26,7 @@ export function Genres({ genres, className = 'ring-line' }: { genres?: string[];
 export function TMDBRating({ movie: m, className = 'text-sm' }: { movie: Movie; className?: string }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  if (m.voteAverage === undefined) return null
+  if (m.voteAverage === null) return null
   return (
     <p className={className}>
       <b className="text-star">★ {m.voteAverage.toFixed(1)}</b>{' '}

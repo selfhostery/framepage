@@ -94,11 +94,11 @@ func TestSearchTMDBMarksWhatIsInTheCatalog(t *testing.T) {
 		t.Fatalf("no match: %+v %v", hits, err)
 	}
 	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en")
-	if err != nil || len(hits) != 1 || hits[0].ID != 157336 || hits[0].PublicID != pid(157336) || hits[0].Status != store.StatusCompleted {
+	if err != nil || len(hits) != 1 || hits[0].ID != 157336 || hits[0].PublicID != pid(157336) || hits[0].Entry == nil || hits[0].Entry.Status != store.StatusCompleted {
 		t.Fatalf("hits: %+v %v", hits, err)
 	}
 	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "arrival", "en")
-	if err != nil || len(hits) != 1 || hits[0].PublicID != pid(329865) || hits[0].Status != "" {
+	if err != nil || len(hits) != 1 || hits[0].PublicID != pid(329865) || hits[0].Entry != nil {
 		t.Fatalf("not in the catalog: %+v %v", hits, err)
 	}
 }
@@ -194,7 +194,7 @@ func TestPreview(t *testing.T) {
 	// Not in the catalog: imported in every language (one request per language), then found by search.
 	before := tmdbfake.Requests.Load()
 	p, err := e.svc.Movie(ctx, e.user.ID, pid(129))
-	if err != nil || p.Status != "" || p.Title.ID == 0 || p.Title.Text("ru").Title != "Унесённые призраками" ||
+	if err != nil || p.Entry != nil || p.Title.ID == 0 || p.Title.Text("ru").Title != "Унесённые призраками" ||
 		p.Title.Text("ru").Directors[0] != "Хаяо Миядзаки" || p.Title.Text("en").Title != "Spirited Away" {
 		t.Fatalf("imported: %+v %v", p, err)
 	}
@@ -211,7 +211,7 @@ func TestPreview(t *testing.T) {
 	}
 	before = tmdbfake.Requests.Load()
 	p, err = e.svc.Movie(ctx, e.user.ID, pid(129))
-	if err != nil || p.Status != store.StatusDropped || p.Title.Text("en").Title != "Spirited Away" || tmdbfake.Requests.Load() != before {
+	if err != nil || p.Entry == nil || p.Entry.Status != store.StatusDropped || p.Title.Text("en").Title != "Spirited Away" || tmdbfake.Requests.Load() != before {
 		t.Fatalf("from the catalog: %+v %v (TMDB calls: %d)", p, err, tmdbfake.Requests.Load()-before)
 	}
 

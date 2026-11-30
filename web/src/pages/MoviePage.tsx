@@ -54,11 +54,9 @@ export function MoviePage() {
             <Genres genres={m.genres} className="ring-white/30" />
             <div className="flex flex-wrap items-center gap-4">
               <TMDBRating movie={m} className="text-lg" />
-              {m.tmdbId !== undefined && (
-                <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-amber hover:underline">
-                  {t('preview.openTmdb')}
-                </a>
-              )}
+              <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-amber hover:underline">
+                {t('preview.openTmdb')}
+              </a>
             </div>
             {m.overview && <p className="max-w-prose leading-relaxed text-white/90">{m.overview}</p>}
           </div>
@@ -72,7 +70,7 @@ export function MoviePage() {
           {t('movie.about')}
         </h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-          {!!m.directors?.length && (
+          {m.directors.length > 0 && (
             <>
               <dt className="text-muted">{t('movie.director')}</dt>
               <dd>{m.directors.join(', ')}</dd>
@@ -90,13 +88,13 @@ export function MoviePage() {
               <dd>{runtime}</dd>
             </>
           )}
-          {!!m.genres?.length && (
+          {m.genres.length > 0 && (
             <>
               <dt className="text-muted">{t('movie.genres')}</dt>
               <dd>{m.genres.join(', ')}</dd>
             </>
           )}
-          {m.voteAverage !== undefined && (
+          {m.voteAverage !== null && (
             <>
               <dt className="text-muted">{t('movie.tmdbRating')}</dt>
               <dd>
@@ -176,7 +174,7 @@ function MineSection({ movie: m }: { movie: Movie }) {
               onAdd={(status) =>
                 add.mutate(
                   { id: m.id, status },
-                  { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.status]) })) },
+                  { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },
                 )
               }
             />
