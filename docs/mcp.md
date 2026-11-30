@@ -1,6 +1,6 @@
 # MCP: Framepage for AI assistants
 
-> **Status: design, not built yet.** This document is the plan the next pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works.
+> **Status: built.** The endpoint and the six tools work (code: `internal/mcptools` and `internal/server/mcp.go`). Tokens are made with `POST /api/me/tokens` until the **Access tokens** screen in Settings is built (see [Pull requests](#pull-requests)).
 
 Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what are my highest-rated movies?", "add Arrival to my list", "I watched Dune, 8 out of 10".
 
@@ -25,7 +25,7 @@ Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (
 
 ## Personal access tokens
 
-An assistant signs in with a **personal access token** that the user creates in the web app (**Settings → Access tokens**).
+An assistant signs in with a **personal access token** that the user creates in the web app (**Settings → Access tokens**; that screen is still to come — until then a token is made with `POST /api/me/tokens`, below).
 
 - **Shown once.** The token is shown only right after it is created; the server keeps only its SHA-256 (like session tokens). A lost token is deleted and a new one made.
 - **Format:** `fpat_` + 43 characters (32 random bytes, base64url), e.g. `fpat_3q2-…`. The prefix tells people and secret scanners what it is.
@@ -46,11 +46,11 @@ Endpoints (built; in `api/openapi.yaml`), all for the signed-in user only:
 | `POST /api/me/tokens` `{name, scopes, expiresInDays}` | 201 with the token **once**, plus the same fields |
 | `DELETE /api/me/tokens/{id}` | revoke |
 
-A request to `/mcp` without a token, with an unknown, expired or deleted token, or with a token that lacks a needed scope gets **401** (or **403** for a missing scope) with `WWW-Authenticate: Bearer`, as the SDK's `RequireBearerToken` does. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
+A request to `/mcp` without a token, or with an unknown, expired or deleted one, gets **401** with `WWW-Authenticate: Bearer` and the server's usual JSON error, code `unauthenticated`. A token's scopes decide which tools exist: a `read`-only token is never shown the write tools (`add_to_my_list`, `update_my_movie`, `remove_from_my_list`), so there is nothing to refuse. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
 
 ## Tools
 
-Six tools. Their names are verbs about *my list*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
+Six tools (three for a `read`-only token). Their names are verbs about *my list*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
 
 | Tool | Scope | Annotations | What it does |
 |---|---|---|---|
@@ -72,7 +72,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### `search_movies`
 
 - **Input:** `query` (string, required), `limit` (1–20, default 10).
-- **Output:** `results`: `id`, `title`, `original_title`, `year`, `my_status` (`null` when not on my list). The catalog's matches come first (my own first of all), then TMDB's, without repeats — the order of the web app's search. Without a TMDB key only the catalog is searched.
+- **Output:** `results`: `id`, `title`, `original_title`, `year`, `my_status` (`null` when not on my list). The catalog's matches come first (my own first of all), then TMDB's, without repeats — the order of the web app's search. Without a TMDB key only the catalog is searched; if TMDB can't be reached the catalog's matches are returned with a note in the text.
 - **Description (for the model):** "Search for movies by title (any language). Use it to find a movie's id before get_movie or add_to_my_list. Results include whether each movie is already on the user's list."
 
 ### `get_movie`
@@ -106,13 +106,13 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 - **Language:** titles, genres and overviews come in the language of the user's account (**Settings → Language**), English when none is chosen.
 - **Statuses** are the API's: `planning` (*Plan to watch*), `completed` (*Watched*), `dropped` (*Dropped*). Series will add `in_progress` and `paused`.
-- **Errors a model can act on** — an unknown id, a movie not on the list, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. Protocol errors (bad JSON, unknown tool) are JSON-RPC errors, from the SDK.
+- **Errors a model can act on** — an unknown id, a movie not on the list, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. So do arguments that don't fit a tool's schema (a number for `query`, say): the SDK answers them the same way. An unknown tool or invalid protocol parameters are JSON-RPC errors, from the SDK. A request the transport refuses before MCP starts gets the server's usual JSON error with its HTTP status: no or a bad token (`unauthenticated`, `forbidden`), a wrong method (`method_not_allowed`), a body that isn't JSON (`unsupported_media_type`), and a malformed body or an `Accept` without both `application/json` and `text/event-stream` (`bad_request`).
 
 No resources or prompts for now: the tools cover what an assistant needs, and every client supports tools.
 
 ## Connecting an assistant
 
-Create a token (**Settings → Access tokens**; `read` and `write` to let the assistant change your list), then:
+Create a token (**Settings → Access tokens** once it exists; for now `POST /api/me/tokens`; `read` and `write` to let the assistant change your list), then:
 
 **Claude Code**
 
@@ -149,21 +149,21 @@ The server must be reachable from where the assistant runs — on the same tailn
 - **Not in the shell history either:** the setup examples read the token into a variable instead of typing it into a command; for a computer shared with others there is a setup that keeps it off the command line too (`.mcp.json` with `${FRAMEPAGE_TOKEN}`).
 - **Hashes only** in the database; a stolen database copy holds no working tokens.
 - **No cookies on `/mcp`:** it ignores the session cookie, so a web page can't make a signed-in browser call it (CSRF does not apply).
-- **Origin check:** a request carrying an `Origin` header that isn't the server's own is refused (403), against DNS rebinding.
+- **Origin check:** a request carrying an `Origin` header whose host isn't the one the request was sent to is refused (403, code `forbidden_origin`), against DNS rebinding. Assistants send no `Origin`. The SDK's own guard (refusing a loopback connection with a non-local `Host`) is off: a reverse proxy on the same machine sends exactly that, and rebinding can't use `/mcp` anyway — it needs a bearer token, never a cookie.
 - **Least power:** `read`-only tokens for assistants that only need to look; no administrator tools at all; expiry by default.
 - Session binding (`TokenInfo.UserID`) is set for the SDK, though in stateless mode there are no sessions to hijack.
 
 ## Tests
 
 - **API tests** for the token endpoints, like every endpoint (`httptest`, a real SQLite database, answers checked against `api/openapi.yaml`).
-- **MCP tests** with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their schemas, every tool's success and error results, authentication (no token, wrong, expired, deleted, `read` token calling a `write` tool), the Origin check, the rating rule, and that a search result's `id` can be opened and added.
+- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, and that one user's list never shows in another's.
 - **UI tests** for the **Access tokens** screen: create (the token is shown once), list, revoke.
 
 ## Pull requests
 
 1. **This design** (`docs/mcp.md`, roadmap link).
 2. **Personal access tokens, API:** the table and migration, `/api/me/tokens`, the verifier the MCP endpoint will use, API tests, `api/openapi.yaml`, `docs/database.md`.
-3. **The MCP endpoint and its tools:** `/mcp`, the six tools, MCP tests, this document updated from *design* to *how it works*.
+3. **The MCP endpoint and its tools** (done): `/mcp`, the six tools, MCP tests, this document updated from *design* to *how it works*.
 4. **The Access tokens screen** in Settings, after its prototype is approved, with UI tests.
 
 ## Later

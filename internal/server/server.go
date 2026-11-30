@@ -137,6 +137,9 @@ func New(d Deps) http.Handler {
 	mux.Handle("PUT /api/list/{id}/poster", s.requireUser(http.HandlerFunc(s.handleSetPoster)))
 	mux.Handle("GET /api/images/{size}/{file}", s.requireUser(http.HandlerFunc(s.handleImage)))
 
+	// MCP is another protocol with its own errors and no cookies, so it sits outside /api.
+	mux.Handle("/mcp", s.mcpHandler())
+
 	// Unknown API paths answer with a JSON 404, so API clients always get the same error shape.
 	mux.HandleFunc("/api/", s.handleAPINotFound)
 	// Everything else is the web app.
