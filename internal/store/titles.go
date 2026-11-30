@@ -31,7 +31,6 @@ type Title struct {
 	BackdropPath     string
 	VoteAverage      *float64
 	VoteCount        *int
-	Directors        []string
 	Countries        []string // ISO 3166-1 codes
 	CreatedAt        time.Time
 	RefreshedAt      time.Time
@@ -50,12 +49,11 @@ type TitleText struct {
 	Genres       []string
 	PosterPath   string
 	BackdropPath string
-	Directors    []string
 }
 
 // Text returns everything language-dependent in lang. Missing pieces fall
 // back to English, then Russian, then the title-level values (original title,
-// fallback poster/backdrop/directors).
+// fallback poster/backdrop).
 func (t Title) Text(lang string) TitleText {
 	var out TitleText
 	for _, l := range []string{lang, "en", "ru"} {
@@ -78,9 +76,6 @@ func (t Title) Text(lang string) TitleText {
 		if out.BackdropPath == "" {
 			out.BackdropPath = tx.BackdropPath
 		}
-		if len(out.Directors) == 0 {
-			out.Directors = tx.Directors
-		}
 	}
 	if out.Title == "" {
 		out.Title = t.OriginalTitle
@@ -90,9 +85,6 @@ func (t Title) Text(lang string) TitleText {
 	}
 	if out.BackdropPath == "" {
 		out.BackdropPath = t.BackdropPath
-	}
-	if len(out.Directors) == 0 {
-		out.Directors = t.Directors
 	}
 	return out
 }
@@ -106,16 +98,16 @@ func NormalizeSearch(s string) string {
 }
 
 const titleColumns = `t.id, COALESCE(t.public_id, ''), t.type, t.tmdb_id, t.original_title, t.original_language, t.release_date, t.year,
-	t.runtime, t.poster_path, t.backdrop_path, t.vote_average, t.vote_count, t.directors, t.countries,
+	t.runtime, t.poster_path, t.backdrop_path, t.vote_average, t.vote_count, t.countries,
 	t.created_at, t.refreshed_at`
 
 func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error) {
 	var t Title
 	var year, runtime, votes sql.NullInt64
 	var avg sql.NullFloat64
-	var directors, countries, created, refreshed string
+	var countries, created, refreshed string
 	dest := []any{&t.ID, &t.PublicID, &t.Type, &t.TMDBID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
-		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &directors, &countries, &created, &refreshed}
+		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &countries, &created, &refreshed}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Title{}, ErrNotFound
@@ -136,9 +128,6 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	}
 	if avg.Valid {
 		t.VoteAverage = &avg.Float64
-	}
-	if err := json.Unmarshal([]byte(directors), &t.Directors); err != nil {
-		return Title{}, fmt.Errorf("title %d directors: %w", t.ID, err)
 	}
 	if err := json.Unmarshal([]byte(countries), &t.Countries); err != nil {
 		return Title{}, fmt.Errorf("title %d countries: %w", t.ID, err)
@@ -167,7 +156,7 @@ func (s *Store) loadTexts(ctx context.Context, titles []Title) error {
 		args[i] = t.ID
 		marks[i] = "?"
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT title_id, lang, title, overview, genres, poster_path, backdrop_path, directors
+	rows, err := s.db.QueryContext(ctx, `SELECT title_id, lang, title, overview, genres, poster_path, backdrop_path
 		FROM title_texts WHERE title_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
 		return err
@@ -175,16 +164,13 @@ func (s *Store) loadTexts(ctx context.Context, titles []Title) error {
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var lang, genres, directors string
+		var lang, genres string
 		var tx TitleText
-		if err := rows.Scan(&id, &lang, &tx.Title, &tx.Overview, &genres, &tx.PosterPath, &tx.BackdropPath, &directors); err != nil {
+		if err := rows.Scan(&id, &lang, &tx.Title, &tx.Overview, &genres, &tx.PosterPath, &tx.BackdropPath); err != nil {
 			return err
 		}
 		if err := json.Unmarshal([]byte(genres), &tx.Genres); err != nil {
 			return fmt.Errorf("title %d genres: %w", id, err)
-		}
-		if err := json.Unmarshal([]byte(directors), &tx.Directors); err != nil {
-			return fmt.Errorf("title %d directors: %w", id, err)
 		}
 		titles[idx[id]].Texts[lang] = tx
 	}
@@ -200,8 +186,23 @@ func jsonList(v []string) string {
 }
 
 // UpsertTitle saves a work from TMDB (insert, or refresh if it exists) with
-// its texts and search index entry, in one transaction.
+// its texts and search index entry, in one transaction. Its credits stay as
+// they are; ImportTitle replaces them too.
 func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title, error) {
+	return s.upsertTitle(ctx, t, nil, now)
+}
+
+// ImportTitle is UpsertTitle plus the movie's credits, replaced as a whole in
+// the same transaction (an empty, non-nil list removes them all).
+func (s *Store) ImportTitle(ctx context.Context, t Title, credits []CreditInput, now time.Time) (Title, error) {
+	if credits == nil {
+		credits = []CreditInput{}
+	}
+	return s.upsertTitle(ctx, t, credits, now)
+}
+
+// upsertTitle: credits == nil leaves the movie's credits alone.
+func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput, now time.Time) (Title, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Title{}, err
@@ -215,17 +216,17 @@ func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title,
 	var id int64
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO titles (public_id, type, tmdb_id, original_title, original_language, release_date, year, runtime,
-			poster_path, backdrop_path, vote_average, vote_count, directors, countries, created_at, refreshed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			poster_path, backdrop_path, vote_average, vote_count, countries, created_at, refreshed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (type, tmdb_id) DO UPDATE SET
 			original_title = excluded.original_title, original_language = excluded.original_language,
 			release_date = excluded.release_date, year = excluded.year, runtime = excluded.runtime,
 			poster_path = excluded.poster_path, backdrop_path = excluded.backdrop_path,
 			vote_average = excluded.vote_average, vote_count = excluded.vote_count,
-			directors = excluded.directors, countries = excluded.countries, refreshed_at = excluded.refreshed_at
+			countries = excluded.countries, refreshed_at = excluded.refreshed_at
 		RETURNING id`,
 		titlePublicID(t.Type, t.TMDBID), t.Type, t.TMDBID, t.OriginalTitle, t.OriginalLanguage, t.ReleaseDate, t.Year, t.Runtime,
-		t.PosterPath, t.BackdropPath, t.VoteAverage, t.VoteCount, jsonList(t.Directors), jsonList(t.Countries),
+		t.PosterPath, t.BackdropPath, t.VoteAverage, t.VoteCount, jsonList(t.Countries),
 		formatTime(now), formatTime(now)).Scan(&id)
 	if err != nil {
 		return Title{}, fmt.Errorf("upsert title: %w", err)
@@ -234,16 +235,26 @@ func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title,
 	names := []string{t.OriginalTitle}
 	for lang, text := range t.Texts {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO title_texts (title_id, lang, title, overview, genres, poster_path, backdrop_path, directors)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO title_texts (title_id, lang, title, overview, genres, poster_path, backdrop_path)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (title_id, lang) DO UPDATE SET title = excluded.title, overview = excluded.overview,
-				genres = excluded.genres, poster_path = excluded.poster_path, backdrop_path = excluded.backdrop_path,
-				directors = excluded.directors`,
-			id, lang, text.Title, text.Overview, jsonList(text.Genres), text.PosterPath, text.BackdropPath, jsonList(text.Directors)); err != nil {
+				genres = excluded.genres, poster_path = excluded.poster_path, backdrop_path = excluded.backdrop_path`,
+			id, lang, text.Title, text.Overview, jsonList(text.Genres), text.PosterPath, text.BackdropPath); err != nil {
 			return Title{}, fmt.Errorf("upsert title text: %w", err)
 		}
 		names = append(names, text.Title)
 	}
+	if credits != nil {
+		if err := replaceCredits(ctx, tx, id, credits, now); err != nil {
+			return Title{}, err
+		}
+	}
+	// The directors' names, in every language, are searchable too.
+	directors, err := directorNames(ctx, tx, id)
+	if err != nil {
+		return Title{}, err
+	}
+	names = append(names, directors...)
 	if _, err := tx.ExecContext(ctx, `DELETE FROM titles_fts WHERE rowid = ?`, id); err != nil {
 		return Title{}, err
 	}

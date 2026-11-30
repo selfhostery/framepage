@@ -16,7 +16,7 @@ func intp(v int) *int { return &v }
 func sampleTitles() []Title {
 	return []Title{
 		{Type: TitleTypeMovie, TMDBID: 157336, OriginalTitle: "Interstellar", OriginalLanguage: "en", ReleaseDate: "2014-11-05",
-			Year: intp(2014), Runtime: intp(169), PosterPath: "/inter.jpg", Directors: []string{"Christopher Nolan"}, Countries: []string{"US", "GB"},
+			Year: intp(2014), Runtime: intp(169), PosterPath: "/inter.jpg", Countries: []string{"US", "GB"},
 			Texts: map[string]TitleText{
 				"ru": {Title: "Интерстеллар", Overview: "Про червоточину.", Genres: []string{"Приключения", "Фантастика"}},
 				"en": {Title: "Interstellar", Overview: "About a wormhole.", Genres: []string{"Adventure", "Science Fiction"}},
@@ -57,7 +57,7 @@ func TestUpsertTitleRoundTripAndRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != saved[0].ID || *got.Runtime != 169 || got.Directors[0] != "Christopher Nolan" || got.Countries[1] != "GB" ||
+	if got.ID != saved[0].ID || *got.Runtime != 169 || got.Countries[1] != "GB" ||
 		got.Text("ru").Title != "Интерстеллар" || got.Text("en").Genres[1] != "Science Fiction" {
 		t.Fatalf("round trip: %+v", got)
 	}
@@ -77,24 +77,24 @@ func TestUpsertTitleRoundTripAndRefresh(t *testing.T) {
 
 func TestTextPerLanguageWithFallbacks(t *testing.T) {
 	tt := Title{
-		OriginalTitle: "Original", PosterPath: "/base.jpg", Directors: []string{"Base Director"},
+		OriginalTitle: "Original", PosterPath: "/base.jpg",
 		Texts: map[string]TitleText{
-			"en": {Title: "English", PosterPath: "/en.jpg", Directors: []string{"Zach Cregger"}},
-			"ru": {Title: "Русское", PosterPath: "/ru.jpg", Directors: []string{"Зак Креггер"}, BackdropPath: "/ru-bg.jpg"},
+			"en": {Title: "English", PosterPath: "/en.jpg"},
+			"ru": {Title: "Русское", PosterPath: "/ru.jpg", BackdropPath: "/ru-bg.jpg"},
 		},
 	}
 	en := tt.Text("en")
-	if en.Title != "English" || en.PosterPath != "/en.jpg" || en.Directors[0] != "Zach Cregger" {
+	if en.Title != "English" || en.PosterPath != "/en.jpg" {
 		t.Fatalf("en: %+v", en)
 	}
 	if en.BackdropPath != "/ru-bg.jpg" { // missing in English → falls back to another language
 		t.Fatalf("en backdrop fallback: %+v", en)
 	}
-	if ru := tt.Text("ru"); ru.Title != "Русское" || ru.PosterPath != "/ru.jpg" || ru.Directors[0] != "Зак Креггер" {
+	if ru := tt.Text("ru"); ru.Title != "Русское" || ru.PosterPath != "/ru.jpg" {
 		t.Fatalf("ru: %+v", ru)
 	}
 	// An unknown language uses English first.
-	if de := tt.Text("de"); de.Title != "English" || de.Directors[0] != "Zach Cregger" {
+	if de := tt.Text("de"); de.Title != "English" {
 		t.Fatalf("de: %+v", de)
 	}
 	// Each piece falls back on its own: an English title with no overview or
@@ -107,8 +107,8 @@ func TestTextPerLanguageWithFallbacks(t *testing.T) {
 		t.Fatalf("per-field fallback: %+v", p)
 	}
 	// No texts at all → title-level values.
-	bare := Title{OriginalTitle: "Original", PosterPath: "/base.jpg", Directors: []string{"Base Director"}}
-	if b := bare.Text("en"); b.Title != "Original" || b.PosterPath != "/base.jpg" || b.Directors[0] != "Base Director" {
+	bare := Title{OriginalTitle: "Original", PosterPath: "/base.jpg"}
+	if b := bare.Text("en"); b.Title != "Original" || b.PosterPath != "/base.jpg" {
 		t.Fatalf("bare: %+v", b)
 	}
 }
@@ -344,7 +344,7 @@ func TestRefreshReplacesTheSearchIndexEntry(t *testing.T) {
 
 // Damaged JSON in a row is reported, not ignored.
 func TestDamagedRowsAreReported(t *testing.T) {
-	for _, column := range []string{"directors", "countries"} {
+	for _, column := range []string{"countries"} {
 		s, u, saved := seedCatalog(t)
 		ctx := context.Background()
 		if _, err := s.db.ExecContext(ctx, `UPDATE titles SET `+column+` = 'not json' WHERE id = ?`, saved[0].ID); err != nil {
@@ -357,7 +357,7 @@ func TestDamagedRowsAreReported(t *testing.T) {
 			t.Errorf("%s: search must report it", column)
 		}
 	}
-	for _, column := range []string{"genres", "directors"} {
+	for _, column := range []string{"genres"} {
 		s, _, saved := seedCatalog(t)
 		if _, err := s.db.ExecContext(context.Background(), `UPDATE title_texts SET `+column+` = 'not json' WHERE title_id = ?`, saved[0].ID); err != nil {
 			t.Fatal(err)

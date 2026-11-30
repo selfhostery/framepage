@@ -53,7 +53,6 @@ type movieJSON struct {
 	TMDBID       int      `json:"tmdbId"`
 	ReleaseDate  *string  `json:"releaseDate"`
 	Runtime      *int     `json:"runtime"`
-	Directors    []string `json:"directors"`
 	Genres       []string `json:"genres"`
 	Countries    []string `json:"countries"`
 	Overview     *string  `json:"overview"`
@@ -62,6 +61,61 @@ type movieJSON struct {
 	VoteCount    *int     `json:"voteCount"`
 	// PosterCustom: posterPath is the user's own choice.
 	PosterCustom bool `json:"posterCustom"`
+	// Cast: the first actors; Makers: the key crew, one entry per person.
+	Cast   []castJSON  `json:"cast"`
+	Makers []makerJSON `json:"makers"`
+	// CastCount and CrewCount are the people in the full list (credits endpoint).
+	CastCount int `json:"castCount"`
+	CrewCount int `json:"crewCount"`
+}
+
+// personJSON is a person as a movie's credits show them.
+type personJSON struct {
+	ID          string  `json:"id"` // public id
+	Name        string  `json:"name"`
+	ProfilePath *string `json:"profilePath"` // null when TMDB has no photo
+}
+
+type castJSON struct {
+	Person    personJSON `json:"person"`
+	Character *string    `json:"character"` // null when unknown
+}
+
+// makerJSON is a person with their jobs (TMDB's English job names).
+type makerJSON struct {
+	Person personJSON `json:"person"`
+	Jobs   []string   `json:"jobs"`
+}
+
+type departmentJSON struct {
+	Department string      `json:"department"`
+	People     []makerJSON `json:"people"`
+}
+
+// creditsJSON is GET /api/movies/{id}/credits.
+type creditsJSON struct {
+	Cast        []castJSON       `json:"cast"`
+	Departments []departmentJSON `json:"departments"`
+}
+
+func toPersonJSON(p catalog.Person) personJSON {
+	return personJSON{ID: p.ID, Name: p.Name, ProfilePath: strPtr(p.ProfilePath)}
+}
+
+func toCastJSON(c []catalog.CastEntry) []castJSON {
+	out := make([]castJSON, 0, len(c))
+	for _, e := range c {
+		out = append(out, castJSON{Person: toPersonJSON(e.Person), Character: strPtr(e.Character)})
+	}
+	return out
+}
+
+func toMakersJSON(c []catalog.CrewEntry) []makerJSON {
+	out := make([]makerJSON, 0, len(c))
+	for _, e := range c {
+		out = append(out, makerJSON{Person: toPersonJSON(e.Person), Jobs: nonNil(e.Jobs)})
+	}
+	return out
 }
 
 // entryJSON is the user's own data about a movie.
@@ -107,15 +161,18 @@ func toSummaryJSON(t store.Title, lang string, e *store.Entry) movieSummaryJSON 
 	}
 }
 
-func toMovieJSON(t store.Title, lang string, e *store.Entry) movieJSON {
+func toMovieJSON(p catalog.Preview, lang string) movieJSON {
+	t, e := p.Title, p.Entry
 	tx := t.Text(lang)
+	sum := catalog.Summarize(p.Credits, lang)
 	return movieJSON{
 		movieSummaryJSON: toSummaryJSON(t, lang, e),
 		TMDBID:           t.TMDBID, ReleaseDate: strPtr(t.ReleaseDate), Runtime: t.Runtime,
-		Directors: nonNil(tx.Directors), Genres: nonNil(tx.Genres), Countries: nonNil(t.Countries),
+		Genres: nonNil(tx.Genres), Countries: nonNil(t.Countries),
 		Overview: strPtr(tx.Overview), BackdropPath: strPtr(tx.BackdropPath),
 		VoteAverage: t.VoteAverage, VoteCount: t.VoteCount,
 		PosterCustom: t.PosterChoices[lang] != "",
+		Cast:         toCastJSON(sum.Cast), Makers: toMakersJSON(sum.Makers), CastCount: sum.CastCount, CrewCount: sum.CrewCount,
 	}
 }
 
@@ -214,7 +271,28 @@ func (s *server) writeMovie(w http.ResponseWriter, r *http.Request, p catalog.Pr
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, toMovieJSON(p.Title, langOf(r), p.Entry))
+	writeJSON(w, http.StatusOK, toMovieJSON(p, langOf(r)))
+}
+
+// GET /api/movies/{id}/credits?lang=… → the full cast (billing order) and the
+// crew by department. It never imports a movie (the movie page has already);
+// a movie the catalog lacks is 404.
+func (s *server) handleCredits(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.movies.Credits(r.Context(), r.PathValue("id"))
+	if errors.Is(err, catalog.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	full := catalog.FullCredits(rows, langOf(r))
+	out := creditsJSON{Cast: toCastJSON(full.Cast), Departments: make([]departmentJSON, 0, len(full.Departments))}
+	for _, d := range full.Departments {
+		out.Departments = append(out.Departments, departmentJSON{Department: d.Name, People: toMakersJSON(d.People)})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // POST /api/list?lang=… {"id": "n8q90q3jgz", "status": "planning"} → 201

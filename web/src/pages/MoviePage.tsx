@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
 import { useParams } from 'react-router'
-import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
+import { MOVIE_STATUSES, directorNames, imageUrl, tmdbMovieUrl, useAddToList, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { AddToListButton } from '../components/AddToListButton'
 import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
@@ -34,6 +34,7 @@ export function MoviePage() {
   }
   const m = movie.data
 
+  const directors = directorNames(m)
   const released = m.releaseDate ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(m.releaseDate + 'T12:00:00')) : null
   const runtime = m.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
 
@@ -70,10 +71,10 @@ export function MoviePage() {
           {t('movie.about')}
         </h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-          {m.directors.length > 0 && (
+          {directors.length > 0 && (
             <>
               <dt className="text-muted">{t('movie.director')}</dt>
-              <dd>{m.directors.join(', ')}</dd>
+              <dd>{directors.join(', ')}</dd>
             </>
           )}
           {released && (

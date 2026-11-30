@@ -1,10 +1,14 @@
 package catalog_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -127,7 +131,7 @@ func TestAddAllStatusesAndNotFound(t *testing.T) {
 	}
 }
 
-// Language-neutral fields come from the English answer; texts, directors and
+// Language-neutral fields come from the English answer; texts and
 // posters are kept per language.
 func TestAddKeepsEveryLanguage(t *testing.T) {
 	ctx := context.Background()
@@ -136,13 +140,13 @@ func TestAddKeepsEveryLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if title.PosterPath != "/spirited.jpg" || title.Directors[0] != "Hayao Miyazaki" || title.OriginalLanguage != "ja" ||
+	if title.PosterPath != "/spirited.jpg" || title.OriginalLanguage != "ja" ||
 		*title.Year != 2001 || *title.Runtime != 125 || *title.VoteCount != 17300 || title.Countries[0] != "JP" {
 		t.Fatalf("title-level fields: %+v", title)
 	}
 	ru, en := title.Texts["ru"], title.Texts["en"]
-	if ru.Title != "Унесённые призраками" || ru.PosterPath != "/spirited-ru.jpg" || ru.Directors[0] != "Хаяо Миядзаки" ||
-		en.Title != "Spirited Away" || en.PosterPath != "/spirited.jpg" || en.Directors[0] != "Hayao Miyazaki" {
+	if ru.Title != "Унесённые призраками" || ru.PosterPath != "/spirited-ru.jpg" ||
+		en.Title != "Spirited Away" || en.PosterPath != "/spirited.jpg" {
 		t.Fatalf("texts: %+v / %+v", ru, en)
 	}
 	if !title.RefreshedAt.Equal(e.now) {
@@ -195,7 +199,7 @@ func TestPreview(t *testing.T) {
 	before := tmdbfake.Requests.Load()
 	p, err := e.svc.Movie(ctx, e.user.ID, pid(129))
 	if err != nil || p.Entry != nil || p.Title.ID == 0 || p.Title.Text("ru").Title != "Унесённые призраками" ||
-		p.Title.Text("ru").Directors[0] != "Хаяо Миядзаки" || p.Title.Text("en").Title != "Spirited Away" {
+		catalog.Directors(p.Credits, "ru")[0] != "Хаяо Миядзаки" || p.Title.Text("en").Title != "Spirited Away" {
 		t.Fatalf("imported: %+v %v", p, err)
 	}
 	if got := tmdbfake.Requests.Load() - before; got != int64(len(catalog.Languages)) {
@@ -365,5 +369,153 @@ func TestImportRefusesAnAnswerAboutAnotherMovie(t *testing.T) {
 		if _, err := e.svc.TitleID(context.Background(), pid(129)); !errors.Is(err, catalog.ErrNotFound) {
 			t.Fatalf("%+v: saved anyway: %v", c, err)
 		}
+	}
+}
+
+func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// An import keeps the credits of both languages, with the person shared between movies.
+func TestImportStoresTheCredits(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	p, err := e.svc.Movie(ctx, e.user.ID, pid(157336))
+	if err != nil || len(p.Credits) != 14+14 {
+		t.Fatalf("credits: %d %v", len(p.Credits), err)
+	}
+	if p.Credits[0].Characters["ru"] != "Купер" || p.Credits[0].Names["en"] != "Matthew McConaughey" {
+		t.Fatalf("first: %+v", p.Credits[0])
+	}
+	if d := catalog.Directors(p.Credits, "ru"); len(d) != 1 || d[0] != "Кристофер Нолан" {
+		t.Fatalf("directors: %v", d)
+	}
+	// A movie in the catalog is read, not fetched: its credits come with it.
+	before := tmdbfake.Requests.Load()
+	if again, _ := e.svc.Movie(ctx, e.user.ID, pid(157336)); len(again.Credits) != len(p.Credits) || tmdbfake.Requests.Load() != before {
+		t.Fatalf("second open: %d credits, %d requests", len(again.Credits), tmdbfake.Requests.Load()-before)
+	}
+	// The credits endpoint's rows: the same, no TMDB, no import for an unknown movie.
+	if rows, err := e.svc.Credits(ctx, pid(157336)); err != nil || len(rows) != len(p.Credits) {
+		t.Fatalf("Credits: %d %v", len(rows), err)
+	}
+	if _, err := e.svc.Credits(ctx, pid(129)); !errors.Is(err, catalog.ErrNotFound) || tmdbfake.Requests.Load() != before {
+		t.Fatalf("not in the catalog: %v", err)
+	}
+	// Nolan is one person on two movies.
+	inc, _ := e.svc.Movie(ctx, e.user.ID, pid(27205))
+	var a, b string
+	for _, r := range p.Credits {
+		if r.Job == "Director" {
+			a = r.PersonPub
+		}
+	}
+	for _, r := range inc.Credits {
+		if r.Job == "Director" {
+			b = r.PersonPub
+		}
+	}
+	if a == "" || a != b {
+		t.Fatalf("director ids: %q / %q", a, b)
+	}
+}
+
+func TestBackfillFillsMoviesThatHaveNoCredits(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	// Movies as an older server saved them: no credits. One of them TMDB doesn't know.
+	var ids []int64
+	for _, tmdbID := range []int{157336, 1, 129} {
+		title, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old",
+			Texts: map[string]store.TitleText{"en": {Title: "Old"}}}, e.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, title.ID)
+	}
+	before := tmdbfake.Requests.Load()
+	e.svc.BackfillCredits(ctx, 0, quietLog())
+	for i, want := range []bool{true, false, true} {
+		rows, err := e.store.CreditsOf(ctx, ids[i])
+		if err != nil || (len(rows) > 0) != want {
+			t.Errorf("movie %d: %d credits, %v", ids[i], len(rows), err)
+		}
+	}
+	// One fetch per language for each movie TMDB knows, one failed fetch for the other.
+	if n := tmdbfake.Requests.Load() - before; n != 2+1+2 {
+		t.Errorf("TMDB requests = %d, want 5", n)
+	}
+	// The import also refreshed the movie's own texts, and it is found by its director now.
+	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "nolan"); len(hits) != 1 || hits[0].TMDBID != 157336 {
+		t.Fatalf("search by director: %+v", hits)
+	}
+	// Run again: only the movie TMDB doesn't know is still without credits, and
+	// it was tried already, so the hourly run asks TMDB nothing.
+	before = tmdbfake.Requests.Load()
+	e.svc.BackfillCredits(ctx, 0, quietLog())
+	if n := tmdbfake.Requests.Load() - before; n != 0 {
+		t.Errorf("second run: %d requests, want 0", n)
+	}
+}
+
+func TestBackfillWithoutAKeyDoesNothing(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, false)
+	title, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: 157336, OriginalTitle: "Old"}, e.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := tmdbfake.Requests.Load()
+	var logs bytes.Buffer
+	e.svc.BackfillCredits(ctx, 0, slog.New(slog.NewTextHandler(&logs, nil)))
+	if rows, _ := e.store.CreditsOf(ctx, title.ID); len(rows) != 0 || tmdbfake.Requests.Load() != before || logs.Len() != 0 {
+		t.Fatalf("no key: %d credits, %d requests, log %q", len(rows), tmdbfake.Requests.Load()-before, logs.String())
+	}
+}
+
+func TestBackfillStopsWhenTheKeyIsRejected(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	e.setKey(t, tmdbfake.RejectedAPIKey, "api_key")
+	for _, tmdbID := range []int{157336, 129} {
+		if _, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old"}, e.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := tmdbfake.Requests.Load()
+	var logs bytes.Buffer
+	e.svc.BackfillCredits(ctx, 0, slog.New(slog.NewTextHandler(&logs, nil)))
+	if n := tmdbfake.Requests.Load() - before; n != 1 || !strings.Contains(logs.String(), "stopped") {
+		t.Fatalf("%d requests, log %q", n, logs.String())
+	}
+}
+
+// noCredits answers like TMDB without any credits, and counts the movie requests.
+type noCredits struct {
+	catalog.TMDB
+	calls *int
+}
+
+func (n noCredits) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
+	*n.calls++
+	m, err := n.TMDB.Movie(ctx, key, id, lang)
+	m.Credits.Cast, m.Credits.Crew = nil, nil
+	return m, err
+}
+
+// A movie TMDB has no credits for is tried once, not again on every hourly run.
+func TestBackfillTriesAMovieWithoutCreditsOnce(t *testing.T) {
+	e := newEnv(t, true)
+	ctx := context.Background()
+	calls := 0
+	e.svc.TMDB = noCredits{e.svc.TMDB, &calls}
+	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
+		t.Fatal(err)
+	}
+	calls = 0
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	e.svc.BackfillCredits(ctx, 0, log)
+	first := calls
+	e.svc.BackfillCredits(ctx, 0, log)
+	if first == 0 || calls != first {
+		t.Fatalf("TMDB calls: %d in the first run, %d after the second", first, calls)
 	}
 }

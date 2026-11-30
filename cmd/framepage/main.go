@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"framepage/internal/catalog"
 	"framepage/internal/config"
 	"framepage/internal/images"
 	"framepage/internal/secret"
@@ -30,6 +31,14 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// backfillPause is the wait between two movies of the credits backfill, so
+// filling a big catalog never floods TMDB.
+const backfillPause = 2 * time.Second
+
+// backfillInterval is how often the credits backfill looks for movies still
+// without credits.
+const backfillInterval = time.Hour
 
 // cleanupInterval is how often expired sessions and sign-in counters are deleted.
 const cleanupInterval = time.Hour
@@ -108,11 +117,37 @@ func run() error {
 		<-cleanDone
 	}()
 
+	// Fills in the credits of movies imported before credits were kept, one
+	// at a time in the background: at start, then every hour (a TMDB key set
+	// later, or TMDB back after an outage; a run with nothing to do is one
+	// query). Stopped, and waited for, before the database closes.
+	tmdbClient := tmdb.New(cfg.TMDBAPIURL)
+	backfillCtx, stopBackfill := context.WithCancel(ctx)
+	backfillDone := make(chan struct{})
+	go func() {
+		defer close(backfillDone)
+		svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now}
+		tick := time.NewTicker(backfillInterval)
+		defer tick.Stop()
+		for {
+			svc.BackfillCredits(backfillCtx, backfillPause, log)
+			select {
+			case <-backfillCtx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	defer func() {
+		stopBackfill()
+		<-backfillDone
+	}()
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
 			Config: cfg, Store: st, Logger: log, Web: web.Dist(),
-			TMDB: tmdb.New(cfg.TMDBAPIURL), Secrets: box,
+			TMDB: tmdbClient, Secrets: box,
 			Images: images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

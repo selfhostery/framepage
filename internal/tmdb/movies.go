@@ -63,11 +63,29 @@ type Movie struct {
 		ISO string `json:"iso_3166_1"`
 	} `json:"production_countries"`
 	Credits struct {
-		Crew []struct {
-			Job  string `json:"job"`
-			Name string `json:"name"`
-		} `json:"crew"`
+		Cast []CastMember `json:"cast"`
+		Crew []CrewMember `json:"crew"`
 	} `json:"credits"`
+}
+
+// CastMember is one actor of a movie, in TMDB's billing order (Order).
+type CastMember struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Character   string `json:"character"`
+	Order       int    `json:"order"`
+	ProfilePath string `json:"profile_path"`
+	KnownFor    string `json:"known_for_department"`
+}
+
+// CrewMember is one crew credit of a movie: a person can have several.
+type CrewMember struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Department  string `json:"department"`
+	Job         string `json:"job"`
+	ProfilePath string `json:"profile_path"`
+	KnownFor    string `json:"known_for_department"`
 }
 
 // Directors lists the movie's directors in TMDB order.

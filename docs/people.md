@@ -1,6 +1,6 @@
 # People: cast, crew and their pages
 
-> **Status: design, not built yet.** This document is the plan the next pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
+> **Status: the data and the API for a movie's people are built (pull request 2); the screens and a person's page are not yet.** This document is the plan the pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
 
 A movie's page shows who made it and who is in it, and every person has a page of their own with their films. People are a **shared catalog**, like movies: one person, one row, whichever movies and users they appear for.
 
@@ -39,7 +39,7 @@ A page of its own, so a long list doesn't weigh down the movie page, has its own
 
 ## Storage
 
-New tables (one migration; `docs/database.md` updated with it):
+New tables (migration `0011_people_credits.sql`; described in [Database](database.md)). Built: `people`, `person_texts`, `credits`, `credit_texts` (and `people` already has the columns for a person's own page). `person_filmography` comes with pull request 4 and its migration:
 
 | Table | Rows | Columns |
 |---|---|---|
@@ -53,16 +53,18 @@ New tables (one migration; `docs/database.md` updated with it):
 - **Names are per language**, like movie titles: TMDB answers "Тимоти Шаламе" in Russian and "Timothée Chalamet" in English.
 - The filmography is a **snapshot** taken when the person's page is first opened: it lists movies that may not be in the catalog, so it can't be rows of `credits`. Movies that *are* in the catalog get the user's status at read time.
 - `titles.directors` and `title_texts.directors` go away: directors are credits now. The search index keeps the directors' names (from `credits`).
-- Deleting a title deletes its credits; a person stays (they may be on other movies, or on nothing yet after the page was opened).
+- Deleting a title deletes its credits; a person stays (they may be on other movies, or on nothing yet after the page was opened): `credits.person_id` is `ON DELETE RESTRICT`, so a person with credits can't be deleted from under them.
 
 ## Import and refresh
 
-- **A movie's import** (first open, add to list, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
-- **Movies already in the catalog** got no credits when they were imported. A background task at start fills them in, one movie at a time with a pause between, until none is missing; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
+- **Built: a movie's import** (first open, add to list, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
+- **Built: movies already in the catalog** got no credits when they were imported. A background task (`catalog.Service.BackfillCredits`, at start and then every hour, so a TMDB key set later or TMDB back after an outage is picked up) fills them in, one movie at a time with a pause between, until none is missing; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
 - **A person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
 - **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
 
 ## API
+
+`GET /api/movies/{id}` and `GET /api/movies/{id}/credits` are built (pull request 2; `directors` left the movie's answer: the directors are the makers with the job `Director`). `cast` has `character` `null` when TMDB gives none, `profilePath` is `null` without a photo. `/api/images` accepts the sizes `w185` and `h632`. `GET /api/people/{id}` is pull request 4.
 
 | | |
 |---|---|
@@ -82,7 +84,7 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 ## Pull requests
 
 1. **This design** (`docs/people.md`, roadmap link).
-2. **People and credits, API**: the migration, import of credits, the backfill task, `cast`/`makers` in a movie's answer, `GET /api/movies/{id}/credits`, profile sizes in `/api/images`, `directors` replaced; tests; `api/openapi.yaml`, `docs/database.md`.
+2. **People and credits, API** (done): the migration, import of credits, the backfill task, `cast`/`makers` in a movie's answer, `GET /api/movies/{id}/credits`, profile sizes in `/api/images`, `directors` replaced; tests; `api/openapi.yaml`, `docs/database.md`.
 3. **The movie page and the full list**: the two rows and `/movies/:id/credits`, with UI tests.
 4. **A person's page**: `GET /api/people/{id}` with its import, `/people/:id`, with API and UI tests.
 
