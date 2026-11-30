@@ -1,6 +1,6 @@
 # MCP: Framepage for AI assistants
 
-> **Status: built.** The endpoint and the six tools work (code: `internal/mcptools` and `internal/server/mcp.go`). Tokens are made with `POST /api/me/tokens` until the **Access tokens** screen in Settings is built (see [Pull requests](#pull-requests)).
+> **Status: built.** The endpoint and the six tools work (code: `internal/mcptools` and `internal/server/mcp.go`), and tokens are made on the **Access tokens** screen in Settings (`web/src/components/TokensSection.tsx`).
 
 Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what are my highest-rated movies?", "add Arrival to my list", "I watched Dune, 8 out of 10".
 
@@ -25,7 +25,7 @@ Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (
 
 ## Personal access tokens
 
-An assistant signs in with a **personal access token** that the user creates in the web app (**Settings → Access tokens**; that screen is still to come — until then a token is made with `POST /api/me/tokens`, below).
+An assistant signs in with a **personal access token** that the user creates in the web app (**Settings → Access tokens**). The screen lists the tokens (name, permissions, created, expires, last used; an expired one is marked), makes a new one (name, *Read only* or *Read and change*, expiry) and revokes one after a question. A new token is shown **once**, in a highlighted box with a *Copy* button and the setup for Claude Code below; it is kept only in the page's memory, never in a cache or storage, and is gone after *Done* or a reload. The same endpoints serve other clients (below).
 
 - **Shown once.** The token is shown only right after it is created; the server keeps only its SHA-256 (like session tokens). A lost token is deleted and a new one made.
 - **Format:** `fpat_` + 43 characters (32 random bytes, base64url), e.g. `fpat_3q2-…`. The prefix tells people and secret scanners what it is.
@@ -112,7 +112,7 @@ No resources or prompts for now: the tools cover what an assistant needs, and ev
 
 ## Connecting an assistant
 
-Create a token (**Settings → Access tokens** once it exists; for now `POST /api/me/tokens`; `read` and `write` to let the assistant change your list), then:
+Create a token (**Settings → Access tokens**; *Read and change* lets the assistant change your list), then:
 
 **Claude Code**
 
@@ -164,7 +164,7 @@ The server must be reachable from where the assistant runs — on the same tailn
 1. **This design** (`docs/mcp.md`, roadmap link).
 2. **Personal access tokens, API:** the table and migration, `/api/me/tokens`, the verifier the MCP endpoint will use, API tests, `api/openapi.yaml`, `docs/database.md`.
 3. **The MCP endpoint and its tools** (done): `/mcp`, the six tools, MCP tests, this document updated from *design* to *how it works*.
-4. **The Access tokens screen** in Settings, after its prototype is approved, with UI tests.
+4. **The Access tokens screen** in Settings, with UI tests (done).
 
 ## Later
 

@@ -4,6 +4,7 @@
 export const LIMITS = {
   emailMax: 254,
   displayNameMax: 64,
+  tokenNameMax: 100,
   passwordMin: 10,
   passwordMax: 256,
 } as const
@@ -32,6 +33,13 @@ export function checkEmail(raw: string): Problem | null {
 /** The optional name: only its length is limited (spaces around it are trimmed, as on the server). */
 export function checkDisplayName(raw: string): Problem | null {
   return len(raw.trim()) > LIMITS.displayNameMax ? 'too_long' : null
+}
+
+/** An access token's name: required, up to 100 characters after trimming. */
+export function checkTokenName(raw: string): Problem | null {
+  const n = len(raw.trim())
+  if (n === 0) return 'required'
+  return n > LIMITS.tokenNameMax ? 'too_long' : null
 }
 
 export type PasswordRule = 'length' | 'lower' | 'upper' | 'digit' | 'symbol'
