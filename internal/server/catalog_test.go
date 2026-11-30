@@ -623,13 +623,19 @@ func TestAnswersHaveNoInternalIDs(t *testing.T) {
 		{user, "/api/movies/" + id, true},
 		{admin, "/api/admin/catalog", true},
 	} {
-		body := readBody(t, tc.c.do(t, http.MethodGet, tc.path, nil))
+		resp := tc.c.do(t, http.MethodGet, tc.path, nil)
+		expectStatus(t, resp, http.StatusOK)
+		body := readBody(t, resp)
 		if strings.Contains(body, "titleId") || strings.Contains(body, `"tmdbId"`) != tc.want {
 			t.Errorf("%s: unexpected ids in %s", tc.path, body)
 		}
 	}
-	add := readBody(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(27205), "status": "planning"}))
-	del := readBody(t, user.do(t, http.MethodDelete, "/api/list/"+id, nil))
+	resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(27205), "status": "planning"})
+	expectStatus(t, resp, http.StatusCreated)
+	add := readBody(t, resp)
+	resp = user.do(t, http.MethodDelete, "/api/list/"+id, nil)
+	expectStatus(t, resp, http.StatusOK)
+	del := readBody(t, resp)
 	if strings.Contains(add+del, "titleId") || strings.Contains(add, "tmdbId") {
 		t.Errorf("ids in add/remove answers: %s %s", add, del)
 	}

@@ -194,10 +194,15 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 	if err != nil {
 		return nil, err
 	}
-	hits := make([]TMDBHit, len(results))
-	for i, r := range results {
-		k := known[r.ID]
-		hits[i] = TMDBHit{SearchResult: r, PublicID: publicid.MustFor(publicid.TMDBMovie, r.ID), Status: k.Status}
+	hits := make([]TMDBHit, 0, len(results))
+	for _, r := range results {
+		// A result without a usable id (TMDB never sends one, but it isn't
+		// checked on the way in) can't be opened or added: leave it out.
+		pid, ok := publicid.For(publicid.TMDBMovie, r.ID)
+		if !ok {
+			continue
+		}
+		hits = append(hits, TMDBHit{SearchResult: r, PublicID: pid, Status: known[r.ID].Status})
 	}
 	return hits, nil
 }
