@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useIsMutating } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
 import { ApiError } from '../api/client'
@@ -192,6 +193,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
   const update = useUpdateEntry(m.id, locale)
   const remove = useRemoveEntry(m.id)
   const restore = useRestoreEntry(m.id)
+  const saving = useIsMutating({ mutationKey: ['entry', m.id] }) > 0
   const toast = useToast()
   const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
@@ -260,7 +262,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
           {entry.status === 'planning' ? (
             <p className="text-sm text-muted">{t('movie.rateAfterWatching')}</p>
           ) : (
-            <StarRating value={entry.rating} labelId="mine-rating" onChange={(v) => patch({ rating: v })} />
+            <StarRating value={entry.rating} labelId="mine-rating" saving={saving} onChange={(v) => patch({ rating: v })} />
           )}
         </div>
 
