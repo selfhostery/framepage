@@ -66,7 +66,7 @@ export function CatalogPage() {
       ) : (
         <ul aria-label={t('catalog.title')} className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
           {items.map((m) => (
-            <li key={m.titleId} className="flex items-center gap-3 px-4 py-2.5">
+            <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
               <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
               <div className="min-w-0 flex-1">
                 <Link to={`/movies/${m.id}`} className="block truncate font-bold hover:underline">

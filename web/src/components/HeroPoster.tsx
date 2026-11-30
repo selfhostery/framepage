@@ -18,8 +18,8 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
-  const titleId = m.entry ? m.titleId : undefined
-  const set = useSetPoster(titleId)
+  const id = m.entry ? m.id : undefined
+  const set = useSetPoster(id)
   const userId = useMe().data?.id ?? 0
   const [viewer, setViewer] = useState(false)
   const [picker, setPicker] = useState(false)
@@ -44,8 +44,8 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   // it is saved in its own movie's scope. A failure is shown in a new toast that keeps "Undo",
   // so it can be tried again. It restores the language the choice was made in, whatever the
   // interface language is by then.
-  const undo = (id: number, lang: Language, path: string | null, user: number) => {
-    savePoster({ titleId: id, lang, path, userId: user }).catch((err: unknown) => {
+  const undo = (id: string, lang: Language, path: string | null, user: number) => {
+    savePoster({ id, lang, path, userId: user }).catch((err: unknown) => {
       toast.show(t('poster.undoFailed', { reason: errorMessage(t, err) }), {
         label: t('toast.undo'),
         onClick: () => undo(id, lang, path, user),
@@ -54,17 +54,17 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   }
 
   const choose = (next: string | null) => {
-    if (titleId === undefined) return
+    if (id === undefined) return
     const lang = locale
     // mutateAsync, not per-call callbacks: those don't run once the user has left the page,
     // and the toast must appear anyway. Undo restores what the server says this save replaced;
     // the picker's "current" can be stale while an earlier save is still queued.
     set
-      .mutateAsync({ titleId, lang, path: next, userId })
+      .mutateAsync({ id, lang, path: next, userId })
       .then(({ previous }) => {
         toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
           label: t('toast.undo'),
-          onClick: () => undo(titleId, lang, previous, userId),
+          onClick: () => undo(id, lang, previous, userId),
         })
         if (here.current) {
           setPicker(false)
@@ -100,7 +100,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
         ) : (
           <Poster path={m.posterPath} title={m.title} className="shadow-2xl" />
         )}
-        {titleId !== undefined && (
+        {id !== undefined && (
           <button
             ref={changeRef}
             type="button"
@@ -132,7 +132,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
           onIndex={() => {}}
           onClose={() => setViewer(false)}
           action={
-            titleId !== undefined && (
+            id !== undefined && (
               <button
                 type="button"
                 onClick={openPicker}
@@ -144,9 +144,9 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
           }
         />
       )}
-      {picker && titleId !== undefined && (
+      {picker && id !== undefined && (
         <PosterPicker
-          titleId={titleId}
+          id={id}
           error={set.error}
           onChoose={choose}
           onClose={() => {

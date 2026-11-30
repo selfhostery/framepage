@@ -10,10 +10,10 @@ export const MOVIE_STATUSES: Status[] = ['planning', 'completed', 'dropped']
 
 /** A movie as the API returns it; the details are present in previews only. */
 export interface Movie {
-  /** Public id, used in the movie page's address; missing = not in the catalog yet (TMDB only). */
-  id?: string
-  titleId?: number // missing = not in the catalog yet (TMDB only)
-  tmdbId: number
+  /** Public id: the one id of a movie, also in the movie page's address. Known for any TMDB movie, in the catalog or not. */
+  id: string
+  /** Its id on TMDB, for the link to the movie there (details only); not an id to use with the API. */
+  tmdbId?: number
   title: string
   originalTitle: string
   year: number | null
@@ -36,7 +36,6 @@ export interface Movie {
 
 /** The user's own data about a movie in their list. */
 export interface Entry {
-  titleId: number
   status: Status
   rating: number | null // 0.5 … 10 in steps of 0.5
   note: string
@@ -51,8 +50,6 @@ export interface EntryPatch {
 }
 
 export interface ListItem extends Movie {
-  id: string
-  titleId: number
   status: Status
   rating: number | null
   addedAt: string
@@ -82,41 +79,22 @@ export function useTMDBSearch(q: string, lang: Language) {
   })
 }
 
-/** A movie for the preview card and the movie page; the server imports it into the catalog the first time anyone opens it. */
-export function usePreview(tmdbId: number | null, lang: Language) {
-  return useQuery({
-    queryKey: ['preview', lang, tmdbId],
-    queryFn: () => api<Movie>(`/movies/tmdb/${tmdbId}?lang=${lang}`),
-    enabled: tmdbId !== null,
-    retry: false,
-    // Changes invalidate it explicitly; this keeps a movie that useMovie just
-    // loaded from being asked for again right away.
-    staleTime: 30_000,
-  })
-}
-
 /** Looks like a public movie id (the movie page's address). */
 export const isMovieId = (s: string) => /^[0-9a-hjkmnp-tv-z]{10}$/.test(s)
 
 /**
- * A movie of the catalog by its public id, for the movie page. The answer also
- * fills usePreview's cache for its TMDB id, which the rest of the page (and the
- * changes to the user's entry) work with.
+ * A movie by its public id, for the preview card and the movie page (one query
+ * for both). The server imports it into the catalog the first time anyone opens it.
  */
 export function useMovie(id: string | null, lang: Language) {
-  const qc = useQueryClient()
   return useQuery({
     queryKey: ['movie', lang, id],
-    queryFn: async () => {
-      const m = await api<Movie>(`/movies/${id}?lang=${lang}`)
-      // Only fill an empty entry: one that is already there may be newer (a change
-      // made while this request was on its way), and must not be overwritten.
-      const key = ['preview', lang, m.tmdbId]
-      if (qc.getQueryData(key) === undefined) qc.setQueryData(key, m)
-      return m
-    },
+    queryFn: () => api<Movie>(`/movies/${id}?lang=${lang}`),
     enabled: id !== null,
     retry: false,
+    // Changes invalidate it explicitly; this keeps a movie that was just
+    // loaded (the preview, then its page) from being asked for again right away.
+    staleTime: 30_000,
   })
 }
 
@@ -143,17 +121,17 @@ export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort
 export function useAddToList(lang: Language) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { tmdbId: number; status: Status }) => api<ListItem>('/list', post({ ...v, lang })),
+    mutationFn: (v: { id: string; status: Status }) => api<ListItem>('/list', post({ ...v, lang })),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
-      void qc.invalidateQueries({ queryKey: ['preview'] })
+      void qc.invalidateQueries({ queryKey: ['movie'] })
     },
   })
 }
 
 /** Changes and the removal of one movie's entry share a scope, so they reach the server in the order they were made. */
-const entryScope = (tmdbId: number) => ({ id: `entry-${tmdbId}` })
+const entryScope = (id: string) => ({ id: `entry-${id}` })
 
 /**
  * Changes status, rating or note. The movie page updates at once (optimistic)
@@ -162,14 +140,14 @@ const entryScope = (tmdbId: number) => ({ id: `entry-${tmdbId}` })
  * one after another (a mutation scope): with quick clicks or arrow keys,
  * parallel requests could arrive out of order and the last one wouldn't win.
  */
-export function useUpdateEntry(tmdbId: number, lang: Language) {
+export function useUpdateEntry(id: string, lang: Language) {
   const qc = useQueryClient()
-  const key = ['preview', lang, tmdbId]
-  const mutationKey = ['entry', tmdbId]
+  const key = ['movie', lang, id]
+  const mutationKey = ['entry', id]
   return useMutation({
     mutationKey,
-    scope: entryScope(tmdbId),
-    mutationFn: (v: { titleId: number; patch: EntryPatch }) => api<Entry>(`/list/${v.titleId}`, { method: 'PATCH', body: JSON.stringify(v.patch) }),
+    scope: entryScope(id),
+    mutationFn: (v: { patch: EntryPatch }) => api<Entry>(`/list/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) }),
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
       const before = qc.getQueryData<Movie>(key)
@@ -207,17 +185,17 @@ export function useUpdateEntry(tmdbId: number, lang: Language) {
 }
 
 function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
-  void qc.invalidateQueries({ queryKey: ['preview'] })
+  void qc.invalidateQueries({ queryKey: ['movie'] })
   void qc.invalidateQueries({ queryKey: ['list'] })
   void qc.invalidateQueries({ queryKey: ['search'] })
 }
 
 /** Removes a movie from the list; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */
-export function useRemoveEntry(tmdbId: number) {
+export function useRemoveEntry(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    scope: entryScope(tmdbId),
-    mutationFn: (titleId: number) => api<Entry>(`/list/${titleId}`, { method: 'DELETE' }),
+    scope: entryScope(id),
+    mutationFn: () => api<Entry>(`/list/${id}`, { method: 'DELETE' }),
     onSuccess: () => invalidateMovie(qc),
   })
 }
@@ -227,11 +205,11 @@ export function useRemoveEntry(tmdbId: number) {
  * the list again, the server answers `already_in_list` and we just refetch.
  * Same scope as the movie's other changes, so it doesn't overtake them.
  */
-export function useRestoreEntry(tmdbId: number) {
+export function useRestoreEntry(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    scope: entryScope(tmdbId),
-    mutationFn: (e: Entry) => api<Entry>(`/list/${e.titleId}`, { method: 'PUT', body: JSON.stringify(e) }),
+    scope: entryScope(id),
+    mutationFn: (e: Entry) => api<Entry>(`/list/${id}`, { method: 'PUT', body: JSON.stringify(e) }),
     onSuccess: () => invalidateMovie(qc),
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
@@ -254,10 +232,10 @@ export interface PosterChoices {
 }
 
 /** Asks TMDB (through our server) for the posters; call it only while the picker is open. */
-export function useMoviePosters(titleId: number, lang: Language, enabled: boolean) {
+export function useMoviePosters(id: string, lang: Language, enabled: boolean) {
   return useQuery({
-    queryKey: ['posters', lang, titleId],
-    queryFn: () => api<PosterChoices>(`/list/${titleId}/posters?lang=${lang}`),
+    queryKey: ['posters', lang, id],
+    queryFn: () => api<PosterChoices>(`/list/${id}/posters?lang=${lang}`),
     enabled,
     retry: false,
     gcTime: 0, // not kept after the picker closes: "current" must be fresh next time
@@ -265,34 +243,34 @@ export function useMoviePosters(titleId: number, lang: Language, enabled: boolea
 }
 
 /** userId: the account that made the choice; the save is not sent for another one. */
-type PosterSave = { titleId: number; lang: Language; path: string | null; userId: number }
+type PosterSave = { id: string; lang: Language; path: string | null; userId: number }
 type PosterSaved = { posterPath: string; posterCustom: boolean; previous: string | null }
 
 /** Key shared by all poster saves of one movie (choose and Undo), to tell whether any is running. */
-export const posterMutationKey = (titleId: number) => ['poster', titleId] as const
+export const posterMutationKey = (id: string) => ['poster', id] as const
 
 /**
  * The options of a poster save for one movie. The scope makes saves for one
  * movie run one after another, like its other changes. After a save the movie
  * everywhere, and a picker that is open for it (its "current"), are refetched.
  */
-function posterMutation(qc: QueryClient, scopeTitleId: number) {
+function posterMutation(qc: QueryClient, scopeId: string) {
   return {
-    mutationKey: posterMutationKey(scopeTitleId),
-    scope: { id: `poster-${scopeTitleId}` },
+    mutationKey: posterMutationKey(scopeId),
+    scope: { id: `poster-${scopeId}` },
     mutationFn: async (v: PosterSave) => {
       // A save can wait in line behind another one for the movie. If its account has signed
       // out meanwhile (or another one signed in), it must not be sent with that session.
       if (qc.getQueryData<User | null>(meKey)?.id !== v.userId) {
         throw new ApiError(401, 'unauthenticated', 'the account that chose this poster is no longer signed in')
       }
-      return api<PosterSaved>(`/list/${v.titleId}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) })
+      return api<PosterSaved>(`/list/${v.id}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) })
     },
     // Returned, so the save stays pending until an open picker has its new "current":
     // until then it must not act on the old one.
     onSuccess: (_: PosterSaved, v: PosterSave) => {
       invalidateMovie(qc)
-      return qc.invalidateQueries({ queryKey: ['posters', v.lang, v.titleId] })
+      return qc.invalidateQueries({ queryKey: ['posters', v.lang, v.id] })
     },
   }
 }
@@ -306,9 +284,9 @@ function posterMutation(qc: QueryClient, scopeTitleId: number) {
  * restores. For the movie the page shows; an Undo, which can run on another
  * page, uses {@link useUndoPoster}.
  */
-export function useSetPoster(titleId: number | undefined) {
+export function useSetPoster(id: string | undefined) {
   const qc = useQueryClient()
-  return useMutation(posterMutation(qc, titleId ?? 0))
+  return useMutation(posterMutation(qc, id ?? ''))
 }
 
 /**
@@ -322,7 +300,7 @@ export function useSetPoster(titleId: number | undefined) {
 export function useUndoPoster() {
   const qc = useQueryClient()
   return (v: PosterSave) => {
-    const observer = new MutationObserver(qc, posterMutation(qc, v.titleId))
+    const observer = new MutationObserver(qc, posterMutation(qc, v.id))
     // Released once settled, so finished Undos don't pile up in the mutation cache.
     return observer.mutate(v).finally(() => observer.reset())
   }

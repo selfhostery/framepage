@@ -180,22 +180,22 @@ export function PosterViewer({
  * it; onChoose(next) gets the new choice (null = default poster).
  */
 export function PosterPicker({
-  titleId,
+  id,
   error,
   onChoose,
   onClose,
 }: {
-  titleId: number
+  id: string
   error: unknown
   onChoose: (next: string | null) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const q = useMoviePosters(titleId, locale, true)
+  const q = useMoviePosters(id, locale, true)
   // Any poster save of this movie (a choice here, or an Undo from a toast) still running.
   // Any save for this movie (choose or Undo) running, or the picker's "current" being refreshed after one.
-  const pending = useIsMutating({ mutationKey: posterMutationKey(titleId) }) > 0 || q.isRefetching
+  const pending = useIsMutating({ mutationKey: posterMutationKey(id) }) > 0 || q.isRefetching
   const [viewing, setViewing] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   useRestoreFocus()

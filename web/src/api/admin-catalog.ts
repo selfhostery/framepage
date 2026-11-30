@@ -5,7 +5,6 @@ import { api } from './client'
 /** A movie in the shared catalog, as the administrator's catalog lists it. */
 export interface CatalogItem {
   id: string
-  titleId: number
   tmdbId: number
   title: string
   originalTitle: string

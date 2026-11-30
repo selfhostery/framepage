@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { AccountKey } from './env'
+import { movieId, type AccountKey } from './env'
 import { signInAs } from './fixtures'
 
 // "My list": status filter with counts, sorting, and the choice kept in the URL.
@@ -22,10 +22,10 @@ async function seed(page: Page, key: AccountKey) {
     [496243, 'planning', null],
   ]
   for (const [tmdbId, status, rating] of movies) {
-    const added = await page.request.post('/api/list', { data: { tmdbId, status: 'planning', lang: 'en' } })
+    const added = await page.request.post('/api/list', { data: { id: movieId(tmdbId), status: 'planning', lang: 'en' } })
     expect(added.status()).toBe(201)
-    const { titleId } = (await added.json()) as { titleId: number }
-    const patch = await page.request.patch(`/api/list/${titleId}`, { data: { status, rating } })
+    const { id } = (await added.json()) as { id: string }
+    const patch = await page.request.patch(`/api/list/${id}`, { data: { status, rating } })
     expect(patch.status()).toBe(200)
   }
 }
@@ -148,7 +148,7 @@ test('Back returns to the previous filter', async ({ page }) => {
 
 test('a filter with no movies says so and keeps the filters', async ({ page }) => {
   await signInAs(page, 'listNothing')
-  const added = await page.request.post('/api/list', { data: { tmdbId: 157336, status: 'planning', lang: 'en' } })
+  const added = await page.request.post('/api/list', { data: { id: movieId(157336), status: 'planning', lang: 'en' } })
   expect(added.status()).toBe(201)
   await page.goto('/')
   await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch1', 'Watched0', 'Dropped0'])

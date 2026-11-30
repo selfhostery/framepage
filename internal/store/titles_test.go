@@ -430,7 +430,7 @@ func TestMigrationGivesExistingTitlesTheirPublicIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same id a new import would get (and any other server has).
-	if got.PublicID != publicid.For("tmdb", "movie", 27205, 0) {
+	if got.PublicID != publicid.MustFor(publicid.TMDBMovie, 27205) {
 		t.Fatalf("public id = %q", got.PublicID)
 	}
 	byID, err := s.TitleByPublicID(ctx, got.PublicID)
@@ -447,7 +447,7 @@ func TestPublicIDIsSetOnceAndStaysOnRefresh(t *testing.T) {
 	s, _, saved := seedCatalog(t)
 	ctx := context.Background()
 	first := saved[0]
-	if first.PublicID != publicid.For("tmdb", "movie", first.TMDBID, 0) {
+	if first.PublicID != publicid.MustFor(publicid.TMDBMovie, first.TMDBID) {
 		t.Fatalf("public id = %q", first.PublicID)
 	}
 	again, err := s.UpsertTitle(ctx, sampleTitles()[0], time.Now())
@@ -459,22 +459,6 @@ func TestPublicIDIsSetOnceAndStaysOnRefresh(t *testing.T) {
 	}
 }
 
-func TestATakenPublicIDMovesToTheNextAttempt(t *testing.T) {
-	s, _, saved := seedCatalog(t)
-	ctx := context.Background()
-	// Pretend another title already holds the id a new movie would get.
-	want := publicid.For("tmdb", "movie", 424242, 0)
-	if _, err := s.db.ExecContext(ctx, `UPDATE titles SET public_id = ? WHERE id = ?`, want, saved[1].ID); err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.UpsertTitle(ctx, Title{Type: TitleTypeMovie, TMDBID: 424242, OriginalTitle: "New", Texts: map[string]TitleText{"en": {Title: "New"}}}, time.Now())
-	if err != nil || got.PublicID != publicid.For("tmdb", "movie", 424242, 1) {
-		t.Fatalf("got %+v %v", got, err)
-	}
-}
-
-// Imports of different movies at the same moment must all succeed: each upsert
-// takes the write lock first, so none works from an outdated snapshot.
 func TestConcurrentImportsOfDifferentMovies(t *testing.T) {
 	s, _, _ := seedCatalog(t)
 	ctx := context.Background()
@@ -491,19 +475,6 @@ func TestConcurrentImportsOfDifferentMovies(t *testing.T) {
 		if err != nil {
 			t.Fatalf("import %d: %v", i, err)
 		}
-	}
-}
-
-func TestAFreshSaveGivesAMissingPublicID(t *testing.T) {
-	s, _, saved := seedCatalog(t)
-	ctx := context.Background()
-	// As if an older version had written the row after the migration.
-	if _, err := s.db.ExecContext(ctx, `UPDATE titles SET public_id = NULL WHERE id = ?`, saved[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.UpsertTitle(ctx, sampleTitles()[0], time.Now())
-	if err != nil || got.PublicID != publicid.For("tmdb", "movie", saved[0].TMDBID, 0) {
-		t.Fatalf("got %+v %v", got, err)
 	}
 }
 

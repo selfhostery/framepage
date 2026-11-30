@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -78,6 +78,7 @@ export const ACCOUNT_KEYS = [
   'movieRemove',
   'movieAddAgain',
   'movieDirect',
+  'movieOpenNew',
   'movieRussian',
   'movieErrors',
   'movieUndo',
@@ -171,17 +172,29 @@ export async function tmdbKeys(): Promise<TMDBKeys> {
 }
 
 /**
- * A movie's public id, the one its page's address uses: the first 50 bits of
- * SHA-256("framepage:v1:tmdb:movie:<tmdbId>") in lower-case Crockford base32
- * (internal/publicid). Worked out here on its own, so the tests also check that
- * the server's ids follow the formula.
+ * The public ids (internal/publicid) of the fake TMDB's movies, and of a few
+ * made-up ones, by TMDB id. Written out, not worked out, so the tests also
+ * check that the server gives these ids.
  */
+const MOVIE_IDS: Record<number, string> = {
+  157336: 'xcj9jr33w0', // Interstellar
+  27205: '2cdmka5azc', // Inception
+  329865: 'b50xmhwfa9', // Arrival
+  129: 'qxs1ta3ak5', // Spirited Away
+  496243: '3bn3kfpfsq', // Parasite
+  999999999: '0vbhpjwbbk', // well-formed, but the fake TMDB doesn't know it
+  900001: '5fqbn4mwnx', // made-up search results of the mocked searches
+  900011: '6zqs05k3nn',
+  900012: 'qzwzqwaxc1',
+  900021: 'bb86yb894e',
+  900031: 'fjwq1jvm72',
+  900032: 'tv31fswyms',
+}
+
+/** A movie's public id, by its TMDB id (one of those listed above). */
 export function movieId(tmdbId: number): string {
-  const sum = createHash('sha256').update(`framepage:v1:tmdb:movie:${tmdbId}`).digest()
-  const bits = sum.readBigUInt64BE(0) >> 14n
-  const alphabet = '0123456789abcdefghjkmnpqrstvwxyz'
-  let id = ''
-  for (let i = 9; i >= 0; i--) id += alphabet[Number((bits >> BigInt(5 * i)) & 31n)]
+  const id = MOVIE_IDS[tmdbId]
+  if (!id) throw new Error(`no public id known for TMDB movie ${tmdbId}; add it to MOVIE_IDS in env.ts`)
   return id
 }
 

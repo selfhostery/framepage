@@ -14,7 +14,6 @@ const catalogPageSize = 50
 // is and when its data came from TMDB, never who has it in their list.
 type catalogItemJSON struct {
 	ID            string    `json:"id"`
-	TitleID       int64     `json:"titleId"`
 	TMDBID        int       `json:"tmdbId"`
 	Title         string    `json:"title"`
 	OriginalTitle string    `json:"originalTitle"`
@@ -58,7 +57,7 @@ func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	for _, t := range titles {
 		tx := t.Text(l)
 		items = append(items, catalogItemJSON{
-			ID: t.PublicID, TitleID: t.ID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
+			ID: t.PublicID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
 			PosterPath: tx.PosterPath, AddedAt: t.CreatedAt, RefreshedAt: t.RefreshedAt,
 		})
 	}

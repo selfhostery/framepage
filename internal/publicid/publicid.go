@@ -1,61 +1,164 @@
-// Package publicid makes the ids that people see in addresses, such as
-// /movies/k7m2x9q4ta. An id is derived from where a title comes from (the
-// source and its own id), so the same movie gets the same id on every server,
-// and it doesn't show the source. It is not a secret: the source ids are few
-// and the formula is public, so an id can be matched to its source by trying;
-// permissions are decided by the server, never by an id being hard to guess.
+// Package publicid makes the ids that people and clients see, such as
+// /movies/k7m2x9q4ta. An id encodes where a title comes from (the source, the
+// kind of title and the source's own id), so:
 //
-// An id is computed once, when a title enters the catalog, and stored; it is
-// never computed again, so it stays even if the title's data later comes from
-// another source.
+//   - the same movie gets the same id on every server;
+//   - an id can be given out for a movie that isn't in the catalog yet (a
+//     search result), and the server turns it back into the source's id to
+//     import the movie when it is opened or added;
+//   - addresses and API answers never show the source's ids.
+//
+// It is an encoding, not a secret: the key is in this file, so anyone can
+// decode an id. Permissions are decided by the server, never by an id being
+// hard to guess.
+//
+// The encoding is a small Feistel cipher over 50 bits with a fixed key, so
+// neighbouring source ids give unrelated-looking ids, and two titles never
+// share one (it is a one-to-one mapping). Changing the key or the layout
+// changes every id: don't.
 package publicid
 
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"fmt"
 	"strings"
 )
 
-// Len is the length of an id: 10 characters of 5 bits, the first 50 bits of a
-// SHA-256. In a catalog of tens of thousands of titles, two of them sharing an
-// id has odds of about one in a hundred thousand; the store then asks for the
-// next attempt (see For).
+// Len is the length of an id: 10 characters of 5 bits.
 const Len = 10
 
 // alphabet is Crockford's base32 in lower case: no i, l, o or u, so an id is
 // easy to read and type.
 const alphabet = "0123456789abcdefghjkmnpqrstvwxyz"
 
-// For returns the id of a title from source (e.g. "tmdb") with type typ (e.g.
-// "movie") and the source's own id. attempt is 0 normally; only when that id is
-// already taken by another title does the store try 1, 2, … (and that title's
-// id then differs from other servers').
-func For(source, typ string, sourceID int, attempt int) string {
-	in := fmt.Sprintf("framepage:v1:%s:%s:%d", source, typ, sourceID)
-	if attempt > 0 {
-		in += fmt.Sprintf("#%d", attempt)
+// The 50 bits before encryption: kindBits for the kind, the rest for the
+// source's own id (up to 2^46-1, far beyond TMDB's and IMDb's numbers).
+const (
+	totalBits = 5 * Len
+	kindBits  = 4
+	numBits   = totalBits - kindBits
+	halfBits  = totalBits / 2
+	halfMask  = 1<<halfBits - 1
+	rounds    = 6
+	// MaxSourceID is the largest source id an id can hold.
+	MaxSourceID = 1<<numBits - 1
+)
+
+// Kind is where a title comes from: a source and a type of title.
+type Kind struct {
+	Source string // "tmdb"
+	Type   string // "movie"
+}
+
+// kinds numbers the known kinds. 0 is never used, so a random string is
+// unlikely to decode to a known kind. Add new kinds at the end; never reuse
+// or renumber one.
+var kinds = []Kind{
+	1: {"tmdb", "movie"},
+}
+
+// TMDBMovie is the kind of a movie from TMDB.
+var TMDBMovie = kinds[1]
+
+// For returns the id of the title of kind k with the source's own id. ok is
+// false for an unknown kind or an id out of range.
+func For(k Kind, sourceID int) (string, bool) {
+	code := kindCode(k)
+	if code == 0 || sourceID <= 0 || sourceID > MaxSourceID {
+		return "", false
 	}
-	sum := sha256.Sum256([]byte(in))
-	bits := binary.BigEndian.Uint64(sum[:8]) >> (64 - 5*Len)
+	return encode(encrypt(uint64(code)<<numBits | uint64(sourceID))), true
+}
+
+// MustFor is For for kinds and ids known to be valid (a title from the
+// source); it panics otherwise.
+func MustFor(k Kind, sourceID int) string {
+	id, ok := For(k, sourceID)
+	if !ok {
+		panic("publicid: no id for " + k.Source + " " + k.Type)
+	}
+	return id
+}
+
+// Parse returns the kind and the source's own id an id encodes. ok is false
+// when s is not an id (wrong length or letters, or a kind that doesn't exist).
+func Parse(s string) (k Kind, sourceID int, ok bool) {
+	v, ok := decode(s)
+	if !ok {
+		return Kind{}, 0, false
+	}
+	v = decrypt(v)
+	code := int(v >> numBits)
+	num := int(v & MaxSourceID)
+	if code <= 0 || code >= len(kinds) || kinds[code] == (Kind{}) || num == 0 {
+		return Kind{}, 0, false
+	}
+	return kinds[code], num, true
+}
+
+// Valid reports whether s is an id (so bad addresses are refused before they
+// reach the database).
+func Valid(s string) bool {
+	_, _, ok := Parse(s)
+	return ok
+}
+
+func kindCode(k Kind) int {
+	for i, kk := range kinds {
+		if i > 0 && kk == k {
+			return i
+		}
+	}
+	return 0
+}
+
+// round is the Feistel round function: 25 bits from SHA-256 of the fixed key,
+// the round number and the half.
+func round(i int, half uint64) uint64 {
+	var buf [len("framepage:publicid:v1") + 1 + 8]byte
+	n := copy(buf[:], "framepage:publicid:v1")
+	buf[n] = byte(i)
+	binary.BigEndian.PutUint64(buf[n+1:], half)
+	sum := sha256.Sum256(buf[:])
+	return binary.BigEndian.Uint64(sum[:8]) & halfMask
+}
+
+func encrypt(v uint64) uint64 {
+	l, r := v>>halfBits, v&halfMask
+	for i := 0; i < rounds; i++ {
+		l, r = r, l^round(i, r)
+	}
+	return l<<halfBits | r
+}
+
+func decrypt(v uint64) uint64 {
+	l, r := v>>halfBits, v&halfMask
+	for i := rounds - 1; i >= 0; i-- {
+		l, r = r^round(i, l), l
+	}
+	return l<<halfBits | r
+}
+
+func encode(v uint64) string {
 	var b strings.Builder
 	b.Grow(Len)
 	for i := Len - 1; i >= 0; i-- {
-		b.WriteByte(alphabet[(bits>>(5*uint(i)))&31])
+		b.WriteByte(alphabet[(v>>(5*uint(i)))&31])
 	}
 	return b.String()
 }
 
-// Valid reports whether s looks like an id (so bad addresses are refused
-// before they reach the database).
-func Valid(s string) bool {
+func decode(s string) (uint64, bool) {
 	if len(s) != Len {
-		return false
+		return 0, false
 	}
+	var v uint64
 	for i := 0; i < len(s); i++ {
-		if strings.IndexByte(alphabet, s[i]) < 0 {
-			return false
+		c := strings.IndexByte(alphabet, s[i])
+		if c < 0 {
+			return 0, false
 		}
+		v = v<<5 | uint64(c)
 	}
-	return true
+	return v, true
 }

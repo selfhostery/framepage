@@ -187,6 +187,13 @@ func (f *flakyStore) TitleByTMDB(ctx context.Context, typ string, tmdbID int) (s
 	return f.DataStore.TitleByTMDB(ctx, typ, tmdbID)
 }
 
+func (f *flakyStore) TitleByPublicID(ctx context.Context, publicID string) (store.Title, error) {
+	if f.failing("TitleByPublicID") {
+		return store.Title{}, errDiskOnFire
+	}
+	return f.DataStore.TitleByPublicID(ctx, publicID)
+}
+
 func (f *flakyStore) UpsertTitle(ctx context.Context, t store.Title, now time.Time) (store.Title, error) {
 	if f.failing("UpsertTitle") {
 		return store.Title{}, errDiskOnFire
@@ -452,13 +459,13 @@ func TestSearchDatabaseErrors(t *testing.T) {
 
 func TestPreviewDatabaseErrors(t *testing.T) {
 	// A movie that is not in the catalog yet: looking it up, or reading the key, fails.
-	for _, method := range []string{"TitleByTMDB", "GetTMDBKey"} {
+	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey"} {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
 			fs.set(method, true)
-			expectInternal(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil))
+			expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
 			fs.set(method, false)
-			expectStatus(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil), http.StatusOK)
+			expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
 		})
 	}
 	// A movie in the catalog: the user's status can't be read.
@@ -466,19 +473,19 @@ func TestPreviewDatabaseErrors(t *testing.T) {
 		_, fs, user := movieClient(t)
 		addToList(t, user, 157336, "planning", http.StatusCreated)
 		fs.set("EntryFor", true)
-		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil))
+		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
 		fs.set("EntryFor", false)
-		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336", nil), http.StatusOK)
+		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
 	})
 }
 
 // A failed add changes nothing; the same request works once the database is back.
 func TestAddDatabaseErrors(t *testing.T) {
-	for _, method := range []string{"TitleByTMDB", "GetTMDBKey", "UpsertTitle", "AddEntry"} {
+	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey", "UpsertTitle", "AddEntry"} {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
 			fs.set(method, true)
-			expectInternal(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"tmdbId": 157336, "status": "planning"}))
+			expectInternal(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning"}))
 			fs.set(method, false)
 			if l := myList(t, user, "en"); len(l) != 0 {
 				t.Fatalf("a failed add must not change the list: %+v", l)
@@ -499,37 +506,37 @@ func TestListDatabaseError(t *testing.T) {
 // Changing, removing and restoring an entry: a failed request changes nothing,
 // and the same request works once the database is back.
 func TestEntryDatabaseErrors(t *testing.T) {
-	update := func(user *client, id int64) *http.Response {
-		return user.do(t, http.MethodPatch, fmt.Sprintf("/api/list/%d", id), map[string]any{"rating": 8})
+	update := func(user *client, id string) *http.Response {
+		return user.do(t, http.MethodPatch, fmt.Sprintf("/api/list/%s", id), map[string]any{"rating": 8})
 	}
 	t.Run("UpdateEntry", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		m := addToList(t, user, 157336, "completed", http.StatusCreated) // a planned movie can't be rated
 		fs.set("UpdateEntry", true)
-		expectInternal(t, update(user, m.TitleID))
+		expectInternal(t, update(user, m.ID))
 		fs.set("UpdateEntry", false)
 		if l := myList(t, user, "en"); l[0].Rating != nil {
 			t.Fatalf("a failed update must not change the entry: %+v", l[0])
 		}
-		expectStatus(t, update(user, m.TitleID), http.StatusOK)
+		expectStatus(t, update(user, m.ID), http.StatusOK)
 	})
 	t.Run("DeleteEntry", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		m := addToList(t, user, 157336, "planning", http.StatusCreated)
 		fs.set("DeleteEntry", true)
-		expectInternal(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil))
+		expectInternal(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil))
 		fs.set("DeleteEntry", false)
 		if l := myList(t, user, "en"); len(l) != 1 {
 			t.Fatalf("a failed removal must keep the entry: %+v", l)
 		}
-		expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%d", m.TitleID), nil), http.StatusOK)
+		expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil), http.StatusOK)
 	})
 	for _, method := range []string{"TitleByID", "PutEntry"} {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
 			m := addToList(t, user, 157336, "planning", http.StatusCreated)
 			body := map[string]any{"status": "completed"}
-			path := fmt.Sprintf("/api/list/%d", m.TitleID)
+			path := fmt.Sprintf("/api/list/%s", m.ID)
 			expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
 			fs.set(method, true)
 			expectInternal(t, user.do(t, http.MethodPut, path, body))
@@ -550,7 +557,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 			t.Run(method, func(t *testing.T) {
 				_, fs, user := movieClient(t)
 				m := addEN(t, user, 157336)
-				path := fmt.Sprintf("/api/list/%d/posters?lang=en", m.TitleID)
+				path := fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID)
 				fs.set(method, true)
 				expectInternal(t, user.do(t, http.MethodGet, path, nil))
 				fs.set(method, false)
@@ -564,26 +571,26 @@ func TestPosterDatabaseErrors(t *testing.T) {
 				_, fs, user := movieClient(t)
 				m := addEN(t, user, 157336)
 				fs.set(method, true)
-				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d/poster", m.TitleID), map[string]any{"lang": "en", "path": "/interstellar-en-2.jpg"}))
+				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster", m.ID), map[string]any{"lang": "en", "path": "/interstellar-en-2.jpg"}))
 				fs.set(method, false)
 				if d := details(t, user, 157336, "en"); d.PosterCustom {
 					t.Fatalf("a failed save must change nothing: %+v", d)
 				}
-				setPoster(t, user, m.TitleID, "en", "/interstellar-en-2.jpg")
+				setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
 			})
 		}
 	})
 	t.Run("clear poster", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		m := addEN(t, user, 157336)
-		setPoster(t, user, m.TitleID, "en", "/interstellar-en-2.jpg")
+		setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
 		fs.set("ClearPosterChoice", true)
-		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%d/poster", m.TitleID), map[string]any{"lang": "en", "path": nil}))
+		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster", m.ID), map[string]any{"lang": "en", "path": nil}))
 		fs.set("ClearPosterChoice", false)
 		if d := details(t, user, 157336, "en"); !d.PosterCustom {
 			t.Fatalf("a failed clear must keep the choice: %+v", d)
 		}
-		if got := setPoster(t, user, m.TitleID, "en", nil); got.PosterCustom {
+		if got := setPoster(t, user, m.ID, "en", nil); got.PosterCustom {
 			t.Fatalf("clear: %+v", got)
 		}
 	})
@@ -594,16 +601,16 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		_, fs, user := movieClient(t)
 		addEN(t, user, 157336)
 		fs.set("ApplyPosterChoices", true)
-		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336?lang=en", nil))
+		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil))
 		fs.set("ApplyPosterChoices", false)
-		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/tmdb/157336?lang=en", nil), http.StatusOK)
+		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil), http.StatusOK)
 	})
 	t.Run("apply in add", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		fs.set("ApplyPosterChoices", true)
 		// The entry is saved, so the add succeeds (with the default poster) even
 		// though the user's own poster could not be applied.
-		resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"tmdbId": 157336, "status": "planning", "lang": "en"})
+		resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning", "lang": "en"})
 		expectStatus(t, resp, http.StatusCreated)
 		fs.set("ApplyPosterChoices", false)
 		if d := details(t, user, 157336, "en"); d.PosterPath == "" {

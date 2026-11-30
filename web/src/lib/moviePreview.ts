@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react'
 
 interface MoviePreviewContextValue {
-  /** Opens the preview card of a movie, by its TMDB id. */
-  open: (tmdbId: number) => void
+  /** Opens the preview card of a movie, by its public id. */
+  open: (id: string) => void
 }
 
 /** id of the header search field: focus returns there when the preview closes and the opener is gone. */

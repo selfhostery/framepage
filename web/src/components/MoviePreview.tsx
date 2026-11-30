@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { imageUrl, tmdbMovieUrl, useAddToList, usePreview, type Movie, type Status } from '../api/catalog'
+import { imageUrl, tmdbMovieUrl, useAddToList, useMovie, type Movie, type Status } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { MoviePreviewContext, SEARCH_INPUT_ID } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
@@ -13,23 +13,23 @@ import { Poster } from './Poster'
 import { StatusChip } from './StatusChip'
 import { FormError } from './ui/FormError'
 
-/** Hosts the preview card; any component can open it with useMoviePreview().open(tmdbId). */
+/** Hosts the preview card; any component can open it with useMoviePreview().open(id). */
 export function MoviePreviewProvider({ children }: { children: ReactNode }) {
-  const [tmdbId, setTmdbId] = useState<number | null>(null)
-  const open = useCallback((id: number) => setTmdbId(id), [])
+  const [movieId, setMovieId] = useState<string | null>(null)
+  const open = useCallback((id: string) => setMovieId(id), [])
   const value = useMemo(() => ({ open }), [open])
   return (
     <MoviePreviewContext.Provider value={value}>
       {children}
-      {tmdbId !== null && <PreviewDialog tmdbId={tmdbId} onClose={() => setTmdbId(null)} />}
+      {movieId !== null && <PreviewDialog id={movieId} onClose={() => setMovieId(null)} />}
     </MoviePreviewContext.Provider>
   )
 }
 
-function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => void }) {
+function PreviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const preview = usePreview(tmdbId, locale)
+  const preview = useMovie(id, locale)
   const add = useAddToList(locale)
   const toast = useToast()
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -56,7 +56,7 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
   const m: Movie | undefined = preview.data
   const addAs = (status: Status) =>
     add.mutate(
-      { tmdbId, status },
+      { id, status },
       { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.status]) })) },
     )
 
@@ -127,9 +127,11 @@ function PreviewDialog({ tmdbId, onClose }: { tmdbId: number; onClose: () => voi
                 <Link to={`/movies/${m.id}`} onClick={onClose} className="text-accent-text hover:underline">
                   {t('preview.openPage')}
                 </Link>
-                <a href={tmdbMovieUrl(tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">
-                  {t('preview.openTmdb')}
-                </a>
+                {m.tmdbId !== undefined && (
+                  <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">
+                    {t('preview.openTmdb')}
+                  </a>
+                )}
               </div>
             </div>
           </div>

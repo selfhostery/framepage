@@ -537,8 +537,7 @@ paths:
               example:
                 total: 1
                 items:
-                  - id: gry7mkzp4p
-                    titleId: 1
+                  - id: n8q90q3jgz
                     tmdbId: 100
                     title: Example movie
                     originalTitle: Example movie
@@ -592,7 +591,7 @@ paths:
                     items: { $ref: "#/components/schemas/Movie" }
               example:
                 results:
-                  - { id: gry7mkzp4p, titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -603,8 +602,9 @@ paths:
       summary: Search TMDB
       description: |
         Asks TMDB (the first page of results) with the server's key; only an
-        explicit search calls TMDB. Results that are already in the catalog carry
-        `titleId`, and `status` when they are in the user's list. Without a TMDB
+        explicit search calls TMDB. Every result carries its public `id` (it is
+        known without the catalog, so the same id is used whether or not the movie
+        is in the catalog yet), and `status` when it is in the user's list. Without a TMDB
         key it answers `available: false` and no results, so clients can search
         the catalog only.
       security:
@@ -629,65 +629,8 @@ paths:
               example:
                 available: true
                 results:
-                  - { tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: null, voteAverage: 8.4 }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: null, voteAverage: 8.4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "429": { $ref: "#/components/responses/TMDBBusy" }
-        "500": { $ref: "#/components/responses/Internal" }
-        "502": { $ref: "#/components/responses/TMDBTrouble" }
-
-  /api/movies/tmdb/{tmdbId}:
-    get:
-      tags: [movies]
-      operationId: getMovieByTMDBId
-      summary: A movie, for the preview and the movie page
-      description: |
-        Always from the shared catalog. The first time anyone opens a movie the
-        catalog doesn't have yet, it is imported from TMDB in every language
-        (Russian and English) and saved — this is the only time the answer waits
-        on TMDB; later opens never call TMDB. Opening a movie doesn't put it in
-        the user's list. Texts, the directors' names and the poster follow
-        `lang`.
-      security:
-        - session: []
-      parameters:
-        - name: tmdbId
-          in: path
-          required: true
-          schema: { type: integer, minimum: 1 }
-          description: The movie's id on TMDB.
-        - $ref: "#/components/parameters/Lang"
-      responses:
-        "200":
-          description: The movie, with its details, and the user's `status` (null when it is not in their list).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Movie" }
-              example:
-                id: gry7mkzp4p
-                titleId: 1
-                tmdbId: 100
-                title: Example movie
-                originalTitle: Example movie
-                year: 2014
-                releaseDate: "2014-11-05"
-                runtime: 120
-                directors: [Example Director]
-                genres: [Drama]
-                countries: [US]
-                overview: A short example.
-                posterPath: /example.jpg
-                backdropPath: /example-bg.jpg
-                voteAverage: 8.4
-                voteCount: 1000
-                status: null
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "404":
-          description: "TMDB has no such movie, or the id is not a number (`movie_not_found`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: movie_not_found, message: no such movie } }
-        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
@@ -696,12 +639,16 @@ paths:
     get:
       tags: [movies]
       operationId: getMovie
-      summary: A movie of the catalog, by its public id
+      summary: A movie, for the preview and the movie page
       description: |
-        The movie page's address uses this id (`/movies/{id}`). Only movies in the
-        shared catalog have one, so this never calls TMDB; a movie gets in by
-        being opened through `getMovieByTMDBId` or added. The answer is the same
-        as there.
+        The one way to open a movie, by its public id (the movie page's address
+        is `/movies/{id}`). From the shared catalog; the first time anyone opens
+        a movie the catalog doesn't have yet (the id says which TMDB movie it
+        is), it is imported from TMDB in every language (Russian and English)
+        and saved. This is the only time the answer waits on TMDB; later opens
+        never call TMDB, and a movie in the catalog opens without a TMDB key.
+        Opening a movie doesn't put it in the user's list. Texts, the
+        directors' names and the poster follow `lang`.
       security:
         - session: []
       parameters:
@@ -717,23 +664,34 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Movie" }
               example:
-                id: gry7mkzp4p
-                titleId: 1
+                id: n8q90q3jgz
                 tmdbId: 100
                 title: Example movie
                 originalTitle: Example movie
                 year: 2014
+                releaseDate: "2014-11-05"
+                runtime: 120
+                directors: [Example Director]
+                genres: [Drama]
+                countries: [US]
+                overview: A short example.
                 posterPath: /example.jpg
+                backdropPath: /example-bg.jpg
+                voteAverage: 8.4
+                voteCount: 1000
                 posterCustom: false
                 status: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
-          description: "No movie in the catalog has this id, or it is not a movie id (`movie_not_found`)."
+          description: "It is not a movie id, or the catalog doesn't have the movie and TMDB doesn't know it (`movie_not_found`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: movie_not_found, message: no such movie } }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
 
   /api/list:
     get:
@@ -794,7 +752,7 @@ paths:
                       dropped: { type: integer, minimum: 0 }
               example:
                 items:
-                  - { id: gry7mkzp4p, titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
                 counts: { all: 1, planning: 1, in_progress: 0, completed: 0, paused: 0, dropped: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
@@ -825,33 +783,33 @@ paths:
           application/json:
             schema:
               type: object
-              required: [tmdbId, status]
+              required: [id, status]
               additionalProperties: false
               properties:
-                tmdbId: { type: integer, minimum: 1, description: "The movie's id on TMDB." }
+                id: { $ref: "#/components/schemas/MovieId" }
                 status: { $ref: "#/components/schemas/Status" }
                 lang:
                   type: string
                   description: The language of the title and poster in the answer, `ru` or `en`; anything else is `en`.
-            example: { tmdbId: 100, status: planning, lang: en }
+            example: { id: n8q90q3jgz, status: planning, lang: en }
       responses:
         "200":
           description: It was already in the user's list; the existing entry, unchanged.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ListItem" }
-              example: { id: gry7mkzp4p, titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+              example: { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
         "201":
           description: Added.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ListItem" }
-              example: { id: gry7mkzp4p, titleId: 1, tmdbId: 100, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+              example: { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
-          description: "TMDB has no such movie (`movie_not_found`)."
+          description: "The catalog doesn't have the movie and TMDB doesn't know it (`movie_not_found`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -859,7 +817,7 @@ paths:
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`tmdbId` is missing or not positive (`required`), or `status` is not a status (`invalid`) (`validation_failed`)."
+          description: "`id` is missing (`required`) or not a movie id (`invalid`), or `status` is not a status (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -872,13 +830,13 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
 
-  /api/list/{titleId}:
+  /api/list/{id}:
     parameters:
-      - name: titleId
+      - name: id
         in: path
         required: true
-        schema: { type: integer, format: int64, minimum: 1 }
-        description: The movie's id in the shared catalog (`titleId`).
+        schema: { $ref: "#/components/schemas/MovieId" }
+        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
     patch:
       tags: [list]
       operationId: updateListEntry
@@ -906,7 +864,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Entry" }
-              example: { titleId: 1, status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
+              example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -944,7 +902,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Entry" }
-              example: { titleId: 1, status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
+              example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/NotInList" }
@@ -959,8 +917,7 @@ paths:
         entry for this movie (a newer one), nothing changes and the answer is
         409 `already_in_list`. It takes
         exactly what `DELETE` answered, so "Undo" sends that back as it is;
-        `titleId` and `updatedAt` are ignored (the address and the server
-        decide them). The original `addedAt` is kept, unless it is in the future.
+        `updatedAt` is ignored (the server decides it). The original `addedAt` is kept, unless it is in the future.
       security:
         - session: []
       requestBody:
@@ -975,7 +932,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Entry" }
-              example: { titleId: 1, status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:03:10.440Z" }
+              example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:03:10.440Z" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -1004,13 +961,13 @@ paths:
                   fields: { status: invalid }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/list/{titleId}/posters:
+  /api/list/{id}/posters:
     parameters:
-      - name: titleId
+      - name: id
         in: path
         required: true
-        schema: { type: integer, format: int64, minimum: 1 }
-        description: The movie's id in the shared catalog (`titleId`).
+        schema: { $ref: "#/components/schemas/MovieId" }
+        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
     get:
       tags: [list]
       operationId: listMoviePosters
@@ -1079,13 +1036,13 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
 
-  /api/list/{titleId}/poster:
+  /api/list/{id}/poster:
     parameters:
-      - name: titleId
+      - name: id
         in: path
         required: true
-        schema: { type: integer, format: int64, minimum: 1 }
-        description: The movie's id in the shared catalog (`titleId`).
+        schema: { $ref: "#/components/schemas/MovieId" }
+        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
     put:
       tags: [list]
       operationId: setMoviePoster
@@ -1332,20 +1289,18 @@ components:
 
     Movie:
       type: object
-      required: [tmdbId, title, originalTitle, year, posterPath, status]
+      required: [id, title, originalTitle, year, posterPath, status]
       additionalProperties: false
       description: |
         A movie in one language. Search rows carry the first group of fields; the
-        details after `status` come only with the preview.
+        details after `status` come only with `getMovie`.
       properties:
         id:
           $ref: "#/components/schemas/MovieId"
-          description: Its public id, the one the movie page's address uses (`getMovie`). Absent for a TMDB search result that isn't in the catalog yet.
-        titleId:
+          description: Its public id, the one id of a movie in this API and in the movie page's address (`/movies/{id}`).
+        tmdbId:
           type: integer
-          format: int64
-          description: Its id in the shared catalog. Absent for a TMDB search result that isn't in the catalog yet.
-        tmdbId: { type: integer }
+          description: Its id on TMDB, only in the details (`getMovie`), for the link to the movie on TMDB. It is not an id to use with this API.
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
         year:
@@ -1376,32 +1331,30 @@ components:
           description: ISO 3166-1 country codes.
         overview: { type: string }
         backdropPath: { type: string, description: "As `posterPath`, for the wide picture." }
-        posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`). Only with the preview." }
+        posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`). Only with `getMovie`." }
         entry:
-          description: The user's own data for it (status, rating, note, when added). Only with the preview, and only when it is in their list.
+          description: The user's own data for it (status, rating, note, when added). Only with `getMovie`, and only when it is in their list.
           $ref: "#/components/schemas/Entry"
 
     MovieId:
       type: string
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
       description: |
-        A movie's public id: 10 characters of Crockford's base32 in lower case,
-        derived from the source and its own id (SHA-256 of
-        `framepage:v1:tmdb:movie:<tmdbId>`, the first 50 bits), so a movie has the
-        same id on every server. It is given once, when the movie enters the
-        catalog, and never changes. Rarely, when two movies would share one, the
-        later one gets another (`…#1`), which then differs from other servers'.
-      example: gry7mkzp4p
+        A movie's public id: 10 characters of Crockford's base32 in lower case.
+        It is an encoding (not a hash) of the source (TMDB), the type (movie) and
+        the source's own id, so the server turns it back into the TMDB id, gives
+        an id to any TMDB movie, also one not in the catalog yet, and a movie has
+        the same id on every server. It never changes. See `internal/publicid`.
+      example: n8q90q3jgz
 
     CatalogItem:
       type: object
-      required: [id, titleId, tmdbId, title, originalTitle, year, posterPath, addedAt, refreshedAt]
+      required: [id, tmdbId, title, originalTitle, year, posterPath, addedAt, refreshedAt]
       additionalProperties: false
       description: A movie in the shared catalog, as the administrator's catalog lists it.
       properties:
         id: { $ref: "#/components/schemas/MovieId" }
-        titleId: { type: integer, format: int64 }
-        tmdbId: { type: integer }
+        tmdbId: { type: integer, description: "The movie's id on TMDB (the administrator sees the source)." }
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
@@ -1411,13 +1364,11 @@ components:
 
     ListItem:
       type: object
-      required: [id, titleId, tmdbId, title, originalTitle, year, posterPath, status, rating, addedAt]
+      required: [id, title, originalTitle, year, posterPath, status, rating, addedAt]
       additionalProperties: false
       description: A movie in the user's list.
       properties:
         id: { $ref: "#/components/schemas/MovieId" }
-        titleId: { type: integer, format: int64 }
-        tmdbId: { type: integer }
         title: { type: string }
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
@@ -1437,11 +1388,10 @@ components:
 
     Entry:
       type: object
-      required: [titleId, status, rating, note, addedAt, updatedAt]
+      required: [status, rating, note, addedAt, updatedAt]
       additionalProperties: false
       description: A movie in the user's list, with what the user says about it.
       properties:
-        titleId: { type: integer, format: int64 }
         status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
         note: { type: string, description: 'Up to 2000 characters; "" when there is none.' }
@@ -1466,7 +1416,6 @@ components:
       additionalProperties: false
       description: A whole entry, as `DELETE` answered it.
       properties:
-        titleId: { type: integer, format: int64, description: "Ignored; the address decides." }
         status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
         note: { type: string, maxLength: 2000 }

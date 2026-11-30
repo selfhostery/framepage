@@ -2,33 +2,75 @@ package publicid
 
 import "testing"
 
-func TestForIsStableAndLooksRight(t *testing.T) {
-	a := For("tmdb", "movie", 27205, 0)
-	if a != For("tmdb", "movie", 27205, 0) {
-		t.Fatal("not deterministic")
+func TestForRoundTrips(t *testing.T) {
+	for _, n := range []int{1, 2, 100, 27205, 27206, 1_500_000, MaxSourceID} {
+		id, ok := For(TMDBMovie, n)
+		if !ok || !Valid(id) {
+			t.Fatalf("For(%d) = %q, %v", n, id, ok)
+		}
+		k, got, ok := Parse(id)
+		if !ok || k != TMDBMovie || got != n {
+			t.Fatalf("Parse(%q) = %v %d %v, want %d", id, k, got, ok, n)
+		}
 	}
-	if !Valid(a) {
-		t.Fatalf("%q is not valid", a)
+}
+
+// The encoding is part of the contract: ids must not change between versions,
+// or every saved link would break.
+func TestIDsDoNotChange(t *testing.T) {
+	for n, want := range map[int]string{27205: golden27205, 100: golden100} {
+		if got := MustFor(TMDBMovie, n); got != want {
+			t.Errorf("id of TMDB movie %d = %q, want %q", n, got, want)
+		}
 	}
-	// The formula is part of the contract: ids must not change between versions,
-	// or every saved link would break.
-	if a != "gr8ghvg26m" {
-		t.Fatalf("id of TMDB movie 27205 = %q, want gr8ghvg26m", a)
+}
+
+func TestNeighboursLookUnrelated(t *testing.T) {
+	a, b := MustFor(TMDBMovie, 27205), MustFor(TMDBMovie, 27206)
+	same := 0
+	for i := range a {
+		if a[i] == b[i] {
+			same++
+		}
 	}
-	for _, other := range []string{For("tmdb", "movie", 27206, 0), For("tmdb", "tv", 27205, 0), For("other", "movie", 27205, 0), For("tmdb", "movie", 27205, 1)} {
-		if other == a || !Valid(other) {
-			t.Fatalf("%q vs %q", other, a)
+	if same > 4 {
+		t.Fatalf("%q and %q share %d characters", a, b, same)
+	}
+}
+
+func TestForRefuses(t *testing.T) {
+	for _, c := range []struct {
+		k Kind
+		n int
+	}{{TMDBMovie, 0}, {TMDBMovie, -1}, {TMDBMovie, MaxSourceID + 1}, {Kind{"tmdb", "tv"}, 1}, {Kind{}, 1}} {
+		if id, ok := For(c.k, c.n); ok {
+			t.Errorf("For(%v, %d) = %q", c.k, c.n, id)
 		}
 	}
 }
 
 func TestValid(t *testing.T) {
 	for s, want := range map[string]bool{
-		"0123456789": true, "abcdefghjk": true, "": false, "abc": false, "abcdefghjkm": false,
+		golden27205: true, "": false, "abc": false, golden27205 + "a": false,
 		"abcdefghji": false, "ABCDEFGHJK": false, "abcdefgh-k": false, "abcdefghjo": false,
 	} {
 		if Valid(s) != want {
 			t.Errorf("Valid(%q) = %v", s, !want)
 		}
 	}
+	// Most well-formed strings are not ids: their kind doesn't exist.
+	valid := 0
+	for _, s := range []string{"0000000000", "zzzzzzzzzz", "abcdefghjk", "0123456789", "k7m2x9q4ta", "gr8ghvg26m"} {
+		if Valid(s) {
+			valid++
+		}
+	}
+	if valid > 1 {
+		t.Errorf("%d of 6 arbitrary strings are valid ids", valid)
+	}
 }
+
+const (
+	golden27205 = "2cdmka5azc"
+	golden100   = "n8q90q3jgz"
+)
