@@ -1,0 +1,173 @@
+# MCP: Framepage for AI assistants
+
+> **Status: design, not built yet.** This document is the plan the next pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works.
+
+Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what are my highest-rated movies?", "add Arrival to my list", "I watched Dune, 8 out of 10".
+
+## Principles
+
+- **The same rules as the web app.** MCP is one more client of the same server. Its tools call the same service (`internal/catalog`) as the HTTP handlers, so every rule — private lists, the shared catalog, *a movie you plan to watch has no rating* — holds without being written twice.
+- **Your account, nothing more.** An assistant acts as the user whose token it holds: their list only. There are no administrator tools, and an administrator's token is no stronger than anyone else's.
+- **Built in.** The MCP endpoint is part of the Framepage server: nothing extra to run or host.
+- **Fast.** Like the web app, a tool reads the local database. TMDB is called only where the web app would call it too: searching, and the first time a movie the catalog doesn't have is opened.
+
+## How it connects
+
+| | |
+|---|---|
+| Endpoint | `POST /mcp` on the Framepage server, e.g. `https://framepage.example.com/mcp` |
+| Transport | [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports), **stateless**: every request stands on its own, the server keeps no MCP sessions (the protocol version 2026-07-28 requires it, and nothing in Framepage needs the server to call the client back). Answers are plain JSON. |
+| Protocol versions | what the SDK supports: 2026-07-28 and the earlier ones (2025-11-25, 2025-06-18, …) |
+| Authentication | `Authorization: Bearer <personal access token>` on every request; nothing else (cookies are ignored) |
+| Library | the official Go SDK, [`github.com/modelcontextprotocol/go-sdk`](https://github.com/modelcontextprotocol/go-sdk) (`mcp`, `auth`) |
+
+`/mcp` is not under `/api/`: it is a different protocol, with its own error format (JSON-RPC). It is not part of `api/openapi.yaml`; this document describes it.
+
+## Personal access tokens
+
+An assistant signs in with a **personal access token** that the user creates in the web app (**Settings → Access tokens**).
+
+- **Shown once.** The token is shown only right after it is created; the server keeps only its SHA-256 (like session tokens). A lost token is deleted and a new one made.
+- **Format:** `fpat_` + 43 characters (32 random bytes, base64url), e.g. `fpat_3q2-…`. The prefix tells people and secret scanners what it is.
+- **Name** (required, up to 100 characters), so the user knows which assistant has which token: "Claude Code on the laptop".
+- **Permissions (scopes):** `read` — search, movie details, my list; `write` — also add, change and remove entries in my list. A token has `read`, or `read` and `write`.
+- **Expiry:** 30 days, 90 days (the default), a year, or never. An expired token stops working and stays listed as expired until deleted.
+- **Last used:** the list shows when each token was last used (updated at most once an hour, so using a token doesn't write to the database on every request).
+- **Revoke:** deleting a token stops it at once.
+- **At most 25 tokens** per account.
+- **Only a signed-in browser makes tokens.** The endpoints that create, list and delete tokens need a normal session; a token can't create other tokens.
+- Tokens are for MCP now; the Android app and the Telegram bot will use the same tokens later (with the scopes they need).
+
+Endpoints (in `api/openapi.yaml` once built), all for the signed-in user only:
+
+| | |
+|---|---|
+| `GET /api/me/tokens` | the user's tokens: id, name, scopes, created, expires, last used (never the token or its hash) |
+| `POST /api/me/tokens` `{name, scopes, expiresInDays}` | 201 with the token **once**, plus the same fields |
+| `DELETE /api/me/tokens/{id}` | revoke |
+
+A request to `/mcp` without a token, with an unknown, expired or deleted token, or with a token that lacks a needed scope gets **401** (or **403** for a missing scope) with `WWW-Authenticate: Bearer`, as the SDK's `RequireBearerToken` does. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
+
+## Tools
+
+Six tools. Their names are verbs about *my list*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
+
+| Tool | Scope | Annotations | What it does |
+|---|---|---|---|
+| `search_movies` | read | read-only | Finds movies by title, the same way the web app's search does |
+| `get_movie` | read | idempotent (imports a new movie into the shared catalog) | Everything about one movie, and my status and rating |
+| `list_my_movies` | read | read-only | My list, filtered by status and sorted |
+| `add_to_my_list` | write | not read-only | Puts a movie on my list with a status |
+| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie on my list |
+| `remove_from_my_list` | write | destructive | Takes a movie off my list |
+
+The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the list changed in between — the movie added again in the web app — a repeated removal or change would undo that.
+
+### Movie ids
+
+Every movie in a tool result has an **`id`**: the movie's public id, the same one the web app and the API use (`/movies/2cdmka5azc`, see [`internal/publicid`](../internal/publicid/publicid.go)). Tools that act on a movie take that `id`.
+
+A search can return movies that aren't in the catalog yet. Their `id` works all the same: a public id encodes the movie's TMDB id, so `get_movie` or `add_to_my_list` with it imports the movie, as opening it in the web app does. The model sees one kind of id and no TMDB numbers, and an id never goes stale.
+
+### `search_movies`
+
+- **Input:** `query` (string, required), `limit` (1–20, default 10).
+- **Output:** `results`: `id`, `title`, `original_title`, `year`, `my_status` (`null` when not on my list). The catalog's matches come first (my own first of all), then TMDB's, without repeats — the order of the web app's search. Without a TMDB key only the catalog is searched.
+- **Description (for the model):** "Search for movies by title (any language). Use it to find a movie's id before get_movie or add_to_my_list. Results include whether each movie is already on the user's list."
+
+### `get_movie`
+
+- **Input:** `id`.
+- **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `added_at` (or `null`).
+- The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app. That is a change to the shared catalog (never to anyone's list), so the tool is not marked read-only; it needs only the `read` scope.
+
+### `list_my_movies`
+
+- **Input:** `status` (`all` (default), `planning`, `completed`, `dropped`), `sort` (`added` (default, newest first), `title`, `year`, `rating`), `limit` (1–100, default 50), `offset`.
+- **Output:** `items` (`id`, `title`, `year`, `status`, `rating`, `added_at`), `total` (matching the filter) and `counts` per status over the whole list — so "how many movies have I watched?" needs no paging.
+
+### `add_to_my_list`
+
+- **Input:** `id`, `status` (`planning` (default), `completed`, `dropped`).
+- **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the movie was already on the list — it is left as it is, as in the web app).
+
+### `update_my_movie`
+
+- **Input:** `id`, and at least one of `status` and `rating` (0.5 to 10 in steps of 0.5, or `null` to remove it).
+- **Output:** the entry after the change.
+- The web app's rule holds: a movie on *Plan to watch* (`planning`) has no rating. Rating it is refused with an explanation; moving a rated movie to `planning` removes the rating — the description tells the model to confirm that with the user first, as the web app asks.
+
+### `remove_from_my_list`
+
+- **Input:** `id`.
+- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_my_list` and `update_my_movie` if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
+
+### Language, statuses, errors
+
+- **Language:** titles, genres and overviews come in the language of the user's account (**Settings → Language**), English when none is chosen.
+- **Statuses** are the API's: `planning` (*Plan to watch*), `completed` (*Watched*), `dropped` (*Dropped*). Series will add `in_progress` and `paused`.
+- **Errors a model can act on** — an unknown id, a movie not on the list, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. Protocol errors (bad JSON, unknown tool) are JSON-RPC errors, from the SDK.
+
+No resources or prompts for now: the tools cover what an assistant needs, and every client supports tools.
+
+## Connecting an assistant
+
+Create a token (**Settings → Access tokens**; `read` and `write` to let the assistant change your list), then:
+
+**Claude Code**
+
+```sh
+read -rs FRAMEPAGE_TOKEN   # paste the token, press Enter: it is not shown or saved in the shell history
+claude mcp add --transport http framepage https://framepage.example.com/mcp \
+  --header "Authorization: Bearer $FRAMEPAGE_TOKEN"
+unset FRAMEPAGE_TOKEN
+```
+
+Claude Code keeps the header in its own MCP configuration. While the command runs, its arguments (the token among them) are visible in the process list to other users of the same computer. On a computer other people use too, use a project's `.mcp.json` instead and let Claude Code take the token from its environment, so it is never on a command line:
+
+```json
+{
+  "mcpServers": {
+    "framepage": {
+      "type": "http",
+      "url": "https://framepage.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${FRAMEPAGE_TOKEN}" }
+    }
+  }
+}
+```
+
+`FRAMEPAGE_TOKEN` is then set in the environment Claude Code starts in (for example from a file only you can read).
+
+**Clients with a JSON config** (Cursor, Claude Desktop through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), and others): the server URL and the header, in the client's own format.
+
+The server must be reachable from where the assistant runs — on the same tailnet, for example. Assistants that connect from the cloud (custom connectors in claude.ai) need a public address and OAuth, which come [later](#later).
+
+## Security
+
+- **Token only in the header**, never in a URL (it would end up in logs and browser history). Logs never contain tokens.
+- **Not in the shell history either:** the setup examples read the token into a variable instead of typing it into a command; for a computer shared with others there is a setup that keeps it off the command line too (`.mcp.json` with `${FRAMEPAGE_TOKEN}`).
+- **Hashes only** in the database; a stolen database copy holds no working tokens.
+- **No cookies on `/mcp`:** it ignores the session cookie, so a web page can't make a signed-in browser call it (CSRF does not apply).
+- **Origin check:** a request carrying an `Origin` header that isn't the server's own is refused (403), against DNS rebinding.
+- **Least power:** `read`-only tokens for assistants that only need to look; no administrator tools at all; expiry by default.
+- Session binding (`TokenInfo.UserID`) is set for the SDK, though in stateless mode there are no sessions to hijack.
+
+## Tests
+
+- **API tests** for the token endpoints, like every endpoint (`httptest`, a real SQLite database, answers checked against `api/openapi.yaml`).
+- **MCP tests** with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their schemas, every tool's success and error results, authentication (no token, wrong, expired, deleted, `read` token calling a `write` tool), the Origin check, the rating rule, and that a search result's `id` can be opened and added.
+- **UI tests** for the **Access tokens** screen: create (the token is shown once), list, revoke.
+
+## Pull requests
+
+1. **This design** (`docs/mcp.md`, roadmap link).
+2. **Personal access tokens, API:** the table and migration, `/api/me/tokens`, the verifier the MCP endpoint will use, API tests, `api/openapi.yaml`, `docs/database.md`.
+3. **The MCP endpoint and its tools:** `/mcp`, the six tools, MCP tests, this document updated from *design* to *how it works*.
+4. **The Access tokens screen** in Settings, after its prototype is approved, with UI tests.
+
+## Later
+
+- **OAuth 2.1** (the MCP authorization spec), so assistants can connect without copying a token — needed for cloud connectors such as claude.ai, and for servers on the public internet.
+- **More tools** as Framepage grows: series and episodes, books, watch dates, "what's in Plex".
+- **Per-token rate limits**, if a busy assistant turns out to need them.
