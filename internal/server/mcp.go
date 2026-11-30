@@ -62,7 +62,7 @@ func (s *server) mcpServerFor(r *http.Request) *mcp.Server {
 	if isHTTPS(r) {
 		scheme = "https"
 	}
-	return mcptools.New(s.movies, u, slices.Contains(info.Scopes, scopeWrite), scheme+"://"+r.Host, s.mcpIDs)
+	return mcptools.New(s.movies, u, slices.Contains(info.Scopes, scopeWrite), scheme+"://"+r.Host)
 }
 
 // sameOriginOnly refuses a request that carries an Origin other than the

@@ -39,13 +39,12 @@ type tools struct {
 	user    store.User
 	lang    string
 	baseURL string
-	ids     *PendingIDs
 }
 
 // New builds the MCP server for one user. The write tools exist only when
 // canWrite is set, so a read-only token never sees them.
-func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string, ids *PendingIDs) *mcp.Server {
-	t := &tools{svc: svc, user: u, lang: "en", baseURL: strings.TrimRight(baseURL, "/"), ids: ids}
+func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp.Server {
+	t := &tools{svc: svc, user: u, lang: "en", baseURL: strings.TrimRight(baseURL, "/")}
 	if u.Locale != nil && slices.Contains(catalog.Languages, *u.Locale) {
 		t.lang = *u.Locale
 	}
@@ -161,26 +160,20 @@ func isTMDBProblem(err error) bool {
 		errors.Is(err, tmdb.ErrRateLimited) || errors.Is(err, tmdb.ErrUnavailable)
 }
 
+const (
+	notOnList    = "This movie is not on the user's list."
+	notOnListAdd = notOnList + " Add it with add_to_my_list first."
+)
+
 func unknownID(id string) string {
 	return fmt.Sprintf("Unknown movie id %q. Ids come from search_movies or list_my_movies; search for the movie first.", id)
 }
 
-// resolve finds the movie behind an id: the catalog first, then an id a recent
-// search handed out for a movie not yet in the catalog (which imports it).
-// A problem the model can act on comes back as msg; err is unexpected.
+// resolve finds the movie behind an id, importing it if the catalog doesn't
+// have it yet (an id encodes the TMDB id, see internal/publicid). A problem the
+// model can act on comes back as msg; err is unexpected.
 func (t *tools) resolve(ctx context.Context, id string) (p catalog.Preview, msg string, err error) {
-	if !publicid.Valid(id) {
-		return p, unknownID(id), nil
-	}
 	p, err = t.svc.Movie(ctx, t.user.ID, id)
-	if !errors.Is(err, catalog.ErrNotFound) {
-		return p, "", err
-	}
-	tmdbID, found := t.ids.Get(id)
-	if !found {
-		return p, unknownID(id), nil
-	}
-	p, err = t.svc.Preview(ctx, t.user.ID, tmdbID)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
 		return p, unknownID(id), nil
@@ -188,6 +181,21 @@ func (t *tools) resolve(ctx context.Context, id string) (p catalog.Preview, msg 
 		slog.Warn("mcp: movie import failed", "err", err)
 		return p, tmdbDown, nil
 	}
+	return p, "", err
+}
+
+// inCatalog finds a movie of the catalog by its id, never importing one: a
+// movie the catalog lacks can't be on the user's list. msg is for the model.
+func (t *tools) inCatalog(ctx context.Context, id, notThere string) (p catalog.Preview, msg string, err error) {
+	if !publicid.Valid(id) {
+		return p, unknownID(id), nil
+	}
+	if _, err := t.svc.TitleID(ctx, id); errors.Is(err, catalog.ErrNotFound) {
+		return p, notThere, nil
+	} else if err != nil {
+		return p, "", err
+	}
+	p, err = t.svc.Movie(ctx, t.user.ID, id)
 	return p, "", err
 }
 
@@ -234,9 +242,9 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 		return nil, searchOut{}, err
 	}
 	out := searchOut{Results: []searchItem{}}
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	for _, h := range local {
-		seen[h.TMDBID] = true
+		seen[h.PublicID] = true
 		out.Results = append(out.Results, searchItem{
 			ID: h.PublicID, Title: h.Text(t.lang).Title, OriginalTitle: h.OriginalTitle, Year: h.Year, MyStatus: strPtr(h.Status),
 		})
@@ -253,17 +261,12 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 		return nil, searchOut{}, err
 	default:
 		for _, h := range hits {
-			if seen[h.ID] {
+			if seen[h.PublicID] {
 				continue
 			}
-			seen[h.ID] = true
-			id := h.PublicID
-			if h.TitleID == 0 {
-				id = publicid.For("tmdb", store.TitleTypeMovie, h.ID, 0)
-				t.ids.Put(id, h.ID)
-			}
+			seen[h.PublicID] = true
 			out.Results = append(out.Results, searchItem{
-				ID: id, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: catalog.YearOf(h.ReleaseDate), MyStatus: strPtr(h.Status),
+				ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: catalog.YearOf(h.ReleaseDate), MyStatus: strPtr(h.Status),
 			})
 		}
 	}
@@ -458,7 +461,7 @@ func (t *tools) addToMyList(ctx context.Context, _ *mcp.CallToolRequest, in addI
 	if msg != "" {
 		return fail(msg, addOut{})
 	}
-	e, title, created, err := t.svc.Add(ctx, t.user.ID, p.Title.TMDBID, status)
+	e, title, created, err := t.svc.Add(ctx, t.user.ID, p.Title.PublicID, status)
 	if err != nil {
 		return nil, addOut{}, err
 	}
@@ -521,17 +524,17 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	if patch.Status == nil && !in.Rating.Set {
 		return fail("Give a status, a rating or both.", entryResult{})
 	}
-	p, err := t.svc.Movie(ctx, t.user.ID, in.ID)
-	if !publicid.Valid(in.ID) || errors.Is(err, catalog.ErrNotFound) {
-		return fail(unknownID(in.ID), entryResult{})
-	}
+	p, msg, err := t.inCatalog(ctx, in.ID, notOnListAdd)
 	if err != nil {
 		return nil, entryResult{}, err
+	}
+	if msg != "" {
+		return fail(msg, entryResult{})
 	}
 	e, err := t.svc.UpdateEntry(ctx, t.user.ID, p.Title.ID, patch)
 	switch {
 	case errors.Is(err, catalog.ErrNotInList):
-		return fail("This movie is not on the user's list. Add it with add_to_my_list first.", entryResult{})
+		return fail(notOnListAdd, entryResult{})
 	case errors.Is(err, catalog.ErrRatingNotAllowed):
 		return fail("A movie on planning (plan to watch) has no rating. Change its status to completed or dropped first, or leave the rating out.", entryResult{})
 	case err != nil:
@@ -553,17 +556,17 @@ type entryResult struct {
 // ---- remove_from_my_list ----
 
 func (t *tools) removeFromMyList(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, entryResult, error) {
-	p, err := t.svc.Movie(ctx, t.user.ID, in.ID)
-	if !publicid.Valid(in.ID) || errors.Is(err, catalog.ErrNotFound) {
-		return fail(unknownID(in.ID), entryResult{})
-	}
+	p, msg, err := t.inCatalog(ctx, in.ID, notOnList)
 	if err != nil {
 		return nil, entryResult{}, err
+	}
+	if msg != "" {
+		return fail(msg, entryResult{})
 	}
 	e, err := t.svc.Remove(ctx, t.user.ID, p.Title.ID)
 	switch {
 	case errors.Is(err, catalog.ErrNotInList):
-		return fail("This movie is not on the user's list.", entryResult{})
+		return fail(notOnList, entryResult{})
 	case err != nil:
 		return nil, entryResult{}, err
 	}

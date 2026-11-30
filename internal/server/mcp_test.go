@@ -249,7 +249,7 @@ func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
 		t.Fatalf("results: %+v", found.Results)
 	}
 	id := found.Results[0].ID
-	if !publicid.Valid(id) || id != publicid.For("tmdb", "movie", interstellar, 0) || found.Results[0].MyStatus != nil {
+	if !publicid.Valid(id) || id != pidOf(interstellar) || found.Results[0].MyStatus != nil {
 		t.Fatalf("id %q, status %v", id, found.Results[0].MyStatus)
 	}
 	if local, _ := env.store.TitleByPublicID(context.Background(), id); local.ID != 0 {
@@ -310,22 +310,28 @@ func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
 		t.Fatalf("my_entry: %+v", m.MyEntry)
 	}
 
-	mustFail(t, call(t, s, "get_movie", map[string]any{"id": publicid.For("tmdb", "movie", 1, 0)}, nil), "search for the movie first")
+	mustFail(t, call(t, s, "get_movie", map[string]any{"id": publicid.MustFor(publicid.TMDBMovie, 1)}, nil), "Unknown movie id")
 	mustFail(t, call(t, s, "get_movie", map[string]any{"id": "nonsense"}, nil), "Unknown movie id")
 }
 
-func TestMCPPendingIDExpires(t *testing.T) {
+// A search result's id needs no search to work: it encodes the TMDB id, so it
+// stays valid after any time and restart.
+func TestMCPAnyTMDBMovieIDWorksWithoutSearch(t *testing.T) {
 	env, _, anna := movieEnv(t)
-	s := connectMCP(t, env, newMCPToken(t, anna, "read"))
-	var found mcpSearch
-	call(t, s, "search_movies", map[string]any{"query": "arrival"}, &found)
-	id := found.Results[0].ID
-	env.advance(2 * time.Hour)
-	token := newMCPToken(t, anna, "read") // a token made now lives on the advanced clock
-	s = connectMCP(t, env, token)
-	mustFail(t, call(t, s, "get_movie", map[string]any{"id": id}, nil), "search for the movie first")
+	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
+	id := pidOf(interstellar)
+	var m struct{ ID string }
+	if res := call(t, s, "get_movie", map[string]any{"id": id}, &m); res.IsError || m.ID != id {
+		t.Fatalf("get_movie: %q %+v", resultText(res), m)
+	}
+	// Changing or removing a movie the catalog lacks says it isn't on the list, and imports nothing.
+	other := pidOf(arrival)
+	mustFail(t, call(t, s, "update_my_movie", map[string]any{"id": other, "status": "completed"}, nil), "not on the user's list")
+	mustFail(t, call(t, s, "remove_from_my_list", map[string]any{"id": other}, nil), "not on the user's list")
+	if hits := searchLocal(t, anna, "arrival", "en"); len(hits) != 0 {
+		t.Fatalf("imported by a change: %+v", hits)
+	}
 }
-
 func TestMCPWithoutTMDBKeyOrWhenItFails(t *testing.T) {
 	env, admin, anna := movieEnv(t)
 	addToList(t, anna, inception, "planning", http.StatusCreated)
