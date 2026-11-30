@@ -7,13 +7,10 @@ import (
 	"net/http"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"framepage/internal/catalog"
 	"framepage/internal/store"
 )
-
-const noteMax = 2000
 
 // optionalRating tells "field missing" from "rating": null (clear it) and a
 // number. A plain pointer can't: encoding/json turns null into nil.
@@ -85,13 +82,6 @@ func ratingFromHalves(h *int) *float64 {
 	return &v
 }
 
-func checkNote(n string) string {
-	if utf8.RuneCountInString(n) > noteMax {
-		return problemTooLong
-	}
-	return ""
-}
-
 func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, catalog.ErrNotInList):
@@ -109,7 +99,7 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 	}
 }
 
-// PATCH /api/list/{id} {status?, rating?: 0.5–10 step 0.5 | null, note?} → 200 entry.
+// PATCH /api/list/{id} {status?, rating?: 0.5–10 step 0.5 | null} → 200 entry.
 // rating: null clears it; a missing field leaves it as it is. A planned movie
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +111,6 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Status *string        `json:"status"`
 		Rating optionalRating `json:"rating"`
-		Note   *string        `json:"note"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -144,11 +133,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 		p.add("rating", checkRating(req.Rating.value))
 		patch.Rating = ratingHalves(&req.Rating.value)
 	}
-	if req.Note != nil {
-		patch.Note = req.Note
-		p.add("note", checkNote(*req.Note))
-	}
-	if req.Status == nil && !req.Rating.set && req.Note == nil {
+	if req.Status == nil && !req.Rating.set {
 		p.add("body", problemRequired)
 	}
 	if len(p) > 0 {
@@ -179,7 +164,7 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
 }
 
-// PUT /api/list/{id} {status, rating, note, addedAt?} → 200 entry.
+// PUT /api/list/{id} {status, rating, addedAt?} → 200 entry.
 // Inserts the whole entry; used to undo a removal (keeps the original addedAt).
 // Never replaces: an existing entry is 409 already_in_list and stays as it is.
 func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +178,6 @@ func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Status    string     `json:"status"`
 		Rating    *float64   `json:"rating"`
-		Note      string     `json:"note"`
 		AddedAt   *time.Time `json:"addedAt"`
 		UpdatedAt *time.Time `json:"updatedAt"`
 	}
@@ -211,12 +195,11 @@ func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
 			p.add("rating", problemNotAllowed)
 		}
 	}
-	p.add("note", checkNote(req.Note))
 	if len(p) > 0 {
 		writeValidation(w, p)
 		return
 	}
-	e := store.Entry{UserID: u.ID, TitleID: titleID, Status: req.Status, Rating: ratingHalves(req.Rating), Note: req.Note}
+	e := store.Entry{UserID: u.ID, TitleID: titleID, Status: req.Status, Rating: ratingHalves(req.Rating)}
 	if req.AddedAt != nil && !req.AddedAt.After(s.Now()) {
 		e.AddedAt = req.AddedAt.UTC()
 	}

@@ -840,7 +840,7 @@ paths:
     patch:
       tags: [list]
       operationId: updateListEntry
-      summary: Change the status, rating or note of a movie in the user's list
+      summary: Change the status or rating of a movie in the user's list
       description: |
         Send only what changes: the other fields keep their values. `rating`
         is 0.5 to 10 in steps of 0.5; `null` removes it. A movie the user only
@@ -864,7 +864,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Entry" }
-              example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
+              example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -876,8 +876,7 @@ paths:
             status). `rating`: `invalid` (not a number from 0.5 to 10 in steps
             of 0.5), or `not_allowed` (the movie is, or would become,
             `planning`: a movie the user only plans to watch has no rating).
-            `note`: `too_long` (over 2000 characters). `body`: `required` (no
-            field was sent).
+            `body`: `required` (no field was sent).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -902,7 +901,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Entry" }
-              example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
+              example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/NotInList" }
@@ -925,14 +924,14 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/EntryPut" }
-            example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z" }
+            example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z" }
       responses:
         "200":
           description: The entry as saved.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Entry" }
-              example: { status: completed, rating: 7.5, note: "", addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:03:10.440Z" }
+              example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:03:10.440Z" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -950,7 +949,7 @@ paths:
               example: { error: { code: already_in_list, message: this movie is already in your list } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), `rating` is given with the status `planning` (`not_allowed`), or `note` is over 2000 characters (`too_long`) (`validation_failed`)."
+          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `rating` is given with the status `planning` (`not_allowed`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -1333,7 +1332,7 @@ components:
         backdropPath: { type: string, description: "As `posterPath`, for the wide picture." }
         posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`). Only with `getMovie`." }
         entry:
-          description: The user's own data for it (status, rating, note, when added). Only with `getMovie`, and only when it is in their list.
+          description: The user's own data for it (status, rating, when added). Only with `getMovie`, and only when it is in their list.
           $ref: "#/components/schemas/Entry"
 
     MovieId:
@@ -1388,13 +1387,12 @@ components:
 
     Entry:
       type: object
-      required: [status, rating, note, addedAt, updatedAt]
+      required: [status, rating, addedAt, updatedAt]
       additionalProperties: false
       description: A movie in the user's list, with what the user says about it.
       properties:
         status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
-        note: { type: string, description: 'Up to 2000 characters; "" when there is none.' }
         addedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -1408,7 +1406,6 @@ components:
         rating:
           description: 0.5 to 10 in steps of 0.5, or `null` to remove the rating.
           $ref: "#/components/schemas/Rating"
-        note: { type: string, maxLength: 2000 }
 
     EntryPut:
       type: object
@@ -1418,7 +1415,6 @@ components:
       properties:
         status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
-        note: { type: string, maxLength: 2000 }
         addedAt: { type: string, format: date-time, description: "When it was first added; now when missing or in the future." }
         updatedAt: { type: string, format: date-time, description: "Ignored." }
 

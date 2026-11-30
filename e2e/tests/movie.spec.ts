@@ -63,7 +63,6 @@ test('opens from my list and shows the details', async ({ page }) => {
   await expect(stars(page)).toHaveAttribute('aria-valuemax', '10')
   await expect(mine(page).getByText('—', { exact: true })).toBeVisible()
   await expect(mine(page).getByText(/^Added on /)).toBeVisible()
-  await expect(page.getByLabel('Note')).toHaveCount(0)
 })
 
 test('status: pick from the dropdown, also with the keyboard', async ({ page }) => {

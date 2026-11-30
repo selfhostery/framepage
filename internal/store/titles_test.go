@@ -207,17 +207,12 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, t0); err != nil {
 		t.Fatal(err)
 	}
-	done, seven5, note := StatusCompleted, 15, "Сцена с волнами" // 15 half points = 7.5
-	e, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: &done, Rating: &seven5, Note: &note}, t0.Add(time.Hour))
-	if err != nil || e.Status != done || *e.Rating != 15 || e.Note != note || !e.AddedAt.Equal(t0) || !e.UpdatedAt.Equal(t0.Add(time.Hour)) {
+	done, seven5 := StatusCompleted, 15 // 15 half points = 7.5
+	e, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: &done, Rating: &seven5}, t0.Add(time.Hour))
+	if err != nil || e.Status != done || *e.Rating != 15 || !e.AddedAt.Equal(t0) || !e.UpdatedAt.Equal(t0.Add(time.Hour)) {
 		t.Fatalf("update: %+v %v", e, err)
 	}
-	// Only the note changes; rating and status stay.
-	other := "другая заметка"
-	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{Note: &other}, t0); e.Status != done || *e.Rating != 15 || e.Note != other {
-		t.Fatalf("partial update: %+v", e)
-	}
-	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, t0); e.Rating != nil || e.Note != other {
+	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, t0); e.Rating != nil || e.Status != done {
 		t.Fatalf("clear rating: %+v", e)
 	}
 	tooHigh := 21 // 10.5 of 10
@@ -234,12 +229,12 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, t0); e.Rating != nil {
 		t.Fatalf("clear rating again: %+v", e)
 	}
-	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Note: &other}, t0); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Status: &done}, t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("not in list: %v", err)
 	}
 
 	removed, err := s.DeleteEntry(ctx, u.ID, id)
-	if err != nil || removed.Note != other || removed.UserID != u.ID || removed.TitleID != id || removed.Status != done ||
+	if err != nil || removed.UserID != u.ID || removed.TitleID != id || removed.Status != done ||
 		removed.Rating != nil || !removed.AddedAt.Equal(t0) || !removed.UpdatedAt.Equal(t0) {
 		t.Fatalf("delete must return the removed row as it was: %+v %v", removed, err)
 	}
@@ -254,16 +249,16 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	}
 
 	back, err := s.PutEntry(ctx, removed)
-	if err != nil || back.Status != removed.Status || back.Note != other || !back.AddedAt.Equal(t0) {
+	if err != nil || back.Status != removed.Status || !back.AddedAt.Equal(t0) {
 		t.Fatalf("restore: %+v %v", back, err)
 	}
 	// Restoring never replaces an existing entry.
 	newer := removed
-	newer.Status, newer.Note = StatusPlanning, "newer"
+	newer.Status = StatusPlanning
 	if _, err := s.PutEntry(ctx, newer); !errors.Is(err, ErrEntryExists) {
 		t.Fatalf("restore over an existing entry: %v", err)
 	}
-	if kept, err := s.EntryFor(ctx, u.ID, id); err != nil || kept.Note != other || kept.Status != done {
+	if kept, err := s.EntryFor(ctx, u.ID, id); err != nil || kept.Status != done {
 		t.Fatalf("the existing entry must stay as it was: %+v %v", kept, err)
 	}
 }
@@ -505,9 +500,9 @@ func TestAPlannedEntryHasNoRating(t *testing.T) {
 	if err != nil || e.Rating != nil || e.Status != StatusPlanning {
 		t.Fatalf("back to planning: %+v %v", e, err)
 	}
-	// Clearing a rating that isn't there, or changing the note, still works.
-	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true, Note: str("n")}, now); err != nil {
-		t.Fatalf("clear + note: %v", err)
+	// Clearing a rating that isn't there still works.
+	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, now); err != nil {
+		t.Fatalf("clear: %v", err)
 	}
 	// Not in the list at all is still ErrNotFound.
 	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrNotFound) {

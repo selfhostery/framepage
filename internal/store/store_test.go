@@ -122,9 +122,9 @@ func TestMigrationHalfStarRatings(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO users (id, email, display_name, password_hash, role) VALUES (1, 'a@example.com', '', 'x', 'user')`,
 		`INSERT INTO titles (id, type, tmdb_id, original_title, created_at, refreshed_at) VALUES (1, 'movie', 1, 'A', '2026', '2026'), (2, 'movie', 2, 'B', '2026', '2026')`,
-		`INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES
-			(1, 1, 'completed', 8, 'n', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
-			(1, 2, 'planning', NULL, '', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')`,
+		`INSERT INTO list_entries (user_id, title_id, status, rating, added_at, updated_at) VALUES
+			(1, 1, 'completed', 8, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+			(1, 2, 'planning', NULL, '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')`,
 	} {
 		if _, err := old.db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%.60s: %v", q, err)
@@ -134,7 +134,7 @@ func TestMigrationHalfStarRatings(t *testing.T) {
 
 	s := openTemp(t, path)
 	a, err := s.EntryFor(ctx, 1, 1)
-	if err != nil || a.Rating == nil || *a.Rating != 16 || a.Note != "n" || a.Status != StatusCompleted {
+	if err != nil || a.Rating == nil || *a.Rating != 16 || a.Status != StatusCompleted {
 		t.Fatalf("entry 1: %+v, %v", a, err)
 	}
 	b, err := s.EntryFor(ctx, 1, 2)
@@ -164,9 +164,9 @@ func TestMigrationClearsRatingsOfPlannedEntries(t *testing.T) {
 		`INSERT INTO users (id, email, display_name, password_hash, role) VALUES (1, 'a@example.com', '', 'x', 'user')`,
 		`INSERT INTO titles (id, public_id, type, tmdb_id, original_title, created_at, refreshed_at) VALUES
 			(1, 'aaaaaaaaaa', 'movie', 1, 'A', '2026', '2026'), (2, 'bbbbbbbbbb', 'movie', 2, 'B', '2026', '2026')`,
-		`INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES
-			(1, 1, 'completed', 16, '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
-			(1, 2, 'planning', 14, '', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')`,
+		`INSERT INTO list_entries (user_id, title_id, status, rating, added_at, updated_at) VALUES
+			(1, 1, 'completed', 16, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+			(1, 2, 'planning', 14, '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')`,
 	} {
 		if _, err := old.db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%.60s: %v", q, err)

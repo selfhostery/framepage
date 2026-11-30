@@ -11,7 +11,6 @@ import (
 type entryBody struct {
 	Status    string    `json:"status"`
 	Rating    *float64  `json:"rating"`
-	Note      string    `json:"note"`
 	AddedAt   time.Time `json:"addedAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -45,22 +44,22 @@ func TestMovieDetailsIncludeMyEntry(t *testing.T) {
 	}
 	addToList(t, user, 157336, "planning", http.StatusCreated)
 	e := previewEntry(t, user, 157336)
-	if e == nil || e.Status != "planning" || e.Rating != nil || e.Note != "" || e.AddedAt.IsZero() {
+	if e == nil || e.Status != "planning" || e.Rating != nil || e.AddedAt.IsZero() {
 		t.Fatalf("entry: %+v", e)
 	}
 }
 
-func TestUpdateStatusRatingNote(t *testing.T) {
+func TestUpdateStatusAndRating(t *testing.T) {
 	_, _, user := movieEnv(t)
 	m := addToList(t, user, 157336, "planning", http.StatusCreated)
 
-	e := patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 7.5, "note": "Сцена с волнами!"}, http.StatusOK)
-	if e.Status != "completed" || *e.Rating != 7.5 || e.Note != "Сцена с волнами!" {
+	e := patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 7.5}, http.StatusOK)
+	if e.Status != "completed" || *e.Rating != 7.5 {
 		t.Fatalf("patch: %+v", e)
 	}
 	// Only the rating; the rest stays.
 	e = patchEntry(t, user, m.ID, map[string]any{"rating": 10}, http.StatusOK)
-	if e.Status != "completed" || *e.Rating != 10 || e.Note != "Сцена с волнами!" {
+	if e.Status != "completed" || *e.Rating != 10 {
 		t.Fatalf("rating only: %+v", e)
 	}
 	// rating: null clears it.
@@ -69,7 +68,7 @@ func TestUpdateStatusRatingNote(t *testing.T) {
 		t.Fatalf("clear rating: %+v", e)
 	}
 	got := previewEntry(t, user, 157336)
-	if got.Status != "completed" || got.Rating != nil || got.Note != "Сцена с волнами!" {
+	if got.Status != "completed" || got.Rating != nil {
 		t.Fatalf("stored: %+v", got)
 	}
 }
@@ -89,7 +88,6 @@ func TestUpdateEntryValidation(t *testing.T) {
 		{`{"rating":-1}`, "rating"},
 		{`{"rating":"9"}`, "rating"},
 		{`{"status":"watching"}`, "status"},
-		{`{"note":"` + strings.Repeat("я", 2001) + `"}`, "note"},
 		{`{}`, "body"},
 	}
 	for _, tc := range cases {
@@ -126,14 +124,14 @@ func TestEntriesArePrivate(t *testing.T) {
 func TestRemoveAndUndo(t *testing.T) {
 	_, _, user := movieEnv(t)
 	m := addToList(t, user, 157336, "planning", http.StatusCreated)
-	patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 0.5, "note": "заметка"}, http.StatusOK)
+	patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 0.5}, http.StatusOK)
 	before := previewEntry(t, user, 157336)
 
 	resp := user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil)
 	expectStatus(t, resp, http.StatusOK)
 	var removed entryBody
 	decode(t, resp, &removed)
-	if removed.Status != "completed" || *removed.Rating != 0.5 || removed.Note != "заметка" {
+	if removed.Status != "completed" || *removed.Rating != 0.5 {
 		t.Fatalf("removed: %+v", removed)
 	}
 	if previewEntry(t, user, 157336) != nil {
@@ -149,7 +147,7 @@ func TestRemoveAndUndo(t *testing.T) {
 	resp = user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s", m.ID), removed)
 	expectStatus(t, resp, http.StatusOK)
 	back := previewEntry(t, user, 157336)
-	if back.Status != "completed" || *back.Rating != 0.5 || back.Note != "заметка" || !back.AddedAt.Equal(before.AddedAt) {
+	if back.Status != "completed" || *back.Rating != 0.5 || !back.AddedAt.Equal(before.AddedAt) {
 		t.Fatalf("restored %+v, was %+v", back, before)
 	}
 }
@@ -164,12 +162,12 @@ func TestUndoDoesNotOverwriteANewerEntry(t *testing.T) {
 	decode(t, resp, &removed)
 	// The movie is added again and changed before "Undo" is pressed.
 	addToList(t, user, 157336, "planning", http.StatusCreated)
-	patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 9, "note": "новее"}, http.StatusOK)
+	patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 9}, http.StatusOK)
 	before := previewEntry(t, user, 157336)
 
 	expectError(t, user.do(t, http.MethodPut, path, removed), http.StatusConflict, "already_in_list")
 	after := previewEntry(t, user, 157336)
-	if after.Status != "completed" || *after.Rating != 9 || after.Note != "новее" || !after.UpdatedAt.Equal(before.UpdatedAt) {
+	if after.Status != "completed" || *after.Rating != 9 || !after.UpdatedAt.Equal(before.UpdatedAt) {
 		t.Fatalf("a refused restore must not change the entry: %+v, was %+v", after, before)
 	}
 }
