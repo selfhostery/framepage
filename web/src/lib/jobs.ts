@@ -1,0 +1,73 @@
+import type { useTranslation } from 'react-i18next'
+import type { MessageKey } from '../i18n/en'
+
+type TFunction = ReturnType<typeof useTranslation>['t']
+
+// TMDB names jobs and departments in English; the common ones are translated here,
+// all in one place. Anything not listed shows as TMDB names it.
+// Job texts are in sentence case ("Executive producer"), so a list of jobs can be
+// written "Director, screenplay, producer".
+
+const JOBS = {
+  Director: 'job.director',
+  Screenplay: 'job.screenplay',
+  Writer: 'job.writer',
+  Story: 'job.story',
+  Novel: 'job.novel',
+  Producer: 'job.producer',
+  'Executive Producer': 'job.executiveProducer',
+  'Original Music Composer': 'job.composer',
+  'Director of Photography': 'job.cinematographer',
+  Editor: 'job.editor',
+  Casting: 'job.casting',
+  'Production Design': 'job.productionDesign',
+  'Costume Design': 'job.costumeDesign',
+  'Sound Designer': 'job.soundDesigner',
+  'Visual Effects Supervisor': 'job.vfxSupervisor',
+  'Co-Producer': 'job.coProducer',
+  'Associate Producer': 'job.associateProducer',
+  'Art Direction': 'job.artDirection',
+  'Set Decoration': 'job.setDecoration',
+  'Makeup Artist': 'job.makeupArtist',
+} as const satisfies Record<string, MessageKey>
+
+const DEPARTMENTS = {
+  Directing: 'department.directing',
+  Writing: 'department.writing',
+  Production: 'department.production',
+  Sound: 'department.sound',
+  Camera: 'department.camera',
+  Editing: 'department.editing',
+  Art: 'department.art',
+  'Costume & Make-Up': 'department.costume',
+  'Visual Effects': 'department.vfx',
+  Lighting: 'department.lighting',
+  Crew: 'department.crew',
+} as const satisfies Record<string, MessageKey>
+
+const known = <T extends object>(table: T, name: string): name is Extract<keyof T, string> => Object.hasOwn(table, name)
+
+export function departmentName(t: TFunction, department: string): string {
+  return known(DEPARTMENTS, department) ? t(DEPARTMENTS[department]) : department
+}
+
+const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
+const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1)
+
+/**
+ * A person's jobs as one line: "Director, screenplay, producer". Translated names that
+ * come out the same (Screenplay and Writer in Russian) are written once; the first
+ * letter of the line is a capital, a translated name after it starts with a small letter.
+ */
+export function jobsText(t: TFunction, jobs: string[]): string {
+  const seen = new Set<string>()
+  const parts: string[] = []
+  for (const job of jobs) {
+    const text = known(JOBS, job) ? t(JOBS[job]) : job
+    if (seen.has(text)) continue
+    seen.add(text)
+    parts.push(parts.length > 0 && known(JOBS, job) ? lowerFirst(text) : text)
+  }
+  if (parts.length > 0) parts[0] = upperFirst(parts[0] ?? '')
+  return parts.join(', ')
+}

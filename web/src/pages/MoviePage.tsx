@@ -10,6 +10,7 @@ import { HeroPoster } from '../components/HeroPoster'
 import { StarRating } from '../components/StarRating'
 import { StatusSelect } from '../components/StatusSelect'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { MovieCredits } from '../components/MovieCredits'
 import { FormError } from '../components/ui/FormError'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
 import { formatRating } from '../lib/rating'
@@ -65,6 +66,8 @@ export function MoviePage() {
       </section>
 
       <MineSection movie={m} />
+
+      <MovieCredits movie={m} />
 
       <section className="rounded-2xl border border-line bg-surface p-6" aria-labelledby="movie-about">
         <h2 id="movie-about" className="mb-4 text-lg font-bold">
