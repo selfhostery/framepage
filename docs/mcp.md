@@ -76,7 +76,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### `get_movie`
 
 - **Input:** `id`.
-- **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `note`, `added_at` (or `null`).
+- **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `added_at` (or `null`).
 - The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app. That is a change to the shared catalog (never to anyone's list), so the tool is not marked read-only; it needs only the `read` scope.
 
 ### `list_my_movies`
@@ -87,18 +87,18 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### `add_to_my_list`
 
 - **Input:** `id`, `status` (`planning` (default), `completed`, `dropped`).
-- **Output:** the entry (`status`, `rating`, `note`, `added_at`) and `added` (`false` if the movie was already on the list — it is left as it is, as in the web app).
+- **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the movie was already on the list — it is left as it is, as in the web app).
 
 ### `update_my_movie`
 
-- **Input:** `id`, and at least one of `status`, `rating` (0.5 to 10 in steps of 0.5, or `null` to remove it) and `note` (the user's own note, up to 2000 characters, `""` to clear it).
+- **Input:** `id`, and at least one of `status` and `rating` (0.5 to 10 in steps of 0.5, or `null` to remove it).
 - **Output:** the entry after the change.
 - The web app's rule holds: a movie on *Plan to watch* (`planning`) has no rating. Rating it is refused with an explanation; moving a rated movie to `planning` removes the rating — the description tells the model to confirm that with the user first, as the web app asks.
 
 ### `remove_from_my_list`
 
 - **Input:** `id`.
-- **Output:** the removed entry (`status`, `rating`, `note`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_my_list` and `update_my_movie` (status, rating and note) if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
+- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_my_list` and `update_my_movie` if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
 
 ### Language, statuses, errors
 
