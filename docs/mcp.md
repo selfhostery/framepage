@@ -76,7 +76,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### `get_movie`
 
 - **Input:** `id`.
-- **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `added_at` (or `null`).
+- **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `note`, `added_at` (or `null`).
 - The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app. That is a change to the shared catalog (never to anyone's list), so the tool is not marked read-only; it needs only the `read` scope.
 
 ### `list_my_movies`
@@ -87,18 +87,18 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### `add_to_my_list`
 
 - **Input:** `id`, `status` (`planning` (default), `completed`, `dropped`).
-- **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the movie was already on the list — it is left as it is, as in the web app).
+- **Output:** the entry (`status`, `rating`, `note`, `added_at`) and `added` (`false` if the movie was already on the list — it is left as it is, as in the web app).
 
 ### `update_my_movie`
 
-- **Input:** `id`, and at least one of `status` and `rating` (0.5 to 10 in steps of 0.5, or `null` to remove it).
+- **Input:** `id`, and at least one of `status`, `rating` (0.5 to 10 in steps of 0.5, or `null` to remove it) and `note` (the user's own note, up to 2000 characters, `""` to clear it).
 - **Output:** the entry after the change.
 - The web app's rule holds: a movie on *Plan to watch* (`planning`) has no rating. Rating it is refused with an explanation; moving a rated movie to `planning` removes the rating — the description tells the model to confirm that with the user first, as the web app asks.
 
 ### `remove_from_my_list`
 
 - **Input:** `id`.
-- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_my_list` and `update_my_movie` if asked.
+- **Output:** the removed entry (`status`, `rating`, `note`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_my_list` and `update_my_movie` (status, rating and note) if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
 
 ### Language, statuses, errors
 
@@ -121,7 +121,21 @@ claude mcp add --transport http framepage https://framepage.example.com/mcp \
 unset FRAMEPAGE_TOKEN
 ```
 
-Claude Code keeps the header in its own MCP configuration.
+Claude Code keeps the header in its own MCP configuration. While the command runs, its arguments (the token among them) are visible in the process list to other users of the same computer. On a computer other people use too, use a project's `.mcp.json` instead and let Claude Code take the token from its environment, so it is never on a command line:
+
+```json
+{
+  "mcpServers": {
+    "framepage": {
+      "type": "http",
+      "url": "https://framepage.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${FRAMEPAGE_TOKEN}" }
+    }
+  }
+}
+```
+
+`FRAMEPAGE_TOKEN` is then set in the environment Claude Code starts in (for example from a file only you can read).
 
 **Clients with a JSON config** (Cursor, Claude Desktop through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), and others): the server URL and the header, in the client's own format.
 
@@ -130,7 +144,7 @@ The server must be reachable from where the assistant runs — on the same tailn
 ## Security
 
 - **Token only in the header**, never in a URL (it would end up in logs and browser history). Logs never contain tokens.
-- **Not in the shell history either:** the setup examples read the token into a variable instead of typing it into a command.
+- **Not in the shell history either:** the setup examples read the token into a variable instead of typing it into a command; for a computer shared with others there is a setup that keeps it off the command line too (`.mcp.json` with `${FRAMEPAGE_TOKEN}`).
 - **Hashes only** in the database; a stolen database copy holds no working tokens.
 - **No cookies on `/mcp`:** it ignores the session cookie, so a web page can't make a signed-in browser call it (CSRF does not apply).
 - **Origin check:** a request carrying an `Origin` header that isn't the server's own is refused (403), against DNS rebinding.
