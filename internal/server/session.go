@@ -112,14 +112,10 @@ func (s *server) guardCrossSite(next http.Handler) http.Handler {
 }
 
 // startSession signs the user in on this browser. The session this browser
-// came with (if any) is deleted first: a new sign-in replaces it, it doesn't
-// pile up next to it.
+// came with (if any) is deleted once the new one exists: a new sign-in
+// replaces it rather than piling up next to it, and a failure on the way
+// leaves the old one as it was.
 func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.User) error {
-	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
-		if err := s.Store.DeleteSession(r.Context(), auth.HashToken(c.Value)); err != nil {
-			return err
-		}
-	}
 	token, hash, err := auth.NewSessionToken()
 	if err != nil {
 		return err
@@ -128,6 +124,11 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.Us
 	expires := now.Add(sessionLifetime)
 	if err := s.Store.CreateSession(r.Context(), hash, u.ID, now, expires); err != nil {
 		return err
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+		if err := s.Store.DeleteSession(r.Context(), auth.HashToken(c.Value)); err != nil {
+			return err
+		}
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
