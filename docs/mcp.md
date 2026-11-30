@@ -2,7 +2,7 @@
 
 > **Status: built.** The endpoint and the six tools work (code: `internal/mcptools` and `internal/server/mcp.go`). Tokens are made with `POST /api/me/tokens` until the **Access tokens** screen in Settings is built (see [Pull requests](#pull-requests)).
 
-Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what are my highest-rated movies?", "add Arrival to my list", "I watched Dune, 8 out of 10".
+Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what did I rate highest this year?", "add Arrival to my list", "I watched Dune yesterday, 8 out of 10".
 
 ## Principles
 
@@ -46,7 +46,7 @@ Endpoints (built; in `api/openapi.yaml`), all for the signed-in user only:
 | `POST /api/me/tokens` `{name, scopes, expiresInDays}` | 201 with the token **once**, plus the same fields |
 | `DELETE /api/me/tokens/{id}` | revoke |
 
-A request to `/mcp` without a token, or with an unknown, expired or deleted one, gets **401** with `WWW-Authenticate: Bearer`. A token's scopes decide which tools exist: a `read`-only token is never shown the write tools (`add_to_my_list`, `update_my_movie`, `remove_from_my_list`), so there is nothing to refuse. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
+A request to `/mcp` without a token, or with an unknown, expired or deleted one, gets **401** with `WWW-Authenticate: Bearer` and the server's usual JSON error, code `unauthenticated`. A token's scopes decide which tools exist: a `read`-only token is never shown the write tools (`add_to_my_list`, `update_my_movie`, `remove_from_my_list`), so there is nothing to refuse. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
 
 ## Tools
 
@@ -57,11 +57,9 @@ Six tools (three for a `read`-only token). Their names are verbs about *my list*
 | `search_movies` | read | read-only | Finds movies by title, the same way the web app's search does |
 | `get_movie` | read | idempotent (imports a new movie into the shared catalog) | Everything about one movie, and my status and rating |
 | `list_my_movies` | read | read-only | My list, filtered by status and sorted |
-| `add_to_my_list` | write | not read-only | Puts a movie on my list with a status |
-| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie on my list |
-| `remove_from_my_list` | write | destructive | Takes a movie off my list |
-
-The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the list changed in between — the movie added again in the web app — a repeated removal or change would undo that.
+| `add_to_my_list` | write | idempotent | Puts a movie on my list with a status |
+| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating), idempotent | Changes the status and/or the rating of a movie on my list |
+| `remove_from_my_list` | write | destructive, idempotent | Takes a movie off my list |
 
 ### Movie ids
 
@@ -106,7 +104,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 - **Language:** titles, genres and overviews come in the language of the user's account (**Settings → Language**), English when none is chosen.
 - **Statuses** are the API's: `planning` (*Plan to watch*), `completed` (*Watched*), `dropped` (*Dropped*). Series will add `in_progress` and `paused`.
-- **Errors a model can act on** — an unknown id, a movie not on the list, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. Protocol errors (bad JSON, unknown tool) are JSON-RPC errors, from the SDK.
+- **Errors a model can act on** — an unknown id, a movie not on the list, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. Protocol errors (bad JSON, unknown tool) are JSON-RPC errors, from the SDK. A request the transport refuses before MCP starts — no or a bad token, a wrong method, `Content-Type` or `Accept` — gets the server's usual JSON error with its HTTP status (`unauthenticated`, `forbidden`, `method_not_allowed`, `unsupported_media_type`, `not_acceptable`, `bad_request`).
 
 No resources or prompts for now: the tools cover what an assistant needs, and every client supports tools.
 
@@ -149,14 +147,14 @@ The server must be reachable from where the assistant runs — on the same tailn
 - **Not in the shell history either:** the setup examples read the token into a variable instead of typing it into a command; for a computer shared with others there is a setup that keeps it off the command line too (`.mcp.json` with `${FRAMEPAGE_TOKEN}`).
 - **Hashes only** in the database; a stolen database copy holds no working tokens.
 - **No cookies on `/mcp`:** it ignores the session cookie, so a web page can't make a signed-in browser call it (CSRF does not apply).
-- **Origin check:** a request carrying an `Origin` header whose host isn't the one the request was sent to is refused (403), against DNS rebinding. Assistants send no `Origin`.
+- **Origin check:** a request carrying an `Origin` header whose host isn't the one the request was sent to is refused (403, code `forbidden_origin`), against DNS rebinding. Assistants send no `Origin`. The SDK's own guard (refusing a loopback connection with a non-local `Host`) is off: a reverse proxy on the same machine sends exactly that, and rebinding can't use `/mcp` anyway — it needs a bearer token, never a cookie.
 - **Least power:** `read`-only tokens for assistants that only need to look; no administrator tools at all; expiry by default.
 - Session binding (`TokenInfo.UserID`) is set for the SDK, though in stateless mode there are no sessions to hijack.
 
 ## Tests
 
 - **API tests** for the token endpoints, like every endpoint (`httptest`, a real SQLite database, answers checked against `api/openapi.yaml`).
-- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, the rating rule, that a search result's `id` can be opened and added and stops working after an hour, the language following the account, and that one user's list never shows in another's.
+- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, and that one user's list never shows in another's.
 - **UI tests** for the **Access tokens** screen: create (the token is shown once), list, revoke.
 
 ## Pull requests

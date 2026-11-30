@@ -72,7 +72,7 @@ func (s *server) sameOriginOnly(next http.Handler) http.Handler {
 		if o := r.Header.Get("Origin"); o != "" {
 			u, err := url.Parse(o)
 			if err != nil || u.Host != r.Host {
-				http.Error(w, "forbidden origin", http.StatusForbidden)
+				writeError(w, http.StatusForbidden, "forbidden_origin", "requests from another site are not allowed")
 				return
 			}
 		}
@@ -80,21 +80,43 @@ func (s *server) sameOriginOnly(next http.Handler) http.Handler {
 	})
 }
 
-// challenge adds WWW-Authenticate: Bearer to a 401 or 403 (the SDK adds it
-// only when it has OAuth metadata to point to, and clients look for it).
+// challenge turns the SDK's plain-text 401 and 403 (a missing, unknown or
+// expired token) into the server's JSON error, with WWW-Authenticate: Bearer
+// (the SDK adds that header only when it has OAuth metadata to point to).
+// Everything else, the MCP protocol's own JSON-RPC answers included, passes
+// through untouched.
 func challenge(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(&challengeWriter{ResponseWriter: w}, r)
 	})
 }
 
-type challengeWriter struct{ http.ResponseWriter }
+type challengeWriter struct {
+	http.ResponseWriter
+	replaced bool // the SDK's body is dropped: ours was written instead
+}
 
 func (c *challengeWriter) WriteHeader(code int) {
-	if (code == http.StatusUnauthorized || code == http.StatusForbidden) && c.Header().Get("WWW-Authenticate") == "" {
+	if code != http.StatusUnauthorized && code != http.StatusForbidden {
+		c.ResponseWriter.WriteHeader(code)
+		return
+	}
+	if c.Header().Get("WWW-Authenticate") == "" {
 		c.Header().Set("WWW-Authenticate", "Bearer")
 	}
-	c.ResponseWriter.WriteHeader(code)
+	c.replaced = true
+	if code == http.StatusUnauthorized {
+		writeError(c.ResponseWriter, code, "unauthenticated", "a valid access token is required")
+	} else {
+		writeError(c.ResponseWriter, code, "forbidden", "this access token can't do that")
+	}
+}
+
+func (c *challengeWriter) Write(b []byte) (int, error) {
+	if c.replaced {
+		return len(b), nil
+	}
+	return c.ResponseWriter.Write(b)
 }
 
 // Unwrap lets http.ResponseController reach the real writer (streaming, flush).

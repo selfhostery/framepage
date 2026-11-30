@@ -148,7 +148,7 @@ func TestMCPToolsListFollowsScopes(t *testing.T) {
 	if a := all["remove_from_my_list"].Annotations; a == nil || !a.IdempotentHint || a.DestructiveHint != nil && !*a.DestructiveHint {
 		t.Errorf("remove must be destructive: %+v", a)
 	}
-	if a := all["update_my_movie"].Annotations; a == nil || !a.IdempotentHint || a.ReadOnlyHint {
+	if a := all["update_my_movie"].Annotations; a == nil || !a.IdempotentHint || a.ReadOnlyHint || a.DestructiveHint != nil && !*a.DestructiveHint {
 		t.Errorf("update: %+v", a)
 	}
 	for n, tool := range all {
@@ -202,6 +202,9 @@ func TestMCPAuthentication(t *testing.T) {
 		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") == "" {
 			t.Errorf("%s: status %d, WWW-Authenticate %q", name, resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
 		}
+		if code := errorCode(t, resp); code != "unauthenticated" {
+			t.Errorf("%s: error code %q, want the server's JSON error", name, code)
+		}
 	}
 	// A session cookie is no way in.
 	req, _ := http.NewRequest(http.MethodPost, env.srv.URL+"/mcp", strings.NewReader(`{}`))
@@ -220,7 +223,7 @@ func TestMCPAuthentication(t *testing.T) {
 	if resp := post(valid, nil); resp.StatusCode != http.StatusOK {
 		t.Errorf("valid token: status %d", resp.StatusCode)
 	}
-	if resp := post(valid, map[string]string{"Origin": "https://evil.example.com"}); resp.StatusCode != http.StatusForbidden {
+	if resp := post(valid, map[string]string{"Origin": "https://evil.example.com"}); resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "forbidden_origin" {
 		t.Errorf("foreign origin: status %d", resp.StatusCode)
 	}
 	if resp := post(valid, map[string]string{"Origin": env.srv.URL}); resp.StatusCode != http.StatusOK {
@@ -510,4 +513,21 @@ func TestMCPListsArePrivate(t *testing.T) {
 	if len(l.Items) != 1 || l.Items[0].Title != "Inception" || l.Items[0].Title == "Interstellar" {
 		t.Fatalf("bob: %+v", l)
 	}
+}
+
+// errorCode reads the server's JSON error ({"error": {"code", …}}) from a response.
+func errorCode(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("Content-Type = %q, want JSON", ct)
+	}
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Errorf("decode error body: %v", err)
+	}
+	return body.Error.Code
 }

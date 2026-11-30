@@ -91,7 +91,8 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string, ids 
 		Description: "Change the status and/or the rating of a movie that is on the user's list; give at least one. " +
 			"A movie with status planning has no rating: rating it is refused, and moving a rated movie to planning removes its rating, " +
 			"so confirm that with the user before doing it.",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &f, OpenWorldHint: &f},
+		// Destructive (the default): moving a rated movie to planning removes its rating.
+		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &f},
 		InputSchema: updateSchema,
 	}, t.updateMyMovie)
 	mcp.AddTool(s, &mcp.Tool{
