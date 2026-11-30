@@ -50,6 +50,7 @@ type Store interface {
 	SavePerson(ctx context.Context, d store.PersonDetails, now time.Time) error
 	NextWithoutCredits(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 	CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error)
+	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
 	ListEntries(ctx context.Context, userID int64) ([]store.ListItem, error)

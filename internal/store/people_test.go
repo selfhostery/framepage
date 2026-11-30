@@ -73,3 +73,56 @@ func TestSavePersonKeepsTheFilmographyPerLanguage(t *testing.T) {
 		t.Fatalf("unknown person: %v", err)
 	}
 }
+
+func TestPeoplePage(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	if rows, total, loaded, err := s.PeoplePage(ctx, "", 0, 10); err != nil || len(rows) != 0 || total != 0 || loaded != 0 {
+		t.Fatalf("empty: %v %d %d %v", rows, total, loaded, err)
+	}
+	importMovie(t, s, 157336, "Interstellar", movieCredits())
+	importMovie(t, s, 27205, "Inception", []CreditInput{
+		{Person: nolan, Kind: CreditCrew, Department: "Directing", Job: "Director", Position: 0},
+		{Person: person(777, "Сто% Процентов", "100%_Real", ""), Kind: CreditCast, Department: CastDepartment, Job: CastJob, Position: 0},
+	})
+	if err := s.SavePerson(ctx, PersonDetails{TMDBID: 525, KnownFor: "Directing", Texts: map[string]PersonText{"en": {Name: "Christopher Nolan"}}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, total, loaded, err := s.PeoplePage(ctx, "", 0, 10)
+	if err != nil || total != 4 || loaded != 1 || len(rows) != 4 {
+		t.Fatalf("all: %+v %d %d %v", rows, total, loaded, err)
+	}
+	byID := map[string]PersonRow{}
+	for _, r := range rows {
+		byID[r.PublicID] = r
+	}
+	n := byID[publicid.MustFor(publicid.TMDBPerson, 525)]
+	// Three credits on Interstellar and one on Inception are two movies; page loaded.
+	if n.Movies != 2 || !n.PageLoaded || n.Names["ru"] != "Кристофер Нолан" || n.Names["en"] != "Christopher Nolan" || n.KnownFor != "Directing" || n.ProfilePath != "/nolan.jpg" {
+		t.Fatalf("Nolan: %+v", n)
+	}
+	if z := byID[publicid.MustFor(publicid.TMDBPerson, 947)]; z.Movies != 1 || z.PageLoaded {
+		t.Fatalf("Zimmer: %+v", z)
+	}
+	// Newest first: the person the second movie brought is first.
+	if rows[0].PublicID != publicid.MustFor(publicid.TMDBPerson, 777) {
+		t.Fatalf("order: %+v", rows)
+	}
+	if page, total, _, err := s.PeoplePage(ctx, "", 1, 2); err != nil || total != 4 || len(page) != 2 || page[0].PublicID != rows[1].PublicID {
+		t.Fatalf("page: %+v %d %v", page, total, err)
+	}
+
+	// Any language, any case (also Cyrillic), any part of a name, ё as е.
+	for q, want := range map[string]int{"ZIMMER": 1, "циммер": 1, "ЦИММЕР": 1, "mmer": 1, " han ": 1, "нолан": 1, "Christopher": 1, "o": 2} {
+		if _, total, _, err := s.PeoplePage(ctx, q, 0, 10); err != nil || total != want {
+			t.Fatalf("search %q: %d, want %d (%v)", q, total, want, err)
+		}
+	}
+	// % and _ are letters of the name, not wildcards.
+	for q, want := range map[string]int{"%": 1, "_": 1, "100%_": 1, "%_r": 1, "0_r": 0, "1%r": 0, "n_lan": 0, `\`: 0, "%%": 0} {
+		if _, total, _, err := s.PeoplePage(ctx, q, 0, 10); err != nil || total != want {
+			t.Fatalf("search %q: %d, want %d (%v)", q, total, want, err)
+		}
+	}
+}
