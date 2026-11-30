@@ -2,7 +2,7 @@
 
 > **Status: design, not built yet.** This document is the plan the next pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works.
 
-Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what did I rate highest this year?", "add Arrival to my list", "I watched Dune yesterday, 8 out of 10".
+Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what are my highest-rated movies?", "add Arrival to my list", "I watched Dune, 8 out of 10".
 
 ## Principles
 
