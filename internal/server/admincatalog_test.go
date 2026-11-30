@@ -9,7 +9,6 @@ type catalogBody struct {
 	Total int `json:"total"`
 	Items []struct {
 		ID          string `json:"id"`
-		TitleID     int64  `json:"titleId"`
 		TMDBID      int    `json:"tmdbId"`
 		Title       string `json:"title"`
 		Year        *int   `json:"year"`

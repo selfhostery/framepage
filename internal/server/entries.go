@@ -6,7 +6,6 @@ import (
 	"math"
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -35,10 +34,17 @@ func (o *optionalRating) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("titleId"), 10, 64)
-	if err != nil || id <= 0 {
+// titleIDParam resolves the public id in the address to the movie's internal
+// id. A malformed id and one the catalog doesn't have are answered like a movie
+// that is not in the user's list.
+func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := s.movies.TitleID(r.Context(), r.PathValue("id"))
+	switch {
+	case errors.Is(err, catalog.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_in_list", "this movie is not in your list")
+		return 0, false
+	case err != nil:
+		s.internalError(w, r, err)
 		return 0, false
 	}
 	return id, true
@@ -103,12 +109,12 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 	}
 }
 
-// PATCH /api/list/{titleId} {status?, rating?: 0.5–10 step 0.5 | null, note?} → 200 entry.
+// PATCH /api/list/{id} {status?, rating?: 0.5–10 step 0.5 | null, note?} → 200 entry.
 // rating: null clears it; a missing field leaves it as it is. A planned movie
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	titleID, ok := titleIDParam(w, r)
+	titleID, ok := s.titleIDParam(w, r)
 	if !ok {
 		return
 	}
@@ -157,11 +163,11 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
 }
 
-// DELETE /api/list/{titleId} → 200 with the removed entry (keep it for "Undo").
+// DELETE /api/list/{id} → 200 with the removed entry (keep it for "Undo").
 // The movie stays in the shared catalog.
 func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	titleID, ok := titleIDParam(w, r)
+	titleID, ok := s.titleIDParam(w, r)
 	if !ok {
 		return
 	}
@@ -173,19 +179,18 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
 }
 
-// PUT /api/list/{titleId} {status, rating, note, addedAt?} → 200 entry.
+// PUT /api/list/{id} {status, rating, note, addedAt?} → 200 entry.
 // Inserts the whole entry; used to undo a removal (keeps the original addedAt).
 // Never replaces: an existing entry is 409 already_in_list and stays as it is.
 func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	titleID, ok := titleIDParam(w, r)
+	titleID, ok := s.titleIDParam(w, r)
 	if !ok {
 		return
 	}
 	// Accepts exactly what DELETE returned, so "Undo" can send it back as is;
-	// titleId and updatedAt are ignored (the URL and the server decide them).
+	// updatedAt is ignored (the URL and the server decide it).
 	var req struct {
-		TitleID   int64      `json:"titleId"`
 		Status    string     `json:"status"`
 		Rating    *float64   `json:"rating"`
 		Note      string     `json:"note"`

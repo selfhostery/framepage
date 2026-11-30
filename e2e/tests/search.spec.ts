@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { account, moviePath } from './env'
+import { account, movieId, moviePath } from './env'
 import { signInAs } from './fixtures'
 
 // Search under the header field, the preview card and adding to my list.
@@ -158,7 +158,7 @@ test('a movie someone else added shows up from the catalog, without anyone\'s st
   try {
     const login = await ownerApi.post('/api/auth/login', { data: { email: owner.email, password: owner.password } })
     expect(login.status(), await login.text()).toBe(200)
-    const added = await ownerApi.post('/api/list', { data: { tmdbId: 27205, status: 'completed' } })
+    const added = await ownerApi.post('/api/list', { data: { id: movieId(27205), status: 'completed' } })
     expect(added.status(), await added.text()).toBe(201)
   } finally {
     await ownerApi.dispose()
@@ -200,7 +200,7 @@ test('the Russian interface searches and shows Russian titles', async ({ page })
 test('names and posters follow the interface language after adding', async ({ page }) => {
   await signInAs(page, 'localized')
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
-  const added = await page.request.post('/api/list', { data: { tmdbId: 157336, status: 'planning', lang: 'ru' } })
+  const added = await page.request.post('/api/list', { data: { id: movieId(157336), status: 'planning', lang: 'ru' } })
   expect(added.status(), await added.text()).toBe(201)
   await page.goto('/')
   const card = myList(page, 'Мой список').getByRole('link', { name: /Интерстеллар/ })
@@ -253,7 +253,7 @@ test('says so when adding fails, and the button works again', async ({ page }) =
 
 test('a preview that cannot be loaded says so neutrally and points to the administrator', async ({ page }) => {
   await signInAs(page, 'searcher')
-  await page.route('**/api/movies/tmdb/*', (route) =>
+  await page.route('**/api/movies/*', (route) =>
     route.fulfill({ status: 409, json: { error: { code: 'tmdb_key_missing', message: 'no TMDB key is set' } } }),
   )
   await page.goto('/')
@@ -315,7 +315,7 @@ test('Arrow keys and Enter never use TMDB results that are not on screen', async
   await page.route('**/api/search/tmdb?*', async (route) => {
     if (new URL(route.request().url()).searchParams.get('q') === 'zeta') {
       return route.fulfill({
-        json: { available: true, results: [{ tmdbId: 900001, title: 'Phantom Result', originalTitle: 'Phantom Result', year: 2020, posterPath: '', status: null }] },
+        json: { available: true, results: [{ id: movieId(900001), title: 'Phantom Result', originalTitle: 'Phantom Result', year: 2020, posterPath: '', status: null }] },
       })
     }
     await gate // the second search stays "loading"
@@ -339,7 +339,7 @@ test('catalog results show at once; more results are added below without moving 
   await signInAs(page, 'searcher')
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  const movie = (tmdbId: number, title: string) => ({ tmdbId, title, originalTitle: title, year: 2020, posterPath: '', status: null })
+  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), title, originalTitle: title, year: 2020, posterPath: '', status: null })
   await page.route('**/api/search?*', (route) => route.fulfill({ json: { results: [movie(900011, 'Omega Saved')] } }))
   await page.route('**/api/search/tmdb?*', async (route) => {
     await gate
@@ -359,7 +359,7 @@ test('rows found elsewhere wait for the catalog, even when they come first', asy
   await signInAs(page, 'searcher')
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  const movie = (tmdbId: number, title: string) => ({ tmdbId, title, originalTitle: title, year: 2020, posterPath: '', status: null })
+  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), title, originalTitle: title, year: 2020, posterPath: '', status: null })
   await page.route('**/api/search?*', async (route) => {
     await gate
     return route.fulfill({ json: { results: [movie(900031, 'Kappa Saved')] } })
@@ -383,7 +383,7 @@ test('when part of the search fails, what was found is still shown', async ({ pa
     route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is not reachable right now' } } }),
   )
   await page.route('**/api/search?*', (route) =>
-    route.fulfill({ json: { results: [{ tmdbId: 900021, title: 'Sigma Saved', originalTitle: 'Sigma Saved', year: 2020, posterPath: '', status: null }] } }),
+    route.fulfill({ json: { results: [{ id: movieId(900021), title: 'Sigma Saved', originalTitle: 'Sigma Saved', year: 2020, posterPath: '', status: null }] } }),
   )
   await page.goto('/')
   await search(page).fill('sigma')
@@ -405,8 +405,8 @@ test('opening a movie puts it in the shared catalog', async ({ page, playwright,
   try {
     expect((await api.post('/api/auth/login', { data: { email: other.email, password: other.password } })).status()).toBe(200)
     const found = await api.get('/api/search?q=parasite&lang=en')
-    const body = (await found.json()) as { results: { tmdbId: number; status: string | null }[] }
-    expect(body.results).toContainEqual(expect.objectContaining({ tmdbId: 496243, status: null }))
+    const body = (await found.json()) as { results: { id: string; status: string | null }[] }
+    expect(body.results).toContainEqual(expect.objectContaining({ id: movieId(496243), status: null }))
   } finally {
     await api.dispose()
   }

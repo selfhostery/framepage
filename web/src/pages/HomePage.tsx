@@ -96,7 +96,7 @@ export function HomePage() {
           ) : (
             <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
               {items.map((m) => (
-                <li key={m.titleId}>
+                <li key={m.id}>
                   <Link to={`/movies/${m.id}`} className="group flex w-full flex-col gap-2 text-left">
                     <Poster path={m.posterPath} title={m.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
                     <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { moviePath } from './env'
+import { movieId, moviePath } from './env'
 import { signInAs } from './fixtures'
 
 // The administrator's view of the shared catalog: how it fills up and what is in
@@ -23,7 +23,7 @@ test('the administrator finds the catalog in the menu, with how it fills up', as
 
 test('a movie someone opened is in the catalog, and the catalog can be searched', async ({ page }) => {
   // Opening a movie (as its preview or page does) imports it.
-  const opened = await page.request.get('/api/movies/tmdb/329865?lang=en')
+  const opened = await page.request.get(`/api/movies/${movieId(329865)}?lang=en`)
   expect(opened.status(), await opened.text()).toBe(200)
 
   await page.goto('/catalog')

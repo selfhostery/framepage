@@ -11,7 +11,7 @@ import { gotoMovie, signInAs } from './fixtures'
 async function start(page: Page, key: AccountKey, tmdbId?: number, status = 'planning') {
   await signInAs(page, key)
   if (tmdbId !== undefined) {
-    const res = await page.request.post('/api/list', { data: { tmdbId, status, lang: 'en' } })
+    const res = await page.request.post('/api/list', { data: { id: movieId(tmdbId), status, lang: 'en' } })
     expect(res.status(), await res.text()).toBeLessThan(300)
   }
 }
@@ -29,12 +29,12 @@ async function pickStatus(page: Page, name: RegExp) {
 
 /** Runs an action and waits until the server has answered the save it causes, so a reload sees it. */
 async function saved(page: Page, action: () => Promise<void>) {
-  const done = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/list\/\d+$/.test(new URL(r.url()).pathname) && r.ok())
+  const done = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/list\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname) && r.ok())
   await action()
   await done
 }
 
-const previewRequest = (r: Response) => r.request().method() === 'GET' && /\/api\/movies\/tmdb\/\d+$/.test(new URL(r.url()).pathname)
+const previewRequest = (r: Response) => r.request().method() === 'GET' && /\/api\/movies\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname)
 
 /** Clicks the half of a star that gives this rating (7.5 → the left half of star 8). */
 async function rate(page: Page, name: string) {
@@ -142,7 +142,7 @@ test('rating: clicking the same value clears it; the keyboard moves by a half', 
   await expect(stars(page)).toHaveAttribute('aria-valuenow', '9')
   // Quick presses are saved one after another: the server must end with the last value.
   await expect
-    .poll(async () => (await (await page.request.get('/api/movies/tmdb/27205?lang=en')).json()).entry.rating)
+    .poll(async () => (await (await page.request.get(`/api/movies/${movieId(27205)}?lang=en`)).json()).entry.rating)
     .toBe(9)
   await page.reload()
   await expect(stars(page)).toHaveAttribute('aria-valuenow', '9')
@@ -292,8 +292,8 @@ test('a rating saved for a movie removed elsewhere does not bring it back', asyn
   await gotoMovie(page, 129)
   await expect(stars(page)).toBeVisible()
   // Removed in another tab or on another device while this page stays open.
-  const movie = await (await page.request.get('/api/movies/tmdb/129?lang=en')).json()
-  expect((await page.request.delete(`/api/list/${movie.entry.titleId}`, { headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
+  const movie = await (await page.request.get(`/api/movies/${movieId(129)}?lang=en`)).json()
+  expect((await page.request.delete(`/api/list/${movie.id}`, { headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
 
   await rate(page, '8')
   await expect(toast(page)).toHaveText('This movie is no longer in your list.')
@@ -322,6 +322,17 @@ test('a direct link works for a movie that is not in my list', async ({ page }) 
   await mine(page).getByRole('button', { name: 'Add with another status' }).click()
   await mine(page).getByRole('menuitem', { name: 'Watched' }).click()
   await expect(status(page)).toContainText('Watched')
+})
+
+test('opening the address of a movie the catalog may not have yet imports it on the spot', async ({ page }) => {
+  await start(page, 'movieOpenNew')
+  // Straight to the page by its id, with no step that opened or added the movie before.
+  await page.goto(moviePath(496243))
+  await expect(page.getByRole('heading', { level: 1, name: 'Parasite' })).toBeVisible()
+  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  // It is in the shared catalog now.
+  const found = await page.request.get('/api/search?q=parasite&lang=en')
+  expect(((await found.json()) as { results: { id: string }[] }).results.map((r) => r.id)).toContain(movieId(496243))
 })
 
 test('a direct link shows the page at once and loads the details in the background', async ({ page }) => {
@@ -408,7 +419,7 @@ test('the "Add with another status" menu works with the keyboard', async ({ page
 
 test('a wrong address says the movie is not found', async ({ page }) => {
   await start(page, 'searcher')
-  // Not a movie id at all (an old TMDB-number address, say), and an id no movie in the catalog has.
+  // Not a movie id at all (an old TMDB-number address, say), and an id that TMDB has no movie for.
   await page.goto('/movies/27205')
   await expect(page.getByText('There is no such movie.')).toBeVisible()
   await page.goto('/movies/abc')

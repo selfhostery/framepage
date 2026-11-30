@@ -9,7 +9,6 @@ import (
 
 type listBody struct {
 	Items []struct {
-		TMDBID int      `json:"tmdbId"`
 		Title  string   `json:"title"`
 		Status string   `json:"status"`
 		Rating *float64 `json:"rating"`
@@ -53,7 +52,7 @@ func seedList(t *testing.T, env *testEnv, user *client) {
 		if m.rating != nil {
 			patch["rating"] = m.rating
 		}
-		patchEntry(t, user, e.TitleID, patch, http.StatusOK)
+		patchEntry(t, user, e.ID, patch, http.StatusOK)
 	}
 }
 

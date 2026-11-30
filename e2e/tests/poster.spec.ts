@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { account, TMDB_FAKE_URL, type AccountKey } from './env'
+import { account, movieId, TMDB_FAKE_URL, type AccountKey } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
 // The personal poster: a picker on the movie page (posters in the interface
@@ -17,7 +17,7 @@ const TMDB_IMAGES = `${TMDB_FAKE_URL}/t/p`
 async function start(page: Page, key: AccountKey, ...tmdbIds: number[]) {
   await signInAs(page, key)
   for (const tmdbId of tmdbIds) {
-    const res = await page.request.post('/api/list', { data: { tmdbId, status: 'planning', lang: 'en' } })
+    const res = await page.request.post('/api/list', { data: { id: movieId(tmdbId), status: 'planning', lang: 'en' } })
     expect(res.status(), await res.text()).toBeLessThan(300)
   }
 }
@@ -308,18 +308,18 @@ test('another user does not see my poster', async ({ page, playwright, baseURL }
   const other = await playwright.request.newContext({ baseURL })
   try {
     expect((await other.post('/api/auth/login', { data: account('posterOther') })).status()).toBe(200)
-    const before = await (await other.get('/api/movies/tmdb/157336?lang=en')).json()
+    const before = await (await other.get(`/api/movies/${movieId(157336)}?lang=en`)).json()
     expect(before.posterPath).toBe('/interstellar.jpg')
     expect(before.posterCustom).toBe(false)
-    expect((await other.post('/api/list', { data: { tmdbId: 157336, status: 'planning', lang: 'en' } })).status()).toBe(201)
-    const after = await (await other.get('/api/movies/tmdb/157336?lang=en')).json()
+    expect((await other.post('/api/list', { data: { id: movieId(157336), status: 'planning', lang: 'en' } })).status()).toBe(201)
+    const after = await (await other.get(`/api/movies/${movieId(157336)}?lang=en`)).json()
     expect(after.posterPath).toBe('/interstellar.jpg')
     expect(after.posterCustom).toBe(false)
   } finally {
     await other.dispose()
   }
   // Mine is unchanged.
-  const mine = await (await page.request.get('/api/movies/tmdb/157336?lang=en')).json()
+  const mine = await (await page.request.get(`/api/movies/${movieId(157336)}?lang=en`)).json()
   expect(mine.posterPath).toBe('/interstellar-en-2.jpg')
   expect(mine.posterCustom).toBe(true)
 })
@@ -435,8 +435,8 @@ test('undo restores the language the choice was made in, not the current one', a
   expect((await sent).postDataJSON()).toEqual({ lang: 'en', path: null })
 
   // The English choice is gone; the Russian poster was never touched.
-  await expect.poll(async () => (await (await page.request.get('/api/movies/tmdb/157336?lang=en')).json()).posterCustom).toBe(false)
-  expect((await (await page.request.get('/api/movies/tmdb/157336?lang=ru')).json()).posterCustom).toBe(false)
+  await expect.poll(async () => (await (await page.request.get(`/api/movies/${movieId(157336)}?lang=en`)).json()).posterCustom).toBe(false)
+  expect((await (await page.request.get(`/api/movies/${movieId(157336)}?lang=ru`)).json()).posterCustom).toBe(false)
 })
 
 test("a movie's poster saves go to the server one after another, and the picker waits for a running Undo", async ({ page }) => {
@@ -708,5 +708,5 @@ test("an Undo keeps its own movie's order after the user went to another movie a
   await tiles(page).nth(2).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
   expect(sent).toEqual([null, '/interstellar-en-3.jpg'])
-  expect((await (await page.request.get('/api/movies/tmdb/157336?lang=en')).json()).posterPath).toBe('/interstellar-en-3.jpg')
+  expect((await (await page.request.get(`/api/movies/${movieId(157336)}?lang=en`)).json()).posterPath).toBe('/interstellar-en-3.jpg')
 })

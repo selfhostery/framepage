@@ -17,6 +17,7 @@ import (
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
+	"framepage/internal/publicid"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
@@ -171,8 +172,7 @@ func (s *Service) SearchLocal(ctx context.Context, userID int64, query string) (
 // TMDBHit is a TMDB search result, marked if it's already in the catalog.
 type TMDBHit struct {
 	tmdb.SearchResult
-	TitleID  int64  // 0 if not in the catalog yet
-	PublicID string // "" if not in the catalog yet
+	PublicID string // the movie's public id (known without the catalog: it encodes the TMDB id)
 	Status   string // user's status, "" if not in their list
 }
 
@@ -194,10 +194,15 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 	if err != nil {
 		return nil, err
 	}
-	hits := make([]TMDBHit, len(results))
-	for i, r := range results {
-		k := known[r.ID]
-		hits[i] = TMDBHit{SearchResult: r, TitleID: k.TitleID, PublicID: k.PublicID, Status: k.Status}
+	hits := make([]TMDBHit, 0, len(results))
+	for _, r := range results {
+		// A result without a usable id (TMDB never sends one, but it isn't
+		// checked on the way in) can't be opened or added: leave it out.
+		pid, ok := publicid.For(publicid.TMDBMovie, r.ID)
+		if !ok {
+			continue
+		}
+		hits = append(hits, TMDBHit{SearchResult: r, PublicID: pid, Status: known[r.ID].Status})
 	}
 	return hits, nil
 }
@@ -211,27 +216,52 @@ type Preview struct {
 	Entry  *store.Entry
 }
 
-// Preview returns a movie by its TMDB id, importing it into the catalog the
-// first time anyone opens it.
-func (s *Service) Preview(ctx context.Context, userID int64, tmdbID int) (Preview, error) {
-	t, err := s.titleOrImport(ctx, tmdbID)
+// Movie returns a movie by its public id, for the preview and the movie page.
+// A movie the catalog lacks is imported from TMDB first (the id encodes the
+// TMDB id), the only time this waits on TMDB. A malformed id, or one of a
+// kind this service doesn't know, is ErrNotFound.
+func (s *Service) Movie(ctx context.Context, userID int64, publicID string) (Preview, error) {
+	t, err := s.titleOrImport(ctx, publicID)
 	if err != nil {
 		return Preview{}, err
 	}
 	return s.forUser(ctx, userID, t)
 }
 
-// Movie returns a movie of the catalog by its public id (the movie page's
-// address). It never calls TMDB: a movie gets its id when it is imported.
-func (s *Service) Movie(ctx context.Context, userID int64, publicID string) (Preview, error) {
+// titleOrImport loads a movie from the catalog by its public id, or imports it
+// from TMDB when the id is a TMDB movie's.
+func (s *Service) titleOrImport(ctx context.Context, publicID string) (store.Title, error) {
 	t, err := s.Store.TitleByPublicID(ctx, publicID)
 	if errors.Is(err, store.ErrNotFound) {
-		return Preview{}, ErrNotFound
+		tmdbID, ok := tmdbMovieID(publicID)
+		if !ok {
+			return store.Title{}, ErrNotFound
+		}
+		return s.fetchAndSave(ctx, tmdbID)
 	}
-	if err != nil {
-		return Preview{}, err
+	return t, err
+}
+
+// tmdbMovieID is the TMDB id inside a public id of a TMDB movie.
+func tmdbMovieID(publicID string) (int, bool) {
+	k, id, ok := publicid.Parse(publicID)
+	if !ok || k != publicid.TMDBMovie {
+		return 0, false
 	}
-	return s.forUser(ctx, userID, t)
+	return id, true
+}
+
+// TitleID resolves a public id to the internal id of a movie in the catalog;
+// ErrNotFound if the id is malformed or the catalog doesn't have it.
+func (s *Service) TitleID(ctx context.Context, publicID string) (int64, error) {
+	if !publicid.Valid(publicID) {
+		return 0, ErrNotFound
+	}
+	t, err := s.Store.TitleByPublicID(ctx, publicID)
+	if errors.Is(err, store.ErrNotFound) {
+		return 0, ErrNotFound
+	}
+	return t.ID, err
 }
 
 // forUser adds the user's own poster, status and entry to a catalog movie.
@@ -252,15 +282,6 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	return p, nil
 }
 
-// titleOrImport loads a movie from the catalog, or imports it from TMDB.
-func (s *Service) titleOrImport(ctx context.Context, tmdbID int) (store.Title, error) {
-	t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeMovie, tmdbID)
-	if errors.Is(err, store.ErrNotFound) {
-		return s.fetchAndSave(ctx, tmdbID)
-	}
-	return t, err
-}
-
 // CatalogPage is one page of the whole shared catalog, newest first, for the
 // administrator. It never says who has a movie in their list.
 func (s *Service) CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error) {
@@ -270,11 +291,11 @@ func (s *Service) CatalogPage(ctx context.Context, query string, offset, limit i
 // Add puts a movie into the user's list with status. If the movie isn't in
 // the catalog yet, its data is fetched from TMDB in every language and saved
 // first. created is false if it was already in the list (left unchanged).
-func (s *Service) Add(ctx context.Context, userID int64, tmdbID int, status string) (store.Entry, store.Title, bool, error) {
+func (s *Service) Add(ctx context.Context, userID int64, publicID, status string) (store.Entry, store.Title, bool, error) {
 	if !slices.Contains(Statuses, status) {
 		return store.Entry{}, store.Title{}, false, ErrBadStatus
 	}
-	t, err := s.titleOrImport(ctx, tmdbID)
+	t, err := s.titleOrImport(ctx, publicID)
 	if err != nil {
 		return store.Entry{}, store.Title{}, false, err
 	}
@@ -326,6 +347,11 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 		}
 		if err != nil {
 			return store.Title{}, err
+		}
+		// The public id is made from the TMDB id: an answer about another movie,
+		// or with no id at all, is not one this import can save (in any language).
+		if m.ID != tmdbID {
+			return store.Title{}, fmt.Errorf("tmdb answered for movie %d (%s) with id %d: %w", tmdbID, lang, m.ID, tmdb.ErrUnavailable)
 		}
 		// Language-neutral fields (and fallbacks) come from the English answer.
 		if lang == "en" || t.TMDBID == 0 {

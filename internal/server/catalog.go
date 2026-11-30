@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -25,9 +24,7 @@ func lang(r *http.Request) string {
 
 // titleJSON is a movie as clients see it, texts in one language.
 type titleJSON struct {
-	ID            string   `json:"id,omitempty"`      // public id (addresses); "" = not in the catalog yet
-	TitleID       int64    `json:"titleId,omitempty"` // 0 = not in the catalog yet
-	TMDBID        int      `json:"tmdbId"`
+	ID            string   `json:"id"` // public id: the one id of a movie in the API and in addresses
 	Title         string   `json:"title"`
 	OriginalTitle string   `json:"originalTitle"`
 	Year          *int     `json:"year"`
@@ -38,6 +35,9 @@ type titleJSON struct {
 	Countries     []string `json:"countries,omitempty"`
 	Overview      string   `json:"overview,omitempty"`
 	PosterPath    string   `json:"posterPath"`
+	// TMDBID is for the link to the movie on TMDB (detail responses only); it is
+	// not an id to use with this API.
+	TMDBID *int `json:"tmdbId,omitempty"`
 	// PosterCustom: posterPath is the user's own choice (detail responses only).
 	PosterCustom *bool    `json:"posterCustom,omitempty"`
 	BackdropPath string   `json:"backdropPath,omitempty"`
@@ -51,7 +51,6 @@ type titleJSON struct {
 
 // entryJSON is the user's own data about a movie.
 type entryJSON struct {
-	TitleID   int64     `json:"titleId"`
 	Status    string    `json:"status"`
 	Rating    *float64  `json:"rating"` // 0.5 … 10, step 0.5
 	Note      string    `json:"note"`
@@ -60,7 +59,7 @@ type entryJSON struct {
 }
 
 func toEntryJSON(e store.Entry) *entryJSON {
-	return &entryJSON{TitleID: e.TitleID, Status: e.Status, Rating: ratingFromHalves(e.Rating), Note: e.Note, AddedAt: e.AddedAt, UpdatedAt: e.UpdatedAt}
+	return &entryJSON{Status: e.Status, Rating: ratingFromHalves(e.Rating), Note: e.Note, AddedAt: e.AddedAt, UpdatedAt: e.UpdatedAt}
 }
 
 func strPtr(s string) *string {
@@ -75,10 +74,11 @@ func strPtr(s string) *string {
 func toTitleJSON(t store.Title, lang, status string, short bool) titleJSON {
 	tx := t.Text(lang)
 	j := titleJSON{
-		ID: t.PublicID, TitleID: t.ID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
+		ID: t.PublicID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
 		PosterPath: tx.PosterPath, Status: strPtr(status),
 	}
 	if !short {
+		j.TMDBID = &t.TMDBID
 		j.ReleaseDate, j.Runtime, j.Directors, j.Genres, j.Countries = t.ReleaseDate, t.Runtime, tx.Directors, tx.Genres, t.Countries
 		j.Overview, j.BackdropPath, j.VoteAverage, j.VoteCount = tx.Overview, tx.BackdropPath, t.VoteAverage, t.VoteCount
 	}
@@ -124,7 +124,7 @@ func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/search/tmdb?q=…&lang=ru|en → {"available": bool, "results": [...]}.
 // available=false when no TMDB key is set (search the catalog only).
-// Results already in the catalog carry titleId (and status if in the list).
+// Every result carries its public id, in the catalog or not (and status if in the list).
 func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -147,53 +147,23 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, h := range hits {
 		row := map[string]any{
-			"tmdbId": h.ID, "title": h.Title, "originalTitle": h.OriginalTitle, "year": catalog.YearOf(h.ReleaseDate),
+			"id": h.PublicID, "title": h.Title, "originalTitle": h.OriginalTitle, "year": catalog.YearOf(h.ReleaseDate),
 			"posterPath": h.PosterPath, "status": strPtr(h.Status),
 		}
 		if h.VoteCount > 0 {
 			row["voteAverage"] = h.VoteAverage
-		}
-		if h.TitleID != 0 {
-			row["titleId"] = h.TitleID
-			row["id"] = h.PublicID
 		}
 		out = append(out, row)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"available": true, "results": out})
 }
 
-func tmdbIDParam(w http.ResponseWriter, r *http.Request) (int, bool) {
-	id, err := strconv.Atoi(r.PathValue("tmdbId"))
-	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie")
-		return 0, false
-	}
-	return id, true
-}
-
-// GET /api/movies/tmdb/{tmdbId}?lang=… → the movie for the preview and the
-// movie page, always from the catalog: the first time anyone opens a movie
-// the catalog lacks, it is imported from TMDB (the only time it waits on TMDB).
-func (s *server) handlePreview(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
-	id, ok := tmdbIDParam(w, r)
-	if !ok {
-		return
-	}
-	p, err := s.movies.Preview(r.Context(), u.ID, id)
-	s.writeMovie(w, r, p, err)
-}
-
-// GET /api/movies/{id}?lang=… → a movie of the catalog by its public id (the
-// movie page). Never calls TMDB.
+// GET /api/movies/{id}?lang=… → the movie for the preview and the movie page,
+// always from the catalog: the first time anyone opens a movie the catalog
+// lacks, it is imported from TMDB (the only time it waits on TMDB).
 func (s *server) handleMovie(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	id := r.PathValue("id")
-	if !publicid.Valid(id) {
-		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie")
-		return
-	}
-	p, err := s.movies.Movie(r.Context(), u.ID, id)
+	p, err := s.movies.Movie(r.Context(), u.ID, r.PathValue("id"))
 	s.writeMovie(w, r, p, err)
 }
 
@@ -218,12 +188,12 @@ func (s *server) writeMovie(w http.ResponseWriter, r *http.Request, p catalog.Pr
 	writeJSON(w, http.StatusOK, j)
 }
 
-// POST /api/list {"tmdbId": 157336, "status": "planning"} → 201 (added) or
+// POST /api/list {"id": "n8q90q3jgz", "status": "planning"} → 201 (added) or
 // 200 (already in the list, unchanged) with the movie and its status.
 func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	var req struct {
-		TMDBID int    `json:"tmdbId"`
+		ID     string `json:"id"`
 		Status string `json:"status"`
 		Lang   string `json:"lang"`
 	}
@@ -231,8 +201,11 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := problems{}
-	if req.TMDBID <= 0 {
-		p.add("tmdbId", problemRequired)
+	switch {
+	case req.ID == "":
+		p.add("id", problemRequired)
+	case !publicid.Valid(req.ID):
+		p.add("id", problemInvalid)
 	}
 	if !slices.Contains(catalog.Statuses, req.Status) {
 		p.add("status", problemInvalid)
@@ -241,7 +214,7 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	e, t, created, err := s.movies.Add(r.Context(), u.ID, req.TMDBID, req.Status)
+	e, t, created, err := s.movies.Add(r.Context(), u.ID, req.ID, req.Status)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
 		writeError(w, http.StatusNotFound, "movie_not_found", "TMDB has no such movie")

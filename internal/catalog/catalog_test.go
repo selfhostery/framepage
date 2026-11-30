@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"framepage/internal/catalog"
+	"framepage/internal/publicid"
 	"framepage/internal/secret"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -79,10 +80,13 @@ func TestSearchTMDBNeedsAKey(t *testing.T) {
 	}
 }
 
+// pid is the public id of a TMDB movie.
+func pid(tmdbID int) string { return publicid.MustFor(publicid.TMDBMovie, tmdbID) }
+
 func TestSearchTMDBMarksWhatIsInTheCatalog(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, 157336, store.StatusCompleted); err != nil {
+	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(157336), store.StatusCompleted); err != nil {
 		t.Fatal(err)
 	}
 	hits, err := e.svc.SearchTMDB(ctx, e.user.ID, "nothing like this", "en")
@@ -90,11 +94,11 @@ func TestSearchTMDBMarksWhatIsInTheCatalog(t *testing.T) {
 		t.Fatalf("no match: %+v %v", hits, err)
 	}
 	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en")
-	if err != nil || len(hits) != 1 || hits[0].ID != 157336 || hits[0].TitleID == 0 || hits[0].Status != store.StatusCompleted {
+	if err != nil || len(hits) != 1 || hits[0].ID != 157336 || hits[0].PublicID != pid(157336) || hits[0].Status != store.StatusCompleted {
 		t.Fatalf("hits: %+v %v", hits, err)
 	}
 	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "arrival", "en")
-	if err != nil || len(hits) != 1 || hits[0].TitleID != 0 || hits[0].Status != "" {
+	if err != nil || len(hits) != 1 || hits[0].PublicID != pid(329865) || hits[0].Status != "" {
 		t.Fatalf("not in the catalog: %+v %v", hits, err)
 	}
 }
@@ -102,7 +106,7 @@ func TestSearchTMDBMarksWhatIsInTheCatalog(t *testing.T) {
 func TestAddRefusesUnknownStatusBeforeAnythingElse(t *testing.T) {
 	e := newEnv(t, false) // not even a key: the status is checked first
 	for _, status := range []string{"", "watching", "PLANNING"} {
-		if _, _, _, err := e.svc.Add(context.Background(), e.user.ID, 157336, status); !errors.Is(err, catalog.ErrBadStatus) {
+		if _, _, _, err := e.svc.Add(context.Background(), e.user.ID, pid(157336), status); !errors.Is(err, catalog.ErrBadStatus) {
 			t.Errorf("%q: err = %v, want ErrBadStatus", status, err)
 		}
 	}
@@ -113,12 +117,12 @@ func TestAddAllStatusesAndNotFound(t *testing.T) {
 	e := newEnv(t, true)
 	ids := []int{157336, 27205, 329865, 129, 496243}
 	for i, status := range catalog.Statuses {
-		entry, title, created, err := e.svc.Add(ctx, e.user.ID, ids[i], status)
+		entry, title, created, err := e.svc.Add(ctx, e.user.ID, pid(ids[i]), status)
 		if err != nil || !created || entry.Status != status || title.TMDBID != ids[i] {
 			t.Fatalf("%s: %+v %+v %v %v", status, entry, title, created, err)
 		}
 	}
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, 1, store.StatusPlanning); !errors.Is(err, catalog.ErrNotFound) {
+	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(1), store.StatusPlanning); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("unknown movie: %v", err)
 	}
 }
@@ -128,7 +132,7 @@ func TestAddAllStatusesAndNotFound(t *testing.T) {
 func TestAddKeepsEveryLanguage(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	_, title, _, err := e.svc.Add(ctx, e.user.ID, 129, store.StatusPlanning)
+	_, title, _, err := e.svc.Add(ctx, e.user.ID, pid(129), store.StatusPlanning)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +153,7 @@ func TestAddKeepsEveryLanguage(t *testing.T) {
 func TestAddFromTheCatalogNeedsNoKeyAndNoTMDB(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, 27205, store.StatusPlanning); err != nil {
+	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(27205), store.StatusPlanning); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.store.DeleteTMDBKey(ctx); err != nil {
@@ -163,11 +167,11 @@ func TestAddFromTheCatalogNeedsNoKeyAndNoTMDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, _, created, err := e.svc.Add(ctx, boris.ID, 27205, store.StatusCompleted)
+	entry, _, created, err := e.svc.Add(ctx, boris.ID, pid(27205), store.StatusCompleted)
 	if err != nil || !created || entry.Status != store.StatusCompleted {
 		t.Fatalf("add from the catalog without a key: %+v %v %v", entry, created, err)
 	}
-	if _, _, _, err := e.svc.Add(ctx, boris.ID, 129, store.StatusPlanning); !errors.Is(err, catalog.ErrNoKey) {
+	if _, _, _, err := e.svc.Add(ctx, boris.ID, pid(129), store.StatusPlanning); !errors.Is(err, catalog.ErrNoKey) {
 		t.Fatalf("a movie only TMDB has: %v", err)
 	}
 }
@@ -175,9 +179,9 @@ func TestAddFromTheCatalogNeedsNoKeyAndNoTMDB(t *testing.T) {
 func TestAddTwiceKeepsTheFirstEntry(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	first, _, created, _ := e.svc.Add(ctx, e.user.ID, 27205, store.StatusPlanning)
+	first, _, created, _ := e.svc.Add(ctx, e.user.ID, pid(27205), store.StatusPlanning)
 	e.now = e.now.Add(time.Hour)
-	again, _, created2, err := e.svc.Add(ctx, e.user.ID, 27205, store.StatusDropped)
+	again, _, created2, err := e.svc.Add(ctx, e.user.ID, pid(27205), store.StatusDropped)
 	if err != nil || !created || created2 || again.Status != store.StatusPlanning || !again.AddedAt.Equal(first.AddedAt) {
 		t.Fatalf("again: %+v created=%v/%v %v", again, created, created2, err)
 	}
@@ -189,7 +193,7 @@ func TestPreview(t *testing.T) {
 
 	// Not in the catalog: imported in every language (one request per language), then found by search.
 	before := tmdbfake.Requests.Load()
-	p, err := e.svc.Preview(ctx, e.user.ID, 129)
+	p, err := e.svc.Movie(ctx, e.user.ID, pid(129))
 	if err != nil || p.Status != "" || p.Title.ID == 0 || p.Title.Text("ru").Title != "Унесённые призраками" ||
 		p.Title.Text("ru").Directors[0] != "Хаяо Миядзаки" || p.Title.Text("en").Title != "Spirited Away" {
 		t.Fatalf("imported: %+v %v", p, err)
@@ -202,16 +206,16 @@ func TestPreview(t *testing.T) {
 	}
 
 	// In the catalog: no TMDB call, with the user's status.
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, 129, store.StatusDropped); err != nil {
+	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(129), store.StatusDropped); err != nil {
 		t.Fatal(err)
 	}
 	before = tmdbfake.Requests.Load()
-	p, err = e.svc.Preview(ctx, e.user.ID, 129)
+	p, err = e.svc.Movie(ctx, e.user.ID, pid(129))
 	if err != nil || p.Status != store.StatusDropped || p.Title.Text("en").Title != "Spirited Away" || tmdbfake.Requests.Load() != before {
 		t.Fatalf("from the catalog: %+v %v (TMDB calls: %d)", p, err, tmdbfake.Requests.Load()-before)
 	}
 
-	if _, err := e.svc.Preview(ctx, e.user.ID, 1); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := e.svc.Movie(ctx, e.user.ID, pid(1)); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("unknown movie: %v", err)
 	}
 }
@@ -224,7 +228,7 @@ func TestPreviewsOfANewMovieAtOnceShareOneImport(t *testing.T) {
 	ids := make([]int64, 8)
 	for i := range ids {
 		wg.Go(func() {
-			if p, err := e.svc.Preview(ctx, e.user.ID, 27205); err == nil {
+			if p, err := e.svc.Movie(ctx, e.user.ID, pid(27205)); err == nil {
 				ids[i] = p.Title.ID
 			}
 		})
@@ -243,7 +247,7 @@ func TestPreviewsOfANewMovieAtOnceShareOneImport(t *testing.T) {
 func TestPreviewNeedsAKeyOnlyForMoviesTheCatalogLacks(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, false)
-	if _, err := e.svc.Preview(ctx, e.user.ID, 129); !errors.Is(err, catalog.ErrNoKey) {
+	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); !errors.Is(err, catalog.ErrNoKey) {
 		t.Fatalf("err = %v, want ErrNoKey", err)
 	}
 }
@@ -267,11 +271,11 @@ func TestTMDBErrorsPassThrough(t *testing.T) {
 	if _, err := e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en"); !errors.Is(err, tmdb.ErrRejected) {
 		t.Fatalf("search: %v", err)
 	}
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, 157336, store.StatusPlanning); !errors.Is(err, tmdb.ErrRejected) {
+	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(157336), store.StatusPlanning); !errors.Is(err, tmdb.ErrRejected) {
 		t.Fatalf("add: %v", err)
 	}
 	e.setKey(t, tmdbfake.BusyAPIKey, "api_key")
-	if _, err := e.svc.Preview(ctx, e.user.ID, 157336); !errors.Is(err, tmdb.ErrRateLimited) {
+	if _, err := e.svc.Movie(ctx, e.user.ID, pid(157336)); !errors.Is(err, tmdb.ErrRateLimited) {
 		t.Fatalf("preview: %v", err)
 	}
 	if res, _ := e.svc.List(ctx, e.user.ID, catalog.ListOptions{}); len(res.Items) != 0 {
@@ -284,7 +288,7 @@ func TestListIsNewestFirstAndPrivate(t *testing.T) {
 	e := newEnv(t, true)
 	for i, id := range []int{27205, 129, 329865} {
 		e.now = e.now.Add(time.Duration(i) * time.Minute)
-		if _, _, _, err := e.svc.Add(ctx, e.user.ID, id, store.StatusPlanning); err != nil {
+		if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(id), store.StatusPlanning); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -324,11 +328,42 @@ func (failingPosters) ApplyPosterChoices(context.Context, int64, []store.Title) 
 func TestAddSurvivesAFailingPosterOverlay(t *testing.T) {
 	e := newEnv(t, true)
 	e.svc.Store = failingPosters{e.store}
-	entry, title, created, err := e.svc.Add(context.Background(), e.user.ID, 157336, store.StatusPlanning)
+	entry, title, created, err := e.svc.Add(context.Background(), e.user.ID, pid(157336), store.StatusPlanning)
 	if err != nil || !created || entry.TitleID != title.ID || title.ID == 0 {
 		t.Fatalf("add: %+v %+v %v %v", entry, title, created, err)
 	}
 	if _, err := e.store.EntryFor(context.Background(), e.user.ID, title.ID); err != nil {
 		t.Fatalf("the entry must be saved: %v", err)
+	}
+}
+
+// wrongID answers like TMDB, but in one language with another id.
+type wrongID struct {
+	catalog.TMDB
+	lang string
+	id   int
+}
+
+func (w wrongID) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
+	m, err := w.TMDB.Movie(ctx, key, id, lang)
+	if lang == w.lang {
+		m.ID = w.id
+	}
+	return m, err
+}
+
+func TestImportRefusesAnAnswerAboutAnotherMovie(t *testing.T) {
+	for _, c := range []struct {
+		lang string
+		id   int
+	}{{"en", 0}, {"ru", 0}, {"ru", 157336}} {
+		e := newEnv(t, true)
+		e.svc.TMDB = wrongID{e.svc.TMDB, c.lang, c.id}
+		if _, err := e.svc.Movie(context.Background(), e.user.ID, pid(129)); !errors.Is(err, tmdb.ErrUnavailable) {
+			t.Fatalf("%+v: err = %v", c, err)
+		}
+		if _, err := e.svc.TitleID(context.Background(), pid(129)); !errors.Is(err, catalog.ErrNotFound) {
+			t.Fatalf("%+v: saved anyway: %v", c, err)
+		}
 	}
 }

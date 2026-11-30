@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useIsMutating } from '@tanstack/react-query'
 import { useParams } from 'react-router'
-import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, usePreview, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
+import { MOVIE_STATUSES, imageUrl, tmdbMovieUrl, useAddToList, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { AddToListButton } from '../components/AddToListButton'
 import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
@@ -22,11 +23,7 @@ export function MoviePage() {
   const locale = useLocale()
   const { id = '' } = useParams()
   const valid = isMovieId(id)
-  const byId = useMovie(valid ? id : null, locale)
-  // Once the id is known, the page works with the movie's TMDB id, like the preview.
-  const tmdbId = byId.data?.tmdbId ?? 0
-  const preview = usePreview(byId.data ? tmdbId : null, locale)
-  const movie = byId.data ? preview : byId
+  const movie = useMovie(valid ? id : null, locale)
 
   if (!valid) return <FormError>{t('error.movie_not_found')}</FormError>
   // The frame of the page is there at once, while the movie loads.
@@ -47,7 +44,7 @@ export function MoviePage() {
         <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/40" />
         <div className="relative flex flex-wrap gap-6 p-6 sm:p-8">
           {/* key: a new instance per movie, so a save still running for another movie can't touch this one's dialogs */}
-          <HeroPoster key={tmdbId} movie={m} />
+          <HeroPoster key={m.id} movie={m} />
           <div className="flex min-w-60 flex-1 flex-col gap-3">
             <h1 id="movie-title" className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
               {m.title}
@@ -57,16 +54,18 @@ export function MoviePage() {
             <Genres genres={m.genres} className="ring-white/30" />
             <div className="flex flex-wrap items-center gap-4">
               <TMDBRating movie={m} className="text-lg" />
-              <a href={tmdbMovieUrl(tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-amber hover:underline">
-                {t('preview.openTmdb')}
-              </a>
+              {m.tmdbId !== undefined && (
+                <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-amber hover:underline">
+                  {t('preview.openTmdb')}
+                </a>
+              )}
             </div>
             {m.overview && <p className="max-w-prose leading-relaxed text-white/90">{m.overview}</p>}
           </div>
         </div>
       </section>
 
-      <MineSection movie={m} tmdbId={tmdbId} />
+      <MineSection movie={m} />
 
       <section className="rounded-2xl border border-line bg-surface p-6" aria-labelledby="movie-about">
         <h2 id="movie-about" className="mb-4 text-lg font-bold">
@@ -149,7 +148,7 @@ function MovieFrame({ error, onRetry }: { error?: string; onRetry?: () => void }
 }
 
 /** "Mine": a full-width band under the hero — status, rating, added date and removal; or "Add" when not in the list. */
-function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
+function MineSection({ movie: m }: { movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const add = useAddToList(locale)
@@ -162,7 +161,7 @@ function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
         {t('movie.mine')}
       </h2>
       {entry ? (
-        <EntryEditor key={entry.titleId} entry={entry} movie={m} tmdbId={tmdbId} />
+        <EntryEditor key={m.id} entry={entry} movie={m} />
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-muted">{t('movie.notInList')}</p>
@@ -176,7 +175,7 @@ function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
               menuBelow
               onAdd={(status) =>
                 add.mutate(
-                  { tmdbId, status },
+                  { id: m.id, status },
                   { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.status]) })) },
                 )
               }
@@ -188,17 +187,18 @@ function MineSection({ movie: m, tmdbId }: { movie: Movie; tmdbId: number }) {
   )
 }
 
-function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; tmdbId: number }) {
+function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const update = useUpdateEntry(tmdbId, locale)
-  const remove = useRemoveEntry(tmdbId)
-  const restore = useRestoreEntry(tmdbId)
+  const update = useUpdateEntry(m.id, locale)
+  const remove = useRemoveEntry(m.id)
+  const restore = useRestoreEntry(m.id)
+  const saving = useIsMutating({ mutationKey: ['entry', m.id] }) > 0
   const toast = useToast()
   const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate(
-      { titleId: entry.titleId, patch: p },
+      { patch: p },
       {
         // The page is about to switch to "not in your list": the editor, and its error line, go away, so say it in a toast.
         onError: (err) => {
@@ -262,7 +262,7 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
           {entry.status === 'planning' ? (
             <p className="text-sm text-muted">{t('movie.rateAfterWatching')}</p>
           ) : (
-            <StarRating value={entry.rating} labelId="mine-rating" onChange={(v) => patch({ rating: v })} />
+            <StarRating value={entry.rating} labelId="mine-rating" saving={saving} onChange={(v) => patch({ rating: v })} />
           )}
         </div>
 
@@ -277,7 +277,7 @@ function EntryEditor({ entry, movie: m, tmdbId }: { entry: Entry; movie: Movie; 
               // mutateAsync, not per-call callbacks: those don't run once the user has left the page,
               // and the Undo toast must appear anyway (a failure is shown by remove.error while the page is open).
               remove
-                .mutateAsync(entry.titleId)
+                .mutateAsync()
                 .then((removed) => toast.show(t('toast.removed', { title: m.title }), { label: t('toast.undo'), onClick: () => undo(removed) }))
                 .catch((err: unknown) => {
                   if (!open.current) toast.show(t('toast.removeFailed', { title: m.title, reason: movieErrorMessage(t, err) }))

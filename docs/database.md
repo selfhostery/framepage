@@ -164,7 +164,7 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | the work's id in Framepage |
-| `public_id` | TEXT | unique; set for every row (added in migration 8, so nullable in the schema) | the id people see in addresses (`/movies/gry7mkzp4p`): 10 characters of lower-case Crockford base32, the first 50 bits of SHA-256 of `framepage:v1:tmdb:movie:<tmdb_id>` (`internal/publicid`), so the same movie has the same id on every server. Chosen once, when the row is created, and never changed, not even when the data is refreshed or would later come from another source. If another row already has it, the next attempt (`…#1`) is used |
+| `public_id` | TEXT | unique; set for every row (added in migration 8, so nullable in the schema) | the id people and clients see (`/movies/n8q90q3jgz`): 10 characters of lower-case Crockford base32 that **encode** the source, the type and the source's own id (a reversible mix with a fixed key, see `internal/publicid`), so the same movie has the same id on every server, and the server can turn an id back into the TMDB id and give an id to a TMDB movie before it is in the catalog. Written with the row and never changed |
 | `type` | TEXT | not null | `movie` (more later) |
 | `tmdb_id` | INTEGER | not null; unique together with `type` | the work's id on TMDB |
 | `original_title` | TEXT | not null | the title in the original language |
@@ -185,7 +185,7 @@ Example row:
 
 | id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | directors | vote_average | vote_count | countries | created_at | refreshed_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `gry7mkzp4p` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | `["Example Director"]` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` |
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | `["Example Director"]` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` |
 
 ### `title_texts` — what is different per language
 
@@ -347,5 +347,5 @@ Example rows on a fresh database:
 | `0005_catalog.sql` | `titles`, `title_texts`, `titles_fts`, `list_entries` |
 | `0006_half_star_ratings.sql` | `list_entries.rating` in half points (1 to 20): the table is rebuilt for the new `CHECK` and existing whole ratings (1 to 10) are doubled |
 | `0007_poster_choices.sql` | `poster_choices` |
-| 8 (Go: `internal/store/migrate_public_ids.go`) | `titles.public_id` with its unique index, computed for the movies already in the catalog (SQLite has no SHA-256, so this one is written in Go) |
+| 8 (Go: `internal/store/migrate_public_ids.go`) | `titles.public_id` with its unique index, filled in for the movies already in the catalog (the encoding is written in Go; SQL can't do it) |
 | `0009_no_rating_while_planning.sql` | no new columns: clears `list_entries.rating` of entries with the status `planning` (a planned work has no rating from now on) |

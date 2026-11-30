@@ -37,14 +37,14 @@ export function SearchBox({ user }: { user: User }) {
   const tmdb = useTMDBSearch(tmdbQ, locale)
 
   const localResults = useMemo(() => (localQ ? (local.data?.results ?? []) : []), [localQ, local.data])
-  const shownIds = new Set(localResults.map((m) => m.tmdbId))
+  const shownIds = new Set(localResults.map((m) => m.id))
   const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
   const localPending = localQ !== q.trim() || (local.isFetching && !local.data)
   // TMDB's rows wait for the catalog's (unless that search failed): they go
   // below it, and rows on screen must never move.
   const localDone = localQ === q.trim() && !local.isPlaceholderData && (local.isSuccess || local.isError)
   const tmdbReady = localDone && !!tmdbQ && !!tmdb.data?.available && !tmdb.isError && !tmdbPending
-  const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => !shownIds.has(m.tmdbId)) : []
+  const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => !shownIds.has(m.id)) : []
   // The keyboard walks exactly the rows on screen.
   const rows = [...localResults, ...moreResults]
   const searching = tmdbPending || localPending
@@ -79,7 +79,7 @@ export function SearchBox({ user }: { user: User }) {
 
   const openPreview = (m: Movie) => {
     setOpen(false)
-    preview.open(m.tmdbId)
+    preview.open(m.id)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -142,7 +142,7 @@ export function SearchBox({ user }: { user: User }) {
           className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl"
         >
           {rows.map((m, i) => (
-            <ResultRow key={m.tmdbId} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
+            <ResultRow key={m.id} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
           ))}
           {searching ? (
             <Note>{t('search.searching')}</Note>
@@ -197,7 +197,7 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: Movie; active: boo
               disabled={add.isPending || add.isSuccess}
               onClick={() =>
                 add.mutate(
-                  { tmdbId: m.tmdbId, status: 'planning' },
+                  { id: m.id, status: 'planning' },
                   {
                     onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.status]) })),
                     onError: (err) => toast.show(movieErrorMessage(t, err)),

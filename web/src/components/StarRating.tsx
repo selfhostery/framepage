@@ -12,19 +12,37 @@ const STAR = 'M12 2.6l2.85 5.95 6.55.85-4.8 4.5 1.22 6.5L12 17.25 6.18 20.4l1.22
  * The slider runs 0 (no rating) to 10; a saved rating is 0.5 … 10.
  * Each half has a title ("7.5 out of 10") for the mouse; the slider alone is
  * what assistive technology sees.
+ *
+ * saving: changes of this rating are still on their way to the server. Until
+ * they all are, the stars show and step from the last value chosen here: with
+ * quick key presses the next one comes before `value` has caught up, and would
+ * otherwise step from an old value (one press lost).
  */
-export function StarRating({ value, onChange, labelId }: { value: number | null; onChange: (v: number | null) => void; labelId: string }) {
+export function StarRating({ value, onChange, labelId, saving = false }: { value: number | null; onChange: (v: number | null) => void; labelId: string; saving?: boolean }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const [hover, setHover] = useState<number | null>(null)
-  const shown = hover ?? value
+  // undefined: nothing chosen here that `value` doesn't show yet.
+  const [draft, setDraft] = useState<number | null | undefined>(undefined)
+  // Once nothing is on its way, `value` is what the server has (or the change
+  // was taken back): show that. (Adjusted while rendering, as React advises
+  // for state that follows props.)
+  const [seen, setSeen] = useState({ saving, value })
+  if (seen.saving !== saving || seen.value !== value) {
+    setSeen({ saving, value })
+    if (!saving) setDraft(undefined)
+  }
+  const current = draft === undefined ? value : draft
+  const shown = hover ?? current
   const set = (v: number | null) => {
     setHover(null)
-    if (v !== value) onChange(v)
+    if (v === current) return
+    setDraft(v)
+    onChange(v)
   }
 
   const onKey = (e: KeyboardEvent) => {
-    const cur = value ?? 0
+    const cur = current ?? 0
     const next: Record<string, number | null> = {
       ArrowRight: cur + 0.5,
       ArrowUp: cur + 0.5,
@@ -58,8 +76,8 @@ export function StarRating({ value, onChange, labelId }: { value: number | null;
           aria-labelledby={labelId}
           aria-valuemin={0}
           aria-valuemax={10}
-          aria-valuenow={value ?? 0}
-          aria-valuetext={value ? t('movie.ratingValue', { n: formatRating(locale, value) }) : t('movie.noRating')}
+          aria-valuenow={current ?? 0}
+          aria-valuetext={current ? t('movie.ratingValue', { n: formatRating(locale, current) }) : t('movie.noRating')}
           onKeyDown={onKey}
           onMouseLeave={() => setHover(null)}
           className="inline-flex touch-manipulation gap-0.5 rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-amber"
@@ -84,7 +102,7 @@ export function StarRating({ value, onChange, labelId }: { value: number | null;
                     aria-hidden="true"
                     title={t('movie.ratingValue', { n: formatRating(locale, v) })}
                     onMouseEnter={() => setHover(v)}
-                    onClick={() => set(v === value ? null : v)}
+                    onClick={() => set(v === current ? null : v)}
                     className={`absolute inset-y-0 w-1/2 cursor-pointer ${half ? 'right-0' : 'left-0'}`}
                   />
                 ))}
@@ -94,7 +112,7 @@ export function StarRating({ value, onChange, labelId }: { value: number | null;
         </div>
       </div>
       <div className="min-h-5 text-[13px] text-muted">
-        {!!value && (
+        {!!current && (
           <button type="button" className="font-semibold text-accent-text hover:underline" onClick={() => set(null)}>
             {t('movie.clearRating')}
           </button>
