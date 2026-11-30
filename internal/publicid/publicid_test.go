@@ -25,6 +25,27 @@ func TestIDsDoNotChange(t *testing.T) {
 	}
 }
 
+// A person is another kind: the same number gives a different id, and an id
+// says which kind it is.
+func TestPersonIDs(t *testing.T) {
+	for _, n := range []int{1, 525, 1190668, MaxSourceID} {
+		id, ok := For(TMDBPerson, n)
+		if !ok || !Valid(id) {
+			t.Fatalf("For(%d) = %q, %v", n, id, ok)
+		}
+		k, got, ok := Parse(id)
+		if !ok || k != TMDBPerson || got != n {
+			t.Fatalf("Parse(%q) = %v %d %v, want %d", id, k, got, ok, n)
+		}
+		if movie := MustFor(TMDBMovie, n); movie == id {
+			t.Fatalf("a person and a movie share the id %q", id)
+		}
+	}
+	if got := MustFor(TMDBPerson, 525); got != goldenPerson525 {
+		t.Errorf("id of TMDB person 525 = %q, want %q", got, goldenPerson525)
+	}
+}
+
 func TestNeighboursLookUnrelated(t *testing.T) {
 	a, b := MustFor(TMDBMovie, 27205), MustFor(TMDBMovie, 27206)
 	same := 0
@@ -73,4 +94,6 @@ func TestValid(t *testing.T) {
 const (
 	golden27205 = "2cdmka5azc"
 	golden100   = "n8q90q3jgz"
+
+	goldenPerson525 = "m1t2swwg3y"
 )

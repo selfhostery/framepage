@@ -43,7 +43,9 @@ type Store interface {
 	LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error)
 	TitleByTMDB(ctx context.Context, typ string, tmdbID int) (store.Title, error)
 	TitleByPublicID(ctx context.Context, publicID string) (store.Title, error)
-	UpsertTitle(ctx context.Context, t store.Title, now time.Time) (store.Title, error)
+	ImportTitle(ctx context.Context, t store.Title, credits []store.CreditInput, now time.Time) (store.Title, error)
+	CreditsOf(ctx context.Context, titleID int64) ([]store.CreditRow, error)
+	NextWithoutCredits(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 	CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
@@ -211,8 +213,9 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang stri
 // from the catalog: a movie that isn't there yet is imported from TMDB first
 // (every language), so the catalog fills up as people look at movies.
 type Preview struct {
-	Title store.Title
-	Entry *store.Entry // the user's entry, nil if not in their list
+	Title   store.Title
+	Entry   *store.Entry      // the user's entry, nil if not in their list
+	Credits []store.CreditRow // cast and crew; Summarize turns them into an answer's fields
 }
 
 // Movie returns a movie by its public id, for the preview and the movie page.
@@ -270,6 +273,10 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 		return Preview{}, err
 	}
 	p := Preview{Title: ts[0]}
+	var err error
+	if p.Credits, err = s.Store.CreditsOf(ctx, t.ID); err != nil {
+		return Preview{}, err
+	}
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)
 	switch {
 	case err == nil:
@@ -338,6 +345,7 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 	}
 	var t store.Title
 	texts := map[string]store.TitleText{}
+	answers := map[string]tmdb.Movie{}
 	for _, lang := range Languages {
 		m, err := s.TMDB.Movie(ctx, key, tmdbID, lang)
 		if errors.Is(err, tmdb.ErrNotFound) {
@@ -356,9 +364,10 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 			t = fromTMDB(m)
 		}
 		texts[lang] = textFromTMDB(m)
+		answers[lang] = m
 	}
 	t.Texts = texts
-	return s.Store.UpsertTitle(ctx, t, s.Now())
+	return s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), s.Now())
 }
 
 // Sort orders of the list.
@@ -457,7 +466,7 @@ func fromTMDB(m tmdb.Movie) store.Title {
 	t := store.Title{
 		Type: store.TitleTypeMovie, TMDBID: m.ID, OriginalTitle: m.OriginalTitle, OriginalLanguage: m.OriginalLanguage,
 		ReleaseDate: m.ReleaseDate, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
-		Directors: m.Directors(), Countries: m.Countries(),
+		Countries: m.Countries(),
 	}
 	if y := YearOf(m.ReleaseDate); y != nil {
 		t.Year = y
@@ -473,12 +482,12 @@ func fromTMDB(m tmdb.Movie) store.Title {
 	return t
 }
 
-// textFromTMDB keeps everything TMDB localizes: title, overview, genres, and
-// also directors' names and the poster/backdrop chosen for the language.
+// textFromTMDB keeps everything TMDB localizes: title, overview, genres and
+// the poster/backdrop chosen for the language (people's names are credits).
 func textFromTMDB(m tmdb.Movie) store.TitleText {
 	return store.TitleText{
 		Title: m.Title, Overview: m.Overview, Genres: m.GenreNames(),
-		PosterPath: m.PosterPath, BackdropPath: m.BackdropPath, Directors: m.Directors(),
+		PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
 	}
 }
 

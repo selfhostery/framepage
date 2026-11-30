@@ -194,11 +194,18 @@ func (f *flakyStore) TitleByPublicID(ctx context.Context, publicID string) (stor
 	return f.DataStore.TitleByPublicID(ctx, publicID)
 }
 
-func (f *flakyStore) UpsertTitle(ctx context.Context, t store.Title, now time.Time) (store.Title, error) {
-	if f.failing("UpsertTitle") {
+func (f *flakyStore) ImportTitle(ctx context.Context, t store.Title, credits []store.CreditInput, now time.Time) (store.Title, error) {
+	if f.failing("ImportTitle") {
 		return store.Title{}, errDiskOnFire
 	}
-	return f.DataStore.UpsertTitle(ctx, t, now)
+	return f.DataStore.ImportTitle(ctx, t, credits, now)
+}
+
+func (f *flakyStore) CreditsOf(ctx context.Context, titleID int64) ([]store.CreditRow, error) {
+	if f.failing("CreditsOf") {
+		return nil, errDiskOnFire
+	}
+	return f.DataStore.CreditsOf(ctx, titleID)
 }
 
 func (f *flakyStore) AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error) {
@@ -481,7 +488,7 @@ func TestPreviewDatabaseErrors(t *testing.T) {
 
 // A failed add changes nothing; the same request works once the database is back.
 func TestAddDatabaseErrors(t *testing.T) {
-	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey", "UpsertTitle", "AddEntry"} {
+	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey", "ImportTitle", "AddEntry"} {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
 			fs.set(method, true)

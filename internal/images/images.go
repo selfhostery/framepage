@@ -17,8 +17,9 @@ import (
 	"time"
 )
 
-// Sizes we use (TMDB names). Anything else is refused.
-var Sizes = []string{"w92", "w185", "w342", "w500", "w780", "w1280"}
+// Sizes we use (TMDB names): w185 serves posters and the photos on cards, h632
+// the photo on a person's page. Anything else is refused.
+var Sizes = []string{"w92", "w185", "w342", "w500", "w780", "w1280", "h632"}
 
 var fileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$`)
 

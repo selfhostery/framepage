@@ -348,7 +348,7 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 	tx := p.Title.Text(t.lang)
 	out := movieOut{
 		ID: p.Title.PublicID, Title: tx.Title, OriginalTitle: p.Title.OriginalTitle, Year: p.Title.Year,
-		ReleaseDate: p.Title.ReleaseDate, RuntimeMinutes: p.Title.Runtime, Directors: nonNil(tx.Directors), Genres: nonNil(tx.Genres),
+		ReleaseDate: p.Title.ReleaseDate, RuntimeMinutes: p.Title.Runtime, Directors: nonNil(catalog.Directors(p.Credits, t.lang)), Genres: nonNil(tx.Genres),
 		Overview: tx.Overview, TMDBRating: p.Title.VoteAverage, TMDBVotes: p.Title.VoteCount,
 		PageURL: t.baseURL + "/movies/" + p.Title.PublicID,
 	}

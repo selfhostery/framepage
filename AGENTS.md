@@ -47,13 +47,13 @@ cmd/tmdbfake/       runs the fake TMDB as a server (the UI test stand starts it)
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id), session tokens and personal access tokens
 internal/server/    HTTP: routes, the MCP endpoint `/mcp` (token check, scopes, Origin check), JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences, personal access tokens, sign-in protection, the server's TMDB key, movie search, preview, the administrator's view of the catalog, my list (add, change, remove, restore, filter and sort), posters and the user's own poster choice
-internal/catalog/   the movie service: search the shared catalog and TMDB, opening a movie by its public id (importing a new movie into the catalog), the whole catalog for the administrator, add to a user's list, change, remove and restore an entry, the list with its status filter, counts and sorting, the posters a user can pick (the HTTP handlers only call it)
+internal/catalog/   the movie service: search the shared catalog and TMDB, opening a movie by its public id (importing a new movie into the catalog), the whole catalog for the administrator, add to a user's list, change, remove and restore an entry, the list with its status filter, counts and sorting, the posters a user can pick, a movie's cast and crew (the makers rule, departments, the background backfill of credits) (the HTTP handlers only call it)
 internal/mcptools/  the MCP tools for AI assistants (search, movie, my list; write tools only for a token with write access); they call internal/catalog, no HTTP; docs/mcp.md
-internal/images/    local copies of TMDB posters: downloaded once into the data folder, then served from there (only the poster picker shows posters straight from TMDB's image server)
-internal/publicid/  the public ids of movies (/movies/n8q90q3jgz), the one id of a movie in the API and in addresses: a reversible encoding of the source, the type and the source's own id, so an id can be turned back into the TMDB id
+internal/images/    local copies of TMDB posters and people's photos: downloaded once into the data folder, then served from there (only the poster picker shows posters straight from TMDB's image server)
+internal/publicid/  the public ids of movies and people (/movies/n8q90q3jgz), the one id of a movie or a person in the API and in addresses: a reversible encoding of the source, the type and the source's own id, so an id can be turned back into the TMDB id
 internal/secret/    AES-256-GCM encryption of secrets at rest (key file `secret.key` in the data folder)
 internal/tmdb/      TMDB API client (key format detection and check, movie search, details and posters); `tmdbfake/` is the fake TMDB all tests use (API and posters)
-internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose), accounts, personal access tokens, settings, the shared catalog with its search index, users' lists and their own poster choices
+internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose), accounts, personal access tokens, settings, the shared catalog with its search index, people and credits, users' lists and their own poster choices
 internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)

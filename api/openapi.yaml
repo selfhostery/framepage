@@ -765,8 +765,10 @@ paths:
         is), it is imported from TMDB in every language (Russian and English)
         and saved. This is the only time the answer waits on TMDB; later opens
         never call TMDB, and a movie in the catalog opens without a TMDB key.
-        Opening a movie doesn't put it in the user's list. Texts, the
-        directors' names and the poster follow `lang`.
+        Opening a movie doesn't put it in the user's list. Texts, people's
+        names, characters and the poster follow `lang`. `cast` is the first 12
+        actors and `makers` the key crew (see `Movie`); the full lists are
+        `getMovieCredits`.
       security:
         - session: []
       parameters:
@@ -789,7 +791,6 @@ paths:
                 year: 2014
                 releaseDate: "2014-11-05"
                 runtime: 120
-                directors: [Example Director]
                 genres: [Drama]
                 countries: [US]
                 overview: A short example.
@@ -798,6 +799,14 @@ paths:
                 voteAverage: 8.4
                 voteCount: 1000
                 posterCustom: false
+                cast:
+                  - person: { id: m1t2swwg3y, name: Example Actor, profilePath: /example-actor.jpg }
+                    character: Example Character
+                makers:
+                  - person: { id: m1t2swwg3y, name: Example Director, profilePath: null }
+                    jobs: [Director, Screenplay]
+                castCount: 40
+                crewCount: 120
                 entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
@@ -810,6 +819,55 @@ paths:
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/movies/{id}/credits:
+    get:
+      tags: [movies]
+      operationId: getMovieCredits
+      summary: The full cast and crew of a movie
+      description: |
+        Everyone on the movie, from the shared catalog: the cast in billing
+        order with their characters, and the crew grouped by department in a
+        fixed order (directing, writing, production, sound, camera, editing,
+        art, costume and make-up, visual effects, then the other departments
+        alphabetically), each person once per department with all their jobs
+        there. Names and characters follow `lang`; job and department names are
+        TMDB's English ones (a client translates the common ones). This never
+        imports a movie (opening the movie, `getMovie`, does): a movie the
+        catalog doesn't have is `404 movie_not_found`. A movie imported before
+        credits were kept gets them from a background task after the server
+        starts; until then its lists are empty.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/MovieId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The cast and the crew.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credits" }
+              example:
+                cast:
+                  - person: { id: m1t2swwg3y, name: Example Actor, profilePath: /example-actor.jpg }
+                    character: Example Character
+                departments:
+                  - department: Directing
+                    people:
+                      - person: { id: m1t2swwg3y, name: Example Director, profilePath: null }
+                        jobs: [Director]
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a movie id, or the catalog doesn't have the movie (`movie_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: movie_not_found, message: no such movie } }
+        "500": { $ref: "#/components/responses/Internal" }
 
   /api/list:
     get:
@@ -1227,7 +1285,8 @@ paths:
         (`imageBaseUrl` from `GET /api/list/{id}/posters`); only the poster the
         user picks is then served from here. `size` and `file` are the parts of a TMDB image
         address (`posterPath` is `/file`): sizes `w92`, `w185`, `w342`, `w500`,
-        `w780`, `w1280`; file names of letters, digits, `-` and `_` ending in
+        `w780`, `w1280` for posters and backdrops, and `w185` and `h632` for the
+        photos of people (`profilePath`); file names of letters, digits, `-` and `_` ending in
         `.jpg`, `.jpeg`, `.png` or `.webp`. Signed-in users only, so the server
         is not an open proxy. The file never changes, so it is cached for a year.
       security:
@@ -1236,7 +1295,7 @@ paths:
         - name: size
           in: path
           required: true
-          schema: { type: string, enum: [w92, w185, w342, w500, w780, w1280] }
+          schema: { type: string, enum: [w92, w185, w342, w500, w780, w1280, h632] }
         - name: file
           in: path
           required: true
@@ -1450,7 +1509,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, directors, genres, countries, overview, backdropPath, voteAverage, voteCount, posterCustom]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, posterCustom, cast, makers, castCount, crewCount]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -1477,10 +1536,6 @@ components:
           description: Its id on TMDB, for the link to the movie on TMDB. It is not an id to use with this API.
         releaseDate: { type: [string, "null"], description: "YYYY-MM-DD." }
         runtime: { type: [integer, "null"], description: Minutes. }
-        directors:
-          type: array
-          items: { type: string }
-          description: Names in the language asked for.
         genres:
           type: array
           items: { type: string }
@@ -1493,6 +1548,85 @@ components:
         voteAverage: { type: [number, "null"], description: "TMDB's average vote, 0 to 10." }
         voteCount: { type: [integer, "null"] }
         posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`)." }
+        cast:
+          type: array
+          items: { $ref: "#/components/schemas/CastCredit" }
+          description: The first 12 actors in billing order (`[]` for a movie with no credits yet). All of them are in `getMovieCredits`.
+        makers:
+          type: array
+          items: { $ref: "#/components/schemas/Maker" }
+          description: |
+            The key crew, one entry per person with all their key jobs, in this
+            order of jobs: Director; Screenplay, Writer; Story, Novel; Original
+            Music Composer; Director of Photography; Producer. People are ordered
+            by their first key job, ties by their place in TMDB's list. Directors
+            are the makers with the job `Director`.
+        castCount: { type: integer, description: How many people are in the cast (the full list's size). }
+        crewCount: { type: integer, description: How many different people are in the crew. }
+
+    Person:
+      type: object
+      required: [id, name, profilePath]
+      additionalProperties: false
+      description: A person on a movie, as its credits show them.
+      properties:
+        id: { $ref: "#/components/schemas/PersonId" }
+        name: { type: string, description: The name in the language asked for. }
+        profilePath:
+          type: [string, "null"]
+          description: 'The photo, as part of an image address; `null` when there is none. Load it from `/api/images/{size}{profilePath}` with size `w185` or `h632`.'
+
+    CastCredit:
+      type: object
+      required: [person, character]
+      additionalProperties: false
+      properties:
+        person: { $ref: "#/components/schemas/Person" }
+        character: { type: [string, "null"], description: The character in the language asked for; `null` when unknown. }
+
+    Maker:
+      type: object
+      required: [person, jobs]
+      additionalProperties: false
+      description: A person with their jobs on the movie.
+      properties:
+        person: { $ref: "#/components/schemas/Person" }
+        jobs:
+          type: array
+          items: { type: string }
+          description: TMDB's English job names (Director, Screenplay, Producer, ...), in the order of the list the person is in.
+
+    Credits:
+      type: object
+      required: [cast, departments]
+      additionalProperties: false
+      properties:
+        cast:
+          type: array
+          items: { $ref: "#/components/schemas/CastCredit" }
+          description: Every actor in billing order.
+        departments:
+          type: array
+          description: The crew by department in the fixed order (see `getMovieCredits`).
+          items:
+            type: object
+            required: [department, people]
+            additionalProperties: false
+            properties:
+              department: { type: string, description: "TMDB's English department name (Directing, Writing, Production, Sound, Camera, Editing, Art, Costume & Make-Up, Visual Effects, Lighting, Crew, ...)." }
+              people:
+                type: array
+                items: { $ref: "#/components/schemas/Maker" }
+                description: Each person once, in TMDB's order, with all their jobs in this department.
+
+    PersonId:
+      type: string
+      pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
+      description: |
+        A person's public id, made like a movie's (`MovieId`) from the source
+        (TMDB), the kind (person) and the source's own id; the same person has
+        the same id on every server. It never changes.
+      example: m1t2swwg3y
 
     MovieId:
       type: string

@@ -42,8 +42,8 @@ func wantKeys(t *testing.T, what string, m map[string]any, want ...string) {
 var (
 	entryKeys   = []string{"status", "rating", "addedAt", "updatedAt"}
 	summaryKeys = []string{"id", "title", "originalTitle", "year", "posterPath", "entry"}
-	detailKeys  = append([]string{"tmdbId", "releaseDate", "runtime", "directors", "genres", "countries", "overview",
-		"backdropPath", "voteAverage", "voteCount", "posterCustom"}, summaryKeys...)
+	detailKeys  = append([]string{"tmdbId", "releaseDate", "runtime", "genres", "countries", "overview",
+		"backdropPath", "voteAverage", "voteCount", "posterCustom", "cast", "makers", "castCount", "crewCount"}, summaryKeys...)
 )
 
 // checkEntryField checks the "entry" of a movie object: null, or exactly the
@@ -281,10 +281,13 @@ func TestMovieDetailsHaveEveryFieldAndNullWhenUnknown(t *testing.T) {
 			t.Fatalf("%s = %v (present %v), want null", k, v, ok)
 		}
 	}
-	for _, k := range []string{"directors", "genres", "countries"} {
+	for _, k := range []string{"genres", "countries", "cast", "makers"} {
 		if l, ok := d[k].([]any); !ok || len(l) != 0 {
 			t.Fatalf("%s = %#v, want []", k, d[k])
 		}
+	}
+	if d["castCount"] != float64(0) || d["crewCount"] != float64(0) {
+		t.Fatalf("counts of a movie without credits: %v / %v", d["castCount"], d["crewCount"])
 	}
 	if d["posterCustom"] != false || d["posterPath"] != "" || d["tmdbId"] != float64(4242) {
 		t.Fatalf("bare detail: %v", d)
@@ -297,6 +300,12 @@ func TestMovieDetailsHaveEveryFieldAndNullWhenUnknown(t *testing.T) {
 	if full["runtime"] == nil || full["overview"] == nil || full["releaseDate"] == nil {
 		t.Fatalf("full detail: %v", full)
 	}
+	cast := full["cast"].([]any)[0].(map[string]any)
+	wantKeys(t, "cast", cast, "person", "character")
+	wantKeys(t, "cast person", cast["person"].(map[string]any), "id", "name", "profilePath")
+	maker := full["makers"].([]any)[0].(map[string]any)
+	wantKeys(t, "maker", maker, "person", "jobs")
+	wantKeys(t, "maker person", maker["person"].(map[string]any), "id", "name", "profilePath")
 }
 
 func TestAdminTMDBKeyFieldsAreNullWithoutAKey(t *testing.T) {

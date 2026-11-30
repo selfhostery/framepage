@@ -31,7 +31,6 @@ export interface Movie extends MovieSummary {
   tmdbId: number
   releaseDate: string | null
   runtime: number | null
-  directors: string[]
   genres: string[]
   countries: string[]
   overview: string | null
@@ -40,6 +39,35 @@ export interface Movie extends MovieSummary {
   voteCount: number | null
   /** True when posterPath is the user's own choice. */
   posterCustom: boolean
+  /** The first actors in billing order; the full list is `GET /movies/{id}/credits`. */
+  cast: CastCredit[]
+  /** The key crew, one entry per person with their key jobs. */
+  makers: Maker[]
+  castCount: number
+  crewCount: number
+}
+
+export interface Person {
+  /** The person's public id. */
+  id: string
+  name: string
+  profilePath: string | null
+}
+
+export interface CastCredit {
+  person: Person
+  character: string | null
+}
+
+export interface Maker {
+  person: Person
+  /** TMDB's English job names. */
+  jobs: string[]
+}
+
+/** The names of a movie's directors: the makers with the job "Director". */
+export function directorNames(m: Pick<Movie, 'makers'>): string[] {
+  return m.makers.filter((mk) => mk.jobs.includes('Director')).map((mk) => mk.person.name)
 }
 
 /** A movie that is in the user's list: it has an entry. */

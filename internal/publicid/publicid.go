@@ -44,10 +44,10 @@ const (
 	MaxSourceID = 1<<numBits - 1
 )
 
-// Kind is where a title comes from: a source and a type of title.
+// Kind is where a thing comes from: a source and what it is (a movie, a person).
 type Kind struct {
 	Source string // "tmdb"
-	Type   string // "movie"
+	Type   string // "movie", "person"
 }
 
 // kinds numbers the known kinds. 0 is never used, so a random string is
@@ -55,10 +55,14 @@ type Kind struct {
 // or renumber one.
 var kinds = []Kind{
 	1: {"tmdb", "movie"},
+	2: {"tmdb", "person"},
 }
 
 // TMDBMovie is the kind of a movie from TMDB.
 var TMDBMovie = kinds[1]
+
+// TMDBPerson is the kind of a person (cast or crew) from TMDB.
+var TMDBPerson = kinds[2]
 
 // For returns the id of the title of kind k with the source's own id. ok is
 // false for an unknown kind or an id out of range.

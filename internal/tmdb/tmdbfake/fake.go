@@ -124,10 +124,6 @@ func Handler() http.Handler {
 		for _, c := range m.Countries {
 			countries = append(countries, map[string]any{"iso_3166_1": c, "name": c})
 		}
-		crew := []map[string]any{{"job": "Screenplay", "name": "Someone Else"}}
-		for _, d := range tx.Directors {
-			crew = append(crew, map[string]any{"job": "Director", "name": d})
-		}
 		body := map[string]any{
 			"id": m.ID, "title": tx.Title, "original_title": m.OriginalTitle, "original_language": m.OriginalLanguage,
 			"release_date": m.ReleaseDate, "runtime": m.Runtime, "overview": tx.Overview,
@@ -135,7 +131,7 @@ func Handler() http.Handler {
 			"vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genres": genres, "production_countries": countries,
 		}
 		if strings.Contains(r.URL.Query().Get("append_to_response"), "credits") {
-			body["credits"] = map[string]any{"cast": []any{}, "crew": crew}
+			body["credits"] = creditsJSON(m.ID, r.URL.Query().Get("language"))
 		}
 		writeJSON(w, http.StatusOK, body)
 	})

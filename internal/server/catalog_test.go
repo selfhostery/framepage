@@ -20,21 +20,24 @@ import (
 
 // A movie as the API returns it (search rows, previews and list cards).
 type movieBody struct {
-	ID            string     `json:"id"`
-	TMDBID        int        `json:"tmdbId"` // detail answers only
-	Title         string     `json:"title"`
-	OriginalTitle string     `json:"originalTitle"`
-	Year          *int       `json:"year"`
-	Runtime       *int       `json:"runtime"`
-	Directors     []string   `json:"directors"`
-	Genres        []string   `json:"genres"`
-	Countries     []string   `json:"countries"`
-	Overview      string     `json:"overview"`
-	PosterPath    string     `json:"posterPath"`
-	BackdropPath  string     `json:"backdropPath"`
-	VoteAverage   *float64   `json:"voteAverage"`
-	VoteCount     *int       `json:"voteCount"`
-	Entry         *entryBody `json:"entry"`
+	ID            string      `json:"id"`
+	TMDBID        int         `json:"tmdbId"` // detail answers only
+	Title         string      `json:"title"`
+	OriginalTitle string      `json:"originalTitle"`
+	Year          *int        `json:"year"`
+	Runtime       *int        `json:"runtime"`
+	Cast          []castBody  `json:"cast"`
+	Makers        []makerBody `json:"makers"`
+	CastCount     int         `json:"castCount"`
+	CrewCount     int         `json:"crewCount"`
+	Genres        []string    `json:"genres"`
+	Countries     []string    `json:"countries"`
+	Overview      string      `json:"overview"`
+	PosterPath    string      `json:"posterPath"`
+	BackdropPath  string      `json:"backdropPath"`
+	VoteAverage   *float64    `json:"voteAverage"`
+	VoteCount     *int        `json:"voteCount"`
+	Entry         *entryBody  `json:"entry"`
 }
 
 // st is the status in the user's entry, "" when the movie is not in their list.
@@ -158,7 +161,7 @@ func TestMovieEndpointsNeedSignIn(t *testing.T) {
 	env.setupAdmin(t)
 	guest := env.newClient()
 	for _, p := range []string{
-		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/" + pidOf(157336), "/api/list", "/api/images/w92/a.jpg",
+		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/" + pidOf(157336), "/api/movies/" + pidOf(157336) + "/credits", "/api/list", "/api/images/w92/a.jpg",
 	} {
 		expectError(t, guest.do(t, http.MethodGet, p, nil), http.StatusUnauthorized, "unauthenticated")
 	}
@@ -213,7 +216,7 @@ func TestTMDBSearch(t *testing.T) {
 func TestPreviewImportsIntoTheCatalog(t *testing.T) {
 	_, _, user := movieEnv(t)
 	p := preview(t, user, "129", "en")
-	if p.Title != "Spirited Away" || p.OriginalTitle != "千と千尋の神隠し" || *p.Runtime != 125 || p.Directors[0] != "Hayao Miyazaki" ||
+	if p.Title != "Spirited Away" || p.OriginalTitle != "千と千尋の神隠し" || *p.Runtime != 125 || directorsOf(p)[0] != "Hayao Miyazaki" ||
 		p.Genres[0] != "Animation" || p.Countries[0] != "JP" || p.Overview == "" || *p.VoteAverage != 8.5 || p.ID == "" || p.Entry != nil {
 		t.Fatalf("preview: %+v", p)
 	}
@@ -322,7 +325,7 @@ func TestLocalizedNamesAndPostersFollowTheLanguage(t *testing.T) {
 		{"ru", "Унесённые призраками", "Хаяо Миядзаки", "/spirited-ru.jpg", "/spirited-bg-ru.jpg"},
 	} {
 		p := preview(t, user, "129", tc.lang)
-		if p.Title != tc.title || len(p.Directors) != 1 || p.Directors[0] != tc.director || p.PosterPath != tc.poster || p.BackdropPath != tc.backdrop {
+		if p.Title != tc.title || len(directorsOf(p)) != 1 || directorsOf(p)[0] != tc.director || p.PosterPath != tc.poster || p.BackdropPath != tc.backdrop {
 			t.Fatalf("%s preview: %+v", tc.lang, p)
 		}
 		if r := searchLocal(t, user, "spirited", tc.lang); len(r) != 1 || r[0].PosterPath != tc.poster {

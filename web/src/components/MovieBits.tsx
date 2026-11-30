@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import type { Movie } from '../api/catalog'
+import { directorNames, type Movie } from '../api/catalog'
 import { useLocale } from '../lib/useLocale'
 
 /** "2001 · 2h 5m · Hayao Miyazaki" */
 export function MovieMeta({ movie: m, className = 'text-sm text-muted' }: { movie: Movie; className?: string }) {
   const { t } = useTranslation()
   const runtime = m.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
-  return <p className={className}>{[m.year, runtime, m.directors.join(', ')].filter(Boolean).join(' · ')}</p>
+  return <p className={className}>{[m.year, runtime, directorNames(m).join(', ')].filter(Boolean).join(' · ')}</p>
 }
 
 export function Genres({ genres, className = 'ring-line' }: { genres: string[]; className?: string }) {

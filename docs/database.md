@@ -14,6 +14,10 @@ erDiagram
     titles ||--o{ list_entries : "is listed in"
     titles ||--o{ title_texts : "has texts in"
     titles ||--|| titles_fts : "is searched by"
+    titles ||--o{ credits : "has"
+    people ||--o{ credits : "appears in"
+    people ||--o{ person_texts : "has names in"
+    credits ||--o{ credit_texts : "has characters in"
 
     users {
         INTEGER id PK
@@ -53,7 +57,6 @@ erDiagram
         INTEGER runtime "minutes, NULL = unknown"
         TEXT poster_path "fallback"
         TEXT backdrop_path "fallback"
-        TEXT directors "JSON array, fallback"
         REAL vote_average "NULL = no votes"
         INTEGER vote_count
         TEXT countries "JSON array of ISO codes"
@@ -68,11 +71,43 @@ erDiagram
         TEXT genres "JSON array"
         TEXT poster_path
         TEXT backdrop_path
-        TEXT directors "JSON array"
     }
     titles_fts {
         INTEGER rowid "= titles.id"
         TEXT names "all titles, normalized"
+    }
+    people {
+        INTEGER id PK
+        TEXT public_id UK "the id addresses use"
+        INTEGER tmdb_id UK
+        TEXT profile_path "photo, empty = none"
+        TEXT known_for "TMDB department"
+        TEXT birthday "YYYY-MM-DD or empty"
+        TEXT deathday "YYYY-MM-DD or empty"
+        TEXT place_of_birth
+        TEXT imdb_id
+        TEXT details_at "NULL until the person's page is opened"
+        TEXT created_at
+    }
+    person_texts {
+        INTEGER person_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT name
+        TEXT biography
+    }
+    credits {
+        INTEGER id PK
+        INTEGER title_id FK
+        INTEGER person_id FK
+        TEXT kind "cast | crew"
+        TEXT department
+        TEXT job
+        INTEGER position
+    }
+    credit_texts {
+        INTEGER credit_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT character
     }
     list_entries {
         INTEGER user_id PK, FK
@@ -108,7 +143,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -207,7 +242,6 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `runtime` | INTEGER | nullable | minutes; `NULL` = unknown |
 | `poster_path` | TEXT | not null, default `''` | a TMDB image path such as `/abc.jpg`; the **fallback** (taken from the English answer) for a language that has none of its own |
 | `backdrop_path` | TEXT | not null, default `''` | the same, for the wide picture |
-| `directors` | TEXT | not null, default `'[]'` | JSON array of names; the fallback, as above |
 | `vote_average` | REAL | nullable | TMDB's average vote, 0 to 10; `NULL` when nobody voted |
 | `vote_count` | INTEGER | nullable | the number of votes |
 | `countries` | TEXT | not null, default `'[]'` | JSON array of ISO 3166-1 codes of the production countries (kept, not shown yet) |
@@ -216,13 +250,13 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | directors | vote_average | vote_count | countries | created_at | refreshed_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | `["Example Director"]` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` |
 
 ### `title_texts` — what is different per language
 
-Added in `0005_catalog.sql`. One row per work and language (`ru` and `en`). TMDB localizes more than titles: the people's names and the poster and backdrop it picks depend on the language too, so all of it is kept per language, and a client shows the row of the language of the interface. If a language lacks a value, the server falls back to English, then Russian, then the `titles` row.
+Added in `0005_catalog.sql`. One row per work and language (`ru` and `en`). TMDB localizes more than titles: the poster and backdrop it picks depend on the language too (people's names are in `person_texts`), so all of it is kept per language, and a client shows the row of the language of the interface. If a language lacks a value, the server falls back to English, then Russian, then the `titles` row.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -233,24 +267,108 @@ Added in `0005_catalog.sql`. One row per work and language (`ru` and `en`). TMDB
 | `genres` | TEXT | not null, default `'[]'` | JSON array of genre names in that language |
 | `poster_path` | TEXT | not null, default `''` | the poster TMDB picked for that language |
 | `backdrop_path` | TEXT | not null, default `''` | the backdrop picked for it |
-| `directors` | TEXT | not null, default `'[]'` | JSON array of the directors' names in that language |
 
 Example rows:
 
-| title_id | lang | title | overview | genres | poster_path | backdrop_path | directors |
-|---|---|---|---|---|---|---|---|
-| 1 | `en` | `Example movie` | `A short example.` | `["Drama"]` | `/example.jpg` | `/example-bg.jpg` | `["Example Director"]` |
-| 1 | `ru` | `Пример` | `Короткий пример.` | `["драма"]` | `/example-ru.jpg` | `/example-bg.jpg` | `["Пример Режиссёров"]` |
+| title_id | lang | title | overview | genres | poster_path | backdrop_path |
+|---|---|---|---|---|---|---|
+| 1 | `en` | `Example movie` | `A short example.` | `["Drama"]` | `/example.jpg` | `/example-bg.jpg` |
+| 1 | `ru` | `Пример` | `Короткий пример.` | `["драма"]` | `/example-ru.jpg` | `/example-bg.jpg` |
 
 ### `titles_fts` — the search index
 
-Added in `0005_catalog.sql`. An [FTS5](https://www.sqlite.org/fts5.html) virtual table (so not `STRICT`) with one column, `names`, and `rowid` = `titles.id`. It holds every title of a work (the original and each language) in one text, **normalized by the app**: lower case and `ё` written as `е`. The `unicode61` tokenizer removes accents (`remove_diacritics 2`), so `amelie` finds «Amélie». A query matches when **every word is the start of a word** in `names` (`интерст` finds «Интерстеллар»); works in the user's own list come first. The app writes the row together with the work, in the same transaction, and writes it again when the work is refreshed.
+Added in `0005_catalog.sql`. An [FTS5](https://www.sqlite.org/fts5.html) virtual table (so not `STRICT`) with one column, `names`, and `rowid` = `titles.id`. It holds every title of a work (the original and each language) and the names of its directors (in each language, from `credits`) in one text, **normalized by the app**: lower case and `ё` written as `е`. The `unicode61` tokenizer removes accents (`remove_diacritics 2`), so `amelie` finds «Amélie». A query matches when **every word is the start of a word** in `names` (`интерст` finds «Интерстеллар»); works in the user's own list come first. The app writes the row together with the work and its credits, in the same transaction, and writes it again when the work is refreshed.
 
 Example row:
 
 | rowid | names |
 |---|---|
-| 1 | `example movie` ⏎ `example movie` ⏎ `пример` (the three titles, separated by a line break) |
+| 1 | `example movie` ⏎ `example movie` ⏎ `пример` ⏎ `example director` ⏎ `пример режиссёров` (the three titles and the director's two names, separated by a line break) |
+
+### `people` — cast and crew
+
+Added in `0011_people_credits.sql`. One row per person, **shared** like `titles`: the same person is one row whichever movies they are on (found by `tmdb_id` when a movie is imported). Photos are not downloaded in advance: `profile_path` is served through `/api/images` like posters, fetched into the local cache the first time a page shows it.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | the person's id in Framepage |
+| `public_id` | TEXT | not null, unique | the id people and clients see (`/people/m1t2swwg3y`), made like a movie's from the source, the kind (person) and `tmdb_id` (`internal/publicid`, kind 2) |
+| `tmdb_id` | INTEGER | not null, unique | the person's id on TMDB |
+| `profile_path` | TEXT | not null, default `''` | a TMDB image path of the photo; `''` = TMDB has none. A later import without a photo keeps the one we have |
+| `known_for` | TEXT | not null, default `''` | TMDB's department the person is known for (`Acting`, `Directing`, …) |
+| `birthday` | TEXT | not null, default `''` | `YYYY-MM-DD` or `''`; filled when the person's own page is first opened (not used yet) |
+| `deathday` | TEXT | not null, default `''` | the same, `''` = alive or unknown |
+| `place_of_birth` | TEXT | not null, default `''` | the same |
+| `imdb_id` | TEXT | not null, default `''` | the same, for the link to IMDb |
+| `details_at` | TEXT | nullable | when those four and the biography were fetched; `NULL` until the page is first opened |
+| `created_at` | TEXT | not null | when the person entered the catalog |
+
+Example row:
+
+| id | public_id | tmdb_id | profile_path | known_for | birthday | deathday | place_of_birth | imdb_id | details_at | created_at |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `m1t2swwg3y` | 525 | `/example-person.jpg` | `Directing` | `''` | `''` | `''` | `''` | `NULL` | `2026-11-30T09:12:44.310Z` |
+
+### `person_texts` — names per language
+
+Added in `0011_people_credits.sql`. One row per person and language: TMDB writes «Тимоти Шаламе» in Russian and «Timothée Chalamet» in English. A client shows the row of its language and falls back to English, then Russian. `biography` is for the person's own page (empty until then).
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `person_id` | INTEGER | primary key with `lang`, → `people.id`, `ON DELETE CASCADE` | the person |
+| `lang` | TEXT | primary key with `person_id` | `ru` or `en` |
+| `name` | TEXT | not null | the name in that language |
+| `biography` | TEXT | not null, default `''` | the biography in that language |
+
+Example rows:
+
+| person_id | lang | name | biography |
+|---|---|---|---|
+| 1 | `en` | `Example Director` | `''` |
+| 1 | `ru` | `Пример Режиссёров` | `''` |
+
+### `credits` — who is on a movie
+
+Added in `0011_people_credits.sql`. One row per work, person and job: a person with two jobs on one movie has two rows. A work's credits are **replaced as a whole** every time it is imported or refreshed (TMDB sends all of them in the answer the import already asks for), in the same transaction as the work. Movies that were in the catalog before this table have none until a background task at server start fills them in (one movie at a time, with a pause).
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | |
+| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | the work; deleting a work deletes its credits |
+| `person_id` | INTEGER | not null, → `people.id`, `ON DELETE RESTRICT` | the person; a person is never deleted from under their credits, and stays when a work is deleted (they may be on other works) |
+| `kind` | TEXT | not null, `cast` or `crew` | an actor or a member of the crew |
+| `department` | TEXT | not null | `Acting` for cast; TMDB's department for crew (`Directing`, `Writing`, `Production`, `Sound`, `Camera`, …) |
+| `job` | TEXT | not null | `Actor` for cast; TMDB's English job name for crew (`Director`, `Screenplay`, `Producer`, …) |
+| `position` | INTEGER | not null | TMDB's billing `order` for cast (0 is the lead); the place in TMDB's list for crew |
+
+Indexes: `credits_title` on (`title_id`, `kind`, `position`) — a movie's credits in order; `credits_person` on `person_id` — a person's credits.
+
+Which crew are the "makers" shown first, and the order of departments in the full list, is a table in the code (`internal/catalog`), not in the database.
+
+Example rows:
+
+| id | title_id | person_id | kind | department | job | position |
+|---|---|---|---|---|---|---|
+| 1 | 1 | 2 | `cast` | `Acting` | `Actor` | 0 |
+| 2 | 1 | 1 | `crew` | `Directing` | `Director` | 0 |
+| 3 | 1 | 1 | `crew` | `Writing` | `Screenplay` | 1 |
+
+### `credit_texts` — characters per language
+
+Added in `0011_people_credits.sql`. One row per cast credit and language: TMDB translates characters too («Пол Атрейдес»). Crew credits have none.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `credit_id` | INTEGER | primary key with `lang`, → `credits.id`, `ON DELETE CASCADE` | the credit |
+| `lang` | TEXT | primary key with `credit_id` | `ru` or `en` |
+| `character` | TEXT | not null, default `''` | the character in that language |
+
+Example rows:
+
+| credit_id | lang | character |
+|---|---|---|
+| 1 | `en` | `Example Character` |
+| 1 | `ru` | `Пример Персонажа` |
 
 ### `list_entries` — users' lists
 
@@ -382,3 +500,4 @@ Example rows on a fresh database:
 | 8 (Go: `internal/store/migrate_public_ids.go`) | `titles.public_id` with its unique index, filled in for the movies already in the catalog (the encoding is written in Go; SQL can't do it) |
 | `0009_no_rating_while_planning.sql` | no new columns: clears `list_entries.rating` of entries with the status `planning` (a planned work has no rating from now on) |
 | `0010_access_tokens.sql` | `access_tokens` |
+| `0011_people_credits.sql` | `people`, `person_texts`, `credits`, `credit_texts`; removes `titles.directors` and `title_texts.directors` (directors are credits now; the search index takes their names from `credits`). Existing movies get their credits from the background task at server start |

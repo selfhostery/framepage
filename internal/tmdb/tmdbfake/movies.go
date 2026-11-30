@@ -8,7 +8,6 @@ type text struct {
 	Title, Overview  string
 	Genres           []string
 	Poster, Backdrop string
-	Directors        []string
 }
 
 // Movie is one movie the fake knows.
@@ -29,33 +28,33 @@ var Movies = []Movie{
 	{ID: 157336, OriginalTitle: "Interstellar", OriginalLanguage: "en", ReleaseDate: "2014-11-05", Runtime: 169,
 		VoteAverage: 8.4, VoteCount: 37200, Countries: []string{"US", "GB"},
 		RU: text{"Интерстеллар", "Исследователи летят через червоточину, чтобы найти новый дом.", []string{"приключения", "драма", "фантастика"},
-			"/interstellar-ru.jpg", "/interstellar-bg.jpg", []string{"Кристофер Нолан"}},
+			"/interstellar-ru.jpg", "/interstellar-bg.jpg"},
 		EN: text{"Interstellar", "Explorers travel through a wormhole to find a new home.", []string{"Adventure", "Drama", "Science Fiction"},
-			"/interstellar.jpg", "/interstellar-bg.jpg", []string{"Christopher Nolan"}}},
+			"/interstellar.jpg", "/interstellar-bg.jpg"}},
 	{ID: 27205, OriginalTitle: "Inception", OriginalLanguage: "en", ReleaseDate: "2010-07-15", Runtime: 148,
 		VoteAverage: 8.4, VoteCount: 37500, Countries: []string{"US", "GB"},
 		RU: text{"Начало", "Вор, крадущий секреты из снов, должен внедрить идею.", []string{"боевик", "фантастика"},
-			"/inception-ru.jpg", "/inception-bg.jpg", []string{"Кристофер Нолан"}},
+			"/inception-ru.jpg", "/inception-bg.jpg"},
 		EN: text{"Inception", "A thief who steals secrets from dreams must plant an idea.", []string{"Action", "Science Fiction"},
-			"/inception.jpg", "/inception-bg.jpg", []string{"Christopher Nolan"}}},
+			"/inception.jpg", "/inception-bg.jpg"}},
 	{ID: 329865, OriginalTitle: "Arrival", OriginalLanguage: "en", ReleaseDate: "2016-11-10", Runtime: 116,
 		VoteAverage: 7.6, VoteCount: 19000, Countries: []string{"US"},
 		RU: text{"Прибытие", "Лингвист ищет общий язык с пришельцами.", []string{"драма", "фантастика"},
-			"/arrival-ru.jpg", "/arrival-bg.jpg", []string{"Дени Вильнёв"}},
+			"/arrival-ru.jpg", "/arrival-bg.jpg"},
 		EN: text{"Arrival", "A linguist works to talk with alien visitors.", []string{"Drama", "Science Fiction"},
-			"/arrival.jpg", "/arrival-bg.jpg", []string{"Denis Villeneuve"}}},
+			"/arrival.jpg", "/arrival-bg.jpg"}},
 	{ID: 129, OriginalTitle: "千と千尋の神隠し", OriginalLanguage: "ja", ReleaseDate: "2001-07-20", Runtime: 125,
 		VoteAverage: 8.5, VoteCount: 17300, Countries: []string{"JP"},
 		RU: text{"Унесённые призраками", "Девочка работает в бане духов, чтобы спасти родителей.", []string{"мультфильм", "семейный", "фэнтези"},
-			"/spirited-ru.jpg", "/spirited-bg-ru.jpg", []string{"Хаяо Миядзаки"}},
+			"/spirited-ru.jpg", "/spirited-bg-ru.jpg"},
 		EN: text{"Spirited Away", "A girl works in a spirit bathhouse to save her parents.", []string{"Animation", "Family", "Fantasy"},
-			"/spirited.jpg", "/spirited-bg.jpg", []string{"Hayao Miyazaki"}}},
+			"/spirited.jpg", "/spirited-bg.jpg"}},
 	{ID: 496243, OriginalTitle: "기생충", OriginalLanguage: "ko", ReleaseDate: "2019-05-30", Runtime: 132,
 		VoteAverage: 8.5, VoteCount: 19200, Countries: []string{"KR"},
 		RU: text{"Паразиты", "Бедная семья хитростью устраивается работать к богатым.", []string{"комедия", "триллер", "драма"},
-			"/parasite-ru.jpg", "", []string{"Пон Джун-хо"}},
+			"/parasite-ru.jpg", ""},
 		EN: text{"Parasite", "A poor family schemes its way into a rich household.", []string{"Comedy", "Thriller", "Drama"},
-			"/parasite.jpg", "", []string{"Bong Joon-ho"}}},
+			"/parasite.jpg", ""}},
 }
 
 // extraPosters are more posters (file, language; "" = textless) a movie has
