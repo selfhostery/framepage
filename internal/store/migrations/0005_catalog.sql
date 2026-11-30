@@ -45,13 +45,12 @@ CREATE VIRTUAL TABLE titles_fts USING fts5 (
     tokenize = 'unicode61 remove_diacritics 2'
 );
 
--- Each user's list: their status, rating and note for a work.
+-- Each user's list: their status and rating for a work.
 CREATE TABLE list_entries (
     user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     title_id   INTEGER NOT NULL REFERENCES titles (id) ON DELETE RESTRICT,
     status     TEXT NOT NULL CHECK (status IN ('planning', 'in_progress', 'completed', 'paused', 'dropped')),
     rating     INTEGER CHECK (rating BETWEEN 1 AND 10),
-    note       TEXT NOT NULL DEFAULT '',
     added_at   TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, title_id)

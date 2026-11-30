@@ -53,13 +53,12 @@ type titleJSON struct {
 type entryJSON struct {
 	Status    string    `json:"status"`
 	Rating    *float64  `json:"rating"` // 0.5 … 10, step 0.5
-	Note      string    `json:"note"`
 	AddedAt   time.Time `json:"addedAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func toEntryJSON(e store.Entry) *entryJSON {
-	return &entryJSON{Status: e.Status, Rating: ratingFromHalves(e.Rating), Note: e.Note, AddedAt: e.AddedAt, UpdatedAt: e.UpdatedAt}
+	return &entryJSON{Status: e.Status, Rating: ratingFromHalves(e.Rating), AddedAt: e.AddedAt, UpdatedAt: e.UpdatedAt}
 }
 
 func strPtr(s string) *string {

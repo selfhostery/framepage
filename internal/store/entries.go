@@ -23,7 +23,6 @@ type Entry struct {
 	TitleID   int64
 	Status    string
 	Rating    *int // half points 1 … 20: 15 is 7.5 of 10 (nil — no rating)
-	Note      string
 	AddedAt   time.Time
 	UpdatedAt time.Time
 }
@@ -32,7 +31,7 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var rating sql.NullInt64
 	var added, updated string
-	if err := row.Scan(&e.UserID, &e.TitleID, &e.Status, &rating, &e.Note, &added, &updated); err != nil {
+	if err := row.Scan(&e.UserID, &e.TitleID, &e.Status, &rating, &added, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Entry{}, ErrNotFound
 		}
@@ -50,7 +49,7 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
-const entryColumns = `e.user_id, e.title_id, e.status, e.rating, e.note, e.added_at, e.updated_at`
+const entryColumns = `e.user_id, e.title_id, e.status, e.rating, e.added_at, e.updated_at`
 
 // AddEntry puts a work into the user's list. If it is already there, the
 // existing entry is returned unchanged and created is false.
@@ -78,7 +77,6 @@ type EntryPatch struct {
 	Status      *string
 	Rating      *int
 	ClearRating bool
-	Note        *string
 }
 
 // RatingAllowed reports whether an entry with this status may have a rating:
@@ -94,11 +92,10 @@ func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryP
 		UPDATE list_entries SET
 			status = COALESCE(?1, status),
 			rating = CASE WHEN COALESCE(?1, status) = 'planning' OR ?2 THEN NULL ELSE COALESCE(?3, rating) END,
-			note = COALESCE(?4, note),
-			updated_at = ?5
-		WHERE user_id = ?6 AND title_id = ?7
+			updated_at = ?4
+		WHERE user_id = ?5 AND title_id = ?6
 			AND NOT (?3 IS NOT NULL AND NOT ?2 AND COALESCE(?1, status) = 'planning')`,
-		p.Status, p.ClearRating, p.Rating, p.Note, formatTime(now), userID, titleID)
+		p.Status, p.ClearRating, p.Rating, formatTime(now), userID, titleID)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -119,7 +116,7 @@ func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64) (Entry, 
 	// if another request changes the entry at the same moment.
 	return scanEntry(s.db.QueryRowContext(ctx, `
 		DELETE FROM list_entries WHERE user_id = ? AND title_id = ?
-		RETURNING user_id, title_id, status, rating, note, added_at, updated_at`, userID, titleID))
+		RETURNING user_id, title_id, status, rating, added_at, updated_at`, userID, titleID))
 }
 
 // PutEntry inserts a whole entry, e.g. to undo a removal. It never replaces:
@@ -130,9 +127,9 @@ func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
 		return Entry{}, ErrRatingNotAllowed
 	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO list_entries (user_id, title_id, status, rating, note, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO list_entries (user_id, title_id, status, rating, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`,
-		e.UserID, e.TitleID, e.Status, e.Rating, e.Note, formatTime(e.AddedAt), formatTime(e.UpdatedAt))
+		e.UserID, e.TitleID, e.Status, e.Rating, formatTime(e.AddedAt), formatTime(e.UpdatedAt))
 	if err != nil {
 		return Entry{}, err
 	}
@@ -166,7 +163,7 @@ func (s *Store) ListEntries(ctx context.Context, userID int64) ([]ListItem, erro
 		var it ListItem
 		var rating sql.NullInt64
 		var added, updated string
-		t, err := scanTitle(rowsPrefix{rows, []any{&it.UserID, &it.TitleID, &it.Status, &rating, &it.Note, &added, &updated}})
+		t, err := scanTitle(rowsPrefix{rows, []any{&it.UserID, &it.TitleID, &it.Status, &rating, &added, &updated}})
 		if err != nil {
 			return nil, err
 		}

@@ -64,7 +64,7 @@ var ErrNotInList = errors.New("catalog: not in your list")
 // to watch: a rating needs another status (see store.RatingAllowed).
 var ErrRatingNotAllowed = errors.New("catalog: no rating while planning")
 
-// UpdateEntry changes status, rating or note of a movie in the user's list.
+// UpdateEntry changes status or rating of a movie in the user's list.
 // Moving it to planning removes the rating; rating a planned movie is
 // ErrRatingNotAllowed.
 func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch) (store.Entry, error) {

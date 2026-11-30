@@ -38,7 +38,6 @@ export interface Movie {
 export interface Entry {
   status: Status
   rating: number | null // 0.5 … 10 in steps of 0.5
-  note: string
   addedAt: string
   updatedAt: string
 }
@@ -46,7 +45,6 @@ export interface Entry {
 export interface EntryPatch {
   status?: Status
   rating?: number | null // null removes the rating
-  note?: string
 }
 
 export interface ListItem extends Movie {
@@ -134,7 +132,7 @@ export function useAddToList(lang: Language) {
 const entryScope = (id: string) => ({ id: `entry-${id}` })
 
 /**
- * Changes status, rating or note. The movie page updates at once (optimistic)
+ * Changes status or rating. The movie page updates at once (optimistic)
  * and rolls back if the server refuses; then the page is fetched again, so
  * what is shown matches the server. Changes of one movie go to the server
  * one after another (a mutation scope): with quick clicks or arrow keys,

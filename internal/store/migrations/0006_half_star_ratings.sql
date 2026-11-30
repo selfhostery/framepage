@@ -9,14 +9,13 @@ CREATE TABLE list_entries_new (
     title_id   INTEGER NOT NULL REFERENCES titles (id) ON DELETE RESTRICT,
     status     TEXT NOT NULL CHECK (status IN ('planning', 'in_progress', 'completed', 'paused', 'dropped')),
     rating     INTEGER CHECK (rating BETWEEN 1 AND 20), -- half points: 15 = 7.5 of 10
-    note       TEXT NOT NULL DEFAULT '',
     added_at   TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, title_id)
 ) STRICT;
 
-INSERT INTO list_entries_new (user_id, title_id, status, rating, note, added_at, updated_at)
-SELECT user_id, title_id, status, rating * 2, note, added_at, updated_at FROM list_entries;
+INSERT INTO list_entries_new (user_id, title_id, status, rating, added_at, updated_at)
+SELECT user_id, title_id, status, rating * 2, added_at, updated_at FROM list_entries;
 
 DROP TABLE list_entries;
 ALTER TABLE list_entries_new RENAME TO list_entries;
