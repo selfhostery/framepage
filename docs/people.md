@@ -1,6 +1,6 @@
 # People: cast, crew and their pages
 
-> **Status: the data and the API for a movie's people (pull request 2) and the screens on a movie page and the full list (pull request 3) are built; a person's page is not yet.** This document is the plan the pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
+> **Status: all four pull requests are built: the data and the API for a movie's people, the screens on a movie page and the full list, and a person's page.** This document is the plan the pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
 
 A movie's page shows who made it and who is in it, and every person has a page of their own with their films. People are a **shared catalog**, like movies: one person, one row, whichever movies and users they appear for.
 
@@ -23,7 +23,7 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 
 ### Full list: `/movies/:id/credits`
 
-**Built** (`web/src/pages/CreditsPage.tsx`; tabs below 720px wide). The cards and rows are plain elements until pull request 4 adds a person's page and wraps them in links. A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
+**Built** (`web/src/pages/CreditsPage.tsx`; tabs below 720px wide). Every row links to the person's page. A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
 
 - **Actors** in billing order, with their characters.
 - **Crew** grouped by department in a fixed order: directing, writing, production, sound and music, camera, editing, art, costume and make-up, visual effects, then the rest (lighting, crew, …). A person with several jobs in one department is listed once with all of them.
@@ -31,15 +31,17 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 
 ### A person: `/people/:id`
 
+**Built** (`web/src/pages/PersonPage.tsx`; the cards and rows of a movie's people link to it). The first open of a person waits for the import (a status line "Loading the person…"); errors read as a movie's do.
+
 - Photo, name (and the original spelling when the language differs), what they are known for (acting, directing, …).
-- Born (date and age, or the years of their life), place of birth, how many of their films are on the user's list.
-- Biography in the account's language (English when TMDB has none in it).
+- Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their films are on the user's list ("2 films · 1 watched"). A fact TMDB doesn't have is left out.
+- Biography in the account's language (English when TMDB has none in it); one longer than 800 characters is cut with a "Show all" button.
 - Links to TMDB and IMDb.
 - **Filmography**, all of it, grouped by job (actor, director, screenplay, producer, …), newest first: year, poster, title, character or job, and the user's status for movies on their list. Movies not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
 
 ## Storage
 
-New tables (migration `0011_people_credits.sql`; described in [Database](database.md)). Built: `people`, `person_texts`, `credits`, `credit_texts` (and `people` already has the columns for a person's own page). `person_filmography` comes with pull request 4 and its migration:
+New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sql`; described in [Database](database.md)), all built:
 
 | Table | Rows | Columns |
 |---|---|---|
@@ -59,18 +61,18 @@ New tables (migration `0011_people_credits.sql`; described in [Database](databas
 
 - **Built: a movie's import** (first open, add to list, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
 - **Built: movies already in the catalog** got no credits when they were imported. A background task (`catalog.Service.BackfillCredits`, at start and then every hour, so a TMDB key set later or TMDB back after an outage is picked up) fills them in, one movie at a time with a pause between, until none is missing; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
-- **A person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
+- **Built: a person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
 - **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
 
 ## API
 
-`GET /api/movies/{id}` and `GET /api/movies/{id}/credits` are built (pull request 2; `directors` left the movie's answer: the directors are the makers with the job `Director`). `cast` has `character` `null` when TMDB gives none, `profilePath` is `null` without a photo. `/api/images` accepts the sizes `w185` and `h632`. `GET /api/people/{id}` is pull request 4.
+`GET /api/movies/{id}` and `GET /api/movies/{id}/credits` are built (pull request 2; `directors` left the movie's answer: the directors are the makers with the job `Director`). `cast` has `character` `null` when TMDB gives none, `profilePath` is `null` without a photo. `/api/images` accepts the sizes `w185` and `h632`. `GET /api/people/{id}` is pull request 4 (built).
 
 | | |
 |---|---|
 | `GET /api/movies/{id}` | gains `cast` (the first 12: `person` {`id`, `name`, `profilePath`}, `character`), `makers` (key crew merged per person: `person`, `jobs` [job names in order]), `castCount` and `crewCount` (distinct people) |
 | `GET /api/movies/{id}/credits` | the full lists: `cast` in billing order; `crew` as `departments` in the fixed order, each with its people and their jobs |
-| `GET /api/people/{id}` | the person (`id`, `name`, `originalName`, `knownFor`, `profilePath`, `birthday`, `deathday`, `placeOfBirth`, `biography`, `tmdbId` and `imdbId` for the links) and `filmography`: groups by job, newest first, each item a short movie (`id`, `title`, `year`, `posterPath`, `entry`) with `character` or `jobs`. Imports the person on the first open; `404 person_not_found` for an id TMDB doesn't know |
+| `GET /api/people/{id}` | the person (`id`, `name`, `originalName`, `knownFor`, `profilePath`, `birthday`, `deathday`, `placeOfBirth`, `biography`, `tmdbId` and `imdbId` for the links) `myList` (`total` and `completed`: how many of the person's movies are on the user's list) and `filmography`: groups by job (`Actor` first, then the key jobs in the makers' order, Screenplay holding Writer and so on, then the other jobs), newest first and undated last, each item a short movie (`id`, `title`, `year`, `posterPath`, `entry`) with `character` or `jobs` (a movie with several jobs of one group is one item; several roles are joined with ` / `). `originalName` is the English spelling when the shown name is in another language and differs. Imports the person on the first open; `404 person_not_found` for an id TMDB doesn't know |
 
 Everything follows the API's conventions (`docs/development.md`): `?lang`, fields always present (`null` when unknown), the movie's `entry` shape. All of it is in `api/openapi.yaml` with the pull request that builds it.
 
@@ -86,7 +88,7 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 1. **This design** (`docs/people.md`, roadmap link).
 2. **People and credits, API** (done): the migration, import of credits, the backfill task, `cast`/`makers` in a movie's answer, `GET /api/movies/{id}/credits`, profile sizes in `/api/images`, `directors` replaced; tests; `api/openapi.yaml`, `docs/database.md`.
 3. **The movie page and the full list** (done): the two rows and `/movies/:id/credits`, with UI tests.
-4. **A person's page**: `GET /api/people/{id}` with its import, `/people/:id`, with API and UI tests.
+4. **A person's page** (done): `GET /api/people/{id}` with its import (`catalog.Service.Person`, one import of a person at a time), `/people/:id`, the links from the cards and rows, with API and UI tests.
 
 ## Later
 

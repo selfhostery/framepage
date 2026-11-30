@@ -869,6 +869,81 @@ paths:
               example: { error: { code: movie_not_found, message: no such movie } }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/people/{id}:
+    get:
+      tags: [movies]
+      operationId: getPerson
+      summary: A person's page
+      description: |
+        A person with their facts, biography and the whole filmography grouped
+        by job: acting first, then the key crew jobs in the order of the
+        makers (Director; Screenplay with Writer; Story with Novel; Original
+        Music Composer; Director of Photography; Producer), then every other job
+        by department and name. Inside a group the newest movie comes first and
+        movies without a date last; a movie with several jobs of one group is
+        listed once with all of them. A movie that is not in the catalog is
+        listed too: its `id` is a movie's public id like any other, so opening
+        it (`getMovie`) imports it. `entry` is the user's own entry for movies on
+        their list and `myList` counts them.
+
+        The first time anyone opens a person whose details the catalog doesn't
+        have yet, they are imported from TMDB before the answer (like the first
+        open of a movie); the answer then comes from the database and TMDB is
+        never called again. Names, texts and titles follow `lang`; job and
+        department names are TMDB's English ones (a client translates the common
+        ones).
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/PersonId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonPage" }
+              example:
+                id: m1t2swwg3y
+                name: Example Director
+                originalName: null
+                knownFor: Directing
+                profilePath: /example-director.jpg
+                birthday: "1970-07-30"
+                deathday: null
+                placeOfBirth: Example City
+                biography: A short example biography.
+                tmdbId: 525
+                imdbId: nm0000001
+                myList: { total: 2, completed: 1 }
+                filmography:
+                  - job: Director
+                    department: Directing
+                    items:
+                      - movie:
+                          id: n8q90q3jgz
+                          title: Example movie
+                          originalTitle: Example movie
+                          year: 2014
+                          posterPath: /example.jpg
+                          entry: null
+                        character: null
+                        jobs: [Director, Screenplay]
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a person id, or the catalog doesn't have the person and TMDB doesn't know them (`person_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: person_not_found, message: no such person } }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
   /api/list:
     get:
       tags: [list]
@@ -1618,6 +1693,62 @@ components:
                 type: array
                 items: { $ref: "#/components/schemas/Maker" }
                 description: Each person once, in TMDB's order, with all their jobs in this department.
+
+    PersonPage:
+      type: object
+      required: [id, name, originalName, knownFor, profilePath, birthday, deathday, placeOfBirth, biography, tmdbId, imdbId, myList, filmography]
+      additionalProperties: false
+      description: |
+        A person with their filmography, in one language. Every field is always
+        there; what is not known is `null`.
+      properties:
+        id: { $ref: "#/components/schemas/PersonId" }
+        name: { type: string, description: The name in the language asked for. }
+        originalName: { type: [string, "null"], description: "The English spelling when the name shown is in another language and differs; `null` otherwise." }
+        knownFor: { type: [string, "null"], description: "TMDB's department the person is known for (Acting, Directing, Writing, Production, ...)." }
+        profilePath:
+          type: [string, "null"]
+          description: 'The photo, as part of an image address; `null` when there is none. Load it from `/api/images/{size}{profilePath}` with size `w185` or `h632`.'
+        birthday: { type: [string, "null"], description: "YYYY-MM-DD." }
+        deathday: { type: [string, "null"], description: "YYYY-MM-DD; `null` when alive or unknown." }
+        placeOfBirth: { type: [string, "null"] }
+        biography: { type: [string, "null"], description: "In the language asked for; English when TMDB has none in it; `null` when there is none at all." }
+        tmdbId: { type: integer, description: "The person's id on TMDB, for the link to TMDB. It is not an id to use with this API." }
+        imdbId: { type: [string, "null"], description: "The person's id on IMDb (nm0000001), for the link to IMDb." }
+        myList:
+          type: object
+          required: [total, completed]
+          additionalProperties: false
+          description: The person's movies that are on the user's list.
+          properties:
+            total: { type: integer }
+            completed: { type: integer, description: How many of `total` have the status `completed`. }
+        filmography:
+          type: array
+          items: { $ref: "#/components/schemas/FilmographyGroup" }
+
+    FilmographyGroup:
+      type: object
+      required: [job, department, items]
+      additionalProperties: false
+      properties:
+        job: { type: string, description: 'What the person did: `Actor`, or a crew job (a key job''s first name stands for its whole group: `Screenplay` also holds `Writer`).' }
+        department: { type: string, description: "TMDB's department (Acting, Directing, Writing, ...)." }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/FilmographyItem" }
+
+    FilmographyItem:
+      type: object
+      required: [movie, character, jobs]
+      additionalProperties: false
+      properties:
+        movie: { $ref: "#/components/schemas/MovieSummary" }
+        character: { type: [string, "null"], description: "In an acting group: the character (several roles in one movie joined with ` / `); `null` when unknown." }
+        jobs:
+          type: array
+          items: { type: string }
+          description: "In a crew group: every job the person had on the movie in this group, TMDB's English names; `[]` in an acting group."
 
     PersonId:
       type: string

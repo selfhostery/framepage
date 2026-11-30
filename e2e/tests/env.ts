@@ -141,6 +141,16 @@ export const ACCOUNT_KEYS = [
   'creditsEmpty',
   'creditsJobs',
   'creditsGone',
+  // people.spec.ts: a person's page. Statuses are in the account's own list, so each test has its own.
+  'personFromCast',
+  'personFromMakers',
+  'personFromList',
+  'personChips',
+  'personNotInCatalog',
+  'personRussian',
+  'personDied',
+  'personErrors',
+  'personBio',
   // tokens.spec.ts: the access tokens belong to the account, so each test has its own.
   'tokensEmpty',
   'tokensCreate',
@@ -218,3 +228,18 @@ export function movieId(tmdbId: number): string {
 
 /** The address of a movie's page. */
 export const moviePath = (tmdbId: number) => `/movies/${movieId(tmdbId)}`
+
+/** The public ids of a few of the fake TMDB's people, by TMDB id (see MOVIE_IDS). */
+const PERSON_IDS: Record<number, string> = {
+  525: 'm1t2swwg3y', // Christopher Nolan
+  3895: '96b1fmehk3', // Michael Caine
+  1129: 'twyymkdgpr', // Jóhann Jóhannsson, who has a deathday
+  947: 'f3e24ah9kk', // Hans Zimmer
+}
+
+/** The address of a person's page, by TMDB id. */
+export function personPath(tmdbId: number): string {
+  const id = PERSON_IDS[tmdbId]
+  if (!id) throw new Error(`no public id known for TMDB person ${tmdbId}; add it to PERSON_IDS in env.ts`)
+  return `/people/${id}`
+}

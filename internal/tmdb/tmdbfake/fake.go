@@ -135,6 +135,20 @@ func Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, body)
 	})
+	mux.HandleFunc("GET /3/person/{id}", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		p, ok := peopleByID()[id]
+		if !ok {
+			notFound(w)
+			return
+		}
+		withCredits := strings.Contains(r.URL.Query().Get("append_to_response"), "movie_credits")
+		writeJSON(w, http.StatusOK, personJSON(p, r.URL.Query().Get("language"), withCredits))
+	})
 	// Posters and backdrops: the same tiny image for every file, except the
 	// names that make the fake misbehave (see ImageMissing and ImageBroken).
 	// Like the real API, include_image_language=ru,en,null limits the languages

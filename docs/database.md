@@ -17,6 +17,7 @@ erDiagram
     titles ||--o{ credits : "has"
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
+    people ||--o{ person_filmography : "has films in"
     credits ||--o{ credit_texts : "has characters in"
 
     users {
@@ -94,6 +95,12 @@ erDiagram
         TEXT lang PK "ru | en"
         TEXT name
         TEXT biography
+    }
+    person_filmography {
+        INTEGER person_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT items "JSON list of credits"
+        TEXT fetched_at
     }
     credits {
         INTEGER id PK
@@ -296,7 +303,7 @@ Added in `0011_people_credits.sql`. One row per person, **shared** like `titles`
 | `tmdb_id` | INTEGER | not null, unique | the person's id on TMDB |
 | `profile_path` | TEXT | not null, default `''` | a TMDB image path of the photo; `''` = TMDB has none. A later import without a photo keeps the one we have |
 | `known_for` | TEXT | not null, default `''` | TMDB's department the person is known for (`Acting`, `Directing`, …) |
-| `birthday` | TEXT | not null, default `''` | `YYYY-MM-DD` or `''`; filled when the person's own page is first opened (not used yet) |
+| `birthday` | TEXT | not null, default `''` | `YYYY-MM-DD` or `''`; filled when the person's own page is first opened (by the import, `Store.SavePerson`) |
 | `deathday` | TEXT | not null, default `''` | the same, `''` = alive or unknown |
 | `place_of_birth` | TEXT | not null, default `''` | the same |
 | `imdb_id` | TEXT | not null, default `''` | the same, for the link to IMDb |
@@ -311,7 +318,7 @@ Example row:
 
 ### `person_texts` — names per language
 
-Added in `0011_people_credits.sql`. One row per person and language: TMDB writes «Тимоти Шаламе» in Russian and «Timothée Chalamet» in English. A client shows the row of its language and falls back to English, then Russian. `biography` is for the person's own page (empty until then).
+Added in `0011_people_credits.sql`. One row per person and language: TMDB writes «Тимоти Шаламе» in Russian and «Timothée Chalamet» in English. A client shows the row of its language and falls back to English, then Russian. `biography` is filled when the person's own page is first opened (empty until then, and when TMDB has none in that language: the page then shows the English one). The import also fills a language's name again, and keeps the name a movie's credits gave when TMDB sends none.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -326,6 +333,23 @@ Example rows:
 |---|---|---|---|
 | 1 | `en` | `Example Director` | `''` |
 | 1 | `ru` | `Пример Режиссёров` | `''` |
+
+### `person_filmography` — a person's movies
+
+Added in `0012_person_filmography.sql`. One row per person and language: the movies TMDB lists for the person (as actor and as crew), taken **once**, when their page is first opened (the import: `/person/{id}?append_to_response=movie_credits`, which also fills the person's details, `details_at` and `person_texts`; see [People](people.md)). It is a **snapshot** and not rows of `credits`, because it lists movies that may not be in the catalog. Opening a person's page afterwards reads this table and never TMDB; which of the movies are on the user's list is looked up at read time. Deleting a person deletes it.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `person_id` | INTEGER | primary key with `lang`, → `people.id`, `ON DELETE CASCADE` | the person |
+| `lang` | TEXT | primary key with `person_id` | `ru` or `en` |
+| `items` | TEXT | not null | JSON list, one object per credit: `tmdbId`, `title`, `originalTitle`, `releaseDate` (`YYYY-MM-DD` or `""`), `posterPath`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `character` (cast only); grouped and ordered when read |
+| `fetched_at` | TEXT | not null | when the snapshot was taken |
+
+Example row:
+
+| person_id | lang | items | fetched_at |
+|---|---|---|---|
+| 1 | `en` | `[{"tmdbId":100,"title":"Example movie","originalTitle":"Example movie","releaseDate":"2014-11-05","posterPath":"/example.jpg","kind":"crew","department":"Directing","job":"Director","character":""}]` | `2026-11-30T09:20:01.120Z` |
 
 ### `credits` — who is on a movie
 
@@ -501,3 +525,4 @@ Example rows on a fresh database:
 | `0009_no_rating_while_planning.sql` | no new columns: clears `list_entries.rating` of entries with the status `planning` (a planned work has no rating from now on) |
 | `0010_access_tokens.sql` | `access_tokens` |
 | `0011_people_credits.sql` | `people`, `person_texts`, `credits`, `credit_texts`; removes `titles.directors` and `title_texts.directors` (directors are credits now; the search index takes their names from `credits`). Existing movies get their credits from the background task at server start |
+| `0012_person_filmography.sql` | `person_filmography` (a person's movies, one snapshot per language, taken when their page is first opened; the other details of a person were already columns of `people` and `person_texts`) |

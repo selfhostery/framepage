@@ -47,8 +47,9 @@ test('the movie page shows the first 12 actors, then a card with the rest', asyn
   await expect(cards.first().locator('img')).toHaveAttribute('alt', '')
   await expect(cards.last()).toHaveText('2 more actors and 12 people in the crew →')
 
-  // Both links lead to the full list; the cards are not links yet.
-  await expect(region.getByRole('link')).toHaveCount(2)
+  // The two links lead to the full list, and every actor's card to the person.
+  await expect(region.getByRole('link')).toHaveCount(14)
+  await expect(cards.first().getByRole('link')).toHaveAttribute('href', /^\/people\/[0-9a-z]{10}$/)
   await expect(region.getByRole('link', { name: 'All cast and crew →' })).toHaveAttribute('href', creditsPath)
   await expect(cards.last().getByRole('link')).toHaveAttribute('href', creditsPath)
   await cards.last().getByRole('link').click()
