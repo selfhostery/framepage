@@ -18,6 +18,7 @@ Done: accounts with an administrator, open or closed registration, English and R
 
 Still to do before the first release:
 
+- **Cast and crew:** who is in a movie and who made it on its page, the full list, and a page for every person with their films. The design: [people.md](people.md).
 - **User management** for the administrator: list users, reset a password, delete an account.
 - **Catalog refresh in the background:** movie data is brought up to date by age — released in the last three months daily, in the last year weekly, older monthly; a page shows the saved data at once and picks up fresher data when it arrives.
 - **Poster cache limits:** downloaded posters are cleaned up instead of growing without end.

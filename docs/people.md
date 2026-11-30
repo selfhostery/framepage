@@ -1,0 +1,94 @@
+# People: cast, crew and their pages
+
+> **Status: design, not built yet.** This document is the plan the next pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
+
+A movie's page shows who made it and who is in it, and every person has a page of their own with their films. People are a **shared catalog**, like movies: one person, one row, whichever movies and users they appear for.
+
+## Principles
+
+- **The same rules as movies.** People come from TMDB, live in the shared catalog, and are read from the local database. TMDB is called only when the movie is imported (its credits come in the same request) and the first time anyone opens a person's page.
+- **Everything at once, pictures on demand.** TMDB sends a movie's full cast and crew in the answer we already ask for when importing it (`/movie/{id}?append_to_response=credits`). Keeping only the first few would save no request, so all of them are stored. Photos are not downloaded in advance: like posters, a photo is fetched into the local image cache the first time a page shows it.
+- **One id for everything a person sees.** A person has a public id like a movie's, the same on every server and reversible to the TMDB id (`/people/7xq2m4k9ta`, see [`internal/publicid`](../internal/publicid/publicid.go)). No TMDB numbers in addresses or answers, apart from the link to TMDB.
+
+## Screens
+
+### On the movie page
+
+Two rows of cards under the overview, the same in look: a photo, a name and what they did.
+
+- **Cast** (*В ролях*): the first **12** in billing order, with their character. The row ends with a card *N more actors and M people in the crew →* to the full list.
+- **Makers** (*Создатели*): the key crew, **one card per person** with all of their key jobs ("Director, screenplay, producer"). Key jobs, in this order: director → screenplay (Screenplay, Writer) → story and the source (Story, Novel: "Novel") → composer (Original Music Composer) → director of photography → producer. Executive producers and everything else are in the full list. The row ends with *N more people in the crew →*.
+
+The key jobs and their order are a table in the code (`internal/catalog`), not in the database, so they can change without a migration. The ~20 most common job names are translated; others show as TMDB names them.
+
+### Full list: `/movies/:id/credits`
+
+A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
+
+- **Actors** in billing order, with their characters.
+- **Crew** grouped by department in a fixed order: directing, writing, production, sound and music, camera, editing, art, costume and make-up, visual effects, then the rest (lighting, crew, …). A person with several jobs in one department is listed once with all of them.
+- Wide screens show the two side by side; on a phone they are two tabs.
+
+### A person: `/people/:id`
+
+- Photo, name (and the original spelling when the language differs), what they are known for (acting, directing, …).
+- Born (date and age, or the years of their life), place of birth, how many of their films are on the user's list.
+- Biography in the account's language (English when TMDB has none in it).
+- Links to TMDB and IMDb.
+- **Filmography**, all of it, grouped by job (actor, director, screenplay, producer, …), newest first: year, poster, title, character or job, and the user's status for movies on their list. Movies not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
+
+## Storage
+
+New tables (one migration; `docs/database.md` updated with it):
+
+| Table | Rows | Columns |
+|---|---|---|
+| `people` | one per person | `id`, `public_id` (unique), `tmdb_id` (unique), `profile_path`, `known_for` (TMDB department), `birthday`, `deathday`, `place_of_birth`, `imdb_id`, `details_at` (when the person's own page data was fetched; `NULL` until the page is first opened), `created_at` |
+| `person_texts` | per person and language | `person_id`, `lang`, `name`, `biography` |
+| `credits` | one per movie, person and job | `id`, `title_id` → `titles`, `person_id` → `people`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `position` (TMDB's billing `order` for cast; the order in TMDB's list for crew) |
+| `credit_texts` | per credit and language | `credit_id`, `lang`, `character` (cast only; TMDB translates characters too: "Пол Атрейдес") |
+| `person_filmography` | per person and language | `person_id`, `lang`, `items` (JSON: TMDB movie id, title, year, poster, character or job, department), `fetched_at` |
+
+- **Who comes first** is `position`: TMDB's billing order for actors (0 is the lead). Crew have no billing on TMDB, so the key-jobs table above decides their order on the movie page, and departments decide it in the full list.
+- **Names are per language**, like movie titles: TMDB answers "Тимоти Шаламе" in Russian and "Timothée Chalamet" in English.
+- The filmography is a **snapshot** taken when the person's page is first opened: it lists movies that may not be in the catalog, so it can't be rows of `credits`. Movies that *are* in the catalog get the user's status at read time.
+- `titles.directors` and `title_texts.directors` go away: directors are credits now. The search index keeps the directors' names (from `credits`).
+- Deleting a title deletes its credits; a person stays (they may be on other movies, or on nothing yet after the page was opened).
+
+## Import and refresh
+
+- **A movie's import** (first open, add to list, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
+- **Movies already in the catalog** got no credits when they were imported. A background task at start fills them in, one movie at a time with a pause between, until none is missing; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
+- **A person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone, the same import-on-first-open rule as movies (with the same one-import-at-a-time guard). Later opens read the database.
+- **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
+
+## API
+
+| | |
+|---|---|
+| `GET /api/movies/{id}` | gains `cast` (the first 12: `person` {`id`, `name`, `profilePath`}, `character`), `makers` (key crew merged per person: `person`, `jobs` [job names in order]), `castCount` and `crewCount` (distinct people) |
+| `GET /api/movies/{id}/credits` | the full lists: `cast` in billing order; `crew` as `departments` in the fixed order, each with its people and their jobs |
+| `GET /api/people/{id}` | the person (`id`, `name`, `originalName`, `knownFor`, `profilePath`, `birthday`, `deathday`, `placeOfBirth`, `biography`, `tmdbId` and `imdbId` for the links) and `filmography`: groups by job, newest first, each item a short movie (`id`, `title`, `year`, `posterPath`, `entry`) with `character` or `jobs`. Imports the person on the first open; `404 person_not_found` for an id TMDB doesn't know |
+
+Everything follows the API's conventions (`docs/development.md`): `?lang`, fields always present (`null` when unknown), the movie's `entry` shape. All of it is in `api/openapi.yaml` with the pull request that builds it.
+
+## Tests
+
+- **Store and catalog**: credits stored per language and replaced on refresh, people shared between movies, key crew merged per person and ordered by the table, departments in order, the backfill task filling movies one by one and stopping when none is missing.
+- **API** (`httptest`, the fake TMDB, answers checked against the spec): the new fields of a movie, the full credits, a person's page imported once and then read locally, filmography with catalog and non-catalog movies and the user's status, unknown ids.
+- **The fake TMDB** gains credits for its movies (several cast and crew, one person in two movies and with two jobs, translated names and characters) and `/person/{id}`.
+- **UI**: the two rows on a movie page, the full list (both sections, tabs on a narrow screen), a person's page and opening a movie from it, Russian.
+
+## Pull requests
+
+1. **This design** (`docs/people.md`, roadmap link).
+2. **People and credits, API**: the migration, import of credits, the backfill task, `cast`/`makers` in a movie's answer, `GET /api/movies/{id}/credits`, profile sizes in `/api/images`, `directors` replaced; tests; `api/openapi.yaml`, `docs/database.md`.
+3. **The movie page and the full list**: the two rows and `/movies/:id/credits`, with UI tests.
+4. **A person's page**: `GET /api/people/{id}` with its import, `/people/:id`, with API and UI tests.
+
+## Later
+
+- Refreshing a person's filmography and a movie's credits now and then (new films, corrected credits), in the background.
+- *Known for*: a few of a person's best-known films above the filmography.
+- The cast in MCP's `get_movie`, and a tool to look a person up.
+- Series: their credits work the same way (`credits` points at a title, whatever its type).
