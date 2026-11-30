@@ -45,7 +45,7 @@ New tables (one migration; `docs/database.md` updated with it):
 |---|---|---|
 | `people` | one per person | `id`, `public_id` (unique), `tmdb_id` (unique), `profile_path`, `known_for` (TMDB department), `birthday`, `deathday`, `place_of_birth`, `imdb_id`, `details_at` (when the person's own page data was fetched; `NULL` until the page is first opened), `created_at` |
 | `person_texts` | per person and language | `person_id`, `lang`, `name`, `biography` |
-| `credits` | one per movie, person and job | `id`, `title_id` → `titles`, `person_id` → `people`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `position` (TMDB's billing `order` for cast; the order in TMDB's list for crew) |
+| `credits` | one per credit TMDB lists: an actor can have several (two roles in one movie, each with its own character and billing), a crew member one per job | `id`, `title_id` → `titles`, `person_id` → `people`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `position` (TMDB's billing `order` for cast; the order in TMDB's list for crew) |
 | `credit_texts` | per credit and language | `credit_id`, `lang`, `character` (cast only; TMDB translates characters too: "Пол Атрейдес") |
 | `person_filmography` | per person and language | `person_id`, `lang`, `items` (JSON: TMDB movie id, title, year, poster, character or job, department), `fetched_at` |
 
