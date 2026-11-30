@@ -44,6 +44,12 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
           ))}
         </CardRow>
       )}
+      {/* Credits, but none for the rows (only crew outside the key jobs): still a way to the full list. */}
+      {m.cast.length === 0 && m.makers.length === 0 && m.castCount + m.crewCount > 0 && (
+        <Link to={creditsPath(m)} className="self-start text-sm font-bold text-accent-text hover:underline">
+          {t('credits.allLink')}
+        </Link>
+      )}
     </>
   )
 }

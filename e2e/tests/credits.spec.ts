@@ -269,8 +269,24 @@ test('a movie without credits has no cast and makers sections', async ({ page })
   await expect(page.getByRole('region', { name: 'Cast' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Makers' })).toHaveCount(0)
 
+  await expect(page.getByRole('link', { name: 'All cast and crew →' })).toHaveCount(0)
+
   await page.goto(creditsPath)
   await expect(page.getByText('There is no cast or crew list for this movie yet.')).toBeVisible()
+})
+
+test('a movie with only crew outside the key jobs still links to the full list', async ({ page }) => {
+  await signInAs(page, 'creditsEmpty')
+  await page.route(`**/api/movies/${movieId(INTERSTELLAR)}?*`, async (route) => {
+    const res = await route.fetch()
+    const movie = (await res.json()) as Record<string, unknown>
+    await route.fulfill({ response: res, json: { ...movie, cast: [], makers: [], castCount: 0, crewCount: 1 } })
+  })
+  await page.goto(moviePath(INTERSTELLAR))
+  await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Cast' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'All cast and crew →' }).click()
+  await expect(page).toHaveURL(creditsPath)
 })
 
 test('the full list of an unknown movie says there is no such movie', async ({ page }) => {
