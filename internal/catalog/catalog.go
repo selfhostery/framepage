@@ -354,6 +354,11 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 		}
 		texts[lang] = textFromTMDB(m)
 	}
+	// The public id is made from the TMDB id: an answer about another movie, or
+	// with no id at all, is not one this import can save.
+	if t.TMDBID != tmdbID {
+		return store.Title{}, fmt.Errorf("tmdb answered for movie %d with id %d: %w", tmdbID, t.TMDBID, tmdb.ErrUnavailable)
+	}
 	t.Texts = texts
 	return s.Store.UpsertTitle(ctx, t, s.Now())
 }

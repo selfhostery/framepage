@@ -336,3 +336,23 @@ func TestAddSurvivesAFailingPosterOverlay(t *testing.T) {
 		t.Fatalf("the entry must be saved: %v", err)
 	}
 }
+
+// noID answers like TMDB but with the movie's id missing.
+type noID struct{ catalog.TMDB }
+
+func (n noID) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
+	m, err := n.TMDB.Movie(ctx, key, id, lang)
+	m.ID = 0
+	return m, err
+}
+
+func TestImportRefusesAnAnswerWithoutTheMovieID(t *testing.T) {
+	e := newEnv(t, true)
+	e.svc.TMDB = noID{e.svc.TMDB}
+	if _, err := e.svc.Movie(context.Background(), e.user.ID, pid(129)); !errors.Is(err, tmdb.ErrUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := e.svc.TitleID(context.Background(), pid(129)); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("saved anyway: %v", err)
+	}
+}

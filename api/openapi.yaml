@@ -937,11 +937,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
-          description: "There is no such movie in the catalog (`movie_not_found`), or the address is not a movie id (`not_in_list`)."
+          description: "The address is not a movie id, or the catalog has no such movie (`not_in_list`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: movie_not_found, message: no such movie in the catalog } }
+              example: { error: { code: not_in_list, message: this movie is not in your list } }
         "409":
           description: The movie is already in the user's list (`already_in_list`); the existing entry is left as it is.
           content:
