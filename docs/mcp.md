@@ -55,7 +55,7 @@ Six tools. Their names are verbs about *my list*, so a model picks the right one
 | Tool | Scope | Annotations | What it does |
 |---|---|---|---|
 | `search_movies` | read | read-only | Finds movies by title, the same way the web app's search does |
-| `get_movie` | read | read-only | Everything about one movie, and my status and rating |
+| `get_movie` | read | idempotent (imports a new movie into the shared catalog) | Everything about one movie, and my status and rating |
 | `list_my_movies` | read | read-only | My list, filtered by status and sorted |
 | `add_to_my_list` | write | idempotent | Puts a movie on my list with a status |
 | `update_my_movie` | write | idempotent | Changes the status and/or the rating of a movie on my list |
@@ -77,7 +77,7 @@ A search can return movies that aren't in the catalog yet. They get an `id` too 
 
 - **Input:** `id`.
 - **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `added_at` (or `null`).
-- The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app.
+- The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app. That is a change to the shared catalog (never to anyone's list), so the tool is not marked read-only; it needs only the `read` scope.
 
 ### `list_my_movies`
 
@@ -115,9 +115,13 @@ Create a token (**Settings → Access tokens**; `read` and `write` to let the as
 **Claude Code**
 
 ```sh
+read -rs FRAMEPAGE_TOKEN   # paste the token, press Enter: it is not shown or saved in the shell history
 claude mcp add --transport http framepage https://framepage.example.com/mcp \
-  --header "Authorization: Bearer fpat_…"
+  --header "Authorization: Bearer $FRAMEPAGE_TOKEN"
+unset FRAMEPAGE_TOKEN
 ```
+
+Claude Code keeps the header in its own MCP configuration.
 
 **Clients with a JSON config** (Cursor, Claude Desktop through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), and others): the server URL and the header, in the client's own format.
 
@@ -126,6 +130,7 @@ The server must be reachable from where the assistant runs — on the same tailn
 ## Security
 
 - **Token only in the header**, never in a URL (it would end up in logs and browser history). Logs never contain tokens.
+- **Not in the shell history either:** the setup examples read the token into a variable instead of typing it into a command.
 - **Hashes only** in the database; a stolen database copy holds no working tokens.
 - **No cookies on `/mcp`:** it ignores the session cookie, so a web page can't make a signed-in browser call it (CSRF does not apply).
 - **Origin check:** a request carrying an `Origin` header that isn't the server's own is refused (403), against DNS rebinding.
