@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useShownPreferences, useUpdateMe, type User } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
+import { TokensSection } from '../components/TokensSection'
 import { FormError } from '../components/ui/FormError'
 import { TextField } from '../components/ui/TextField'
 import { LANGUAGE_NAMES, LANGUAGES, currentLanguage, type Language } from '../i18n'
@@ -28,6 +29,7 @@ export function SettingsPage({ user }: { user: User }) {
       <h1 className="text-3xl font-extrabold tracking-tight">{t('settings.title')}</h1>
       <ProfileSection user={user} />
       <InterfaceSection user={user} />
+      <TokensSection />
     </div>
   )
 }

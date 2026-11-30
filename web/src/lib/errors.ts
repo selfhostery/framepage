@@ -20,6 +20,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'tmdb_key_missing') return t('error.tmdb_key_missing')
   if (err instanceof ApiError && err.code === 'tmdb_key_rejected') return t('error.tmdb_key_rejected')
   if (err instanceof ApiError && err.code === 'movie_not_found') return t('error.movie_not_found')
+  if (err instanceof ApiError && err.code === 'too_many_tokens') return t('error.too_many_tokens')
   if (err instanceof ApiError && err.code === 'not_in_list') return t('error.not_in_list')
   return t('error.generic')
 }
@@ -53,6 +54,8 @@ export function fieldMessage(t: TFunction, field: string, problem: string): stri
       return t('fieldError.password.weak')
     case 'password2.mismatch':
       return t('fieldError.password2.mismatch')
+    case 'name.too_long':
+      return t('fieldError.name.too_long')
     case 'maxLoginAttempts.invalid':
       return t('fieldError.maxLoginAttempts.invalid')
     case 'key.invalid':

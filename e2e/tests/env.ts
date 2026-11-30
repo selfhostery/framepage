@@ -133,6 +133,16 @@ export const ACCOUNT_KEYS = [
   'posterLoadFails',
   'posterNoDefault',
   'posterHasDefault',
+  // tokens.spec.ts: the access tokens belong to the account, so each test has its own.
+  'tokensEmpty',
+  'tokensCreate',
+  'tokensWrite',
+  'tokensValidation',
+  'tokensServerError',
+  'tokensWorks',
+  'tokensRevoke',
+  'tokensRussian',
+  'tokensLimit',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
