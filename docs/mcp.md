@@ -57,9 +57,11 @@ Six tools. Their names are verbs about *my list*, so a model picks the right one
 | `search_movies` | read | read-only | Finds movies by title, the same way the web app's search does |
 | `get_movie` | read | idempotent (imports a new movie into the shared catalog) | Everything about one movie, and my status and rating |
 | `list_my_movies` | read | read-only | My list, filtered by status and sorted |
-| `add_to_my_list` | write | idempotent | Puts a movie on my list with a status |
-| `update_my_movie` | write | idempotent | Changes the status and/or the rating of a movie on my list |
-| `remove_from_my_list` | write | destructive, idempotent | Takes a movie off my list |
+| `add_to_my_list` | write | not read-only | Puts a movie on my list with a status |
+| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie on my list |
+| `remove_from_my_list` | write | destructive | Takes a movie off my list |
+
+The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the list changed in between — the movie added again in the web app — a repeated removal or change would undo that.
 
 ### Movie ids
 
