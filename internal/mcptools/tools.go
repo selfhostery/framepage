@@ -27,6 +27,10 @@ import (
 	"framepage/internal/version"
 )
 
+// movieStatuses are the statuses the tools take: a movie's (catalog.Statuses
+// also has the ones series will use).
+var movieStatuses = []string{store.StatusPlanning, store.StatusCompleted, store.StatusDropped}
+
 const (
 	defaultSearchLimit = 10
 	maxSearchLimit     = 20
@@ -390,7 +394,7 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lis
 	if status == "" {
 		status = catalog.StatusAll
 	}
-	if status != catalog.StatusAll && !slices.Contains(catalog.Statuses, status) {
+	if status != catalog.StatusAll && !slices.Contains(movieStatuses, status) {
 		return fail("status must be all, planning, completed or dropped.", listOut{Items: []listItem{}, Counts: map[string]int{}})
 	}
 	if in.Sort != "" && !slices.Contains(catalog.Sorts, in.Sort) {
@@ -451,7 +455,7 @@ func (t *tools) addToMyList(ctx context.Context, _ *mcp.CallToolRequest, in addI
 	if status == "" {
 		status = store.StatusPlanning
 	}
-	if !slices.Contains(catalog.Statuses, status) {
+	if !slices.Contains(movieStatuses, status) {
 		return fail("status must be planning, completed or dropped.", addOut{})
 	}
 	p, msg, err := t.resolve(ctx, in.ID)
@@ -505,7 +509,7 @@ type updateIn struct {
 func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in updateIn) (*mcp.CallToolResult, entryResult, error) {
 	var patch store.EntryPatch
 	if in.Status != "" {
-		if !slices.Contains(catalog.Statuses, in.Status) {
+		if !slices.Contains(movieStatuses, in.Status) {
 			return fail("status must be planning, completed or dropped.", entryResult{})
 		}
 		patch.Status = &in.Status

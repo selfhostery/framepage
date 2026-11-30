@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -26,8 +27,16 @@ var farFuture = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 // mcpHandler is the MCP endpoint (docs/mcp.md): the SDK's streamable HTTP
 // handler, stateless, behind the Origin check and a personal access token.
 // Cookies are never read here, so a web page can't use a signed-in browser.
+//
+// The SDK's own DNS rebinding guard is off: it refuses a request that reaches
+// a loopback address with a public Host, which is exactly what a reverse proxy
+// on the same machine sends (the default listener is 127.0.0.1). Rebinding
+// can't use this endpoint anyway: it needs a bearer token a web page doesn't
+// have, never a cookie, and sameOriginOnly refuses a foreign Origin.
 func (s *server) mcpHandler() http.Handler {
-	h := mcp.NewStreamableHTTPHandler(s.mcpServerFor, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	h := mcp.NewStreamableHTTPHandler(s.mcpServerFor, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true, DisableLocalhostProtection: true,
+	})
 	verify := func(r *http.Request, token string) (*auth.TokenInfo, error) {
 		u, t, err := s.userByAccessToken(r.Context(), token)
 		if errors.Is(err, store.ErrNotFound) {
@@ -80,11 +89,12 @@ func (s *server) sameOriginOnly(next http.Handler) http.Handler {
 	})
 }
 
-// challenge turns the SDK's plain-text 401 and 403 (a missing, unknown or
-// expired token) into the server's JSON error, with WWW-Authenticate: Bearer
-// (the SDK adds that header only when it has OAuth metadata to point to).
-// Everything else, the MCP protocol's own JSON-RPC answers included, passes
-// through untouched.
+// challenge turns the SDK's plain-text errors into the server's JSON error
+// with a stable code, keeping their status and headers: a missing, unknown or
+// expired token (401 and 403, with WWW-Authenticate: Bearer, which the SDK adds
+// only when it has OAuth metadata to point to), and the transport's own
+// refusals (wrong method, Content-Type or Accept). JSON answers, the MCP
+// protocol's JSON-RPC ones included, pass through untouched.
 func challenge(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(&challengeWriter{ResponseWriter: w}, r)
@@ -96,20 +106,36 @@ type challengeWriter struct {
 	replaced bool // the SDK's body is dropped: ours was written instead
 }
 
+// transportErrors are the codes for the SDK's plain-text refusals.
+var transportErrors = map[int][2]string{
+	http.StatusUnauthorized:         {"unauthenticated", "a valid access token is required"},
+	http.StatusForbidden:            {"forbidden", "this access token can't do that"},
+	http.StatusMethodNotAllowed:     {"method_not_allowed", "this method is not supported here"},
+	http.StatusNotAcceptable:        {"not_acceptable", "the Accept header must allow application/json and text/event-stream"},
+	http.StatusUnsupportedMediaType: {"unsupported_media_type", "the request body must be application/json"},
+}
+
 func (c *challengeWriter) WriteHeader(code int) {
-	if code != http.StatusUnauthorized && code != http.StatusForbidden {
+	if code < 400 || strings.HasPrefix(c.Header().Get("Content-Type"), "application/json") {
 		c.ResponseWriter.WriteHeader(code)
 		return
 	}
-	if c.Header().Get("WWW-Authenticate") == "" {
-		c.Header().Set("WWW-Authenticate", "Bearer")
+	if code == http.StatusUnauthorized || code == http.StatusForbidden {
+		if c.Header().Get("WWW-Authenticate") == "" {
+			c.Header().Set("WWW-Authenticate", "Bearer")
+		}
 	}
+	e, ok := transportErrors[code]
+	switch {
+	case ok:
+	case code >= 500:
+		e = [2]string{"internal", "something went wrong on the server"}
+	default:
+		e = [2]string{"bad_request", "the request is not a valid MCP request"}
+	}
+	c.Header().Del("Content-Length")
 	c.replaced = true
-	if code == http.StatusUnauthorized {
-		writeError(c.ResponseWriter, code, "unauthenticated", "a valid access token is required")
-	} else {
-		writeError(c.ResponseWriter, code, "forbidden", "this access token can't do that")
-	}
+	writeError(c.ResponseWriter, code, e[0], e[1])
 }
 
 func (c *challengeWriter) Write(b []byte) (int, error) {

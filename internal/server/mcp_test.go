@@ -182,7 +182,11 @@ func TestMCPAuthentication(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		for k, v := range headers {
-			req.Header.Set(k, v)
+			if k == "Host" {
+				req.Host = v
+			} else {
+				req.Header.Set(k, v)
+			}
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -228,6 +232,14 @@ func TestMCPAuthentication(t *testing.T) {
 	}
 	if resp := post(valid, map[string]string{"Origin": env.srv.URL}); resp.StatusCode != http.StatusOK {
 		t.Errorf("same origin: status %d", resp.StatusCode)
+	}
+	// Behind a reverse proxy on the same machine: a loopback connection with the public Host.
+	if resp := post(valid, map[string]string{"Host": "framepage.example.com"}); resp.StatusCode != http.StatusOK {
+		t.Errorf("public Host through a local proxy: status %d", resp.StatusCode)
+	}
+	// The transport's own refusals are the server's JSON errors too.
+	if resp := post(valid, map[string]string{"Content-Type": "text/plain"}); resp.StatusCode != http.StatusUnsupportedMediaType || errorCode(t, resp) != "unsupported_media_type" {
+		t.Errorf("text/plain: status %d", resp.StatusCode)
 	}
 
 	env.advance(31 * 24 * time.Hour)
@@ -429,6 +441,9 @@ func TestMCPAddUpdateRemove(t *testing.T) {
 		t.Fatalf("an existing entry is left as it is: %+v", again.Entry)
 	}
 	mustFail(t, call(t, rw, "add_to_my_list", map[string]any{"id": id, "status": "watching"}, nil), "status")
+	// Statuses series will use are not a movie's.
+	mustFail(t, call(t, rw, "add_to_my_list", map[string]any{"id": id, "status": "paused"}, nil), "status")
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "in_progress"}, nil), "status")
 
 	update := func(args map[string]any) mcpEntry {
 		t.Helper()
