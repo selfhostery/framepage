@@ -51,7 +51,7 @@ Books, then manga: progress in pages, volumes or chapters; data from book and ma
 ## 7. More ways in
 
 - **An Android app.**
-- **AI assistants** through MCP on the same server: ask what to watch next, log what you watched.
+- **AI assistants** through MCP on the same server: ask what to watch next, log what you watched. The design: [mcp.md](mcp.md).
 - **A Telegram bot.**
 - **Access tokens** for all of these: stored only as hashes, with their own permissions and expiry, revocable at any time.
 
