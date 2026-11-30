@@ -346,3 +346,22 @@ export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' |
 export function tmdbMovieUrl(tmdbId: number, lang: Language): string {
   return `https://www.themoviedb.org/movie/${tmdbId}${lang === 'ru' ? '?language=ru-RU' : ''}`
 }
+
+/** A movie's full cast and crew (`GET /movies/{id}/credits`). */
+export interface Credits {
+  /** Everyone in billing order. */
+  cast: CastCredit[]
+  /** The crew by department in the server's fixed order; a person once per department with all their jobs there. */
+  departments: { department: string; people: Maker[] }[]
+}
+
+/** The full cast and crew. The movie must be in the catalog (opening the movie imports it), so ask once `enabled`. */
+export function useMovieCredits(id: string | null, lang: Language, enabled: boolean) {
+  return useQuery({
+    queryKey: ['credits', lang, id],
+    queryFn: () => api<Credits>(`/movies/${id}/credits?lang=${lang}`),
+    enabled: enabled && id !== null,
+    retry: false,
+    staleTime: 30_000,
+  })
+}

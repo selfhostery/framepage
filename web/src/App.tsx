@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { useMe, useSetupStatus } from './api/auth'
 import { AppShell } from './components/AppShell'
 import { safeNext } from './lib/redirect'
+import { CreditsPage } from './pages/CreditsPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MoviePage } from './pages/MoviePage'
@@ -46,6 +47,7 @@ export function App() {
       <Route element={user ? <AppShell user={user} /> : <Navigate to={loginTarget} replace />}>
         <Route index element={<HomePage />} />
         <Route path="movies/:id" element={<MoviePage />} />
+        <Route path="movies/:id/credits" element={<CreditsPage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
         {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage />} />}

@@ -133,6 +133,14 @@ export const ACCOUNT_KEYS = [
   'posterLoadFails',
   'posterNoDefault',
   'posterHasDefault',
+  // credits.spec.ts: cast and crew on the movie page and in the full list (they only read; each test still has its own account).
+  'creditsRow',
+  'creditsList',
+  'creditsNarrow',
+  'creditsRussian',
+  'creditsEmpty',
+  'creditsJobs',
+  'creditsGone',
   // tokens.spec.ts: the access tokens belong to the account, so each test has its own.
   'tokensEmpty',
   'tokensCreate',

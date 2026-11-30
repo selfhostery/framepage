@@ -1,6 +1,6 @@
 # People: cast, crew and their pages
 
-> **Status: the data and the API for a movie's people are built (pull request 2); the screens and a person's page are not yet.** This document is the plan the pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
+> **Status: the data and the API for a movie's people (pull request 2) and the screens on a movie page and the full list (pull request 3) are built; a person's page is not yet.** This document is the plan the pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
 
 A movie's page shows who made it and who is in it, and every person has a page of their own with their films. People are a **shared catalog**, like movies: one person, one row, whichever movies and users they appear for.
 
@@ -14,16 +14,16 @@ A movie's page shows who made it and who is in it, and every person has a page o
 
 ### On the movie page
 
-Two rows of cards under the overview, the same in look: a photo, a name and what they did.
+**Built** (`web/src/components/MovieCredits.tsx`, between **Mine** and **About**). Two rows of cards under the overview, the same in look: a photo, a name and what they did.
 
 - **Cast** (*В ролях*): the first **12** in billing order, with their character. The row ends with a card *N more actors and M people in the crew →* to the full list.
 - **Makers** (*Создатели*): the key crew, **one card per person** with all of their key jobs ("Director, screenplay, producer"). Key jobs, in this order: director → screenplay (Screenplay, Writer) → story and the source (Story, Novel: "Novel") → composer (Original Music Composer) → director of photography → producer. Executive producers and everything else are in the full list. The row ends with *N more people in the crew →*.
 
-The key jobs and their order are a table in the code (`internal/catalog`), not in the database, so they can change without a migration. The ~20 most common job names are translated; others show as TMDB names them.
+The key jobs and their order are a table in the code (`internal/catalog`), not in the database, so they can change without a migration. The ~20 most common job names (and the departments) are translated in the web app (`web/src/lib/jobs.ts`); others show as TMDB names them.
 
 ### Full list: `/movies/:id/credits`
 
-A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
+**Built** (`web/src/pages/CreditsPage.tsx`; tabs below 720px wide). The cards and rows are plain elements until pull request 4 adds a person's page and wraps them in links. A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
 
 - **Actors** in billing order, with their characters.
 - **Crew** grouped by department in a fixed order: directing, writing, production, sound and music, camera, editing, art, costume and make-up, visual effects, then the rest (lighting, crew, …). A person with several jobs in one department is listed once with all of them.
@@ -85,7 +85,7 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 
 1. **This design** (`docs/people.md`, roadmap link).
 2. **People and credits, API** (done): the migration, import of credits, the backfill task, `cast`/`makers` in a movie's answer, `GET /api/movies/{id}/credits`, profile sizes in `/api/images`, `directors` replaced; tests; `api/openapi.yaml`, `docs/database.md`.
-3. **The movie page and the full list**: the two rows and `/movies/:id/credits`, with UI tests.
+3. **The movie page and the full list** (done): the two rows and `/movies/:id/credits`, with UI tests.
 4. **A person's page**: `GET /api/people/{id}` with its import, `/people/:id`, with API and UI tests.
 
 ## Later
