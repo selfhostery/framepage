@@ -214,6 +214,8 @@ There are three kinds of tests, in this order of importance:
 2. **API tests** (Go `httptest`) — every endpoint: status codes, headers, JSON, errors.
 3. **Unit tests** — small pieces of tricky logic.
 
+**CI.** GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs all of it on every pull request and every change of `main`, in three jobs side by side: **Go** (`gofmt`, `go vet`, the unit tests, then the API tests of `internal/server`), **Web app** (`npm ci`, lint, type check, build) and **UI tests** (the same `compose.test.yaml` stand as below; when it fails, the Playwright report and traces are kept for 14 days as the run's `playwright-report` artifact). A pull request can be merged into `main` only when all three pass. Actions are pinned to commit hashes, with the version in a comment.
+
 ### Go checks and tests
 
 ```sh

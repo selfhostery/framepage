@@ -95,9 +95,10 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 ## Pull requests
 
 - Every change reaches `main` through a pull request; nothing is pushed to `main` directly. GitHub enforces it with two rulesets on `main`:
-  - **for everyone, including administrators:** no direct pushes, no force pushes, `main` can't be deleted, linear history, every review conversation resolved, **squash merge only** (other branches may be merged any way);
+  - **for everyone, including administrators:** no direct pushes, no force pushes, `main` can't be deleted, linear history, every review conversation resolved, **squash merge only** (other branches may be merged any way), and the CI jobs **Go**, **Web app** and **UI tests** passed;
   - **the owner's approval:** one approving review from a code owner ([.github/CODEOWNERS](.github/CODEOWNERS)); a new commit dismisses the approval. Repository administrators may bypass only this one, and only when merging a pull request (`gh pr merge <N> --squash --admin`) — that is how the owner's own pull requests are merged, since GitHub doesn't let authors approve their own.
 - One pull request is one step that makes sense on its own. Its description says what changed and why, in plain English.
 - Commit messages: one short summary line; the details go in the pull request description.
 - Before opening a pull request: the checks and the full test suite pass, and the docs are up to date.
+- **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same checks and tests on every pull request: jobs **Go**, **Web app** and **UI tests**. All three must pass before a pull request can be merged (a required check on `main`). Details: [docs/development.md](docs/development.md#checks-and-tests).
 - [CodeRabbit](https://coderabbit.ai/) reviews every pull request automatically, using this file as its guidelines; its settings are in [.coderabbit.yaml](.coderabbit.yaml). Read its comments and either fix them or reply why not. Its pre-merge checks flag missing doc updates (warning) and secrets or personal data (error).
