@@ -78,7 +78,9 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_to_my_list",
 		Description: "Put a movie on the user's list with a status (planning = plan to watch, completed = watched, dropped). Get the id from search_movies first. A movie already on the list is left as it is (added is false).",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &f, OpenWorldHint: &f},
+		// Write tools are not idempotent: a client may repeat such a call on its
+		// own, and if the list changed in between, the repeat would undo that.
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &f},
 	}, t.addToMyList)
 
 	updateSchema, err := jsonschema.For[updateIn](nil)
@@ -95,13 +97,13 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 			"A movie with status planning has no rating: rating it is refused, and moving a rated movie to planning removes its rating, " +
 			"so confirm that with the user before doing it.",
 		// Destructive (the default): moving a rated movie to planning removes its rating.
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &f},
+		Annotations: &mcp.ToolAnnotations{OpenWorldHint: &f}, // destructive by default
 		InputSchema: updateSchema,
 	}, t.updateMyMovie)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "remove_from_my_list",
 		Description: "Take a movie off the user's list (the movie stays in the shared catalog). Returns the removed entry, so it can be put back with add_to_my_list and update_my_movie. Ask the user before removing.",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: &f}, // destructive by default
+		Annotations: &mcp.ToolAnnotations{OpenWorldHint: &f}, // destructive by default
 	}, t.removeFromMyList)
 	return s
 }

@@ -145,11 +145,16 @@ func TestMCPToolsListFollowsScopes(t *testing.T) {
 	if a := all["get_movie"].Annotations; a == nil || a.ReadOnlyHint || !a.IdempotentHint || *a.DestructiveHint {
 		t.Errorf("get_movie imports, so it is idempotent but not read-only: %+v", a)
 	}
-	if a := all["remove_from_my_list"].Annotations; a == nil || !a.IdempotentHint || a.DestructiveHint != nil && !*a.DestructiveHint {
-		t.Errorf("remove must be destructive: %+v", a)
+	// Write tools are never idempotent (a client could repeat them on its own); remove and update are destructive.
+	for _, n := range []string{"add_to_my_list", "update_my_movie", "remove_from_my_list"} {
+		if a := all[n].Annotations; a == nil || a.IdempotentHint || a.ReadOnlyHint {
+			t.Errorf("%s: %+v", n, a)
+		}
 	}
-	if a := all["update_my_movie"].Annotations; a == nil || !a.IdempotentHint || a.ReadOnlyHint || a.DestructiveHint != nil && !*a.DestructiveHint {
-		t.Errorf("update: %+v", a)
+	for _, n := range []string{"update_my_movie", "remove_from_my_list"} {
+		if a := all[n].Annotations; a.DestructiveHint != nil && !*a.DestructiveHint {
+			t.Errorf("%s must be destructive: %+v", n, a)
+		}
 	}
 	for n, tool := range all {
 		if tool.Description == "" || tool.OutputSchema == nil {

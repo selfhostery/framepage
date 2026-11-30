@@ -2,7 +2,7 @@
 
 > **Status: built.** The endpoint and the six tools work (code: `internal/mcptools` and `internal/server/mcp.go`). Tokens are made with `POST /api/me/tokens` until the **Access tokens** screen in Settings is built (see [Pull requests](#pull-requests)).
 
-Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what did I rate highest this year?", "add Arrival to my list", "I watched Dune yesterday, 8 out of 10".
+Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what are my highest-rated movies?", "add Arrival to my list", "I watched Dune, 8 out of 10".
 
 ## Principles
 
@@ -57,9 +57,11 @@ Six tools (three for a `read`-only token). Their names are verbs about *my list*
 | `search_movies` | read | read-only | Finds movies by title, the same way the web app's search does |
 | `get_movie` | read | idempotent (imports a new movie into the shared catalog) | Everything about one movie, and my status and rating |
 | `list_my_movies` | read | read-only | My list, filtered by status and sorted |
-| `add_to_my_list` | write | idempotent | Puts a movie on my list with a status |
-| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating), idempotent | Changes the status and/or the rating of a movie on my list |
-| `remove_from_my_list` | write | destructive, idempotent | Takes a movie off my list |
+| `add_to_my_list` | write | not read-only | Puts a movie on my list with a status |
+| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie on my list |
+| `remove_from_my_list` | write | destructive | Takes a movie off my list |
+
+The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the list changed in between — the movie added again in the web app — a repeated removal or change would undo that.
 
 ### Movie ids
 
