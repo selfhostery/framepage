@@ -232,7 +232,7 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, listItemJSON{titleJSON: toTitleJSON(t, l, e.Status, true), AddedAt: e.AddedAt})
+	writeJSON(w, status, listItemJSON{titleJSON: toTitleJSON(t, l, e.Status, true), Rating: ratingFromHalves(e.Rating), AddedAt: e.AddedAt})
 }
 
 type listItemJSON struct {

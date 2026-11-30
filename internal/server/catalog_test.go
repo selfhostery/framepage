@@ -229,6 +229,17 @@ func TestPreviewImportsIntoTheCatalog(t *testing.T) {
 	}
 }
 
+// Adding a movie that is already rated answers with the entry as it is, rating included.
+func TestAddingARatedMovieAgainShowsItsRating(t *testing.T) {
+	_, _, user := movieEnv(t)
+	m := addToList(t, user, 157336, "completed", http.StatusCreated)
+	patchEntry(t, user, m.ID, map[string]any{"rating": 8.5}, http.StatusOK)
+	again := addToList(t, user, 157336, "planning", http.StatusOK)
+	if again.Status == nil || *again.Status != "completed" || again.Rating == nil || *again.Rating != 8.5 {
+		t.Fatalf("re-add: %+v", again)
+	}
+}
+
 func TestAddSavesToCatalogInBothLanguages(t *testing.T) {
 	_, _, user := movieEnv(t)
 	m := addToList(t, user, 157336, "planning", http.StatusCreated)
