@@ -30,7 +30,9 @@ type optionalDays struct {
 }
 
 func (o *optionalDays) UnmarshalJSON(b []byte) error {
-	o.set = true
+	// A fresh start for every value: with a repeated key the last one wins
+	// whole, never mixed with what an earlier one set.
+	*o = optionalDays{set: true}
 	if string(b) == "null" {
 		o.null = true
 		return nil

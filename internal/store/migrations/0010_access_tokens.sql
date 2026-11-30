@@ -2,7 +2,9 @@
 -- Personal access tokens: how an assistant (MCP) signs in instead of a browser.
 -- Like sessions, only the SHA-256 of the token is stored.
 CREATE TABLE access_tokens (
-    id           INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: an id is never given again after its token is deleted,
+    -- so a late "revoke" can't hit a newer token of the same user.
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name         TEXT NOT NULL,
     token_hash   TEXT NOT NULL UNIQUE,

@@ -152,3 +152,25 @@ func TestMigrationAccessTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A deleted token's id is never given to a newer one, so a late revoke of the
+// old id can't delete the new token.
+func TestTokenIDsAreNotReused(t *testing.T) {
+	s, u := tokenEnv(t)
+	ctx := context.Background()
+	now := time.Now()
+	first, err := s.CreateAccessToken(ctx, AccessToken{UserID: u.ID, Name: "a", Scopes: []string{"read"}, CreatedAt: now}, "hash-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteAccessToken(ctx, u.ID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.CreateAccessToken(ctx, AccessToken{UserID: u.ID, Name: "b", Scopes: []string{"read"}, CreatedAt: now}, "hash-b")
+	if err != nil || second.ID == first.ID {
+		t.Fatalf("second id = %d (first %d), %v", second.ID, first.ID, err)
+	}
+	if err := s.DeleteAccessToken(ctx, u.ID, first.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("late revoke: %v", err)
+	}
+}

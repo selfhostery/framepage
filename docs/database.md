@@ -173,7 +173,7 @@ Added in `0010_access_tokens.sql`. How an assistant (MCP) signs in instead of a 
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `id` | INTEGER | primary key | the token's id in the API |
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | the token's id in the API; never given to another token after this one is deleted, so a late revoke can't hit a newer token |
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose token it is; deleting the account deletes its tokens |
 | `name` | TEXT | not null | what the user calls it ("Claude Code on the laptop"), up to 100 characters |
 | `token_hash` | TEXT | not null, unique | SHA-256 of the token (`fpat_` + 43 characters), 64 hex characters |

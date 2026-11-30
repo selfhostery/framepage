@@ -289,3 +289,23 @@ func TestLastUsedIsRecordedOncePerHour(t *testing.T) {
 		t.Fatal("not updated after an hour")
 	}
 }
+
+// A repeated key counts as a whole: the last value wins, never mixed with an
+// earlier null (which would make a token that never expires).
+func TestCreateTokenRepeatedExpiryKey(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	resp := admin.do(t, http.MethodPost, "/api/me/tokens", `{"name":"x","scopes":["read"],"expiresInDays":null,"expiresInDays":30}`)
+	expectStatus(t, resp, http.StatusCreated)
+	var b struct {
+		ExpiresAt *time.Time `json:"expiresAt"`
+	}
+	decode(t, resp, &b)
+	if b.ExpiresAt == nil {
+		t.Fatal("the last value (30 days) must win over an earlier null")
+	}
+	e := expectError(t, admin.do(t, http.MethodPost, "/api/me/tokens", `{"name":"x","scopes":["read"],"expiresInDays":null,"expiresInDays":7}`), http.StatusUnprocessableEntity, "validation_failed")
+	if e.Fields["expiresInDays"] != "invalid" {
+		t.Fatalf("fields = %v", e.Fields)
+	}
+}
