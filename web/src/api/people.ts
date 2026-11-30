@@ -1,0 +1,69 @@
+import { useQuery } from '@tanstack/react-query'
+import type { Language } from '../i18n'
+import { api } from './client'
+import type { MovieSummary } from './catalog'
+
+/** One movie in a filmography group, with what the person did on it. */
+export interface FilmographyItem {
+  /** In the catalog or not: its id opens (and imports) it either way. `entry` is the user's own data when it is on their list. */
+  movie: MovieSummary
+  /** In an acting group: the character; null when unknown. */
+  character: string | null
+  /** In a crew group: the person's jobs on the movie in this group (TMDB's English names); [] when acting. */
+  jobs: string[]
+}
+
+export interface FilmographyGroup {
+  /** "Actor" or a crew job (TMDB's English name); a key job stands for its whole group. */
+  job: string
+  department: string
+  /** Newest first, undated last. */
+  items: FilmographyItem[]
+}
+
+/** A person's page (`GET /people/{id}`): every field is there, null when unknown. */
+export interface PersonPage {
+  id: string
+  name: string
+  /** The English spelling when the name shown is in another language and differs. */
+  originalName: string | null
+  /** TMDB's department: Acting, Directing, … */
+  knownFor: string | null
+  profilePath: string | null
+  /** YYYY-MM-DD */
+  birthday: string | null
+  deathday: string | null
+  placeOfBirth: string | null
+  biography: string | null
+  /** For the links to TMDB and IMDb; not an id to use with the API. */
+  tmdbId: number
+  imdbId: string | null
+  /** How many of the person's movies are on the user's list, and how many of those are completed. */
+  myList: { total: number; completed: number }
+  filmography: FilmographyGroup[]
+}
+
+/**
+ * A person by public id. The server imports them from TMDB the first time anyone
+ * opens them (this request waits for it); after that it reads our own data.
+ * Always asked again on opening: the user's statuses in it change elsewhere.
+ */
+export function usePerson(id: string | null, lang: Language) {
+  return useQuery({
+    queryKey: ['person', lang, id],
+    queryFn: () => api<PersonPage>(`/people/${id}?lang=${lang}`),
+    enabled: id !== null,
+    retry: false,
+    staleTime: 0, // the app's default would show a status that was changed on a movie page up to 30 seconds ago
+  })
+}
+
+/** The person's page on themoviedb.org. */
+export const tmdbPersonUrl = (tmdbId: number, lang: Language) =>
+  `https://www.themoviedb.org/person/${tmdbId}${lang === 'ru' ? '?language=ru-RU' : ''}`
+
+/** The person's page on IMDb. */
+export const imdbPersonUrl = (imdbId: string) => `https://www.imdb.com/name/${imdbId}/`
+
+/** The address of a person's page. */
+export const personPath = (person: { id: string }) => `/people/${person.id}`

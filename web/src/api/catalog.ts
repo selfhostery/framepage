@@ -338,7 +338,7 @@ export function useUndoPoster() {
 }
 
 /** Address of a TMDB image on OUR server (it keeps a copy); null when there is none. */
-export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' | 'w342' | 'w780' | 'w1280'): string | null {
+export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' | 'w342' | 'w780' | 'w1280' | 'h632'): string | null {
   return path ? `/api/images/${size}${path}` : null
 }
 

@@ -28,7 +28,7 @@ var (
 	ErrNoKey     = errors.New("catalog: no TMDB key configured")
 	ErrBadStatus = errors.New("catalog: unknown status")
 	ErrBadSort   = errors.New("catalog: unknown sort")
-	ErrNotFound  = errors.New("catalog: movie not found")
+	ErrNotFound  = errors.New("catalog: movie or person not found")
 )
 
 // Languages the catalog keeps texts in.
@@ -46,6 +46,8 @@ type Store interface {
 	TitleByPublicID(ctx context.Context, publicID string) (store.Title, error)
 	ImportTitle(ctx context.Context, t store.Title, credits []store.CreditInput, now time.Time) (store.Title, error)
 	CreditsOf(ctx context.Context, titleID int64) ([]store.CreditRow, error)
+	PersonByPublicID(ctx context.Context, publicID string) (store.Person, error)
+	SavePerson(ctx context.Context, d store.PersonDetails, now time.Time) error
 	NextWithoutCredits(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 	CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
@@ -128,6 +130,7 @@ type TMDB interface {
 	SearchMovies(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
 	Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error)
 	MoviePosters(ctx context.Context, key tmdb.Key, id int, lang string) ([]tmdb.Image, error)
+	Person(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Person, error)
 }
 
 // Opener decrypts the stored TMDB key (*secret.Box).
@@ -142,7 +145,8 @@ type Service struct {
 	Secrets Opener
 	Now     func() time.Time
 
-	imports singleflight.Group // imports of movies by TMDB id, see fetchAndSave
+	imports       singleflight.Group // imports of movies by TMDB id, see fetchAndSave
+	personImports singleflight.Group // imports of people by TMDB id, see personOrImport
 
 	// backfillTried holds the movies the credits backfill has already tried
 	// since the server started, so an hourly run doesn't fetch again a movie

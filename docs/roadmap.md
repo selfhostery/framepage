@@ -14,11 +14,10 @@ Every step below keeps these:
 
 ## 1. Movies — the first version
 
-Done: accounts with an administrator, open or closed registration, English and Russian, light and dark themes, one search over the shared catalog and TMDB that fills the catalog as people open movies, an overview of the catalog for the administrator, adding movies with a status, My list with filters and sorting, the movie page with half-star ratings and a personal poster.
+Done: accounts with an administrator, open or closed registration, English and Russian, light and dark themes, one search over the shared catalog and TMDB that fills the catalog as people open movies, an overview of the catalog for the administrator, adding movies with a status, My list with filters and sorting, the movie page with half-star ratings and a personal poster, cast and crew on the movie page with the full list and a page for every person with their films ([people.md](people.md)).
 
 Still to do before the first release:
 
-- **Cast and crew:** who is in a movie and who made it on its page, the full list, and a page for every person with their films. The design: [people.md](people.md); the data and the API for a movie's credits are built, the screens come next.
 - **User management** for the administrator: list users, reset a password, delete an account.
 - **Catalog refresh in the background:** movie data is brought up to date by age — released in the last three months daily, in the last year weekly, older monthly; a page shows the saved data at once and picks up fresher data when it arrives.
 - **Poster cache limits:** downloaded posters are cleaned up instead of growing without end.

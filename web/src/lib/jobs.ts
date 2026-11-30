@@ -9,6 +9,7 @@ type TFunction = ReturnType<typeof useTranslation>['t']
 // written "Director, screenplay, producer".
 
 const JOBS = {
+  Actor: 'job.actor',
   Director: 'job.director',
   Screenplay: 'job.screenplay',
   Writer: 'job.writer',
@@ -32,6 +33,7 @@ const JOBS = {
 } as const satisfies Record<string, MessageKey>
 
 const DEPARTMENTS = {
+  Acting: 'department.acting',
   Directing: 'department.directing',
   Writing: 'department.writing',
   Production: 'department.production',

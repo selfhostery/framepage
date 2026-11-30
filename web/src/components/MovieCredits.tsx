@@ -67,7 +67,7 @@ function CardRow({ id, title, link, to, more, children }: { id: string; title: s
           {link}
         </Link>
       </div>
-      {/* Focusable, so the keyboard can scroll the row (the cards themselves are not links yet). */}
+      {/* Focusable, so the keyboard can scroll the row (the arrow keys scroll it; the cards inside are links to the people). */}
       <ul aria-labelledby={id} tabIndex={0} className="flex gap-4 overflow-x-auto pb-3">
         {children}
         {more && (

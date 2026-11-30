@@ -136,3 +136,27 @@ func TestMovieLanguagesAndBadBody(t *testing.T) {
 		t.Fatalf("not JSON: %v", err)
 	}
 }
+
+func TestPerson(t *testing.T) {
+	c := fakeClient(t)
+	ctx := context.Background()
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	ru, err := c.Person(ctx, key, 525, "ru")
+	if err != nil || ru.ID != 525 || ru.Name != "Кристофер Нолан" || ru.Birthday != "1970-07-30" || ru.IMDbID == "" ||
+		ru.KnownFor != "Directing" || ru.ProfilePath != "/nolan.jpg" || ru.Biography == "" {
+		t.Fatalf("ru: %+v %v", ru, err)
+	}
+	if len(ru.MovieCredits.Cast) != 0 || len(ru.MovieCredits.Crew) < 10 {
+		t.Fatalf("credits: %d cast, %d crew", len(ru.MovieCredits.Cast), len(ru.MovieCredits.Crew))
+	}
+	en, err := c.Person(ctx, key, 3895, "en")
+	if err != nil || en.Name != "Michael Caine" || len(en.MovieCredits.Cast) == 0 || en.MovieCredits.Cast[0].Character == "" {
+		t.Fatalf("en: %+v %v", en, err)
+	}
+	if dead, err := c.Person(ctx, key, 1129, "en"); err != nil || dead.Deathday != "2018-02-09" {
+		t.Fatalf("deathday: %+v %v", dead, err)
+	}
+	if _, err := c.Person(ctx, key, 1, "en"); !errors.Is(err, tmdb.ErrNotFound) {
+		t.Fatalf("unknown person: %v", err)
+	}
+}
