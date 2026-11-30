@@ -7,7 +7,7 @@ What Framepage is going to do, roughly in order. It is a plan, not a promise: th
 Every step below keeps these:
 
 - **Private lists, shared catalog.** Each user's statuses, ratings and history are theirs alone. Data about a title is stored once per server and shared, and never shows who added it.
-- **Fast.** Pages read only the local database. Outside services (TMDB, Plex and the like) are called in the background or on an explicit action, never while a page opens — except the first open of a movie, or of a person's page, that the catalog doesn't have yet: that one waits for the import, so every page is drawn from our own data.
+- **Fast.** Pages read only the local database. Outside services (TMDB, Plex and the like) are called in the background or on an explicit action, never while a page opens — except the first open of a movie the catalog doesn't have yet, or of a person's page whose details it doesn't have yet: that one waits for the import, so every page is drawn from our own data.
 - **One API.** The web app, the Android app, the Telegram bot and AI assistants all use the same API and the same rules on the server.
 - **Simple to host.** One program with a built-in database.
 - **Ready for every kind of title.** A title has a type (`movie` now; later `series`, `anime`, `book`, `manga`). Things only one type has (seasons and episodes, volumes and chapters, editions) are added with that type, without changing the core.
