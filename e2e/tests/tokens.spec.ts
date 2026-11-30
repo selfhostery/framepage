@@ -150,7 +150,7 @@ test.describe('access tokens', () => {
   })
 
   test('the server’s complaint about the name shows at the field', async ({ page }) => {
-    await freshAccount(page, 'tokensValidation')
+    await freshAccount(page, 'tokensServerError')
     await page.route('**/api/me/tokens', (route) =>
       route.request().method() === 'POST'
         ? route.fulfill({ status: 422, json: { error: { code: 'validation_failed', message: 'some fields are invalid', fields: { name: 'too_long' } } } })

@@ -42,7 +42,10 @@ export function useCreateToken() {
   return useMutation({
     gcTime: 0,
     mutationFn: (input: AccessTokenInput) => api<AccessTokenCreated>('/me/tokens', post(input)),
-    onSettled: () => qc.invalidateQueries({ queryKey: tokensKey }),
+    // Not awaited: the new token must show even if the list is slow to reload.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: tokensKey })
+    },
   })
 }
 

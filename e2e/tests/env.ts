@@ -138,6 +138,7 @@ export const ACCOUNT_KEYS = [
   'tokensCreate',
   'tokensWrite',
   'tokensValidation',
+  'tokensServerError',
   'tokensWorks',
   'tokensRevoke',
   'tokensRussian',

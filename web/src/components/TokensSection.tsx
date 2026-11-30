@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { useCreateToken, useDeleteToken, useTokens, type AccessToken, type AccessTokenCreated, type AccessTokenInput } from '../api/tokens'
@@ -140,7 +141,9 @@ function NewTokenForm({ onCancel, onCreated }: { onCancel: () => void; onCreated
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const found = checkTokenName(name)
-    setLocal(found)
+    // flushSync: the error must be on the page before the field gets focus,
+    // so a screen reader reads it with the field.
+    flushSync(() => setLocal(found))
     if (found) {
       const input = (e.currentTarget as HTMLFormElement).elements.namedItem('tokenName')
       if (input instanceof HTMLInputElement) input.focus()
@@ -213,7 +216,8 @@ function NewTokenForm({ onCancel, onCreated }: { onCancel: () => void; onCreated
         <Button type="submit" disabled={create.isPending}>
           {create.isPending ? t('tokens.creating') : t('tokens.create')}
         </Button>
-        <Button variant="ghost" onClick={onCancel}>
+        {/* Not while creating: the token would be made and never shown. */}
+        <Button variant="ghost" onClick={onCancel} disabled={create.isPending}>
           {t('common.cancel')}
         </Button>
       </div>
