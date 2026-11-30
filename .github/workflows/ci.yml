@@ -1,5 +1,6 @@
 # Checks and tests for every pull request and every change of main. A pull
-# request can be merged into main only when all of them pass (ruleset on main).
+# request can be merged into main only when all of them pass (ruleset on main;
+# it names the jobs by their `name`, so renaming a job means updating it).
 # The same commands are in AGENTS.md and docs/development.md, to run by hand.
 name: CI
 
@@ -17,10 +18,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  go:
-    name: Go
+  # Each check is its own job, so a pull request shows which one failed.
+  go-lint:
+    name: "Go: lint"
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -36,13 +38,52 @@ jobs:
           fi
       - name: Static checks (go vet)
         run: go vet ./...
+
+  go-unit:
+    name: "Go: unit tests"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # Every package but internal/server: the store on a real SQLite file,
+      # the catalog with the fake TMDB, ids, auth, secrets, images.
       - name: Unit tests
         run: go test $(go list ./... | grep -v '/internal/server$')
-      - name: API tests
-        run: go test ./internal/server/
 
-  web:
-    name: Web app
+  go-api:
+    name: "Go: API tests"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # internal/server without the MCP tests: every endpoint over HTTP
+      # (httptest), with a real database and the fake TMDB; answers are checked
+      # against api/openapi.yaml.
+      - name: API tests
+        run: go test -skip '^TestMCP' ./internal/server/
+
+  go-mcp:
+    name: "Go: MCP tests"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # /mcp with the SDK's own client against the real handler (TestMCP* in
+      # internal/server): tokens, scopes, every tool, errors (docs/mcp.md).
+      - name: MCP tests
+        run: go test -run '^TestMCP' ./internal/server/
+
+  web-lint:
+    name: "Web: lint"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -57,11 +98,27 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - name: Lint
+      - name: ESLint
         run: npm run lint
-      - name: Type check
-        run: npm run typecheck
-      - name: Build
+
+  web-build:
+    name: "Web: build"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # The same Node as the development and test stands (compose.test.yaml).
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # npm run build type-checks (tsc -b) first, then builds with Vite.
+      - name: Type check and build
         run: npm run build
 
   e2e:
