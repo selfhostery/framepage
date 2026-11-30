@@ -52,7 +52,7 @@ func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	l := lang(r)
+	l := langOf(r)
 	items := make([]catalogItemJSON, 0, len(titles))
 	for _, t := range titles {
 		tx := t.Text(l)

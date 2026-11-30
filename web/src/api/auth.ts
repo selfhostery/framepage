@@ -65,7 +65,7 @@ export function useMe() {
     queryKey: meKey,
     queryFn: async () => {
       try {
-        return await api<User>('/auth/me')
+        return await api<User>('/me')
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
         throw e
@@ -80,7 +80,7 @@ export function useSetup() {
   return useMutation({
     mutationFn: (input: Credentials) => api<User>('/setup', post(input)),
     onSuccess: async (user) => {
-      // A /auth/me started before setup (answering "signed out") must not
+      // A /me started before setup (answering "signed out") must not
       // overwrite the administrator stored here.
       await qc.cancelQueries({ queryKey: meKey })
       clearAccountCache(qc)
@@ -186,7 +186,7 @@ export function useLogout() {
     // Only once the server confirms: if signing out fails the session is still
     // valid, so the user stays signed in and sees the error (UserMenu).
     onSuccess: async () => {
-      // A /auth/me still on its way (e.g. after a failed save) must not bring
+      // A /me still on its way (e.g. after a failed save) must not bring
       // the signed-out user back.
       await qc.cancelQueries({ queryKey: meKey })
       // Mark as signed out (the app is subscribed to this query, so it must be

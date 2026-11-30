@@ -109,7 +109,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Status *string        `json:"status"`
+		Status optString      `json:"status"` // null is refused, like in PATCH /api/me
 		Rating optionalRating `json:"rating"`
 	}
 	if !decodeJSON(w, r, &req) {
@@ -117,9 +117,12 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	var patch store.EntryPatch
 	p := problems{}
-	if req.Status != nil {
-		patch.Status = req.Status
-		if !slices.Contains(catalog.Statuses, *req.Status) {
+	switch {
+	case req.Status.null:
+		p.add("status", problemInvalid)
+	case req.Status.set:
+		patch.Status = req.Status.ptr()
+		if !slices.Contains(catalog.Statuses, req.Status.value) {
 			p.add("status", problemInvalid)
 		}
 	}
@@ -133,7 +136,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 		p.add("rating", checkRating(req.Rating.value))
 		patch.Rating = ratingHalves(&req.Rating.value)
 	}
-	if req.Status == nil && !req.Rating.set {
+	if !req.Status.set && !req.Rating.set {
 		p.add("body", problemRequired)
 	}
 	if len(p) > 0 {
@@ -164,10 +167,10 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
 }
 
-// PUT /api/list/{id} {status, rating, addedAt?} → 200 entry.
+// POST /api/list/{id}/restore {status, rating, addedAt?} → 201 entry.
 // Inserts the whole entry; used to undo a removal (keeps the original addedAt).
 // Never replaces: an existing entry is 409 already_in_list and stays as it is.
-func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	titleID, ok := s.titleIDParam(w, r)
 	if !ok {
@@ -208,5 +211,5 @@ func (s *server) handlePutEntry(w http.ResponseWriter, r *http.Request) {
 		s.writeEntryError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toEntryJSON(saved))
+	writeJSON(w, http.StatusCreated, toEntryJSON(saved))
 }

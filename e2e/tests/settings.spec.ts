@@ -1,6 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import { SIGNED_OUT } from './env'
 import { signInAs, signInWithForm } from './fixtures'
+
+/** Plays only the saving of the account (PATCH /api/me); reading it (GET) goes to the server. */
+const routePatchMe = (page: Page, handler: (route: Route) => unknown) =>
+  page.route('**/api/me', (route) => (route.request().method() === 'PATCH' ? handler(route) : route.fallback()))
 
 // Account settings: the name, the language and the theme, stored in the account.
 //
@@ -49,7 +53,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
 
   test('a name that is too long shows an error next to the field and is not sent', async ({ page }) => {
     let sent = false
-    await page.route('**/api/me', (route) => {
+    await routePatchMe(page, (route) => {
       sent = true
       return route.abort()
     })
@@ -71,7 +75,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
   })
 
   test('the complaint of the server about the name is shown next to the field too', async ({ page }) => {
-    await page.route('**/api/me', (route) =>
+    await routePatchMe(page, (route) =>
       route.fulfill({
         status: 422,
         json: { error: { code: 'validation_failed', message: 'some fields are invalid', fields: { displayName: 'too_long' } } },
@@ -88,7 +92,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
   })
 
   test('if saving the theme fails, the old theme comes back and the error is shown', async ({ page }) => {
-    await page.route('**/api/me', (route) =>
+    await routePatchMe(page, (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
     )
     await page.goto('/settings')
@@ -103,7 +107,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
   test('two choices saved one after another: the newer shows while waiting, and if both fail the saved theme comes back', async ({ page }) => {
     // Hold every save until the test lets it fail.
     const held: Array<() => Promise<void>> = []
-    await page.route('**/api/me', (route) => {
+    await routePatchMe(page, (route) => {
       held.push(() => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }))
     })
     await page.goto('/settings')
@@ -126,7 +130,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
   test('a save still waiting in line is not sent after signing out', async ({ page }) => {
     let patches = 0
     const held: Array<() => Promise<void>> = []
-    await page.route('**/api/me', (route) => {
+    await routePatchMe(page, (route) => {
       patches++
       held.push(() => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }))
     })
@@ -149,9 +153,9 @@ test.describe('on the shared administrator (nothing is saved)', () => {
 
   test('choosing the language the interface already shows saves it in the account', async ({ page }) => {
     let sent: unknown
-    await page.route('**/api/me', async (route) => {
+    await routePatchMe(page, async (route) => {
       sent = route.request().postDataJSON()
-      const me = await (await page.request.get('/api/auth/me')).json()
+      const me = await (await page.request.get('/api/me')).json()
       await route.fulfill({ json: { ...me, preferences: { ...me.preferences, locale: 'en' } } })
     })
     await page.goto('/settings')
@@ -162,7 +166,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
   })
 
   test('if saving the language fails, the old language comes back', async ({ page }) => {
-    await page.route('**/api/me', (route) =>
+    await routePatchMe(page, (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
     )
     await page.goto('/settings')
@@ -252,7 +256,7 @@ test.describe('with their own account', () => {
     await expect(interfaceSaved(page, 'Интерфейс')).toHaveText('✓ Сохранено')
 
     // Saved in the account, not only in this browser.
-    const me = (await (await page.request.get('/api/auth/me')).json()) as { preferences: { locale: string } }
+    const me = (await (await page.request.get('/api/me')).json()) as { preferences: { locale: string } }
     expect(me.preferences.locale).toBe('ru')
 
     await page.reload()
@@ -287,7 +291,7 @@ test.describe('with their own account', () => {
     await chooseTheme(page, 'Dark')
     await expect(html(page)).toHaveAttribute('data-theme', 'dark')
     await expect(interfaceSaved(page)).toHaveText('✓ Saved')
-    const me = (await (await page.request.get('/api/auth/me')).json()) as { preferences: { theme: string } }
+    const me = (await (await page.request.get('/api/me')).json()) as { preferences: { theme: string } }
     expect(me.preferences.theme).toBe('dark')
 
     await page.reload()

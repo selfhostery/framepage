@@ -49,6 +49,38 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
+// optEntryColumns are the entry's columns of a LEFT JOIN: all NULL when the
+// user has no entry. Scan them into a nullEntry.
+const optEntryColumns = `e.status, e.rating, e.added_at, e.updated_at`
+
+// nullEntry receives optEntryColumns.
+type nullEntry struct {
+	status, added, updated sql.NullString
+	rating                 sql.NullInt64
+}
+
+func (n *nullEntry) dest() []any { return []any{&n.status, &n.rating, &n.added, &n.updated} }
+
+// entry is the user's entry, nil if the columns were NULL.
+func (n nullEntry) entry(userID, titleID int64) (*Entry, error) {
+	if !n.status.Valid {
+		return nil, nil
+	}
+	e := Entry{UserID: userID, TitleID: titleID, Status: n.status.String}
+	if n.rating.Valid {
+		v := int(n.rating.Int64)
+		e.Rating = &v
+	}
+	var err error
+	if e.AddedAt, err = parseTime(n.added.String); err != nil {
+		return nil, err
+	}
+	if e.UpdatedAt, err = parseTime(n.updated.String); err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
 const entryColumns = `e.user_id, e.title_id, e.status, e.rating, e.added_at, e.updated_at`
 
 // AddEntry puts a work into the user's list. If it is already there, the

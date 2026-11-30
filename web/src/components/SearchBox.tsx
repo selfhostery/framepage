@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { User } from '../api/auth'
-import { useAddToList, useCatalogSearch, useTMDBSearch, type Movie } from '../api/catalog'
+import { useAddToList, useCatalogSearch, useTMDBSearch, type MovieSummary } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID, useMoviePreview } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
@@ -77,7 +77,7 @@ export function SearchBox({ user }: { user: User }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  const openPreview = (m: Movie) => {
+  const openPreview = (m: MovieSummary) => {
     setOpen(false)
     preview.open(m.id)
   }
@@ -169,7 +169,7 @@ function Note({ children }: { children: ReactNode }) {
   return <p className="mx-1.5 my-1 rounded-xl bg-bg px-3 py-2.5 text-sm text-muted">{children}</p>
 }
 
-function ResultRow({ movie: m, active, id, onOpen }: { movie: Movie; active: boolean; id: string; onOpen: () => void }) {
+function ResultRow({ movie: m, active, id, onOpen }: { movie: MovieSummary; active: boolean; id: string; onOpen: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const add = useAddToList(locale)
@@ -189,8 +189,8 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: Movie; active: boo
         {sub && <div className="truncate text-xs text-muted">{sub}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
-        {m.status ? (
-          <StatusChip status={m.status} />
+        {m.entry ? (
+          <StatusChip status={m.entry.status} />
         ) : (
           <button
               type="button"
@@ -199,7 +199,7 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: Movie; active: boo
                 add.mutate(
                   { id: m.id, status: 'planning' },
                   {
-                    onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.status]) })),
+                    onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })),
                     onError: (err) => toast.show(movieErrorMessage(t, err)),
                   },
                 )

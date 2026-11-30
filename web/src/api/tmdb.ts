@@ -4,9 +4,10 @@ import { api } from './client'
 /** The server's TMDB key as the administrator sees it (the key itself never leaves the server). */
 export interface TMDBKeyInfo {
   configured: boolean
-  format?: 'token' | 'api_key'
-  last4?: string
-  checkedAt?: string
+  /** null (like the two below) when no key is set. */
+  format: 'token' | 'api_key' | null
+  last4: string | null
+  checkedAt: string | null
 }
 
 export const tmdbKeyKey = ['admin', 'tmdb'] as const
@@ -34,7 +35,7 @@ export function useDeleteTMDBKey() {
     mutationFn: () => api<void>('/admin/tmdb', { method: 'DELETE' }),
     onSuccess: async () => {
       await qc.cancelQueries({ queryKey: tmdbKeyKey })
-      qc.setQueryData(tmdbKeyKey, { configured: false })
+      qc.setQueryData<TMDBKeyInfo>(tmdbKeyKey, { configured: false, format: null, last4: null, checkedAt: null })
     },
   })
 }

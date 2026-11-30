@@ -331,7 +331,7 @@ func TestSetupSessionFailureThenSignIn(t *testing.T) {
 	expectError(t, c.do(t, http.MethodPost, "/api/setup", adminCreds), http.StatusConflict, "already_set_up")
 	fs.set("CreateSession", false)
 	expectStatus(t, c.login(t, adminEmail, adminPassword), http.StatusOK)
-	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusOK)
 }
 
 func TestLoginDatabaseErrors(t *testing.T) {
@@ -360,9 +360,9 @@ func TestLogoutDatabaseError(t *testing.T) {
 		t.Fatal("the cookie must stay when the session wasn't deleted")
 	}
 	fs.set("DeleteSession", false)
-	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusOK)
 	expectStatus(t, c.do(t, http.MethodPost, "/api/auth/logout", nil), http.StatusNoContent)
-	expectError(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusUnauthorized, "unauthenticated")
+	expectError(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 }
 
 // A database error while reading the session is a 500, not "signed out":
@@ -371,12 +371,12 @@ func TestSessionLoadDatabaseError(t *testing.T) {
 	env, fs := newFlakyEnv(t)
 	c := env.setupAdmin(t)
 	fs.set("UserBySession", true)
-	expectInternal(t, c.do(t, http.MethodGet, "/api/auth/me", nil))
+	expectInternal(t, c.do(t, http.MethodGet, "/api/me", nil))
 	if c.cookie(sessionCookie) == nil {
 		t.Fatal("a database error must not clear the session cookie")
 	}
 	fs.set("UserBySession", false)
-	expectStatus(t, c.do(t, http.MethodGet, "/api/auth/me", nil), http.StatusOK)
+	expectStatus(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusOK)
 }
 
 func TestRegistrationStatusDatabaseError(t *testing.T) {
@@ -423,7 +423,7 @@ func TestUpdateMeDatabaseError(t *testing.T) {
 	fs.set("UpdateProfile", true)
 	expectInternal(t, c.do(t, http.MethodPatch, "/api/me", map[string]string{"displayName": "Victor", "theme": "dark"}))
 	var u userBody
-	decode(t, c.do(t, http.MethodGet, "/api/auth/me", nil), &u)
+	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &u)
 	if u.DisplayName != "" || u.Preferences.Theme != "system" {
 		t.Fatalf("a failed save must change nothing: %+v", u)
 	}
@@ -515,7 +515,7 @@ func TestEntryDatabaseErrors(t *testing.T) {
 		fs.set("UpdateEntry", true)
 		expectInternal(t, update(user, m.ID))
 		fs.set("UpdateEntry", false)
-		if l := myList(t, user, "en"); l[0].Rating != nil {
+		if l := myList(t, user, "en"); l[0].Entry.Rating != nil {
 			t.Fatalf("a failed update must not change the entry: %+v", l[0])
 		}
 		expectStatus(t, update(user, m.ID), http.StatusOK)
@@ -539,12 +539,12 @@ func TestEntryDatabaseErrors(t *testing.T) {
 			path := fmt.Sprintf("/api/list/%s", m.ID)
 			expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
 			fs.set(method, true)
-			expectInternal(t, user.do(t, http.MethodPut, path, body))
+			expectInternal(t, user.do(t, http.MethodPost, path+"/restore", body))
 			fs.set(method, false)
 			if l := myList(t, user, "en"); len(l) != 0 {
 				t.Fatalf("a failed restore must not add the entry: %+v", l)
 			}
-			expectStatus(t, user.do(t, http.MethodPut, path, body), http.StatusOK)
+			expectStatus(t, user.do(t, http.MethodPost, path+"/restore", body), http.StatusCreated)
 		})
 	}
 }
@@ -571,7 +571,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 				_, fs, user := movieClient(t)
 				m := addEN(t, user, 157336)
 				fs.set(method, true)
-				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster", m.ID), map[string]any{"lang": "en", "path": "/interstellar-en-2.jpg"}))
+				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=en", m.ID), map[string]any{"path": "/interstellar-en-2.jpg"}))
 				fs.set(method, false)
 				if d := details(t, user, 157336, "en"); d.PosterCustom {
 					t.Fatalf("a failed save must change nothing: %+v", d)
@@ -585,7 +585,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		m := addEN(t, user, 157336)
 		setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
 		fs.set("ClearPosterChoice", true)
-		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster", m.ID), map[string]any{"lang": "en", "path": nil}))
+		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=en", m.ID), map[string]any{"path": nil}))
 		fs.set("ClearPosterChoice", false)
 		if d := details(t, user, 157336, "en"); !d.PosterCustom {
 			t.Fatalf("a failed clear must keep the choice: %+v", d)
@@ -610,7 +610,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		fs.set("ApplyPosterChoices", true)
 		// The entry is saved, so the add succeeds (with the default poster) even
 		// though the user's own poster could not be applied.
-		resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning", "lang": "en"})
+		resp := user.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": pidOf(157336), "status": "planning"})
 		expectStatus(t, resp, http.StatusCreated)
 		fs.set("ApplyPosterChoices", false)
 		if d := details(t, user, 157336, "en"); d.PosterPath == "" {

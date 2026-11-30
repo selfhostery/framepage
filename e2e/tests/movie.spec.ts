@@ -11,7 +11,7 @@ import { gotoMovie, signInAs } from './fixtures'
 async function start(page: Page, key: AccountKey, tmdbId?: number, status = 'planning') {
   await signInAs(page, key)
   if (tmdbId !== undefined) {
-    const res = await page.request.post('/api/list', { data: { id: movieId(tmdbId), status, lang: 'en' } })
+    const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status } })
     expect(res.status(), await res.text()).toBeLessThan(300)
   }
 }
@@ -194,8 +194,8 @@ test('undo that fails says so and keeps Undo for another try', async ({ page }) 
   await expect(mine(page)).toContainText('This movie isn’t in your list.')
 
   let failed = false
-  await page.route('**/api/list/*', (route) => {
-    if (route.request().method() === 'PUT' && !failed) {
+  await page.route('**/api/list/*/restore', (route) => {
+    if (!failed) {
       failed = true
       return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
     }
@@ -215,10 +215,8 @@ test('undo when the movie is already back in the list says so and does not offer
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await expect(mine(page)).toContainText('This movie isn’t in your list.')
 
-  await page.route('**/api/list/*', (route) =>
-    route.request().method() === 'PUT'
-      ? route.fulfill({ status: 409, json: { error: { code: 'already_in_list', message: 'this movie is already in your list' } } })
-      : route.continue(),
+  await page.route('**/api/list/*/restore', (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'already_in_list', message: 'this movie is already in your list' } } }),
   )
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(toast(page)).toContainText('“Parasite” is already in your list.')

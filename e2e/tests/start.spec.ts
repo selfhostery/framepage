@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { SIGNED_OUT } from './env'
 
 // The start page ("My list") and the app around it. Language and theme live in the
 // settings (settings.spec.ts); search and adding movies are in search.spec.ts.
@@ -21,10 +22,21 @@ test('the start page is my list, empty until a movie is added', async ({ page })
   await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
 })
 
-test('the server answers health checks', async ({ request }) => {
-  const res = await request.get('/api/health')
-  expect(res.status()).toBe(200)
-  expect(await res.json()).toMatchObject({ status: 'ok' })
+test('the server answers health checks, and tells its version only to a signed-in user', async ({ page, playwright, baseURL }) => {
+  const signedIn = await page.request.get('/api/health')
+  expect(signedIn.status()).toBe(200)
+  const body = (await signedIn.json()) as { status: string; version: string | null }
+  expect(body.status).toBe('ok')
+  expect(typeof body.version).toBe('string')
+
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+  try {
+    const res = await anonymous.get('/api/health')
+    expect(res.status()).toBe(200)
+    expect(await res.json()).toEqual({ status: 'ok', version: null })
+  } finally {
+    await anonymous.dispose()
+  }
 })
 
 test('says so when the list cannot be loaded', async ({ page }) => {

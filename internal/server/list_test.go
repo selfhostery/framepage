@@ -9,9 +9,8 @@ import (
 
 type listBody struct {
 	Items []struct {
-		Title  string   `json:"title"`
-		Status string   `json:"status"`
-		Rating *float64 `json:"rating"`
+		Title string     `json:"title"`
+		Entry *entryBody `json:"entry"`
 	} `json:"items"`
 	Counts map[string]int `json:"counts"`
 }
@@ -102,7 +101,7 @@ func TestListItemsKeepRating(t *testing.T) {
 	env, _, user := movieEnv(t)
 	seedList(t, env, user)
 	l := getList(t, user, "lang=en&sort=rating")
-	if l.Items[0].Rating == nil || *l.Items[0].Rating != 9 || l.Items[2].Rating == nil || *l.Items[2].Rating != 7.5 || l.Items[4].Rating != nil {
+	if l.Items[0].Entry.Rating == nil || *l.Items[0].Entry.Rating != 9 || l.Items[2].Entry.Rating == nil || *l.Items[2].Entry.Rating != 7.5 || l.Items[4].Entry.Rating != nil {
 		t.Fatalf("ratings: %+v", l.Items)
 	}
 }

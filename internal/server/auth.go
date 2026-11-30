@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"framepage/internal/auth"
 	"framepage/internal/store"
@@ -166,9 +167,14 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok := false
-	if known {
+	switch {
+	case utf8.RuneCountInString(req.Password) > passwordMax:
+		// Longer than any password can be set: refuse without hashing it.
+		// Counted and answered like a wrong password, so it reveals nothing.
+		err = nil // (an unknown e-mail's "not found" is not a failure here)
+	case known:
 		ok, err = auth.VerifyPassword(ctx, req.Password, u.PasswordHash)
-	} else {
+	default:
 		err = auth.BurnTime(ctx, req.Password)
 	}
 	if ctx.Err() != nil {
@@ -216,7 +222,7 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// GET /api/auth/me → the signed-in user, or 401 unauthenticated.
+// GET /api/me → the signed-in user, or 401 unauthenticated.
 func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	writeJSON(w, http.StatusOK, toUserJSON(u))

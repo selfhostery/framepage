@@ -51,7 +51,10 @@ paths:
       tags: [system]
       operationId: getHealth
       summary: Is the server up
-      description: Also checks that the database answers. The response is never cached.
+      description: |
+        Also checks that the database answers. The response is never cached.
+        Anyone may call it (health checks need only the 200), but the server's
+        `version` is told to a signed-in user only: `null` for anyone else.
       responses:
         "200":
           description: The server and its database work.
@@ -143,6 +146,13 @@ paths:
         address gets 4 times as many failures. While locked, even the right
         password is refused, without checking it: 429 `too_many_attempts`. A
         successful sign-in starts the e-mail's count over (not the address's).
+
+        A password longer than the longest one that can be set (256 characters)
+        is not hashed: it is counted and answered exactly like a wrong password.
+
+        **A new session replaces the old one.** If the request carries a session
+        cookie (also of another user), that session is deleted before the new one
+        is created. `POST /api/setup` and `POST /api/register` do the same.
       requestBody:
         required: true
         content:
@@ -209,7 +219,7 @@ paths:
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/auth/me:
+  /api/me:
     get:
       tags: [accounts]
       operationId: getMe
@@ -226,8 +236,6 @@ paths:
               example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
-
-  /api/me:
     patch:
       tags: [accounts]
       operationId: updateMe
@@ -512,7 +520,7 @@ paths:
         - session: []
       responses:
         "200":
-          description: "The current key, or only `configured: false` when none is set."
+          description: "The current key; `format`, `last4` and `checkedAt` are `null` when none is set."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TMDBKey" }
@@ -678,7 +686,7 @@ paths:
         Movies that anyone on this server has added, found by any of their titles
         (original, Russian, English): every word of the query matches the start of
         a word in a title, case and accents don't matter and `ё` is `е`. Movies
-        in the signed-in user's own list come first and carry their `status`.
+        in the signed-in user's own list come first and carry their `entry`.
         Answers at once and never calls TMDB. Nobody can tell who added what.
       security:
         - session: []
@@ -697,10 +705,10 @@ paths:
                 properties:
                   results:
                     type: array
-                    items: { $ref: "#/components/schemas/Movie" }
+                    items: { $ref: "#/components/schemas/MovieSummary" }
               example:
                 results:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -713,7 +721,7 @@ paths:
         Asks TMDB (the first page of results) with the server's key; only an
         explicit search calls TMDB. Every result carries its public `id` (it is
         known without the catalog, so the same id is used whether or not the movie
-        is in the catalog yet), and `status` when it is in the user's list. Without a TMDB
+        is in the catalog yet), and `entry` when it is in the user's list (else `null`). Without a TMDB
         key it answers `available: false` and no results, so clients can search
         the catalog only.
       security:
@@ -734,11 +742,11 @@ paths:
                   available: { type: boolean }
                   results:
                     type: array
-                    items: { $ref: "#/components/schemas/Movie" }
+                    items: { $ref: "#/components/schemas/TMDBMovie" }
               example:
                 available: true
                 results:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: null, voteAverage: 8.4 }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null, voteAverage: 8.4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
@@ -768,7 +776,7 @@ paths:
         - $ref: "#/components/parameters/Lang"
       responses:
         "200":
-          description: The movie, with its details, and the user's `status` and `entry` (null and absent when it is not in their list).
+          description: The movie, with its details, and the user's `entry` (`null` when it is not in their list).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Movie" }
@@ -789,7 +797,7 @@ paths:
                 voteAverage: 8.4
                 voteCount: 1000
                 posterCustom: false
-                status: null
+                entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a movie id, or the catalog doesn't have the movie and TMDB doesn't know it (`movie_not_found`)."
@@ -813,7 +821,8 @@ paths:
         `lang`. `counts` always covers the whole list, whatever the filter, so a
         client can show the number next to every filter. Sorting by title uses
         the collation of `lang`; sorting by year or rating puts movies without
-        one last; ties go to the most recently added. Lists are private.
+        one last; ties go to the most recently added. Lists are private. Every
+        item's `entry` is the user's own data for it.
       security:
         - session: []
       parameters:
@@ -846,7 +855,7 @@ paths:
                 properties:
                   items:
                     type: array
-                    items: { $ref: "#/components/schemas/ListItem" }
+                    items: { $ref: "#/components/schemas/MovieSummary" }
                   counts:
                     type: object
                     description: Entries per status over the whole list, and `all` for the total.
@@ -861,7 +870,7 @@ paths:
                       dropped: { type: integer, minimum: 0 }
               example:
                 items:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
                 counts: { all: 1, planning: 1, in_progress: 0, completed: 0, paused: 0, dropped: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
@@ -883,9 +892,12 @@ paths:
         A movie that is already in the catalog is added without TMDB, so adding
         works without a TMDB key. A new one is fetched from TMDB in every
         language and saved to the catalog first. A movie that is already in the
-        user's list is left exactly as it was (200 instead of 201).
+        user's list is left exactly as it was (200 instead of 201). The answer
+        is the movie in the language of `lang`, with its `entry`.
       security:
         - session: []
+      parameters:
+        - $ref: "#/components/parameters/Lang"
       requestBody:
         required: true
         content:
@@ -897,23 +909,20 @@ paths:
               properties:
                 id: { $ref: "#/components/schemas/MovieId" }
                 status: { $ref: "#/components/schemas/Status" }
-                lang:
-                  type: string
-                  description: The language of the title and poster in the answer, `ru` or `en`; anything else is `en`.
-            example: { id: n8q90q3jgz, status: planning, lang: en }
+            example: { id: n8q90q3jgz, status: planning }
       responses:
         "200":
           description: It was already in the user's list; the existing entry, unchanged.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ListItem" }
-              example: { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+              schema: { $ref: "#/components/schemas/MovieSummary" }
+              example: { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
         "201":
           description: Added.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ListItem" }
-              example: { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z" }
+              schema: { $ref: "#/components/schemas/MovieSummary" }
+              example: { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -926,7 +935,7 @@ paths:
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`id` is missing (`required`) or not a movie id (`invalid`), or `status` is not a status (`invalid`) (`validation_failed`)."
+          description: "`id` or `status` is missing (`required`), `id` is not a movie id or `status` is not a status (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -982,7 +991,7 @@ paths:
         "422":
           description: |
             A field is wrong (`validation_failed`). `status`: `invalid` (not a
-            status). `rating`: `invalid` (not a number from 0.5 to 10 in steps
+            status, or `null`). `rating`: `invalid` (not a number from 0.5 to 10 in steps
             of 0.5), or `not_allowed` (the movie is, or would become,
             `planning`: a movie the user only plans to watch has no rating).
             `body`: `required` (no field was sent).
@@ -1001,7 +1010,7 @@ paths:
       summary: Remove a movie from the user's list
       description: |
         Answers with the entry that was removed, so a client can offer "Undo"
-        by sending it back with `PUT`. The movie stays in the shared catalog.
+        by sending it back to `POST /api/list/{id}/restore`. The movie stays in the shared catalog.
       security:
         - session: []
       responses:
@@ -1016,26 +1025,34 @@ paths:
         "404": { $ref: "#/components/responses/NotInList" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
-    put:
+
+  /api/list/{id}/restore:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/MovieId" }
+        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
+    post:
       tags: [list]
       operationId: restoreListEntry
-      summary: Put a whole entry into the user's list (undo of a removal)
+      summary: Put a whole entry back into the user's list (undo of a removal)
       description: |
         Adds the entry back. It never replaces: if the user already has an
         entry for this movie (a newer one), nothing changes and the answer is
-        409 `already_in_list`. It takes
-        exactly what `DELETE` answered, so "Undo" sends that back as it is;
-        `updatedAt` is ignored (the server decides it). The original `addedAt` is kept, unless it is in the future.
+        409 `already_in_list`. It takes exactly what `DELETE` answered, so
+        "Undo" sends that back as it is; `updatedAt` is ignored (the server
+        decides it). The original `addedAt` is kept, unless it is in the future.
       security:
         - session: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/EntryPut" }
+            schema: { $ref: "#/components/schemas/EntryRestore" }
             example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z" }
       responses:
-        "200":
+        "201":
           description: The entry as saved.
           content:
             application/json:
@@ -1069,6 +1086,7 @@ paths:
                   fields: { status: invalid }
         "500": { $ref: "#/components/responses/Internal" }
 
+
   /api/list/{id}/posters:
     parameters:
       - name: id
@@ -1092,11 +1110,7 @@ paths:
       security:
         - session: []
       parameters:
-        - name: lang
-          in: query
-          required: true
-          schema: { type: string, enum: [ru, en] }
-          description: The interface language.
+        - $ref: "#/components/parameters/Lang"
       responses:
         "200":
           description: The posters, the default one and the one the user sees now.
@@ -1130,16 +1144,6 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotInList" }
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
-        "422":
-          description: "`lang` is missing or not `ru` or `en` (`invalid`) (`validation_failed`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ValidationError" }
-              example:
-                error:
-                  code: validation_failed
-                  message: some fields are invalid
-                  fields: { lang: invalid }
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
@@ -1161,21 +1165,23 @@ paths:
         default poster itself, goes back to the default. No TMDB call. The choice
         stays when the movie is removed from the list and applies again when it
         comes back; it is shown only while the movie is in the list. A movie that
-        is not in the user's list is `not_in_list`.
+        is not in the user's list is `not_in_list`. `lang` says which language's
+        poster the choice is for.
       security:
         - session: []
+      parameters:
+        - $ref: "#/components/parameters/Lang"
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [lang, path]
+              required: [path]
               additionalProperties: false
               properties:
-                lang: { type: string, enum: [ru, en] }
                 path: { type: [string, "null"], pattern: '^/[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$', description: "A file name with a leading slash, no folders and no dots but the extension's, up to 100 characters before it; the same rule as for `/api/images`. Must be sent; `null` goes back to the default." }
-            example: { lang: en, path: /example-2.jpg }
+            example: { path: /example-2.jpg }
       responses:
         "200":
           description: The poster the user sees now, and the choice this call replaced.
@@ -1196,7 +1202,7 @@ paths:
         "404": { $ref: "#/components/responses/NotInList" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`lang` is not `ru` or `en` (`invalid`), or `path` is missing (`required`) or not a poster file name (`invalid`) (`validation_failed`)."
+          description: "`path` is missing (`required`) or not a poster file name (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -1213,9 +1219,12 @@ paths:
       operationId: getImage
       summary: A poster or backdrop
       description: |
-        Browsers load images only from here, never from TMDB. The first request
+        Images are served from the server's local copy: the first request
         downloads the file from TMDB and keeps it in the data folder; every later
-        one is served from there. `size` and `file` are the parts of a TMDB image
+        one is served from there. The one exception is the poster picker, which
+        shows the posters offered for choosing straight from TMDB's image server
+        (`imageBaseUrl` from `GET /api/list/{id}/posters`); only the poster the
+        user picks is then served from here. `size` and `file` are the parts of a TMDB image
         address (`posterPath` is `/file`): sizes `w92`, `w185`, `w342`, `w500`,
         `w780`, `w1280`; file names of letters, digits, `-` and `_` ending in
         `.jpg`, `.jpeg`, `.png` or `.webp`. Signed-in users only, so the server
@@ -1327,8 +1336,8 @@ components:
       properties:
         status: { type: string, const: ok }
         version:
-          type: string
-          description: The server build; `dev` for development builds.
+          type: [string, "null"]
+          description: The server build (`dev` for development builds) for a signed-in user; `null` for anyone else.
 
     SetupStatus:
       type: object
@@ -1360,20 +1369,20 @@ components:
 
     TMDBKey:
       type: object
-      required: [configured]
+      required: [configured, format, last4, checkedAt]
       additionalProperties: false
-      description: The server's TMDB key without the key. Only `configured` is present when no key is set.
+      description: The server's TMDB key without the key. Everything but `configured` is `null` when no key is set.
       properties:
         configured: { type: boolean }
         format:
-          type: string
-          enum: [token, api_key]
+          type: [string, "null"]
+          enum: [token, api_key, null]
           description: "`token` is the API Read Access Token, `api_key` the API Key."
         last4:
-          type: string
+          type: [string, "null"]
           description: The last 4 characters of the key, to recognise it.
         checkedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
           description: When TMDB accepted the key.
 
@@ -1395,20 +1404,18 @@ components:
         `in_progress`, `completed`, `paused`, `dropped`. Movies use `planning`,
         `completed` and `dropped`; the others are for series and books later.
 
-    Movie:
+    MovieSummary:
       type: object
-      required: [id, title, originalTitle, year, posterPath, status]
+      required: [id, title, originalTitle, year, posterPath, entry]
       additionalProperties: false
       description: |
-        A movie in one language. Search rows carry the first group of fields; the
-        details after `status` come only with `getMovie`.
+        A movie in one language, the short form: a search row, a card in the
+        user's list, the answer to adding. `getMovie` answers with `Movie`,
+        which has more.
       properties:
         id:
           $ref: "#/components/schemas/MovieId"
           description: Its public id, the one id of a movie in this API and in the movie page's address (`/movies/{id}`).
-        tmdbId:
-          type: integer
-          description: Its id on TMDB, only in the details (`getMovie`), for the link to the movie on TMDB. It is not an id to use with this API.
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
         year:
@@ -1417,15 +1424,58 @@ components:
         posterPath:
           type: string
           description: 'The poster for the language, as part of an image address; "" when there is none. Load it from `/api/images/{size}{posterPath}`.'
-        status:
-          description: The signed-in user's status for it; `null` when it is not in their list.
+        entry:
+          description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their list.
           oneOf:
-            - $ref: "#/components/schemas/Status"
+            - $ref: "#/components/schemas/Entry"
             - type: "null"
-        voteAverage: { type: number, description: "TMDB's average vote, 0 to 10." }
-        voteCount: { type: integer }
-        releaseDate: { type: string, description: "YYYY-MM-DD." }
-        runtime: { type: integer, description: Minutes. }
+
+    TMDBMovie:
+      type: object
+      required: [id, title, originalTitle, year, posterPath, entry, voteAverage]
+      additionalProperties: false
+      description: "A TMDB search result: a `MovieSummary` and TMDB's average vote."
+      properties:
+        id: { $ref: "#/components/schemas/MovieId" }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"] }
+        posterPath: { type: string }
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/Entry"
+            - type: "null"
+        voteAverage: { type: [number, "null"], description: "TMDB's average vote, 0 to 10; `null` when nobody voted." }
+
+    Movie:
+      type: object
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, directors, genres, countries, overview, backdropPath, voteAverage, voteCount, posterCustom]
+      additionalProperties: false
+      description: |
+        A movie with its details, in one language. Every field is always there;
+        what is not known is `null` (lists are `[]`).
+      properties:
+        id:
+          $ref: "#/components/schemas/MovieId"
+          description: Its public id, the one id of a movie in this API and in the movie page's address (`/movies/{id}`).
+        title: { type: string, description: The title in the language asked for. }
+        originalTitle: { type: string }
+        year:
+          type: [integer, "null"]
+          description: The release year, `null` when unknown.
+        posterPath:
+          type: string
+          description: 'The poster for the language, as part of an image address; "" when there is none. Load it from `/api/images/{size}{posterPath}`.'
+        entry:
+          description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their list.
+          oneOf:
+            - $ref: "#/components/schemas/Entry"
+            - type: "null"
+        tmdbId:
+          type: integer
+          description: Its id on TMDB, for the link to the movie on TMDB. It is not an id to use with this API.
+        releaseDate: { type: [string, "null"], description: "YYYY-MM-DD." }
+        runtime: { type: [integer, "null"], description: Minutes. }
         directors:
           type: array
           items: { type: string }
@@ -1437,12 +1487,11 @@ components:
           type: array
           items: { type: string }
           description: ISO 3166-1 country codes.
-        overview: { type: string }
-        backdropPath: { type: string, description: "As `posterPath`, for the wide picture." }
-        posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`). Only with `getMovie`." }
-        entry:
-          description: The user's own data for it (status, rating, when added). Only with `getMovie`, and only when it is in their list.
-          $ref: "#/components/schemas/Entry"
+        overview: { type: [string, "null"] }
+        backdropPath: { type: [string, "null"], description: "As `posterPath`, for the wide picture." }
+        voteAverage: { type: [number, "null"], description: "TMDB's average vote, 0 to 10." }
+        voteCount: { type: [integer, "null"] }
+        posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`)." }
 
     MovieId:
       type: string
@@ -1470,21 +1519,6 @@ components:
         addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
         refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
 
-    ListItem:
-      type: object
-      required: [id, title, originalTitle, year, posterPath, status, rating, addedAt]
-      additionalProperties: false
-      description: A movie in the user's list.
-      properties:
-        id: { $ref: "#/components/schemas/MovieId" }
-        title: { type: string }
-        originalTitle: { type: string }
-        year: { type: [integer, "null"] }
-        posterPath: { type: string }
-        status: { $ref: "#/components/schemas/Status" }
-        rating: { $ref: "#/components/schemas/Rating" }
-        addedAt: { type: string, format: date-time }
-
     Rating:
       type: [number, "null"]
       minimum: 0.5
@@ -1509,14 +1543,14 @@ components:
       type: object
       additionalProperties: false
       minProperties: 1
-      description: What to change; a field that is not sent stays as it is. At least one is needed.
+      description: What to change; a field that is not sent stays as it is. At least one is needed. `status` cannot be `null`.
       properties:
         status: { $ref: "#/components/schemas/Status" }
         rating:
           description: 0.5 to 10 in steps of 0.5, or `null` to remove the rating.
           $ref: "#/components/schemas/Rating"
 
-    EntryPut:
+    EntryRestore:
       type: object
       required: [status]
       additionalProperties: false
@@ -1695,8 +1729,12 @@ components:
       name: lang
       in: query
       required: false
-      schema: { type: string, default: en }
-      description: The language of titles, directors, genres and posters, `ru` or `en`; anything else is `en`.
+      schema: { type: string }
+      description: |
+        The language of the texts in the answer (titles, directors, genres,
+        posters), `ru` or `en`. One rule for every endpoint, never sent in a
+        body. When it is missing or anything else, the signed-in user's saved
+        language (`preferences.locale`) is used, else `en`.
 
   responses:
     BadRequest:

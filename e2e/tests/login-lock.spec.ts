@@ -31,7 +31,7 @@ test('five wrong passwords lock sign-in, even for the right password', async ({ 
   await signInWithForm(page, a.email, a.password)
   await expect(page.getByRole('alert')).toHaveText('Too many failed attempts. Try again in 15 min.')
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-  expect((await page.request.get('/api/auth/me')).status()).toBe(401)
+  expect((await page.request.get('/api/me')).status()).toBe(401)
 
   // The same answer from the API, with the wait in seconds.
   const res = await page.request.post('/api/auth/login', { data: { email: a.email, password: a.password } })

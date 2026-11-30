@@ -14,39 +14,54 @@ import (
 	"framepage/internal/tmdb"
 )
 
-// lang reads ?lang=ru|en (texts language); English by default.
-func lang(r *http.Request) string {
+// langOf is the language of the texts in an answer: ?lang=ru|en; when it is
+// missing or unknown, the signed-in user's saved language, else English. One
+// rule for every endpoint (the language of a poster choice follows it too).
+func langOf(r *http.Request) string {
 	if l := r.URL.Query().Get("lang"); slices.Contains(catalog.Languages, l) {
 		return l
+	}
+	if u, ok := currentUser(r); ok && u.Locale != nil && slices.Contains(catalog.Languages, *u.Locale) {
+		return *u.Locale
 	}
 	return "en"
 }
 
-// titleJSON is a movie as clients see it, texts in one language.
-type titleJSON struct {
-	ID            string   `json:"id"` // public id: the one id of a movie in the API and in addresses
-	Title         string   `json:"title"`
-	OriginalTitle string   `json:"originalTitle"`
-	Year          *int     `json:"year"`
-	ReleaseDate   string   `json:"releaseDate,omitempty"`
-	Runtime       *int     `json:"runtime,omitempty"`
-	Directors     []string `json:"directors,omitempty"`
-	Genres        []string `json:"genres,omitempty"`
-	Countries     []string `json:"countries,omitempty"`
-	Overview      string   `json:"overview,omitempty"`
-	PosterPath    string   `json:"posterPath"`
-	// TMDBID is for the link to the movie on TMDB (detail responses only); it is
-	// not an id to use with this API.
-	TMDBID *int `json:"tmdbId,omitempty"`
-	// PosterCustom: posterPath is the user's own choice (detail responses only).
-	PosterCustom *bool    `json:"posterCustom,omitempty"`
-	BackdropPath string   `json:"backdropPath,omitempty"`
-	VoteAverage  *float64 `json:"voteAverage,omitempty"`
-	VoteCount    *int     `json:"voteCount,omitempty"`
-	// Status is the signed-in user's status, null if not in their list.
-	Status *string `json:"status"`
-	// Entry is the user's own data (detail responses only), null if not in their list.
-	Entry *entryJSON `json:"entry,omitempty"`
+// movieSummaryJSON is a movie in search results and in the list: the short
+// set of fields, all always present.
+type movieSummaryJSON struct {
+	ID            string `json:"id"` // public id: the one id of a movie in the API and in addresses
+	Title         string `json:"title"`
+	OriginalTitle string `json:"originalTitle"`
+	Year          *int   `json:"year"`
+	PosterPath    string `json:"posterPath"` // "" when there is none
+	// Entry is the signed-in user's own data, null if the movie is not in their list.
+	Entry *entryJSON `json:"entry"`
+}
+
+// tmdbResultJSON is a TMDB search result: the summary and TMDB's vote.
+type tmdbResultJSON struct {
+	movieSummaryJSON
+	VoteAverage *float64 `json:"voteAverage"` // null when nobody voted
+}
+
+// movieJSON is a movie with its details (GET /api/movies/{id}), texts in one
+// language. Every field is always there; what is not known is null (or []).
+type movieJSON struct {
+	movieSummaryJSON
+	// TMDBID is for the link to the movie on TMDB; it is not an id to use with this API.
+	TMDBID       int      `json:"tmdbId"`
+	ReleaseDate  *string  `json:"releaseDate"`
+	Runtime      *int     `json:"runtime"`
+	Directors    []string `json:"directors"`
+	Genres       []string `json:"genres"`
+	Countries    []string `json:"countries"`
+	Overview     *string  `json:"overview"`
+	BackdropPath *string  `json:"backdropPath"`
+	VoteAverage  *float64 `json:"voteAverage"`
+	VoteCount    *int     `json:"voteCount"`
+	// PosterCustom: posterPath is the user's own choice.
+	PosterCustom bool `json:"posterCustom"`
 }
 
 // entryJSON is the user's own data about a movie.
@@ -61,6 +76,14 @@ func toEntryJSON(e store.Entry) *entryJSON {
 	return &entryJSON{Status: e.Status, Rating: ratingFromHalves(e.Rating), AddedAt: e.AddedAt, UpdatedAt: e.UpdatedAt}
 }
 
+// optEntryJSON is toEntryJSON for an entry that may not exist.
+func optEntryJSON(e *store.Entry) *entryJSON {
+	if e == nil {
+		return nil
+	}
+	return toEntryJSON(*e)
+}
+
 func strPtr(s string) *string {
 	if s == "" {
 		return nil
@@ -68,20 +91,32 @@ func strPtr(s string) *string {
 	return &s
 }
 
-// toTitleJSON builds the full form; short=true leaves out the details
-// (search rows and list cards don't need them).
-func toTitleJSON(t store.Title, lang, status string, short bool) titleJSON {
+// nonNil keeps an empty list as [] in the JSON, never null.
+func nonNil(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
+}
+
+func toSummaryJSON(t store.Title, lang string, e *store.Entry) movieSummaryJSON {
 	tx := t.Text(lang)
-	j := titleJSON{
+	return movieSummaryJSON{
 		ID: t.PublicID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
-		PosterPath: tx.PosterPath, Status: strPtr(status),
+		PosterPath: tx.PosterPath, Entry: optEntryJSON(e),
 	}
-	if !short {
-		j.TMDBID = &t.TMDBID
-		j.ReleaseDate, j.Runtime, j.Directors, j.Genres, j.Countries = t.ReleaseDate, t.Runtime, tx.Directors, tx.Genres, t.Countries
-		j.Overview, j.BackdropPath, j.VoteAverage, j.VoteCount = tx.Overview, tx.BackdropPath, t.VoteAverage, t.VoteCount
+}
+
+func toMovieJSON(t store.Title, lang string, e *store.Entry) movieJSON {
+	tx := t.Text(lang)
+	return movieJSON{
+		movieSummaryJSON: toSummaryJSON(t, lang, e),
+		TMDBID:           t.TMDBID, ReleaseDate: strPtr(t.ReleaseDate), Runtime: t.Runtime,
+		Directors: nonNil(tx.Directors), Genres: nonNil(tx.Genres), Countries: nonNil(t.Countries),
+		Overview: strPtr(tx.Overview), BackdropPath: strPtr(tx.BackdropPath),
+		VoteAverage: t.VoteAverage, VoteCount: t.VoteCount,
+		PosterCustom: t.PosterChoices[lang] != "",
 	}
-	return j
 }
 
 // writeTMDBError answers for TMDB-related failures; returns false if err is something else.
@@ -107,7 +142,7 @@ func (s *server) writeTMDBError(w http.ResponseWriter, err error) bool {
 func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	out := []titleJSON{}
+	out := []movieSummaryJSON{}
 	if q != "" {
 		hits, err := s.movies.SearchLocal(r.Context(), u.ID, q)
 		if err != nil {
@@ -115,7 +150,7 @@ func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, h := range hits {
-			out = append(out, toTitleJSON(h.Title, lang(r), h.Status, true))
+			out = append(out, toSummaryJSON(h.Title, langOf(r), h.Entry))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": out})
@@ -132,12 +167,12 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	out := []map[string]any{}
+	out := []tmdbResultJSON{}
 	if !hasKey || q == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"available": hasKey, "results": out})
 		return
 	}
-	hits, err := s.movies.SearchTMDB(r.Context(), u.ID, q, lang(r))
+	hits, err := s.movies.SearchTMDB(r.Context(), u.ID, q, langOf(r))
 	if err != nil {
 		if !s.writeTMDBError(w, err) {
 			s.internalError(w, r, err)
@@ -145,12 +180,13 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, h := range hits {
-		row := map[string]any{
-			"id": h.PublicID, "title": h.Title, "originalTitle": h.OriginalTitle, "year": catalog.YearOf(h.ReleaseDate),
-			"posterPath": h.PosterPath, "status": strPtr(h.Status),
-		}
+		row := tmdbResultJSON{movieSummaryJSON: movieSummaryJSON{
+			ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: catalog.YearOf(h.ReleaseDate),
+			PosterPath: h.PosterPath, Entry: optEntryJSON(h.Entry),
+		}}
 		if h.VoteCount > 0 {
-			row["voteAverage"] = h.VoteAverage
+			v := h.VoteAverage
+			row.VoteAverage = &v
 		}
 		out = append(out, row)
 	}
@@ -178,23 +214,16 @@ func (s *server) writeMovie(w http.ResponseWriter, r *http.Request, p catalog.Pr
 		}
 		return
 	}
-	j := toTitleJSON(p.Title, lang(r), p.Status, false)
-	custom := p.Title.PosterChoices[lang(r)] != ""
-	j.PosterCustom = &custom
-	if p.Entry != nil {
-		j.Entry = toEntryJSON(*p.Entry)
-	}
-	writeJSON(w, http.StatusOK, j)
+	writeJSON(w, http.StatusOK, toMovieJSON(p.Title, langOf(r), p.Entry))
 }
 
-// POST /api/list {"id": "n8q90q3jgz", "status": "planning"} → 201 (added) or
-// 200 (already in the list, unchanged) with the movie and its status.
+// POST /api/list?lang=… {"id": "n8q90q3jgz", "status": "planning"} → 201
+// (added) or 200 (already in the list, unchanged) with the movie and its entry.
 func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	var req struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
-		Lang   string `json:"lang"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -206,7 +235,10 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	case !publicid.Valid(req.ID):
 		p.add("id", problemInvalid)
 	}
-	if !slices.Contains(catalog.Statuses, req.Status) {
+	switch {
+	case req.Status == "":
+		p.add("status", problemRequired)
+	case !slices.Contains(catalog.Statuses, req.Status):
 		p.add("status", problemInvalid)
 	}
 	if len(p) > 0 {
@@ -224,21 +256,11 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	l := req.Lang
-	if !slices.Contains(catalog.Languages, l) {
-		l = "en"
-	}
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, listItemJSON{titleJSON: toTitleJSON(t, l, e.Status, true), Rating: ratingFromHalves(e.Rating), AddedAt: e.AddedAt})
-}
-
-type listItemJSON struct {
-	titleJSON
-	Rating  *float64  `json:"rating"`
-	AddedAt time.Time `json:"addedAt"`
+	writeJSON(w, status, toSummaryJSON(t, langOf(r), &e))
 }
 
 // GET /api/list?lang=…&status=all|planning|…&sort=added|title|year|rating →
@@ -247,7 +269,7 @@ type listItemJSON struct {
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := r.URL.Query()
-	opts := catalog.ListOptions{Status: q.Get("status"), Sort: q.Get("sort"), Lang: lang(r)}
+	opts := catalog.ListOptions{Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r)}
 	p := problems{}
 	if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.Statuses, opts.Status) {
 		p.add("status", problemInvalid)
@@ -264,9 +286,10 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	out := make([]listItemJSON, 0, len(res.Items))
+	out := make([]movieSummaryJSON, 0, len(res.Items))
 	for _, it := range res.Items {
-		out = append(out, listItemJSON{titleJSON: toTitleJSON(it.Title, opts.Lang, it.Status, true), Rating: ratingFromHalves(it.Rating), AddedAt: it.AddedAt})
+		e := it.Entry
+		out = append(out, toSummaryJSON(it.Title, opts.Lang, &e))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts})
 }

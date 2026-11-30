@@ -16,9 +16,9 @@ const problemRejected = "rejected"
 // tmdbKeyJSON describes the server's key without revealing it.
 type tmdbKeyJSON struct {
 	Configured bool       `json:"configured"`
-	Format     string     `json:"format,omitempty"` // "token" | "api_key"
-	Last4      string     `json:"last4,omitempty"`
-	CheckedAt  *time.Time `json:"checkedAt,omitempty"`
+	Format     *string    `json:"format"` // "token" | "api_key"; null without a key
+	Last4      *string    `json:"last4"`
+	CheckedAt  *time.Time `json:"checkedAt"`
 }
 
 func toTMDBKeyJSON(k store.TMDBKey, ok bool) tmdbKeyJSON {
@@ -26,7 +26,7 @@ func toTMDBKeyJSON(k store.TMDBKey, ok bool) tmdbKeyJSON {
 		return tmdbKeyJSON{}
 	}
 	at := k.CheckedAt
-	return tmdbKeyJSON{Configured: true, Format: k.Format, Last4: k.Last4, CheckedAt: &at}
+	return tmdbKeyJSON{Configured: true, Format: &k.Format, Last4: &k.Last4, CheckedAt: &at}
 }
 
 // GET /api/admin/tmdb → {configured, format, last4, checkedAt}. The key

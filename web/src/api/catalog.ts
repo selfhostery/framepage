@@ -8,31 +8,42 @@ export type Status = 'planning' | 'in_progress' | 'completed' | 'paused' | 'drop
 /** Statuses offered for movies (the data model has all five; the others are for series and books). */
 export const MOVIE_STATUSES: Status[] = ['planning', 'completed', 'dropped']
 
-/** A movie as the API returns it; the details are present in previews only. */
-export interface Movie {
+/** A movie in search results and in the list: the short form. */
+export interface MovieSummary {
   /** Public id: the one id of a movie, also in the movie page's address. Known for any TMDB movie, in the catalog or not. */
   id: string
-  /** Its id on TMDB, for the link to the movie there (details only); not an id to use with the API. */
-  tmdbId?: number
   title: string
   originalTitle: string
   year: number | null
   posterPath: string
-  status: Status | null // the signed-in user's status
-  releaseDate?: string
-  runtime?: number
-  directors?: string[]
-  genres?: string[]
-  countries?: string[]
-  overview?: string
-  backdropPath?: string
-  /** True when posterPath is the user's own choice (details only). */
-  posterCustom?: boolean
-  voteAverage?: number
-  voteCount?: number
-  /** The user's own data; present in details when the movie is in their list. */
-  entry?: Entry
+  /** The signed-in user's own data; null when the movie is not in their list. */
+  entry: Entry | null
 }
+
+/** A TMDB search result. */
+export interface TMDBMovie extends MovieSummary {
+  voteAverage: number | null
+}
+
+/** A movie with its details (`GET /movies/{id}`): every field is there, null or [] when unknown. */
+export interface Movie extends MovieSummary {
+  /** Its id on TMDB, for the link to the movie there; not an id to use with the API. */
+  tmdbId: number
+  releaseDate: string | null
+  runtime: number | null
+  directors: string[]
+  genres: string[]
+  countries: string[]
+  overview: string | null
+  backdropPath: string | null
+  voteAverage: number | null
+  voteCount: number | null
+  /** True when posterPath is the user's own choice. */
+  posterCustom: boolean
+}
+
+/** A movie that is in the user's list: it has an entry. */
+export type ListedMovie = MovieSummary & { entry: Entry }
 
 /** The user's own data about a movie in their list. */
 export interface Entry {
@@ -47,19 +58,13 @@ export interface EntryPatch {
   rating?: number | null // null removes the rating
 }
 
-export interface ListItem extends Movie {
-  status: Status
-  rating: number | null
-  addedAt: string
-}
-
 const params = (q: string, lang: Language) => `q=${encodeURIComponent(q)}&lang=${lang}`
 
 /** Search in the shared catalog (instant, no TMDB). */
 export function useCatalogSearch(q: string, lang: Language) {
   return useQuery({
     queryKey: ['search', 'local', lang, q],
-    queryFn: () => api<{ results: Movie[] }>(`/search?${params(q, lang)}`),
+    queryFn: () => api<{ results: MovieSummary[] }>(`/search?${params(q, lang)}`),
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
@@ -70,7 +75,7 @@ export function useCatalogSearch(q: string, lang: Language) {
 export function useTMDBSearch(q: string, lang: Language) {
   return useQuery({
     queryKey: ['search', 'tmdb', lang, q],
-    queryFn: () => api<{ available: boolean; results: Movie[] }>(`/search/tmdb?${params(q, lang)}`),
+    queryFn: () => api<{ available: boolean; results: TMDBMovie[] }>(`/search/tmdb?${params(q, lang)}`),
     enabled: q.trim().length > 0,
     staleTime: 60_000,
     retry: false,
@@ -102,7 +107,7 @@ export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
 /** The user's list; counts are over the whole list, whatever the filter. */
 export interface MyList {
-  items: ListItem[]
+  items: ListedMovie[]
   counts: Record<ListStatusFilter, number>
 }
 
@@ -119,7 +124,7 @@ export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort
 export function useAddToList(lang: Language) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: Status }) => api<ListItem>('/list', post({ ...v, lang })),
+    mutationFn: (v: { id: string; status: Status }) => api<ListedMovie>(`/list?lang=${lang}`, post(v)),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
@@ -153,7 +158,7 @@ export function useUpdateEntry(id: string, lang: Language) {
         const entry = { ...before.entry, ...patch }
         // The server removes the rating of a movie moved to "Plan to watch".
         if (patch.status === 'planning') entry.rating = null
-        qc.setQueryData<Movie>(key, { ...before, entry, status: entry.status })
+        qc.setQueryData<Movie>(key, { ...before, entry })
       }
       return { before }
     },
@@ -172,7 +177,7 @@ export function useUpdateEntry(id: string, lang: Language) {
       // A page without an entry isn't given this one blindly.
       const cur = qc.getQueryData<Movie>(key)
       const last = qc.isMutating({ mutationKey }) <= 1
-      if (cur?.entry && last) qc.setQueryData<Movie>(key, { ...cur, entry, status: entry.status })
+      if (cur?.entry && last) qc.setQueryData<Movie>(key, { ...cur, entry })
       // Saved, but the page shows no entry (it was removed and added back
       // elsewhere meanwhile): ask the server what is really there.
       else if (!cur?.entry && last) void qc.invalidateQueries({ queryKey: key })
@@ -207,7 +212,7 @@ export function useRestoreEntry(id: string) {
   const qc = useQueryClient()
   return useMutation({
     scope: entryScope(id),
-    mutationFn: (e: Entry) => api<Entry>(`/list/${id}`, { method: 'PUT', body: JSON.stringify(e) }),
+    mutationFn: (e: Entry) => api<Entry>(`/list/${id}/restore`, post(e)),
     onSuccess: () => invalidateMovie(qc),
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
@@ -262,7 +267,7 @@ function posterMutation(qc: QueryClient, scopeId: string) {
       if (qc.getQueryData<User | null>(meKey)?.id !== v.userId) {
         throw new ApiError(401, 'unauthenticated', 'the account that chose this poster is no longer signed in')
       }
-      return api<PosterSaved>(`/list/${v.id}/poster`, { method: 'PUT', body: JSON.stringify({ lang: v.lang, path: v.path }) })
+      return api<PosterSaved>(`/list/${v.id}/poster?lang=${v.lang}`, { method: 'PUT', body: JSON.stringify({ path: v.path }) })
     },
     // Returned, so the save stays pending until an open picker has its new "current":
     // until then it must not act on the old one.

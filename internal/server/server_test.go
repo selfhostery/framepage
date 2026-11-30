@@ -22,7 +22,6 @@ import (
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 	"framepage/internal/tmdb/tmdbfake"
-	"framepage/internal/version"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver for testEnv.db
 )
@@ -145,7 +144,7 @@ func TestHealth(t *testing.T) {
 	}
 	var body healthResponse
 	decode(t, resp, &body)
-	if body.Status != "ok" || body.Version != version.Version {
+	if body.Status != "ok" || body.Version != nil {
 		t.Fatalf("body = %+v", body)
 	}
 }

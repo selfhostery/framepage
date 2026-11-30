@@ -20,9 +20,12 @@ export async function signInWithForm(page: Page, email: string, password: string
 /**
  * Signs in through the API: a NEW session for this page's browser context.
  * Use it when a test would end its session (sign out) — never touch the shared
- * administrator session that other tests run with.
+ * administrator session that other tests run with. A sign-in deletes the session
+ * the browser came with, so the context's cookies are dropped first (the shared
+ * session is only forgotten by this context, not deleted on the server).
  */
 export async function startOwnSession(page: Page, email: string, password: string) {
+  await page.context().clearCookies()
   const res = await page.request.post('/api/auth/login', { data: { email, password } })
   expect(res.status(), await res.text()).toBe(200)
 }

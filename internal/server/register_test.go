@@ -83,7 +83,7 @@ func TestAdminOpensAndClosesRegistration(t *testing.T) {
 	if ck := visitor.cookie(sessionCookie); ck == nil || ck.Value == "" {
 		t.Fatal("sign-up must sign the new user in (session cookie)")
 	}
-	me := visitor.do(t, http.MethodGet, "/api/auth/me", nil)
+	me := visitor.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, me, http.StatusOK)
 	var meBody userBody
 	decode(t, me, &meBody)
@@ -202,7 +202,7 @@ func TestRegisteredUserIsNotAdmin(t *testing.T) {
 		http.StatusBadRequest, "bad_request")
 
 	user := env.registerUser(t, annaEmail, annaPassword)
-	resp := user.do(t, http.MethodGet, "/api/auth/me", nil)
+	resp := user.do(t, http.MethodGet, "/api/me", nil)
 	var u userBody
 	decode(t, resp, &u)
 	if u.Role != "user" {
