@@ -63,9 +63,9 @@ Six tools. Their names are verbs about *my list*, so a model picks the right one
 
 ### Movie ids
 
-Every movie in a tool result has an **`id`**: the movie's public id, the one its page uses (`/movies/gr8ghvg26m`, see [`internal/publicid`](../internal/publicid/publicid.go)). Tools that act on a movie take that `id`.
+Every movie in a tool result has an **`id`**: the movie's public id, the same one the web app and the API use (`/movies/2cdmka5azc`, see [`internal/publicid`](../internal/publicid/publicid.go)). Tools that act on a movie take that `id`.
 
-A search can return movies that aren't in the catalog yet. They get an `id` too — the one they **will** have, because a public id is derived from the movie's TMDB id. The server remembers, for an hour, which TMDB movie each such id came from, so `get_movie` or `add_to_my_list` with it imports the movie, as opening it in the web app does. After a restart, or an hour later, such an id is unknown until the movie is searched for again (the tool says so). This keeps one kind of id for the model, and no TMDB numbers in what it sees.
+A search can return movies that aren't in the catalog yet. Their `id` works all the same: a public id encodes the movie's TMDB id, so `get_movie` or `add_to_my_list` with it imports the movie, as opening it in the web app does. The model sees one kind of id and no TMDB numbers, and an id never goes stale.
 
 ### `search_movies`
 
