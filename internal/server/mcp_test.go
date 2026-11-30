@@ -569,3 +569,21 @@ func errorCode(t *testing.T, resp *http.Response) string {
 	}
 	return body.Error.Code
 }
+
+// An unexpected failure reaches the model as a plain message, never the error
+// itself (it may name tables or files).
+func TestMCPHidesInternalErrors(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	s := connectMCP(t, env, newMCPToken(t, anna, "read"))
+	if _, err := env.db.Exec(`DROP TABLE list_entries`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_my_movies", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := resultText(res)
+	if !res.IsError || !strings.Contains(text, "something went wrong") || strings.Contains(text, "list_entries") {
+		t.Fatalf("got %v %q", res.IsError, text)
+	}
+}

@@ -173,6 +173,14 @@ const (
 	notOnListAdd = notOnList + " Add it with add_to_my_list first."
 )
 
+// internal logs an unexpected failure and gives the client a plain message:
+// the error itself may name files or the database, which a token holder
+// shouldn't see.
+func internal(err error) error {
+	slog.Error("mcp tool failed", "err", err)
+	return errors.New("something went wrong on the server; try again later")
+}
+
 func unknownID(id string) string {
 	return fmt.Sprintf("Unknown movie id %q. Ids come from search_movies or list_my_movies; search for the movie first.", id)
 }
@@ -247,7 +255,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 	}
 	local, err := t.svc.SearchLocal(ctx, t.user.ID, q)
 	if err != nil {
-		return nil, searchOut{}, err
+		return nil, searchOut{}, internal(err)
 	}
 	out := searchOut{Results: []searchItem{}}
 	seen := map[string]bool{}
@@ -266,7 +274,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 		slog.Warn("mcp: tmdb search failed", "err", err)
 		note = " TMDB could not be searched right now, so these are only the movies already in the catalog."
 	case err != nil:
-		return nil, searchOut{}, err
+		return nil, searchOut{}, internal(err)
 	default:
 		for _, h := range hits {
 			if seen[h.PublicID] {
@@ -331,7 +339,7 @@ type movieOut struct {
 func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, movieOut, error) {
 	p, msg, err := t.resolve(ctx, in.ID)
 	if err != nil {
-		return nil, movieOut{}, err
+		return nil, movieOut{}, internal(err)
 	}
 	if msg != "" {
 		return fail(msg, movieOut{Directors: []string{}, Genres: []string{}})
@@ -416,7 +424,7 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lis
 	}
 	res, err := t.svc.List(ctx, t.user.ID, catalog.ListOptions{Status: status, Sort: in.Sort, Lang: t.lang})
 	if err != nil {
-		return nil, listOut{}, err
+		return nil, listOut{}, internal(err)
 	}
 	out := listOut{Items: []listItem{}, Total: len(res.Items), Counts: res.Counts}
 	if in.Offset < len(res.Items) {
@@ -464,14 +472,14 @@ func (t *tools) addToMyList(ctx context.Context, _ *mcp.CallToolRequest, in addI
 	}
 	p, msg, err := t.resolve(ctx, in.ID)
 	if err != nil {
-		return nil, addOut{}, err
+		return nil, addOut{}, internal(err)
 	}
 	if msg != "" {
 		return fail(msg, addOut{})
 	}
 	e, title, created, err := t.svc.Add(ctx, t.user.ID, p.Title.PublicID, status)
 	if err != nil {
-		return nil, addOut{}, err
+		return nil, addOut{}, internal(err)
 	}
 	out := addOut{Entry: entryFrom(e), Added: created}
 	name := title.Text(t.lang).Title
@@ -534,7 +542,7 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	}
 	p, msg, err := t.inCatalog(ctx, in.ID, notOnListAdd)
 	if err != nil {
-		return nil, entryResult{}, err
+		return nil, entryResult{}, internal(err)
 	}
 	if msg != "" {
 		return fail(msg, entryResult{})
@@ -546,7 +554,7 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	case errors.Is(err, catalog.ErrRatingNotAllowed):
 		return fail("A movie on planning (plan to watch) has no rating. Change its status to completed or dropped first, or leave the rating out.", entryResult{})
 	case err != nil:
-		return nil, entryResult{}, err
+		return nil, entryResult{}, internal(err)
 	}
 	out := entryResult{Entry: entryFrom(e)}
 	r := "not rated"
@@ -566,7 +574,7 @@ type entryResult struct {
 func (t *tools) removeFromMyList(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, entryResult, error) {
 	p, msg, err := t.inCatalog(ctx, in.ID, notOnList)
 	if err != nil {
-		return nil, entryResult{}, err
+		return nil, entryResult{}, internal(err)
 	}
 	if msg != "" {
 		return fail(msg, entryResult{})
@@ -576,7 +584,7 @@ func (t *tools) removeFromMyList(ctx context.Context, _ *mcp.CallToolRequest, in
 	case errors.Is(err, catalog.ErrNotInList):
 		return fail(notOnList, entryResult{})
 	case err != nil:
-		return nil, entryResult{}, err
+		return nil, entryResult{}, internal(err)
 	}
 	out := entryResult{Entry: entryFrom(e)}
 	r := ""
