@@ -52,6 +52,16 @@ type DataStore interface {
 	GetTMDBKey(ctx context.Context) (store.TMDBKey, bool, error)
 	SetTMDBKey(ctx context.Context, k store.TMDBKey) error
 	DeleteTMDBKey(ctx context.Context) error
+
+	SetMDBListKey(ctx context.Context, k store.MDBListKey) error
+	DeleteMDBListKey(ctx context.Context) error
+}
+
+// MDBList is what the HTTP layer needs from the MDBList client
+// (*mdblist.Client): the key check (the ratings themselves are fetched by the
+// background job, never while serving a request).
+type MDBList interface {
+	CheckKey(ctx context.Context, key string) error
 }
 
 // TMDB is what the HTTP layer needs from the TMDB client (*tmdb.Client): the
@@ -80,6 +90,13 @@ type Deps struct {
 	TMDB TMDB
 	// Secrets encrypts the TMDB key at rest. Required for the TMDB endpoints.
 	Secrets Sealer
+	// MDBList checks the MDBList key when the administrator saves it. Required
+	// for the MDBList endpoint.
+	MDBList MDBList
+	// Movies is the movie service; main shares it with the background jobs so a
+	// new movie or key can wake the ratings job. Built from the other fields
+	// when nil (tests).
+	Movies *catalog.Service
 	// Images keeps local copies of posters; browsers never talk to TMDB.
 	// Required for GET /api/images.
 	Images *images.Cache
@@ -99,7 +116,11 @@ func New(d Deps) http.Handler {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	s := &server{Deps: d, movies: &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now}}
+	movies := d.Movies
+	if movies == nil {
+		movies = &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now}
+	}
+	s := &server{Deps: d, movies: movies}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -123,6 +144,9 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleGetTMDBKey)))
 	mux.Handle("PUT /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleSetTMDBKey)))
 	mux.Handle("DELETE /api/admin/tmdb", s.requireAdmin(http.HandlerFunc(s.handleDeleteTMDBKey)))
+	mux.Handle("GET /api/admin/mdblist", s.requireAdmin(http.HandlerFunc(s.handleGetMDBListKey)))
+	mux.Handle("PUT /api/admin/mdblist", s.requireAdmin(http.HandlerFunc(s.handleSetMDBListKey)))
+	mux.Handle("DELETE /api/admin/mdblist", s.requireAdmin(http.HandlerFunc(s.handleDeleteMDBListKey)))
 	mux.Handle("GET /api/admin/catalog", s.requireAdmin(http.HandlerFunc(s.handleAdminCatalog)))
 	mux.Handle("GET /api/admin/people", s.requireAdmin(http.HandlerFunc(s.handleAdminPeople)))
 

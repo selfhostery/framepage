@@ -5,7 +5,8 @@ import { useParams } from 'react-router'
 import { MOVIE_STATUSES, directorNames, imageUrl, tmdbMovieUrl, useAddToList, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type MovieStatus, isMovieId, useMovie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { AddToListButton } from '../components/AddToListButton'
-import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
+import { Genres, MovieMeta } from '../components/MovieBits'
+import { RatingTiles } from '../components/RatingTiles'
 import { HeroPoster } from '../components/HeroPoster'
 import { StarRating } from '../components/StarRating'
 import { StatusSelect } from '../components/StatusSelect'
@@ -54,12 +55,13 @@ export function MoviePage() {
             {m.originalTitle !== m.title && <p className="text-white/75">{m.originalTitle}</p>}
             <MovieMeta movie={m} className="text-white/80" />
             <Genres genres={m.genres} className="ring-white/30" />
-            <div className="flex flex-wrap items-center gap-4">
-              <TMDBRating movie={m} className="text-lg" />
-              <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-amber hover:underline">
+            <RatingTiles movie={m} />
+            {/* The TMDB tile is itself the link to TMDB; without it the text link stays. */}
+            {m.voteAverage === null && (
+              <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="w-fit text-sm font-bold text-amber hover:underline">
                 {t('preview.openTmdb')}
               </a>
-            </div>
+            )}
             {m.overview && <p className="max-w-prose leading-relaxed text-white/90">{m.overview}</p>}
           </div>
         </div>
@@ -96,14 +98,6 @@ export function MoviePage() {
             <>
               <dt className="text-muted">{t('movie.genres')}</dt>
               <dd>{m.genres.join(', ')}</dd>
-            </>
-          )}
-          {m.voteAverage !== null && (
-            <>
-              <dt className="text-muted">{t('movie.tmdbRating')}</dt>
-              <dd>
-                {m.voteAverage.toFixed(1)} · {t('preview.votes', { n: new Intl.NumberFormat(locale).format(m.voteCount ?? 0) })}
-              </dd>
             </>
           )}
         </dl>

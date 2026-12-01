@@ -32,6 +32,7 @@ type Title struct {
 	VoteAverage      *float64
 	VoteCount        *int
 	Countries        []string // ISO 3166-1 codes
+	IMDbID           *string  // "tt…", nil when unknown
 	CreatedAt        time.Time
 	RefreshedAt      time.Time
 	// Texts by language ("ru", "en").
@@ -99,15 +100,16 @@ func NormalizeSearch(s string) string {
 
 const titleColumns = `t.id, COALESCE(t.public_id, ''), t.type, t.tmdb_id, t.original_title, t.original_language, t.release_date, t.year,
 	t.runtime, t.poster_path, t.backdrop_path, t.vote_average, t.vote_count, t.countries,
-	t.created_at, t.refreshed_at`
+	t.created_at, t.refreshed_at, t.imdb_id`
 
 func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error) {
 	var t Title
 	var year, runtime, votes sql.NullInt64
 	var avg sql.NullFloat64
 	var countries, created, refreshed string
+	var imdb sql.NullString
 	dest := []any{&t.ID, &t.PublicID, &t.Type, &t.TMDBID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
-		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &countries, &created, &refreshed}
+		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &countries, &created, &refreshed, &imdb}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Title{}, ErrNotFound
@@ -128,6 +130,9 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	}
 	if avg.Valid {
 		t.VoteAverage = &avg.Float64
+	}
+	if imdb.Valid && imdb.String != "" {
+		t.IMDbID = &imdb.String
 	}
 	if err := json.Unmarshal([]byte(countries), &t.Countries); err != nil {
 		return Title{}, fmt.Errorf("title %d countries: %w", t.ID, err)
@@ -216,18 +221,19 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 	var id int64
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO titles (public_id, type, tmdb_id, original_title, original_language, release_date, year, runtime,
-			poster_path, backdrop_path, vote_average, vote_count, countries, created_at, refreshed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			poster_path, backdrop_path, vote_average, vote_count, countries, created_at, refreshed_at, imdb_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (type, tmdb_id) DO UPDATE SET
 			original_title = excluded.original_title, original_language = excluded.original_language,
 			release_date = excluded.release_date, year = excluded.year, runtime = excluded.runtime,
 			poster_path = excluded.poster_path, backdrop_path = excluded.backdrop_path,
 			vote_average = excluded.vote_average, vote_count = excluded.vote_count,
-			countries = excluded.countries, refreshed_at = excluded.refreshed_at
+			countries = excluded.countries, refreshed_at = excluded.refreshed_at,
+			imdb_id = COALESCE(excluded.imdb_id, titles.imdb_id)
 		RETURNING id`,
 		titlePublicID(t.Type, t.TMDBID), t.Type, t.TMDBID, t.OriginalTitle, t.OriginalLanguage, t.ReleaseDate, t.Year, t.Runtime,
 		t.PosterPath, t.BackdropPath, t.VoteAverage, t.VoteCount, jsonList(t.Countries),
-		formatTime(now), formatTime(now)).Scan(&id)
+		formatTime(now), formatTime(now), t.IMDbID).Scan(&id)
 	if err != nil {
 		return Title{}, fmt.Errorf("upsert title: %w", err)
 	}

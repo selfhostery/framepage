@@ -13,6 +13,7 @@ import (
 const (
 	settingRegistrationOpen = "registration_open"
 	settingTMDBKey          = "tmdb_key"
+	settingMDBListKey       = "mdblist_key"
 )
 
 func (s *Store) getSetting(ctx context.Context, key string) (string, bool, error) {
@@ -79,5 +80,40 @@ func (s *Store) SetTMDBKey(ctx context.Context, k TMDBKey) error {
 // DeleteTMDBKey removes the key. Deleting a missing key is not an error.
 func (s *Store) DeleteTMDBKey(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM app_settings WHERE key = ?`, settingTMDBKey)
+	return err
+}
+
+// MDBListKey is the server's MDBList key as stored: the key itself only
+// encrypted. MDBList keys have no format to tell apart, unlike TMDB's.
+type MDBListKey struct {
+	Sealed    string    `json:"sealed"` // the key sealed by internal/secret; never the key itself
+	Last4     string    `json:"last4"`  // shown to the administrator to recognise the key
+	CheckedAt time.Time `json:"checkedAt"`
+}
+
+// GetMDBListKey returns the stored key; ok is false when none is set.
+func (s *Store) GetMDBListKey(ctx context.Context) (k MDBListKey, ok bool, err error) {
+	v, ok, err := s.getSetting(ctx, settingMDBListKey)
+	if err != nil || !ok {
+		return MDBListKey{}, false, err
+	}
+	if err := json.Unmarshal([]byte(v), &k); err != nil {
+		return MDBListKey{}, false, fmt.Errorf("stored MDBList key: %w", err)
+	}
+	return k, true, nil
+}
+
+// SetMDBListKey stores (replaces) the server's MDBList key.
+func (s *Store) SetMDBListKey(ctx context.Context, k MDBListKey) error {
+	b, err := json.Marshal(k)
+	if err != nil {
+		return err
+	}
+	return s.setSetting(ctx, settingMDBListKey, string(b))
+}
+
+// DeleteMDBListKey removes the key. Deleting a missing key is not an error.
+func (s *Store) DeleteMDBListKey(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM app_settings WHERE key = ?`, settingMDBListKey)
 	return err
 }

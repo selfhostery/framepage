@@ -17,6 +17,7 @@ import (
 	"framepage/internal/catalog"
 	"framepage/internal/config"
 	"framepage/internal/images"
+	"framepage/internal/mdblist"
 	"framepage/internal/secret"
 	"framepage/internal/server"
 	"framepage/internal/store"
@@ -39,6 +40,10 @@ const backfillPause = 2 * time.Second
 // backfillInterval is how often the credits backfill looks for movies still
 // without credits.
 const backfillInterval = time.Hour
+
+// ratingsInterval is how often the ratings job looks for movies whose ratings
+// are missing or stale (it also runs when a movie is imported or a key saved).
+const ratingsInterval = 10 * time.Minute
 
 // cleanupInterval is how often expired sessions and sign-in counters are deleted.
 const cleanupInterval = time.Hour
@@ -122,11 +127,14 @@ func run() error {
 	// later, or TMDB back after an outage; a run with nothing to do is one
 	// query). Stopped, and waited for, before the database closes.
 	tmdbClient := tmdb.New(cfg.TMDBAPIURL)
+	mdblistClient := mdblist.New(cfg.MDBListAPIURL)
+	// One movie service for the web server and the background jobs, so a movie
+	// imported or a key saved while serving a request can wake the ratings job.
+	svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now, MDBList: mdblistClient}
 	backfillCtx, stopBackfill := context.WithCancel(ctx)
 	backfillDone := make(chan struct{})
 	go func() {
 		defer close(backfillDone)
-		svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now}
 		tick := time.NewTicker(backfillInterval)
 		defer tick.Stop()
 		for {
@@ -143,11 +151,27 @@ func run() error {
 		<-backfillDone
 	}()
 
+	// Fetches the ratings (IMDb, Rotten Tomatoes, Metacritic) of movies that
+	// have none yet or whose ratings are a week old, from MDBList, in batches:
+	// at start, every ten minutes, and whenever a movie is imported or the
+	// administrator saves a key. Pages never wait for it. Stopped, and waited
+	// for, before the database closes.
+	ratingsCtx, stopRatings := context.WithCancel(ctx)
+	ratingsDone := make(chan struct{})
+	go func() {
+		defer close(ratingsDone)
+		svc.RatingsLoop(ratingsCtx, log, ratingsInterval)
+	}()
+	defer func() {
+		stopRatings()
+		<-ratingsDone
+	}()
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
 			Config: cfg, Store: st, Logger: log, Web: web.Dist(),
-			TMDB: tmdbClient, Secrets: box,
+			TMDB: tmdbClient, Secrets: box, MDBList: mdblistClient, Movies: svc,
 			Images: images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

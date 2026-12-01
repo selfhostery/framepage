@@ -45,6 +45,7 @@ type SearchResult struct {
 // Movie is /movie/{id} with credits.
 type Movie struct {
 	ID               int     `json:"id"`
+	IMDbID           string  `json:"imdb_id"` // "tt…", "" or null when TMDB has none
 	Title            string  `json:"title"`
 	OriginalTitle    string  `json:"original_title"`
 	OriginalLanguage string  `json:"original_language"`

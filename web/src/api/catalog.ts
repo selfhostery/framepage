@@ -37,6 +37,10 @@ export interface Movie extends MovieSummary {
   backdropPath: string | null
   voteAverage: number | null
   voteCount: number | null
+  /** Its IMDb id ("tt…"), for the link to the movie on IMDb; null when not known. */
+  imdbId: string | null
+  /** Ratings from outside TMDB, read from the catalog's own data (a background job fills them). */
+  ratings: Ratings
   /** True when posterPath is the user's own choice. */
   posterCustom: boolean
   /** The first actors in billing order; the full list is `GET /movies/{id}/credits`. */
@@ -45,6 +49,32 @@ export interface Movie extends MovieSummary {
   makers: Maker[]
   castCount: number
   crewCount: number
+}
+
+/** One source's rating; votes is null when unknown. */
+export interface RatingValue {
+  value: number
+  votes: number | null
+}
+
+/** A source with no value at all is null, and so is each rating it lacks. TMDB's own vote is voteAverage. */
+export interface Ratings {
+  /** 0 to 10. */
+  imdb: RatingValue | null
+  rottenTomatoes: {
+    /** Percent. */
+    critics: RatingValue | null
+    /** Percent. */
+    audience: RatingValue | null
+  } | null
+  metacritic: {
+    /** The Metascore, 0 to 100. */
+    critics: RatingValue | null
+    /** 0 to 10. */
+    users: RatingValue | null
+  } | null
+  /** The movie's pages at the two sources; IMDb's address is made from imdbId. */
+  urls: { rottenTomatoes: string | null; metacritic: string | null }
 }
 
 export interface Person {
