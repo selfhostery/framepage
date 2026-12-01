@@ -105,7 +105,7 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6" aria-labelledby={`${uid}-title`}>
+    <section className="flex flex-col gap-4" aria-labelledby={`${uid}-title`}>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div>
           <h2 id={`${uid}-title`} className="text-lg font-bold">

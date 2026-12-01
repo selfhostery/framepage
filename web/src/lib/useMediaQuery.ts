@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
 
-/** Whether a CSS media query matches now; the component re-renders when that changes. */
+/** Whether a CSS media query matches now, and follows it as the window changes. */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
-    (onChange) => {
-      const mq = window.matchMedia(query)
-      mq.addEventListener('change', onChange)
-      return () => mq.removeEventListener('change', onChange)
+    (notify) => {
+      const list = window.matchMedia(query)
+      list.addEventListener('change', notify)
+      return () => list.removeEventListener('change', notify)
     },
     () => window.matchMedia(query).matches,
+    () => false,
   )
 }

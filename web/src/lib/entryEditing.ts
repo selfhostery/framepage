@@ -1,0 +1,55 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useIsMutating } from '@tanstack/react-query'
+import { useAddToList, useUpdateEntry, type Entry, type Movie, type MovieStatus } from '../api/catalog'
+import { ApiError } from '../api/client'
+import { errorMessage, movieErrorMessage } from './errors'
+import { STATUS_TEXT } from './status'
+import { useToast } from './toast'
+import { useLocale } from './useLocale'
+
+/**
+ * Changing one entry of my list: the status and the rating. A movie you only
+ * plan to watch has no rating, so moving a rated one to "Plan to watch" first
+ * asks (`confirmPlanning`). Used by the Mine card and by the phone's action bar.
+ */
+export function useEntryEditing(entry: Entry, movie: Movie) {
+  const locale = useLocale()
+  const { t } = useTranslation()
+  const toast = useToast()
+  const update = useUpdateEntry(movie.id, locale)
+  const saving = useIsMutating({ mutationKey: ['entry', movie.id] }) > 0
+  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
+    update.mutate(
+      { patch: p },
+      {
+        // The page is about to switch to "not in your list": the editor, and its error line, go away, so say it in a toast.
+        onError: (err) => {
+          if (err instanceof ApiError && err.code === 'not_in_list') toast.show(errorMessage(t, err))
+        },
+      },
+    )
+  const [confirmPlanning, setConfirmPlanning] = useState(false)
+  const changeStatus = (s: MovieStatus) => {
+    if (s === 'planning' && entry.status !== 'planning' && entry.rating !== null) setConfirmPlanning(true)
+    else patch({ status: s })
+  }
+  return { patch, changeStatus, saving, error: update.error, confirmPlanning, setConfirmPlanning }
+}
+
+/** Adding a movie that is not in my list yet, with the toast. */
+export function useAddMovie(movie: Movie) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const add = useAddToList(locale)
+  const toast = useToast()
+  return {
+    pending: add.isPending,
+    error: add.error ? movieErrorMessage(t, add.error) : null,
+    add: (status: MovieStatus) =>
+      add.mutate(
+        { id: movie.id, status },
+        { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },
+      ),
+  }
+}

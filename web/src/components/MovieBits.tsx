@@ -2,11 +2,23 @@ import { useTranslation } from 'react-i18next'
 import { directorNames, type Movie } from '../api/catalog'
 import { useLocale } from '../lib/useLocale'
 
-/** "2001 · 2h 5m · Hayao Miyazaki" */
-export function MovieMeta({ movie: m, className = 'text-sm text-muted' }: { movie: Movie; className?: string }) {
+/** "2001 · 2h 5m · Hayao Miyazaki"; with `ageRating`, the age rating comes after the year as a small badge: "2001 · 16+ · 2h 5m · …". */
+export function MovieMeta({ movie: m, className = 'text-sm text-muted', ageRating = false }: { movie: Movie; className?: string; ageRating?: boolean }) {
   const { t } = useTranslation()
   const runtime = m.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
-  return <p className={className}>{[m.year, runtime, directorNames(m).join(', ')].filter(Boolean).join(' · ')}</p>
+  const cert = ageRating && m.release?.certification ? { text: m.release.certification, country: m.release.country } : null
+  const rest = [runtime, directorNames(m).join(', ')].filter(Boolean).join(' · ')
+  if (!cert) return <p className={className}>{[m.year, rest].filter(Boolean).join(' · ')}</p>
+  const label = t(`movie.ageRating.${cert.country}`)
+  return (
+    <p className={className}>
+      {m.year && <>{m.year} · </>}
+      <span role="img" aria-label={`${label}: ${cert.text}`} title={label} className="rounded border border-current px-1 py-px align-middle text-xs font-semibold">
+        {cert.text}
+      </span>
+      {rest && <> · {rest}</>}
+    </p>
+  )
 }
 
 export function Genres({ genres, className = 'ring-line' }: { genres: string[]; className?: string }) {

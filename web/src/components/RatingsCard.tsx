@@ -4,8 +4,8 @@ import { useLocale } from '../lib/useLocale'
 
 type TFunction = ReturnType<typeof useTranslation>['t']
 
-/** One tile: a colored source badge, a big value and a small muted line under it. */
-interface Tile {
+/** One line of the card: a colored source badge, then a big value with a small muted line under it (two values for Rotten Tomatoes and Metacritic). */
+interface Line {
   key: string
   badge: string
   badgeClass: string
@@ -19,61 +19,72 @@ interface Tile {
 }
 
 /**
- * The movie page hero's row of ratings: TMDB, IMDb, Rotten Tomatoes (critics
- * and audience in one tile) and Metacritic (critics and users in one tile). A
- * source with no value has no tile; a tile with an address is a link that
- * opens in a new tab. The ratings come from the catalog's own data.
+ * The movie page's Ratings card: one line per source: TMDB, IMDb, Rotten
+ * Tomatoes (critics and audience) and Metacritic (critics and users). A source
+ * with no value has no line; a line with an address is a link that opens in a
+ * new tab. The ratings come from the catalog's own data. When TMDB has no vote
+ * the card (if any) is followed by a plain link to the movie on TMDB.
  */
-export function RatingTiles({ movie: m }: { movie: Movie }) {
+export function RatingsCard({ movie: m }: { movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const tiles = buildTiles(m, t, locale)
-  if (tiles.length === 0) return null
+  const lines = buildLines(m, t, locale)
   return (
-    <ul aria-label={t('ratings.label')} className="flex flex-wrap gap-2">
-      {tiles.map((tile) => (
-        <li key={tile.key}>
-          <TileBox tile={tile} />
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-2">
+      {lines.length > 0 && (
+        <ul
+          aria-label={t('ratings.label')}
+          className="grid grid-cols-1 overflow-hidden rounded-2xl border border-line bg-surface min-[600px]:max-[1023px]:grid-cols-2"
+        >
+          {lines.map((line) => (
+            <li key={line.key} className="border-t border-line first:border-t-0 min-[600px]:max-[1023px]:nth-2:border-t-0 min-[600px]:max-[1023px]:even:border-l">
+              <LineBox line={line} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* The TMDB line is itself the link to TMDB; without it the text link stays. */}
+      {m.voteAverage === null && (
+        <a href={tmdbMovieUrl(m.tmdbId, locale === 'ru' ? 'ru' : 'en')} target="_blank" rel="noopener noreferrer" className="w-fit text-sm font-bold text-accent-text hover:underline">
+          {t('preview.openTmdb')}
+        </a>
+      )}
+    </div>
   )
 }
 
-function TileBox({ tile }: { tile: Tile }) {
-  const className =
-    'flex min-h-11 items-stretch gap-2.5 rounded-xl bg-[rgba(255,255,255,.08)] p-1.5 pr-3 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,.14)]'
+function LineBox({ line }: { line: Line }) {
+  const className = 'flex min-h-14 items-center gap-3 px-4 py-3'
   const inner = (
     <>
-      <span
-        aria-hidden="true"
-        className={`flex min-w-10 items-center justify-center rounded-lg px-1.5 text-xs font-extrabold ${tile.badgeClass}`}
-      >
-        {tile.badge}
+      <span aria-hidden="true" className={`flex h-8 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-extrabold ${line.badgeClass}`}>
+        {line.badge}
       </span>
-      {tile.parts.map((p, i) => (
-        <span key={i} aria-hidden="true" className={`flex flex-col justify-center leading-tight ${i > 0 ? 'border-l border-white/15 pl-2.5' : ''}`}>
-          <span className="text-base font-extrabold">{p.value}</span>
-          <span className="text-xs whitespace-nowrap text-white/70">{p.note}</span>
-        </span>
-      ))}
-      <span className="sr-only">{`${tile.name} ${tile.spoken}`}</span>
+      <span aria-hidden="true" className="flex min-w-0 flex-wrap gap-x-5 gap-y-1">
+        {line.parts.map((p, i) => (
+          <span key={i} className="flex flex-col leading-tight">
+            <span className="text-fluid-num font-extrabold tabular-nums">{p.value}</span>
+            <span className="text-fluid-xs text-muted">{p.note}</span>
+          </span>
+        ))}
+      </span>
+      <span className="sr-only">{`${line.name} ${line.spoken}`}</span>
     </>
   )
-  if (!tile.href) return <div className={className}>{inner}</div>
+  if (!line.href) return <div className={className}>{inner}</div>
   return (
-    <a href={tile.href} target="_blank" rel="noopener noreferrer" className={`${className} hover:bg-[rgba(255,255,255,.16)]`}>
+    <a href={line.href} target="_blank" rel="noopener noreferrer" className={`${className} hover:bg-raised`}>
       {inner}
     </a>
   )
 }
 
-function buildTiles(m: Movie, t: TFunction, locale: string): Tile[] {
+function buildLines(m: Movie, t: TFunction, locale: string): Line[] {
   const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
   const votes = (n: number | null) => (n === null ? null : t('ratings.votes', { count: n, n: compact.format(n) }))
-  const out: Tile[] = []
+  const out: Line[] = []
 
   if (m.voteAverage !== null) {
     const v = votes(m.voteCount)
@@ -94,7 +105,7 @@ function buildTiles(m: Movie, t: TFunction, locale: string): Tile[] {
     })
   }
 
-  // Two values in one tile, each with who gave it: "309 critics", "10K viewers"
+  // Two values in one line, each with who gave it: "309 critics", "10K viewers"
   // (or just "critics" when the count is unknown).
   type Who = 'critics' | 'audience' | 'users'
   const who = (kind: Who, n: number | null) => (n === null ? t(`ratings.${kind}`) : t(`ratings.${kind}Count`, { count: n, n: compact.format(n) }))

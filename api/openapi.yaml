@@ -971,6 +971,11 @@ paths:
                 runtime: 120
                 genres: [Drama]
                 countries: [US]
+                originalLanguage: en
+                budget: 165000000
+                revenue: null
+                companies: [Example Pictures]
+                release: { country: US, date: "2014-11-05", certification: PG-13 }
                 overview: A short example.
                 posterPath: /example.jpg
                 backdropPath: /example-bg.jpg
@@ -1917,7 +1922,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -1951,6 +1956,27 @@ components:
           type: array
           items: { type: string }
           description: ISO 3166-1 country codes.
+        originalLanguage: { type: [string, "null"], description: "ISO 639-1 code of the original language, `null` when unknown." }
+        budget: { type: [integer, "null"], description: "US dollars, `null` when unknown." }
+        revenue: { type: [integer, "null"], description: "Box office in US dollars, `null` when unknown." }
+        companies:
+          type: array
+          items: { type: string }
+          description: The production companies (studios) in TMDB's order; `[]` when unknown.
+        release:
+          description: |
+            The release in the country of the answer's language (`lang=ru`: Russia, otherwise the United States),
+            `null` when TMDB has nothing for that country. `date` is the earliest theatrical release there
+            (else limited, premiere, digital), `certification` the age rating.
+          oneOf:
+            - type: object
+              required: [country, date, certification]
+              additionalProperties: false
+              properties:
+                country: { type: string, description: 'ISO 3166-1 code, "RU" or "US".' }
+                date: { type: [string, "null"], description: "YYYY-MM-DD." }
+                certification: { type: [string, "null"], description: 'The age rating, such as "16+" or "PG-13".' }
+            - type: "null"
         overview: { type: [string, "null"] }
         backdropPath: { type: [string, "null"], description: "As `posterPath`, for the wide picture." }
         voteAverage: { type: [number, "null"], description: "TMDB's average vote, 0 to 10." }

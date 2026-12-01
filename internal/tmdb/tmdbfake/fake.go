@@ -139,6 +139,10 @@ func Handler() http.Handler {
 			"poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
 			"vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genres": genres, "production_countries": countries,
 			"imdb_id": nullable(m.IMDbID), "belongs_to_collection": belongsToCollection(m.ID, r.URL.Query().Get("language")),
+			"budget": m.Budget, "revenue": m.Revenue, "production_companies": companiesJSON(m.Companies),
+		}
+		if strings.Contains(r.URL.Query().Get("append_to_response"), "release_dates") {
+			body["release_dates"] = map[string]any{"results": releaseDatesJSON(m.Releases)}
 		}
 		if strings.Contains(r.URL.Query().Get("append_to_response"), "credits") {
 			body["credits"] = creditsJSON(m.ID, r.URL.Query().Get("language"))
@@ -278,4 +282,26 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json;charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func companiesJSON(names []string) []map[string]any {
+	out := []map[string]any{}
+	for i, n := range names {
+		out = append(out, map[string]any{"id": i + 1, "name": n, "logo_path": nil, "origin_country": "US"})
+	}
+	return out
+}
+
+func releaseDatesJSON(all []CountryReleases) []map[string]any {
+	out := []map[string]any{}
+	for _, c := range all {
+		list := []map[string]any{}
+		for _, r := range c.Releases {
+			list = append(list, map[string]any{
+				"certification": r.Certification, "release_date": r.Date, "type": r.Type, "note": "", "iso_639_1": "",
+			})
+		}
+		out = append(out, map[string]any{"iso_3166_1": c.Country, "release_dates": list})
+	}
+	return out
 }

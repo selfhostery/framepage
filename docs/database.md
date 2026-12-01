@@ -70,6 +70,11 @@ erDiagram
         TEXT ratings_fetched_at "NULL = ratings never fetched"
         INTEGER franchise_id FK "NULL = in no franchise"
         TEXT franchise_checked_at "NULL = franchise never looked up"
+        INTEGER budget "USD, NULL = unknown"
+        INTEGER revenue "USD, NULL = unknown"
+        TEXT companies "JSON list of studio names"
+        TEXT releases "JSON: country to date and age rating"
+        TEXT facts_checked_at "NULL = facts never fetched"
     }
     title_ratings {
         INTEGER title_id PK, FK
@@ -287,12 +292,17 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `ratings_fetched_at` | TEXT | nullable | when the background job last asked MDBList about the movie, even if MDBList knew nothing; `NULL` = never asked, so the movie is next in line. Added in `0013`. A movie is asked again a week after |
 | `franchise_id` | INTEGER | nullable, → `franchises.id`, `ON DELETE SET NULL`, indexed | the movie's franchise; `NULL` = in none (or not looked up yet, see the next column). Added in `0014` |
 | `franchise_checked_at` | TEXT | nullable | when the movie's franchise was looked up (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0014`. A movie TMDB puts in no collection has a value here and `franchise_id` `NULL` |
+| `budget` | INTEGER | nullable | the budget in US dollars; `NULL` = unknown (TMDB's `0`). Added in `0015` |
+| `revenue` | INTEGER | nullable | the box office in US dollars; `NULL` = unknown. Added in `0015` |
+| `companies` | TEXT | not null, default `'[]'` | a JSON list of the production companies' names, in TMDB's order. Added in `0015` |
+| `releases` | TEXT | not null, default `'{}'` | a JSON object: country code → `{"date": "YYYY-MM-DD", "certification": "16+"}`, either key may be missing. The date is the earliest theatrical release in that country (else limited theatrical, premiere, digital), the certification the first theatrical one (else the first there is). Added in `0015` |
+| `facts_checked_at` | TEXT | nullable | when the movie was fetched with the four columns above (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0015`; a movie with no facts at all has a value here and empty ones |
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` |
 
 ### `title_ratings` — ratings from IMDb, Rotten Tomatoes and Metacritic
 
@@ -620,3 +630,4 @@ Example rows on a fresh database:
 | `0012_person_filmography.sql` | `person_filmography` (a person's movies, one snapshot per language, taken when their page is first opened; the other details of a person were already columns of `people` and `person_texts`) |
 | `0013_title_ratings.sql` | `title_ratings` (IMDb, Rotten Tomatoes and Metacritic ratings per movie); `titles.imdb_id` and `titles.ratings_fetched_at` |
 | `0014_franchises.sql` | `franchises`, `franchise_texts` (a movie collection's name, overview and movies per language); `titles.franchise_id` and `titles.franchise_checked_at`. Existing movies get their franchise from a background task at server start |
+| `0015_movie_facts.sql` | `titles.budget`, `revenue`, `companies`, `releases` and `facts_checked_at` (the facts shown beside a movie). Existing movies get them from a background task at server start |

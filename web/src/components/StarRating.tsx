@@ -62,7 +62,7 @@ export function StarRating({ value, onChange, labelId, saving = false }: { value
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-4">
-        <div className="flex min-w-21 items-baseline gap-1" aria-hidden="true">
+        <div className="flex h-10 min-w-21 items-baseline gap-1" aria-hidden="true">
           {shown ? (
             <b className="text-[40px] leading-none font-extrabold tracking-tight tabular-nums">{formatRating(locale, shown)}</b>
           ) : (
@@ -80,20 +80,22 @@ export function StarRating({ value, onChange, labelId, saving = false }: { value
           aria-valuetext={current ? t('movie.ratingValue', { n: formatRating(locale, current) }) : t('movie.noRating')}
           onKeyDown={onKey}
           onMouseLeave={() => setHover(null)}
-          className="inline-flex touch-manipulation gap-0.5 rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-amber"
+          className="flex w-full max-w-84 touch-manipulation gap-0.5 rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-amber"
         >
           {Array.from({ length: 10 }, (_, i) => {
             const fill = Math.max(0, Math.min(1, (shown ?? 0) - i))
             return (
-              <span key={i} className="relative size-6.5 flex-none">
+              <span key={i} className="relative aspect-square min-w-0 flex-1">
                 <svg viewBox="0 0 24 24" className="absolute inset-0 size-full fill-line">
                   <path d={STAR} />
                 </svg>
-                <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
-                  <svg viewBox="0 0 24 24" className={`absolute inset-y-0 left-0 size-6.5 ${hover !== null ? 'fill-star/70' : 'fill-star'}`}>
-                    <path d={STAR} />
-                  </svg>
-                </span>
+                <svg
+                  viewBox="0 0 24 24"
+                  className={`absolute inset-0 size-full ${hover !== null ? 'fill-star/70' : 'fill-star'}`}
+                  style={{ clipPath: `inset(0 ${(1 - fill) * 100}% 0 0)` }}
+                >
+                  <path d={STAR} />
+                </svg>
                 {[i + 0.5, i + 1].map((v, half) => (
                   <button
                     key={v}

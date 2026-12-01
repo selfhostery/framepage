@@ -21,7 +21,8 @@ export function AppShell({ user }: { user: User }) {
           <PreferencesSync preferences={preferences} />
           <Sidebar user={user} />
           <Rail user={user} />
-          <div className="flex min-w-0 flex-1 flex-col">
+          {/* A size container: the movie page's hero is as wide as this column (100cqw), beyond the page's own max width. */}
+          <div className="flex min-w-0 flex-1 flex-col [container-type:inline-size]">
             <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
               <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
                 <div className="min-[600px]:hidden">

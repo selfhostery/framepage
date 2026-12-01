@@ -21,19 +21,51 @@ type Movie struct {
 	VoteAverage      float64
 	VoteCount        int
 	Countries        []string
-	RU, EN           text
+	// The facts: zero Budget/Revenue and no Companies or Releases are what TMDB
+	// sends for a movie it knows nothing about.
+	Budget, Revenue int64
+	Companies       []string
+	Releases        []CountryReleases
+	RU, EN          text
+}
+
+// CountryReleases are a movie's releases in one country (TMDB's release_dates).
+type CountryReleases struct {
+	Country  string
+	Releases []Release
+}
+
+// Release is one entry of a country's releases; Type as in TMDB (3 theatrical).
+type Release struct {
+	Type          int
+	Date          string // "2024-02-29T00:00:00.000Z"
+	Certification string
 }
 
 // Movies the fake TMDB knows. Tests rely on these ids, titles, names and posters.
 var Movies = []Movie{
 	{ID: 157336, IMDbID: "tt0816692", OriginalTitle: "Interstellar", OriginalLanguage: "en", ReleaseDate: "2014-11-05", Runtime: 169,
 		VoteAverage: 8.4, VoteCount: 37200, Countries: []string{"US", "GB"},
+		Budget: 165000000, Revenue: 701729206,
+		Companies: []string{"Legendary Pictures", "Syncopy", "Lynda Obst Productions"},
+		Releases: []CountryReleases{
+			{"US", []Release{{3, "2014-11-05T00:00:00.000Z", "PG-13"}}},
+			// The Russian release is a day later than TMDB's primary date. The
+			// premiere and the digital release come first but must not win.
+			{"RU", []Release{{1, "2014-10-26T00:00:00.000Z", ""}, {4, "2015-02-10T00:00:00.000Z", ""}, {3, "2014-11-06T00:00:00.000Z", "12+"}}},
+		},
 		RU: text{"Интерстеллар", "Исследователи летят через червоточину, чтобы найти новый дом.", []string{"приключения", "драма", "фантастика"},
 			"/interstellar-ru.jpg", "/interstellar-bg.jpg"},
 		EN: text{"Interstellar", "Explorers travel through a wormhole to find a new home.", []string{"Adventure", "Drama", "Science Fiction"},
 			"/interstellar.jpg", "/interstellar-bg.jpg"}},
 	{ID: 27205, OriginalTitle: "Inception", OriginalLanguage: "en", ReleaseDate: "2010-07-15", Runtime: 148,
 		VoteAverage: 8.4, VoteCount: 37500, Countries: []string{"US", "GB"},
+		Budget: 160000000, Revenue: 839030630,
+		Companies: []string{"Legendary Pictures", "Syncopy"},
+		Releases: []CountryReleases{
+			{"US", []Release{{3, "2010-07-15T00:00:00.000Z", "PG-13"}}},
+			{"RU", []Release{{3, "2010-07-15T00:00:00.000Z", "16+"}}},
+		},
 		RU: text{"Начало", "Вор, крадущий секреты из снов, должен внедрить идею.", []string{"боевик", "фантастика"},
 			"/inception-ru.jpg", "/inception-bg.jpg"},
 		EN: text{"Inception", "A thief who steals secrets from dreams must plant an idea.", []string{"Action", "Science Fiction"},

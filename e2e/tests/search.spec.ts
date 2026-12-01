@@ -213,7 +213,7 @@ test('names and posters follow the interface language after adding', async ({ pa
   await expect(enCard.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar.jpg')
   await enCard.click()
   await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
-  await expect(page.getByText('2014 · 2h 49m · Christopher Nolan')).toBeVisible()
+  await expect(page.getByText('2014 · PG-13 · 2h 49m · Christopher Nolan')).toBeVisible()
 })
 
 test('posters come from our server; the browser never calls TMDB itself', async ({ page, baseURL }) => {

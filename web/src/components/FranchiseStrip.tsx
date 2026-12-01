@@ -32,12 +32,12 @@ export function FranchiseStrip({ franchise, currentId }: { franchise: MovieFranc
     <section
       data-testid="franchise-strip"
       aria-labelledby="movie-franchise"
-      className="flex flex-col gap-4 rounded-2xl border border-line bg-gradient-to-br from-primary/10 via-surface to-surface p-6"
+      className="flex flex-col gap-4"
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-xs font-bold tracking-wider text-muted uppercase">{t('franchise.label')}</span>
-          <h2 id="movie-franchise" className="text-2xl leading-tight font-extrabold tracking-tight text-balance">
+          <h2 id="movie-franchise" className="text-fluid-lg leading-tight font-bold text-balance">
             <Link to={to} className="hover:underline">
               {franchise.name}
             </Link>

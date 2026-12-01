@@ -59,6 +59,14 @@ type movieJSON struct {
 	BackdropPath *string  `json:"backdropPath"`
 	VoteAverage  *float64 `json:"voteAverage"`
 	VoteCount    *int     `json:"voteCount"`
+	// The facts about the movie. Budget and Revenue are US dollars; Companies
+	// are the studios in TMDB order; Release is the release in the country of
+	// the answer's language (RU for ru, US for en), null when TMDB has none.
+	OriginalLanguage *string      `json:"originalLanguage"`
+	Budget           *int64       `json:"budget"`
+	Revenue          *int64       `json:"revenue"`
+	Companies        []string     `json:"companies"`
+	Release          *releaseJSON `json:"release"`
 	// IMDbID is for the link to the movie on IMDb; null until known.
 	IMDbID *string `json:"imdbId"`
 	// Ratings come from the catalog's own data (filled by a background job),
@@ -74,6 +82,25 @@ type movieJSON struct {
 	CrewCount int `json:"crewCount"`
 	// Franchise is the movie's franchise with its movies, null when it has none.
 	Franchise *movieFranchiseJSON `json:"franchise"`
+}
+
+type releaseJSON struct {
+	Country       string  `json:"country"`
+	Date          *string `json:"date"`
+	Certification *string `json:"certification"`
+}
+
+// toReleaseJSON picks the release of the language's country.
+func toReleaseJSON(t store.Title, lang string) *releaseJSON {
+	country := "US"
+	if lang == "ru" {
+		country = "RU"
+	}
+	r, ok := t.Releases[country]
+	if !ok {
+		return nil
+	}
+	return &releaseJSON{Country: country, Date: strPtr(r.Date), Certification: strPtr(r.Certification)}
 }
 
 // ratingValueJSON is one source's rating; votes is null when unknown.
@@ -232,7 +259,9 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 		IMDbID: t.IMDbID, Ratings: toRatingsJSON(p.Ratings),
 		PosterCustom: t.PosterChoices[lang] != "",
 		Cast:         toCastJSON(sum.Cast), Makers: toMakersJSON(sum.Makers), CastCount: sum.CastCount, CrewCount: sum.CrewCount,
-		Franchise: toMovieFranchiseJSON(p.FranchiseIn(lang)),
+		Franchise:        toMovieFranchiseJSON(p.FranchiseIn(lang)),
+		OriginalLanguage: strPtr(t.OriginalLanguage), Budget: t.Budget, Revenue: t.Revenue,
+		Companies: nonNil(t.Companies), Release: toReleaseJSON(t, lang),
 	}
 }
 

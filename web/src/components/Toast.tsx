@@ -18,7 +18,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-50 min-[600px]:bottom-5 flex justify-center px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[var(--toast-bottom,calc(4.75rem+env(safe-area-inset-bottom,0px)))] z-50 min-[600px]:bottom-5 flex justify-center px-4">
         {toast && (
           <div role="status" className="pointer-events-auto flex items-center gap-4 rounded-xl bg-text px-4 py-2.5 text-sm font-semibold text-bg shadow-xl">
             <span>{toast.text}</span>

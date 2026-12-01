@@ -63,6 +63,14 @@ type Movie struct {
 	ProductionCountries []struct {
 		ISO string `json:"iso_3166_1"`
 	} `json:"production_countries"`
+	Budget              int64 `json:"budget"`  // US dollars, 0 = unknown
+	Revenue             int64 `json:"revenue"` // US dollars, 0 = unknown
+	ProductionCompanies []struct {
+		Name string `json:"name"`
+	} `json:"production_companies"`
+	ReleaseDates struct {
+		Results []CountryReleases `json:"results"`
+	} `json:"release_dates"`
 	Credits struct {
 		Cast []CastMember `json:"cast"`
 		Crew []CrewMember `json:"crew"`
@@ -71,6 +79,31 @@ type Movie struct {
 	BelongsToCollection *struct {
 		ID int `json:"id"`
 	} `json:"belongs_to_collection"`
+}
+
+// CountryReleases is a movie's releases in one country.
+type CountryReleases struct {
+	Country  string        `json:"iso_3166_1"`
+	Releases []ReleaseDate `json:"release_dates"`
+}
+
+// ReleaseDate is one release. Type: 1 premiere, 2 theatrical (limited),
+// 3 theatrical, 4 digital, 5 physical, 6 TV.
+type ReleaseDate struct {
+	Certification string `json:"certification"`
+	Date          string `json:"release_date"` // "2024-02-29T00:00:00.000Z"
+	Type          int    `json:"type"`
+}
+
+// CompanyNames lists the production companies' names in TMDB order.
+func (m Movie) CompanyNames() []string {
+	out := make([]string, 0, len(m.ProductionCompanies))
+	for _, c := range m.ProductionCompanies {
+		if c.Name != "" {
+			out = append(out, c.Name)
+		}
+	}
+	return out
 }
 
 // CastMember is one actor of a movie, in TMDB's billing order (Order).
@@ -197,7 +230,7 @@ func (c *Client) MoviePosters(ctx context.Context, key Key, id int, lang string)
 func (c *Client) Movie(ctx context.Context, key Key, id int, lang string) (Movie, error) {
 	var m Movie
 	err := c.get(ctx, key, "/movie/"+strconv.Itoa(id), map[string]string{
-		"language": tmdbLanguage(lang), "append_to_response": "credits",
+		"language": tmdbLanguage(lang), "append_to_response": "credits,release_dates",
 	}, &m)
 	return m, err
 }
