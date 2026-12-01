@@ -11,6 +11,7 @@ import { HeroPoster } from '../components/HeroPoster'
 import { StarRating } from '../components/StarRating'
 import { StatusSelect } from '../components/StatusSelect'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { FranchiseStrip } from '../components/FranchiseStrip'
 import { MovieCredits } from '../components/MovieCredits'
 import { FormError } from '../components/ui/FormError'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
@@ -70,6 +71,8 @@ export function MoviePage() {
       <MineSection movie={m} />
 
       <MovieCredits key={m.id} movie={m} />
+
+      {m.franchise && <FranchiseStrip franchise={m.franchise} currentId={m.id} />}
 
       <section className="rounded-2xl border border-line bg-surface p-6" aria-labelledby="movie-about">
         <h2 id="movie-about" className="mb-4 text-lg font-bold">

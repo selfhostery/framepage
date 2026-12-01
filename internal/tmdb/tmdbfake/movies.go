@@ -100,6 +100,9 @@ func movieByID(id int) (Movie, bool) {
 			return m, true
 		}
 	}
+	if id == beyond.ID {
+		return beyond, true
+	}
 	return Movie{}, false
 }
 

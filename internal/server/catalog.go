@@ -72,6 +72,8 @@ type movieJSON struct {
 	// CastCount and CrewCount are the people in the full list (credits endpoint).
 	CastCount int `json:"castCount"`
 	CrewCount int `json:"crewCount"`
+	// Franchise is the movie's franchise with its movies, null when it has none.
+	Franchise *movieFranchiseJSON `json:"franchise"`
 }
 
 // ratingValueJSON is one source's rating; votes is null when unknown.
@@ -230,6 +232,7 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 		IMDbID: t.IMDbID, Ratings: toRatingsJSON(p.Ratings),
 		PosterCustom: t.PosterChoices[lang] != "",
 		Cast:         toCastJSON(sum.Cast), Makers: toMakersJSON(sum.Makers), CastCount: sum.CastCount, CrewCount: sum.CrewCount,
+		Franchise: toMovieFranchiseJSON(p.FranchiseIn(lang)),
 	}
 }
 

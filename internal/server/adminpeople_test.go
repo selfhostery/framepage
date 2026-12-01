@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"testing"
+	"time"
 )
 
 type adminPeopleBody struct {
@@ -42,7 +43,10 @@ func TestAdminSeesThePeopleCatalog(t *testing.T) {
 		t.Fatalf("people: total %d, %d listed, %d loaded", all.Total, len(all.People), all.PagesLoaded)
 	}
 	// Newest first: Arrival's people were added last.
-	if all.People[0].AddedAt == "" || all.People[len(all.People)-1].AddedAt > all.People[0].AddedAt {
+	// Compared as times: the text drops trailing zeros of the fraction, so it doesn't sort as time does.
+	first, err1 := time.Parse(time.RFC3339Nano, all.People[0].AddedAt)
+	last, err2 := time.Parse(time.RFC3339Nano, all.People[len(all.People)-1].AddedAt)
+	if err1 != nil || err2 != nil || last.After(first) {
 		t.Fatalf("order: first %s, last %s", all.People[0].AddedAt, all.People[len(all.People)-1].AddedAt)
 	}
 

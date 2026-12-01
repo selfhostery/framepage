@@ -160,3 +160,50 @@ func TestPerson(t *testing.T) {
 		t.Fatalf("unknown person: %v", err)
 	}
 }
+
+func TestCollection(t *testing.T) {
+	c := fakeClient(t)
+	ctx := context.Background()
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	ru, err := c.Collection(ctx, key, tmdbfake.CollectionID, "ru")
+	if err != nil || ru.ID != tmdbfake.CollectionID || ru.Name != tmdbfake.CollectionName("ru-RU") || ru.Overview == "" ||
+		ru.PosterPath == "" || ru.BackdropPath == "" || len(ru.Parts) != 5 {
+		t.Fatalf("ru: %+v %v", ru, err)
+	}
+	en, err := c.Collection(ctx, key, tmdbfake.CollectionID, "en")
+	if err != nil || en.Name != "Stargazers Collection" {
+		t.Fatalf("en: %+v %v", en, err)
+	}
+	var interstellar, undated tmdb.CollectionPart
+	for _, p := range en.Parts {
+		switch p.ID {
+		case 157336:
+			interstellar = p
+		case tmdbfake.UndatedID:
+			undated = p
+		}
+	}
+	if interstellar.Title != "Interstellar" || interstellar.ReleaseDate != "2014-11-05" || interstellar.PosterPath == "" || undated.ReleaseDate != "" {
+		t.Fatalf("parts: %+v %+v", interstellar, undated)
+	}
+	if _, err := c.Collection(ctx, key, 1, "en"); !errors.Is(err, tmdb.ErrNotFound) {
+		t.Fatalf("unknown collection: %v", err)
+	}
+	busy := tmdb.Key{Value: tmdbfake.BusyAPIKey, Format: tmdb.FormatAPIKey}
+	if _, err := c.Collection(ctx, busy, tmdbfake.CollectionID, "en"); !errors.Is(err, tmdb.ErrRateLimited) {
+		t.Fatalf("busy: %v", err)
+	}
+}
+
+func TestMovieSaysWhichCollectionItBelongsTo(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	in, err := c.Movie(context.Background(), key, 27205, "en")
+	if err != nil || in.BelongsToCollection == nil || in.BelongsToCollection.ID != tmdbfake.CollectionID {
+		t.Fatalf("Inception: %+v %v", in.BelongsToCollection, err)
+	}
+	alone, err := c.Movie(context.Background(), key, 129, "en")
+	if err != nil || alone.BelongsToCollection != nil {
+		t.Fatalf("Spirited Away: %+v %v", alone.BelongsToCollection, err)
+	}
+}

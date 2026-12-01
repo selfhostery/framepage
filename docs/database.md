@@ -19,6 +19,8 @@ erDiagram
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
     people ||--o{ person_filmography : "has films in"
+    franchises ||--o{ titles : "groups"
+    franchises ||--o{ franchise_texts : "has texts in"
     credits ||--o{ credit_texts : "has characters in"
 
     users {
@@ -66,6 +68,8 @@ erDiagram
         TEXT refreshed_at "last data from TMDB"
         TEXT imdb_id "tt..., NULL = unknown"
         TEXT ratings_fetched_at "NULL = ratings never fetched"
+        INTEGER franchise_id FK "NULL = in no franchise"
+        TEXT franchise_checked_at "NULL = franchise never looked up"
     }
     title_ratings {
         INTEGER title_id PK, FK
@@ -111,6 +115,21 @@ erDiagram
         TEXT lang PK "ru | en"
         TEXT items "JSON list of credits"
         TEXT fetched_at
+    }
+    franchises {
+        INTEGER id PK
+        TEXT public_id UK "the id addresses use"
+        INTEGER tmdb_id UK "TMDB collection"
+        TEXT poster_path
+        TEXT backdrop_path
+        TEXT fetched_at
+    }
+    franchise_texts {
+        INTEGER franchise_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT name
+        TEXT overview
+        TEXT parts "JSON list of the movies"
     }
     credits {
         INTEGER id PK
@@ -266,12 +285,14 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `refreshed_at` | TEXT | not null | when its data last came from TMDB |
 | `imdb_id` | TEXT | nullable | the movie's IMDb id (`tt…`), for the link to IMDb. Added in `0013`. It comes from TMDB at import; when TMDB has none, the one MDBList gives fills it (and an id already there is never replaced) |
 | `ratings_fetched_at` | TEXT | nullable | when the background job last asked MDBList about the movie, even if MDBList knew nothing; `NULL` = never asked, so the movie is next in line. Added in `0013`. A movie is asked again a week after |
+| `franchise_id` | INTEGER | nullable, → `franchises.id`, `ON DELETE SET NULL`, indexed | the movie's franchise; `NULL` = in none (or not looked up yet, see the next column). Added in `0014` |
+| `franchise_checked_at` | TEXT | nullable | when the movie's franchise was looked up (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0014`. A movie TMDB puts in no collection has a value here and `franchise_id` `NULL` |
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` |
 
 ### `title_ratings` — ratings from IMDb, Rotten Tomatoes and Metacritic
 
@@ -382,6 +403,43 @@ Example row:
 | person_id | lang | items | fetched_at |
 |---|---|---|---|
 | 1 | `en` | `[{"tmdbId":100,"title":"Example movie","originalTitle":"Example movie","releaseDate":"2014-11-05","posterPath":"/example.jpg","kind":"crew","department":"Directing","job":"Director","character":""}]` | `2026-11-30T09:20:01.120Z` |
+
+### `franchises` — groups of movies
+
+Added in `0014_franchises.sql`. A franchise is what TMDB calls a **collection** (Dune, a trilogy): one row per franchise, **shared** like a movie or a person, found by its TMDB id. It is written when a movie that belongs to a collection is imported (`belongs_to_collection` in the movie's answer; then `/collection/{id}` is asked once per language), or by the background job that looks up the franchise of movies imported earlier; a franchise's page never calls TMDB. A franchise is never deleted.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | the franchise's id in Framepage |
+| `public_id` | TEXT | not null, unique | the id addresses and the API use (`/franchises/29ns6r7frj`): the same encoding as a movie's (`internal/publicid`, kind 3 = TMDB collection) |
+| `tmdb_id` | INTEGER | not null, unique | the collection's id on TMDB |
+| `poster_path` | TEXT | not null, default `''` | a TMDB image path for the collection's poster; `''` = none |
+| `backdrop_path` | TEXT | not null, default `''` | the same, for the wide picture (the hero of the franchise's page) |
+| `fetched_at` | TEXT | not null | when the data last came from TMDB |
+
+Example row:
+
+| id | public_id | tmdb_id | poster_path | backdrop_path | fetched_at |
+|---|---|---|---|---|---|
+| 1 | `29ns6r7frj` | 726871 | `/example-collection.jpg` | `/example-collection-bg.jpg` | `2026-12-01T10:00:00.120Z` |
+
+### `franchise_texts` — a franchise's name and movies per language
+
+Added in `0014_franchises.sql`. One row per franchise and language: the name and overview TMDB writes in that language, and the list of its movies. The movies are a **snapshot** (JSON) and not rows of `titles`, because a franchise lists movies that may not be in the catalog (like `person_filmography`). Which of them are in the catalog and on the user's list is looked up when the page is read. Deleting a franchise deletes its texts.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `franchise_id` | INTEGER | primary key with `lang`, → `franchises.id`, `ON DELETE CASCADE` | the franchise |
+| `lang` | TEXT | primary key with `franchise_id` | `ru` or `en` |
+| `name` | TEXT | not null | the name in that language |
+| `overview` | TEXT | not null, default `''` | the description; `''` = none (the page falls back to English) |
+| `parts` | TEXT | not null | JSON list in release order (no date last), one object per movie: `tmdbId`, `title`, `originalTitle`, `releaseDate` (`YYYY-MM-DD` or `""`), `year` (a number or `null`), `posterPath` (`""` when none) |
+
+Example row:
+
+| franchise_id | lang | name | overview | parts |
+|---|---|---|---|---|
+| 1 | `en` | `Example Collection` | `A short example overview.` | `[{"tmdbId":100,"title":"Example movie","originalTitle":"Example movie","releaseDate":"2014-11-05","year":2014,"posterPath":"/example.jpg"}]` |
 
 ### `credits` — who is on a movie
 
@@ -561,3 +619,4 @@ Example rows on a fresh database:
 | `0011_people_credits.sql` | `people`, `person_texts`, `credits`, `credit_texts`; removes `titles.directors` and `title_texts.directors` (directors are credits now; the search index takes their names from `credits`). Existing movies get their credits from the background task at server start |
 | `0012_person_filmography.sql` | `person_filmography` (a person's movies, one snapshot per language, taken when their page is first opened; the other details of a person were already columns of `people` and `person_texts`) |
 | `0013_title_ratings.sql` | `title_ratings` (IMDb, Rotten Tomatoes and Metacritic ratings per movie); `titles.imdb_id` and `titles.ratings_fetched_at` |
+| `0014_franchises.sql` | `franchises`, `franchise_texts` (a movie collection's name, overview and movies per language); `titles.franchise_id` and `titles.franchise_checked_at`. Existing movies get their franchise from a background task at server start |

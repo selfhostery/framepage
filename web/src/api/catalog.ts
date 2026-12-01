@@ -2,6 +2,7 @@ import { MutationObserver, keepPreviousData, useMutation, useQuery, useQueryClie
 import type { Language } from '../i18n'
 import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
+import type { MovieFranchise } from './franchises'
 
 export type MovieStatus = 'planning' | 'completed' | 'dropped'
 
@@ -49,6 +50,8 @@ export interface Movie extends MovieSummary {
   makers: Maker[]
   castCount: number
   crewCount: number
+  /** The franchise the movie belongs to, with all its movies; null when it has none. */
+  franchise: MovieFranchise | null
 }
 
 /** One source's rating; votes is null when unknown. */

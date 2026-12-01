@@ -65,6 +65,11 @@ type Store interface {
 	TitlesNeedingRatings(ctx context.Context, staleBefore time.Time, limit int) ([]store.RatingsTarget, error)
 	SaveTitleRatings(ctx context.Context, titleID int64, imdbID string, ratings []store.TitleRating, fetchedAt time.Time) error
 	TitleRatings(ctx context.Context, titleID int64) ([]store.TitleRating, error)
+	SaveFranchise(ctx context.Context, titleID int64, f store.FranchiseInput, now time.Time) error
+	ClearFranchise(ctx context.Context, titleID int64, now time.Time) error
+	FranchiseOfTitle(ctx context.Context, titleID int64) (*store.Franchise, error)
+	FranchiseByPublicID(ctx context.Context, publicID string) (store.Franchise, error)
+	NextWithoutFranchiseCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -136,6 +141,7 @@ type TMDB interface {
 	Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error)
 	MoviePosters(ctx context.Context, key tmdb.Key, id int, lang string) ([]tmdb.Image, error)
 	Person(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Person, error)
+	Collection(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Collection, error)
 }
 
 // Opener decrypts the stored TMDB key (*secret.Box).
@@ -160,6 +166,10 @@ type Service struct {
 	// TMDB has no credits for (or one that failed on its own).
 	backfillMu    sync.Mutex
 	backfillTried map[int64]bool
+
+	// franchiseTried is the same for the franchise backfill.
+	franchiseMu    sync.Mutex
+	franchiseTried map[int64]bool
 
 	nudgeOnce sync.Once
 	nudge     chan struct{} // see RatingsNudge
@@ -242,6 +252,11 @@ type Preview struct {
 	Entry   *store.Entry      // the user's entry, nil if not in their list
 	Credits []store.CreditRow // cast and crew; Summarize turns them into an answer's fields
 	Ratings Ratings           // from the catalog's own data, never fetched while a page opens
+	// Franchise is the movie's franchise, nil when it has none; FranchiseKnown
+	// is the user's data on its movies. Both come from the catalog's own data;
+	// FranchiseIn puts them in one language.
+	Franchise      *store.Franchise
+	FranchiseKnown map[int]store.KnownTMDB
 }
 
 // Movie returns a movie by its public id, for the preview and the movie page.
@@ -313,6 +328,14 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 			return Preview{}, err
 		}
 		p.Ratings = SummarizeRatings(rows)
+	}
+	if p.Franchise, err = s.Store.FranchiseOfTitle(ctx, t.ID); err != nil {
+		return Preview{}, err
+	}
+	if p.Franchise != nil {
+		if p.FranchiseKnown, err = s.franchiseKnown(ctx, userID, *p.Franchise); err != nil {
+			return Preview{}, err
+		}
 	}
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)
 	switch {
@@ -405,10 +428,19 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 	}
 	t.Texts = texts
 	saved, err := s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), s.Now())
-	if err == nil {
-		s.RatingsNudge() // the ratings job fetches the new movie's ratings now, not at its next round
+	if err != nil {
+		return saved, err
 	}
-	return saved, err
+	s.RatingsNudge() // the ratings job fetches the new movie's ratings now, not at its next round
+	// The franchise comes with the movie, but a failed collection request must
+	// not fail the import: the movie stays "not looked up" and the franchise
+	// backfill tries again.
+	if err := s.syncFranchise(ctx, key, saved.ID, collectionIDOf(answers["en"])); err != nil {
+		slog.Warn("franchise not imported with a movie", "titleId", saved.ID, "err", err)
+	} else if saved, err = s.Store.TitleByID(ctx, saved.ID); err != nil {
+		return store.Title{}, err
+	}
+	return saved, nil
 }
 
 // Sort orders of the list.

@@ -1,0 +1,160 @@
+import { expect, test, type Page } from '@playwright/test'
+import { FRANCHISE_PATH, movieId, moviePath, type AccountKey } from './env'
+import { gotoMovie, signInAs } from './fixtures'
+
+// A movie's franchise: the strip on the movie page and the page /franchises/:id. The fake TMDB
+// has one collection, "Stargazers Collection" (internal/tmdb/tmdbfake/franchises.go): Inception,
+// Interstellar, Arrival, "Stargazers: Beyond" (a movie nothing but this collection leads to) and
+// "Stargazers: Untitled" (no release date, no page of its own). Spirited Away is in no collection.
+// Every test has an account of its own: statuses and the language belong to the account.
+
+const INCEPTION = 27205
+const INTERSTELLAR = 157336
+const SPIRITED_AWAY = 129
+const BEYOND = 9000101
+
+async function start(page: Page, key: AccountKey, locale: 'en' | 'ru' = 'en') {
+  await signInAs(page, key)
+  expect((await page.request.patch('/api/me', { data: { locale } })).status()).toBe(200)
+}
+
+async function addToList(page: Page, tmdbId: number, status: 'planning' | 'completed' | 'dropped') {
+  const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status } })
+  expect(res.status(), await res.text()).toBe(201)
+}
+
+const strip = (page: Page) => page.getByTestId('franchise-strip')
+const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+
+test('the movie page links to its franchise: name, count, posters, the current movie marked', async ({ page }) => {
+  await start(page, 'franchiseStrip')
+  await gotoMovie(page, INCEPTION)
+
+  await expect(strip(page)).toBeVisible()
+  await expect(strip(page)).toHaveAttribute('href', FRANCHISE_PATH)
+  await expect(strip(page)).toContainText('Franchise')
+  await expect(strip(page)).toContainText('Stargazers Collection')
+  await expect(strip(page)).toContainText('5 movies · see all →')
+  await expect(strip(page)).not.toContainText('on your list')
+  // The strip comes after the cast and crew.
+  const credits = await page.getByRole('region', { name: 'Cast & crew' }).boundingBox()
+  const link = await strip(page).boundingBox()
+  expect(credits && link && link.y > credits.y).toBe(true)
+
+  // The posters, in release order, with their years; the current movie is the first and the only one marked.
+  const posters = strip(page).getByRole('group', { name: 'Movies of the franchise' }).locator(':scope > span')
+  await expect(posters).toHaveCount(5)
+  await expect(posters).toHaveText(['2010', '2014', '2016', '2019', '—'])
+  await expect(strip(page).locator('[data-current="true"]')).toHaveCount(1)
+  await expect(strip(page).locator('[data-current="true"]')).toHaveText('2010')
+  await expect(posters.first().locator('img')).toHaveAttribute('src', '/api/images/w92/inception.jpg')
+
+  // Your own list is counted.
+  await addToList(page, INCEPTION, 'completed')
+  await addToList(page, INTERSTELLAR, 'planning')
+  await page.reload()
+  await expect(strip(page)).toContainText('5 movies · 2 on your list · see all →')
+
+  await strip(page).click()
+  await expect(page).toHaveURL(FRANCHISE_PATH)
+})
+
+test('a movie of no franchise has no strip', async ({ page }) => {
+  await start(page, 'franchiseNone')
+  await gotoMovie(page, SPIRITED_AWAY)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Spirited Away')
+  await expect(page.getByRole('region', { name: 'Cast & crew' })).toBeVisible()
+  await expect(strip(page)).toHaveCount(0)
+  await expect(page.getByText('Franchise')).toHaveCount(0)
+})
+
+test('the franchise page: the movies in release order with my statuses', async ({ page }) => {
+  await start(page, 'franchisePage')
+  await gotoMovie(page, INCEPTION) // the franchise is in the catalog once a movie of it is
+  await addToList(page, INCEPTION, 'completed')
+  await addToList(page, INTERSTELLAR, 'planning')
+  await page.goto(FRANCHISE_PATH)
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stargazers Collection')
+  await expect(page.getByText('Franchise', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('franchise-meta')).toHaveText('5 movies · 2010–2019 · on your list 2, watched 1')
+  await expect(page.getByText('A made-up series about people who watch the stars.')).toBeVisible()
+  await expect(page.locator('main img').first()).toHaveAttribute('src', '/api/images/w1280/stargazers-bg.jpg')
+
+  const rows = page.getByRole('list', { name: 'Movies of the franchise' }).getByRole('listitem')
+  await expect(rows).toHaveCount(5)
+  const films: [string, string][] = [
+    ['Inception (2010)', 'Watched'],
+    ['Interstellar (2014)', 'Plan to watch'],
+    ['Arrival (2016)', 'Not on your list'],
+    ['Stargazers: Beyond (2019)', 'Not on your list'],
+    ['Stargazers: Untitled (—)', 'Not on your list'],
+  ]
+  for (const [i, [title, status]] of films.entries()) {
+    await expect(rows.nth(i)).toContainText(title)
+    await expect(rows.nth(i)).toContainText(status)
+  }
+  await expect(rows.first().getByRole('link')).toHaveAttribute('href', moviePath(INCEPTION))
+  await expect(rows.nth(3).getByRole('link')).toHaveAttribute('href', moviePath(BEYOND))
+
+  // Changing a status elsewhere shows when the page is opened again.
+  await addToList(page, BEYOND, 'dropped')
+  await page.reload()
+  await expect(page.getByTestId('franchise-meta')).toHaveText('5 movies · 2010–2019 · on your list 3, watched 1')
+  await expect(rows.nth(3)).toContainText('Dropped')
+})
+
+test('a movie of the franchise that the catalog does not have is imported when it is opened', async ({ page }) => {
+  await start(page, 'franchisePart')
+  await gotoMovie(page, INCEPTION)
+  await page.goto(FRANCHISE_PATH)
+  const beyond = page.getByRole('link', { name: /Stargazers: Beyond/ })
+  await expect(beyond).toBeVisible()
+  await beyond.click()
+  await expect(page).toHaveURL(moviePath(BEYOND))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stargazers: Beyond')
+  // It is a movie of the franchise too: the strip is there, with this movie marked.
+  await expect(strip(page)).toContainText('Stargazers Collection')
+  await expect(strip(page).locator('[data-current="true"]')).toHaveText('2019')
+})
+
+test('in Russian: the strip and the page', async ({ page }) => {
+  await start(page, 'franchiseRussian', 'ru')
+  await gotoMovie(page, INCEPTION)
+  await addToList(page, INCEPTION, 'completed')
+  await page.reload()
+  await expect(strip(page)).toContainText('Франшиза')
+  await expect(strip(page)).toContainText('Звездочёты: Коллекция')
+  await expect(strip(page)).toContainText('5 фильмов · 1 в вашем списке · смотреть все →')
+
+  await strip(page).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Звездочёты: Коллекция')
+  await expect(page.getByTestId('franchise-meta')).toHaveText('5 фильмов · 2010–2019 · в вашем списке 1, просмотрено 1')
+  const rows = page.getByRole('list', { name: 'Фильмы франшизы' }).getByRole('listitem')
+  await expect(rows.first()).toContainText('Начало (2010)')
+  await expect(rows.first()).toContainText('Просмотрено')
+  await expect(rows.nth(1)).toContainText('Интерстеллар (2014)')
+  await expect(rows.nth(1)).toContainText('Не в вашем списке')
+})
+
+test('an unknown franchise says so', async ({ page }) => {
+  await start(page, 'franchiseErrors')
+  // A well-formed id nobody imported (a movie's id is not a franchise's), and one that is not an id.
+  for (const id of [movieId(SPIRITED_AWAY), 'nonsense']) {
+    await page.goto(`/franchises/${id}`)
+    await expect(page.getByText('There is no such franchise.')).toBeVisible()
+  }
+})
+
+test('on a 360px screen nothing scrolls sideways', async ({ page }) => {
+  await start(page, 'franchiseNarrow')
+  await page.setViewportSize({ width: 360, height: 800 })
+  await gotoMovie(page, INTERSTELLAR)
+  await expect(strip(page)).toBeVisible()
+  await expect(strip(page)).toContainText('5 movies')
+  expect(await noOverflow(page)).toBe(true)
+  await strip(page).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stargazers Collection')
+  await expect(page.getByRole('list', { name: 'Movies of the franchise' }).getByRole('listitem')).toHaveCount(5)
+  expect(await noOverflow(page)).toBe(true)
+})

@@ -67,6 +67,10 @@ type Movie struct {
 		Cast []CastMember `json:"cast"`
 		Crew []CrewMember `json:"crew"`
 	} `json:"credits"`
+	// BelongsToCollection is the movie's franchise; nil when it has none.
+	BelongsToCollection *struct {
+		ID int `json:"id"`
+	} `json:"belongs_to_collection"`
 }
 
 // CastMember is one actor of a movie, in TMDB's billing order (Order).
@@ -246,4 +250,31 @@ func (c *Client) Person(ctx context.Context, key Key, id int, lang string) (Pers
 		"language": tmdbLanguage(lang), "append_to_response": "movie_credits",
 	}, &p)
 	return p, err
+}
+
+// Collection is /collection/{id}: a franchise with its movies.
+type Collection struct {
+	ID           int              `json:"id"`
+	Name         string           `json:"name"`
+	Overview     string           `json:"overview"`
+	PosterPath   string           `json:"poster_path"`
+	BackdropPath string           `json:"backdrop_path"`
+	Parts        []CollectionPart `json:"parts"`
+}
+
+// CollectionPart is one movie of a collection.
+type CollectionPart struct {
+	ID            int    `json:"id"`
+	Title         string `json:"title"`
+	OriginalTitle string `json:"original_title"`
+	ReleaseDate   string `json:"release_date"` // "" when unknown
+	PosterPath    string `json:"poster_path"`
+}
+
+// Collection returns a franchise with its movies in lang ("ru"/"en");
+// ErrNotFound when TMDB doesn't know it.
+func (c *Client) Collection(ctx context.Context, key Key, id int, lang string) (Collection, error) {
+	var col Collection
+	err := c.get(ctx, key, "/collection/"+strconv.Itoa(id), map[string]string{"language": tmdbLanguage(lang)}, &col)
+	return col, err
 }

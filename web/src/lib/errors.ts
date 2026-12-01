@@ -23,6 +23,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'tmdb_key_rejected') return t('error.tmdb_key_rejected')
   if (err instanceof ApiError && err.code === 'movie_not_found') return t('error.movie_not_found')
   if (err instanceof ApiError && err.code === 'person_not_found') return t('error.person_not_found')
+  if (err instanceof ApiError && err.code === 'franchise_not_found') return t('error.franchise_not_found')
   if (err instanceof ApiError && err.code === 'too_many_tokens') return t('error.too_many_tokens')
   if (err instanceof ApiError && err.code === 'not_in_list') return t('error.not_in_list')
   return t('error.generic')
