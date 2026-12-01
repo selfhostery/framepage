@@ -88,6 +88,8 @@ func TestUpdateEntryValidation(t *testing.T) {
 		{`{"rating":-1}`, "rating"},
 		{`{"rating":"9"}`, "rating"},
 		{`{"status":"watching"}`, "status"},
+		{`{"status":"paused"}`, "status"},
+		{`{"status":"in_progress"}`, "status"},
 		{`{"status":null}`, "status"},
 		{`{"status":null,"rating":8}`, "status"},
 		{`{}`, "body"},
@@ -179,6 +181,7 @@ func TestPutEntryValidation(t *testing.T) {
 	m := addToList(t, user, 157336, "planning", http.StatusCreated)
 	for _, body := range []map[string]any{
 		{"status": "watching"},
+		{"status": "paused"},
 		{"status": "completed", "rating": 12},
 		{"status": "completed", "rating": 6.25},
 	} {

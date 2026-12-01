@@ -1040,7 +1040,7 @@ paths:
           description: Show only entries with this status; `all` or missing shows everything.
           schema:
             oneOf:
-              - { $ref: "#/components/schemas/Status" }
+              - { $ref: "#/components/schemas/MovieStatus" }
               - { type: string, enum: [all] }
         - name: sort
           in: query
@@ -1067,19 +1067,17 @@ paths:
                   counts:
                     type: object
                     description: Entries per status over the whole list, and `all` for the total.
-                    required: [all, planning, in_progress, completed, paused, dropped]
+                    required: [all, planning, completed, dropped]
                     additionalProperties: false
                     properties:
                       all: { type: integer, minimum: 0 }
                       planning: { type: integer, minimum: 0 }
-                      in_progress: { type: integer, minimum: 0 }
                       completed: { type: integer, minimum: 0 }
-                      paused: { type: integer, minimum: 0 }
                       dropped: { type: integer, minimum: 0 }
               example:
                 items:
                   - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
-                counts: { all: 1, planning: 1, in_progress: 0, completed: 0, paused: 0, dropped: 0 }
+                counts: { all: 1, planning: 1, completed: 0, dropped: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
           description: "`status` is not `all` or a status, or `sort` is not a known order (`invalid`) (`validation_failed`)."
@@ -1116,7 +1114,7 @@ paths:
               additionalProperties: false
               properties:
                 id: { $ref: "#/components/schemas/MovieId" }
-                status: { $ref: "#/components/schemas/Status" }
+                status: { $ref: "#/components/schemas/MovieStatus" }
             example: { id: n8q90q3jgz, status: planning }
       responses:
         "200":
@@ -1605,13 +1603,13 @@ components:
           format: password
           description: A TMDB API Read Access Token or API Key. Spaces around it are ignored.
 
-    Status:
+    MovieStatus:
       type: string
-      enum: [planning, in_progress, completed, paused, dropped]
+      enum: [planning, completed, dropped]
       description: |
-        Where a work stands in a user's list: `planning` (plan to watch),
-        `in_progress`, `completed`, `paused`, `dropped`. Movies use `planning`,
-        `completed` and `dropped`; the others are for series and books later.
+        Where a movie stands in a user's list: `planning` (plan to watch),
+        `completed` (watched), `dropped`. Series and books will get their own
+        sets of statuses when they come.
 
     MovieSummary:
       type: object
@@ -1889,7 +1887,7 @@ components:
       additionalProperties: false
       description: A movie in the user's list, with what the user says about it.
       properties:
-        status: { $ref: "#/components/schemas/Status" }
+        status: { $ref: "#/components/schemas/MovieStatus" }
         rating: { $ref: "#/components/schemas/Rating" }
         addedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -1900,7 +1898,7 @@ components:
       minProperties: 1
       description: What to change; a field that is not sent stays as it is. At least one is needed. `status` cannot be `null`.
       properties:
-        status: { $ref: "#/components/schemas/Status" }
+        status: { $ref: "#/components/schemas/MovieStatus" }
         rating:
           description: 0.5 to 10 in steps of 0.5, or `null` to remove the rating.
           $ref: "#/components/schemas/Rating"
@@ -1911,7 +1909,7 @@ components:
       additionalProperties: false
       description: A whole entry, as `DELETE` answered it.
       properties:
-        status: { $ref: "#/components/schemas/Status" }
+        status: { $ref: "#/components/schemas/MovieStatus" }
         rating: { $ref: "#/components/schemas/Rating" }
         addedAt: { type: string, format: date-time, description: "When it was first added; now when missing or in the future." }
         updatedAt: { type: string, format: date-time, description: "Ignored." }

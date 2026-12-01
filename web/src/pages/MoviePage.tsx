@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
 import { useParams } from 'react-router'
-import { MOVIE_STATUSES, directorNames, imageUrl, tmdbMovieUrl, useAddToList, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type Status, isMovieId, useMovie } from '../api/catalog'
+import { MOVIE_STATUSES, directorNames, imageUrl, tmdbMovieUrl, useAddToList, useRemoveEntry, useRestoreEntry, useUpdateEntry, type Entry, type Movie, type MovieStatus, isMovieId, useMovie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { AddToListButton } from '../components/AddToListButton'
 import { Genres, MovieMeta, TMDBRating } from '../components/MovieBits'
@@ -197,7 +197,6 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
   const restore = useRestoreEntry(m.id)
   const saving = useIsMutating({ mutationKey: ['entry', m.id] }) > 0
   const toast = useToast()
-  const statuses: Status[] = MOVIE_STATUSES.includes(entry.status) ? MOVIE_STATUSES : [...MOVIE_STATUSES, entry.status]
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate(
       { patch: p },
@@ -211,7 +210,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
   // A movie you only plan to watch has no rating: moving a rated one to
   // "Plan to watch" removes the rating, so ask first.
   const [confirmPlanning, setConfirmPlanning] = useState(false)
-  const changeStatus = (s: Status) => {
+  const changeStatus = (s: MovieStatus) => {
     if (s === 'planning' && entry.status !== 'planning' && entry.rating !== null) setConfirmPlanning(true)
     else patch({ status: s })
   }
@@ -254,7 +253,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
           <span id="mine-status" className="text-sm font-semibold">
             {t('movie.status')}
           </span>
-          <StatusSelect value={entry.status} options={statuses} labelId="mine-status" onChange={changeStatus} />
+          <StatusSelect value={entry.status} options={MOVIE_STATUSES} labelId="mine-status" onChange={changeStatus} />
         </div>
 
         <div className="flex flex-col gap-2">

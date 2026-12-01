@@ -380,6 +380,7 @@ func TestAddValidation(t *testing.T) {
 	_, _, user := movieEnv(t)
 	for _, body := range []map[string]any{
 		{"id": pidOf(157336), "status": "watching"},
+		{"id": pidOf(157336), "status": "in_progress"},
 		{"id": pidOf(157336), "status": ""},
 		{"id": pidOf(157336)},
 		{"id": "", "status": "planning"},

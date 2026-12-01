@@ -7,14 +7,12 @@ import (
 	"time"
 )
 
-// List statuses. Movies use planning, completed and dropped in the UI;
-// in_progress and paused are for series and books later.
+// A movie's statuses in a list. Other kinds of works (series, books) will get
+// their own sets when they come.
 const (
-	StatusPlanning   = "planning"
-	StatusInProgress = "in_progress"
-	StatusCompleted  = "completed"
-	StatusPaused     = "paused"
-	StatusDropped    = "dropped"
+	StatusPlanning  = "planning"
+	StatusCompleted = "completed"
+	StatusDropped   = "dropped"
 )
 
 // Entry is a work in a user's list.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { imageUrl, tmdbMovieUrl, useAddToList, useMovie, type Movie, type Status } from '../api/catalog'
+import { imageUrl, tmdbMovieUrl, useAddToList, useMovie, type Movie, type MovieStatus } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { MoviePreviewContext, SEARCH_INPUT_ID } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
@@ -54,7 +54,7 @@ function PreviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
   }, [])
 
   const m: Movie | undefined = preview.data
-  const addAs = (status: Status) =>
+  const addAs = (status: MovieStatus) =>
     add.mutate(
       { id, status },
       { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },

@@ -17,14 +17,10 @@ export const en = {
   'list.nothing': 'Nothing here yet',
 
   'status.planning': 'Plan to watch',
-  'status.in_progress': 'Watching',
   'status.completed': 'Watched',
-  'status.paused': 'Paused',
   'status.dropped': 'Dropped',
   'statusHint.planning': 'in my plans',
-  'statusHint.in_progress': 'watching now',
   'statusHint.completed': 'already seen it',
-  'statusHint.paused': 'on hold',
   'statusHint.dropped': 'started and didn’t finish',
 
   'search.label': 'Search movies',

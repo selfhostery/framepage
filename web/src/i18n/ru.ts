@@ -19,14 +19,10 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'list.nothing': 'Здесь пока ничего нет',
 
   'status.planning': 'Хочу посмотреть',
-  'status.in_progress': 'Смотрю',
   'status.completed': 'Просмотрено',
-  'status.paused': 'Пауза',
   'status.dropped': 'Брошено',
   'statusHint.planning': 'в планах',
-  'statusHint.in_progress': 'смотрю сейчас',
   'statusHint.completed': 'уже видел(а)',
-  'statusHint.paused': 'отложено',
   'statusHint.dropped': 'начал(а) и не досмотрел(а)',
 
   'search.label': 'Поиск фильмов',
