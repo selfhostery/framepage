@@ -142,6 +142,7 @@ func run() error {
 			svc.BackfillCredits(backfillCtx, backfillPause, log)
 			svc.BackfillFranchises(backfillCtx, backfillPause, log)
 			svc.BackfillFacts(backfillCtx, backfillPause, log)
+			svc.BackfillVideos(backfillCtx, backfillPause, log)
 			select {
 			case <-backfillCtx.Done():
 				return
@@ -175,7 +176,8 @@ func run() error {
 		Handler: server.New(server.Deps{
 			Config: cfg, Store: st, Logger: log, Web: web.Dist(),
 			TMDB: tmdbClient, Secrets: box, MDBList: mdblistClient, Movies: svc,
-			Images: images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL),
+			Images:      images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL),
+			VideoThumbs: images.NewThumbs(filepath.Join(cfg.DataDir, "video-thumbs"), cfg.YouTubeThumbURL),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,

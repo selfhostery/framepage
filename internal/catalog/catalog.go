@@ -72,6 +72,10 @@ type Store interface {
 	NextWithoutFranchiseCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 	SaveFacts(ctx context.Context, titleID int64, f store.Facts, now time.Time) error
 	NextWithoutFactsCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
+	SaveVideos(ctx context.Context, titleID int64, videos []store.Video, now time.Time) error
+	VideosOf(ctx context.Context, titleID int64) ([]store.Video, error)
+	HasVideo(ctx context.Context, key string) (bool, error)
+	NextWithoutVideosCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -141,6 +145,7 @@ func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, erro
 type TMDB interface {
 	SearchMovies(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
 	Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error)
+	Videos(ctx context.Context, key tmdb.Key, id int, langs ...string) ([]tmdb.Video, error)
 	MoviePosters(ctx context.Context, key tmdb.Key, id int, lang string) ([]tmdb.Image, error)
 	Person(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Person, error)
 	Collection(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Collection, error)
@@ -175,6 +180,9 @@ type Service struct {
 	// factsTried is the same for the facts backfill.
 	factsMu    sync.Mutex
 	factsTried map[int64]bool
+	// videosTried is the same for the videos backfill.
+	videosMu    sync.Mutex
+	videosTried map[int64]bool
 
 	nudgeOnce sync.Once
 	nudge     chan struct{} // see RatingsNudge
@@ -256,6 +264,7 @@ type Preview struct {
 	Title   store.Title
 	Entry   *store.Entry      // the user's entry, nil if not in their list
 	Credits []store.CreditRow // cast and crew; Summarize turns them into an answer's fields
+	Videos  []store.Video     // all the movie's videos; MainTrailer and VideosIn pick from them
 	Ratings Ratings           // from the catalog's own data, never fetched while a page opens
 	// Franchise is the movie's franchise, nil when it has none; FranchiseKnown
 	// is the user's data on its movies. Both come from the catalog's own data;
@@ -321,6 +330,9 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	p := Preview{Title: ts[0]}
 	var err error
 	if p.Credits, err = s.Store.CreditsOf(ctx, t.ID); err != nil {
+		return Preview{}, err
+	}
+	if p.Videos, err = s.Store.VideosOf(ctx, t.ID); err != nil {
 		return Preview{}, err
 	}
 	// Ratings from MDBList show only while the server has an MDBList key:
@@ -432,6 +444,7 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 		answers[lang] = m
 	}
 	t.Texts = texts
+	t.Videos, t.VideosChecked = s.videosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
 	saved, err := s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), s.Now())
 	if err != nil {
 		return saved, err

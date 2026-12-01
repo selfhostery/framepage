@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Key is a stored TMDB key with its detected format.
@@ -75,10 +77,42 @@ type Movie struct {
 		Cast []CastMember `json:"cast"`
 		Crew []CrewMember `json:"crew"`
 	} `json:"credits"`
+	// Videos are only the languages the request asked for (see Client.Movie).
+	Videos struct {
+		Results []Video `json:"results"`
+	} `json:"videos"`
 	// BelongsToCollection is the movie's franchise; nil when it has none.
 	BelongsToCollection *struct {
 		ID int `json:"id"`
 	} `json:"belongs_to_collection"`
+}
+
+// Video is one video of a movie. Only YouTube ones are kept (Videos).
+type Video struct {
+	Key         string `json:"key"`
+	Site        string `json:"site"`
+	Type        string `json:"type"`
+	Name        string `json:"name"`
+	Official    bool   `json:"official"`
+	PublishedAt string `json:"published_at"`
+	Language    string `json:"iso_639_1"` // "" or null: no language
+}
+
+var youTubeKey = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+
+// ValidVideoKey reports whether key is the shape of a YouTube video id.
+func ValidVideoKey(key string) bool { return youTubeKey.MatchString(key) }
+
+// YouTubeVideos keeps the videos that are on YouTube with a key of its shape:
+// the key goes into addresses, so nothing else may through.
+func YouTubeVideos(list []Video) []Video {
+	out := make([]Video, 0, len(list))
+	for _, v := range list {
+		if v.Site == "YouTube" && ValidVideoKey(v.Key) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // CountryReleases is a movie's releases in one country.
@@ -226,13 +260,36 @@ func (c *Client) MoviePosters(ctx context.Context, key Key, id int, lang string)
 	return out, nil
 }
 
-// Movie returns full details with credits in lang ("ru"/"en").
+// VideoLanguages are the video languages every movie request asks for: TMDB
+// answers only with videos in the request's own language (and English)
+// unless told, and "null" is the videos with no language.
+const VideoLanguages = "ru,en,null"
+
+// Movie returns full details with credits, release dates and videos in lang
+// ("ru"/"en"). The videos come in Russian, English and with no language; a
+// movie in another original language needs Videos besides.
 func (c *Client) Movie(ctx context.Context, key Key, id int, lang string) (Movie, error) {
 	var m Movie
 	err := c.get(ctx, key, "/movie/"+strconv.Itoa(id), map[string]string{
-		"language": tmdbLanguage(lang), "append_to_response": "credits,release_dates",
+		"language": tmdbLanguage(lang), "append_to_response": "credits,release_dates,videos",
+		"include_video_language": VideoLanguages,
 	}, &m)
 	return m, err
+}
+
+// Videos returns the movie's videos in the given languages (ISO 639-1 codes),
+// YouTube ones only.
+func (c *Client) Videos(ctx context.Context, key Key, id int, langs ...string) ([]Video, error) {
+	var body struct {
+		Results []Video `json:"results"`
+	}
+	err := c.get(ctx, key, "/movie/"+strconv.Itoa(id)+"/videos", map[string]string{
+		"include_video_language": strings.Join(langs, ","),
+	}, &body)
+	if err != nil {
+		return nil, err
+	}
+	return YouTubeVideos(body.Results), nil
 }
 
 // Person is /person/{id} with the movies they are credited on.

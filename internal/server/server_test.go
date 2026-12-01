@@ -102,7 +102,8 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
 		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p"}, Store: ds, Now: e.now,
 		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, MDBList: mdbClient, Movies: e.movies,
-		Images: images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
+		Images:      images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
+		VideoThumbs: images.NewThumbs(filepath.Join(dataDir, "video-thumbs"), e.tmdb.URL+"/yt/vi"),
 	})))
 	t.Cleanup(e.srv.Close)
 	e.url, _ = url.Parse(e.srv.URL)

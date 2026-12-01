@@ -44,7 +44,7 @@ var (
 	summaryKeys = []string{"id", "title", "originalTitle", "year", "posterPath", "entry"}
 	detailKeys  = append([]string{"tmdbId", "releaseDate", "runtime", "genres", "countries", "overview",
 		"backdropPath", "voteAverage", "voteCount", "imdbId", "ratings", "posterCustom", "cast", "makers", "castCount", "crewCount", "franchise",
-		"originalLanguage", "budget", "revenue", "companies", "release"}, summaryKeys...)
+		"originalLanguage", "budget", "revenue", "companies", "release", "trailer", "videoCount"}, summaryKeys...)
 )
 
 // checkEntryField checks the "entry" of a movie object: null, or exactly the

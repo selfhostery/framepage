@@ -21,6 +21,8 @@ import (
 // the photo on a person's page. Anything else is refused.
 var Sizes = []string{"w92", "w185", "w342", "w500", "w780", "w1280", "h632"}
 
+var videoKey = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+
 var fileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$`)
 
 // ValidFileName reports whether file is a name the cache accepts (and so a
@@ -42,6 +44,10 @@ type Cache struct {
 	baseURL string
 	http    *http.Client
 }
+
+// NewThumbs makes a cache of video thumbnails in dir that downloads from
+// baseURL (e.g. https://i.ytimg.com/vi); only Thumb works on it.
+func NewThumbs(dir, baseURL string) *Cache { return New(dir, baseURL) }
 
 // New makes a cache in dir that downloads from baseURL (e.g. https://image.tmdb.org/t/p).
 func New(dir, baseURL string) *Cache {
@@ -67,14 +73,28 @@ func (c *Cache) Path(ctx context.Context, size, file string) (string, error) {
 	if !slices.Contains(Sizes, size) || !fileName.MatchString(file) {
 		return "", ErrBadRequest
 	}
-	local := filepath.Join(c.dir, size, file)
+	return c.fetch(ctx, filepath.Join(c.dir, size, file), c.baseURL+"/"+size+"/"+file)
+}
+
+// Thumb returns the local file of a YouTube video's thumbnail (480×360),
+// downloading it on first use. The caller has checked that the key is one the
+// catalog knows; here it only has to be the shape of a key.
+func (c *Cache) Thumb(ctx context.Context, key string) (string, error) {
+	if !videoKey.MatchString(key) {
+		return "", ErrBadRequest
+	}
+	return c.fetch(ctx, filepath.Join(c.dir, key+".jpg"), c.baseURL+"/"+key+"/hqdefault.jpg")
+}
+
+// fetch returns the local file, downloading it from url when there is none.
+func (c *Cache) fetch(ctx context.Context, local, url string) (string, error) {
 	if _, err := os.Stat(local); err == nil {
 		return local, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(local), 0o750); err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/"+size+"/"+file, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
 	}

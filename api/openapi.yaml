@@ -976,6 +976,8 @@ paths:
                 revenue: null
                 companies: [Example Pictures]
                 release: { country: US, date: "2014-11-05", certification: PG-13 }
+                trailer: { key: aBcDeFgHiJk, name: Official Trailer, type: Trailer, lang: en, publishedAt: "2014-10-01T15:00:07.000Z" }
+                videoCount: 4
                 overview: A short example.
                 posterPath: /example.jpg
                 backdropPath: /example-bg.jpg
@@ -1067,6 +1069,100 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: movie_not_found, message: no such movie } }
         "500": { $ref: "#/components/responses/Internal" }
+
+  /api/movies/{id}/videos:
+    get:
+      tags: [movies]
+      operationId: getMovieVideos
+      summary: The videos of a movie
+      description: |
+        The movie's YouTube videos (trailers, teasers, clips and more) in the
+        answer's language (`lang`) and the movie's original language, nothing in
+        any other language. `videos` are grouped by type in a fixed order
+        (Trailer, Teaser, Clip, Featurette, Behind the Scenes, Bloopers, then
+        every other type), newest first within a type. `languages` says how
+        many videos each of the two languages has (the answer's language first;
+        a language with none is left out). It reads the shared catalog only and
+        never imports a movie (opening the movie, `getMovie`, does): a movie the
+        catalog doesn't have is `404 movie_not_found`. A movie imported before
+        videos were kept gets them from a background task after the server
+        starts; until then the lists are empty. Thumbnails: `getVideoThumb`.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/MovieId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The videos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Videos" }
+              example:
+                languages:
+                  - { lang: ru, count: 1 }
+                  - { lang: en, count: 2 }
+                videos:
+                  - { key: aBcDeFgHiJk, name: Official Trailer, type: Trailer, lang: ru, publishedAt: "2014-10-10T12:00:00.000Z", official: true }
+                  - { key: kJiHgFeDcBa, name: Official Trailer, type: Trailer, lang: en, publishedAt: "2014-10-01T15:00:07.000Z", official: true }
+                  - { key: AbCdEfGhIjK, name: A clip, type: Clip, lang: en, publishedAt: null, official: false }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a movie id, or the catalog doesn't have the movie (`movie_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: movie_not_found, message: no such movie } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/videos/{key}/thumb:
+    get:
+      tags: [movies]
+      operationId: getVideoThumb
+      summary: A video's thumbnail
+      description: |
+        The YouTube thumbnail (JPEG, 480×360) of a video some movie in the
+        catalog has, served from the server's local copy: the first request
+        downloads it from YouTube once and keeps it in the data folder, every
+        later one is served from there. Browsers never talk to YouTube until a
+        video is played. A key no movie has is `404 video_not_found`, so the
+        endpoint can't be used to fetch just any image. Signed-in users only. The
+        file never changes, so it is cached for a year.
+      security:
+        - session: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' }
+      responses:
+        "200":
+          description: The thumbnail.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "private, max-age=31536000, immutable" }
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        "304":
+          description: The browser's copy is still good (it sent `If-Modified-Since`).
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "No movie in the catalog has a video with this key (`video_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: video_not_found, message: no such video } }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502":
+          description: "YouTube can't be reached or has no thumbnail (`image_unavailable`). Nothing is kept; the next request tries again."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: image_unavailable, message: the image is not available right now } }
 
   /api/people/{id}:
     get:
@@ -1922,7 +2018,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -1977,6 +2073,16 @@ components:
                 date: { type: [string, "null"], description: "YYYY-MM-DD." }
                 certification: { type: [string, "null"], description: 'The age rating, such as "16+" or "PG-13".' }
             - type: "null"
+        trailer:
+          description: |
+            The movie's main trailer, for the trailer button; `null` when there is none. In the answer's
+            language (`lang`): the newest official trailer, else the newest trailer, else the newest teaser;
+            when that language has none, the same in the movie's original language. A video in any other
+            language is never offered. The player loads from YouTube only when the user presses play.
+          oneOf:
+            - $ref: "#/components/schemas/Video"
+            - type: "null"
+        videoCount: { type: integer, minimum: 0, description: "How many videos the movie has in the answer's language and its original language (the trailer is one of them); see `getMovieVideos`." }
         overview: { type: [string, "null"] }
         backdropPath: { type: [string, "null"], description: "As `posterPath`, for the wide picture." }
         voteAverage: { type: [number, "null"], description: "TMDB's average vote, 0 to 10." }
@@ -2122,6 +2228,47 @@ components:
           type: array
           items: { type: string }
           description: TMDB's English job names (Director, Screenplay, Producer, ...), in the order of the list the person is in.
+
+    Video:
+      type: object
+      required: [key, name, type, lang, publishedAt]
+      additionalProperties: false
+      properties:
+        key: { type: string, pattern: '^[A-Za-z0-9_-]{11}$', description: "The YouTube video id." }
+        name: { type: string }
+        type: { type: string, description: "TMDB's English kind: Trailer, Teaser, Clip, Featurette, Behind the Scenes, Bloopers, ..." }
+        lang: { type: string, description: "ISO 639-1 code of the video's language." }
+        publishedAt: { type: [string, "null"], description: "When it was published (TMDB's timestamp), `null` when unknown." }
+
+    Videos:
+      type: object
+      required: [languages, videos]
+      additionalProperties: false
+      properties:
+        languages:
+          type: array
+          description: "The answer's language, then the original language when it is another one, each with its number of videos; one with none is left out."
+          items:
+            type: object
+            required: [lang, count]
+            additionalProperties: false
+            properties:
+              lang: { type: string }
+              count: { type: integer, minimum: 1 }
+        videos:
+          type: array
+          description: "In the answer's language and the original language; by type, newest first within a type (see `getMovieVideos`)."
+          items:
+            type: object
+            required: [key, name, type, lang, publishedAt, official]
+            additionalProperties: false
+            properties:
+              key: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' }
+              name: { type: string }
+              type: { type: string }
+              lang: { type: string }
+              publishedAt: { type: [string, "null"] }
+              official: { type: boolean, description: "TMDB marks it as published by the movie's makers." }
 
     Credits:
       type: object

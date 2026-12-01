@@ -61,6 +61,34 @@ export interface Movie extends MovieSummary {
   crewCount: number
   /** The franchise the movie belongs to, with all its movies; null when it has none. */
   franchise: MovieFranchise | null
+  /** The main trailer (in the answer's language, else the original one); null when there is none. */
+  trailer: Video | null
+  /** The videos in the answer's language and the original one, the trailer included. */
+  videoCount: number
+}
+
+/** One YouTube video of a movie. */
+export interface Video {
+  /** The YouTube video id. */
+  key: string
+  name: string
+  /** TMDB's English kind: Trailer, Teaser, Clip, Featurette, Behind the Scenes, Bloopers, ... */
+  type: string
+  /** ISO 639-1 code of the video's language. */
+  lang: string
+  publishedAt: string | null
+}
+
+/** A video of the full list. */
+export interface ListedVideo extends Video {
+  official: boolean
+}
+
+/** `GET /movies/{id}/videos`: by type, newest first within a type, in the answer's language and the original one. */
+export interface MovieVideos {
+  /** The answer's language first, then the original one; a language with no videos is not listed. */
+  languages: { lang: string; count: number }[]
+  videos: ListedVideo[]
 }
 
 export interface MovieRelease {
@@ -420,4 +448,20 @@ export function useMovieCredits(id: string | null, lang: Language, enabled: bool
     retry: false,
     staleTime: 30_000,
   })
+}
+
+/** The movie's videos, read from the catalog only: the movie must be there (opening the movie imports it), so ask once `enabled`. */
+export function useMovieVideos(id: string | null, lang: Language, enabled: boolean) {
+  return useQuery({
+    queryKey: ['videos', lang, id],
+    queryFn: () => api<MovieVideos>(`/movies/${id}/videos?lang=${lang}`),
+    enabled: enabled && id !== null,
+    retry: false,
+    staleTime: 30_000,
+  })
+}
+
+/** A video's thumbnail from our server's cache; the browser never asks YouTube for it. */
+export function videoThumbUrl(key: string): string {
+  return `/api/videos/${key}/thumb`
 }

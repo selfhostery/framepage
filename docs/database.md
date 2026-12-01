@@ -16,6 +16,7 @@ erDiagram
     titles ||--|| titles_fts : "is searched by"
     titles ||--o{ title_ratings : "is rated by"
     titles ||--o{ credits : "has"
+    titles ||--o{ title_videos : "has videos"
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
     people ||--o{ person_filmography : "has films in"
@@ -75,6 +76,16 @@ erDiagram
         TEXT companies "JSON list of studio names"
         TEXT releases "JSON: country to date and age rating"
         TEXT facts_checked_at "NULL = facts never fetched"
+        TEXT videos_checked_at "NULL = videos never fetched"
+    }
+    title_videos {
+        INTEGER title_id PK, FK
+        TEXT key PK "YouTube video id"
+        TEXT lang "ISO 639-1, empty = none"
+        TEXT type "Trailer, Teaser, Clip, ..."
+        TEXT name
+        INTEGER official "0 or 1"
+        TEXT published_at "TMDB timestamp, empty = unknown"
     }
     title_ratings {
         INTEGER title_id PK, FK
@@ -297,12 +308,36 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `companies` | TEXT | not null, default `'[]'` | a JSON list of the production companies' names, in TMDB's order. Added in `0015` |
 | `releases` | TEXT | not null, default `'{}'` | a JSON object: country code → `{"date": "YYYY-MM-DD", "certification": "16+"}`, either key may be missing. The date is the earliest theatrical release in that country (else limited theatrical, premiere, digital), the certification the first theatrical one (else the first there is). Added in `0015` |
 | `facts_checked_at` | TEXT | nullable | when the movie was fetched with the four columns above (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0015`; a movie with no facts at all has a value here and empty ones |
+| `videos_checked_at` | TEXT | nullable | when the movie was fetched with its videos (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0016`; a movie with no videos has a value here and no rows in `title_videos`. An import whose request for the original language's videos failed leaves it `NULL`, so the job tries again |
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` |
+
+### `title_videos` — a movie's videos
+
+Added in `0016_movie_videos.sql`. One row per YouTube video of a movie, from TMDB's `videos` (trailers, teasers, clips, featurettes and more). Only `site = YouTube` videos with a key of YouTube's shape (11 letters, digits, `-` and `_`) are kept; Vimeo and the rest are dropped on the way in. A movie's videos are **replaced as a whole** every time it is imported (like its credits), in the same transaction; `titles.videos_checked_at` says it was done. TMDB answers only with the languages the request names, so the import asks for Russian, English and videos with no language, and for a movie whose original language is another one, makes one more request for that language (`GET /movie/{id}/videos`). Movies that were in the catalog before this table have none until a background task fills them in (at start and every hour, one movie at a time, with a pause; a movie it has tried is not tried again until the server restarts).
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `title_id` | INTEGER | primary key with `key`, → `titles.id`, `ON DELETE CASCADE` | the movie; deleting a movie deletes its videos |
+| `key` | TEXT | primary key with `title_id` | the YouTube video id, also in the player's and thumbnail's addresses |
+| `lang` | TEXT | not null, default `''` | the video's language (ISO 639-1); `''` when TMDB gives none. Only videos in the answer's language and the movie's original language are ever shown |
+| `type` | TEXT | not null | TMDB's kind: `Trailer`, `Teaser`, `Clip`, `Featurette`, `Behind the Scenes`, `Bloopers`, … |
+| `name` | TEXT | not null | the title, as it is on YouTube |
+| `official` | INTEGER | not null, default `0` | 1 when TMDB marks it as published by the movie's makers |
+| `published_at` | TEXT | not null, default `''` | TMDB's timestamp (`2014-10-01T15:00:07.000Z`); `''` when unknown |
+
+Index `title_videos_key` on `key` — the thumbnail endpoint serves only keys that some movie has.
+
+Example rows:
+
+| title_id | key | lang | type | name | official | published_at |
+|---|---|---|---|---|---|---|
+| 1 | `aBcDeFgHiJk` | `en` | `Trailer` | `Official Trailer` | 1 | `2014-10-01T15:00:07.000Z` |
+| 1 | `kJiHgFeDcBa` | `ru` | `Teaser` | `Тизер` | 0 | `2014-06-10T12:00:00.000Z` |
 
 ### `title_ratings` — ratings from IMDb, Rotten Tomatoes and Metacritic
 
@@ -631,3 +666,4 @@ Example rows on a fresh database:
 | `0013_title_ratings.sql` | `title_ratings` (IMDb, Rotten Tomatoes and Metacritic ratings per movie); `titles.imdb_id` and `titles.ratings_fetched_at` |
 | `0014_franchises.sql` | `franchises`, `franchise_texts` (a movie collection's name, overview and movies per language); `titles.franchise_id` and `titles.franchise_checked_at`. Existing movies get their franchise from a background task at server start |
 | `0015_movie_facts.sql` | `titles.budget`, `revenue`, `companies`, `releases` and `facts_checked_at` (the facts shown beside a movie). Existing movies get them from a background task at server start |
+| `0016_movie_videos.sql` | `title_videos` (a movie's YouTube videos: trailers, teasers, clips) and `titles.videos_checked_at`. Existing movies get their videos from a background task at server start |

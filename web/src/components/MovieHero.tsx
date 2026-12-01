@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { Play } from 'lucide-react'
 import { imageUrl, type Movie } from '../api/catalog'
 import { cn } from '@/lib/utils'
 import { FormError } from './ui/FormError'
@@ -22,7 +23,8 @@ type Ground = 'backdrop' | 'poster' | 'plain'
  * darkened toward the bottom and the left; over its lower part the poster and
  * next to it the title, the original title, the meta line and the genres.
  */
-export function MovieHero({ movie: m }: { movie: Movie }) {
+export function MovieHero({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTrailer: () => void }) {
+  const { t } = useTranslation()
   const ground: Ground = m.backdropPath ? 'backdrop' : m.posterPath ? 'poster' : 'plain'
   return (
     <section data-hero={ground} aria-labelledby="movie-title" className={HERO}>
@@ -47,6 +49,17 @@ export function MovieHero({ movie: m }: { movie: Movie }) {
           {m.originalTitle !== m.title && <p className="text-fluid-base text-white/75">{m.originalTitle}</p>}
           <MovieMeta movie={m} className="text-fluid-sm text-white/80" ageRating />
           <Genres genres={m.genres} className="ring-white/30" />
+          {/* On a phone the trailer is in the action bar instead. */}
+          {m.trailer && (
+            <Button
+              variant="secondary"
+              onClick={onPlayTrailer}
+              className="mt-1 hidden self-start bg-white/15 text-white ring-1 ring-white/30 ring-inset hover:bg-white/25 hover:opacity-100 min-[600px]:inline-flex"
+            >
+              <Play aria-hidden="true" fill="currentColor" strokeWidth={0} className="size-4.5" />
+              {t('videos.watchTrailer')}
+            </Button>
+          )}
         </div>
       </div>
     </section>

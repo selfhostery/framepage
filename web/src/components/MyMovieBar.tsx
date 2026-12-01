@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
-import { Star, X } from 'lucide-react'
+import { Play, Star, X } from 'lucide-react'
 import { MOVIE_STATUSES, type Entry, type Movie } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { useAddMovie, useEntryEditing } from '../lib/entryEditing'
@@ -23,7 +23,7 @@ import { FormError } from './ui/FormError'
  * that is not: "Add to my list". It sits in the document's body (a portal), outside
  * the page's layout.
  */
-export function MyMovieBar({ movie: m }: { movie: Movie }) {
+export function MyMovieBar({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTrailer: () => void }) {
   const { t } = useTranslation()
   // While the bar is on screen, notifications (Toast) rise above it, by its real
   // height (it grows when it shows an error).
@@ -51,8 +51,19 @@ export function MyMovieBar({ movie: m }: { movie: Movie }) {
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
       {m.entry ? <EntryControls key={m.id} entry={m.entry} movie={m} /> : <AddControls movie={m} />}
+      {m.trailer && <TrailerButton onClick={onPlayTrailer} />}
     </div>,
     document.body,
+  )
+}
+
+/** The trailer, as an icon button at the bar's end (the hero's button is hidden on a phone). */
+function TrailerButton({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Button variant="secondary" size="icon" aria-label={t('videos.trailerShort')} onClick={onClick} className="min-h-11 shrink-0">
+      <Play aria-hidden="true" fill="currentColor" strokeWidth={0} className="size-4.5" />
+    </Button>
   )
 }
 

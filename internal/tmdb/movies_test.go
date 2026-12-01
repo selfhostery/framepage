@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -235,5 +236,73 @@ func TestMovieFacts(t *testing.T) {
 	none, err := c.Movie(context.Background(), key, 496243, "en")
 	if err != nil || none.Budget != 0 || none.Revenue != 0 || len(none.CompanyNames()) != 0 || len(none.ReleaseDates.Results) != 0 {
 		t.Fatalf("a movie with no facts: %+v %v", none, err)
+	}
+}
+
+func TestMovieVideosKeepOnlyYouTubeWithAGoodKey(t *testing.T) {
+	var asked url.Values
+	fake := tmdbfake.Handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/3/movie/157336" {
+			asked = r.URL.Query()
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	c := tmdb.New(srv.URL + "/3")
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+
+	m, err := c.Movie(context.Background(), key, 157336, "ru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(asked.Get("append_to_response"), "videos") || asked.Get("include_video_language") != "ru,en,null" {
+		t.Fatalf("request: %v", asked)
+	}
+	// The request asked for Russian, English and no language: no French video comes.
+	var ru, other int
+	for _, v := range m.Videos.Results {
+		switch v.Language {
+		case "ru":
+			ru++
+		case "en":
+		default:
+			other++
+		}
+	}
+	if ru != 2 || other != 0 {
+		t.Fatalf("videos: %+v", m.Videos.Results)
+	}
+	kept := tmdb.YouTubeVideos(m.Videos.Results)
+	for _, v := range kept {
+		if v.Site != "YouTube" || !tmdb.ValidVideoKey(v.Key) {
+			t.Fatalf("kept %+v", v)
+		}
+	}
+	if len(kept) != len(m.Videos.Results)-2 { // the Vimeo one and the bad key
+		t.Fatalf("kept %d of %d", len(kept), len(m.Videos.Results))
+	}
+	none, err := c.Movie(context.Background(), key, 496243, "en")
+	if err != nil || len(none.Videos.Results) != 0 {
+		t.Fatalf("a movie with no videos: %+v %v", none.Videos, err)
+	}
+}
+
+func TestVideosInOtherLanguages(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	ja, err := c.Videos(context.Background(), key, 129, "ja")
+	if err != nil || len(ja) != 1 || ja[0].Key != "jaTrailer01" || ja[0].Language != "ja" || !ja[0].Official {
+		t.Fatalf("ja: %+v %v", ja, err)
+	}
+	all, err := c.Videos(context.Background(), key, 157336, "ru", "fr")
+	if err != nil || len(all) != 3 {
+		t.Fatalf("ru and fr: %+v %v", all, err)
+	}
+	if _, err := c.Videos(context.Background(), key, 1, "en"); !errors.Is(err, tmdb.ErrNotFound) {
+		t.Fatalf("unknown movie: %v", err)
+	}
+	if tmdb.ValidVideoKey("short") || tmdb.ValidVideoKey("has space!!") || tmdb.ValidVideoKey("twelve_chars") || !tmdb.ValidVideoKey("aB-_1234567") {
+		t.Fatal("key shapes")
 	}
 }

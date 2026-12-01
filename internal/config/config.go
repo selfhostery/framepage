@@ -27,6 +27,11 @@ const DefaultTMDBAPIURL = "https://api.themoviedb.org/3"
 // FRAMEPAGE_TMDB_IMAGE_URL is empty.
 const DefaultTMDBImageURL = "https://image.tmdb.org/t/p"
 
+// DefaultYouTubeThumbURL is where YouTube serves video thumbnails, used when
+// FRAMEPAGE_YOUTUBE_THUMB_URL is empty. The server downloads each thumbnail
+// once; browsers never talk to YouTube until a video is played.
+const DefaultYouTubeThumbURL = "https://i.ytimg.com/vi"
+
 // DefaultMDBListAPIURL is the real MDBList API, used when
 // FRAMEPAGE_MDBLIST_API_URL is empty.
 const DefaultMDBListAPIURL = "https://api.mdblist.com"
@@ -40,6 +45,10 @@ var ErrTMDBNotHTTPS = errors.New("config: FRAMEPAGE_TMDB_API_URL and FRAMEPAGE_T
 // the key travels in every request; plain HTTP only for tests, with the same
 // FRAMEPAGE_TMDB_ALLOW_HTTP=1.
 var ErrMDBListNotHTTPS = errors.New("config: FRAMEPAGE_MDBLIST_API_URL must be an https:// address (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
+
+// ErrYouTubeThumbNotHTTPS: like the TMDB image address, the thumbnail address
+// must use HTTPS; plain HTTP only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
+var ErrYouTubeThumbNotHTTPS = errors.New("config: FRAMEPAGE_YOUTUBE_THUMB_URL must be an https:// address (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
 
 // Config holds everything the server needs to start.
 type Config struct {
@@ -57,6 +66,9 @@ type Config struct {
 	// MDBListAPIURL is the MDBList API base address (FRAMEPAGE_MDBLIST_API_URL).
 	// Only tests point it elsewhere, at a fake.
 	MDBListAPIURL string
+	// YouTubeThumbURL is where video thumbnails are downloaded from, once
+	// (FRAMEPAGE_YOUTUBE_THUMB_URL). Only tests point it elsewhere, at the fake.
+	YouTubeThumbURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -77,6 +89,8 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		LogLevel:     logLevelFor(version.Version),
 
 		MDBListAPIURL: valueOr(getenv("FRAMEPAGE_MDBLIST_API_URL"), DefaultMDBListAPIURL),
+
+		YouTubeThumbURL: valueOr(getenv("FRAMEPAGE_YOUTUBE_THUMB_URL"), DefaultYouTubeThumbURL),
 	}
 	allowHTTP := strings.TrimSpace(getenv("FRAMEPAGE_TMDB_ALLOW_HTTP")) == "1"
 	for _, raw := range []string{cfg.TMDBAPIURL, cfg.TMDBImageURL} {
@@ -87,6 +101,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	if u, err := url.Parse(cfg.MDBListAPIURL); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
 		return Config{}, ErrMDBListNotHTTPS
+	}
+	if u, err := url.Parse(cfg.YouTubeThumbURL); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
+		return Config{}, ErrYouTubeThumbNotHTTPS
 	}
 	return cfg, nil
 }

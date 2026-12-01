@@ -7,13 +7,16 @@ import { MineCard } from '../components/MineCard'
 import { MovieCredits } from '../components/MovieCredits'
 import { MovieFacts } from '../components/MovieFacts'
 import { MovieHero, MovieHeroFrame } from '../components/MovieHero'
+import { MoreVideos } from '../components/MoreVideos'
 import { MyMovieBar } from '../components/MyMovieBar'
 import { RatingsCard } from '../components/RatingsCard'
+import { PlayerOverlay } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
 import { movieErrorMessage } from '../lib/errors'
 import { hasFacts } from '../lib/movieFacts'
 import { useLocale } from '../lib/useLocale'
 import { useMediaQuery } from '../lib/useMediaQuery'
+import { useVideoPlayer } from '../lib/useVideoPlayer'
 
 /** /movies/:id — everything about a movie, and the user's own status and rating; the id is the movie's public id. */
 export function MoviePage() {
@@ -36,13 +39,16 @@ export function MoviePage() {
 
 /**
  * The page under DESIGN.md's "The movie page". From 1024 px: a sticky left rail
- * (Mine, Ratings, Facts) and the main column (overview, Cast & crew, Franchise).
+ * (Mine, Ratings, Facts) and the main column (overview, Cast & crew, More videos, Franchise).
  * Narrower: one column in reading order, the ratings first, Mine and the facts
  * last; under 600 px the action bar holds my own controls.
  */
 function MovieLayout({ movie: m }: { movie: Movie }) {
   const wide = useMediaQuery('(min-width: 1024px)')
   const phone = useMediaQuery('(max-width: 599px)')
+  // The video in the player overlay; the player exists only while it is set.
+  const player = useVideoPlayer()
+  const playTrailer = () => m.trailer && player.play(m.trailer)
   const ratings = <RatingsCard movie={m} />
   const mine = <MineCard movie={m} />
   const facts = hasFacts(m) ? <MovieFacts movie={m} /> : null
@@ -50,13 +56,14 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">
       <Overview movie={m} />
       <MovieCredits key={m.id} movie={m} />
+      <MoreVideos movie={m} onPlay={player.play} />
       {m.franchise && <FranchiseStrip franchise={m.franchise} currentId={m.id} />}
     </div>
   )
 
   return (
     <div className="flex flex-col gap-8">
-      <MovieHero movie={m} />
+      <MovieHero movie={m} onPlayTrailer={playTrailer} />
       {wide ? (
         <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-10">
           {/* sticky: under the slim top bar; its own scroll if it is taller than the window */}
@@ -75,9 +82,10 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
           {facts}
         </div>
       )}
+      <PlayerOverlay player={player} />
       {phone && (
         <>
-          <MyMovieBar movie={m} />
+          <MyMovieBar movie={m} onPlayTrailer={playTrailer} />
           {/* room for the bar over the page's own bottom padding */}
           <div aria-hidden="true" className="h-14" />
         </>
