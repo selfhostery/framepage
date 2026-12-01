@@ -24,6 +24,8 @@ export function useSetMDBListKey() {
       // A status read started before the change must not overwrite it.
       await qc.cancelQueries({ queryKey: mdblistKeyKey })
       qc.setQueryData(mdblistKeyKey, info)
+      // Movies show other sites' ratings only while there is a key.
+      void qc.invalidateQueries({ queryKey: ['movie'] })
     },
   })
 }
@@ -35,6 +37,7 @@ export function useDeleteMDBListKey() {
     onSuccess: async () => {
       await qc.cancelQueries({ queryKey: mdblistKeyKey })
       qc.setQueryData<MDBListKeyInfo>(mdblistKeyKey, { configured: false, last4: null, checkedAt: null })
+      void qc.invalidateQueries({ queryKey: ['movie'] })
     },
   })
 }

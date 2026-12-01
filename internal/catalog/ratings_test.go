@@ -21,6 +21,7 @@ type fakeMDBList struct {
 	err    error
 	calls  [][]int
 	keys   []string
+	onCall func() // runs during each call, before it answers
 }
 
 func (f *fakeMDBList) MovieRatings(_ context.Context, key string, ids []int) (map[int]mdblist.Movie, error) {
@@ -28,6 +29,9 @@ func (f *fakeMDBList) MovieRatings(_ context.Context, key string, ids []int) (ma
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, append([]int(nil), ids...))
 	f.keys = append(f.keys, key)
+	if f.onCall != nil {
+		f.onCall()
+	}
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -250,7 +254,7 @@ func TestSummarizeRatings(t *testing.T) {
 	}
 	// A full address is kept only on the source's own https site.
 	for stored, want := range map[string]string{
-		"/barbarian":                                "https://www.metacritic.com/movie/barbarian",
+		"/barbarian": "https://www.metacritic.com/movie/barbarian",
 		"https://www.metacritic.com/movie/barbarian": "https://www.metacritic.com/movie/barbarian",
 		"http://www.metacritic.com/movie/barbarian":  "",
 		"https://evil.example.com/barbarian":         "",
@@ -263,5 +267,29 @@ func TestSummarizeRatings(t *testing.T) {
 	}
 	if catalog.SummarizeRatings(nil) != (catalog.Ratings{}) {
 		t.Fatal("no rows, no ratings")
+	}
+}
+
+// Deleting the key during a long run stops it at the next batch: no batch is
+// sent with a key the administrator has removed.
+func TestRefreshRatingsStopsWhenTheKeyIsDeleted(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	for i := range 201 {
+		if _, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: 900000 + i, OriginalTitle: "Movie", Texts: map[string]store.TitleText{"en": {Title: "Movie"}}}, e.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &fakeMDBList{}
+	f.onCall = func() {
+		if err := e.store.DeleteMDBListKey(ctx); err != nil {
+			t.Error(err)
+		}
+	}
+	e.withMDBList(t, f, "the-mdblist-key")
+	var buf bytes.Buffer
+	e.svc.RefreshRatings(ctx, logTo(&buf))
+	if f.callCount() != 1 || len(f.calls[0]) != 200 {
+		t.Fatalf("calls: %d, want only the first batch of 200", f.callCount())
 	}
 }

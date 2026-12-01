@@ -165,6 +165,14 @@ func (s *Service) RefreshRatings(ctx context.Context, log *slog.Logger) {
 	staleBefore := s.Now().Add(-RatingsStaleAfter)
 	updated := 0
 	for ctx.Err() == nil {
+		// The administrator may delete or replace the key while a long run
+		// goes on: check it before every batch, and stop when it changed.
+		if now, ok, err := s.Store.GetMDBListKey(ctx); err != nil || !ok || now.Sealed != k.Sealed {
+			if updated > 0 {
+				log.Info("ratings updated", "movies", updated)
+			}
+			return
+		}
 		targets, err := s.Store.TitlesNeedingRatings(ctx, staleBefore, ratingsBatch)
 		if err != nil {
 			if ctx.Err() == nil {

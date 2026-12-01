@@ -73,7 +73,8 @@ func TestRatingsFetchedAfterTheKeyIsSaved(t *testing.T) {
 	var inter map[string]any
 	waitUntil(t, func() bool {
 		inter = obj(t, detailJSON(t, user, 157336)["ratings"])
-		return inter["imdb"] != nil
+		// Each movie is saved on its own: wait for both before reading either.
+		return inter["imdb"] != nil && obj(t, detailJSON(t, user, 27205)["ratings"])["imdb"] != nil
 	})
 	imdb := obj(t, inter["imdb"])
 	if imdb["value"] != 8.7 || imdb["votes"] != float64(2200000) {

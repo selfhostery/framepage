@@ -2,6 +2,7 @@ package mdblist_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -134,9 +135,13 @@ func TestParsesDifferentShapes(t *testing.T) {
 func TestBatchesOf200(t *testing.T) {
 	var sizes []int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := make([]byte, 1<<20)
-		n, _ := r.Body.Read(body)
-		sizes = append(sizes, strings.Count(string(body[:n]), ",")+1)
+		var req struct {
+			IDs []int `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("request body: %v", err)
+		}
+		sizes = append(sizes, len(req.IDs))
 		_, _ = w.Write([]byte("[]"))
 	}))
 	defer srv.Close()
