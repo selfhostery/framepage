@@ -89,7 +89,9 @@ test('a row opens the person, and the person’s page is then marked as loaded',
   await expect(page).toHaveURL(/\/people\/\w+$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Cillian Murphy' })).toBeVisible()
 
-  await page.goto('/catalog/people')
+  // Back inside the app (no reload): the list is asked again, so the row already shows the change.
+  await page.goBack()
+  await expect(page).toHaveURL(/\/catalog\/people/)
   await page.getByRole('searchbox', { name: 'Search people' }).fill('Cillian Murphy')
   await expect(page.getByRole('list', { name: 'People' }).getByRole('listitem').filter({ hasText: 'Cillian Murphy' })).toContainText('page loaded')
   // Someone only known from credits (nothing opens Arrival's actors) has the other chip.

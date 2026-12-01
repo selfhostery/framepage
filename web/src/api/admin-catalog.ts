@@ -69,6 +69,8 @@ export interface CatalogPeoplePage {
 export function useAdminPeople(q: string, lang: Language) {
   return useInfiniteQuery({
     queryKey: ['admin', 'people', lang, q],
+    // Asked again on every return: opening a person changes their row (page loaded).
+    staleTime: 0,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ lang, offset: String(pageParam), limit: String(CATALOG_PAGE_SIZE) })
       if (q) p.set('q', q)
