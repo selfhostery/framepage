@@ -114,8 +114,10 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 
 - **Hero:** the backdrop full width and tall, darkened toward the bottom; over its lower part the poster (220 px on expanded, 100 px on compact) and next to it the title, meta (year · age badge · runtime · director), genres and **Watch the trailer** (on compact the trailer is in the action bar instead).
 - **No backdrop:** the poster, blurred, becomes the ground and the hero is lower. **No pictures:** a calm brand ground and the title alone.
-- **Below the hero, expanded:** a left rail (~260 px) that stays while the page scrolls: **Mine** (status, my rating, added, remove), **Ratings** (one line per source: value, votes, a link out) and **Facts** (premiere, countries, language, studios, budget and box office). The main column: overview, Cast & crew, More videos (all but the main trailer), Franchise.
+- **Below the hero, expanded:** a left rail (~260 px) that stays while the page scrolls: **Mine** (status, my rating, added, remove), **Ratings** (one line per source: value, votes, a link out) and **Facts** (release date, countries, language, studios, budget and box office). The main column: overview, Cast & crew, More videos (all but the main trailer), Franchise.
 - **compact and medium:** the ratings right under the hero (two columns on medium), then the main column, the facts last; on compact an **action bar** above the bottom bar: status · rate · trailer, so the user's own controls are always one tap away.
+
+- **As built:** the two-column layout starts at **1024 px** (where the sidebar is), not at 840; the rail is 260 px. The hero keeps a dark navy scrim and white text in both themes (in light too, so text stays legible over any picture; it meets the light page with a hard edge). A movie in the list keeps the poster placeholder in the hero when it has no picture, so a poster can still be picked. The trailer button and the videos row come with the videos.
 
 ## Screens (to be redesigned in this order)
 

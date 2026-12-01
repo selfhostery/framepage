@@ -375,7 +375,7 @@ test('a movie without credits has no cast and crew section', async ({ page }) =>
   await page.route('**/api/movies/*/credits?*', (route) => route.fulfill({ json: { cast: [], departments: [] } }))
   await page.goto(moviePath(INTERSTELLAR))
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'About' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'About the movie' })).toBeVisible()
   await expect(section(page)).toHaveCount(0)
 
   await expect(page.getByRole('link', { name: 'All cast and crew →' })).toHaveCount(0)

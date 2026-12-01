@@ -88,7 +88,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
 
   return (
     <>
-      <div role="group" aria-label={t('poster.title')} className="group relative w-40 shrink-0 sm:w-48">
+      <div role="group" aria-label={t('poster.title')} className="group relative w-25 shrink-0 min-[600px]:w-40 min-[1024px]:w-55">
         {m.posterPath ? (
           <button
             type="button"
@@ -106,10 +106,10 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
             ref={changeRef}
             type="button"
             onClick={openPicker}
-            className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1.5 rounded-[10px] bg-black/75 px-2 py-2 text-[13px] font-bold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
+            className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-center gap-1.5 rounded-[10px] bg-black/75 px-2 py-2 text-[13px] font-bold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
           >
             <ImageIcon aria-hidden="true" strokeWidth={1.75} className="size-4" />
-            {t('poster.change')}
+            <span className="max-[599px]:sr-only">{t('poster.change')}</span>
           </button>
         )}
       </div>

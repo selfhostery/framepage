@@ -176,6 +176,14 @@ export const ACCOUNT_KEYS = [
   'franchiseNarrow',
   // ratings.spec.ts: the ratings tiles. The Russian one changes its own language.
   'ratingsRussian',
+  // movie-facts.spec.ts: the Russian one changes its own language.
+  'factsRussian',
+  // movie-layout.spec.ts: the phone's action bar changes the account's own list.
+  'layoutBarSpace',
+  'layoutBarStatus',
+  'layoutBarPlan',
+  'layoutBarRate',
+  'layoutBarAdd',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

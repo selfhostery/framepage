@@ -48,17 +48,16 @@ test('opens from my list and shows the details', async ({ page }) => {
 
   await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
-  await expect(page.getByText('2014 · 2h 49m · Christopher Nolan')).toBeVisible()
-  const about = page.getByRole('region', { name: 'About' })
-  await expect(about).toContainText('Christopher Nolan')
-  await expect(about).toContainText('November 5, 2014')
-  await expect(about).toContainText('Adventure, Drama, Science Fiction')
+  await expect(page.getByText('2014 · PG-13 · 2h 49m · Christopher Nolan')).toBeVisible()
+  await expect(page.getByRole('list').filter({ hasText: 'Science Fiction' }).first()).toContainText('Adventure')
+  // The old "About" section is gone: its facts are in the hero and in the facts card.
+  await expect(page.getByRole('region', { name: 'About' })).toHaveCount(0)
   // TMDB's own vote is a tile in the hero's ratings row, and the link to TMDB.
   await expect(page.getByRole('list', { name: 'Ratings' }).getByRole('link', { name: 'TMDB 8.4, 37.2K votes' })).toHaveAttribute(
     'href',
     'https://www.themoviedb.org/movie/157336',
   )
-  await expect(about).not.toContainText('TMDB rating')
+  await expect(page.getByRole('complementary', { name: 'About the movie' })).not.toContainText('TMDB rating')
   await expect(status(page)).toContainText('Watched')
   await expect(stars(page)).toHaveAttribute('aria-valuetext', 'No rating')
   // No rating is 0 on the slider, which starts at 0 (never below its minimum).
@@ -434,9 +433,7 @@ test('the movie page works in Russian', async ({ page }) => {
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
   await gotoMovie(page, 129)
   await expect(page.getByRole('heading', { level: 1, name: 'Унесённые призраками' })).toBeVisible()
-  const about = page.getByRole('region', { name: 'О фильме' })
-  await expect(about).toContainText('Хаяо Миядзаки')
-  await expect(about).toContainText('20 июля 2001')
+  await expect(page.getByText('2001 · 2 ч 5 мин · Хаяо Миядзаки')).toBeVisible()
   const moi = mine(page, 'Моё')
   await expect(status(page, 'Статус', 'Моё')).toContainText('Просмотрено')
   await saved(page, () => moi.getByTitle('6,5 из 10', { exact: true }).click())

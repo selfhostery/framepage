@@ -207,3 +207,33 @@ func TestMovieSaysWhichCollectionItBelongsTo(t *testing.T) {
 		t.Fatalf("Spirited Away: %+v %v", alone.BelongsToCollection, err)
 	}
 }
+
+func TestMovieFacts(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidToken, Format: tmdb.FormatToken}
+	m, err := c.Movie(context.Background(), key, 157336, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Budget != 165000000 || m.Revenue != 701729206 {
+		t.Fatalf("money: %d %d", m.Budget, m.Revenue)
+	}
+	if got := strings.Join(m.CompanyNames(), "|"); got != "Legendary Pictures|Syncopy|Lynda Obst Productions" {
+		t.Fatalf("companies: %s", got)
+	}
+	var ru *tmdb.CountryReleases
+	for i, r := range m.ReleaseDates.Results {
+		if r.Country == "RU" {
+			ru = &m.ReleaseDates.Results[i]
+		}
+	}
+	if len(m.ReleaseDates.Results) != 2 || ru == nil || len(ru.Releases) != 3 || ru.Releases[2].Certification != "12+" ||
+		ru.Releases[2].Type != 3 || ru.Releases[2].Date != "2014-11-06T00:00:00.000Z" {
+		t.Fatalf("releases: %+v", m.ReleaseDates.Results)
+	}
+
+	none, err := c.Movie(context.Background(), key, 496243, "en")
+	if err != nil || none.Budget != 0 || none.Revenue != 0 || len(none.CompanyNames()) != 0 || len(none.ReleaseDates.Results) != 0 {
+		t.Fatalf("a movie with no facts: %+v %v", none, err)
+	}
+}

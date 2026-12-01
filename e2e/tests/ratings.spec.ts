@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { gotoMovie, signInAs } from './fixtures'
 
-// The ratings tiles in the movie page's hero. TMDB's own vote comes with the
+// The movie page's Ratings card (one line per source). TMDB's own vote comes with the
 // movie; IMDb, Rotten Tomatoes and Metacritic come from MDBList (the fake one),
 // fetched by a background job that wakes up when a movie is imported. So a
 // movie's tiles may take a moment to appear: the tests reload until they do.
@@ -55,9 +55,9 @@ test('a movie with every source shows TMDB, IMDb, Rotten Tomatoes and Metacritic
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
-  // TMDB is in a tile now: no separate link, and no duplicate row in "About".
+  // TMDB is in a tile now: no separate link, and no duplicate fact in the facts card.
   await expect(page.getByRole('link', { name: 'Open on TMDB ↗' })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'About' })).not.toContainText('TMDB rating')
+  await expect(page.getByRole('complementary', { name: 'About the movie' })).not.toContainText('TMDB rating')
 })
 
 test('a movie only IMDb knows shows just TMDB and IMDb', async ({ page }) => {
@@ -85,13 +85,19 @@ test('a movie MDBList knows nothing about shows only TMDB', async ({ page }) => 
   await expect(row.getByText('IMDb')).toHaveCount(0)
 })
 
-test('the ratings row wraps on a narrow screen and stays on the page', async ({ page }) => {
+test('the ratings card stays on the page on a phone and takes two columns on a tablet', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await openWithRatings(page, INTERSTELLAR, /^IMDb 8\.7/)
-  const boxes = await tiles(page).getByRole('listitem').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+  const lines = () => tiles(page).getByRole('listitem').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+  let boxes = await lines()
   expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(360)
-  // More than one row: the tiles wrapped instead of running off the screen.
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBeGreaterThan(1)
+  // One line under another.
+  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(1)
+
+  await page.setViewportSize({ width: 768, height: 900 })
+  boxes = await lines()
+  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(2)
+  expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(768)
 })
 
 test('Russian: labels, plural forms and number formats', async ({ page }) => {

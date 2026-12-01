@@ -26,11 +26,14 @@ export function StatusSelect({
   options,
   onChange,
   labelId,
+  compact = false,
 }: {
   value: MovieStatus
   options: MovieStatus[]
   onChange: (s: MovieStatus) => void
   labelId: string
+  /** A smaller button without the hint, and the list opens upwards: for the phone's action bar. */
+  compact?: boolean
 }) {
   const { t } = useTranslation()
   const currentId = useId()
@@ -102,17 +105,17 @@ export function StatusSelect({
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         aria-labelledby={`${labelId} ${currentId}`}
         onClick={toggle}
-        className={`flex w-full items-center gap-3 rounded-2xl border-[1.5px] px-3.5 py-3 text-left text-base font-extrabold ${LOOK[value]}`}
+        className={`flex w-full items-center rounded-2xl border-[1.5px] text-left font-extrabold ${compact ? 'min-h-11 gap-2 px-3 py-2 text-sm' : 'gap-3 px-3.5 py-3 text-base'} ${LOOK[value]}`}
       >
-        <StatusIcon status={value} />
+        <StatusIcon status={value} className={compact ? 'size-5' : undefined} />
         <span id={currentId}>
           {t(STATUS_TEXT[value])}
-          <span className="block text-xs font-semibold opacity-75">{t(STATUS_HINT[value])}</span>
+          {!compact && <span className="block text-xs font-semibold opacity-75">{t(STATUS_HINT[value])}</span>}
         </span>
-        <ChevronDown aria-hidden="true" strokeWidth={1.75} className={`ml-auto size-5.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown aria-hidden="true" strokeWidth={1.75} className={`ml-auto ${compact ? 'size-5' : 'size-5.5'} transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div id={listId} role="listbox" aria-labelledby={labelId} className="absolute top-full right-0 left-0 z-20 mt-1.5 rounded-2xl border border-line bg-surface p-1.5 shadow-xl">
+        <div id={listId} role="listbox" aria-labelledby={labelId} className={`absolute right-0 left-0 z-20 ${compact ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} rounded-2xl border border-line bg-surface p-1.5 shadow-xl`}>
           {options.map((s, i) => (
             <button
               key={s}

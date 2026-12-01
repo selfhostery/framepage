@@ -70,6 +70,8 @@ type Store interface {
 	FranchiseOfTitle(ctx context.Context, titleID int64) (*store.Franchise, error)
 	FranchiseByPublicID(ctx context.Context, publicID string) (store.Franchise, error)
 	NextWithoutFranchiseCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
+	SaveFacts(ctx context.Context, titleID int64, f store.Facts, now time.Time) error
+	NextWithoutFactsCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -170,6 +172,9 @@ type Service struct {
 	// franchiseTried is the same for the franchise backfill.
 	franchiseMu    sync.Mutex
 	franchiseTried map[int64]bool
+	// factsTried is the same for the facts backfill.
+	factsMu    sync.Mutex
+	factsTried map[int64]bool
 
 	nudgeOnce sync.Once
 	nudge     chan struct{} // see RatingsNudge
@@ -541,6 +546,8 @@ func fromTMDB(m tmdb.Movie) store.Title {
 		ReleaseDate: m.ReleaseDate, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
 		Countries: m.Countries(),
 	}
+	f := factsFromTMDB(m)
+	t.Budget, t.Revenue, t.Companies, t.Releases, t.FactsChecked = f.Budget, f.Revenue, f.Companies, f.Releases, true
 	if m.IMDbID != "" {
 		id := m.IMDbID
 		t.IMDbID = &id

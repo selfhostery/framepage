@@ -34,6 +34,15 @@ export interface Movie extends MovieSummary {
   runtime: number | null
   genres: string[]
   countries: string[]
+  /** ISO 639-1 code of the original language. */
+  originalLanguage: string | null
+  /** US dollars; null when unknown. */
+  budget: number | null
+  revenue: number | null
+  /** The studios, in TMDB's order. */
+  companies: string[]
+  /** The release in the country of the answer's language (Russia for ru, the United States for en); null when TMDB has none. */
+  release: MovieRelease | null
   overview: string | null
   backdropPath: string | null
   voteAverage: number | null
@@ -52,6 +61,14 @@ export interface Movie extends MovieSummary {
   crewCount: number
   /** The franchise the movie belongs to, with all its movies; null when it has none. */
   franchise: MovieFranchise | null
+}
+
+export interface MovieRelease {
+  country: 'RU' | 'US'
+  /** YYYY-MM-DD. */
+  date: string | null
+  /** The age rating: "16+", "PG-13". */
+  certification: string | null
 }
 
 /** One source's rating; votes is null when unknown. */
