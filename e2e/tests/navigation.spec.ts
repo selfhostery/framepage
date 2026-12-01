@@ -247,7 +247,8 @@ test('on a phone a notification sits above the bottom bar, so the bar stays usab
   expect(t.y + t.height).toBeLessThanOrEqual(b.y)
   // On a movie page the phone's action bar is above the bottom bar: the notification clears it too.
   const actions = page.getByRole('toolbar', { name: 'My movie' })
-  if (await actions.isVisible()) expect(t.y + t.height).toBeLessThanOrEqual((await actions.boundingBox())!.y)
+  await expect(actions).toBeVisible()
+  expect(t.y + t.height).toBeLessThanOrEqual((await actions.boundingBox())!.y)
 })
 
 test('an open drawer closes when the window grows past the phone layout', async ({ page }) => {

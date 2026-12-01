@@ -27,7 +27,7 @@ test('the facts card shows what is known about the movie, in English', async ({ 
   await expect(value('Budget')).toContainText('$165M')
   await expect(value('Box office')).toContainText('$701.7M')
   // The age rating sits in the hero after the year; the old "About" section is gone.
-  const badge = page.getByRole('img', { name: 'Age rating in the United States' })
+  const badge = page.getByRole('img', { name: 'Age rating in the United States: PG-13' })
   await expect(badge).toHaveText('PG-13')
   await expect(page.getByText('2014 · PG-13 · 2h 49m · Christopher Nolan')).toBeVisible()
   await expect(page.getByRole('region', { name: 'About' })).toHaveCount(0)
@@ -49,13 +49,13 @@ test('in Russian the card shows the Russian release, and the badge the Russian a
   await expect(card).toContainText('Бюджет')
   await expect(card).toContainText('165 млн $')
   await expect(card).toContainText('Сборы')
-  const badge = page.getByRole('img', { name: 'Возрастной рейтинг в России' })
+  const badge = page.getByRole('img', { name: 'Возрастной рейтинг в России: 12+' })
   await expect(badge).toHaveText('12+')
   await expect(badge).toHaveAttribute('title', 'Возрастной рейтинг в России')
 
   await gotoMovie(page, INCEPTION)
   await expect(facts(page, 'О фильме')).toContainText('15 июля 2010')
-  await expect(page.getByRole('img', { name: 'Возрастной рейтинг в России' })).toHaveText('16+')
+  await expect(page.getByRole('img', { name: 'Возрастной рейтинг в России: 16+' })).toHaveText('16+')
 })
 
 test('a movie with only a few facts shows only those rows, and none shows no card and no badge', async ({ page }) => {

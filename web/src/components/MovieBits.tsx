@@ -13,7 +13,7 @@ export function MovieMeta({ movie: m, className = 'text-sm text-muted', ageRatin
   return (
     <p className={className}>
       {m.year && <>{m.year} · </>}
-      <span role="img" aria-label={label} title={label} className="rounded border border-current px-1 py-px align-middle text-xs font-semibold">
+      <span role="img" aria-label={`${label}: ${cert.text}`} title={label} className="rounded border border-current px-1 py-px align-middle text-xs font-semibold">
         {cert.text}
       </span>
       {rest && <> · {rest}</>}
