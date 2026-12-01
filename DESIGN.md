@@ -35,7 +35,7 @@ Material 3's window size classes, by the width of the viewport:
 
 ## Tokens
 
-Defined once in `web/src/index.css` (`:root` for light, the dark blocks for dark, `@theme inline` maps them to Tailwind). Components use tokens only, never raw colors.
+Defined once in `web/src/index.css` (`:root` for light, the dark blocks for dark, `@theme inline` maps them to Tailwind). Components use tokens only, never raw colors. In the code `ink` is `text` (`text-text`) and the accent is `primary` for fills and `accent-text` for text.
 
 ### Color
 
@@ -60,7 +60,7 @@ Contrast: body text ≥ 4.5:1 on its ground, large text and icons ≥ 3:1, in bo
 ### Type
 
 - **One family for everything: Noto Sans** (variable, self-hosted from npm, `@fontsource-variable/noto-sans`; decision of 2026-12-01). It has the widest language coverage of the candidates compared (Latin with its extensions, Cyrillic, Greek, Vietnamese, Devanagari), and the Noto family has a sibling in the same style for almost every other script. Character comes from size, weight and tight tracking in headings, not from a second display face.
-- **Other scripts fall back to Noto siblings** in the font stack (Noto Sans JP, SC, KR, Arabic, Hebrew, Thai…), each loaded by `unicode-range` only when a page actually shows such a character. Needed today already: original titles come from TMDB as they are (千と千尋の神隠し).
+- **Other scripts fall back to the device's own fonts** named in the stack after Noto Sans (Noto Sans CJK and the Noto script fonts where installed, then Hiragino, Yu Gothic, Microsoft YaHei, Malgun Gothic, …). They are not bundled: the CJK fonts alone would add tens of megabytes to the server binary, which embeds the web app. Needed today already: original titles come from TMDB as they are (千と千尋の神隠し). A language of the interface in such a script would bundle its Noto sibling then.
 - Numbers in rows and tables use tabular figures.
 - **Fluid scale** (Utopia, 360 px → 1280 px, ratio 1.2 → 1.25):
 
@@ -102,6 +102,20 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 | **Status chip** | color + word (and icon in the status picker) |
 | **Fact list** | label (xs, muted) above value (base, ink), grouped with small uppercase captions |
 | Skeleton | the shape of what is coming, no spinners for content |
+
+## Navigation (approved on 2026-12-01)
+
+- **Library by type:** Movies, TV Series, Anime, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). **Administration** (administrators only): **Catalog** with one entry per type and People, and **Server settings**. The account and its settings at the bottom.
+- **expanded:** a sidebar on the left (~248 px) with labels and counts.
+- **medium:** an icon rail (~76 px) with short labels.
+- **compact:** a bottom bar (Home · My library · Search · Menu); the type switch as chips under the search; Menu opens a drawer with the whole menu.
+
+## The movie page (approved on 2026-12-01, "C++")
+
+- **Hero:** the backdrop full width and tall, darkened toward the bottom; over its lower part the poster (220 px on expanded, 100 px on compact) and next to it the title, meta (year · age badge · runtime · director), genres and **Watch the trailer** (on compact the trailer is in the action bar instead).
+- **No backdrop:** the poster, blurred, becomes the ground and the hero is lower. **No pictures:** a calm brand ground and the title alone.
+- **Below the hero, expanded:** a left rail (~260 px) that stays while the page scrolls: **Mine** (status, my rating, added, remove), **Ratings** (one line per source: value, votes, a link out) and **Facts** (premiere, countries, language, studios, budget and box office). The main column: overview, Cast & crew, More videos (all but the main trailer), Franchise.
+- **compact and medium:** the ratings right under the hero (two columns on medium), then the main column, the facts last; on compact an **action bar** above the bottom bar: status · rate · trailer, so the user's own controls are always one tap away.
 
 ## Screens (to be redesigned in this order)
 
