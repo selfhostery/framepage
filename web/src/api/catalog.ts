@@ -242,6 +242,12 @@ export function useUpdateEntry(id: string, lang: Language) {
       // Saved, but the page shows no entry (it was removed and added back
       // elsewhere meanwhile): ask the server what is really there.
       else if (!cur?.entry && last) void qc.invalidateQueries({ queryKey: key })
+      // Movies of the same franchise show this one's status in their franchise row.
+      qc.setQueriesData<Movie>({ queryKey: ['movie'] }, (m) =>
+        m?.franchise?.parts.some((p) => p.id === id)
+          ? { ...m, franchise: { ...m.franchise, parts: m.franchise.parts.map((p) => (p.id === id && p.entry ? { ...p, entry } : p)) } }
+          : m,
+      )
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
     },

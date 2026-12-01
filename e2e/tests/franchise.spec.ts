@@ -11,6 +11,7 @@ import { gotoMovie, signInAs } from './fixtures'
 const INCEPTION = 27205
 const INTERSTELLAR = 157336
 const SPIRITED_AWAY = 129
+const ARRIVAL = 329865
 const BEYOND = 9000101
 
 async function start(page: Page, key: AccountKey, locale: 'en' | 'ru' = 'en') {
@@ -60,6 +61,12 @@ test('the movie page shows its franchise: name, count, the other movies with tit
   await expect(movies.nth(0)).toContainText('Watched')
   await expect(movies.nth(1)).toContainText('Plan to watch')
   await expect(movies.nth(2).getByText(/Watched|Plan to watch|Dropped/)).toHaveCount(0)
+
+  // Changing the status on this page shows in the franchise row at once.
+  const mine = page.getByRole('region', { name: 'Mine' })
+  await mine.getByRole('button', { name: /^Status / }).click()
+  await mine.getByRole('listbox', { name: 'Status' }).getByRole('option', { name: /Dropped/ }).click()
+  await expect(movies.nth(0)).toContainText('Dropped')
 
   // Another movie opens its own page; the name and "see all" open the franchise.
   await movies.nth(1).getByRole('link').click()
@@ -111,10 +118,11 @@ test('the franchise page: the movies in release order with my statuses', async (
   await expect(rows.nth(3).getByRole('link')).toHaveAttribute('href', moviePath(BEYOND))
 
   // Changing a status elsewhere shows when the page is opened again.
-  await addToList(page, BEYOND, 'dropped')
+  // (Arrival, not Beyond: Beyond stays out of the catalog for the import test.)
+  await addToList(page, ARRIVAL, 'dropped')
   await page.reload()
   await expect(page.getByTestId('franchise-meta')).toHaveText('5 movies · 2010–2019 · on your list 3, watched 1')
-  await expect(rows.nth(3)).toContainText('Dropped')
+  await expect(rows.nth(2)).toContainText('Dropped')
 })
 
 test('a movie of the franchise that the catalog does not have is imported when it is opened', async ({ page }) => {
