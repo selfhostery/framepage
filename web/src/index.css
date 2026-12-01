@@ -112,10 +112,9 @@
   --color-border: var(--line);
   --color-input: var(--line);
   --color-ring: var(--amber);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Tailwind's own radius scale (rounded-md, rounded-xl…) is kept as it is:
+     DESIGN.md's radii (6 / 10 / 16 px, full) map onto it, and changing it
+     here would change every existing screen. */
 
   /* Fluid type scale (DESIGN.md), 360 px -> 1280 px viewport. New names, so the
      default text-sm / text-lg keep their sizes. */

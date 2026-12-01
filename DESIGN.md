@@ -26,8 +26,8 @@ Material 3's window size classes, by the width of the viewport:
 | Class | Width | Layout |
 |---|---|---|
 | **compact** | < 600 px | one column; navigation in a bottom bar; dialogs become bottom sheets; rows of cards scroll sideways with snap |
-| **medium** | 600–839 px | one column, wider cards; navigation in the top bar |
-| **expanded** | ≥ 840 px | main column + supporting column (~300 px) where a page has one (the movie page's facts and videos); grids get more columns |
+| **medium** | 600–1023 px | one column, wider cards; navigation as an icon rail |
+| **expanded** | ≥ 1024 px | navigation as a sidebar; main column + a side rail where a page has one (the movie page's Mine, ratings and facts); grids get more columns |
 
 - Page width: content max 1200 px, centered; side gutter `clamp(16px, 4vw, 32px)` plus the safe-area insets.
 - Components adapt to **their container** (Tailwind 4 container queries `@container`, `@sm:`…), pages to the size class. A poster grid is `repeat(auto-fill, minmax(var(--poster-min), 1fr))`.
@@ -119,7 +119,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 
 ## Screens (to be redesigned in this order)
 
-1. **Movie page:** hero (backdrop, poster, title, meta with the age badge, genres, rating tiles, actions); main column (Mine, Cast & crew, Franchise); supporting column on expanded (videos, facts).
+1. **Movie page:** as in [The movie page](#the-movie-page-approved-on-2026-12-01-c) above.
 2. **My list:** a poster grid with the status filter and sort; a compact list view as an option.
 3. **Search:** results as poster cards; the catalog first, then TMDB.
 4. Then person, franchise, full credits, settings, server settings and the admin catalog.
