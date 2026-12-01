@@ -14,7 +14,7 @@ Every step below keeps these:
 
 ## 1. Movies — the first version
 
-Done: accounts with an administrator, open or closed registration, English and Russian, light and dark themes, one search over the shared catalog and TMDB that fills the catalog as people open movies, an overview of the catalog for the administrator, adding movies with a status, My list with filters and sorting, the movie page with half-star ratings and a personal poster, cast and crew on the movie page with the full list and a page for every person with their films ([people.md](people.md)).
+Done: accounts with an administrator, open or closed registration, English and Russian, light and dark themes, one search over the shared catalog and TMDB that fills the catalog as people open movies, an overview of the catalog for the administrator, adding movies with a status, My list with filters and sorting, the movie page with half-star ratings and a personal poster, cast and crew on the movie page with the full list and a page for every person with their films ([people.md](people.md)), ratings from IMDb, Rotten Tomatoes and Metacritic next to TMDB's on the movie page, fetched in the background from MDBList with a key the administrator adds.
 
 Still to do before the first release:
 

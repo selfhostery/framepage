@@ -38,6 +38,8 @@ tags:
     description: Protection of sign-in against password guessing.
   - name: tmdb
     description: The server's TMDB key (one for the whole server), administrators only.
+  - name: mdblist
+    description: The server's MDBList key (ratings from IMDb, Rotten Tomatoes and Metacritic), administrators only.
   - name: movies
     description: Searching the shared catalog and TMDB, movie details, posters.
   - name: list
@@ -609,6 +611,108 @@ paths:
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/admin/mdblist:
+    get:
+      tags: [mdblist]
+      operationId: getMDBListKey
+      summary: The server's MDBList key, described
+      description: |
+        Administrators only. Says whether a key is set, its last 4 characters and
+        when MDBList last accepted it. **The key itself is never returned.**
+        Answered from the database; MDBList is not called. With a key, a
+        background job fetches the ratings shown on movie pages.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "The current key; `last4` and `checkedAt` are `null` when none is set."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MDBListKey" }
+              example: { configured: true, last4: wxyz, checkedAt: "2026-11-29T14:20:07.518Z" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "500": { $ref: "#/components/responses/Internal" }
+    put:
+      tags: [mdblist]
+      operationId: setMDBListKey
+      summary: Check an MDBList key and save it
+      description: |
+        Administrators only. The key is trimmed, **checked with MDBList first**,
+        and only a working key is saved, encrypted. Any failure leaves the key
+        that is already saved untouched. After saving, the background job
+        fetches the ratings of the movies in the catalog.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MDBListKeyInput" }
+            example: { key: "<mdblist key>" }
+      responses:
+        "200":
+          description: The key works and is saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MDBListKey" }
+              example: { configured: true, last4: wxyz, checkedAt: "2026-11-29T14:20:07.518Z" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`key` is empty (`required`), is not the shape of an MDBList key (`invalid`) or MDBList refused it (`rejected`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { key: rejected }
+        "429":
+          description: "MDBList asks to slow down (`mdblist_rate_limited`). Nothing is saved."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: mdblist_rate_limited, message: "MDBList asks to slow down; try again in a minute" } }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502":
+          description: "MDBList can't be reached or answers with an error (`mdblist_unavailable`). Nothing is saved."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: mdblist_unavailable, message: MDBList is not reachable right now } }
+    delete:
+      tags: [mdblist]
+      operationId: deleteMDBListKey
+      summary: Delete the MDBList key
+      description: Administrators only. No new ratings are fetched until a new key is set; the ratings already fetched stay. Also answers 204 when there was no key. No body, but `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "204": { description: "The key is gone." }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/admin/catalog:
     get:
       tags: [movies]
@@ -872,6 +976,16 @@ paths:
                 backdropPath: /example-bg.jpg
                 voteAverage: 8.4
                 voteCount: 1000
+                imdbId: tt0000001
+                ratings:
+                  imdb: { value: 8.8, votes: 2500000 }
+                  rottenTomatoes:
+                    critics: { value: 87, votes: 350 }
+                    audience: { value: 91, votes: 250000 }
+                  metacritic:
+                    critics: { value: 74, votes: 60 }
+                    users: { value: 8.6, votes: null }
+                  urls: { rottenTomatoes: "https://www.rottentomatoes.com/m/example", metacritic: null }
                 posterCustom: false
                 cast:
                   - person: { id: m1t2swwg3y, name: Example Actor, profilePath: /example-actor.jpg }
@@ -1603,6 +1717,91 @@ components:
           format: password
           description: A TMDB API Read Access Token or API Key. Spaces around it are ignored.
 
+    RatingValue:
+      type: object
+      required: [value, votes]
+      additionalProperties: false
+      properties:
+        value: { type: number }
+        votes: { type: [integer, "null"], description: "How many votes the rating is based on; `null` when not known." }
+
+    Ratings:
+      type: object
+      required: [imdb, rottenTomatoes, metacritic, urls]
+      additionalProperties: false
+      description: |
+        Ratings from outside TMDB (TMDB's own vote stays in `voteAverage` and
+        `voteCount`), fetched from MDBList by a background job and read from the
+        catalog's own data: opening a movie never calls MDBList. A source with
+        no value at all is `null`, and so is every rating the source lacks;
+        all are `null` until the job has fetched the movie (it needs the
+        administrator's MDBList key) or when MDBList knows nothing about it.
+      properties:
+        imdb:
+          description: IMDb's rating, 0 to 10.
+          oneOf:
+            - $ref: "#/components/schemas/RatingValue"
+            - type: "null"
+        rottenTomatoes:
+          oneOf:
+            - type: object
+              required: [critics, audience]
+              additionalProperties: false
+              properties:
+                critics:
+                  description: The critics' score (Tomatometer), percent.
+                  oneOf: [{ $ref: "#/components/schemas/RatingValue" }, { type: "null" }]
+                audience:
+                  description: The audience score (Popcornmeter), percent.
+                  oneOf: [{ $ref: "#/components/schemas/RatingValue" }, { type: "null" }]
+            - type: "null"
+        metacritic:
+          oneOf:
+            - type: object
+              required: [critics, users]
+              additionalProperties: false
+              properties:
+                critics:
+                  description: The Metascore, 0 to 100.
+                  oneOf: [{ $ref: "#/components/schemas/RatingValue" }, { type: "null" }]
+                users:
+                  description: The users' score, 0 to 10.
+                  oneOf: [{ $ref: "#/components/schemas/RatingValue" }, { type: "null" }]
+            - type: "null"
+        urls:
+          type: object
+          required: [rottenTomatoes, metacritic]
+          additionalProperties: false
+          description: The movie's pages at the two sources, `null` when not known. IMDb's address is made from `imdbId`.
+          properties:
+            rottenTomatoes: { type: [string, "null"], format: uri }
+            metacritic: { type: [string, "null"], format: uri }
+
+    MDBListKey:
+      type: object
+      required: [configured, last4, checkedAt]
+      additionalProperties: false
+      description: The server's MDBList key without the key. Everything but `configured` is `null` when no key is set.
+      properties:
+        configured: { type: boolean }
+        last4:
+          type: [string, "null"]
+          description: The last 4 characters of the key, to recognise it.
+        checkedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When MDBList accepted the key.
+
+    MDBListKeyInput:
+      type: object
+      required: [key]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          format: password
+          description: An MDBList API key. Spaces around it are ignored.
+
     MovieStatus:
       type: string
       enum: [planning, completed, dropped]
@@ -1656,7 +1855,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, posterCustom, cast, makers, castCount, crewCount]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -1694,6 +1893,10 @@ components:
         backdropPath: { type: [string, "null"], description: "As `posterPath`, for the wide picture." }
         voteAverage: { type: [number, "null"], description: "TMDB's average vote, 0 to 10." }
         voteCount: { type: [integer, "null"] }
+        imdbId:
+          type: [string, "null"]
+          description: "Its IMDb id (`tt…`), for the link to the movie on IMDb; `null` when not known."
+        ratings: { $ref: "#/components/schemas/Ratings" }
         posterCustom: { type: boolean, description: "True when `posterPath` is the user's own choice (see `setMoviePoster`)." }
         cast:
           type: array

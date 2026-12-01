@@ -109,3 +109,26 @@ func TestLogLevelFollowsBuild(t *testing.T) {
 		}
 	}
 }
+
+func TestMDBListAPIURL(t *testing.T) {
+	cfg, err := LoadFrom(env(nil))
+	if err != nil || cfg.MDBListAPIURL != DefaultMDBListAPIURL {
+		t.Fatalf("default: %q %v", cfg.MDBListAPIURL, err)
+	}
+	cfg, _ = LoadFrom(env(map[string]string{"FRAMEPAGE_MDBLIST_API_URL": " https://mdblist.example.com "}))
+	if cfg.MDBListAPIURL != "https://mdblist.example.com" {
+		t.Fatalf("MDBListAPIURL = %q (spaces trimmed)", cfg.MDBListAPIURL)
+	}
+	if _, err := LoadFrom(env(map[string]string{"FRAMEPAGE_MDBLIST_API_URL": "http://mdblist:18081/mdblist"})); !errors.Is(err, ErrMDBListNotHTTPS) {
+		t.Fatalf("http without FRAMEPAGE_TMDB_ALLOW_HTTP: err = %v", err)
+	}
+	cfg, err = LoadFrom(env(map[string]string{"FRAMEPAGE_MDBLIST_API_URL": "http://mdblist:18081/mdblist", "FRAMEPAGE_TMDB_ALLOW_HTTP": "1"}))
+	if err != nil || cfg.MDBListAPIURL != "http://mdblist:18081/mdblist" {
+		t.Fatalf("http with the flag: %q %v", cfg.MDBListAPIURL, err)
+	}
+	for _, bad := range []string{"ftp://mdblist.example.com", "mdblist.example.com", "https://"} {
+		if _, err := LoadFrom(env(map[string]string{"FRAMEPAGE_MDBLIST_API_URL": bad, "FRAMEPAGE_TMDB_ALLOW_HTTP": "1"})); !errors.Is(err, ErrMDBListNotHTTPS) {
+			t.Fatalf("%q: err = %v", bad, err)
+		}
+	}
+}

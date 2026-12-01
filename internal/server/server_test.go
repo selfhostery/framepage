@@ -16,8 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"framepage/internal/catalog"
 	"framepage/internal/config"
 	"framepage/internal/images"
+	"framepage/internal/mdblist"
+	"framepage/internal/mdblist/mdblistfake"
 	"framepage/internal/secret"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -53,6 +56,11 @@ type testEnv struct {
 	tmdb *httptest.Server
 	// box opens what the server sealed (the TMDB key at rest).
 	box *secret.Box
+	// movies is the movie service the server uses (shared with tests that run
+	// the ratings job).
+	movies *catalog.Service
+	// mdblist is the fake MDBList the server's key check talks to.
+	mdblist *httptest.Server
 	// dataDir is the server's data folder in the test (key file, downloaded posters).
 	dataDir string
 
@@ -86,9 +94,14 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	}
 	e := &testEnv{store: st, db: db, tmdb: httptest.NewServer(tmdbfake.Handler()), box: box, dataDir: dataDir}
 	t.Cleanup(func() { e.tmdb.Close() })
+	e.mdblist = httptest.NewServer(mdblistfake.Handler())
+	t.Cleanup(func() { e.mdblist.Close() })
+	mdbClient := mdblist.New(e.mdblist.URL)
+	ds := wrap(st)
+	e.movies = &catalog.Service{Store: ds, TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, Now: e.now, MDBList: mdbClient}
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
-		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p"}, Store: wrap(st), Now: e.now,
-		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box,
+		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p"}, Store: ds, Now: e.now,
+		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, MDBList: mdbClient, Movies: e.movies,
 		Images: images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
 	})))
 	t.Cleanup(e.srv.Close)

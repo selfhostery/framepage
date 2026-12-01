@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRegistrationStatus, useSetRegistration } from '../api/registration'
 import { SecuritySection } from '../components/SecuritySection'
+import { MDBListKeySection } from '../components/MDBListKeySection'
 import { TMDBKeySection } from '../components/TMDBKeySection'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -82,6 +83,8 @@ export function ServerSettingsPage() {
       <SecuritySection />
 
       <TMDBKeySection />
+
+      <MDBListKeySection />
     </div>
   )
 }

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"framepage/internal/mdblist/mdblistfake"
 )
 
 // The keys the fake knows have the real shapes, so format detection works on
@@ -58,11 +60,18 @@ type Keys struct {
 	Rejected string `json:"rejected"`
 	Broken   string `json:"broken"`
 	Busy     string `json:"busy"`
+	// The keys of the fake MDBList (mounted under /mdblist by cmd/tmdbfake).
+	MDBList         string `json:"mdblist"`
+	MDBListRejected string `json:"mdblistRejected"`
+	MDBListBroken   string `json:"mdblistBroken"`
+	MDBListBusy     string `json:"mdblistBusy"`
 }
 
 // KnownKeys returns the keys of this fake.
 func KnownKeys() Keys {
-	return Keys{Token: ValidToken, APIKey: ValidAPIKey, Rejected: RejectedAPIKey, Broken: BrokenAPIKey, Busy: BusyAPIKey}
+	return Keys{Token: ValidToken, APIKey: ValidAPIKey, Rejected: RejectedAPIKey, Broken: BrokenAPIKey, Busy: BusyAPIKey,
+		MDBList: mdblistfake.ValidKey, MDBListRejected: mdblistfake.RejectedKey,
+		MDBListBroken: mdblistfake.BrokenKey, MDBListBusy: mdblistfake.BusyKey}
 }
 
 // Requests counts API calls (not image downloads), so tests can check that
@@ -129,6 +138,7 @@ func Handler() http.Handler {
 			"release_date": m.ReleaseDate, "runtime": m.Runtime, "overview": tx.Overview,
 			"poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
 			"vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genres": genres, "production_countries": countries,
+			"imdb_id": nullable(m.IMDbID),
 		}
 		if strings.Contains(r.URL.Query().Get("append_to_response"), "credits") {
 			body["credits"] = creditsJSON(m.ID, r.URL.Query().Get("language"))

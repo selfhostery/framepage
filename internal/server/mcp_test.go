@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"framepage/internal/publicid"
+	"framepage/internal/store"
 )
 
 // MCP tests use the SDK's own client against the real handler, with their own
@@ -308,9 +309,37 @@ func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
 		TMDBVotes      int       `json:"tmdb_votes"`
 		PageURL        string    `json:"page_url"`
 		MyEntry        *mcpEntry `json:"my_entry"`
+		IMDbID         *string   `json:"imdb_id"`
+		Ratings        struct {
+			IMDb    *struct{ Value float64 } `json:"imdb"`
+			RTCrit  *struct{ Value float64 } `json:"rotten_tomatoes_critics"`
+			MCUsers *struct{ Value float64 } `json:"metacritic_users"`
+			MCCrit  *struct{ Value float64 } `json:"metacritic_critics"`
+			RTURL   *string                  `json:"rotten_tomatoes_url"`
+		} `json:"ratings"`
 	}
 	if res := call(t, s, "get_movie", map[string]any{"id": id}, &m); res.IsError {
 		t.Fatalf("get_movie: %s", resultText(res))
+	}
+	// Ratings are null until the job has fetched them; the IMDb id is TMDB's.
+	if m.IMDbID == nil || *m.IMDbID != "tt0816692" || m.Ratings.IMDb != nil || m.Ratings.RTCrit != nil || m.Ratings.RTURL != nil {
+		t.Fatalf("before the ratings job: %v %+v", m.IMDbID, m.Ratings)
+	}
+	title, err := env.store.TitleByPublicID(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := "https://rt.example.com/m"
+	if err := env.store.SaveTitleRatings(context.Background(), title.ID, "", []store.TitleRating{
+		{Source: store.RatingIMDb, Value: 8.7}, {Source: store.RatingTomatoes, Value: 73, URL: &rt}, {Source: store.RatingMetacriticUser, Value: 8.6},
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m.Ratings.IMDb, m.Ratings.RTCrit, m.Ratings.MCUsers = nil, nil, nil
+	call(t, s, "get_movie", map[string]any{"id": id}, &m)
+	if m.Ratings.IMDb == nil || m.Ratings.IMDb.Value != 8.7 || m.Ratings.RTCrit == nil || m.Ratings.RTCrit.Value != 73 ||
+		m.Ratings.MCUsers == nil || m.Ratings.MCUsers.Value != 8.6 || m.Ratings.MCCrit != nil || m.Ratings.RTURL == nil || *m.Ratings.RTURL != rt {
+		t.Fatalf("ratings: %+v", m.Ratings)
 	}
 	if m.ID != id || m.Title != "Interstellar" || m.Year != 2014 || m.RuntimeMinutes != 169 || m.ReleaseDate != "2014-11-05" ||
 		len(m.Directors) != 1 || m.Directors[0] != "Christopher Nolan" || len(m.Genres) != 3 || m.Overview == "" ||

@@ -62,7 +62,7 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 	// get_movie imports a movie the catalog doesn't have yet, so it is not read-only.
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_movie",
-		Description: "Get everything about one movie by its id (from search_movies or list_my_movies): title, year, runtime, directors, genres, overview, TMDB rating, a link to its page, and the user's own status and rating if it is on their list. Opening a movie that is new to this server adds it to the shared catalog; it needs only read access.",
+		Description: "Get everything about one movie by its id (from search_movies or list_my_movies): title, year, runtime, directors, genres, overview, ratings (TMDB, and when the server has them IMDb, Rotten Tomatoes and Metacritic), a link to its page, and the user's own status and rating if it is on their list. Opening a movie that is new to this server adds it to the shared catalog; it needs only read access.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &f, OpenWorldHint: &tr},
 	}, t.getMovie)
 	mcp.AddTool(s, &mcp.Tool{
@@ -318,19 +318,52 @@ type idIn struct {
 }
 
 type movieOut struct {
-	ID             string    `json:"id"`
-	Title          string    `json:"title"`
-	OriginalTitle  string    `json:"original_title"`
-	Year           *int      `json:"year"`
-	ReleaseDate    string    `json:"release_date" jsonschema:"YYYY-MM-DD, empty if unknown"`
-	RuntimeMinutes *int      `json:"runtime_minutes"`
-	Directors      []string  `json:"directors"`
-	Genres         []string  `json:"genres"`
-	Overview       string    `json:"overview"`
-	TMDBRating     *float64  `json:"tmdb_rating" jsonschema:"TMDB's average vote, 0 to 10"`
-	TMDBVotes      *int      `json:"tmdb_votes"`
-	PageURL        string    `json:"page_url" jsonschema:"the movie's page in the Framepage web app"`
-	MyEntry        *entryOut `json:"my_entry" jsonschema:"the user's entry, null if the movie is not on their list"`
+	ID             string     `json:"id"`
+	Title          string     `json:"title"`
+	OriginalTitle  string     `json:"original_title"`
+	Year           *int       `json:"year"`
+	ReleaseDate    string     `json:"release_date" jsonschema:"YYYY-MM-DD, empty if unknown"`
+	RuntimeMinutes *int       `json:"runtime_minutes"`
+	Directors      []string   `json:"directors"`
+	Genres         []string   `json:"genres"`
+	Overview       string     `json:"overview"`
+	TMDBRating     *float64   `json:"tmdb_rating" jsonschema:"TMDB's average vote, 0 to 10"`
+	TMDBVotes      *int       `json:"tmdb_votes"`
+	IMDbID         *string    `json:"imdb_id" jsonschema:"IMDb id (tt...), null if unknown"`
+	Ratings        ratingsOut `json:"ratings" jsonschema:"ratings from other sources; every one is null until the server has fetched it or when the source has none"`
+	PageURL        string     `json:"page_url" jsonschema:"the movie's page in the Framepage web app"`
+	MyEntry        *entryOut  `json:"my_entry" jsonschema:"the user's entry, null if the movie is not on their list"`
+}
+
+// ratingOut is one source's rating; votes is null when unknown.
+type ratingOut struct {
+	Value float64 `json:"value"`
+	Votes *int    `json:"votes"`
+}
+
+type ratingsOut struct {
+	IMDb               *ratingOut `json:"imdb" jsonschema:"IMDb rating, 0 to 10"`
+	RottenTomatoesCrit *ratingOut `json:"rotten_tomatoes_critics" jsonschema:"Rotten Tomatoes critics score, percent"`
+	RottenTomatoesAud  *ratingOut `json:"rotten_tomatoes_audience" jsonschema:"Rotten Tomatoes audience score, percent"`
+	MetacriticCritics  *ratingOut `json:"metacritic_critics" jsonschema:"Metascore, 0 to 100"`
+	MetacriticUsers    *ratingOut `json:"metacritic_users" jsonschema:"Metacritic users score, 0 to 10"`
+	RottenTomatoesURL  *string    `json:"rotten_tomatoes_url"`
+	MetacriticURL      *string    `json:"metacritic_url"`
+}
+
+func ratingFrom(v *catalog.RatingValue) *ratingOut {
+	if v == nil {
+		return nil
+	}
+	return &ratingOut{Value: v.Value, Votes: v.Votes}
+}
+
+func ratingsFrom(r catalog.Ratings) ratingsOut {
+	return ratingsOut{
+		IMDb: ratingFrom(r.IMDb), RottenTomatoesCrit: ratingFrom(r.RTCritics), RottenTomatoesAud: ratingFrom(r.RTAudience),
+		MetacriticCritics: ratingFrom(r.MCCritics), MetacriticUsers: ratingFrom(r.MCUsers),
+		RottenTomatoesURL: r.RottenTomatoesURL, MetacriticURL: r.MetacriticURL,
+	}
 }
 
 func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, movieOut, error) {
@@ -346,6 +379,7 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 		ID: p.Title.PublicID, Title: tx.Title, OriginalTitle: p.Title.OriginalTitle, Year: p.Title.Year,
 		ReleaseDate: p.Title.ReleaseDate, RuntimeMinutes: p.Title.Runtime, Directors: nonNil(catalog.Directors(p.Credits, t.lang)), Genres: nonNil(tx.Genres),
 		Overview: tx.Overview, TMDBRating: p.Title.VoteAverage, TMDBVotes: p.Title.VoteCount,
+		IMDbID: p.Title.IMDbID, Ratings: ratingsFrom(p.Ratings),
 		PageURL: t.baseURL + "/movies/" + p.Title.PublicID,
 	}
 	if p.Entry != nil {

@@ -92,3 +92,46 @@ func TestTMDBKeySettingUnreadableValue(t *testing.T) {
 		t.Fatalf("ok=%v err=%v, want an error", ok, err)
 	}
 }
+
+func TestMDBListKeySetting(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	if _, ok, err := s.GetMDBListKey(ctx); ok || err != nil {
+		t.Fatalf("fresh db: ok=%v err=%v", ok, err)
+	}
+	when := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	k := MDBListKey{Sealed: "c2VhbGVk", Last4: "wxyz", CheckedAt: when}
+	if err := s.SetMDBListKey(ctx, k); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := s.GetMDBListKey(ctx)
+	if err != nil || !ok || got.Sealed != k.Sealed || got.Last4 != "wxyz" || !got.CheckedAt.Equal(when) {
+		t.Fatalf("got %+v ok=%v err=%v", got, ok, err)
+	}
+	k.Last4 = "abcd"
+	if err := s.SetMDBListKey(ctx, k); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.GetMDBListKey(ctx); got.Last4 != "abcd" {
+		t.Fatalf("replace: %+v", got)
+	}
+	// The TMDB key is another setting.
+	if _, ok, _ := s.GetTMDBKey(ctx); ok {
+		t.Fatal("the MDBList key must not be the TMDB key")
+	}
+	if err := s.DeleteMDBListKey(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.GetMDBListKey(ctx); ok {
+		t.Fatal("key must be gone after delete")
+	}
+	if err := s.DeleteMDBListKey(ctx); err != nil {
+		t.Fatalf("second delete: %v", err)
+	}
+	if err := s.setSetting(ctx, settingMDBListKey, "not json"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.GetMDBListKey(ctx); ok || err == nil {
+		t.Fatalf("unreadable value: ok=%v err=%v, want an error", ok, err)
+	}
+}

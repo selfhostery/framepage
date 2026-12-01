@@ -161,6 +161,8 @@ export const ACCOUNT_KEYS = [
   'tokensRevoke',
   'tokensRussian',
   'tokensLimit',
+  // ratings.spec.ts: the ratings tiles. The Russian one changes its own language.
+  'ratingsRussian',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
@@ -187,6 +189,14 @@ export interface TMDBKeys {
   broken: string
   /** The fake answers 429. */
   busy: string
+  /** A key the fake MDBList (the fake TMDB's /mdblist) accepts. */
+  mdblist: string
+  /** The shape of an MDBList key, but the fake says no (403). */
+  mdblistRejected: string
+  /** The fake MDBList answers 503. */
+  mdblistBroken: string
+  /** The fake MDBList answers 429. */
+  mdblistBusy: string
 }
 
 /**

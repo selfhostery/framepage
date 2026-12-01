@@ -17,6 +17,8 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'forbidden') return t('error.forbidden')
   if (err instanceof ApiError && err.code === 'tmdb_unavailable') return t('error.tmdb_unavailable')
   if (err instanceof ApiError && err.code === 'tmdb_rate_limited') return t('error.tmdb_rate_limited')
+  if (err instanceof ApiError && err.code === 'mdblist_unavailable') return t('error.mdblist_unavailable')
+  if (err instanceof ApiError && err.code === 'mdblist_rate_limited') return t('error.mdblist_rate_limited')
   if (err instanceof ApiError && err.code === 'tmdb_key_missing') return t('error.tmdb_key_missing')
   if (err instanceof ApiError && err.code === 'tmdb_key_rejected') return t('error.tmdb_key_rejected')
   if (err instanceof ApiError && err.code === 'movie_not_found') return t('error.movie_not_found')
@@ -70,6 +72,10 @@ export function fieldMessage(t: TFunction, field: string, problem: string): stri
       return t('fieldError.key.invalid')
     case 'key.rejected':
       return t('fieldError.key.rejected')
+    case 'mdblistKey.invalid':
+      return t('fieldError.mdblistKey.invalid')
+    case 'mdblistKey.rejected':
+      return t('fieldError.mdblistKey.rejected')
   }
   return problem === 'required' ? t('fieldError.required') : t('fieldError.invalid')
 }

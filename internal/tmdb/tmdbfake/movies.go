@@ -13,6 +13,7 @@ type text struct {
 // Movie is one movie the fake knows.
 type Movie struct {
 	ID               int
+	IMDbID           string // "" for a movie TMDB gives no IMDb id for
 	OriginalTitle    string
 	OriginalLanguage string
 	ReleaseDate      string
@@ -25,7 +26,7 @@ type Movie struct {
 
 // Movies the fake TMDB knows. Tests rely on these ids, titles, names and posters.
 var Movies = []Movie{
-	{ID: 157336, OriginalTitle: "Interstellar", OriginalLanguage: "en", ReleaseDate: "2014-11-05", Runtime: 169,
+	{ID: 157336, IMDbID: "tt0816692", OriginalTitle: "Interstellar", OriginalLanguage: "en", ReleaseDate: "2014-11-05", Runtime: 169,
 		VoteAverage: 8.4, VoteCount: 37200, Countries: []string{"US", "GB"},
 		RU: text{"Интерстеллар", "Исследователи летят через червоточину, чтобы найти новый дом.", []string{"приключения", "драма", "фантастика"},
 			"/interstellar-ru.jpg", "/interstellar-bg.jpg"},

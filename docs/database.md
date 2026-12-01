@@ -14,6 +14,7 @@ erDiagram
     titles ||--o{ list_entries : "is listed in"
     titles ||--o{ title_texts : "has texts in"
     titles ||--|| titles_fts : "is searched by"
+    titles ||--o{ title_ratings : "is rated by"
     titles ||--o{ credits : "has"
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
@@ -63,6 +64,15 @@ erDiagram
         TEXT countries "JSON array of ISO codes"
         TEXT created_at
         TEXT refreshed_at "last data from TMDB"
+        TEXT imdb_id "tt..., NULL = unknown"
+        TEXT ratings_fetched_at "NULL = ratings never fetched"
+    }
+    title_ratings {
+        INTEGER title_id PK, FK
+        TEXT source PK "imdb | tomatoes | popcorn | metacritic | metacriticuser"
+        REAL value
+        INTEGER votes "NULL = unknown"
+        TEXT url "NULL = unknown"
     }
     title_texts {
         INTEGER title_id PK, FK
@@ -254,12 +264,34 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `countries` | TEXT | not null, default `'[]'` | JSON array of ISO 3166-1 codes of the production countries (kept, not shown yet) |
 | `created_at` | TEXT | not null | when it entered the catalog |
 | `refreshed_at` | TEXT | not null | when its data last came from TMDB |
+| `imdb_id` | TEXT | nullable | the movie's IMDb id (`tt…`), for the link to IMDb. Added in `0013`. It comes from TMDB at import; when TMDB has none, the one MDBList gives fills it (and an id already there is never replaced) |
+| `ratings_fetched_at` | TEXT | nullable | when the background job last asked MDBList about the movie, even if MDBList knew nothing; `NULL` = never asked, so the movie is next in line. Added in `0013`. A movie is asked again a week after |
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` |
+
+### `title_ratings` — ratings from IMDb, Rotten Tomatoes and Metacritic
+
+Added in `0013_title_ratings.sql`. One row per movie and source that has a value for it, fetched from [MDBList](https://mdblist.com) by a background job (see [Development](development.md#movies-the-catalog-and-posters)); TMDB's own vote stays in `titles.vote_average` and `vote_count`. A movie MDBList knows nothing about simply has no rows. A new answer replaces all of a movie's rows in one transaction. Deleting a title deletes its ratings.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `title_id` | INTEGER | primary key part; references `titles(id)`, deleted with it | the movie |
+| `source` | TEXT | primary key part; `imdb`, `tomatoes`, `popcorn`, `metacritic` or `metacriticuser` | `imdb` is IMDb (0 to 10), `tomatoes` the Rotten Tomatoes critics (percent), `popcorn` the Rotten Tomatoes audience (percent), `metacritic` the Metascore (0 to 100), `metacriticuser` the Metacritic users (0 to 10) |
+| `value` | REAL | not null | the rating |
+| `votes` | INTEGER | nullable | how many votes it is based on; `NULL` = unknown |
+| `url` | TEXT | nullable | the movie's page at that source; `NULL` = unknown |
+
+Example rows:
+
+| title_id | source | value | votes | url |
+|---|---|---|---|---|
+| 1 | `imdb` | 8.8 | 2500000 | `https://www.imdb.com/title/tt0000001/` |
+| 1 | `tomatoes` | 87 | 350 | `https://www.rottentomatoes.com/m/example` |
+| 1 | `popcorn` | 91 | `NULL` | `NULL` |
 
 ### `title_texts` — what is different per language
 
@@ -478,6 +510,7 @@ Known keys:
 |---|---|---|---|
 | `registration_open` | `1` = anyone may sign up, `0` = closed; any other value counts as closed | closed | whether `POST /api/register` accepts new accounts; changed by an administrator with `PUT /api/admin/registration` |
 | `tmdb_key` | a JSON object: `sealed` (the key **encrypted** with AES-256-GCM, base64), `format` (`token` or `api_key`), `last4` (last 4 characters, to recognise it), `checkedAt` (when TMDB accepted it) | no key | the server's TMDB key; set by an administrator with `PUT /api/admin/tmdb`, removed with `DELETE`. The key itself is never stored in plain text: the encryption key is the file `secret.key` in the data folder (back it up with the database, never commit it) |
+| `mdblist_key` | a JSON object: `sealed` (the key **encrypted** like the TMDB key), `last4`, `checkedAt` (when MDBList accepted it); no `format`, MDBList has one kind of key | no key | the server's MDBList key, for the ratings job; set with `PUT /api/admin/mdblist`, removed with `DELETE`. Sealed with the same `secret.key` as the TMDB key |
 | `login_max_attempts` | a whole number from 3 to 20; anything else counts as the default | `5` | failed sign-ins for one e-mail before it is locked (one client address gets 4 times as many); changed by an administrator with `PUT /api/admin/security` |
 
 Example rows:
@@ -487,6 +520,7 @@ Example rows:
 | `registration_open` | `1` | `2026-11-29T14:20:07.518Z` |
 | `login_max_attempts` | `8` | `2026-11-29T14:25:41.060Z` |
 | `tmdb_key` | `{"sealed":"<encrypted, base64>","format":"token","last4":"wxyz","checkedAt":"2026-11-29T14:30:02.117Z"}` | `2026-11-29T14:30:02.121Z` |
+| `mdblist_key` | `{"sealed":"<encrypted, base64>","last4":"wxyz","checkedAt":"2026-11-29T14:32:40.220Z"}` | `2026-11-29T14:32:40.224Z` |
 
 ### `goose_db_version` — applied migrations
 
@@ -526,3 +560,4 @@ Example rows on a fresh database:
 | `0010_access_tokens.sql` | `access_tokens` |
 | `0011_people_credits.sql` | `people`, `person_texts`, `credits`, `credit_texts`; removes `titles.directors` and `title_texts.directors` (directors are credits now; the search index takes their names from `credits`). Existing movies get their credits from the background task at server start |
 | `0012_person_filmography.sql` | `person_filmography` (a person's movies, one snapshot per language, taken when their page is first opened; the other details of a person were already columns of `people` and `person_texts`) |
+| `0013_title_ratings.sql` | `title_ratings` (IMDb, Rotten Tomatoes and Metacritic ratings per movie); `titles.imdb_id` and `titles.ratings_fetched_at` |

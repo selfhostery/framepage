@@ -61,6 +61,10 @@ type Store interface {
 	SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error)
 	ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error)
 	ApplyPosterChoices(ctx context.Context, userID int64, titles []store.Title) error
+	GetMDBListKey(ctx context.Context) (store.MDBListKey, bool, error)
+	TitlesNeedingRatings(ctx context.Context, staleBefore time.Time, limit int) ([]store.RatingsTarget, error)
+	SaveTitleRatings(ctx context.Context, titleID int64, imdbID string, ratings []store.TitleRating, fetchedAt time.Time) error
+	TitleRatings(ctx context.Context, titleID int64) ([]store.TitleRating, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -145,6 +149,8 @@ type Service struct {
 	TMDB    TMDB
 	Secrets Opener
 	Now     func() time.Time
+	// MDBList gives the ratings; nil switches the ratings job off.
+	MDBList MDBList
 
 	imports       singleflight.Group // imports of movies by TMDB id, see fetchAndSave
 	personImports singleflight.Group // imports of people by TMDB id, see personOrImport
@@ -154,6 +160,9 @@ type Service struct {
 	// TMDB has no credits for (or one that failed on its own).
 	backfillMu    sync.Mutex
 	backfillTried map[int64]bool
+
+	nudgeOnce sync.Once
+	nudge     chan struct{} // see RatingsNudge
 }
 
 // errWrongAnswer marks a TMDB answer about another movie than the one asked
@@ -232,6 +241,7 @@ type Preview struct {
 	Title   store.Title
 	Entry   *store.Entry      // the user's entry, nil if not in their list
 	Credits []store.CreditRow // cast and crew; Summarize turns them into an answer's fields
+	Ratings Ratings           // from the catalog's own data, never fetched while a page opens
 }
 
 // Movie returns a movie by its public id, for the preview and the movie page.
@@ -293,6 +303,11 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	if p.Credits, err = s.Store.CreditsOf(ctx, t.ID); err != nil {
 		return Preview{}, err
 	}
+	rows, err := s.Store.TitleRatings(ctx, t.ID)
+	if err != nil {
+		return Preview{}, err
+	}
+	p.Ratings = SummarizeRatings(rows)
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)
 	switch {
 	case err == nil:
@@ -383,7 +398,11 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 		answers[lang] = m
 	}
 	t.Texts = texts
-	return s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), s.Now())
+	saved, err := s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), s.Now())
+	if err == nil {
+		s.RatingsNudge() // the ratings job fetches the new movie's ratings now, not at its next round
+	}
+	return saved, err
 }
 
 // Sort orders of the list.
@@ -483,6 +502,10 @@ func fromTMDB(m tmdb.Movie) store.Title {
 		Type: store.TitleTypeMovie, TMDBID: m.ID, OriginalTitle: m.OriginalTitle, OriginalLanguage: m.OriginalLanguage,
 		ReleaseDate: m.ReleaseDate, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
 		Countries: m.Countries(),
+	}
+	if m.IMDbID != "" {
+		id := m.IMDbID
+		t.IMDbID = &id
 	}
 	if y := YearOf(m.ReleaseDate); y != nil {
 		t.Year = y

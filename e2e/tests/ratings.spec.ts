@@ -1,0 +1,121 @@
+import { expect, test, type Page } from '@playwright/test'
+import { gotoMovie, signInAs } from './fixtures'
+
+// The ratings tiles in the movie page's hero. TMDB's own vote comes with the
+// movie; IMDb, Rotten Tomatoes and Metacritic come from MDBList (the fake one),
+// fetched by a background job that wakes up when a movie is imported. So a
+// movie's tiles may take a moment to appear: the tests reload until they do.
+//
+// What the fake MDBList knows (internal/mdblist/mdblistfake): Interstellar has
+// every source, Inception only IMDb, Arrival nothing. The server's MDBList key
+// is saved by global.setup.ts.
+//
+// The tests only read, so they use the shared administrator, except the
+// Russian one, which changes its account's language.
+
+const INTERSTELLAR = 157336
+const INCEPTION = 27205
+const ARRIVAL = 329865
+
+const tiles = (page: Page) => page.getByRole('list', { name: /^(Ratings|Оценки)$/ })
+
+/** Opens the movie and reloads until the tiles from MDBList are there (the job is in the background). */
+async function openWithRatings(page: Page, tmdbId: number, imdbTile: string | RegExp) {
+  await gotoMovie(page, tmdbId)
+  await expect(async () => {
+    await page.reload()
+    await expect(tiles(page).getByRole('link', { name: imdbTile })).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
+}
+
+test('a movie with every source shows TMDB, IMDb, Rotten Tomatoes and Metacritic', async ({ page }) => {
+  await openWithRatings(page, INTERSTELLAR, /^IMDb 8\.7/)
+  const row = tiles(page)
+  await expect(row.getByRole('listitem')).toHaveCount(4)
+
+  const tmdb = row.getByRole('link', { name: 'TMDB 8.4, 37.2K votes' })
+  await expect(tmdb).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336')
+  const imdb = row.getByRole('link', { name: 'IMDb 8.7, 2.2M votes' })
+  await expect(imdb).toHaveAttribute('href', 'https://www.imdb.com/title/tt0816692/')
+  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73% critics, 86% audience' })
+  await expect(rt).toHaveAttribute('href', 'https://www.rottentomatoes.com/m/interstellar_2014')
+  const mc = row.getByRole('link', { name: 'Metacritic 74 critics, 8.6 users' })
+  await expect(mc).toHaveAttribute('href', 'https://www.metacritic.com/movie/interstellar')
+
+  // What a person sees in a tile: the big value and the small line under it.
+  await expect(imdb).toContainText('8.7')
+  await expect(imdb).toContainText('2.2M votes')
+  await expect(rt).toContainText('73% · 86%')
+  await expect(rt).toContainText('critics · audience')
+  await expect(mc).toContainText('74 · 8.6')
+  await expect(mc).toContainText('critics · users')
+
+  // Every tile opens in a new tab, without handing over the page.
+  for (const link of [tmdb, imdb, rt, mc]) {
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  // TMDB is in a tile now: no separate link, and no duplicate row in "About".
+  await expect(page.getByRole('link', { name: 'Open on TMDB ↗' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'About' })).not.toContainText('TMDB rating')
+})
+
+test('a movie only IMDb knows shows just TMDB and IMDb', async ({ page }) => {
+  // TMDB gave no IMDb id for it; MDBList's fills the link.
+  await openWithRatings(page, INCEPTION, /^IMDb 8\.8/)
+  const row = tiles(page)
+  await expect(row.getByRole('listitem')).toHaveCount(2)
+  await expect(row.getByRole('link', { name: 'TMDB 8.4, 37.5K votes' })).toBeVisible()
+  await expect(row.getByRole('link', { name: 'IMDb 8.8, 2.5M votes' })).toHaveAttribute('href', 'https://www.imdb.com/title/tt1375666/')
+  await expect(row.getByText('Rotten Tomatoes')).toHaveCount(0)
+  await expect(row.getByText('Metacritic')).toHaveCount(0)
+})
+
+test('a movie MDBList knows nothing about shows only TMDB', async ({ page }) => {
+  await gotoMovie(page, ARRIVAL)
+  // Give the job time to have asked about it: its answer for this movie is "nothing".
+  await expect(async () => {
+    const res = await page.request.get(`/api/movies/${new URL(page.url()).pathname.split('/').pop()}?lang=en`)
+    const m = (await res.json()) as { ratings: { imdb: unknown } }
+    expect(m.ratings.imdb).toBeNull()
+  }).toPass({ timeout: 10_000 })
+  const row = tiles(page)
+  await expect(row.getByRole('listitem')).toHaveCount(1)
+  await expect(row.getByRole('link', { name: /^TMDB 7\.6/ })).toBeVisible()
+  await expect(row.getByText('IMDb')).toHaveCount(0)
+})
+
+test('the ratings row wraps on a narrow screen and stays on the page', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await openWithRatings(page, INTERSTELLAR, /^IMDb 8\.7/)
+  const boxes = await tiles(page).getByRole('listitem').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+  expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(360)
+  // More than one row: the tiles wrapped instead of running off the screen.
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBeGreaterThan(1)
+})
+
+test('Russian: labels, plural forms and number formats', async ({ page }) => {
+  await signInAs(page, 'ratingsRussian')
+  expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
+  await openWithRatings(page, INTERSTELLAR, /^IMDb 8,7/)
+  const row = tiles(page)
+  await expect(row.getByRole('link', { name: 'TMDB 8,4, 37,2 тыс. голосов' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336?language=ru-RU')
+  await expect(row.getByRole('link', { name: 'IMDb 8,7, 2,2 млн голосов' })).toBeVisible()
+  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73% критики, 86% зрители' })
+  await expect(rt).toContainText('критики · зрители')
+  const mc = row.getByRole('link', { name: 'Metacritic 74 критики, 8,6 пользователи' })
+  await expect(mc).toContainText('74 · 8,6')
+})
+
+test('opening a movie never waits on MDBList: the page draws with the ratings it has', async ({ page }) => {
+  // Whatever MDBList does, the movie answer is the catalog's own: a page that
+  // holds the request back would not draw. Here MDBList is not even asked.
+  await gotoMovie(page, ARRIVAL)
+  await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
+  const requests: string[] = []
+  page.on('request', (r) => requests.push(r.url()))
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
+  expect(requests.filter((u) => /mdblist/i.test(u))).toEqual([])
+})

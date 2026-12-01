@@ -27,10 +27,19 @@ const DefaultTMDBAPIURL = "https://api.themoviedb.org/3"
 // FRAMEPAGE_TMDB_IMAGE_URL is empty.
 const DefaultTMDBImageURL = "https://image.tmdb.org/t/p"
 
+// DefaultMDBListAPIURL is the real MDBList API, used when
+// FRAMEPAGE_MDBLIST_API_URL is empty.
+const DefaultMDBListAPIURL = "https://api.mdblist.com"
+
 // ErrTMDBNotHTTPS: the TMDB addresses must use HTTPS: the TMDB key
 // travels with every API request, and posters should not be swappable on the way. Plain HTTP is only for the fake TMDB in tests,
 // and only with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
 var ErrTMDBNotHTTPS = errors.New("config: FRAMEPAGE_TMDB_API_URL and FRAMEPAGE_TMDB_IMAGE_URL must be https:// addresses (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
+
+// ErrMDBListNotHTTPS: like TMDB's, the MDBList address must use HTTPS because
+// the key travels in every request; plain HTTP only for tests, with the same
+// FRAMEPAGE_TMDB_ALLOW_HTTP=1.
+var ErrMDBListNotHTTPS = errors.New("config: FRAMEPAGE_MDBLIST_API_URL must be an https:// address (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
 
 // Config holds everything the server needs to start.
 type Config struct {
@@ -45,6 +54,9 @@ type Config struct {
 	// TMDBImageURL is where posters and backdrops are downloaded from, once
 	// (FRAMEPAGE_TMDB_IMAGE_URL). Only tests point it elsewhere, at the fake.
 	TMDBImageURL string
+	// MDBListAPIURL is the MDBList API base address (FRAMEPAGE_MDBLIST_API_URL).
+	// Only tests point it elsewhere, at a fake.
+	MDBListAPIURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -63,6 +75,8 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		TMDBAPIURL:   valueOr(getenv("FRAMEPAGE_TMDB_API_URL"), DefaultTMDBAPIURL),
 		TMDBImageURL: valueOr(getenv("FRAMEPAGE_TMDB_IMAGE_URL"), DefaultTMDBImageURL),
 		LogLevel:     logLevelFor(version.Version),
+
+		MDBListAPIURL: valueOr(getenv("FRAMEPAGE_MDBLIST_API_URL"), DefaultMDBListAPIURL),
 	}
 	allowHTTP := strings.TrimSpace(getenv("FRAMEPAGE_TMDB_ALLOW_HTTP")) == "1"
 	for _, raw := range []string{cfg.TMDBAPIURL, cfg.TMDBImageURL} {
@@ -70,6 +84,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		if err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
 			return Config{}, ErrTMDBNotHTTPS
 		}
+	}
+	if u, err := url.Parse(cfg.MDBListAPIURL); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
+		return Config{}, ErrMDBListNotHTTPS
 	}
 	return cfg, nil
 }

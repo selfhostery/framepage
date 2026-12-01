@@ -166,6 +166,27 @@ func (f *flakyStore) DeleteTMDBKey(ctx context.Context) error {
 	return f.DataStore.DeleteTMDBKey(ctx)
 }
 
+func (f *flakyStore) GetMDBListKey(ctx context.Context) (store.MDBListKey, bool, error) {
+	if f.failing("GetMDBListKey") {
+		return store.MDBListKey{}, false, errDiskOnFire
+	}
+	return f.DataStore.GetMDBListKey(ctx)
+}
+
+func (f *flakyStore) SetMDBListKey(ctx context.Context, k store.MDBListKey) error {
+	if f.failing("SetMDBListKey") {
+		return errDiskOnFire
+	}
+	return f.DataStore.SetMDBListKey(ctx, k)
+}
+
+func (f *flakyStore) DeleteMDBListKey(ctx context.Context) error {
+	if f.failing("DeleteMDBListKey") {
+		return errDiskOnFire
+	}
+	return f.DataStore.DeleteMDBListKey(ctx)
+}
+
 func (f *flakyStore) SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]store.SearchHit, error) {
 	if f.failing("SearchTitles") {
 		return nil, errDiskOnFire

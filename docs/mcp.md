@@ -78,7 +78,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### `get_movie`
 
 - **Input:** `id`.
-- **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `added_at` (or `null`).
+- **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `imdb_id` and `ratings` (`imdb`, `rotten_tomatoes_critics`, `rotten_tomatoes_audience`, `metacritic_critics`, `metacritic_users`, each `{value, votes}` or `null`, and `rotten_tomatoes_url`, `metacritic_url`: they are `null` until the server has fetched them, and when a source has none), `page_url` (the movie's page in the web app), and `my_entry`: `status`, `rating`, `added_at` (or `null`).
 - The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app. That is a change to the shared catalog (never to anyone's list), so the tool is not marked read-only; it needs only the `read` scope.
 
 ### `list_my_movies`

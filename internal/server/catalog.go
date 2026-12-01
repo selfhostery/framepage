@@ -59,6 +59,11 @@ type movieJSON struct {
 	BackdropPath *string  `json:"backdropPath"`
 	VoteAverage  *float64 `json:"voteAverage"`
 	VoteCount    *int     `json:"voteCount"`
+	// IMDbID is for the link to the movie on IMDb; null until known.
+	IMDbID *string `json:"imdbId"`
+	// Ratings come from the catalog's own data (filled by a background job),
+	// never from an outside call while the page opens.
+	Ratings ratingsJSON `json:"ratings"`
 	// PosterCustom: posterPath is the user's own choice.
 	PosterCustom bool `json:"posterCustom"`
 	// Cast: the first actors; Makers: the key crew, one entry per person.
@@ -67,6 +72,57 @@ type movieJSON struct {
 	// CastCount and CrewCount are the people in the full list (credits endpoint).
 	CastCount int `json:"castCount"`
 	CrewCount int `json:"crewCount"`
+}
+
+// ratingValueJSON is one source's rating; votes is null when unknown.
+type ratingValueJSON struct {
+	Value float64 `json:"value"`
+	Votes *int    `json:"votes"`
+}
+
+type rottenTomatoesJSON struct {
+	Critics  *ratingValueJSON `json:"critics"` // percent
+	Audience *ratingValueJSON `json:"audience"`
+}
+
+type metacriticJSON struct {
+	Critics *ratingValueJSON `json:"critics"` // Metascore, 0 to 100
+	Users   *ratingValueJSON `json:"users"`   // 0 to 10
+}
+
+type ratingURLsJSON struct {
+	RottenTomatoes *string `json:"rottenTomatoes"`
+	Metacritic     *string `json:"metacritic"`
+}
+
+// ratingsJSON are the ratings from outside TMDB (which stays in voteAverage
+// and voteCount). A source with no value at all is null.
+type ratingsJSON struct {
+	IMDb           *ratingValueJSON    `json:"imdb"` // 0 to 10
+	RottenTomatoes *rottenTomatoesJSON `json:"rottenTomatoes"`
+	Metacritic     *metacriticJSON     `json:"metacritic"`
+	URLs           ratingURLsJSON      `json:"urls"`
+}
+
+func toRatingValue(v *catalog.RatingValue) *ratingValueJSON {
+	if v == nil {
+		return nil
+	}
+	return &ratingValueJSON{Value: v.Value, Votes: v.Votes}
+}
+
+func toRatingsJSON(r catalog.Ratings) ratingsJSON {
+	out := ratingsJSON{
+		IMDb: toRatingValue(r.IMDb),
+		URLs: ratingURLsJSON{RottenTomatoes: r.RottenTomatoesURL, Metacritic: r.MetacriticURL},
+	}
+	if r.RTCritics != nil || r.RTAudience != nil {
+		out.RottenTomatoes = &rottenTomatoesJSON{Critics: toRatingValue(r.RTCritics), Audience: toRatingValue(r.RTAudience)}
+	}
+	if r.MCCritics != nil || r.MCUsers != nil {
+		out.Metacritic = &metacriticJSON{Critics: toRatingValue(r.MCCritics), Users: toRatingValue(r.MCUsers)}
+	}
+	return out
 }
 
 // personJSON is a person as a movie's credits show them.
@@ -171,6 +227,7 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 		Genres: nonNil(tx.Genres), Countries: nonNil(t.Countries),
 		Overview: strPtr(tx.Overview), BackdropPath: strPtr(tx.BackdropPath),
 		VoteAverage: t.VoteAverage, VoteCount: t.VoteCount,
+		IMDbID: t.IMDbID, Ratings: toRatingsJSON(p.Ratings),
 		PosterCustom: t.PosterChoices[lang] != "",
 		Cast:         toCastJSON(sum.Cast), Makers: toMakersJSON(sum.Makers), CastCount: sum.CastCount, CrewCount: sum.CrewCount,
 	}

@@ -101,11 +101,12 @@ func TestKeysEndpoint(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got != KnownKeys() || got.Token == "" || got.APIKey == "" {
+	if got != KnownKeys() || got.Token == "" || got.APIKey == "" || got.MDBList == "" {
 		t.Fatalf("keys = %+v", got)
 	}
 	seen := map[string]bool{}
-	for _, k := range []string{got.Token, got.APIKey, got.Rejected, got.Broken, got.Busy} {
+	for _, k := range []string{got.Token, got.APIKey, got.Rejected, got.Broken, got.Busy,
+		got.MDBList, got.MDBListRejected, got.MDBListBroken, got.MDBListBusy} {
 		if seen[k] {
 			t.Fatalf("two fake keys are the same: %q", k)
 		}
