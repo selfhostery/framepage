@@ -165,6 +165,14 @@ export const ACCOUNT_KEYS = [
   'tokensRevoke',
   'tokensRussian',
   'tokensLimit',
+  // franchise.spec.ts: the franchise strip and page. Statuses are in the account's own list, so each test has its own.
+  'franchiseStrip',
+  'franchiseNone',
+  'franchisePage',
+  'franchisePart',
+  'franchiseRussian',
+  'franchiseErrors',
+  'franchiseNarrow',
   // ratings.spec.ts: the ratings tiles. The Russian one changes its own language.
   'ratingsRussian',
 ] as const
@@ -224,6 +232,7 @@ const MOVIE_IDS: Record<number, string> = {
   329865: 'b50xmhwfa9', // Arrival
   129: 'qxs1ta3ak5', // Spirited Away
   496243: '3bn3kfpfsq', // Parasite
+  9000101: '7yb0npcnfk', // Stargazers: Beyond, a part of the fake collection that only its page leads to
   999999999: '0vbhpjwbbk', // well-formed, but the fake TMDB doesn't know it
   900001: '5fqbn4mwnx', // made-up search results of the mocked searches
   900011: '6zqs05k3nn',
@@ -257,3 +266,6 @@ export function personPath(tmdbId: number): string {
   if (!id) throw new Error(`no public id known for TMDB person ${tmdbId}; add it to PERSON_IDS in env.ts`)
   return `/people/${id}`
 }
+
+/** The address of the page of the fake TMDB's one collection (franchise): Inception, Interstellar, Arrival, Stargazers: Beyond and one movie without a date. */
+export const FRANCHISE_PATH = '/franchises/vr7cqy208s'

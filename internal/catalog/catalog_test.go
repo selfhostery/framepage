@@ -243,8 +243,9 @@ func TestPreviewsOfANewMovieAtOnceShareOneImport(t *testing.T) {
 			t.Fatalf("title ids: %v", ids)
 		}
 	}
-	if got := tmdbfake.Requests.Load() - before; got != int64(len(catalog.Languages)) {
-		t.Fatalf("TMDB calls = %d, want one import (%d)", got, len(catalog.Languages))
+	// Inception is in a collection: one request per language for the movie and for the collection.
+	if got := tmdbfake.Requests.Load() - before; got != int64(2*len(catalog.Languages)) {
+		t.Fatalf("TMDB calls = %d, want one import (%d)", got, 2*len(catalog.Languages))
 	}
 }
 
@@ -439,9 +440,10 @@ func TestBackfillFillsMoviesThatHaveNoCredits(t *testing.T) {
 			t.Errorf("movie %d: %d credits, %v", ids[i], len(rows), err)
 		}
 	}
-	// One fetch per language for each movie TMDB knows, one failed fetch for the other.
-	if n := tmdbfake.Requests.Load() - before; n != 2+1+2 {
-		t.Errorf("TMDB requests = %d, want 5", n)
+	// One fetch per language for each movie TMDB knows (Interstellar also has a
+	// collection, fetched per language), one failed fetch for the other.
+	if n := tmdbfake.Requests.Load() - before; n != 2+2+1+2 {
+		t.Errorf("TMDB requests = %d, want 7", n)
 	}
 	// The import also refreshed the movie's own texts, and it is found by its director now.
 	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "nolan"); len(hits) != 1 || hits[0].TMDBID != 157336 {

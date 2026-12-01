@@ -6,6 +6,7 @@ import { CreditsPage } from './pages/CreditsPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MoviePage } from './pages/MoviePage'
+import { FranchisePage } from './pages/FranchisePage'
 import { PersonPage } from './pages/PersonPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { CatalogPage } from './pages/CatalogPage'
@@ -50,6 +51,7 @@ export function App() {
         <Route path="movies/:id" element={<MoviePage />} />
         <Route path="movies/:id/credits" element={<CreditsPage />} />
         <Route path="people/:id" element={<PersonPage />} />
+        <Route path="franchises/:id" element={<FranchisePage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
         {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}

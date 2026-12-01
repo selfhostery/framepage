@@ -138,12 +138,23 @@ func Handler() http.Handler {
 			"release_date": m.ReleaseDate, "runtime": m.Runtime, "overview": tx.Overview,
 			"poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
 			"vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genres": genres, "production_countries": countries,
-			"imdb_id": nullable(m.IMDbID),
+			"imdb_id": nullable(m.IMDbID), "belongs_to_collection": belongsToCollection(m.ID, r.URL.Query().Get("language")),
 		}
 		if strings.Contains(r.URL.Query().Get("append_to_response"), "credits") {
 			body["credits"] = creditsJSON(m.ID, r.URL.Query().Get("language"))
 		}
 		writeJSON(w, http.StatusOK, body)
+	})
+	mux.HandleFunc("GET /3/collection/{id}", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		if id, _ := strconv.Atoi(r.PathValue("id")); id != CollectionID {
+			notFound(w)
+			return
+		}
+		writeJSON(w, http.StatusOK, collectionJSON(r.URL.Query().Get("language")))
 	})
 	mux.HandleFunc("GET /3/person/{id}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)

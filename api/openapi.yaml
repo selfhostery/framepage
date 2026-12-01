@@ -995,6 +995,12 @@ paths:
                     jobs: [Director, Screenplay]
                 castCount: 40
                 crewCount: 120
+                franchise:
+                  id: 29ns6r7frj
+                  name: Example Collection
+                  partsCount: 1
+                  parts:
+                    - { id: n8q90q3jgz, title: Example movie, year: 2014, posterPath: /example.jpg, entry: null }
                 entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
@@ -1131,6 +1137,62 @@ paths:
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/franchises/{id}:
+    get:
+      tags: [movies]
+      operationId: getFranchise
+      summary: A franchise's page
+      description: |
+        A franchise (TMDB's "collection": Dune, the Dark Knight trilogy) with all
+        its movies in release order, movies without a date last. A franchise is
+        in the catalog because one of its movies was imported; it is read from
+        the database only and never imported here, so an id the catalog doesn't
+        have is `franchise_not_found`. Movies the catalog doesn't have yet are
+        listed too (`inCatalog: false`): their `id` is a movie's public id like
+        any other, so opening one (`getMovie`) imports it. `entry` is the user's
+        own entry for movies on their list; `counts` counts the movies, those on
+        the list and the completed ones among them. Names, overviews and titles
+        follow `lang`.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/FranchiseId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The franchise.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Franchise" }
+              example:
+                id: 29ns6r7frj
+                tmdbId: 726871
+                name: Example Collection
+                overview: A short example overview.
+                posterPath: /example-collection.jpg
+                backdropPath: /example-collection-bg.jpg
+                parts:
+                  - id: n8q90q3jgz
+                    title: Example movie
+                    originalTitle: Example movie
+                    year: 2021
+                    releaseDate: "2021-09-15"
+                    posterPath: /example.jpg
+                    inCatalog: true
+                    entry: null
+                counts: { parts: 1, inList: 0, completed: 0 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a franchise id, or the catalog doesn't have the franchise (`franchise_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: franchise_not_found, message: no such franchise } }
+        "500": { $ref: "#/components/responses/Internal" }
 
   /api/list:
     get:
@@ -1855,7 +1917,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -1913,6 +1975,95 @@ components:
             are the makers with the job `Director`.
         castCount: { type: integer, description: "How many different people are in the cast (an actor with two roles counts once, though the full list shows both roles)." }
         crewCount: { type: integer, description: How many different people are in the crew. }
+        franchise:
+          description: |
+            The franchise (TMDB's "collection") the movie belongs to, with all its
+            movies in release order, texts in the language asked for; `null` when it
+            has none, or when it has not been looked up yet (a background job does
+            that for movies imported earlier). Read from the database, never from
+            TMDB. The movie itself is among the parts.
+          oneOf:
+            - $ref: "#/components/schemas/MovieFranchise"
+            - type: "null"
+
+    MovieFranchise:
+      type: object
+      required: [id, name, partsCount, parts]
+      additionalProperties: false
+      description: A movie's franchise as the movie page shows it.
+      properties:
+        id: { $ref: "#/components/schemas/FranchiseId" }
+        name: { type: string, description: The franchise's name in the language asked for. }
+        partsCount: { type: integer, description: How many movies the franchise has (the length of `parts`). }
+        parts:
+          type: array
+          description: The movies in release order, movies without a date last.
+          items:
+            type: object
+            required: [id, title, year, posterPath, entry]
+            additionalProperties: false
+            properties:
+              id: { $ref: "#/components/schemas/MovieId" }
+              title: { type: string }
+              year: { type: [integer, "null"] }
+              posterPath: { type: [string, "null"], description: "As the movie's `posterPath`, `null` when there is none." }
+              entry:
+                description: The signed-in user's own data for it; `null` when it is not in their list (or not in the catalog).
+                oneOf:
+                  - $ref: "#/components/schemas/Entry"
+                  - type: "null"
+
+    FranchiseId:
+      type: string
+      pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
+      description: |
+        A franchise's public id, made like a movie's (`MovieId`) from the source
+        (TMDB), the kind (collection) and the source's own id; the same franchise
+        has the same id on every server. It never changes.
+      example: 29ns6r7frj
+
+    Franchise:
+      type: object
+      required: [id, tmdbId, name, overview, posterPath, backdropPath, parts, counts]
+      additionalProperties: false
+      description: A franchise with all its movies, in one language. Every field is always there; what is not known is `null`.
+      properties:
+        id: { $ref: "#/components/schemas/FranchiseId" }
+        tmdbId: { type: integer, description: "Its id (collection) on TMDB, for the link to TMDB. It is not an id to use with this API." }
+        name: { type: string }
+        overview: { type: [string, "null"] }
+        posterPath: { type: [string, "null"], description: "As a movie's `posterPath`." }
+        backdropPath: { type: [string, "null"], description: "As a movie's `backdropPath`." }
+        parts:
+          type: array
+          description: The movies in release order, movies without a date last.
+          items:
+            type: object
+            required: [id, title, originalTitle, year, releaseDate, posterPath, inCatalog, entry]
+            additionalProperties: false
+            properties:
+              id:
+                $ref: "#/components/schemas/MovieId"
+                description: The movie's public id, also for a movie the catalog doesn't have yet (opening it with `getMovie` imports it).
+              title: { type: string }
+              originalTitle: { type: string }
+              year: { type: [integer, "null"] }
+              releaseDate: { type: [string, "null"], description: "YYYY-MM-DD." }
+              posterPath: { type: [string, "null"] }
+              inCatalog: { type: boolean, description: Whether the movie is already in the shared catalog. }
+              entry:
+                description: The signed-in user's own data for it; `null` when it is not in their list (or not in the catalog).
+                oneOf:
+                  - $ref: "#/components/schemas/Entry"
+                  - type: "null"
+        counts:
+          type: object
+          required: [parts, inList, completed]
+          additionalProperties: false
+          properties:
+            parts: { type: integer, description: The number of movies. }
+            inList: { type: integer, description: How many of them are on the user's list. }
+            completed: { type: integer, description: How many of those are completed. }
 
     Person:
       type: object

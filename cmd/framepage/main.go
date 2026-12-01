@@ -122,7 +122,8 @@ func run() error {
 		<-cleanDone
 	}()
 
-	// Fills in the credits of movies imported before credits were kept, one
+	// Fills in the credits and the franchises of movies imported before they
+	// were kept, one
 	// at a time in the background: at start, then every hour (a TMDB key set
 	// later, or TMDB back after an outage; a run with nothing to do is one
 	// query). Stopped, and waited for, before the database closes.
@@ -139,6 +140,7 @@ func run() error {
 		defer tick.Stop()
 		for {
 			svc.BackfillCredits(backfillCtx, backfillPause, log)
+			svc.BackfillFranchises(backfillCtx, backfillPause, log)
 			select {
 			case <-backfillCtx.Done():
 				return

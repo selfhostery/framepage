@@ -420,16 +420,24 @@ func movieOnly(err error) bool {
 	return errors.Is(err, ErrNotFound) || errors.Is(err, tmdb.ErrNotFound) || errors.Is(err, errWrongAnswer)
 }
 
-// backfillCredits is the loop: next finds the movie after an id, fill imports
-// it. Going by increasing id means a movie TMDB gives no credits for is not
-// tried again in the same run.
+// backfillCredits is the credits job's loop, see backfillLoop.
 func backfillCredits(ctx context.Context, pause time.Duration, log *slog.Logger,
+	next func(ctx context.Context, afterID int64) (store.TitleRef, bool, error),
+	fill func(ctx context.Context, ref store.TitleRef) error) {
+	backfillLoop(ctx, "credits backfill", pause, log, next, fill)
+}
+
+// backfillLoop is the loop of a background job: next finds the movie after an
+// id, fill does the job for it; what names the job in the log. Going by
+// increasing id means a movie TMDB gives nothing for is not tried again in the
+// same run.
+func backfillLoop(ctx context.Context, what string, pause time.Duration, log *slog.Logger,
 	next func(ctx context.Context, afterID int64) (store.TitleRef, bool, error),
 	fill func(ctx context.Context, ref store.TitleRef) error) {
 	filled, failed := 0, 0
 	defer func() {
 		if filled > 0 || failed > 0 {
-			log.Info("credits backfill", "filled", filled, "failed", failed)
+			log.Info(what, "filled", filled, "failed", failed)
 		}
 	}()
 	var after int64
@@ -437,7 +445,7 @@ func backfillCredits(ctx context.Context, pause time.Duration, log *slog.Logger,
 		ref, ok, err := next(ctx, after)
 		if err != nil {
 			if ctx.Err() == nil {
-				log.Error("credits backfill: looking for a movie", "err", err)
+				log.Error(what+": looking for a movie", "err", err)
 			}
 			return
 		}
@@ -462,12 +470,12 @@ func backfillCredits(ctx context.Context, pause time.Duration, log *slog.Logger,
 			// A problem of this one movie (TMDB no longer has it, or answers
 			// about another one): leave it and go on with the others.
 			failed++
-			log.Warn("credits backfill: movie skipped", "titleId", ref.ID, "err", err)
+			log.Warn(what+": movie skipped", "titleId", ref.ID, "err", err)
 		default:
 			// The key, the rate limit, TMDB or the database in trouble may
 			// affect every movie: stop, the next run tries again.
 			failed++
-			log.Warn("credits backfill stopped", "titleId", ref.ID, "err", err)
+			log.Warn(what+" stopped", "titleId", ref.ID, "err", err)
 			return
 		}
 	}

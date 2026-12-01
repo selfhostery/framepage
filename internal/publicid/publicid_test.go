@@ -46,6 +46,27 @@ func TestPersonIDs(t *testing.T) {
 	}
 }
 
+// A collection (a franchise) is a third kind, and its ids never collide with
+// a movie's or a person's.
+func TestCollectionIDs(t *testing.T) {
+	for _, n := range []int{1, 726871, MaxSourceID} {
+		id, ok := For(TMDBCollection, n)
+		if !ok || !Valid(id) {
+			t.Fatalf("For(%d) = %q, %v", n, id, ok)
+		}
+		k, got, ok := Parse(id)
+		if !ok || k != TMDBCollection || got != n {
+			t.Fatalf("Parse(%q) = %v %d %v, want %d", id, k, got, ok, n)
+		}
+		if MustFor(TMDBMovie, n) == id || MustFor(TMDBPerson, n) == id {
+			t.Fatalf("a collection shares the id %q", id)
+		}
+	}
+	if got := MustFor(TMDBCollection, 726871); got != goldenCollection726871 {
+		t.Errorf("id of TMDB collection 726871 = %q, want %q", got, goldenCollection726871)
+	}
+}
+
 func TestNeighboursLookUnrelated(t *testing.T) {
 	a, b := MustFor(TMDBMovie, 27205), MustFor(TMDBMovie, 27206)
 	same := 0
@@ -96,4 +117,6 @@ const (
 	golden100   = "n8q90q3jgz"
 
 	goldenPerson525 = "m1t2swwg3y"
+
+	goldenCollection726871 = "29ns6r7frj"
 )
