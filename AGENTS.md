@@ -18,6 +18,7 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 5. **Nothing secret or personal in the repository.** No API keys, tokens, passwords, databases or data folders, real e-mail addresses, server names or IP addresses — not in code, tests, docs or commit messages.
 6. **Stay in scope.** Do what the task asks. Put other ideas in the pull request description or an issue instead of building them.
 7. **Prefer well-maintained libraries.** When a popular, actively maintained package does what we need, use it instead of writing our own.
+8. **Screens follow [DESIGN.md](DESIGN.md).** Read it before building or changing any screen: its tokens, components and size classes, and its check at phone, tablet and desktop widths in both themes. A change of look starts in DESIGN.md, not in a component.
 
 ## Commands
 

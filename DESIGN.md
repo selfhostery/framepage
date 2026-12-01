@@ -1,0 +1,126 @@
+# Framepage design
+
+> **Status: approved on 2026-12-01** (the palette, Noto Sans, the rules below). This file is the design system of the web app: what every screen follows. An agent reads it before building or changing any screen, together with the `frontend-design` skill. A change of look starts here, not in a component.
+
+## The brief
+
+- **What Framepage is:** a self-hosted place to keep the movies you want to see and the ones you have seen (series and books later), shared by a household or a small group of friends on one server.
+- **The one job of every screen:** help a person decide what to watch next, and record what they watched, in a few taps.
+- **Who:** people who love movies, on a phone on the sofa as often as on a laptop. Not film critics, not admins (the admin screens follow the same system, quieter).
+- **Mood:** a small private screening room. Dark and calm, the posters and stills are the color; the interface steps back. Warm golden light (the logo's amber) marks what you can act on and what is yours.
+- **Never:** a dashboard look, neon gradients, glassmorphism, emoji as icons, cards inside cards inside cards, every block with the same border and radius.
+
+## Principles
+
+1. **Pictures first.** Posters, backdrops and faces carry the page. Text sits on calm surfaces next to them, not on top of busy images (except the hero, over a darkened backdrop).
+2. **One accent, used for meaning.** Amber is for the primary action, the current selection, the user's own things (my rating, "this movie") and focus. Not for decoration, not for links in running text.
+3. **Hierarchy by size, weight and color before boxes.** A section is a heading and space, not a bordered card, unless it is an object you act on (a card, a dialog, a tile). Labels are smaller and muted; values are the ink.
+4. **Content sizes the box.** No card stretches to fill a column; side columns are as tall as their content and may stick while the page scrolls.
+5. **Same thing, same look.** A poster, a person, a status, a rating look the same on every screen (the components below).
+6. **Every device is first-class.** Designed at phone, tablet and desktop widths at once (size classes below); touch targets at least 44 px; nothing scrolls sideways except the rows meant to.
+
+## Size classes and layout
+
+Material 3's window size classes, by the width of the viewport:
+
+| Class | Width | Layout |
+|---|---|---|
+| **compact** | < 600 px | one column; navigation in a bottom bar; dialogs become bottom sheets; rows of cards scroll sideways with snap |
+| **medium** | 600–839 px | one column, wider cards; navigation in the top bar |
+| **expanded** | ≥ 840 px | main column + supporting column (~300 px) where a page has one (the movie page's facts and videos); grids get more columns |
+
+- Page width: content max 1200 px, centered; side gutter `clamp(16px, 4vw, 32px)` plus the safe-area insets.
+- Components adapt to **their container** (Tailwind 4 container queries `@container`, `@sm:`…), pages to the size class. A poster grid is `repeat(auto-fill, minmax(var(--poster-min), 1fr))`.
+- Vertical rhythm: sections 32–48 px apart (fluid), inside a section 12–16 px.
+
+## Tokens
+
+Defined once in `web/src/index.css` (`:root` for light, the dark blocks for dark, `@theme inline` maps them to Tailwind). Components use tokens only, never raw colors.
+
+### Color
+
+Dark is the primary theme; light is designed with the same care (not an inversion). The logo's two colors are the brand: deep navy and golden amber.
+
+| Token | Role | Dark | Light |
+|---|---|---|---|
+| `bg` | page | #06111F | #F3F6FA |
+| `surface` | sections that need a ground, cards | #0C1D33 | #FFFFFF |
+| `raised` | things on a surface: chips, inputs, hover | #12284A | #EEF2F8 |
+| `overlay` | dialogs, sheets, menus | #102540 | #FFFFFF |
+| `line` | hairlines, dividers | #1C3150 | #DBE2EC |
+| `ink` | text | #E8EEF6 | #0B1B30 |
+| `muted` | secondary text, labels | #8FA0B6 | #546378 |
+| `accent` | primary action, selection, "mine", focus | #FFB91F | #8A5800 (text) / #FFB91F (fills) |
+| `accent-ink` | text on accent | #071A33 | #071A33 |
+| `status-plan` / `-done` / `-drop` | list statuses | #8FA6FF / #6BD68F / #FF8A98 | #3F63D8 / #2D8A4E / #C23B4E |
+| `danger` | destructive actions | #FF8A98 | #C23B4E |
+
+Contrast: body text ≥ 4.5:1 on its ground, large text and icons ≥ 3:1, in both themes. Status colors are never the only signal (a word or an icon goes with them).
+
+### Type
+
+- **One family for everything: Noto Sans** (variable, self-hosted from npm, `@fontsource-variable/noto-sans`; decision of 2026-12-01). It has the widest language coverage of the candidates compared (Latin with its extensions, Cyrillic, Greek, Vietnamese, Devanagari), and the Noto family has a sibling in the same style for almost every other script. Character comes from size, weight and tight tracking in headings, not from a second display face.
+- **Other scripts fall back to Noto siblings** in the font stack (Noto Sans JP, SC, KR, Arabic, Hebrew, Thai…), each loaded by `unicode-range` only when a page actually shows such a character. Needed today already: original titles come from TMDB as they are (千と千尋の神隠し).
+- Numbers in rows and tables use tabular figures.
+- **Fluid scale** (Utopia, 360 px → 1280 px, ratio 1.2 → 1.25):
+
+| Step | Use | Size |
+|---|---|---|
+| `xs` | captions, labels | 12 → 12 px |
+| `sm` | secondary text, card lines | 13 → 14 px |
+| `base` | body | 15 → 16 px |
+| `lg` | section headings | 18 → 20 px |
+| `xl` | page headings | 22 → 28 px |
+| `2xl` | the hero's title | 28 → 44 px |
+| `num` | big figures (ratings, money) | 20 → 24 px |
+
+- Running text at most ~65 characters wide; headings `text-wrap: balance`; uppercase only for tiny labels, with letter-spacing.
+
+### Space, radius, elevation, motion
+
+- **Space:** 4 px base (Tailwind's scale); section gaps fluid (`clamp`).
+- **Radius:** 6 px chips and badges, 10 px posters and photos, 16 px cards and sheets, full for pills and avatars.
+- **Elevation:** in the dark theme by lighter grounds (`surface` → `raised` → `overlay`), not shadows; a soft shadow only for overlays (menus, dialogs). In light, a hairline or a light shadow.
+- **Motion:** 150–250 ms, ease-out; only to show where something came from or went (a sheet sliding up, a tab underline moving). Nothing moves for `prefers-reduced-motion`.
+- **Images:** posters and person photos 2:3, backdrops 16:9; always from our image cache; a calm placeholder (initials or a gradient from the navy) while missing.
+
+## Components
+
+Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), restyled with the tokens; icons from **Lucide** (stroke 1.75, 20 px default). A component is added to `ui/` only when a screen needs it.
+
+| Component | Rule |
+|---|---|
+| Button | primary (amber fill), secondary (raised), ghost, danger; 44 px tall on touch; one primary per view |
+| Input, select, combobox | `raised` ground, 44 px, label above, error under it |
+| Tabs | text tabs with an amber underline (sections); segmented control for 2–3 view switches |
+| Dialog / Sheet | a dialog on expanded, a bottom sheet on compact |
+| Menu, tooltip, toast | shadcn defaults restyled; toasts bottom-center on compact |
+| **Poster card** | poster 2:3, title (2 lines max), year muted, the user's status as a small chip; the whole card is the link |
+| **Person card** | photo 2:3, name, role or job muted (jobs in amber for the key crew) |
+| **Row** | a heading, an optional "All →" link, a horizontally scrolling list with snap; the last card can be "All N →" |
+| **Rating tile** | source badge, big value, small count line; one per source |
+| **Status chip** | color + word (and icon in the status picker) |
+| **Fact list** | label (xs, muted) above value (base, ink), grouped with small uppercase captions |
+| Skeleton | the shape of what is coming, no spinners for content |
+
+## Screens (to be redesigned in this order)
+
+1. **Movie page:** hero (backdrop, poster, title, meta with the age badge, genres, rating tiles, actions); main column (Mine, Cast & crew, Franchise); supporting column on expanded (videos, facts).
+2. **My list:** a poster grid with the status filter and sort; a compact list view as an option.
+3. **Search:** results as poster cards; the catalog first, then TMDB.
+4. Then person, franchise, full credits, settings, server settings and the admin catalog.
+
+## How a screen is designed and checked
+
+1. Read this file and the `frontend-design` skill; write the screen's plan (what it is for, its layout per size class, which components).
+2. A prototype the owner approves (rule 2 of `AGENTS.md`).
+3. Build it from the components and tokens; no one-off colors, sizes or radii.
+4. Check: Playwright screenshots at 390, 768 and 1280 px in both themes; keyboard focus visible everywhere; contrast as above; no horizontal page scroll; reduced motion.
+
+## References
+
+- [Refactoring UI](https://refactoringui.com) — hierarchy, spacing, color.
+- [Material 3 window size classes](https://m3.material.io/foundations/layout/applying-layout/window-size-classes) — layouts per width.
+- [Laws of UX](https://lawsofux.com) — the review checklist.
+- [Utopia](https://utopia.fyi) — fluid type and space.
+- Domain: Letterboxd (posters, ratings, lists), Trakt (statuses, progress), Plex (the cinematic dark look), MDBList (cast & crew).
