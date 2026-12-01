@@ -35,7 +35,7 @@ Material 3's window size classes, by the width of the viewport:
 
 ## Tokens
 
-Defined once in `web/src/index.css` (`:root` for light, the dark blocks for dark, `@theme inline` maps them to Tailwind). Components use tokens only, never raw colors. In the code `ink` is `text` (`text-text`) and the accent is `primary` for fills and `accent-text` for text.
+Defined once in `web/src/index.css` (`:root` for light, the dark blocks for dark, `@theme inline` maps them to Tailwind). Components use tokens only, never raw colors. In the code `ink` is `text` (`text-text`), and `accent-text` is the accent for text. The primary fill is the token `primary`: amber with navy text in the dark theme, but navy with white text in the light theme (as the app has it today); `amber` is the brand amber in both themes. Whether light-theme primary buttons turn amber is decided with the screens that use them, not by this foundation.
 
 ### Color
 

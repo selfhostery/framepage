@@ -15,9 +15,9 @@ const buttonVariants = cva(
         danger: 'bg-danger text-bg hover:opacity-90',
       },
       size: {
-        default: 'px-4 py-2.5 [@media(pointer:coarse)]:min-h-11',
-        sm: 'px-3 py-1.5 [@media(pointer:coarse)]:min-h-11',
-        icon: 'size-10 [@media(pointer:coarse)]:size-11',
+        default: 'px-4 py-2.5 [@media(any-pointer:coarse)]:min-h-11',
+        sm: 'px-3 py-1.5 [@media(any-pointer:coarse)]:min-h-11',
+        icon: 'size-10 [@media(any-pointer:coarse)]:size-11',
       },
     },
     defaultVariants: { variant: 'primary', size: 'default' },
