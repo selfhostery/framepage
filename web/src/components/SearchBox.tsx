@@ -54,21 +54,6 @@ export function SearchBox({ user }: { user: User }) {
   const activeIndex = active < rows.length ? active : -1
   const activeRow = rows[activeIndex]
 
-  // "/" focuses the search from anywhere (except while typing elsewhere).
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      const el = document.activeElement
-      // Not behind an open preview dialog.
-      if (document.querySelector('dialog[open]')) return
-      if (e.key === '/' && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) {
-        e.preventDefault()
-        inputRef.current?.focus()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
-
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
@@ -105,7 +90,9 @@ export function SearchBox({ user }: { user: User }) {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       const typing = el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing
+      // Never from inside a field (typing goes on there) or behind an open dialog.
+      if (typing || document.querySelector('dialog[open], [role="dialog"]')) return
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey
       const k = (e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)
       if (slash || k) {
         e.preventDefault()

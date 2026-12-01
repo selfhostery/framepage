@@ -40,7 +40,7 @@ export function MovieHero({ movie: m }: { movie: Movie }) {
         {/* key: a new instance per movie, so a save still running for another movie can't touch this one's dialogs */}
         {/* Without a poster the title stands alone; but in my list the placeholder stays, so a poster can still be picked. */}
         {(m.posterPath || m.entry) && <HeroPoster key={m.id} movie={m} />}
-        <div className="flex min-w-0 flex-1 flex-col gap-2 min-[600px]:gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 min-[600px]:gap-3 min-[1024px]:col-start-2">
           <h1 id="movie-title" className="text-fluid-2xl font-extrabold tracking-tight text-balance">
             {m.title}
           </h1>

@@ -275,9 +275,10 @@ test.describe('the account menu', () => {
       expect(b.x + b.width).toBeGreaterThan(width - 40)
       expect(b.height).toBeGreaterThanOrEqual(44)
       // The short name beside the avatar only from 1024 px.
-      const name = button.locator('span.truncate')
-      if (short) await expect(name).toBeVisible()
-      else await expect(name).toBeHidden()
+      // (the visible text: the initials alone, or the initials and the name)
+      const shown = (await button.innerText()).replace(/\s+/g, ' ').trim()
+      if (short) expect(shown.length).toBeGreaterThan(2)
+      else expect(shown.length).toBeLessThanOrEqual(2)
       // Not in the sidebar, the rail or the bottom bar.
       for (const side of [page.getByRole('complementary'), page.getByRole('navigation', { name: 'Quick navigation' })]) {
         await expect(side.getByRole('button', { name: 'Account menu' })).toHaveCount(0)
@@ -337,4 +338,13 @@ test('"/" and Ctrl+K jump to the search; "/" types normally inside a field', asy
   await page.locator('main').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('Control+k')
   await expect(search).toBeFocused()
+})
+
+test('Ctrl+K inside a field keeps the focus there', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/settings')
+  const field = page.getByRole('textbox').first()
+  await field.click()
+  await page.keyboard.press('Control+k')
+  await expect(field).toBeFocused()
 })
