@@ -135,6 +135,10 @@ export const ACCOUNT_KEYS = [
   'posterHasDefault',
   // credits.spec.ts: cast and crew on the movie page and in the full list (they only read; each test still has its own account).
   'creditsRow',
+  'creditsCastTab',
+  'creditsCrewTab',
+  'creditsTabKeys',
+  'creditsPhone',
   'creditsList',
   'creditsNarrow',
   'creditsRussian',

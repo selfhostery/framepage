@@ -69,7 +69,7 @@ export function MoviePage() {
 
       <MineSection movie={m} />
 
-      <MovieCredits movie={m} />
+      <MovieCredits key={m.id} movie={m} />
 
       <section className="rounded-2xl border border-line bg-surface p-6" aria-labelledby="movie-about">
         <h2 id="movie-about" className="mb-4 text-lg font-bold">

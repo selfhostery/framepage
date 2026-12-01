@@ -14,10 +14,12 @@ A movie's page shows who made it and who is in it, and every person has a page o
 
 ### On the movie page
 
-**Built** (`web/src/components/MovieCredits.tsx`, between **Mine** and **About**). Two rows of cards under the overview, the same in look: a photo, a name and what they did.
+**Built** (`web/src/components/MovieCredits.tsx`, between **Mine** and **About**): one section **Cast & crew** (*Актёры и съёмочная группа*) with tabs over one row of portrait cards (a photo, a name and what they did), like mdblist.com shows it. The prototype was approved on 2026-12-01.
 
-- **Cast** (*В ролях*): the first **12** in billing order, with their character. The row ends with a card *N more actors and M people in the crew →* to the full list.
-- **Makers** (*Создатели*): the key crew, **one card per person** with all of their key jobs ("Director, screenplay, producer"). Key jobs, in this order: director → screenplay (Screenplay, Writer) → story and the source (Story, Novel: "Novel") → composer (Original Music Composer) → director of photography → producer. Executive producers and everything else are in the full list. The row ends with *N more people in the crew →*.
+- **Main** (*Главное*, the default): the directors (their key jobs, in the accent color), then the first actors with their characters, 10 cards in all, ending with *All N →* to the full list.
+- **Cast N** (*Актёры*): every actor in billing order. The full credits (`GET /api/movies/{id}/credits`, read from the catalog) are fetched only when this tab or **Crew** is first opened; until then the first 12 from the movie's own answer are shown.
+- **Crew N** (*Съёмочная группа*): the key crew first (**one card per person** with all of their key jobs: "Director, screenplay, producer"), and above the row the departments as buttons with their counts; choosing one shows its people.
+- A tab with nothing in it is hidden; a link under the row opens the full list. Key jobs, in this order: director → screenplay (Screenplay, Writer) → story and the source (Story, Novel: "Novel") → composer (Original Music Composer) → director of photography → producer.
 
 The key jobs and their order are a table in the code (`internal/catalog`), not in the database, so they can change without a migration. The ~20 most common job names (and the departments) are translated in the web app (`web/src/lib/jobs.ts`); others show as TMDB names them.
 
@@ -85,7 +87,7 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 - **Store and catalog**: credits stored per language and replaced on refresh, people shared between movies, key crew merged per person and ordered by the table, departments in order, the backfill task filling movies one by one and stopping when none is missing.
 - **API** (`httptest`, the fake TMDB, answers checked against the spec): the new fields of a movie, the full credits, a person's page imported once and then read locally, filmography with catalog and non-catalog movies and the user's status, unknown ids.
 - **The fake TMDB** gains credits for its movies (several cast and crew, one person in two movies and with two jobs, translated names and characters) and `/person/{id}`.
-- **UI**: the two rows on a movie page, the full list (both sections, tabs on a narrow screen), a person's page and opening a movie from it, Russian.
+- **UI**: the movie page's Cast & crew section and its tabs, the full list (both sections, tabs on a narrow screen), a person's page and opening a movie from it, Russian.
 
 ## Pull requests
 
