@@ -278,6 +278,12 @@ export const en = {
   'ratings.critics': 'critics',
   'ratings.audience': 'audience',
   'ratings.users': 'users',
+  'ratings.criticsCount_one': '{{n}} critic',
+  'ratings.criticsCount_other': '{{n}} critics',
+  'ratings.audienceCount_one': '{{n}} viewer',
+  'ratings.audienceCount_other': '{{n}} viewers',
+  'ratings.usersCount_one': '{{n}} user',
+  'ratings.usersCount_other': '{{n}} users',
 
   'mdblist.title': 'MDBList key',
   'mdblist.about': 'Ratings from IMDb, Rotten Tomatoes and Metacritic on movie pages. Get a free key at mdblist.com → Preferences → API Access (1,000 requests a day).',

@@ -63,9 +63,9 @@ type Movie struct {
 var Movies = map[int]Movie{
 	InterstellarID: {IMDbID: "tt0816692", Ratings: []Rating{
 		{"imdb", 8.7, 2200000, "https://www.imdb.com/title/tt0816692/"},
-		{"tomatoes", 73, 400, "https://www.rottentomatoes.com/m/interstellar_2014"},
+		{"tomatoes", 73, 400, "/m/interstellar_2014"},
 		{"popcorn", 86, 250000, ""},
-		{"metacritic", 74, 46, "https://www.metacritic.com/movie/interstellar"},
+		{"metacritic", 74, 46, "/interstellar"},
 		{"metacriticuser", 8.6, 4000, ""},
 		{"tmdb", 84, 37200, ""},
 		{"letterboxd", 4.3, 3000000, ""},

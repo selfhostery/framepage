@@ -11,10 +11,8 @@ interface Tile {
   badgeClass: string
   /** The source's full name, for the accessible name. */
   name: string
-  /** The big line. */
-  value: string
-  /** The small line under it. */
-  note: string
+  /** One column per value: a big number and a small line under it. */
+  parts: { value: string; note: string }[]
   /** The accessible name's text after the source's name ("8.8, 2.5M votes"). */
   spoken: string
   href: string | null
@@ -53,10 +51,12 @@ function TileBox({ tile }: { tile: Tile }) {
       >
         {tile.badge}
       </span>
-      <span aria-hidden="true" className="flex flex-col justify-center leading-tight">
-        <span className="text-base font-extrabold">{tile.value}</span>
-        <span className="text-xs text-white/70">{tile.note}</span>
-      </span>
+      {tile.parts.map((p, i) => (
+        <span key={i} aria-hidden="true" className={`flex flex-col justify-center leading-tight ${i > 0 ? 'border-l border-white/15 pl-2.5' : ''}`}>
+          <span className="text-base font-extrabold">{p.value}</span>
+          <span className="text-xs whitespace-nowrap text-white/70">{p.note}</span>
+        </span>
+      ))}
       <span className="sr-only">{`${tile.name} ${tile.spoken}`}</span>
     </>
   )
@@ -79,7 +79,7 @@ function buildTiles(m: Movie, t: TFunction, locale: string): Tile[] {
     const v = votes(m.voteCount)
     out.push({
       key: 'tmdb', badge: 'TMDB', badgeClass: 'bg-[#0d253f] text-[#90cea1]', name: 'TMDB',
-      value: decimal.format(m.voteAverage), note: v ?? '', spoken: [decimal.format(m.voteAverage), v].filter(Boolean).join(', '),
+      parts: [{ value: decimal.format(m.voteAverage), note: v ?? '' }], spoken: [decimal.format(m.voteAverage), v].filter(Boolean).join(', '),
       href: tmdbMovieUrl(m.tmdbId, locale === 'ru' ? 'ru' : 'en'),
     })
   }
@@ -89,22 +89,20 @@ function buildTiles(m: Movie, t: TFunction, locale: string): Tile[] {
     const v = votes(r.imdb.votes)
     out.push({
       key: 'imdb', badge: 'IMDb', badgeClass: 'bg-[#f5c518] text-black', name: 'IMDb',
-      value: decimal.format(r.imdb.value), note: v ?? '', spoken: [decimal.format(r.imdb.value), v].filter(Boolean).join(', '),
+      parts: [{ value: decimal.format(r.imdb.value), note: v ?? '' }], spoken: [decimal.format(r.imdb.value), v].filter(Boolean).join(', '),
       href: m.imdbId ? `https://www.imdb.com/title/${m.imdbId}/` : null,
     })
   }
 
-  // Two values in one tile: those present, with their labels under them.
-  const pair = (a: RatingValue | null | undefined, aLabel: string, b: RatingValue | null | undefined, bLabel: string, fmtA: (n: number) => string, fmtB: (n: number) => string) => {
-    const parts = [
-      a ? { value: fmtA(a.value), label: aLabel } : null,
-      b ? { value: fmtB(b.value), label: bLabel } : null,
-    ].filter((p) => p !== null)
-    return {
-      value: parts.map((p) => p.value).join(' · '),
-      note: parts.map((p) => p.label).join(' · '),
-      spoken: parts.map((p) => `${p.value} ${p.label}`).join(', '),
-    }
+  // Two values in one tile, each with who gave it: "309 critics", "10K viewers"
+  // (or just "critics" when the count is unknown).
+  type Who = 'critics' | 'audience' | 'users'
+  const who = (kind: Who, n: number | null) => (n === null ? t(`ratings.${kind}`) : t(`ratings.${kind}Count`, { count: n, n: compact.format(n) }))
+  const pair = (items: [RatingValue | null | undefined, Who, (n: number) => string][]) => {
+    const parts = items
+      .filter(([v]) => v)
+      .map(([v, kind, fmt]) => ({ value: fmt(v!.value), note: who(kind, v!.votes) }))
+    return { parts, spoken: parts.map((p) => `${p.value}, ${p.note}`).join('; ') }
   }
   const percent = (n: number) => `${whole.format(n)}%`
 
@@ -112,7 +110,7 @@ function buildTiles(m: Movie, t: TFunction, locale: string): Tile[] {
     const { critics, audience } = r.rottenTomatoes
     out.push({
       key: 'rt', badge: 'RT', badgeClass: 'bg-[#fa320a] text-white', name: 'Rotten Tomatoes',
-      ...pair(critics, t('ratings.critics'), audience, t('ratings.audience'), percent, percent),
+      ...pair([[critics, 'critics', percent], [audience, 'audience', percent]]),
       href: r.urls.rottenTomatoes,
     })
   }
@@ -120,7 +118,7 @@ function buildTiles(m: Movie, t: TFunction, locale: string): Tile[] {
     const { critics, users } = r.metacritic
     out.push({
       key: 'mc', badge: 'MC', badgeClass: 'bg-[#333] text-white', name: 'Metacritic',
-      ...pair(critics, t('ratings.critics'), users, t('ratings.users'), (n) => whole.format(n), (n) => decimal.format(n)),
+      ...pair([[critics, 'critics', (n) => whole.format(n)], [users, 'users', (n) => decimal.format(n)]]),
       href: r.urls.metacritic,
     })
   }

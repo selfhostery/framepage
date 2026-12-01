@@ -37,18 +37,17 @@ test('a movie with every source shows TMDB, IMDb, Rotten Tomatoes and Metacritic
   await expect(tmdb).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336')
   const imdb = row.getByRole('link', { name: 'IMDb 8.7, 2.2M votes' })
   await expect(imdb).toHaveAttribute('href', 'https://www.imdb.com/title/tt0816692/')
-  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73% critics, 86% audience' })
+  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73%, 400 critics; 86%, 250K viewers' })
   await expect(rt).toHaveAttribute('href', 'https://www.rottentomatoes.com/m/interstellar_2014')
-  const mc = row.getByRole('link', { name: 'Metacritic 74 critics, 8.6 users' })
+  const mc = row.getByRole('link', { name: 'Metacritic 74, 46 critics; 8.6, 4K users' })
   await expect(mc).toHaveAttribute('href', 'https://www.metacritic.com/movie/interstellar')
 
   // What a person sees in a tile: the big value and the small line under it.
   await expect(imdb).toContainText('8.7')
   await expect(imdb).toContainText('2.2M votes')
-  await expect(rt).toContainText('73% · 86%')
-  await expect(rt).toContainText('critics · audience')
-  await expect(mc).toContainText('74 · 8.6')
-  await expect(mc).toContainText('critics · users')
+  // Rotten Tomatoes and Metacritic: two values, each with who gave it.
+  await expect(rt).toContainText('73%400 critics86%250K viewers')
+  await expect(mc).toContainText('7446 critics8.64K users')
 
   // Every tile opens in a new tab, without handing over the page.
   for (const link of [tmdb, imdb, rt, mc]) {
@@ -102,10 +101,10 @@ test('Russian: labels, plural forms and number formats', async ({ page }) => {
   const row = tiles(page)
   await expect(row.getByRole('link', { name: 'TMDB 8,4, 37,2 тыс. голосов' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336?language=ru-RU')
   await expect(row.getByRole('link', { name: 'IMDb 8,7, 2,2 млн голосов' })).toBeVisible()
-  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73% критики, 86% зрители' })
-  await expect(rt).toContainText('критики · зрители')
-  const mc = row.getByRole('link', { name: 'Metacritic 74 критики, 8,6 пользователи' })
-  await expect(mc).toContainText('74 · 8,6')
+  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73%, 400 критиков; 86%, 250 тыс. зрителей' })
+  await expect(rt).toContainText('400 критиков')
+  const mc = row.getByRole('link', { name: 'Metacritic 74, 46 критиков; 8,6, 4 тыс. пользователей' })
+  await expect(mc).toContainText('4 тыс. пользователей')
 })
 
 test('opening a movie never waits on MDBList: the page draws with the ratings it has', async ({ page }) => {

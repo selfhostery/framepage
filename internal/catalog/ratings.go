@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
+	"strings"
 	"time"
 
 	"framepage/internal/mdblist"
@@ -43,8 +45,8 @@ type Ratings struct {
 func SummarizeRatings(rows []store.TitleRating) Ratings {
 	var out Ratings
 	byCritics := func(r store.TitleRating, url **string) *RatingValue {
-		if *url == nil && r.URL != nil {
-			*url = r.URL
+		if *url == nil {
+			*url = sourceURL(r.Source, r.URL)
 		}
 		return &RatingValue{Value: r.Value, Votes: r.Votes}
 	}
@@ -72,6 +74,39 @@ func SummarizeRatings(rows []store.TitleRating) Ratings {
 
 // RatingsNudge asks the ratings job to run soon (a movie was imported, a key
 // saved). It never blocks and never queues more than one run.
+// sourceSites are where a source's movie pages live. MDBList gives Rotten
+// Tomatoes and Metacritic pages as paths ("/m/barbarian_2022", "/barbarian").
+var sourceSites = map[string]struct{ base, host string }{
+	store.RatingTomatoes:       {"https://www.rottentomatoes.com", "www.rottentomatoes.com"},
+	store.RatingPopcorn:        {"https://www.rottentomatoes.com", "www.rottentomatoes.com"},
+	store.RatingMetacritic:     {"https://www.metacritic.com/movie", "www.metacritic.com"},
+	store.RatingMetacriticUser: {"https://www.metacritic.com/movie", "www.metacritic.com"},
+}
+
+// sourceURL turns a stored link into the movie's page at the source: a path
+// is put on the source's site; a full address is kept only when it is an
+// https page of that site. Anything else gives nil (no link).
+func sourceURL(source string, stored *string) *string {
+	site, ok := sourceSites[source]
+	if !ok || stored == nil {
+		return nil
+	}
+	raw := strings.TrimSpace(*stored)
+	var full string
+	switch {
+	case strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//"):
+		full = site.base + raw
+	default:
+		full = raw
+	}
+	u, err := url.Parse(full)
+	if err != nil || u.Scheme != "https" || u.Host != site.host || u.User != nil {
+		return nil
+	}
+	s := u.String()
+	return &s
+}
+
 func (s *Service) RatingsNudge() {
 	s.nudgeOnce.Do(func() { s.nudge = make(chan struct{}, 1) })
 	select {

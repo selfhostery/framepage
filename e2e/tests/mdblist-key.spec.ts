@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ADMIN_STATE, tmdbKeys, type TMDBKeys } from './env'
+import { gotoMovie } from './fixtures'
 
 // The administrator sets the server's MDBList key (checked against the fake
 // MDBList, which lives inside the fake TMDB's process).
@@ -60,6 +61,17 @@ test('no key yet: the section explains what it is for and where to get a key', a
   ).toBeVisible()
   await expect(keyField(page)).toBeVisible()
   await expect(s.getByText('Where to get it: mdblist.com → Preferences → API Access.')).toBeVisible()
+})
+
+test('no key: a movie shows only its TMDB rating, even one whose other ratings were fetched before', async ({ page }) => {
+  // Interstellar got every rating while the main project ran with a key.
+  await gotoMovie(page, 157336)
+  const row = page.getByRole('list', { name: 'Ratings' })
+  await expect(row.getByRole('link', { name: /^TMDB 8\.4/ })).toBeVisible()
+  await expect(row.getByRole('listitem')).toHaveCount(1)
+  const id = new URL(page.url()).pathname.split('/').pop()
+  const m = (await (await page.request.get(`/api/movies/${id}?lang=en`)).json()) as { ratings: Record<string, unknown> }
+  expect([m.ratings.imdb, m.ratings.rottenTomatoes, m.ratings.metacritic]).toEqual([null, null, null])
 })
 
 test('no key yet: wrong keys are explained and nothing is saved', async ({ page }) => {

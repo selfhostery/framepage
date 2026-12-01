@@ -303,11 +303,17 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	if p.Credits, err = s.Store.CreditsOf(ctx, t.ID); err != nil {
 		return Preview{}, err
 	}
-	rows, err := s.Store.TitleRatings(ctx, t.ID)
-	if err != nil {
+	// Ratings from MDBList show only while the server has an MDBList key:
+	// without one they would never be refreshed, so none are shown.
+	if _, hasKey, err := s.Store.GetMDBListKey(ctx); err != nil {
 		return Preview{}, err
+	} else if hasKey {
+		rows, err := s.Store.TitleRatings(ctx, t.ID)
+		if err != nil {
+			return Preview{}, err
+		}
+		p.Ratings = SummarizeRatings(rows)
 	}
-	p.Ratings = SummarizeRatings(rows)
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)
 	switch {
 	case err == nil:

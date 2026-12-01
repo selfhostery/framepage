@@ -82,8 +82,8 @@ func TestRefreshRatingsStoresWhatMDBListKnows(t *testing.T) {
 	f := &fakeMDBList{movies: map[int]mdblist.Movie{
 		27205: {IMDbID: "tt1375666", Ratings: []mdblist.Rating{{Source: "imdb", Value: 8.8, Votes: votes(2500000)}}},
 		157336: {IMDbID: "tt-ignored", Ratings: []mdblist.Rating{
-			{Source: "imdb", Value: 8.7}, {Source: "tomatoes", Value: 73, URL: "https://rt.example.com/m"},
-			{Source: "popcorn", Value: 86, Votes: votes(250000)}, {Source: "metacriticuser", Value: 8.6, URL: "https://mc.example.com/m"},
+			{Source: "imdb", Value: 8.7}, {Source: "tomatoes", Value: 73, URL: "/m/interstellar_2014"},
+			{Source: "popcorn", Value: 86, Votes: votes(250000)}, {Source: "metacriticuser", Value: 8.6, URL: "/interstellar"},
 		}},
 	}}
 	e.withMDBList(t, f, "the-mdblist-key")
@@ -101,8 +101,8 @@ func TestRefreshRatingsStoresWhatMDBListKnows(t *testing.T) {
 	inter, _ := e.svc.Movie(ctx, e.user.ID, pid(157336))
 	r := inter.Ratings
 	if r.IMDb == nil || r.IMDb.Value != 8.7 || r.IMDb.Votes != nil || r.RTCritics == nil || r.RTAudience == nil || *r.RTAudience.Votes != 250000 ||
-		r.MCCritics != nil || r.MCUsers == nil || r.RottenTomatoesURL == nil || *r.RottenTomatoesURL != "https://rt.example.com/m" ||
-		r.MetacriticURL == nil || *r.MetacriticURL != "https://mc.example.com/m" {
+		r.MCCritics != nil || r.MCUsers == nil || r.RottenTomatoesURL == nil || *r.RottenTomatoesURL != "https://www.rottentomatoes.com/m/interstellar_2014" ||
+		r.MetacriticURL == nil || *r.MetacriticURL != "https://www.metacritic.com/movie/interstellar" {
 		t.Fatalf("Interstellar ratings = %+v", r)
 	}
 	if inter.Title.IMDbID == nil || *inter.Title.IMDbID != "tt0816692" {
@@ -240,13 +240,26 @@ func waitFor(t *testing.T, cond func() bool) {
 func TestSummarizeRatings(t *testing.T) {
 	u := func(s string) *string { return &s }
 	got := catalog.SummarizeRatings([]store.TitleRating{
-		{Source: "popcorn", Value: 90, URL: u("https://rt/audience")},
-		{Source: "tomatoes", Value: 92, URL: u("https://rt/critics")},
-		{Source: "metacriticuser", Value: 8.6},
+		{Source: "popcorn", Value: 90, URL: u("/m/audience_page")},
+		{Source: "tomatoes", Value: 92, URL: u("/m/barbarian_2022")},
+		{Source: "metacriticuser", Value: 8.6, URL: u("javascript:alert(1)")},
 	})
-	if *got.RottenTomatoesURL != "https://rt/critics" || got.MetacriticURL != nil || got.IMDb != nil || got.MCCritics != nil ||
+	if *got.RottenTomatoesURL != "https://www.rottentomatoes.com/m/barbarian_2022" || got.MetacriticURL != nil || got.IMDb != nil || got.MCCritics != nil ||
 		got.RTCritics.Value != 92 || got.RTAudience.Value != 90 || got.MCUsers.Value != 8.6 {
 		t.Fatalf("got %+v", got)
+	}
+	// A full address is kept only on the source's own https site.
+	for stored, want := range map[string]string{
+		"/barbarian":                                "https://www.metacritic.com/movie/barbarian",
+		"https://www.metacritic.com/movie/barbarian": "https://www.metacritic.com/movie/barbarian",
+		"http://www.metacritic.com/movie/barbarian":  "",
+		"https://evil.example.com/barbarian":         "",
+		"//evil.example.com/x":                       "",
+	} {
+		got := catalog.SummarizeRatings([]store.TitleRating{{Source: "metacritic", Value: 78, URL: u(stored)}}).MetacriticURL
+		if (want == "") != (got == nil) || (got != nil && *got != want) {
+			t.Errorf("%q: got %v, want %q", stored, got, want)
+		}
 	}
 	if catalog.SummarizeRatings(nil) != (catalog.Ratings{}) {
 		t.Fatal("no rows, no ratings")

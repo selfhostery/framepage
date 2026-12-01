@@ -329,7 +329,12 @@ func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := "https://rt.example.com/m"
+	// Ratings show only while the server has an MDBList key (the job's work is
+	// played here by saving rows directly, so the key is never opened).
+	if err := env.store.SetMDBListKey(context.Background(), store.MDBListKey{Sealed: "sealed", Last4: "fake", CheckedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	rt := "/m/interstellar_2014"
 	if err := env.store.SaveTitleRatings(context.Background(), title.ID, "", []store.TitleRating{
 		{Source: store.RatingIMDb, Value: 8.7}, {Source: store.RatingTomatoes, Value: 73, URL: &rt}, {Source: store.RatingMetacriticUser, Value: 8.6},
 	}, time.Now()); err != nil {
@@ -338,7 +343,7 @@ func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
 	m.Ratings.IMDb, m.Ratings.RTCrit, m.Ratings.MCUsers = nil, nil, nil
 	call(t, s, "get_movie", map[string]any{"id": id}, &m)
 	if m.Ratings.IMDb == nil || m.Ratings.IMDb.Value != 8.7 || m.Ratings.RTCrit == nil || m.Ratings.RTCrit.Value != 73 ||
-		m.Ratings.MCUsers == nil || m.Ratings.MCUsers.Value != 8.6 || m.Ratings.MCCrit != nil || m.Ratings.RTURL == nil || *m.Ratings.RTURL != rt {
+		m.Ratings.MCUsers == nil || m.Ratings.MCUsers.Value != 8.6 || m.Ratings.MCCrit != nil || m.Ratings.RTURL == nil || *m.Ratings.RTURL != "https://www.rottentomatoes.com"+rt {
 		t.Fatalf("ratings: %+v", m.Ratings)
 	}
 	if m.ID != id || m.Title != "Interstellar" || m.Year != 2014 || m.RuntimeMinutes != 169 || m.ReleaseDate != "2014-11-05" ||

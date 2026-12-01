@@ -698,7 +698,7 @@ paths:
       tags: [mdblist]
       operationId: deleteMDBListKey
       summary: Delete the MDBList key
-      description: Administrators only. No new ratings are fetched until a new key is set; the ratings already fetched stay. Also answers 204 when there was no key. No body, but `Content-Type` must still be `application/json`.
+      description: Administrators only. Without a key no IMDb, Rotten Tomatoes or Metacritic rating is shown (movies answer `null` for them); the ones already fetched are kept and show again once a key is saved. Also answers 204 when there was no key. No body, but `Content-Type` must still be `application/json`.
       security:
         - session: []
       responses:
@@ -1734,8 +1734,8 @@ components:
         `voteCount`), fetched from MDBList by a background job and read from the
         catalog's own data: opening a movie never calls MDBList. A source with
         no value at all is `null`, and so is every rating the source lacks;
-        all are `null` until the job has fetched the movie (it needs the
-        administrator's MDBList key) or when MDBList knows nothing about it.
+        all are `null` until the job has fetched the movie, while the server has
+        no MDBList key (even ones fetched before), or when MDBList knows nothing about it.
       properties:
         imdb:
           description: IMDb's rating, 0 to 10.
