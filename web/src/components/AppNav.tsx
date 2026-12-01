@@ -1,0 +1,238 @@
+import type { ComponentType, ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { BookOpen, Book, Clapperboard, LayoutGrid, Server, Sparkles, Tv, Users, type LucideProps } from 'lucide-react'
+import { useCatalogTotals } from '../api/admin-catalog'
+import type { User } from '../api/auth'
+import { cn } from '@/lib/utils'
+import { isLibraryPath } from '../lib/navPaths'
+import { Logo } from './Logo'
+import { UserMenu } from './UserMenu'
+
+type Icon = ComponentType<LucideProps>
+
+const activeClass = 'bg-[color-mix(in_oklab,var(--amber)_14%,transparent)] text-accent-text hover:bg-[color-mix(in_oklab,var(--amber)_14%,transparent)]'
+
+function Brand({ onNavigate, iconOnly }: { onNavigate?: () => void; iconOnly?: boolean }) {
+  return (
+    <Link to="/" onClick={onNavigate} aria-label={iconOnly ? 'Framepage' : undefined} className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-lg font-extrabold tracking-tight">
+      <Logo size={30} />
+      {!iconOnly && <span>Framepage</span>}
+    </Link>
+  )
+}
+
+function itemClass(active: boolean, touch: boolean, extra?: string) {
+  return cn(
+    'flex w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold [&_svg]:size-5 [&_svg]:shrink-0',
+    touch ? 'h-11' : 'h-10 [@media(pointer:coarse)]:h-11',
+    active ? activeClass : 'text-muted hover:bg-raised hover:text-text',
+    extra,
+  )
+}
+
+function NavItem({ to, icon: I, active, touch, onNavigate, indent, children, count }: {
+  to: string
+  icon: Icon
+  active: boolean
+  touch: boolean
+  onNavigate?: () => void
+  indent?: boolean
+  children: ReactNode
+  count?: number
+}) {
+  return (
+    <Link to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={itemClass(active, touch, indent ? 'pl-9' : undefined)}>
+      <I strokeWidth={1.75} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {count !== undefined && <span className="text-xs font-medium tabular-nums text-muted">{count}</span>}
+    </Link>
+  )
+}
+
+function SoonItem({ icon: I, touch, indent, children }: { icon: Icon; touch: boolean; indent?: boolean; children: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <button type="button" disabled aria-disabled="true" className={cn(itemClass(false, touch, indent ? 'pl-9' : undefined), 'cursor-default opacity-60')}>
+      <I strokeWidth={1.75} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate text-left">{children}</span>
+      <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold text-muted">{t('nav.soon')}</span>
+    </button>
+  )
+}
+
+function GroupTitle({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <div id={id} className="px-3 pb-1 text-[11px] font-bold tracking-wider text-muted uppercase">
+      {children}
+    </div>
+  )
+}
+
+/** The administrator's group: its own component so the totals are only asked for by an administrator. */
+function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean; onNavigate?: () => void }) {
+  const { t } = useTranslation()
+  const totals = useCatalogTotals()
+  return (
+    <div role="group" aria-labelledby="nav-admin" className="mt-5">
+      <GroupTitle id="nav-admin">{t('nav.administration')}</GroupTitle>
+      <ul className="space-y-0.5">
+        <li>
+          <div className={cn(itemClass(false, touch), 'text-text')}>
+            <LayoutGrid strokeWidth={1.75} aria-hidden="true" />
+            <span>{t('nav.catalog')}</span>
+          </div>
+          <ul className="space-y-0.5">
+            <li>
+              <NavItem to="/catalog" icon={Clapperboard} indent active={path === '/catalog'} touch={touch} onNavigate={onNavigate} count={totals.movies}>
+                {t('nav.movies')}
+              </NavItem>
+            </li>
+            <li>
+              <NavItem to="/catalog/people" icon={Users} indent active={path === '/catalog/people'} touch={touch} onNavigate={onNavigate} count={totals.people}>
+                {t('nav.people')}
+              </NavItem>
+            </li>
+            {SOON.map(([key, icon]) => (
+              <li key={key}>
+                <SoonItem icon={icon} indent touch={touch}>
+                  {t(key)}
+                </SoonItem>
+              </li>
+            ))}
+          </ul>
+        </li>
+        <li>
+          <NavItem to="/server" icon={Server} active={path === '/server'} touch={touch} onNavigate={onNavigate}>
+            {t('nav.server')}
+          </NavItem>
+        </li>
+      </ul>
+    </div>
+  )
+}
+
+const SOON = [
+  ['nav.series', Tv],
+  ['nav.anime', Sparkles],
+  ['nav.manga', BookOpen],
+  ['nav.books', Book],
+] as const
+
+/** The whole menu: the sidebar on a wide screen and the content of the drawer on a phone. */
+export function NavMenu({ user, touch = false, onNavigate }: { user: User; touch?: boolean; onNavigate?: () => void }) {
+  const { t } = useTranslation()
+  const path = useLocation().pathname
+  return (
+    <nav aria-label={t('nav.label')} className="px-3 pb-3">
+      <div role="group" aria-labelledby="nav-library">
+        <GroupTitle id="nav-library">{t('nav.library')}</GroupTitle>
+        <ul className="space-y-0.5">
+          <li>
+            <NavItem to="/" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
+              {t('nav.movies')}
+            </NavItem>
+          </li>
+          {SOON.map(([key, icon]) => (
+            <li key={key}>
+              <SoonItem icon={icon} touch={touch}>
+                {t(key)}
+              </SoonItem>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {user.role === 'admin' && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
+    </nav>
+  )
+}
+
+/** Expanded (1024 px and wider): the full sidebar. */
+export function Sidebar({ user }: { user: User }) {
+  return (
+    <aside className="sticky top-0 z-30 hidden h-dvh w-62 shrink-0 flex-col border-r border-line bg-surface lg:flex">
+      <div className="p-3 pb-4">
+        <Brand />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <NavMenu user={user} />
+      </div>
+      <div className="border-t border-line p-3">
+        <UserMenu user={user} variant="sidebar" />
+      </div>
+    </aside>
+  )
+}
+
+function RailItem({ to, icon: I, active, children }: { to: string; icon: Icon; active: boolean; children: ReactNode }) {
+  return (
+    <Link
+      to={to}
+      aria-current={active ? 'page' : undefined}
+      className={cn('flex min-h-11 w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold [&_svg]:size-5', active ? activeClass : 'text-muted hover:bg-raised hover:text-text')}
+    >
+      <I strokeWidth={1.75} aria-hidden="true" />
+      {children}
+    </Link>
+  )
+}
+
+/** Medium (600 to 1023 px): the icon rail. */
+export function Rail({ user }: { user: User }) {
+  const { t } = useTranslation()
+  const path = useLocation().pathname
+  const soon = [
+    ['nav.seriesShort', Tv],
+    ['nav.anime', Sparkles],
+    ['nav.manga', BookOpen],
+    ['nav.books', Book],
+  ] as const
+  return (
+    <aside className="sticky top-0 z-30 hidden h-dvh w-19 shrink-0 flex-col items-center border-r border-line bg-surface min-[600px]:flex lg:hidden">
+      <div className="py-3">
+        <Brand iconOnly />
+      </div>
+      <nav aria-label={t('nav.label')} className="min-h-0 w-full flex-1 overflow-y-auto px-2">
+        <ul className="space-y-0.5">
+          <li>
+            <RailItem to="/" icon={Clapperboard} active={isLibraryPath(path)}>
+              {t('nav.movies')}
+            </RailItem>
+          </li>
+          {soon.map(([key, I]) => (
+            <li key={key}>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="flex min-h-11 w-full cursor-default flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold text-muted opacity-60 [&_svg]:size-5"
+              >
+                <I strokeWidth={1.75} aria-hidden="true" />
+                {t(key)}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {user.role === 'admin' && (
+          <ul className="mt-3 space-y-0.5 border-t border-line pt-3">
+            <li>
+              <RailItem to="/catalog" icon={LayoutGrid} active={path.startsWith('/catalog')}>
+                {t('nav.catalog')}
+              </RailItem>
+            </li>
+            <li>
+              <RailItem to="/server" icon={Server} active={path === '/server'}>
+                {t('nav.serverShort')}
+              </RailItem>
+            </li>
+          </ul>
+        )}
+      </nav>
+      <div className="p-2">
+        <UserMenu user={user} />
+      </div>
+    </aside>
+  )
+}
+
+export { Brand }

@@ -8,8 +8,7 @@ import { signInAs } from './fixtures'
 
 test('the administrator finds the catalog in the menu, with how it fills up', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Account menu' }).click()
-  await page.getByRole('menuitem', { name: 'Catalog' }).click()
+  await page.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^Movies/ }).click()
   await expect(page).toHaveURL(/\/catalog$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Catalog' })).toBeVisible()
   const how = page.getByRole('region', { name: 'How the catalog fills up' })
@@ -51,8 +50,8 @@ test('a search with no match says so', async ({ page }) => {
 test('regular users have no catalog page', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.goto('/')
-  await page.getByRole('button', { name: 'Account menu' }).click()
-  await expect(page.getByRole('menuitem', { name: 'Catalog' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Administration' })).toHaveCount(0)
+  await expect(page.locator('a[href^="/catalog"]')).toHaveCount(0)
   await page.goto('/catalog')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()

@@ -197,7 +197,7 @@ test.describe('with their own account', () => {
     await expect(menu.getByText('Anna Test', { exact: true })).toBeVisible()
     await expect(menu.getByText(a.email, { exact: true })).toBeVisible()
     await expect(menu.getByText('user', { exact: true })).toBeVisible()
-    await expect(menu.getByRole('menuitem', { name: 'Server settings' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
     await page.keyboard.press('Escape')
 
     await page.reload()

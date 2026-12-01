@@ -108,7 +108,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 - **Library by type:** Movies, TV Series, Anime, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). **Administration** (administrators only): **Catalog** with one entry per type and People, and **Server settings**. The account and its settings at the bottom.
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
 - **medium:** an icon rail (~76 px) with short labels.
-- **compact:** a bottom bar (Home · My library · Search · Menu); the type switch as chips under the search; Menu opens a drawer with the whole menu.
+- **compact:** a bottom bar (Movies · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the whole menu and the account actions. (The type chips under the search are not built yet: only Movies exists.)
 
 ## The movie page (approved on 2026-12-01, "C++")
 

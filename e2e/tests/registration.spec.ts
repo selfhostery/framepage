@@ -30,8 +30,7 @@ test.describe('administrator and visitors, on the real switch', () => {
 
   test('the administrator opens registration in the server settings', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Account menu' }).click()
-    await page.getByRole('menuitem', { name: 'Server settings' }).click()
+    await page.getByRole('link', { name: 'Server settings' }).click()
     await expect(page).toHaveURL('/server')
     await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
 
@@ -69,7 +68,7 @@ test.describe('administrator and visitors, on the real switch', () => {
     const menu = page.getByRole('menu')
     await expect(menu.getByText(VISITOR.email, { exact: true })).toBeVisible()
     await expect(menu.getByText('user', { exact: true })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Server settings' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
 
     // Signed in for good: still there after a reload, and /register leads back into the app.
     await page.reload()
