@@ -143,3 +143,11 @@
     outline-offset: 2px;
   }
 }
+
+/* Plyr (the video player) in our palette: amber for its accents, the navy ground. */
+.plyr {
+  --plyr-color-main: var(--amber);
+  --plyr-video-background: var(--brand);
+  --plyr-font-family: inherit;
+  height: 100%;
+}

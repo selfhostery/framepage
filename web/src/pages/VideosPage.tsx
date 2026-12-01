@@ -52,8 +52,9 @@ function Videos({ movie: m, languages, list }: { movie: Movie; languages: { lang
   const { t } = useTranslation()
   const locale = useLocale()
   const label = m.year ? `${m.title} (${m.year})` : m.title
-  // The answer's language, or the original one when the answer's has no videos.
-  const [lang, setLang] = useState(languages.find((l) => l.lang === locale)?.lang ?? languages[0]?.lang ?? '')
+  // The language picked, while the list still has it; else the answer's language, or the original one when the answer's has no videos.
+  const [picked, setLang] = useState<string | null>(null)
+  const lang = languages.some((l) => l.lang === picked) ? picked! : (languages.find((l) => l.lang === locale)?.lang ?? languages[0]?.lang ?? '')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   // The player stays a picture with a play button until it is pressed.
   const [played, setPlayed] = useState<string | null>(null)

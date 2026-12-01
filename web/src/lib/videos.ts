@@ -4,13 +4,6 @@ import type { MessageKey } from '../i18n/en'
 
 type TFunction = ReturnType<typeof useTranslation>['t']
 
-/** A YouTube video id: the server only hands out ones of this shape, and the player address is made from it. */
-const KEY = /^[A-Za-z0-9_-]{11}$/
-
-/** The player's address: YouTube's privacy-friendly embed (no cookies until played), starting at once. */
-export function embedUrl(key: string): string | null {
-  return KEY.test(key) ? `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0` : null
-}
 
 /** The video's page on YouTube, for the link that opens it there. */
 export function watchUrl(key: string): string {

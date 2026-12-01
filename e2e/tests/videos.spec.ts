@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { movieId, moviePath, type AccountKey } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
@@ -9,27 +9,37 @@ import { gotoMovie, signInAs } from './fixtures'
 // trailer ruTrailer01 and a teaser), a French one and a Vimeo one that never show. Inception
 // has two English ones. Spirited Away has an English trailer and a Japanese one (its original
 // language). Parasite has none. Nothing real is reached: the YouTube hosts are aborted, and
-// every test checks that nothing there was even asked for before "play".
+// every test checks that nothing there was even asked for before "play". The player is Plyr: with
+// YouTube out of reach it never gets to make an iframe, so the tests check the box it was given.
 
 const INTERSTELLAR = 157336
 const INCEPTION = 27205
 const SPIRITED_AWAY = 129
 const PARASITE = 496243
 
-const embed = (key: string) => `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0`
+/** YouTube's hosts and their subdomains (www., i.), and noembed.com, which Plyr would ask for a title. */
+const OUTSIDE = /(^|\.)(youtube-nocookie\.com|youtube\.com|ytimg\.com|noembed\.com)$/
 
 /** Signs in, keeps every YouTube host out of reach and notes which ones the page asks for anyway. */
 async function start(page: Page, key: AccountKey, locale?: 'ru'): Promise<string[]> {
   await signInAs(page, key)
   if (locale) expect((await page.request.patch('/api/me', { data: { locale } })).status()).toBe(200)
   const asked: string[] = []
-  for (const pattern of ['**/youtube-nocookie.com/**', '**/youtube.com/**', '**/ytimg.com/**', '**/i.ytimg.com/**']) {
-    await page.route(pattern, (route) => {
+  await page.route(
+    (url) => OUTSIDE.test(url.hostname),
+    (route) => {
       asked.push(route.request().url())
       return route.abort()
-    })
-  }
+    },
+  )
   return asked
+}
+
+/** The player's box: Plyr is handed the video with this key. */
+const frame = (scope: Page | Locator) => scope.locator('[data-video-key]')
+const playing = async (scope: Page | Locator, key: string) => {
+  await expect(frame(scope)).toHaveAttribute('data-video-key', key)
+  await expect(frame(scope).locator(`[data-plyr-embed-id="${key}"]`)).toBeAttached()
 }
 
 const trailerButton = (page: Page) => page.getByRole('button', { name: 'Watch the trailer' })
@@ -42,27 +52,27 @@ test('the trailer button opens the player with the official English trailer; not
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
   await expect(trailerButton(page)).toBeVisible()
   // Not the newer fan trailer, not the Vimeo one, not the French one.
-  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(frame(page)).toHaveCount(0)
   expect(asked).toEqual([])
 
   await trailerButton(page).click()
   await expect(player(page)).toBeVisible()
   await expect(player(page).getByRole('heading', { name: 'Interstellar - Official Trailer' })).toBeVisible()
-  const frame = player(page).locator('iframe')
-  await expect(frame).toHaveAttribute('src', embed('enTrailer01'))
-  await expect(frame).toHaveAttribute('title', 'Interstellar - Official Trailer')
-  await expect(frame).toHaveAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen')
+  await playing(player(page), 'enTrailer01')
+  // Only the player asks YouTube for anything, and only for its script; never noembed.com.
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  expect(asked.every((u) => u.startsWith('https://www.youtube.com/iframe_api'))).toBe(true)
   const link = player(page).getByRole('link', { name: 'Open on YouTube ↗' })
   await expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=enTrailer01')
   await expect(link).toHaveAttribute('target', '_blank')
   // 16:9, up to 960 px wide.
-  const box = (await frame.boundingBox())!
+  const box = (await frame(player(page)).boundingBox())!
   expect(box.width).toBeLessThanOrEqual(960)
   expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.02)
 
   await page.keyboard.press('Escape')
   await expect(player(page)).toHaveCount(0)
-  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(frame(page)).toHaveCount(0)
   await expect(trailerButton(page)).toBeFocused()
 
   // The Close button works too.
@@ -76,7 +86,7 @@ test('in Russian the trailer is the official Russian one, and a movie with video
   await start(page, 'videosRussian', 'ru')
   await gotoMovie(page, INTERSTELLAR)
   await page.getByRole('button', { name: 'Смотреть трейлер' }).click()
-  await expect(player(page).locator('iframe')).toHaveAttribute('src', embed('ruTrailer01'))
+  await playing(player(page), 'ruTrailer01')
   await expect(player(page).getByRole('heading', { name: 'Интерстеллар - Официальный трейлер' })).toBeVisible()
   await expect(player(page).getByRole('link', { name: 'Открыть на YouTube ↗' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -84,13 +94,13 @@ test('in Russian the trailer is the official Russian one, and a movie with video
   // Inception has English videos only: the Russian page falls back to its original language.
   await gotoMovie(page, INCEPTION)
   await page.getByRole('button', { name: 'Смотреть трейлер' }).click()
-  await expect(player(page).locator('iframe')).toHaveAttribute('src', embed('inTrailer01'))
+  await playing(player(page), 'inTrailer01')
   await page.keyboard.press('Escape')
 
   // A Japanese movie: the Russian page has no Russian video, so the Japanese trailer plays, not the English one.
   await gotoMovie(page, SPIRITED_AWAY)
   await page.getByRole('button', { name: 'Смотреть трейлер' }).click()
-  await expect(player(page).locator('iframe')).toHaveAttribute('src', embed('jaTrailer01'))
+  await playing(player(page), 'jaTrailer01')
 })
 
 test('More videos: a row of thumbnails without the main trailer, a card opens the player, and the link goes to all videos', async ({ page }) => {
@@ -114,7 +124,7 @@ test('More videos: a row of thumbnails without the main trailer, a card opens th
   expect(await noOverflow(page)).toBe(true)
 
   await region.getByRole('button', { name: /Docking scene/ }).click()
-  await expect(player(page).locator('iframe')).toHaveAttribute('src', embed('enClipOne01'))
+  await playing(player(page), 'enClipOne01')
   await expect(player(page).getByRole('heading', { name: 'Docking scene' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(player(page)).toHaveCount(0)
@@ -170,15 +180,15 @@ test('the videos page in Russian: language chips, groups by type, a player that 
   await expect(page.getByRole('heading', { level: 2, name: /^Тизеры/ })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: /^Клипы/ })).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 2, name: 'Интерстеллар - Официальный трейлер' })).toBeVisible()
-  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(frame(page)).toHaveCount(0)
   expect(asked).toEqual([])
   await page.getByRole('button', { name: 'Смотреть: Интерстеллар - Официальный трейлер' }).click()
-  await expect(page.locator('iframe')).toHaveAttribute('src', embed('ruTrailer01'))
+  await playing(page, 'ruTrailer01')
 
   // The English chip: every group, the players start over.
   await chips.last().click()
   await expect(chips.last()).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(frame(page)).toHaveCount(0)
   const groups = page.getByRole('heading', { level: 2 })
   await expect(groups).toContainText(['Interstellar - Official Trailer', 'Трейлеры', 'Тизеры', 'Клипы', 'Спецматериалы', 'За кадром', 'Ляпы', 'Другое'])
   await expect(page.getByRole('region', { name: /^Клипы/ }).getByRole('listitem')).toHaveCount(3)
@@ -198,9 +208,9 @@ test('the videos page in English: a card selects the video and brings the player
   await chips.first().click()
   await expect(page.getByRole('heading', { level: 2, name: 'Spirited Away - Trailer' })).toBeVisible()
   await page.getByRole('button', { name: 'Play: Spirited Away - Trailer' }).click()
-  await expect(page.locator('iframe')).toHaveAttribute('src', embed('enTrailer0S'))
+  await playing(page, 'enTrailer0S')
   await expect(page.getByRole('link', { name: 'Open on YouTube ↗' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=enTrailer0S')
-  expect(asked.filter((u) => !u.includes('youtube-nocookie.com'))).toEqual([])
+  expect(asked.filter((u) => !u.startsWith('https://www.youtube.com/iframe_api'))).toEqual([])
 
   // A longer list: select a clip further down; the player scrolls into view and stays a picture.
   await gotoMovie(page, INTERSTELLAR)
@@ -212,9 +222,9 @@ test('the videos page in English: a card selects the video and brings the player
   await clip.click()
   await expect(clip).toHaveAttribute('aria-current', 'true')
   await expect(page.getByRole('heading', { level: 2, name: 'Tesseract scene' })).toBeInViewport()
-  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(frame(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Play: Tesseract scene' }).click()
-  await expect(page.locator('iframe')).toHaveAttribute('src', embed('enClipTwo01'))
+  await playing(page, 'enClipTwo01')
   await expect(page.getByRole('heading', { level: 2 })).toContainText(['Tesseract scene', 'Trailers', 'Teasers', 'Clips', 'Featurettes', 'Behind the scenes', 'Bloopers', 'Other'])
 })
 
@@ -237,10 +247,10 @@ test('on a phone the trailer is in the action bar, not in the hero', async ({ pa
   await expect(bar.getByRole('button', { name: /Add to my list/ })).toBeVisible()
   expect(await noOverflow(page)).toBe(true)
   await trailer.click()
-  await expect(player(page).locator('iframe')).toHaveAttribute('src', embed('enTrailer01'))
-  const frame = (await player(page).locator('iframe').boundingBox())!
-  expect(frame.x).toBeGreaterThanOrEqual(0)
-  expect(frame.x + frame.width).toBeLessThanOrEqual(390)
+  await playing(player(page), 'enTrailer01')
+  const box = (await frame(player(page)).boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
   await page.keyboard.press('Escape')
   await expect(trailer).toBeFocused()
   // The row's cards are there under the credits too.
