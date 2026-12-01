@@ -9,16 +9,18 @@ import { gotoMovie, signInAs } from './fixtures'
 // trailer ruTrailer01 and a teaser), a French one and a Vimeo one that never show. Inception
 // has two English ones. Spirited Away has an English trailer and a Japanese one (its original
 // language). Parasite has none. Nothing real is reached: the YouTube hosts are aborted, and
-// every test checks that nothing there was even asked for before "play". The player is Plyr: with
-// YouTube out of reach it never gets to make an iframe, so the tests check the box it was given.
+// every test checks that nothing there was even asked for before "play". The player is Video.js:
+// on play it builds YouTube's privacy-enhanced embed, which the tests check by its address.
 
 const INTERSTELLAR = 157336
 const INCEPTION = 27205
 const SPIRITED_AWAY = 129
 const PARASITE = 496243
 
-/** YouTube's hosts and their subdomains (www., i.), and noembed.com, which Plyr would ask for a title. */
-const OUTSIDE = /(^|\.)(youtube-nocookie\.com|youtube\.com|ytimg\.com|noembed\.com)$/
+/** YouTube's hosts and their subdomains (www., i.). */
+const OUTSIDE = /(^|\.)(youtube-nocookie\.com|youtube\.com|ytimg\.com)$/
+/** What play may ask YouTube for: its IFrame API script and the privacy-enhanced embed. */
+const PLAYER = /^https:\/\/www\.(youtube\.com\/iframe_api|youtube-nocookie\.com\/embed\/)/
 
 /** Signs in, keeps every YouTube host out of reach and notes which ones the page asks for anyway. */
 async function start(page: Page, key: AccountKey, locale?: 'ru'): Promise<string[]> {
@@ -35,11 +37,11 @@ async function start(page: Page, key: AccountKey, locale?: 'ru'): Promise<string
   return asked
 }
 
-/** The player's box: Plyr is handed the video with this key. */
+/** The player's box, with the key of its video. */
 const frame = (scope: Page | Locator) => scope.locator('[data-video-key]')
 const playing = async (scope: Page | Locator, key: string) => {
   await expect(frame(scope)).toHaveAttribute('data-video-key', key)
-  await expect(frame(scope).locator(`[data-plyr-embed-id="${key}"]`)).toBeAttached()
+  await expect(frame(scope).locator('iframe')).toHaveAttribute('src', new RegExp(`^https://www\\.youtube-nocookie\\.com/embed/${key}\\?`))
 }
 
 const trailerButton = (page: Page) => page.getByRole('button', { name: 'Watch the trailer' })
@@ -59,9 +61,9 @@ test('the trailer button opens the player with the official English trailer; not
   await expect(player(page)).toBeVisible()
   await expect(player(page).getByRole('heading', { name: 'Interstellar - Official Trailer' })).toBeVisible()
   await playing(player(page), 'enTrailer01')
-  // Only the player asks YouTube for anything, and only for its script; never noembed.com.
+  // Only the player asks YouTube for anything: its script and the privacy-enhanced embed.
   await expect.poll(() => asked.length).toBeGreaterThan(0)
-  expect(asked.every((u) => u.startsWith('https://www.youtube.com/iframe_api'))).toBe(true)
+  expect(asked.filter((u) => !PLAYER.test(u))).toEqual([])
   const link = player(page).getByRole('link', { name: 'Open on YouTube ↗' })
   await expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=enTrailer01')
   await expect(link).toHaveAttribute('target', '_blank')
@@ -210,7 +212,7 @@ test('the videos page in English: a card selects the video and brings the player
   await page.getByRole('button', { name: 'Play: Spirited Away - Trailer' }).click()
   await playing(page, 'enTrailer0S')
   await expect(page.getByRole('link', { name: 'Open on YouTube ↗' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=enTrailer0S')
-  expect(asked.filter((u) => !u.startsWith('https://www.youtube.com/iframe_api'))).toEqual([])
+  expect(asked.filter((u) => !PLAYER.test(u))).toEqual([])
 
   // A longer list: select a clip further down; the player scrolls into view and stays a picture.
   await gotoMovie(page, INTERSTELLAR)

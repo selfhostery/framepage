@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Play, X } from 'lucide-react'
@@ -6,7 +6,8 @@ import { videoThumbUrl, type Video } from '../api/catalog'
 import { cn } from '@/lib/utils'
 import type { VideoPlayer } from '../lib/useVideoPlayer'
 import { videoTypeName, watchUrl } from '../lib/videos'
-import { plyrTexts } from '../lib/plyrTexts'
+
+const VideoJsFrame = lazy(() => import('./VideoJsFrame'))
 
 /** The picture of a video: our cached thumbnail, a calm ground while it loads or when YouTube had none. */
 export function VideoThumb({ video, className }: { video: Video; className?: string }) {
@@ -72,46 +73,15 @@ export function YouTubeLink({ video, className }: { video: Video; className?: st
   )
 }
 
-/**
- * The player: Plyr (https://github.com/sampotts/plyr) around YouTube's privacy-enhanced
- * embed, with Plyr's own controls instead of YouTube's, so YouTube's "More videos",
- * end-screen suggestions and buttons don't show. Plyr and the YouTube player are loaded
- * only when this is rendered, which happens on a press of "play" (never on page load).
- * Plyr changes the DOM it is given, so its element is made here, outside React.
- */
+/** The player for a video; Video.js and YouTube load only when it is rendered (that is, on play). */
 export function VideoFrame({ video, className }: { video: Video; className?: string }) {
-  const { t } = useTranslation()
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const host = box.current
-    if (!host) return
-    let gone = false
-    let player: { destroy: () => void } | null = null
-    const target = document.createElement('div')
-    target.dataset.plyrProvider = 'youtube'
-    target.dataset.plyrEmbedId = video.key
-    host.replaceChildren(target)
-    void Promise.all([import('plyr'), import('plyr/dist/plyr.css')]).then(([{ default: Plyr }]) => {
-      if (gone) return
-      // Plyr asks noembed.com for the title and the size; we know both, so it gets them from us instead.
-      // `urls` is a real option that Plyr's types leave out.
-      const untyped = { urls: { youtube: { api: `data:application/json,${encodeURIComponent(JSON.stringify({ title: video.name, width: 16, height: 9 }))}` } } }
-      player = new Plyr(target, {
-        autoplay: true,
-        controls: ['play-large', 'play', 'progress', 'current-time', 'duration', 'mute', 'volume', 'captions', 'settings', 'pip', 'fullscreen'],
-        settings: ['captions', 'quality', 'speed'],
-        i18n: plyrTexts(t),
-        youtube: { noCookie: true, rel: 0, showinfo: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1 },
-        ...untyped,
-      })
-    })
-    return () => {
-      gone = true
-      player?.destroy()
-      host.replaceChildren()
-    }
-  }, [video.key, video.name, t])
-  return <div ref={box} data-video-key={video.key} className={cn('aspect-video w-full overflow-hidden rounded-xl bg-brand', className)} />
+  return (
+    <div data-video-key={video.key} className={cn('aspect-video w-full overflow-hidden rounded-xl bg-brand', className)}>
+      <Suspense fallback={null}>
+        <VideoJsFrame key={video.key} video={video} />
+      </Suspense>
+    </div>
+  )
 }
 
 /**
