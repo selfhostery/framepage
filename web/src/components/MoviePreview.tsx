@@ -100,7 +100,8 @@ function PreviewDialog({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         ) : m ? (
           <div className="relative -mt-20 flex flex-wrap gap-5 px-6 pb-6">
-            <Poster path={m.posterPath} title={m.title} size="md" className="w-32 shrink-0 shadow-lg" />
+            {/* self-start: in a flex row the poster would otherwise stretch to the text column's height and lose its 2:3 shape. */}
+            <Poster path={m.posterPath} title={m.title} size="md" className="w-32 shrink-0 self-start shadow-lg" />
             <div className="flex min-w-60 flex-1 flex-col gap-2 pt-16">
               <h2 className="text-2xl font-extrabold tracking-tight text-balance">{m.title}</h2>
               {m.originalTitle !== m.title && <p className="text-muted">{m.originalTitle}</p>}

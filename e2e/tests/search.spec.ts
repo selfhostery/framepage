@@ -75,6 +75,9 @@ test('preview shows details and adds with a chosen status', async ({ page }) => 
   const dialog = page.getByRole('dialog', { name: 'Spirited Away' })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('千と千尋の神隠し')
+  // The poster keeps its 2:3 shape (it used to stretch to the height of the text beside it).
+  const poster = (await dialog.locator('img[src*="/w342/"]').boundingBox())!
+  expect(Math.abs(poster.height / poster.width - 1.5)).toBeLessThan(0.03)
   await expect(dialog.getByText('2001 · 2h 5m · Hayao Miyazaki')).toBeVisible()
   await expect(dialog).toContainText('Animation')
   await expect(dialog).toContainText('★ 8.5')
