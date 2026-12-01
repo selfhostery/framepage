@@ -46,12 +46,12 @@ export function PersonPhoto({
 }
 
 /** One person in a row of cards: photo, name, and a line under it (a character, jobs). The whole card links to the person's page. */
-export function PersonCard({ person, line }: { person: Person; line: string | null }) {
+export function PersonCard({ person, line, accent = false }: { person: Person; line: string | null; accent?: boolean }) {
   return (
     <Link to={personPath(person)} className="group flex flex-col gap-2 rounded-xl">
       <PersonPhoto person={person} />
       <span className="text-sm leading-snug font-bold group-hover:underline">{person.name}</span>
-      {line && <span className="text-[13px] leading-snug text-muted">{line}</span>}
+      {line && <span className={`text-[13px] leading-snug ${accent ? 'font-semibold text-accent-text' : 'text-muted'}`}>{line}</span>}
     </Link>
   )
 }

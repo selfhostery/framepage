@@ -32,7 +32,7 @@ const group = (page: Page, name: string) => page.getByRole('region', { name, exa
 test('a cast card opens the person: facts, biography, links and the filmography by job', async ({ page }) => {
   await start(page, 'personFromCast')
   await gotoMovie(page, INTERSTELLAR)
-  await page.getByRole('region', { name: 'Cast' }).getByRole('link', { name: /Michael Caine/ }).click()
+  await page.getByRole('region', { name: 'Cast & crew' }).getByRole('link', { name: /Michael Caine/ }).click()
   await expect(page).toHaveURL(personPath(CAINE))
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Michael Caine')
@@ -72,7 +72,7 @@ test('a cast card opens the person: facts, biography, links and the filmography 
 test('the makers card: all of the person’s jobs in groups, newest first, no date last', async ({ page }) => {
   await start(page, 'personFromMakers')
   await gotoMovie(page, INTERSTELLAR)
-  await page.getByRole('region', { name: 'Makers' }).getByRole('link', { name: /Christopher Nolan/ }).click()
+  await page.getByRole('region', { name: 'Cast & crew' }).getByRole('link', { name: /Christopher Nolan/ }).click()
   await expect(page).toHaveURL(personPath(NOLAN))
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Christopher Nolan')
   await expect(page.getByText('Directing', { exact: true })).toBeVisible()
@@ -148,7 +148,7 @@ test('a movie of the filmography opens (the first open imports it if the catalog
   await expect(page).toHaveURL(moviePath(INCEPTION))
   await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible()
   // The movie page shows its people as links again.
-  await page.getByRole('region', { name: 'Makers' }).getByRole('link', { name: /Christopher Nolan/ }).click()
+  await page.getByRole('region', { name: 'Cast & crew' }).getByRole('link', { name: /Christopher Nolan/ }).click()
   await expect(page).toHaveURL(personPath(NOLAN))
 })
 

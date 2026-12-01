@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { movieId, moviePath, type AccountKey } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
-// The cast and the makers on the movie page, and the full list /movies/:id/credits.
+// The cast and crew section (tabs) on the movie page, and the full list /movies/:id/credits.
 // The fake TMDB's credits are written in internal/tmdb/tmdbfake/credits.go: Interstellar
 // has 14 actors, 12 people in the crew; Christopher Nolan is its director, screenwriter and
 // producer. Nothing here changes data, but every test still signs in as an account of its own.
@@ -33,34 +33,95 @@ const CAST: [string, string][] = [
   ['Timothée Chalamet', 'Tom (teen)'],
 ]
 
-test('the movie page shows the first 12 actors, then a card with the rest', async ({ page }) => {
-  await start(page, 'creditsRow', moviePath(INTERSTELLAR))
-  const region = page.getByRole('region', { name: 'Cast' })
-  const cards = page.getByRole('list', { name: 'Cast' }).getByRole('listitem')
-  await expect(cards).toHaveCount(13)
-  for (const [i, [name, character]] of CAST.slice(0, 12).entries()) {
-    await expect(cards.nth(i)).toContainText(name)
-    await expect(cards.nth(i)).toContainText(character)
-  }
-  // The photo comes from our image cache and is decorative.
-  await expect(cards.first().locator('img')).toHaveAttribute('src', '/api/images/w185/mcconaughey.jpg')
-  await expect(cards.first().locator('img')).toHaveAttribute('alt', '')
-  await expect(cards.last()).toHaveText('2 more actors and 12 people in the crew →')
+const section = (page: Page) => page.getByRole('region', { name: 'Cast & crew' })
 
-  // The two links lead to the full list, and every actor's card to the person.
-  await expect(region.getByRole('link')).toHaveCount(14)
+test('Main: the director first with his jobs, then the first actors, then a card with the rest', async ({ page }) => {
+  await start(page, 'creditsRow', moviePath(INTERSTELLAR))
+  const region = section(page)
+  await expect(region.getByRole('heading', { level: 2 })).toHaveText('Cast & crew')
+  await expect(region).toContainText('26 credits')
+  const tabs = region.getByRole('tablist').getByRole('tab')
+  await expect(tabs).toHaveText(['Main', 'Cast 14', 'Crew 12'])
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+  const panel = region.getByRole('tabpanel')
+  await expect(panel).toHaveAccessibleName('Main')
+
+  const cards = region.getByRole('list', { name: 'Main' }).getByRole('listitem')
+  await expect(cards).toHaveCount(11)
+  await expect(cards.first()).toContainText('Christopher Nolan')
+  await expect(cards.first()).toContainText('Director, screenplay, producer')
+  for (const [i, [name, character]] of CAST.slice(0, 9).entries()) {
+    await expect(cards.nth(i + 1)).toContainText(name)
+    await expect(cards.nth(i + 1)).toContainText(character)
+  }
+  await expect(cards).not.toContainText(['Topher Grace'])
+  // The photo comes from our image cache and is decorative.
+  await expect(cards.nth(1).locator('img')).toHaveAttribute('src', '/api/images/w185/mcconaughey.jpg')
+  await expect(cards.nth(1).locator('img')).toHaveAttribute('alt', '')
+  await expect(cards.last()).toHaveText('All 26 →')
+
+  // The cards lead to the people, the last card and the text link to the full list.
   await expect(cards.first().getByRole('link')).toHaveAttribute('href', /^\/people\/[0-9a-z]{10}$/)
-  await expect(region.getByRole('link', { name: 'All cast and crew →' })).toHaveAttribute('href', creditsPath)
   await expect(cards.last().getByRole('link')).toHaveAttribute('href', creditsPath)
+  await expect(region.getByRole('link', { name: 'Full cast and crew →' })).toHaveAttribute('href', creditsPath)
   await cards.last().getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`${creditsPath}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Cast and crew' })).toBeVisible()
 })
 
-test('the makers: one card per person with their jobs in order', async ({ page }) => {
-  await start(page, 'creditsRow', moviePath(INTERSTELLAR))
-  const region = page.getByRole('region', { name: 'Makers' })
-  const cards = region.getByRole('list', { name: 'Makers' }).getByRole('listitem')
+test('Cast: the full list is asked for only when the tab is opened, then all actors in billing order', async ({ page }) => {
+  await signInAs(page, 'creditsCastTab')
+  const asked: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/credits')) asked.push(r.url())
+  })
+  await gotoMovie(page, INTERSTELLAR)
+  await page.goto(moviePath(INTERSTELLAR))
+  const region = section(page)
+  await expect(region.getByRole('list', { name: 'Main' })).toBeVisible()
+  expect(asked).toEqual([])
+
+  await region.getByRole('tab', { name: /^Cast/ }).click()
+  await expect(region.getByRole('tab', { name: /^Cast/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(region.getByRole('tabpanel')).toHaveAccessibleName(/^Cast/)
+  const cards = region.getByRole('list', { name: 'Cast' }).getByRole('listitem')
+  await expect(cards).toHaveCount(15) // more than the 12 that come with the movie
+  for (const [i, [name, character]] of CAST.entries()) {
+    await expect(cards.nth(i)).toContainText(name)
+    await expect(cards.nth(i)).toContainText(character)
+  }
+  await expect(cards.last()).toHaveText('All 14 actors →')
+  await expect(cards.last().getByRole('link')).toHaveAttribute('href', creditsPath)
+  expect(asked).toHaveLength(1)
+
+  // Back and forth doesn't ask again.
+  await region.getByRole('tab', { name: 'Main' }).click()
+  await region.getByRole('tab', { name: /^Cast/ }).click()
+  await expect(cards).toHaveCount(15)
+  expect(asked).toHaveLength(1)
+})
+
+test('Cast: the full list failing shows a retry line, the first actors stay', async ({ page }) => {
+  await signInAs(page, 'creditsCastTab')
+  let fail = true
+  await page.route('**/api/movies/*/credits?*', (route) => (fail ? route.fulfill({ status: 503, json: { error: { code: 'tmdb_unavailable' } } }) : route.continue()))
+  await page.goto(moviePath(INTERSTELLAR))
+  const region = section(page)
+  await region.getByRole('tab', { name: /^Cast/ }).click()
+  await expect(region.getByRole('alert')).toBeVisible()
+  await expect(region.getByRole('list', { name: 'Cast' }).getByRole('listitem')).toHaveCount(13)
+  fail = false
+  await region.getByRole('button', { name: 'Retry' }).click()
+  await expect(region.getByRole('list', { name: 'Cast' }).getByRole('listitem')).toHaveCount(15)
+  await expect(region.getByRole('alert')).toHaveCount(0)
+})
+
+test('Crew: the key makers first, then a department by its pill', async ({ page }) => {
+  await signInAs(page, 'creditsCrewTab')
+  await page.goto(moviePath(INTERSTELLAR))
+  const region = section(page)
+  await region.getByRole('tab', { name: /^Crew/ }).click()
+  const cards = region.getByRole('list', { name: 'Crew' }).getByRole('listitem')
   await expect(cards).toHaveCount(7)
   const makers: [string, string][] = [
     ['Christopher Nolan', 'Director, screenplay, producer'],
@@ -74,21 +135,63 @@ test('the makers: one card per person with their jobs in order', async ({ page }
     await expect(cards.nth(i)).toContainText(name)
     await expect(cards.nth(i)).toContainText(jobs)
   }
-  await expect(region.getByText('Christopher Nolan')).toHaveCount(1)
-  await expect(cards.last()).toHaveText('6 more people in the crew →')
-  await expect(region.getByRole('link', { name: 'Full crew →' })).toHaveAttribute('href', creditsPath)
+  await expect(cards.last()).toHaveText('All crew: 12 →')
   await expect(cards.last().getByRole('link')).toHaveAttribute('href', creditsPath)
+
+  // The departments come with the full list.
+  const pills = region.getByRole('group', { name: 'Department' }).getByRole('button')
+  await expect(pills.first()).toHaveText('Key')
+  await expect(pills.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(pills).toHaveText(['Key', 'Directing 1', 'Writing 2', /^Production \d+$/, /^Sound and music \d+$/, /^Camera \d+$/, /^Editing \d+$/, /^Art \d+$/, /^Costume & make-up \d+$/, /^Visual effects \d+$/])
+  await region.getByRole('button', { name: /^Production/ }).click()
+  await expect(region.getByRole('button', { name: /^Production/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(pills.first()).toHaveAttribute('aria-pressed', 'false')
+  await expect(cards.first()).toContainText('Emma Thomas')
+  await expect(cards.first()).toContainText('Producer')
+  await expect(region.getByRole('listitem').filter({ hasText: 'Hans Zimmer' })).toHaveCount(0)
+  await expect(cards.last()).toHaveText('All crew: 12 →')
+  await region.getByRole('button', { name: 'Key' }).click()
+  await expect(cards).toHaveCount(7)
 })
 
-test('a row of cards scrolls with the keyboard', async ({ page }) => {
-  await start(page, 'creditsRow', moviePath(INTERSTELLAR))
-  await page.setViewportSize({ width: 600, height: 900 })
-  const row = page.getByRole('list', { name: 'Cast' })
-  await row.focus()
-  await expect(row).toBeFocused()
+test('the tabs move with the arrow keys, Home and End', async ({ page }) => {
+  await start(page, 'creditsTabKeys', moviePath(INTERSTELLAR))
+  const region = section(page)
+  const main = region.getByRole('tab', { name: 'Main' })
+  const cast = region.getByRole('tab', { name: /^Cast/ })
+  const crew = region.getByRole('tab', { name: /^Crew/ })
+  await main.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(cast).toBeFocused()
+  await expect(cast).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('End')
+  await expect(crew).toBeFocused()
+  await expect(crew).toHaveAttribute('aria-selected', 'true')
+  await expect(region.getByRole('tabpanel')).toHaveAccessibleName(/^Crew/)
+  await page.keyboard.press('ArrowRight')
+  await expect(main).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(crew).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(main).toBeFocused()
+  await expect(main).toHaveAttribute('tabindex', '0')
+  await expect(cast).toHaveAttribute('tabindex', '-1')
+})
+
+test('on a phone the tabs wrap, the row scrolls and the page does not', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await start(page, 'creditsPhone', moviePath(INTERSTELLAR))
+  const region = section(page)
+  await expect(region.getByRole('tab')).toHaveCount(3)
+  const row = region.getByRole('list', { name: 'Main' })
   expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await row.focus()
   for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight')
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+  await region.getByRole('tab', { name: /^Crew/ }).click()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  const box = await region.boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(360)
 })
 
 test('the full list: all actors in billing order, the crew by department', async ({ page }) => {
@@ -223,18 +326,24 @@ test('Russian: headings, jobs and characters are translated', async ({ page }) =
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
   await gotoMovie(page, INTERSTELLAR)
 
-  const cast = page.getByRole('region', { name: 'В ролях' })
-  const cards = cast.getByRole('listitem')
-  await expect(cards.first()).toContainText('Мэттью МакКонахи')
-  await expect(cards.first()).toContainText('Купер')
-  await expect(cards.last()).toHaveText('Ещё 2 актёра и 12 человек в группе →')
-  await expect(cast.getByRole('link', { name: 'Все актёры и съёмочная группа →' })).toBeVisible()
+  const region = page.getByRole('region', { name: 'Актёры и съёмочная группа' })
+  await expect(region).toContainText('26 в титрах')
+  await expect(region.getByRole('tab')).toHaveText(['Главное', 'Актёры 14', 'Съёмочная группа 12'])
+  const cards = region.getByRole('list', { name: 'Главное' }).getByRole('listitem')
+  await expect(cards.first()).toContainText('Кристофер Нолан')
+  await expect(cards.first()).toContainText('Режиссёр, сценарий, продюсер')
+  await expect(cards.nth(1)).toContainText('Мэттью МакКонахи')
+  await expect(cards.nth(1)).toContainText('Купер')
+  await expect(cards.last()).toHaveText('Все 26 →')
+  await expect(region.getByRole('link', { name: 'Полный список актёров и съёмочной группы →' })).toBeVisible()
 
-  const makers = page.getByRole('region', { name: 'Создатели' })
-  await expect(makers.getByRole('listitem').first()).toContainText('Кристофер Нолан')
-  await expect(makers.getByRole('listitem').first()).toContainText('Режиссёр, сценарий, продюсер')
-  await expect(makers.getByRole('listitem').last()).toHaveText('Ещё 6 человек в съёмочной группе →')
-  await expect(makers.getByRole('link', { name: 'Вся съёмочная группа →' })).toBeVisible()
+  await region.getByRole('tab', { name: /^Актёры/ }).click()
+  await expect(region.getByRole('list', { name: 'Актёры' }).getByRole('listitem').last()).toHaveText('Все 14 актёров →')
+  await region.getByRole('tab', { name: /^Съёмочная группа/ }).click()
+  await expect(region.getByRole('button', { name: 'Ключевые' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(region.getByRole('button', { name: /^Режиссура/ })).toBeVisible()
+  await expect(region.getByRole('list', { name: 'Съёмочная группа' }).getByRole('listitem').last()).toHaveText('Вся группа: 12 →')
+  await region.getByRole('tab', { name: 'Главное' }).click()
 
   await cards.last().getByRole('link').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Актёры и съёмочная группа' })).toBeVisible()
@@ -254,7 +363,7 @@ test('Russian: headings, jobs and characters are translated', async ({ page }) =
   await expect(page.getByRole('listitem').filter({ hasText: 'Ханс Циммер' })).toContainText('Композитор')
 })
 
-test('a movie without credits has no cast and makers sections', async ({ page }) => {
+test('a movie without credits has no cast and crew section', async ({ page }) => {
   await signInAs(page, 'creditsEmpty')
   await gotoMovie(page, INTERSTELLAR)
   // A movie imported before credits were kept has none until the background task fills them in.
@@ -267,8 +376,7 @@ test('a movie without credits has no cast and makers sections', async ({ page })
   await page.goto(moviePath(INTERSTELLAR))
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'About' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Cast' })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Makers' })).toHaveCount(0)
+  await expect(section(page)).toHaveCount(0)
 
   await expect(page.getByRole('link', { name: 'All cast and crew →' })).toHaveCount(0)
 
@@ -285,7 +393,7 @@ test('a movie with only crew outside the key jobs still links to the full list',
   })
   await page.goto(moviePath(INTERSTELLAR))
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Cast' })).toHaveCount(0)
+  await expect(section(page)).toHaveCount(0)
   await page.getByRole('link', { name: 'All cast and crew →' }).click()
   await expect(page).toHaveURL(creditsPath)
 })
