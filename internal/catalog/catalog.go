@@ -34,8 +34,8 @@ var (
 // Languages the catalog keeps texts in.
 var Languages = []string{"ru", "en"}
 
-// Statuses a movie can have in a list.
-var Statuses = []string{store.StatusPlanning, store.StatusInProgress, store.StatusCompleted, store.StatusPaused, store.StatusDropped}
+// MovieStatuses are the statuses a movie can have in a list.
+var MovieStatuses = []string{store.StatusPlanning, store.StatusCompleted, store.StatusDropped}
 
 // Store is what the service needs from the database (*store.Store).
 type Store interface {
@@ -74,7 +74,7 @@ var ErrRatingNotAllowed = errors.New("catalog: no rating while planning")
 // Moving it to planning removes the rating; rating a planned movie is
 // ErrRatingNotAllowed.
 func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch) (store.Entry, error) {
-	if p.Status != nil && !slices.Contains(Statuses, *p.Status) {
+	if p.Status != nil && !slices.Contains(MovieStatuses, *p.Status) {
 		return store.Entry{}, ErrBadStatus
 	}
 	e, err := s.Store.UpdateEntry(ctx, userID, titleID, p, s.Now())
@@ -104,7 +104,7 @@ var ErrAlreadyInList = errors.New("catalog: already in your list")
 // Restore puts an entry back exactly as it was (undo of Remove). If the movie
 // is in the list again, nothing changes: ErrAlreadyInList.
 func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, error) {
-	if !slices.Contains(Statuses, e.Status) {
+	if !slices.Contains(MovieStatuses, e.Status) {
 		return store.Entry{}, ErrBadStatus
 	}
 	if e.Rating != nil && !store.RatingAllowed(e.Status) {
@@ -313,7 +313,7 @@ func (s *Service) CatalogPage(ctx context.Context, query string, offset, limit i
 // the catalog yet, its data is fetched from TMDB in every language and saved
 // first. created is false if it was already in the list (left unchanged).
 func (s *Service) Add(ctx context.Context, userID int64, publicID, status string) (store.Entry, store.Title, bool, error) {
-	if !slices.Contains(Statuses, status) {
+	if !slices.Contains(MovieStatuses, status) {
 		return store.Entry{}, store.Title{}, false, ErrBadStatus
 	}
 	t, err := s.titleOrImport(ctx, publicID)
@@ -402,7 +402,7 @@ const StatusAll = "all"
 
 // ListOptions narrows and orders the list. Zero value: everything, newest first.
 type ListOptions struct {
-	Status string // "", "all" or one of Statuses
+	Status string // "", "all" or one of MovieStatuses
 	Sort   string // "" or one of Sorts
 	Lang   string // language of titles for the title sort
 }
@@ -416,7 +416,7 @@ type ListResult struct {
 // List returns the user's list filtered by status and sorted. Counts cover
 // the whole list, so they don't change with the filter.
 func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListResult, error) {
-	if o.Status != "" && o.Status != StatusAll && !slices.Contains(Statuses, o.Status) {
+	if o.Status != "" && o.Status != StatusAll && !slices.Contains(MovieStatuses, o.Status) {
 		return ListResult{}, ErrBadStatus
 	}
 	if o.Sort != "" && !slices.Contains(Sorts, o.Sort) {
@@ -427,7 +427,7 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 		return ListResult{}, err
 	}
 	res := ListResult{Counts: map[string]int{StatusAll: len(all)}}
-	for _, st := range Statuses {
+	for _, st := range MovieStatuses {
 		res.Counts[st] = 0
 	}
 	items := make([]store.ListItem, 0, len(all))

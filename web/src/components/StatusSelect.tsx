@@ -1,24 +1,20 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Status } from '../api/catalog'
+import type { MovieStatus } from '../api/catalog'
 import { STATUS_HINT, STATUS_TEXT } from '../lib/status'
 
-const LOOK: Record<Status, string> = {
+const LOOK: Record<MovieStatus, string> = {
   planning: 'text-status-plan border-status-plan/55 bg-status-plan/10',
-  in_progress: 'text-status-plan border-status-plan/55 bg-status-plan/10',
   completed: 'text-status-done border-status-done/55 bg-status-done/10',
-  paused: 'text-muted border-muted/55 bg-muted/10',
   dropped: 'text-status-drop border-status-drop/55 bg-status-drop/10',
 }
-const TEXT: Record<Status, string> = {
+const TEXT: Record<MovieStatus, string> = {
   planning: 'text-status-plan',
-  in_progress: 'text-status-plan',
   completed: 'text-status-done',
-  paused: 'text-muted',
   dropped: 'text-status-drop',
 }
 
-function StatusIcon({ status, className = 'size-5.5' }: { status: Status; className?: string }) {
+function StatusIcon({ status, className = 'size-5.5' }: { status: MovieStatus; className?: string }) {
   const common = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className, 'aria-hidden': true }
   switch (status) {
     case 'completed':
@@ -35,13 +31,6 @@ function StatusIcon({ status, className = 'size-5.5' }: { status: Status; classN
           <path d="M8 12h8" />
         </svg>
       )
-    case 'paused':
-      return (
-        <svg {...common} strokeWidth={2.2}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M10 9v6M14 9v6" />
-        </svg>
-      )
     default:
       return (
         <svg {...common} strokeWidth={2.2}>
@@ -51,16 +40,16 @@ function StatusIcon({ status, className = 'size-5.5' }: { status: Status; classN
   }
 }
 
-/** Status as a big colored button with a dropdown list (listbox). */
+/** MovieStatus as a big colored button with a dropdown list (listbox). */
 export function StatusSelect({
   value,
   options,
   onChange,
   labelId,
 }: {
-  value: Status
-  options: Status[]
-  onChange: (s: Status) => void
+  value: MovieStatus
+  options: MovieStatus[]
+  onChange: (s: MovieStatus) => void
   labelId: string
 }) {
   const { t } = useTranslation()
@@ -84,7 +73,7 @@ export function StatusSelect({
     setActive(Math.max(0, options.indexOf(value)))
     setOpen(!open)
   }
-  const pick = (s: Status) => {
+  const pick = (s: MovieStatus) => {
     setOpen(false)
     button.current?.focus()
     if (s !== value) onChange(s)

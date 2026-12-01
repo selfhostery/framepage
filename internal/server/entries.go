@@ -122,7 +122,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 		p.add("status", problemInvalid)
 	case req.Status.set:
 		patch.Status = req.Status.ptr()
-		if !slices.Contains(catalog.Statuses, req.Status.value) {
+		if !slices.Contains(catalog.MovieStatuses, req.Status.value) {
 			p.add("status", problemInvalid)
 		}
 	}
@@ -188,7 +188,7 @@ func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := problems{}
-	if !slices.Contains(catalog.Statuses, req.Status) {
+	if !slices.Contains(catalog.MovieStatuses, req.Status) {
 		p.add("status", problemInvalid)
 	}
 	if req.Rating != nil {

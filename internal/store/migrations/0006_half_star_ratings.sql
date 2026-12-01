@@ -7,7 +7,7 @@
 CREATE TABLE list_entries_new (
     user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     title_id   INTEGER NOT NULL REFERENCES titles (id) ON DELETE RESTRICT,
-    status     TEXT NOT NULL CHECK (status IN ('planning', 'in_progress', 'completed', 'paused', 'dropped')),
+    status     TEXT NOT NULL CHECK (status IN ('planning', 'completed', 'dropped')),
     rating     INTEGER CHECK (rating BETWEEN 1 AND 20), -- half points: 15 = 7.5 of 10
     added_at   TEXT NOT NULL,
     updated_at TEXT NOT NULL,

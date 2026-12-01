@@ -120,7 +120,7 @@ func TestAddAllStatusesAndNotFound(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
 	ids := []int{157336, 27205, 329865, 129, 496243}
-	for i, status := range catalog.Statuses {
+	for i, status := range catalog.MovieStatuses {
 		entry, title, created, err := e.svc.Add(ctx, e.user.ID, pid(ids[i]), status)
 		if err != nil || !created || entry.Status != status || title.TMDBID != ids[i] {
 			t.Fatalf("%s: %+v %+v %v %v", status, entry, title, created, err)

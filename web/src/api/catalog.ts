@@ -3,10 +3,10 @@ import type { Language } from '../i18n'
 import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 
-export type Status = 'planning' | 'in_progress' | 'completed' | 'paused' | 'dropped'
+export type MovieStatus = 'planning' | 'completed' | 'dropped'
 
-/** Statuses offered for movies (the data model has all five; the others are for series and books). */
-export const MOVIE_STATUSES: Status[] = ['planning', 'completed', 'dropped']
+/** A movie's statuses, in the order they are offered. Series and books will get their own sets. */
+export const MOVIE_STATUSES: MovieStatus[] = ['planning', 'completed', 'dropped']
 
 /** A movie in search results and in the list: the short form. */
 export interface MovieSummary {
@@ -75,14 +75,14 @@ export type ListedMovie = MovieSummary & { entry: Entry }
 
 /** The user's own data about a movie in their list. */
 export interface Entry {
-  status: Status
+  status: MovieStatus
   rating: number | null // 0.5 … 10 in steps of 0.5
   addedAt: string
   updatedAt: string
 }
 
 export interface EntryPatch {
-  status?: Status
+  status?: MovieStatus
   rating?: number | null // null removes the rating
 }
 
@@ -129,7 +129,7 @@ export function useMovie(id: string | null, lang: Language) {
   })
 }
 
-export type ListStatusFilter = 'all' | Status
+export type ListStatusFilter = 'all' | MovieStatus
 export type ListSort = 'added' | 'title' | 'year' | 'rating'
 export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
@@ -152,7 +152,7 @@ export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort
 export function useAddToList(lang: Language) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: Status }) => api<ListedMovie>(`/list?lang=${lang}`, post(v)),
+    mutationFn: (v: { id: string; status: MovieStatus }) => api<ListedMovie>(`/list?lang=${lang}`, post(v)),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })

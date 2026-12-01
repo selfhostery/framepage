@@ -316,7 +316,7 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case req.Status == "":
 		p.add("status", problemRequired)
-	case !slices.Contains(catalog.Statuses, req.Status):
+	case !slices.Contains(catalog.MovieStatuses, req.Status):
 		p.add("status", problemInvalid)
 	}
 	if len(p) > 0 {
@@ -349,7 +349,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	opts := catalog.ListOptions{Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r)}
 	p := problems{}
-	if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.Statuses, opts.Status) {
+	if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.MovieStatuses, opts.Status) {
 		p.add("status", problemInvalid)
 	}
 	if opts.Sort != "" && !slices.Contains(catalog.Sorts, opts.Sort) {

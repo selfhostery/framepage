@@ -74,7 +74,6 @@ func TestListSortsAndFilters(t *testing.T) {
 		{"status completed", "lang=en&status=completed", []string{"Inception", "Interstellar"}},
 		{"status planning", "lang=en&status=planning", []string{"Parasite", "Arrival"}},
 		{"status dropped", "lang=en&status=dropped", []string{"Spirited Away"}},
-		{"status with no movies", "lang=en&status=paused", []string{}},
 		{"filter and sort together", "lang=ru&status=planning&sort=title", []string{"Паразиты", "Прибытие"}},
 		{"rating within a filter", "lang=en&status=completed&sort=rating", []string{"Inception", "Interstellar"}},
 	}
@@ -84,7 +83,7 @@ func TestListSortsAndFilters(t *testing.T) {
 			t.Errorf("%s (%s): got %v, want %v", c.name, c.query, got.titles(), c.want)
 		}
 		// Counts always describe the whole list.
-		want := map[string]int{"all": 5, "planning": 2, "in_progress": 0, "completed": 2, "paused": 0, "dropped": 1}
+		want := map[string]int{"all": 5, "planning": 2, "completed": 2, "dropped": 1}
 		if len(got.Counts) != len(want) {
 			t.Errorf("%s: counts %v", c.name, got.Counts)
 		}
@@ -109,14 +108,14 @@ func TestListItemsKeepRating(t *testing.T) {
 func TestEmptyListHasZeroCounts(t *testing.T) {
 	_, _, user := movieEnv(t)
 	l := getList(t, user, "lang=en&status=completed&sort=year")
-	if len(l.Items) != 0 || l.Counts["all"] != 0 || len(l.Counts) != 6 {
+	if len(l.Items) != 0 || l.Counts["all"] != 0 || len(l.Counts) != 4 {
 		t.Fatalf("empty: %+v", l)
 	}
 }
 
 func TestListRejectsUnknownStatusAndSort(t *testing.T) {
 	_, _, user := movieEnv(t)
-	for query, field := range map[string]string{"status=watched": "status", "sort=popularity": "sort", "status=Completed": "status"} {
+	for query, field := range map[string]string{"status=watched": "status", "status=paused": "status", "sort=popularity": "sort", "status=Completed": "status"} {
 		e := expectError(t, user.do(t, http.MethodGet, "/api/list?"+query, nil), http.StatusUnprocessableEntity, "validation_failed")
 		if e.Fields[field] != "invalid" {
 			t.Errorf("%s: fields %v", query, e.Fields)

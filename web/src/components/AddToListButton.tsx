@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MOVIE_STATUSES, type Status } from '../api/catalog'
+import { MOVIE_STATUSES, type MovieStatus } from '../api/catalog'
 import { STATUS_TEXT } from '../lib/status'
 
-const DEFAULT_STATUS: Status = 'planning'
+const DEFAULT_STATUS: MovieStatus = 'planning'
 
 /**
  * Split button "Add to my list ▾": the main part adds with the default status
@@ -20,7 +20,7 @@ export function AddToListButton({
   setMenuOpen: setControlledOpen,
   menuBelow = false,
 }: {
-  onAdd: (status: Status) => void
+  onAdd: (status: MovieStatus) => void
   /** Open the menu downwards (default: upwards, for the bottom of the preview). */
   menuBelow?: boolean
   menuOpen?: boolean
@@ -71,7 +71,7 @@ export function AddToListButton({
     }
   }, [open, setOpen, controlled])
 
-  const add = (s: Status) => {
+  const add = (s: MovieStatus) => {
     setOpen(false)
     onAdd(s)
   }
