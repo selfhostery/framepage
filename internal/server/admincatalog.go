@@ -27,24 +27,8 @@ type catalogItemJSON struct {
 // the whole shared catalog, newest first, optionally narrowed by a title search.
 func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	p := problems{}
-	offset, limit := 0, catalogPageSize
-	if v := q.Get("offset"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
-			p.add("offset", problemInvalid)
-		}
-		offset = n
-	}
-	if v := q.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 100 {
-			p.add("limit", problemInvalid)
-		}
-		limit = n
-	}
-	if len(p) > 0 {
-		writeValidation(w, p)
+	offset, limit, ok := pageParams(w, q.Get("offset"), q.Get("limit"))
+	if !ok {
 		return
 	}
 	titles, total, err := s.movies.CatalogPage(r.Context(), strings.TrimSpace(q.Get("q")), offset, limit)
@@ -62,4 +46,31 @@ func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "items": items})
+}
+
+// pageParams reads ?offset and ?limit of the administrator's lists (defaults 0
+// and catalogPageSize, limit 1 to 100). When one is invalid it has already
+// written the 422 and ok is false.
+func pageParams(w http.ResponseWriter, offsetStr, limitStr string) (offset, limit int, ok bool) {
+	p := problems{}
+	offset, limit = 0, catalogPageSize
+	if offsetStr != "" {
+		n, err := strconv.Atoi(offsetStr)
+		if err != nil || n < 0 {
+			p.add("offset", problemInvalid)
+		}
+		offset = n
+	}
+	if limitStr != "" {
+		n, err := strconv.Atoi(limitStr)
+		if err != nil || n < 1 || n > 100 {
+			p.add("limit", problemInvalid)
+		}
+		limit = n
+	}
+	if len(p) > 0 {
+		writeValidation(w, p)
+		return 0, 0, false
+	}
+	return offset, limit, true
 }

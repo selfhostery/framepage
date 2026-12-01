@@ -678,6 +678,80 @@ paths:
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/admin/people:
+    get:
+      tags: [movies]
+      operationId: getAdminPeople
+      summary: The whole shared people catalog
+      description: |
+        Administrators only. Every person in the shared catalog, the most
+        recently added first, a page at a time; `q` narrows it by a name in any
+        language (a case-insensitive part of a name). People come into the
+        catalog with the credits of an imported movie; `pageLoaded` says
+        whether someone has also opened the person's own page (then their
+        details and filmography are stored too). It never says who opened
+        what.
+      security:
+        - session: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+          description: Part of a name, in Russian or English; empty lists everyone.
+        - $ref: "#/components/parameters/Lang"
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: How many people to skip.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+          description: How many people to return.
+      responses:
+        "200":
+          description: "`total` counts every match, not only this page; `pagesLoaded` counts the people overall whose page was loaded, whatever `q` is."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, pagesLoaded, people]
+                additionalProperties: false
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  pagesLoaded: { type: integer, minimum: 0 }
+                  people:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminPerson" }
+              example:
+                total: 1
+                pagesLoaded: 1
+                people:
+                  - id: wf6bj3z2yq
+                    name: Кристофер Нолан
+                    originalName: Christopher Nolan
+                    knownFor: Directing
+                    profilePath: /example.jpg
+                    movies: 3
+                    pageLoaded: true
+                    addedAt: "2026-11-29T12:00:00Z"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "422":
+          description: "`offset` or `limit` is out of range or not a number (`validation_failed`, field code `invalid`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/search:
     get:
       tags: [movies]
@@ -1784,6 +1858,21 @@ components:
         posterPath: { type: string, description: 'As in `Movie`; "" when there is none.' }
         addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
         refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
+
+    AdminPerson:
+      type: object
+      required: [id, name, originalName, knownFor, profilePath, movies, pageLoaded, addedAt]
+      additionalProperties: false
+      description: A person in the shared catalog, as the administrator's people list shows them.
+      properties:
+        id: { $ref: "#/components/schemas/PersonId" }
+        name: { type: string, description: "The name in the language asked for (else English, else Russian)." }
+        originalName: { type: [string, "null"], description: "The English spelling when the shown name differs, else `null`." }
+        knownFor: { type: [string, "null"], description: "TMDB's department (Acting, Directing, …), `null` when unknown." }
+        profilePath: { type: [string, "null"], description: "TMDB image path of the photo, `null` when there is none." }
+        movies: { type: integer, minimum: 0, description: How many catalog movies have a credit of this person (each movie once). }
+        pageLoaded: { type: boolean, description: "Someone opened the person's page, so TMDB's details and filmography are stored." }
+        addedAt: { type: string, format: date-time, description: When the person came into the catalog. }
 
     Rating:
       type: [number, "null"]

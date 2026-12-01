@@ -3,10 +3,14 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"modernc.org/sqlite"
 
 	"framepage/internal/publicid"
 )
@@ -180,4 +184,80 @@ func (s *Store) PersonByPublicID(ctx context.Context, publicID string) (Person, 
 		p.Filmography[lang] = items
 	}
 	return p, frows.Err()
+}
+
+func init() {
+	// fp_fold(text) is the text as the search sees it (lower case, ё→е): SQLite's
+	// own LIKE and lower() fold only ASCII, and names come in Russian too.
+	err := sqlite.RegisterDeterministicScalarFunction("fp_fold", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		s, _ := args[0].(string)
+		return NormalizeSearch(s), nil
+	})
+	if err != nil {
+		panic(err)
+	}
+}
+
+// PersonRow is a person as the administrator's list shows them.
+type PersonRow struct {
+	PublicID    string
+	ProfilePath string
+	KnownFor    string
+	Names       map[string]string // per language; a language without a name is absent
+	Movies      int               // distinct catalog movies with a credit of theirs
+	PageLoaded  bool              // the person's own page was opened (details_at is set)
+	CreatedAt   time.Time
+}
+
+// likeEscape makes s a literal LIKE pattern body (with ESCAPE '\').
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// PeoplePage is one page of the whole people catalog (the administrator's
+// view): newest first, optionally narrowed by a substring of a name in any
+// language, case-insensitive. total counts every match; loaded counts people
+// overall whose page was opened. The movies count and the names come in the
+// same query as the page.
+func (s *Store) PeoplePage(ctx context.Context, query string, offset, limit int) (people []PersonRow, total, loaded int, err error) {
+	where, args := ``, []any{}
+	if q := strings.TrimSpace(query); q != "" {
+		where = ` WHERE EXISTS (SELECT 1 FROM person_texts x WHERE x.person_id = p.id AND fp_fold(x.name) LIKE ? ESCAPE '\')`
+		args = append(args, "%"+likeEscape(NormalizeSearch(q))+"%")
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM people p`+where, args...).Scan(&total); err != nil {
+		return nil, 0, 0, fmt.Errorf("people count: %w", err)
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM people WHERE details_at IS NOT NULL`).Scan(&loaded); err != nil {
+		return nil, 0, 0, fmt.Errorf("people loaded count: %w", err)
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT p.public_id, p.profile_path, p.known_for, p.details_at IS NOT NULL, p.created_at,
+			(SELECT COUNT(DISTINCT c.title_id) FROM credits c WHERE c.person_id = p.id),
+			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'ru'), ''),
+			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'en'), '')
+		FROM people p`+where+` ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
+		append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("people page: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p PersonRow
+		var created, ru, en string
+		if err := rows.Scan(&p.PublicID, &p.ProfilePath, &p.KnownFor, &p.PageLoaded, &created, &p.Movies, &ru, &en); err != nil {
+			return nil, 0, 0, err
+		}
+		if p.CreatedAt, err = parseTime(created); err != nil {
+			return nil, 0, 0, fmt.Errorf("people.created_at: %w", err)
+		}
+		p.Names = map[string]string{}
+		for lang, name := range map[string]string{"ru": ru, "en": en} {
+			if name != "" {
+				p.Names[lang] = name
+			}
+		}
+		people = append(people, p)
+	}
+	return people, total, loaded, rows.Err()
 }

@@ -52,7 +52,8 @@ export function App() {
         <Route path="people/:id" element={<PersonPage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
-        {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage />} />}
+        {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
+        {user?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

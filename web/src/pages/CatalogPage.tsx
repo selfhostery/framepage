@@ -1,15 +1,58 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useAdminCatalog } from '../api/admin-catalog'
+import { useAdminCatalog, useCatalogTotals } from '../api/admin-catalog'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
 import { errorMessage } from '../lib/errors'
 import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
+import { PeopleTab } from './CatalogPeopleTab'
 
-/** Administrator only: everything in the shared catalog, and how it fills up. */
-export function CatalogPage() {
+/** Administrator only: everything in the shared catalog, and how it fills up. Two tabs, movies and people, at /catalog and /catalog/people. */
+export function CatalogPage({ tab }: { tab: 'movies' | 'people' }) {
+  const { t, i18n } = useTranslation()
+  const totals = useCatalogTotals()
+  const number = new Intl.NumberFormat(i18n.resolvedLanguage)
+  const tabClass = (on: boolean) =>
+    `inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-1.5 font-bold ${on ? 'border-primary bg-primary text-primary-fg' : 'border-line text-muted hover:text-text'}`
+
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <h1 className="text-3xl font-extrabold tracking-tight">{t('catalog.title')}</h1>
+
+      <section className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 text-sm leading-relaxed" aria-labelledby="catalog-how">
+        <h2 id="catalog-how" className="text-base font-bold">
+          {t('catalog.howTitle')}
+        </h2>
+        <p>{t('catalog.how1')}</p>
+        <p>{t('catalog.how2')}</p>
+        <p>{t('catalog.howPeople')}</p>
+        <p className="text-muted">
+          {t('catalog.how3')}{' '}
+          <Link to="/server" className="font-semibold text-accent-text hover:underline">
+            {t('catalog.keyLink')}
+          </Link>
+        </p>
+      </section>
+
+      <nav aria-label={t('catalog.tabs')} className="flex flex-wrap gap-2">
+        <Link to="/catalog" aria-current={tab === 'movies' ? 'page' : undefined} className={tabClass(tab === 'movies')}>
+          {t('catalog.tabMovies')}
+          {totals.movies !== undefined && <span className="font-semibold tabular-nums opacity-80">{number.format(totals.movies)}</span>}
+        </Link>
+        <Link to="/catalog/people" aria-current={tab === 'people' ? 'page' : undefined} className={tabClass(tab === 'people')}>
+          {t('catalog.tabPeople')}
+          {totals.people !== undefined && <span className="font-semibold tabular-nums opacity-80">{number.format(totals.people)}</span>}
+        </Link>
+      </nav>
+
+      {tab === 'movies' ? <MoviesTab /> : <PeopleTab />}
+    </div>
+  )
+}
+
+function MoviesTab() {
   const { t, i18n } = useTranslation()
   const locale = useLocale()
   const [q, setQ] = useState('')
@@ -20,35 +63,19 @@ export function CatalogPage() {
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <div className="flex items-baseline gap-3">
-        <h1 className="text-3xl font-extrabold tracking-tight">{t('catalog.title')}</h1>
-        {total !== undefined && <span className="text-muted">{t('catalog.count', { n: total })}</span>}
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <input
+          type="search"
+          aria-label={t('catalog.search')}
+          placeholder={t('catalog.search')}
+          autoComplete="off"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="min-h-11 w-full max-w-md flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-[15px] outline-none focus:border-amber focus:ring-3 focus:ring-amber/25"
+        />
+        {total !== undefined && <span className="text-sm text-muted">{t('catalog.count', { n: total })}</span>}
       </div>
-
-      <section className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 text-sm leading-relaxed" aria-labelledby="catalog-how">
-        <h2 id="catalog-how" className="text-base font-bold">
-          {t('catalog.howTitle')}
-        </h2>
-        <p>{t('catalog.how1')}</p>
-        <p>{t('catalog.how2')}</p>
-        <p className="text-muted">
-          {t('catalog.how3')}{' '}
-          <Link to="/server" className="font-semibold text-accent-text hover:underline">
-            {t('catalog.keyLink')}
-          </Link>
-        </p>
-      </section>
-
-      <input
-        type="search"
-        aria-label={t('catalog.search')}
-        placeholder={t('catalog.search')}
-        autoComplete="off"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-[15px] outline-none focus:border-amber focus:ring-3 focus:ring-amber/25"
-      />
 
       {catalog.isError && !catalog.data ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -90,6 +117,6 @@ export function CatalogPage() {
           {catalog.isFetchingNextPage ? t('common.loading') : t('catalog.more')}
         </Button>
       )}
-    </div>
+    </>
   )
 }

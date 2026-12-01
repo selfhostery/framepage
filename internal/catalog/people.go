@@ -319,3 +319,32 @@ func departmentRank(d string) int {
 	}
 	return len(departmentOrder)
 }
+
+// ListedPerson is a person in the administrator's list of people.
+type ListedPerson struct {
+	store.PersonRow
+	Name         string // in the language asked for, else English, else Russian
+	OriginalName string // the English spelling when the shown name differs, else ""
+}
+
+// PeoplePage is one page of the whole people catalog, newest first, for the
+// administrator: total people matching query, and how many people overall
+// have their page loaded.
+func (s *Service) PeoplePage(ctx context.Context, query, lang string, offset, limit int) (people []ListedPerson, total, loaded int, err error) {
+	rows, total, loaded, err := s.Store.PeoplePage(ctx, query, offset, limit)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	for _, r := range rows {
+		texts := make(map[string]store.PersonText, len(r.Names))
+		for l, n := range r.Names {
+			texts[l] = store.PersonText{Name: n}
+		}
+		lp := ListedPerson{PersonRow: r, Name: pickText(texts, lang, func(t store.PersonText) string { return t.Name })}
+		if en := r.Names["en"]; lang != "en" && en != "" && en != lp.Name {
+			lp.OriginalName = en
+		}
+		people = append(people, lp)
+	}
+	return people, total, loaded, nil
+}
