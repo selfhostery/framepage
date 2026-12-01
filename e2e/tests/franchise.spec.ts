@@ -85,7 +85,7 @@ test('a movie of no franchise has no strip', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Spirited Away')
   await expect(page.getByRole('region', { name: 'Cast & crew' })).toBeVisible()
   await expect(strip(page)).toHaveCount(0)
-  await expect(page.getByText('Franchise')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('Franchise')).toHaveCount(0)
 })
 
 test('the franchise page: the movies in release order with my statuses', async ({ page }) => {

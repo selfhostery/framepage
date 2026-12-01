@@ -3,7 +3,24 @@ import type { MessageKey } from './en'
 // Russian texts: exactly the keys of en.ts (TypeScript reports a missing or extra key).
 // Russian (and Polish, ...) need the plural forms _few and _many besides English's _one and _other.
 export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `${string}_many`, string>> = {
-  'nav.myList': 'Мой список',
+  'nav.label': 'Основная навигация',
+  'nav.quick': 'Быстрая навигация',
+  'nav.library': 'Библиотека',
+  'nav.administration': 'Администрирование',
+  'nav.movies': 'Фильмы',
+  'nav.series': 'Сериалы',
+  'nav.seriesShort': 'Сериалы',
+  'nav.anime': 'Аниме',
+  'nav.manga': 'Манга',
+  'nav.books': 'Книги',
+  'nav.soon': 'Скоро',
+  'nav.catalog': 'Каталог',
+  'nav.people': 'Люди',
+  'nav.server': 'Настройки сервера',
+  'nav.serverShort': 'Сервер',
+  'nav.search': 'Поиск',
+  'nav.menu': 'Меню',
+  'nav.menuClose': 'Закрыть меню',
 
   'list.title': 'Мой список',
   'list.count': 'Фильмов: {{n}}',
@@ -356,8 +373,6 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
 
   'menu.open': 'Меню аккаунта',
   'menu.settings': 'Настройки',
-  'menu.server': 'Настройки сервера',
-  'menu.catalog': 'Каталог',
   'menu.signOut': 'Выйти',
   'role.admin': 'администратор',
   'role.user': 'пользователь',

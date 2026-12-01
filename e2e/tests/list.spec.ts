@@ -185,7 +185,7 @@ test('changing a movie updates the counts and the filtered list', async ({ page 
   await mine.getByRole('button', { name: /^Status / }).click()
   await mine.getByRole('listbox', { name: 'Status' }).getByRole('option', { name: /^Watched/ }).click()
   await saved
-  await page.getByRole('link', { name: 'My list' }).click()
+  await page.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies' }).click()
   await filters(page).getByRole('button', { name: /^Dropped/ }).click()
   await expect(page.getByText('Nothing here yet')).toBeVisible()
   await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched3', 'Dropped0'])

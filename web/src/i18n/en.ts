@@ -1,7 +1,24 @@
 // English texts: the source of keys. Every key here must also exist in ru.ts
 // (TypeScript checks it). Keys are flat strings; dots are only for grouping.
 export const en = {
-  'nav.myList': 'My list',
+  'nav.label': 'Main navigation',
+  'nav.quick': 'Quick navigation',
+  'nav.library': 'Library',
+  'nav.administration': 'Administration',
+  'nav.movies': 'Movies',
+  'nav.series': 'TV Series',
+  'nav.seriesShort': 'Series',
+  'nav.anime': 'Anime',
+  'nav.manga': 'Manga',
+  'nav.books': 'Books',
+  'nav.soon': 'Soon',
+  'nav.catalog': 'Catalog',
+  'nav.people': 'People',
+  'nav.server': 'Server settings',
+  'nav.serverShort': 'Server',
+  'nav.search': 'Search',
+  'nav.menu': 'Menu',
+  'nav.menuClose': 'Close menu',
 
   'list.title': 'My list',
   'list.count': 'Movies: {{n}}',
@@ -338,8 +355,6 @@ export const en = {
 
   'menu.open': 'Account menu',
   'menu.settings': 'Settings',
-  'menu.server': 'Server settings',
-  'menu.catalog': 'Catalog',
   'menu.signOut': 'Sign out',
   'role.admin': 'administrator',
   'role.user': 'user',

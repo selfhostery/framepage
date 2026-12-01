@@ -1,46 +1,40 @@
-import { Link, NavLink, Outlet } from 'react-router'
-import { useTranslation } from 'react-i18next'
+import { Outlet } from 'react-router'
 import { useShownPreferences, type User } from '../api/auth'
-import { Logo } from './Logo'
+import { Brand, Rail, Sidebar } from './AppNav'
+import { BottomBar } from './MobileNav'
 import { MoviePreviewProvider } from './MoviePreview'
 import { PreferencesSync } from './PreferencesSync'
 import { SearchBox } from './SearchBox'
 import { ToastProvider } from './Toast'
-import { UserMenu } from './UserMenu'
 
-/** Layout for signed-in pages: header (logo, search, my list, account menu) and the page. */
+/**
+ * Layout for signed-in pages (DESIGN.md, Navigation): a sidebar on a wide
+ * screen, an icon rail on a medium one and a bottom bar with a drawer on a
+ * phone; the search sits in a slim bar over the page.
+ */
 export function AppShell({ user }: { user: User }) {
-  const { t } = useTranslation()
   const preferences = useShownPreferences(user)
   return (
     <ToastProvider>
       <MoviePreviewProvider>
-        <div className="flex min-h-dvh flex-col">
+        <div className="min-h-dvh min-[600px]:flex">
           <PreferencesSync preferences={preferences} />
-          <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-              <Link to="/" className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight">
-                <Logo size={30} />
-                <span>Framepage</span>
-              </Link>
-              <SearchBox user={user} />
-              <nav className="ml-auto flex items-center gap-2">
-                <NavLink
-                  to="/"
-                  end
-                  className={({ isActive }) =>
-                    `rounded-lg px-3 py-1.5 text-sm font-semibold ${isActive ? 'bg-surface text-text ring-1 ring-line' : 'text-muted hover:text-text'}`
-                  }
-                >
-                  {t('nav.myList')}
-                </NavLink>
-                <UserMenu user={user} />
-              </nav>
-            </div>
-          </header>
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
-            <Outlet />
-          </main>
+          <Sidebar user={user} />
+          <Rail user={user} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
+              <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+                <div className="min-[600px]:hidden">
+                  <Brand />
+                </div>
+                <SearchBox user={user} />
+              </div>
+            </header>
+            <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-10 max-[599px]:pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
+              <Outlet />
+            </main>
+          </div>
+          <BottomBar user={user} />
         </div>
       </MoviePreviewProvider>
     </ToastProvider>

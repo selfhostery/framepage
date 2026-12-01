@@ -57,7 +57,8 @@ test('adding from the results puts the movie into my list', async ({ page }) => 
   await expect(mine.getByRole('button', { name: '+ Add' })).toHaveCount(0)
 
   // Clicking elsewhere closes the results; my list is underneath.
-  await page.getByRole('heading', { level: 1, name: 'My list' }).click()
+  // (far from the results, which open under the field at the left of the page)
+  await page.getByRole('main').click({ position: { x: 900, y: 20 } })
   await expect(results(page)).toHaveCount(0)
   await expect(myList(page).getByRole('listitem')).toHaveCount(1)
   await expect(myList(page)).toContainText('Arrival')

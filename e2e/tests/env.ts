@@ -50,6 +50,7 @@ export const SIGNED_OUT = { cookies: [], origins: [] }
  * e2e/.auth (git-ignored); tests sign in with `signInAs` from fixtures.ts.
  */
 export const ACCOUNT_KEYS = [
+  'navToast',
   'name',
   'clearName',
   'language',
