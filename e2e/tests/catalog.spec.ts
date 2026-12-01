@@ -51,7 +51,9 @@ test('regular users have no catalog page', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.goto('/')
   await expect(page.getByRole('group', { name: 'Administration' })).toHaveCount(0)
-  await expect(page.locator('a[href^="/catalog"]')).toHaveCount(0)
+  // No way into the catalog: neither the sidebar's People entry nor a Catalog item.
+  await expect(page.getByRole('link', { name: /^People/ })).toHaveCount(0)
+  await expect(page.getByText('Catalog', { exact: true })).toHaveCount(0)
   await page.goto('/catalog')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()

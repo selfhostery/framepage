@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { signInAs } from './fixtures'
+import { movieId } from './env'
+import { gotoMovie, signInAs } from './fixtures'
 
 // The shell around the pages (DESIGN.md, Navigation): the sidebar, the icon rail
 // and the bottom bar with its drawer. Tests start as the shared administrator;
@@ -230,4 +231,18 @@ test.describe('in Russian', () => {
     await bar.getByRole('button', { name: 'Меню' }).click()
     await expect(page.getByRole('dialog', { name: 'Меню' }).getByRole('button', { name: 'Выйти' })).toBeVisible()
   })
+})
+
+test('on a phone a notification sits above the bottom bar, so the bar stays usable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await signInAs(page, 'navToast')
+  expect((await page.request.post('/api/list?lang=en', { data: { id: movieId(27205), status: 'planning' } })).status()).toBe(201)
+  await gotoMovie(page, 27205)
+  await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Remove from my list' }).click()
+  const toast = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'Undo' }) })
+  await expect(toast).toBeVisible()
+  const bar = page.getByRole('navigation', { name: 'Quick navigation' })
+  const t = (await toast.boundingBox())!
+  const b = (await bar.boundingBox())!
+  expect(t.y + t.height).toBeLessThanOrEqual(b.y)
 })
