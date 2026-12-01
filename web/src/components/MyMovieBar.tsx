@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
@@ -25,15 +25,27 @@ import { FormError } from './ui/FormError'
  */
 export function MyMovieBar({ movie: m }: { movie: Movie }) {
   const { t } = useTranslation()
-  // While the bar is on screen, notifications (Toast) rise above it too.
+  // While the bar is on screen, notifications (Toast) rise above it, by its real
+  // height (it grows when it shows an error).
+  const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    document.documentElement.style.setProperty('--toast-bottom', '8.25rem')
+    const el = bar.current
+    if (!el) return
+    const root = document.documentElement.style
+    const place = () => root.setProperty('--toast-bottom', `${Math.ceil(window.innerHeight - el.getBoundingClientRect().top + 12)}px`)
+    place()
+    const watch = new ResizeObserver(place)
+    watch.observe(el)
+    window.addEventListener('resize', place)
     return () => {
-      document.documentElement.style.removeProperty('--toast-bottom')
+      watch.disconnect()
+      window.removeEventListener('resize', place)
+      root.removeProperty('--toast-bottom')
     }
   }, [])
   return createPortal(
     <div
+      ref={bar}
       role="toolbar"
       aria-label={t('movie.myMovie')}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"

@@ -106,7 +106,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
             ref={changeRef}
             type="button"
             onClick={openPicker}
-            className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-center gap-1.5 rounded-[10px] bg-black/75 px-2 py-2 text-[13px] font-bold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
+            className="absolute inset-x-1.5 bottom-1.5 flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] bg-black/75 px-2 py-2 text-[13px] font-bold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
           >
             <ImageIcon aria-hidden="true" strokeWidth={1.75} className="size-4" />
             <span className="max-[599px]:sr-only">{t('poster.change')}</span>

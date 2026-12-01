@@ -30,7 +30,8 @@ export function MoviePage() {
     if (movie.error instanceof ApiError && movie.error.code === 'movie_not_found') return <FormError>{movieErrorMessage(t, movie.error)}</FormError>
     return <MovieHeroFrame error={movieErrorMessage(t, movie.error)} onRetry={() => void movie.refetch()} />
   }
-  return <MovieLayout movie={movie.data} />
+  // A new instance per movie: no add or save state carries over from the previous one.
+  return <MovieLayout key={movie.data.id} movie={movie.data} />
 }
 
 /**
