@@ -18,6 +18,7 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 5. **Nothing secret or personal in the repository.** No API keys, tokens, passwords, databases or data folders, real e-mail addresses, server names or IP addresses — not in code, tests, docs or commit messages.
 6. **Stay in scope.** Do what the task asks. Put other ideas in the pull request description or an issue instead of building them.
 7. **Prefer well-maintained libraries.** When a popular, actively maintained package does what we need, use it instead of writing our own.
+8. **Screens follow [DESIGN.md](DESIGN.md).** Read it before building or changing any screen: its tokens, components and size classes, and its check at phone, tablet and desktop widths in both themes. A change of look starts in DESIGN.md, not in a component.
 
 ## Commands
 
@@ -59,9 +60,9 @@ internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)
 web/src/pages/      one file per screen (first run, sign-in, sign-up, start page = my list, the movie page, a person's page, a franchise's page, account settings, server settings, the administrator's catalog)
-web/src/components/ shared parts (header search, movie preview, poster, toast, the "Add to my list" button, the status dropdown, the star rating, the movie page's poster viewer and picker, the ratings tiles, the franchise strip); components/ui has the basic form pieces
+web/src/components/ shared parts (header search, movie preview, poster, toast, the "Add to my list" button, the status dropdown, the star rating, the movie page's poster viewer and picker, the ratings tiles, the franchise strip); components/ui has the shadcn/ui-based basic pieces (button, form fields)
 web/src/api/        server calls as TanStack Query hooks
-web/src/lib/        helpers: theme, validation, error texts, safe redirects, status texts, the contexts behind the toast and the preview, rating format
+web/src/lib/        `utils.ts` (`cn()`), helpers: theme, validation, error texts, safe redirects, status texts, the contexts behind the toast and the preview, rating format
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```

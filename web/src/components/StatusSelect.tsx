@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MovieStatus } from '../api/catalog'
 import { STATUS_HINT, STATUS_TEXT } from '../lib/status'
+import { Bookmark, ChevronDown, CircleCheck, CircleMinus } from 'lucide-react'
 
 const LOOK: Record<MovieStatus, string> = {
   planning: 'text-status-plan border-status-plan/55 bg-status-plan/10',
@@ -15,29 +16,8 @@ const TEXT: Record<MovieStatus, string> = {
 }
 
 function StatusIcon({ status, className = 'size-5.5' }: { status: MovieStatus; className?: string }) {
-  const common = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className, 'aria-hidden': true }
-  switch (status) {
-    case 'completed':
-      return (
-        <svg {...common} strokeWidth={2.4}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="m8 12.5 2.7 2.7L16.5 9.5" />
-        </svg>
-      )
-    case 'dropped':
-      return (
-        <svg {...common} strokeWidth={2.2}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M8 12h8" />
-        </svg>
-      )
-    default:
-      return (
-        <svg {...common} strokeWidth={2.2}>
-          <path d="M6 3h12v18l-6-4.5L6 21z" />
-        </svg>
-      )
-  }
+  const Icon = status === 'completed' ? CircleCheck : status === 'dropped' ? CircleMinus : Bookmark
+  return <Icon aria-hidden="true" strokeWidth={1.75} className={className} />
 }
 
 /** MovieStatus as a big colored button with a dropdown list (listbox). */
@@ -129,18 +109,7 @@ export function StatusSelect({
           {t(STATUS_TEXT[value])}
           <span className="block text-xs font-semibold opacity-75">{t(STATUS_HINT[value])}</span>
         </span>
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2.4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          className={`ml-auto size-5.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        <ChevronDown aria-hidden="true" strokeWidth={1.75} className={`ml-auto size-5.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div id={listId} role="listbox" aria-labelledby={labelId} className="absolute top-full right-0 left-0 z-20 mt-1.5 rounded-2xl border border-line bg-surface p-1.5 shadow-xl">

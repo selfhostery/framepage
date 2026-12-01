@@ -11,6 +11,7 @@ import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
 import { Poster } from './Poster'
 import { StatusChip } from './StatusChip'
+import { Search } from 'lucide-react'
 
 /**
  * Search in the header. Results open right under the field as one list: the
@@ -101,18 +102,7 @@ export function SearchBox({ user }: { user: User }) {
 
   return (
     <div ref={boxRef} className="relative min-w-0 flex-1 basis-60 sm:max-w-xl">
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      >
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" />
-      </svg>
+      <Search aria-hidden="true" strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
       <input
         ref={inputRef}
         id={SEARCH_INPUT_ID}
