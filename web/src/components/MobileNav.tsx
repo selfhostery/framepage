@@ -3,13 +3,11 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Clapperboard, Menu, Search, X } from 'lucide-react'
-import { shownName, useLogout, type User } from '../api/auth'
-import { errorMessage } from '../lib/errors'
+import type { User } from '../api/auth'
 import { SEARCH_INPUT_ID } from '../lib/moviePreview'
 import { cn } from '@/lib/utils'
 import { isLibraryPath } from '../lib/navPaths'
 import { Brand, NavMenu } from './AppNav'
-import { Button } from './ui/Button'
 
 const barItem = 'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold [&_svg]:size-5'
 
@@ -72,41 +70,8 @@ export function BottomBar({ user }: { user: User }) {
           <div className="min-h-0 flex-1 overflow-y-auto">
             <NavMenu user={user} touch onNavigate={() => setOpen(false)} />
           </div>
-          <AccountActions user={user} onNavigate={() => setOpen(false)} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  )
-}
-
-/** The account's actions laid out in the drawer (the same ones as the account menu). */
-function AccountActions({ user, onNavigate }: { user: User; onNavigate: () => void }) {
-  const { t } = useTranslation()
-  const logout = useLogout()
-  return (
-    <div className="space-y-2 border-t border-line p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
-      <div className="px-1 text-sm">
-        <div className="truncate font-bold">{shownName(user)}</div>
-        {user.displayName && <div className="truncate text-muted">{user.email}</div>}
-        <div className="text-muted">{t(`role.${user.role}`)}</div>
-      </div>
-      <div className="flex gap-2">
-        <Link
-          to="/settings"
-          onClick={onNavigate}
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-raised px-3 text-sm font-bold hover:opacity-90"
-        >
-          {t('menu.settings')}
-        </Link>
-        <Button variant="ghost" className="min-h-11 flex-1" disabled={logout.isPending} onClick={() => logout.mutate()}>
-          {t('menu.signOut')}
-        </Button>
-      </div>
-      {logout.isError && (
-        <p role="alert" className="text-sm font-semibold text-status-drop">
-          {errorMessage(t, logout.error)}
-        </p>
-      )}
-    </div>
   )
 }

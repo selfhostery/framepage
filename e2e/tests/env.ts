@@ -51,6 +51,7 @@ export const SIGNED_OUT = { cookies: [], origins: [] }
  */
 export const ACCOUNT_KEYS = [
   'navToast',
+  'navAccount',
   'name',
   'clearName',
   'language',

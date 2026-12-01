@@ -27,7 +27,7 @@ test.describe('expanded', () => {
       await expect(item).toContainText('Soon')
     }
     await expect(library.getByRole('link')).toHaveCount(1)
-    // The brand, the account and the search are in the shell; the page is beside the sidebar.
+    // The brand and the search are in the shell; the page is beside the sidebar.
     await expect(page.getByRole('link', { name: 'Framepage' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
     await expect(page.getByRole('combobox', { name: 'Search movies' })).toBeVisible()
@@ -57,14 +57,17 @@ test.describe('expanded', () => {
     await expect(people).toHaveAttribute('href', '/catalog/people')
     await expect(people).not.toHaveAttribute('aria-current', 'page')
     for (const name of SOON) await expect(admin.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled()
-    await expect(admin.getByRole('link', { name: 'Server settings' })).toHaveAttribute('href', '/server')
+    // Server settings moved to the account menu.
+    await expect(admin.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
 
     await people.click()
     await expect(page).toHaveURL(/\/catalog\/people$/)
     await expect(people).toHaveAttribute('aria-current', 'page')
-    await admin.getByRole('link', { name: 'Server settings' }).click()
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Server settings', 'Sign out'])
+    await page.getByRole('menuitem', { name: 'Server settings' }).click()
+    await expect(page).toHaveURL(/\/server$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
-    await expect(admin.getByRole('link', { name: 'Server settings' })).toHaveAttribute('aria-current', 'page')
   })
 
   test('a regular user does not see Administration', async ({ page }) => {
@@ -73,15 +76,8 @@ test.describe('expanded', () => {
     await expect(page.getByRole('group', { name: 'Library' })).toBeVisible()
     await expect(page.getByRole('group', { name: 'Administration' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
-  })
-
-  test('the account at the bottom opens Settings and Sign out, as the menu always did', async ({ page }) => {
-    await page.goto('/')
     await page.getByRole('button', { name: 'Account menu' }).click()
-    const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
-    await page.keyboard.press('Escape')
-    await expect(menu).toHaveCount(0)
+    await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
   })
 })
 
@@ -94,7 +90,7 @@ test.describe('medium', () => {
     await expect(nav.getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
     for (const name of ['Series', 'Anime', 'Manga', 'Books']) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
     await expect(nav.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/catalog')
-    await expect(nav.getByRole('link', { name: 'Server' })).toHaveAttribute('href', '/server')
+    await expect(nav.getByRole('link', { name: 'Server' })).toHaveCount(0)
     // No sub-items, no group titles, no totals.
     await expect(page.getByRole('group', { name: 'Administration' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: /^People/ })).toHaveCount(0)
@@ -102,7 +98,6 @@ test.describe('medium', () => {
     expect(box.width).toBeGreaterThan(70)
     expect(box.width).toBeLessThan(82)
     await expect(page.getByRole('navigation', { name: 'Quick navigation' })).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
     expect(await noOverflow(page)).toBe(true)
   })
 
@@ -149,9 +144,11 @@ test.describe('compact', () => {
     await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('button', { name: /^Anime/ })).toBeDisabled()
     await expect(drawer.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^People \d+$/ })).toBeVisible()
-    await expect(drawer.getByRole('link', { name: 'Server settings' })).toBeVisible()
-    await expect(drawer.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
-    await expect(drawer.getByRole('button', { name: 'Sign out' })).toBeVisible()
+    await expect(drawer.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
+    // The account lives in the top bar, not in the drawer.
+    await expect(drawer.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: 'Account menu' })).toHaveCount(0)
     // Focus is trapped in the drawer.
     for (let i = 0; i < 25; i++) {
       await page.keyboard.press('Tab')
@@ -172,8 +169,8 @@ test.describe('compact', () => {
     await expect(drawer).toHaveCount(0)
 
     await menuButton.click()
-    await drawer.getByRole('link', { name: 'Server settings' }).click()
-    await expect(page).toHaveURL(/\/server$/)
+    await drawer.getByRole('link', { name: /^People \d+$/ }).click()
+    await expect(page).toHaveURL(/\/catalog\/people$/)
     await expect(drawer).toHaveCount(0)
     expect(await noOverflow(page)).toBe(true)
   })
@@ -219,7 +216,9 @@ test.describe('in Russian', () => {
     await expect(admin.getByText('Каталог', { exact: true })).toBeVisible()
     await expect(admin.getByRole('link', { name: /^Фильмы \d+$/ })).toHaveAttribute('aria-current', 'page')
     await expect(admin.getByRole('link', { name: /^Люди \d+$/ })).toBeVisible()
-    await expect(admin.getByRole('link', { name: 'Настройки сервера' })).toBeVisible()
+    await expect(admin.getByRole('link', { name: 'Настройки сервера' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Меню аккаунта' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Настройки сервера' })).toBeVisible()
   })
 
   test('the drawer and the bottom bar on a phone', async ({ page }) => {
@@ -229,7 +228,8 @@ test.describe('in Russian', () => {
     await expect(bar.getByRole('link', { name: 'Фильмы' })).toBeVisible()
     await expect(bar.getByRole('button', { name: 'Поиск' })).toBeVisible()
     await bar.getByRole('button', { name: 'Меню' }).click()
-    await expect(page.getByRole('dialog', { name: 'Меню' }).getByRole('button', { name: 'Выйти' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Меню' }).getByRole('button', { name: 'Выйти' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Меню' }).getByRole('link', { name: 'Server settings' })).toHaveCount(0)
   })
 })
 
@@ -258,4 +258,93 @@ test('an open drawer closes when the window grows past the phone layout', async 
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.setViewportSize({ width: 800, height: 800 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+// The account: an avatar in the top bar's right corner at every size.
+test.describe('the account menu', () => {
+  for (const [width, short] of [[1280, true], [800, false], [390, false]] as const) {
+    test(`the avatar is in the top right corner at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      const button = page.getByRole('button', { name: 'Account menu' })
+      await expect(button).toBeVisible()
+      const header = (await page.getByRole('banner').boundingBox())!
+      const b = (await button.boundingBox())!
+      expect(b.y).toBeLessThan(header.y + header.height)
+      expect(b.y + b.height).toBeLessThanOrEqual(header.y + header.height)
+      expect(b.x + b.width).toBeGreaterThan(width - 40)
+      expect(b.height).toBeGreaterThanOrEqual(44)
+      // The short name beside the avatar only from 1024 px.
+      // (the visible text: the initials alone, or the initials and the name)
+      const shown = (await button.innerText()).replace(/\s+/g, ' ').trim()
+      if (short) expect(shown.length).toBeGreaterThan(2)
+      else expect(shown.length).toBeLessThanOrEqual(2)
+      // Not in the sidebar, the rail or the bottom bar.
+      for (const side of [page.getByRole('complementary'), page.getByRole('navigation', { name: 'Quick navigation' })]) {
+        await expect(side.getByRole('button', { name: 'Account menu' })).toHaveCount(0)
+      }
+      expect(await noOverflow(page)).toBe(true)
+    })
+  }
+
+  test('the menu shows name, e-mail, role, Settings and Sign out; Escape closes it and returns focus', async ({ page }) => {
+    await signInAs(page, 'navAccount')
+    await page.goto('/settings')
+    await page.getByLabel('Name').fill('Ada Lovelace')
+    await page.getByRole('region', { name: 'Profile' }).getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('region', { name: 'Profile' }).getByRole('status')).toBeVisible()
+    const button = page.getByRole('button', { name: 'Account menu' })
+    await expect(button).toContainText('Ada Lovelace')
+    await expect(button).toContainText('AL')
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await expect(menu.getByText('Ada Lovelace', { exact: true })).toBeVisible()
+    await expect(menu.getByText(/@example\.com$/)).toBeVisible()
+    await expect(menu.getByText('user', { exact: true })).toBeVisible()
+    await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(button).toBeFocused()
+  })
+
+  test('the menu opens with Space and ArrowDown, and Settings leads to the settings', async ({ page }) => {
+    await page.goto('/')
+    const button = page.getByRole('button', { name: 'Account menu' })
+    await button.focus()
+    await page.keyboard.press('Space')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  })
+})
+
+test('"/" and Ctrl+K jump to the search; "/" types normally inside a field', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  const search = page.getByRole('combobox', { name: 'Search movies' })
+  await page.locator('main').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('/')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('')
+  await page.keyboard.type('a/b')
+  await expect(search).toHaveValue('a/b')
+  await search.fill('')
+  await page.locator('main').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('Control+k')
+  await expect(search).toBeFocused()
+})
+
+test('Ctrl+K inside a field keeps the focus there', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/settings')
+  const field = page.getByRole('textbox').first()
+  await field.click()
+  await page.keyboard.press('Control+k')
+  await expect(field).toBeFocused()
 })
