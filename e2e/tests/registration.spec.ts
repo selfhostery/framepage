@@ -30,7 +30,8 @@ test.describe('administrator and visitors, on the real switch', () => {
 
   test('the administrator opens registration in the server settings', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('link', { name: 'Server settings' }).click()
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Server settings' }).click()
     await expect(page).toHaveURL('/server')
     await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
 

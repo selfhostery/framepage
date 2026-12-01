@@ -100,9 +100,25 @@ export function SearchBox({ user }: { user: User }) {
     }
   }
 
+  // "/" (or Ctrl/⌘ K) anywhere jumps to the search, as on most sites with one.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      const typing = el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing
+      const k = (e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)
+      if (slash || k) {
+        e.preventDefault()
+        inputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   return (
-    <div ref={boxRef} className="relative min-w-0 flex-1 basis-60 sm:max-w-xl">
-      <Search aria-hidden="true" strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+    <div ref={boxRef} className="group/search relative w-full min-w-0">
+      <Search aria-hidden="true" strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-muted" />
       <input
         ref={inputRef}
         id={SEARCH_INPUT_ID}
@@ -122,8 +138,16 @@ export function SearchBox({ user }: { user: User }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="w-full rounded-xl border border-line bg-surface py-2 pr-3 pl-9 text-[15px] outline-none focus:border-amber focus:ring-3 focus:ring-amber/25"
+        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-amber/60 focus:bg-surface focus:ring-3 focus:ring-amber/20 [&::-webkit-search-cancel-button]:hidden"
       />
+      {!q && (
+        <kbd
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-md border border-line px-1.5 font-sans text-xs font-semibold text-muted group-focus-within/search:hidden max-[599px]:hidden"
+        >
+          /
+        </kbd>
+      )}
       {open && q.trim() && (
         <div
           id="search-results"

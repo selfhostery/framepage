@@ -34,14 +34,19 @@ test('with a backdrop: it fills the content column edge to edge, and the poster 
   const hb = (await h.boundingBox())!
   expect(Math.abs(hb.x - top.x)).toBeLessThan(1.5)
   expect(Math.abs(hb.width - top.width)).toBeLessThan(1.5)
-  // It starts right under the top bar and the poster (220 px) and the title are in its lower part.
+  // It starts right under the top bar and the poster (260 px, as wide as the rail) and the title are in its lower part.
   expect(hb.y).toBeLessThan(top.y + top.height + 2)
   const poster = (await h.getByRole('group', { name: 'Poster' }).boundingBox())!
-  expect(Math.abs(poster.width - 220)).toBeLessThan(2)
+  expect(Math.abs(poster.width - 260)).toBeLessThan(2)
   const title = (await h.getByRole('heading', { level: 1, name: 'Interstellar' }).boundingBox())!
   expect(poster.y).toBeGreaterThan(hb.y + 100)
   expect(title.x).toBeGreaterThanOrEqual(poster.x + poster.width)
   expect(poster.y + poster.height).toBeLessThanOrEqual(hb.y + hb.height)
+  // The hero uses the page's columns: the poster over the rail, the title over the main column.
+  const rail = (await page.getByRole('region', { name: 'Mine' }).boundingBox())!
+  const overview = (await page.getByRole('heading', { name: 'Overview' }).boundingBox())!
+  expect(Math.abs(poster.x - rail.x)).toBeLessThan(2)
+  expect(Math.abs(title.x - overview.x)).toBeLessThan(2)
   // No ratings in the hero any more; the TMDB trailer button is not there either.
   await expect(h.getByRole('list', { name: 'Ratings' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: /trailer/i })).toHaveCount(0)

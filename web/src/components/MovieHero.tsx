@@ -29,7 +29,9 @@ export function MovieHero({ movie: m }: { movie: Movie }) {
       <HeroGround movie={m} ground={ground} />
       <div
         className={cn(
-          'relative mx-auto flex w-full max-w-6xl items-end gap-4 px-4 pb-6 min-[600px]:gap-6 min-[1024px]:pb-8',
+          // From 1024 px the hero uses the page's own columns (the 260 px rail, a 40 px gap, the main column),
+          // so the poster stands over the rail and the title starts where the main column does.
+          'relative mx-auto flex w-full max-w-6xl items-end gap-4 px-4 pb-6 min-[600px]:gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[260px_minmax(0,1fr)] min-[1024px]:gap-10 min-[1024px]:pb-8',
           ground === 'backdrop' && 'pt-[clamp(120px,20cqw,280px)]',
           ground === 'poster' && 'pt-16 min-[1024px]:pt-20',
           ground === 'plain' && 'pt-12 min-[1024px]:pt-16',
@@ -86,7 +88,7 @@ export function MovieHeroFrame({ error, onRetry }: { error?: string; onRetry?: (
     <section data-hero="plain" aria-label={t('movie.loadingRegion')} className={HERO}>
       <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(ellipse_at_85%_0%,color-mix(in_oklab,var(--amber)_18%,transparent),transparent_60%)]" />
       <div className="relative mx-auto flex w-full max-w-6xl items-end gap-4 px-4 pt-24 pb-8 min-[600px]:gap-6">
-        <div aria-hidden="true" className="aspect-2/3 w-25 shrink-0 animate-pulse rounded-lg bg-white/15 motion-reduce:animate-none min-[600px]:w-40 min-[1024px]:w-55" />
+        <div aria-hidden="true" className="aspect-2/3 w-25 shrink-0 animate-pulse rounded-lg bg-white/15 motion-reduce:animate-none min-[600px]:w-40 min-[1024px]:w-65" />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           {error ? (
             <>

@@ -17,7 +17,6 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'nav.catalog': 'Каталог',
   'nav.people': 'Люди',
   'nav.server': 'Настройки сервера',
-  'nav.serverShort': 'Сервер',
   'nav.search': 'Поиск',
   'nav.menu': 'Меню',
   'nav.menuClose': 'Закрыть меню',

@@ -88,7 +88,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
 
   return (
     <>
-      <div role="group" aria-label={t('poster.title')} className="group relative w-25 shrink-0 min-[600px]:w-40 min-[1024px]:w-55">
+      <div role="group" aria-label={t('poster.title')} className="group relative w-25 shrink-0 min-[600px]:w-40 min-[1024px]:w-65">
         {m.posterPath ? (
           <button
             type="button"

@@ -15,7 +15,6 @@ export const en = {
   'nav.catalog': 'Catalog',
   'nav.people': 'People',
   'nav.server': 'Server settings',
-  'nav.serverShort': 'Server',
   'nav.search': 'Search',
   'nav.menu': 'Menu',
   'nav.menuClose': 'Close menu',

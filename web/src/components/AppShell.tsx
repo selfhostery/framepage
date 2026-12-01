@@ -6,11 +6,12 @@ import { MoviePreviewProvider } from './MoviePreview'
 import { PreferencesSync } from './PreferencesSync'
 import { SearchBox } from './SearchBox'
 import { ToastProvider } from './Toast'
+import { UserMenu } from './UserMenu'
 
 /**
  * Layout for signed-in pages (DESIGN.md, Navigation): a sidebar on a wide
  * screen, an icon rail on a medium one and a bottom bar with a drawer on a
- * phone; the search sits in a slim bar over the page.
+ * phone; the search sits in a slim bar over the page, with the account's avatar menu in its right corner.
  */
 export function AppShell({ user }: { user: User }) {
   const preferences = useShownPreferences(user)
@@ -24,11 +25,18 @@ export function AppShell({ user }: { user: User }) {
           {/* A size container: the movie page's hero is as wide as this column (100cqw), beyond the page's own max width. */}
           <div className="flex min-w-0 flex-1 flex-col [container-type:inline-size]">
             <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
-              <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+              {/* The search is a pill in the middle of the bar, as in most media apps; the account sits in the right corner. */}
+              <div className="flex items-center gap-3 px-4 py-2 min-[600px]:grid min-[600px]:grid-cols-[1fr_minmax(0,34rem)_1fr] min-[600px]:px-6">
                 <div className="min-[600px]:hidden">
                   <Brand />
                 </div>
-                <SearchBox user={user} />
+                <div className="hidden min-[600px]:block" />
+                <div className="min-w-0 flex-1">
+                  <SearchBox user={user} />
+                </div>
+                <div className="flex justify-end">
+                  <UserMenu user={user} />
+                </div>
               </div>
             </header>
             <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-10 max-[599px]:pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
