@@ -67,7 +67,7 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
   let cards: ReactNode
   let more: string | null = null
   if (tab === 'main') {
-    const directors = m.makers.filter((mk) => mk.jobs.includes('Director'))
+    const directors = m.makers.filter((mk) => mk.jobs.includes('Director')).slice(0, MAIN_CARDS)
     const actors = m.cast.slice(0, Math.max(0, MAIN_CARDS - directors.length))
     cards = (
       <>
