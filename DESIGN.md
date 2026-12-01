@@ -112,7 +112,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 
 - **Account (top bar, right corner, all sizes):** a round avatar button (36 px, 44 px touch target, `raised` ground, initials of the name, else of the e-mail); from 1024 px the short name beside it, below that the avatar alone. It opens a dropdown (`overlay`, right-aligned): name, e-mail and role small and muted, then **Settings**, **Server settings** (administrators only, with the Server icon) and, after a separator, **Sign out**. The top bar keeps the search; on a phone the brand is on the left.
 
-## The movie page (approved on 2026-12-01, "C++")
+## The movie page (approved on 2026-12-01)
 
 - **Hero:** the backdrop full width and tall, darkened toward the bottom; over its lower part the poster (220 px on expanded, 100 px on compact) and next to it the title, meta (year · age badge · runtime · director), genres and **Watch the trailer** (on compact the trailer is in the action bar instead).
 - **No backdrop:** the poster, blurred, becomes the ground and the hero is lower. **No pictures:** a calm brand ground and the title alone.
