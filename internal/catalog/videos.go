@@ -179,8 +179,9 @@ func (s *Service) HasVideo(ctx context.Context, key string) (bool, error) {
 
 // BackfillVideos fetches the videos of catalog movies imported before they
 // were kept (videos_checked_at is empty): like BackfillFacts, one movie at a
-// time with a pause, until none is left. A movie that was tried is not tried
-// again until the server restarts.
+// time with a pause, until none is left. A movie that was looked up, or that
+// TMDB can't give (movieOnly), is not tried again until the server restarts; a
+// service failure (no key, TMDB down) leaves it for the next hourly run.
 func (s *Service) BackfillVideos(ctx context.Context, pause time.Duration, log *slog.Logger) {
 	if ok, err := s.HasKey(ctx); err != nil {
 		if ctx.Err() == nil {

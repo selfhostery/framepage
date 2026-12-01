@@ -109,7 +109,7 @@ function Videos({ movie: m, languages, list }: { movie: Movie; languages: { lang
                       setSelectedKey(null)
                       setPlayed(null)
                     }}
-                    className={`min-h-9 rounded-full border px-3.5 py-1 text-sm font-bold ${lang === l.lang ? 'border-primary bg-primary text-primary-fg' : 'border-line text-muted hover:text-text'}`}
+                    className={`min-h-9 [@media(any-pointer:coarse)]:min-h-11 rounded-full border px-3.5 py-1 text-sm font-bold ${lang === l.lang ? 'border-primary bg-primary text-primary-fg' : 'border-line text-muted hover:text-text'}`}
                   >
                     {original ? t('videos.inLanguageOriginal', { language: name }) : t('videos.inLanguage', { language: name })}{' '}
                     <span className="font-medium opacity-80">{l.count}</span>
