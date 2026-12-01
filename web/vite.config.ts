@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import path from 'node:path'
 
 // In development the Vite dev server serves the web app with hot reload and
 // forwards /api to the Go server. In production the Go binary embeds web/dist
@@ -14,6 +15,7 @@ const poll = process.env.VITE_POLL === '1'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   server: {
     port: 5173,
     strictPort: true,

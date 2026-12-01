@@ -6,6 +6,7 @@ import { errorMessage, movieErrorMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
 import { Poster } from './Poster'
 import { FormError } from './ui/FormError'
+import { Maximize2 } from 'lucide-react'
 
 /** Puts focus back where it was when the dialog opened (if that element is still there). */
 function useRestoreFocus() {
@@ -62,20 +63,7 @@ function Modal({
   )
 }
 
-const ZoomIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2.4}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4"
-  >
-    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-  </svg>
-)
+const ZoomIcon = () => <Maximize2 aria-hidden="true" strokeWidth={1.75} className="size-4" />
 
 /**
  * A poster at full size over everything else. With several posters it has

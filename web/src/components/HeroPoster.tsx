@@ -8,6 +8,7 @@ import { useLocale } from '../lib/useLocale'
 import { useToast } from '../lib/toast'
 import { Poster } from './Poster'
 import { PosterPicker, PosterViewer } from './PosterPicker'
+import { Image as ImageIcon } from 'lucide-react'
 
 /**
  * The poster in the movie page's hero. A click opens it at full size. For a
@@ -107,19 +108,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
             onClick={openPicker}
             className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1.5 rounded-[10px] bg-black/75 px-2 py-2 text-[13px] font-bold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2.2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className="size-4"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="m3 16 5-5 4 4 3-3 6 6" />
-            </svg>
+            <ImageIcon aria-hidden="true" strokeWidth={1.75} className="size-4" />
             {t('poster.change')}
           </button>
         )}

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
 
 /* Palette "Deep navy + golden" — the logo's colours (docs: Решения.md → Палитра интерфейса).
    Neutrals lean slightly towards the navy. Tokens switch with the theme; Tailwind
@@ -7,6 +8,8 @@
 :root {
   --bg: #f3f6fa;
   --surface: #ffffff;
+  --raised: #eef2f8;
+  --overlay: #ffffff;
   --line: #dbe2ec;
   --text: #0b1b30;
   --muted: #546378;
@@ -17,6 +20,8 @@
   --status-plan: #3f63d8;
   --status-done: #2d8a4e;
   --status-drop: #c23b4e;
+  --danger: #c23b4e;
+  --radius: 0.75rem;
   /* Brand colours: the same in both themes (logo, focus ring). */
   --brand: #071a33;
   --amber: #ffb91f;
@@ -27,6 +32,8 @@
   :root:not([data-theme='light']) {
     --bg: #06111f;
     --surface: #0c1d33;
+    --raised: #12284a;
+    --overlay: #102540;
     --line: #1c3150;
     --text: #e8eef6;
     --muted: #8fa0b6;
@@ -37,6 +44,7 @@
     --status-plan: #8fa6ff;
     --status-done: #6bd68f;
     --status-drop: #ff8a98;
+    --danger: #ff8a98;
     color-scheme: dark;
   }
 }
@@ -44,6 +52,8 @@
 :root[data-theme='dark'] {
   --bg: #06111f;
   --surface: #0c1d33;
+  --raised: #12284a;
+  --overlay: #102540;
   --line: #1c3150;
   --text: #e8eef6;
   --muted: #8fa0b6;
@@ -54,13 +64,21 @@
   --status-plan: #8fa6ff;
   --status-done: #6bd68f;
   --status-drop: #ff8a98;
+  --danger: #ff8a98;
   color-scheme: dark;
 }
 
 @theme inline {
-  --font-sans: 'Noto Sans Variable', 'Noto Sans', system-ui, sans-serif;
+  /* Noto Sans first; other scripts fall back to the device's own fonts (DESIGN.md). */
+  --font-sans: 'Noto Sans Variable', 'Noto Sans', 'Noto Sans CJK JP', 'Noto Sans CJK SC',
+    'Noto Sans CJK KR', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic',
+    'Microsoft YaHei', 'Malgun Gothic', 'Noto Sans Arabic', 'Noto Sans Hebrew',
+    'Noto Sans Thai', system-ui, sans-serif;
+
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-overlay: var(--overlay);
   --color-line: var(--line);
   --color-text: var(--text);
   --color-muted: var(--muted);
@@ -70,9 +88,51 @@
   --color-star: var(--star);
   --color-brand: var(--brand);
   --color-amber: var(--amber);
+  --color-danger: var(--danger);
   --color-status-plan: var(--status-plan);
   --color-status-done: var(--status-done);
   --color-status-drop: var(--status-drop);
+
+  /* shadcn/ui semantic names, mapped onto our tokens. Ours keep their meaning:
+     "muted" stays the secondary TEXT colour, so a shadcn "bg-muted" is written
+     "bg-raised" when a component is added. */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--overlay);
+  --color-popover-foreground: var(--text);
+  --color-primary-foreground: var(--primary-fg);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--text);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--raised);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--amber);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Fluid type scale (DESIGN.md), 360 px -> 1280 px viewport. New names, so the
+     default text-sm / text-lg keep their sizes. */
+  --text-fluid-xs: 0.75rem;
+  --text-fluid-xs--line-height: 1.5;
+  --text-fluid-sm: clamp(0.8125rem, 0.788rem + 0.1087vw, 0.875rem);
+  --text-fluid-sm--line-height: 1.5;
+  --text-fluid-base: clamp(0.9375rem, 0.913rem + 0.1087vw, 1rem);
+  --text-fluid-base--line-height: 1.55;
+  --text-fluid-lg: clamp(1.125rem, 1.0761rem + 0.2174vw, 1.25rem);
+  --text-fluid-lg--line-height: 1.4;
+  --text-fluid-xl: clamp(1.375rem, 1.2283rem + 0.6522vw, 1.75rem);
+  --text-fluid-xl--line-height: 1.25;
+  --text-fluid-2xl: clamp(1.75rem, 1.3587rem + 1.7391vw, 2.75rem);
+  --text-fluid-2xl--line-height: 1.1;
+  --text-fluid-num: clamp(1.25rem, 1.1522rem + 0.4348vw, 1.5rem);
+  --text-fluid-num--line-height: 1.2;
 }
 
 @layer base {

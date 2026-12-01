@@ -19,6 +19,7 @@ import { formatRating } from '../lib/rating'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
+import { Trash2 } from 'lucide-react'
 
 /** /movies/:id — everything about a movie, and the user's own status and rating; the id is the movie's public id. */
 export function MoviePage() {
@@ -283,9 +284,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
             }
             className="inline-flex items-center gap-1.5 font-semibold text-status-drop hover:underline"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
-              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
-            </svg>
+            <Trash2 aria-hidden="true" strokeWidth={1.75} className="size-4" />
             {t('movie.remove')}
           </button>
         </div>
