@@ -422,7 +422,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'franchise.seeAll': 'смотреть все →',
   'franchise.myList': 'в вашем списке {{inList}}, просмотрено {{completed}}',
   'franchise.partsLabel': 'Фильмы франшизы',
-  'franchise.thisMovie': 'этот фильм',
+  'franchise.thisMovieYear': '{{year}} · этот фильм',
   'franchise.notOnList': 'Не в вашем списке',
   'franchise.noYear': '—',
 

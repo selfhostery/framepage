@@ -396,7 +396,7 @@ export const en = {
   'franchise.seeAll': 'see all →',
   'franchise.myList': 'on your list {{inList}}, watched {{completed}}',
   'franchise.partsLabel': 'Movies of the franchise',
-  'franchise.thisMovie': 'this movie',
+  'franchise.thisMovieYear': '{{year}} · this movie',
   'franchise.notOnList': 'Not on your list',
   'franchise.noYear': '—',
 
