@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
@@ -19,6 +19,16 @@ export function BottomBar({ user }: { user: User }) {
   const path = useLocation().pathname
   const [open, setOpen] = useState(false)
   const library = isLibraryPath(path)
+  // The drawer belongs to the phone layout: once the window is wide enough for
+  // the rail or the sidebar, it closes, so it never blocks them.
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 600px)')
+    const close = () => {
+      if (wide.matches) setOpen(false)
+    }
+    wide.addEventListener('change', close)
+    return () => wide.removeEventListener('change', close)
+  }, [])
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <nav

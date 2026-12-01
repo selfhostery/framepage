@@ -246,3 +246,12 @@ test('on a phone a notification sits above the bottom bar, so the bar stays usab
   const b = (await bar.boundingBox())!
   expect(t.y + t.height).toBeLessThanOrEqual(b.y)
 })
+
+test('an open drawer closes when the window grows past the phone layout', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Quick navigation' }).getByRole('button', { name: 'Menu' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.setViewportSize({ width: 800, height: 800 })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
