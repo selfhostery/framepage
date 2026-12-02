@@ -42,7 +42,7 @@ Still to do before the first release:
 
 ## 5. Series and anime
 
-Seasons and episodes, progress per episode, and the statuses *Watching* and *Paused*. Data from TMDB, later anime catalogs as well.
+Seasons and episodes, progress per episode, and the statuses *Watching* and *Paused*. Data from TMDB, later anime catalogs as well. The plan — data, API, screens and the order of the pull requests: [tv-series.md](tv-series.md).
 
 ## 6. Books and manga
 
