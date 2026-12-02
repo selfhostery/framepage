@@ -351,7 +351,7 @@ func (s *server) handleWatchedUpTo(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case req.Season == nil:
 		p.add("season", problemRequired)
-	case *req.Season < 0:
+	case *req.Season < 1: // Specials have no order to mark "up to"
 		p.add("season", problemInvalid)
 	}
 	switch {

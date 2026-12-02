@@ -180,13 +180,14 @@ type ListItem struct {
 	Title Title
 }
 
-// ListEntries returns the user's list, most recently added first.
-func (s *Store) ListEntries(ctx context.Context, userID int64) ([]ListItem, error) {
+// ListEntries returns the user's list of one type (every type when typ is
+// ""), most recently added first.
+func (s *Store) ListEntries(ctx context.Context, userID int64, typ string) ([]ListItem, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+entryColumns+`, `+titleColumns+`
 		FROM list_entries e JOIN titles t ON t.id = e.title_id
-		WHERE e.user_id = ?
-		ORDER BY e.added_at DESC, e.title_id DESC`, userID)
+		WHERE e.user_id = ? AND (? = '' OR t.type = ?)
+		ORDER BY e.added_at DESC, e.title_id DESC`, userID, typ, typ)
 	if err != nil {
 		return nil, err
 	}

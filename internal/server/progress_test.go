@@ -179,6 +179,11 @@ func TestTickingRefusals(t *testing.T) {
 	if e["episode"] != "required" {
 		t.Fatalf("up to: %+v", e)
 	}
+	// Specials have no order to mark "up to".
+	e = expectValidation(t, user.do(t, http.MethodPost, "/api/series/"+up+"/watched-up-to", map[string]any{"season": 0, "episode": 1}))
+	if e["season"] != "invalid" {
+		t.Fatalf("up to Specials: %+v", e)
+	}
 	// A movie can't be watching, and the movie list has no such status.
 	e = expectValidation(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "watching"}))
 	if e["status"] != "invalid" {

@@ -54,7 +54,7 @@ type Store interface {
 	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
-	ListEntries(ctx context.Context, userID int64) ([]store.ListItem, error)
+	ListEntries(ctx context.Context, userID int64, typ string) ([]store.ListItem, error)
 	UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error)
 	DeleteEntry(ctx context.Context, userID, titleID int64) (store.Entry, error)
 	PutEntry(ctx context.Context, e store.Entry) (store.Entry, error)
@@ -84,6 +84,7 @@ type Store interface {
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
+	MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs, complete []int64, now time.Time) (store.Entry, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -340,11 +341,14 @@ func (s *Service) TitleID(ctx context.Context, publicID string) (int64, error) {
 
 // ListTitleID is TitleID for a title that can be in a list: a movie or a series.
 func (s *Service) ListTitleID(ctx context.Context, publicID string) (int64, error) {
-	id, err := s.titleIDOf(ctx, publicID, store.TitleTypeMovie)
-	if errors.Is(err, ErrNotFound) {
-		return s.titleIDOf(ctx, publicID, store.TitleTypeSeries)
+	if !publicid.Valid(publicID) {
+		return 0, ErrNotFound
 	}
-	return id, err
+	t, err := s.Store.TitleByPublicID(ctx, publicID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && t.Type != store.TitleTypeMovie && t.Type != store.TitleTypeSeries) {
+		return 0, ErrNotFound
+	}
+	return t.ID, err
 }
 
 // titleIDOf is TitleID for a title of the given type.
@@ -563,7 +567,7 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 	if o.Sort != "" && !slices.Contains(Sorts, o.Sort) {
 		return ListResult{}, ErrBadSort
 	}
-	all, err := s.Store.ListEntries(ctx, userID) // newest first
+	all, err := s.Store.ListEntries(ctx, userID, o.Type) // newest first
 	if err != nil {
 		return ListResult{}, err
 	}

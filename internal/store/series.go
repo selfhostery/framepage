@@ -397,3 +397,63 @@ func idArgs(ids []int64) ([]any, string) {
 	}
 	return args, strings.Join(marks, ",")
 }
+
+// MarkWatched marks episodes as watched by the user and moves their entry for
+// the series in the same transaction, so the marks and the status never part
+// (and a status saved meanwhile by another request is read, not overwritten):
+//   - no entry: the series is added as watching;
+//   - planning, paused or dropped: it becomes watching;
+//   - when complete is not empty and the user has now watched every one of
+//     those episodes (the caller passes them only for a series that is over,
+//     every regular episode aired), it becomes completed.
+//
+// An episode already marked keeps its time.
+func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs, complete []int64, now time.Time) (Entry, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer tx.Rollback()
+	// The writes come first, so the transaction holds the write lock before it
+	// reads the entry (see upsertTitle).
+	for _, id := range episodeIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at) VALUES (?, ?, ?)
+			ON CONFLICT (user_id, episode_id) DO NOTHING`, userID, id, formatTime(now)); err != nil {
+			return Entry{}, fmt.Errorf("mark watched: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, titleID, StatusWatching, formatTime(now), formatTime(now)); err != nil {
+		return Entry{}, fmt.Errorf("add watching: %w", err)
+	}
+	var status string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&status); err != nil {
+		return Entry{}, err
+	}
+	next := status
+	if status == StatusPlanning || status == StatusPaused || status == StatusDropped {
+		next = StatusWatching
+	}
+	if len(complete) > 0 && next != StatusCompleted {
+		args, marks := idArgs(complete)
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM episode_watches WHERE user_id = ? AND episode_id IN (`+marks+`)`,
+			append([]any{userID}, args...)...).Scan(&n); err != nil {
+			return Entry{}, err
+		}
+		if n == len(complete) {
+			next = StatusCompleted
+		}
+	}
+	if next != status {
+		if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET status = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
+			next, formatTime(now), userID, titleID); err != nil {
+			return Entry{}, fmt.Errorf("update status: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Entry{}, err
+	}
+	return s.EntryFor(ctx, userID, titleID)
+}

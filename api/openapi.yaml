@@ -1363,7 +1363,7 @@ paths:
       summary: Mark an episode watched
       description: |
         Marks one aired episode as watched (again is fine: the first time is kept).
-        The status follows (see `docs/tv-series.md`): marking puts a series
+        The status follows: marking puts a series
         that isn't in the list there as `watching` and moves `planning`,
         `paused` or `dropped` to `watching`; when every known regular episode of
         an ended or canceled series has aired and is watched, it becomes
@@ -1383,6 +1383,7 @@ paths:
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "404":
           description: "The series is not in the catalog (`series_not_found`) or has no such episode (`episode_not_found`)."
           content:
@@ -1414,6 +1415,7 @@ paths:
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "404":
           description: "The series is not in the catalog (`series_not_found`) or has no such episode (`episode_not_found`)."
           content:
@@ -1439,7 +1441,7 @@ paths:
       summary: Mark a whole season watched
       description: |
         Marks every aired episode of the season as watched.
-        The status follows (see `docs/tv-series.md`): marking puts a series
+        The status follows: marking puts a series
         that isn't in the list there as `watching` and moves `planning`,
         `paused` or `dropped` to `watching`; when every known regular episode of
         an ended or canceled series has aired and is watched, it becomes
@@ -1459,6 +1461,7 @@ paths:
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "404":
           description: "The series is not in the catalog (`series_not_found`) or has no such season (`season_not_found`)."
           content:
@@ -1490,6 +1493,7 @@ paths:
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "404":
           description: "The series is not in the catalog (`series_not_found`) or has no such season (`season_not_found`)."
           content:
@@ -1512,7 +1516,7 @@ paths:
       description: |
         Marks the episode and every aired regular episode before it (by season
         and number; Specials are left out) as watched.
-        The status follows (see `docs/tv-series.md`): marking puts a series
+        The status follows: marking puts a series
         that isn't in the list there as `watching` and moves `planning`,
         `paused` or `dropped` to `watching`; when every known regular episode of
         an ended or canceled series has aired and is watched, it becomes
@@ -1530,7 +1534,7 @@ paths:
               required: [season, episode]
               additionalProperties: false
               properties:
-                season: { type: integer, minimum: 0 }
+                season: { type: integer, minimum: 1, description: "A regular season (Specials have no order to mark up to)." }
                 episode: { type: integer, minimum: 1 }
             example: { season: 2, episode: 5 }
       responses:
@@ -1851,13 +1855,13 @@ paths:
             example: { id: n8q90q3jgz, status: planning }
       responses:
         "200":
-          description: It was already in the user's list; the existing entry, unchanged.
+          description: It was already in the user's list; the existing entry, unchanged. For a series the same fields, with its `SeriesId`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MovieSummary" }
               example: { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
         "201":
-          description: Added.
+          description: Added. For a series the same fields, with its `SeriesId`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MovieSummary" }
@@ -2858,7 +2862,7 @@ components:
 
     SeasonSummary:
       type: object
-      required: [number, name, posterPath, airDate, episodeCount, voteAverage]
+      required: [number, name, posterPath, airDate, episodeCount, voteAverage, watchedCount]
       additionalProperties: false
       properties:
         number: { type: integer, minimum: 0, description: "The season's number; 0 is Specials." }
@@ -2867,7 +2871,7 @@ components:
         airDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` when unknown." }
         episodeCount: { type: integer, minimum: 0 }
         voteAverage: { type: [number, "null"] }
-        watchedCount: { type: integer, minimum: 0, description: "How many of the season's episodes the user has watched." }
+        watchedCount: { type: integer, minimum: 0, description: "How many of the season's episodes the user has watched (Specials count in their own season 0, never in `progress`)." }
 
     Progress:
       type: object

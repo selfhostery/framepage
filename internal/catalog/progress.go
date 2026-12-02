@@ -136,13 +136,33 @@ func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string,
 	if err != nil {
 		return WatchResult{}, err
 	}
-	if err := s.Store.SetWatched(ctx, userID, ids, watched, now); err != nil {
-		return WatchResult{}, err
-	}
-	if watched {
-		if err := s.applyWatchStatus(ctx, userID, titleID, refs, now); err != nil {
+	if !watched {
+		if err := s.Store.SetWatched(ctx, userID, ids, false, now); err != nil {
 			return WatchResult{}, err
 		}
+		return s.SeriesProgress(ctx, userID, titleID)
+	}
+	// A series that is over, with every regular episode aired, is completed
+	// once they are all watched; the store checks that with the marks.
+	var complete []int64
+	info, err := s.Store.SeriesInfoOf(ctx, titleID)
+	if err != nil {
+		return WatchResult{}, err
+	}
+	if slices.Contains(endedStatuses, info.Status) {
+		for _, e := range refs {
+			if e.SeasonNumber == 0 {
+				continue
+			}
+			if !aired(e, now) {
+				complete = nil
+				break
+			}
+			complete = append(complete, e.ID)
+		}
+	}
+	if _, err := s.Store.MarkWatched(ctx, userID, titleID, ids, complete, now); err != nil {
+		return WatchResult{}, err
 	}
 	return s.SeriesProgress(ctx, userID, titleID)
 }
@@ -161,7 +181,7 @@ func pickEpisodes(ctx context.Context, st Store, titleID int64, refs []store.Epi
 			return nil, ErrNotAired
 		}
 		ids = append(ids, target.ID)
-		if tgt.UpTo {
+		if tgt.UpTo && target.SeasonNumber > 0 {
 			for _, e := range refs {
 				before := e.SeasonNumber < target.SeasonNumber || (e.SeasonNumber == target.SeasonNumber && e.Number < target.Number)
 				if e.SeasonNumber > 0 && before && aired(e, now) {
@@ -187,40 +207,4 @@ func pickEpisodes(ctx context.Context, st Store, titleID int64, refs []store.Epi
 		}
 	}
 	return ids, nil
-}
-
-// applyWatchStatus is the status part of SetWatched, after marking.
-func (s *Service) applyWatchStatus(ctx context.Context, userID, titleID int64, refs []store.EpisodeRef, now time.Time) error {
-	e, err := s.Store.EntryFor(ctx, userID, titleID)
-	if errors.Is(err, store.ErrNotFound) {
-		if e, _, err = s.Store.AddEntry(ctx, userID, titleID, store.StatusWatching, now); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-	status := e.Status
-	if slices.Contains([]string{store.StatusPlanning, store.StatusPaused, store.StatusDropped}, status) {
-		status = store.StatusWatching
-	}
-	if status != store.StatusCompleted {
-		info, err := s.Store.SeriesInfoOf(ctx, titleID)
-		if err != nil {
-			return err
-		}
-		w, err := s.Store.WatchedOf(ctx, userID, []int64{titleID})
-		if err != nil {
-			return err
-		}
-		p := ProgressOf(refs, w[titleID], now)
-		if slices.Contains(endedStatuses, info.Status) && p.Total > 0 && p.Aired == p.Total && p.Watched == p.Total {
-			status = store.StatusCompleted
-		}
-	}
-	if status != e.Status {
-		if _, err := s.Store.UpdateEntry(ctx, userID, titleID, store.EntryPatch{Status: &status}, now); err != nil {
-			return err
-		}
-	}
-	return nil
 }

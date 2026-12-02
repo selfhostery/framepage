@@ -698,7 +698,7 @@ Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `r
 |---|---|---|---|
 | `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose list; deleting the account deletes its list |
 | `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the work; a work that is in somebody's list can't be deleted from the catalog |
-| `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a work stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie only `planning`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the list as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended series whose every episode is watched becomes `completed` |
+| `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a work stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie only `planning`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the list as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended or canceled series becomes `completed` once every known regular episode (Specials don't count) has aired and is watched |
 | `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Before `0006` it held whole points 1 to 10; that migration doubled them. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page. **Always `NULL` while `status` is `planning`**: the app refuses a rating for a planned work and clears it when an entry moves to `planning` (`0009` cleared the ratings planned entries had) |
 | `added_at` | TEXT | not null | when it was added; My list shows the newest first |
 | `updated_at` | TEXT | not null | when the entry last changed |
@@ -716,7 +716,7 @@ Example row:
 
 ### `episode_watches` — the episodes a user watched
 
-Added in `0018_series_progress.sql`. One row per user and watched episode. **Private** like `list_entries`. A user's progress in a series, what is up next and the counts per season are computed from it (only regular episodes count, not Specials). The rows stay when the series is removed from the list, so "Undo" and marking again bring the progress back; deleting the account or the episode deletes them.
+Added in `0018_series_progress.sql`. One row per user and watched episode. **Private** like `list_entries`. A user's progress in a series and what is up next are computed from it, counting regular episodes only (not Specials); the watched count of each season, Specials (season 0) included, too. The rows stay when the series is removed from the list, so "Undo" and marking again bring the progress back; deleting the account or the episode deletes them.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|

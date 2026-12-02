@@ -188,7 +188,7 @@ func TestEntriesAndLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, err := s.ListEntries(ctx, u.ID)
+	items, err := s.ListEntries(ctx, u.ID, "")
 	if err != nil || len(items) != 2 || items[0].Title.TMDBID != 129 || items[1].Title.Text("ru").Title != "Интерстеллар" {
 		t.Fatalf("list: %+v %v", items, err)
 	}

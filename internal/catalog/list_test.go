@@ -14,7 +14,7 @@ type listStore struct {
 	items []store.ListItem
 }
 
-func (l listStore) ListEntries(context.Context, int64) ([]store.ListItem, error) {
+func (l listStore) ListEntries(context.Context, int64, string) ([]store.ListItem, error) {
 	return append([]store.ListItem(nil), l.items...), nil
 }
 
