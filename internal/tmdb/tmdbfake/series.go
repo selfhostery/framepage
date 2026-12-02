@@ -2,6 +2,7 @@ package tmdbfake
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -71,6 +72,10 @@ type FakeSeries struct {
 	Seasons                           []FakeSeason
 	Videos                            []Video
 	RU, EN                            SeriesText
+	// Unsent are seasons the series lists but TMDB leaves out of its answer;
+	// VideosDown makes /tv/{id}/videos fail as if TMDB were down.
+	Unsent     []int
+	VideosDown bool
 }
 
 func (s FakeSeries) text(lang string) SeriesText {
@@ -163,6 +168,20 @@ var SeriesList = []FakeSeries{
 		Videos: []Video{{"aotTrailrJa", "YouTube", "Trailer", "進撃の巨人 PV", true, "2013-03-01T00:00:00.000Z", "ja"}},
 		RU:     SeriesText{Name: "Атака титанов", Genres: []string{"мультфильм"}},
 		EN:     SeriesText{Name: "Attack on Titan", Genres: []string{"Animation"}}},
+	// A French series whose request for French videos fails, and a series
+	// whose second season TMDB lists but doesn't send.
+	{ID: 61, OriginalName: "Lupin", OriginalLanguage: "fr", FirstAirDate: "2021-01-08", Status: "Returning Series", VideosDown: true,
+		Seasons: []FakeSeason{{ID: 6101, Number: 1, EN: SeriesText{Name: "Part 1"}, RU: SeriesText{Name: "Часть 1"},
+			Episodes: []FakeEpisode{{ID: 61001, Number: 1, AirDate: "2021-01-08", Type: "standard", EN: SeriesText{Name: "Chapter 1"}}}}},
+		Videos: []Video{{"lupinTrlrEn", "YouTube", "Trailer", "Lupin - Trailer", true, "2020-12-01T00:00:00.000Z", "en"},
+			{"lupinTrlrFr", "YouTube", "Trailer", "Lupin - Bande-annonce", true, "2020-12-01T00:00:00.000Z", "fr"}},
+		RU: SeriesText{Name: "Люпен"}, EN: SeriesText{Name: "Lupin"}},
+	{ID: 62, OriginalName: "Gaps", OriginalLanguage: "en", FirstAirDate: "2020-01-01", Status: "Ended", Unsent: []int{2},
+		Seasons: []FakeSeason{
+			{ID: 6201, Number: 1, EN: SeriesText{Name: "Season 1"}, Episodes: []FakeEpisode{{ID: 62001, Number: 1, Type: "standard"}}},
+			{ID: 6202, Number: 2, EN: SeriesText{Name: "Season 2"}, Episodes: []FakeEpisode{{ID: 62002, Number: 1, Type: "standard"}}},
+		},
+		RU: SeriesText{Name: "Пропуски"}, EN: SeriesText{Name: "Gaps"}},
 }
 
 func seriesByID(id int) (FakeSeries, bool) {
@@ -345,7 +364,7 @@ func registerSeries(mux *http.ServeMux) {
 					continue
 				}
 				for _, se := range s.Seasons {
-					if se.Number == n {
+					if se.Number == n && !slices.Contains(s.Unsent, n) {
 						body[a] = seasonJSON(se, lang)
 					}
 				}
@@ -362,6 +381,10 @@ func registerSeries(mux *http.ServeMux) {
 		s, ok := seriesByID(id)
 		if !ok {
 			notFound(w)
+			return
+		}
+		if s.VideosDown {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status_message": "down"})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"id": s.ID, "results": seriesVideosJSON(s, r.URL.Query().Get("include_video_language"))})

@@ -75,3 +75,13 @@ func TestSeriesErrorsAndVideos(t *testing.T) {
 		t.Fatalf("videos: %+v %v", v, err)
 	}
 }
+
+// A season the series lists but TMDB leaves out would be stored empty and
+// never asked for again: the answer is refused.
+func TestSeriesMissingASeasonIsAnError(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidAPIKey, Format: tmdb.FormatAPIKey}
+	if _, err := c.Series(context.Background(), key, 62, "en"); !errors.Is(err, tmdb.ErrUnavailable) {
+		t.Fatalf("missing season: %v", err)
+	}
+}

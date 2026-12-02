@@ -156,7 +156,10 @@ func (s *Service) importSeries(ctx context.Context, tmdbID int) (store.Title, er
 	return s.Store.ImportTitle(ctx, t, seriesCreditsFromTMDB(answers), s.Now())
 }
 
-// seriesVideosFromTMDB is videosFromTMDB for a series.
+// seriesVideosFromTMDB is videosFromTMDB for a series, except that a failed
+// request for the original language keeps the Russian and English videos:
+// there is no backfill of series videos, so they are saved as they are and
+// the series' refresh brings the rest.
 func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, original string, answers map[string]tmdb.Series) ([]store.Video, bool) {
 	var all []tmdb.Video
 	for _, lang := range Languages {
@@ -166,7 +169,7 @@ func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID
 		more, err := s.TMDB.SeriesVideos(ctx, key, tmdbID, original)
 		if err != nil {
 			slog.Warn("videos in the original language not imported with a series", "tmdbId", tmdbID, "err", err)
-			return nil, false
+			return storedVideos(all), true
 		}
 		all = append(all, more...)
 	}

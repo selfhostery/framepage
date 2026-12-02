@@ -247,3 +247,14 @@ func TestSeriesNeedsSignInAndTMDBForImport(t *testing.T) {
 	storeKey(t, env, tmdbfake.BrokenAPIKey)
 	expectError(t, user.do(t, http.MethodGet, "/api/series/"+seriesPid(95396), nil), http.StatusBadGateway, "tmdb_unavailable")
 }
+
+// A failed request for the original language's videos keeps the English and
+// Russian ones; a series TMDB answers without one of its seasons isn't stored.
+func TestSeriesImportWithTMDBGaps(t *testing.T) {
+	_, _, user := movieEnv(t)
+	s := getSeries(t, user, seriesPid(61), "en")
+	if s.Trailer == nil || s.Trailer.Key != "lupinTrlrEn" {
+		t.Fatalf("videos kept: %+v", s.Trailer)
+	}
+	expectError(t, user.do(t, http.MethodGet, "/api/series/"+seriesPid(62), nil), http.StatusBadGateway, "tmdb_unavailable")
+}

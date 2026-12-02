@@ -2655,7 +2655,7 @@ components:
         overview: { type: [string, "null"] }
         airDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` when not known yet." }
         runtime: { type: [integer, "null"], description: Minutes. }
-        stillPath: { type: [string, "null"], description: "A 16:9 picture from the episode, as part of an image address (`/api/images/{size}{stillPath}`, sizes `w300` or `w780`)." }
+        stillPath: { type: [string, "null"], description: "A 16:9 picture from the episode, as part of an image address (`/api/images/{size}{stillPath}`, sizes `w342` or `w780`)." }
         voteAverage: { type: [number, "null"] }
         voteCount: { type: [integer, "null"] }
         kind: { type: [string, "null"], description: "TMDB's episode type: standard, finale or mid_season." }

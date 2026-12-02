@@ -252,6 +252,13 @@ func (c *Client) Series(ctx context.Context, key Key, id int, lang string) (Seri
 			s.SeasonDetails[n] = season
 		}
 	}
+	// A season TMDB lists but didn't send would be stored with no episodes,
+	// and a later open never asks again: refuse the answer instead.
+	for _, sum := range s.Seasons {
+		if _, ok := s.SeasonDetails[sum.SeasonNumber]; !ok {
+			return Series{}, fmt.Errorf("%w: season %d of series %d missing from the answer", ErrUnavailable, sum.SeasonNumber, id)
+		}
+	}
 	return s, nil
 }
 
