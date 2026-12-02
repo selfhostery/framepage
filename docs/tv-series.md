@@ -27,7 +27,7 @@ Prototype of the series page and the season view: **[interactive prototype](http
 
 **`append_to_response` takes at most 20 items**, and every `season/N` is one of them. So one details request carries `aggregate_credits,content_ratings,external_ids,videos` and the seasons 0 (Specials) to 15; a longer series asks for the rest in requests of 20 seasons each (`/tv/{id}?append_to_response=season/16,…`). TMDB localizes names and overviews of seasons and episodes, so this is done per language (`ru`, `en`), the two languages at the same time.
 
-**Request counts at import:** a series with up to 16 seasons (almost all) — **2 requests** (one per language), plus one for videos in another original language. A very long one, like a 36-season animated series, — 3 per language, 6 in all. The answers of long series are big (every episode carries its guest stars): a few megabytes per language, read as a stream and not kept.
+**Request counts at import:** a series with up to 15 seasons and its Specials (almost all) — **2 requests** (one per language), plus one for videos in another original language. A very long one, like a 36-season animated series, — 3 per language, 6 in all. The answers of long series are big (every episode carries its guest stars): a few megabytes per language, read as a stream and not kept.
 
 **Languages:** TMDB answers `Episode 5` / `Эпизод 5` when an episode has no name in a language. Such a placeholder counts as "no name": the name in the other language is shown instead (the same fallback as for titles: the asked language, then English, then Russian).
 
