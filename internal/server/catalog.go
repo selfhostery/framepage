@@ -383,12 +383,15 @@ func (s *server) handleCredits(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	full := catalog.FullCredits(rows, langOf(r))
+	writeJSON(w, http.StatusOK, toCreditsJSON(catalog.FullCredits(rows, langOf(r))))
+}
+
+func toCreditsJSON(full catalog.Full) creditsJSON {
 	out := creditsJSON{Cast: toCastJSON(full.Cast), Departments: make([]departmentJSON, 0, len(full.Departments))}
 	for _, d := range full.Departments {
 		out.Departments = append(out.Departments, departmentJSON{Department: d.Name, People: toMakersJSON(d.People)})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // POST /api/list?lang=… {"id": "n8q90q3jgz", "status": "planning"} → 201
@@ -534,6 +537,10 @@ func (s *server) handleVideos(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, toVideosJSON(list))
+}
+
+func toVideosJSON(list catalog.VideoList) videosJSON {
 	out := videosJSON{Languages: make([]videoLanguageJSON, 0, len(list.Languages)), Videos: make([]videoItemJSON, 0, len(list.Videos))}
 	for _, l := range list.Languages {
 		out.Languages = append(out.Languages, videoLanguageJSON{Lang: l.Lang, Count: l.Count})
@@ -541,7 +548,7 @@ func (s *server) handleVideos(w http.ResponseWriter, r *http.Request) {
 	for _, v := range list.Videos {
 		out.Videos = append(out.Videos, videoItemJSON{videoJSON: *toTrailerJSON(&v), Official: v.Official})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // GET /api/videos/{key}/thumb → the YouTube thumbnail of a video the catalog

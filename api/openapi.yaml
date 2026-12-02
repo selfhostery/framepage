@@ -42,6 +42,8 @@ tags:
     description: The server's MDBList key (ratings from IMDb, Rotten Tomatoes and Metacritic), administrators only.
   - name: movies
     description: Searching the shared catalog and TMDB, movie details, posters.
+  - name: series
+    description: TV series with their seasons and episodes, from the shared catalog.
   - name: list
     description: The signed-in user's own list.
   - name: tokens
@@ -1116,6 +1118,221 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: movie_not_found, message: no such movie } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/series/{id}:
+    get:
+      tags: [series]
+      operationId: getSeries
+      summary: A series, for the series page
+      description: |
+        The one way to open a series, by its public id (the series page's
+        address will be `/series/{id}`). From the shared catalog; the first time
+        anyone opens a series the catalog doesn't have yet, it is imported from
+        TMDB in every language with all its seasons and episodes, its cast and
+        crew over all seasons, age ratings and videos. This is the only time the
+        answer waits on TMDB. `cast` is the first 12 actors with the number of
+        episodes they are in; `makers` are the series' creators (and composer),
+        not every episode's director; the full lists are `getSeriesCredits`.
+        `seasons` lists every season in number order, Specials (`number` 0)
+        first. A series can't be put in a list yet, so `entry` is `null`.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/SeriesId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The series with its details and seasons.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+              example:
+                id: 4kq7c1m8rz
+                tmdbId: 100
+                title: Example series
+                originalTitle: Example series
+                year: 2022
+                posterPath: /example.jpg
+                entry: null
+                firstAirDate: "2022-02-18"
+                lastAirDate: "2025-03-21"
+                nextAirDate: null
+                status: Returning Series
+                kind: Scripted
+                seasonCount: 2
+                episodeCount: 19
+                episodeRuntime: 50
+                genres: [Drama, Mystery]
+                countries: [US]
+                originalLanguage: en
+                networks: [Example Network]
+                companies: [Example Studio]
+                ageRating: { country: US, rating: TV-MA }
+                overview: A short example.
+                backdropPath: /example-bg.jpg
+                voteAverage: 8.4
+                voteCount: 2900
+                imdbId: tt0000002
+                posterCustom: false
+                cast:
+                  - person: { id: m1t2swwg3y, name: Example Actor, profilePath: /example-actor.jpg }
+                    character: Example Character
+                    episodes: 19
+                makers:
+                  - person: { id: m1t2swwg3y, name: Example Creator, profilePath: null }
+                    jobs: [Creator]
+                castCount: 40
+                crewCount: 300
+                trailer: { key: aBcDeFgHiJk, name: Official Trailer, type: Trailer, lang: en, publishedAt: "2022-01-13T17:00:00.000Z" }
+                videoCount: 3
+                seasons:
+                  - { number: 0, name: Specials, posterPath: null, airDate: "2022-04-08", episodeCount: 1, voteAverage: null }
+                  - { number: 1, name: Season 1, posterPath: /example-s1.jpg, airDate: "2022-02-18", episodeCount: 9, voteAverage: 8.2 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: series_not_found, message: no such series } }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/series/{id}/seasons/{number}:
+    get:
+      tags: [series]
+      operationId: getSeason
+      summary: One season of a series with its episodes
+      description: |
+        A season and its episodes in number order, from the shared catalog.
+        Like `getSeries`, it imports a series the catalog doesn't have yet (a
+        season's address may be the first one opened). An episode's `name` is
+        `null` when TMDB has no name for it in any language (a client shows
+        "Episode 5"); TMDB's own placeholder names are treated the same way, so
+        a name in the other language is shown before that.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/SeriesId" }
+        - name: number
+          in: path
+          required: true
+          description: The season's number; 0 is Specials.
+          schema: { type: string }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The season with its episodes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Season" }
+              example:
+                series: { id: 4kq7c1m8rz, title: Example series }
+                number: 1
+                name: Season 1
+                posterPath: /example-s1.jpg
+                airDate: "2022-02-18"
+                episodeCount: 9
+                voteAverage: 8.2
+                overview: The first season.
+                episodes:
+                  - { number: 1, name: Example episode, overview: A short example., airDate: "2022-02-18", runtime: 57, stillPath: /example-still.jpg, voteAverage: 8.1, voteCount: 120, kind: standard }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`), or the series has no such season (`season_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: season_not_found, message: no such season } }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/series/{id}/credits:
+    get:
+      tags: [series]
+      operationId: getSeriesCredits
+      summary: The full cast and crew of a series
+      description: |
+        As `getMovieCredits`, over all seasons: every actor with all the
+        characters they played (joined with " / ") and their number of
+        episodes, and the crew by department with all their jobs. Never imports
+        a series (`getSeries` does).
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/SeriesId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The cast and the crew.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesCredits" }
+              example:
+                cast:
+                  - person: { id: m1t2swwg3y, name: Example Actor, profilePath: null }
+                    character: Example Character
+                    episodes: 19
+                departments:
+                  - department: Writing
+                    people:
+                      - person: { id: m1t2swwg3y, name: Example Creator, profilePath: null }
+                        jobs: [Creator, Writer]
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a series id, or the catalog doesn't have the series (`series_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: series_not_found, message: no such series } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/series/{id}/videos:
+    get:
+      tags: [series]
+      operationId: getSeriesVideos
+      summary: The videos of a series
+      description: As `getMovieVideos`, for a series. Never imports a series (`getSeries` does).
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/SeriesId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The videos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Videos" }
+              example:
+                languages:
+                  - { lang: en, count: 1 }
+                videos:
+                  - { key: aBcDeFgHiJk, name: Official Trailer, type: Trailer, lang: en, publishedAt: "2022-01-13T17:00:00.000Z", official: true }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a series id, or the catalog doesn't have the series (`series_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: series_not_found, message: no such series } }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/videos/{key}/thumb:
@@ -2357,6 +2574,150 @@ components:
         (TMDB), the kind (person) and the source's own id; the same person has
         the same id on every server. It never changes.
       example: m1t2swwg3y
+
+    SeriesId:
+      type: string
+      pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
+      description: A series' public id, made like a movie's (`MovieId`) with the type series, so a series and a movie never share one.
+      example: 4kq7c1m8rz
+
+    SeriesCast:
+      type: object
+      required: [person, character, episodes]
+      additionalProperties: false
+      properties:
+        person: { $ref: "#/components/schemas/Person" }
+        character: { type: [string, "null"], description: "Every character they played, most episodes first, joined with \" / \"; `null` when unknown." }
+        episodes: { type: [integer, "null"], description: How many episodes they are in. }
+
+    SeriesCredits:
+      type: object
+      required: [cast, departments]
+      additionalProperties: false
+      properties:
+        cast:
+          type: array
+          items: { $ref: "#/components/schemas/SeriesCast" }
+        departments:
+          type: array
+          items:
+            type: object
+            required: [department, people]
+            additionalProperties: false
+            properties:
+              department: { type: string }
+              people:
+                type: array
+                items: { $ref: "#/components/schemas/Maker" }
+
+    SeasonSummary:
+      type: object
+      required: [number, name, posterPath, airDate, episodeCount, voteAverage]
+      additionalProperties: false
+      properties:
+        number: { type: integer, minimum: 0, description: "The season's number; 0 is Specials." }
+        name: { type: [string, "null"], description: "The name in the language asked for (else English, else Russian); `null` when TMDB has none." }
+        posterPath: { type: [string, "null"], description: "The season's poster, `null` when it has none (show the series' poster)." }
+        airDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` when unknown." }
+        episodeCount: { type: integer, minimum: 0 }
+        voteAverage: { type: [number, "null"] }
+
+    Season:
+      type: object
+      required: [series, number, name, posterPath, airDate, episodeCount, voteAverage, overview, episodes]
+      additionalProperties: false
+      properties:
+        series:
+          type: object
+          required: [id, title]
+          additionalProperties: false
+          properties:
+            id: { $ref: "#/components/schemas/SeriesId" }
+            title: { type: string }
+        number: { type: integer, minimum: 0 }
+        name: { type: [string, "null"] }
+        posterPath: { type: [string, "null"] }
+        airDate: { type: [string, "null"] }
+        episodeCount: { type: integer, minimum: 0 }
+        voteAverage: { type: [number, "null"] }
+        overview: { type: [string, "null"] }
+        episodes:
+          type: array
+          items: { $ref: "#/components/schemas/Episode" }
+
+    Episode:
+      type: object
+      required: [number, name, overview, airDate, runtime, stillPath, voteAverage, voteCount, kind]
+      additionalProperties: false
+      properties:
+        number: { type: integer }
+        name: { type: [string, "null"], description: "In the language asked for, else English, else Russian; `null` when TMDB has none (a client shows \"Episode 5\")." }
+        overview: { type: [string, "null"] }
+        airDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` when not known yet." }
+        runtime: { type: [integer, "null"], description: Minutes. }
+        stillPath: { type: [string, "null"], description: "A 16:9 picture from the episode, as part of an image address (`/api/images/{size}{stillPath}`, sizes `w300` or `w780`)." }
+        voteAverage: { type: [number, "null"] }
+        voteCount: { type: [integer, "null"] }
+        kind: { type: [string, "null"], description: "TMDB's episode type: standard, finale or mid_season." }
+
+    Series:
+      type: object
+      additionalProperties: false
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, firstAirDate, lastAirDate, nextAirDate, status, kind,
+        seasonCount, episodeCount, episodeRuntime, genres, countries, originalLanguage, networks, companies, ageRating, overview,
+        backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons]
+      description: A series with its details, in one language. Every field is always there; what is not known is `null` (or `[]`).
+      properties:
+        id: { $ref: "#/components/schemas/SeriesId" }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"], description: The year of the first episode. }
+        posterPath: { type: string, description: 'As in `MovieSummary`; "" when there is none.' }
+        entry:
+          description: Always `null` for now (a series can't be put in a list yet).
+          oneOf:
+            - $ref: "#/components/schemas/Entry"
+            - type: "null"
+        tmdbId: { type: integer, description: For the link to the series on TMDB; not an id to use with this API. }
+        firstAirDate: { type: [string, "null"] }
+        lastAirDate: { type: [string, "null"] }
+        nextAirDate: { type: [string, "null"], description: "The next episode's air date as TMDB knows it; `null` when none is known." }
+        status: { type: [string, "null"], description: "TMDB's status: Returning Series, Ended, Canceled, In Production, Planned or Pilot." }
+        kind: { type: [string, "null"], description: "TMDB's type: Scripted, Miniseries, Documentary, Reality, Talk Show, News, Video." }
+        seasonCount: { type: integer, description: Regular seasons (Specials not counted). }
+        episodeCount: { type: integer, description: Episodes of the regular seasons. }
+        episodeRuntime: { type: [integer, "null"], description: "The usual episode length in minutes: TMDB's own, else the most common one." }
+        genres: { type: array, items: { type: string } }
+        countries: { type: array, items: { type: string }, description: ISO 3166-1 codes of the countries the series comes from. }
+        originalLanguage: { type: [string, "null"] }
+        networks: { type: array, items: { type: string } }
+        companies: { type: array, items: { type: string }, description: The production companies in TMDB's order. }
+        ageRating:
+          description: "The age rating in the country of the answer's language (RU for ru, US for en); `null` when TMDB has none."
+          oneOf:
+            - type: object
+              required: [country, rating]
+              additionalProperties: false
+              properties:
+                country: { type: string }
+                rating: { type: string }
+            - type: "null"
+        overview: { type: [string, "null"] }
+        backdropPath: { type: [string, "null"] }
+        voteAverage: { type: [number, "null"] }
+        voteCount: { type: [integer, "null"] }
+        imdbId: { type: [string, "null"] }
+        posterCustom: { type: boolean }
+        cast: { type: array, items: { $ref: "#/components/schemas/SeriesCast" } }
+        makers: { type: array, items: { $ref: "#/components/schemas/Maker" } }
+        castCount: { type: integer }
+        crewCount: { type: integer }
+        trailer:
+          oneOf:
+            - $ref: "#/components/schemas/Video"
+            - type: "null"
+        videoCount: { type: integer }
+        seasons: { type: array, items: { $ref: "#/components/schemas/SeasonSummary" } }
 
     MovieId:
       type: string

@@ -1,0 +1,453 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"framepage/internal/publicid"
+	"framepage/internal/store"
+	"framepage/internal/tmdb"
+)
+
+// SeriesPreview is what the series page shows. Like a movie's Preview it
+// always comes from the catalog: a series that isn't there yet is imported
+// from TMDB first (every language, every season and episode).
+type SeriesPreview struct {
+	Title   store.Title
+	Info    store.SeriesInfo
+	Seasons []store.Season    // in number order, Specials (0) first
+	Entry   *store.Entry      // the user's entry, nil if not in their list
+	Credits []store.CreditRow // SummarizeSeries turns them into an answer's fields
+	Videos  []store.Video     // MainTrailer and VideosIn pick from them
+}
+
+// SeasonView is one season with its episodes.
+type SeasonView struct {
+	Title    store.Title
+	Season   store.Season
+	Episodes []store.Episode
+}
+
+// Series returns a series by its public id for the series page. A series the
+// catalog lacks is imported from TMDB first (the id encodes the TMDB id), the
+// only time this waits on TMDB. A malformed id, or one of another kind, is
+// ErrNotFound.
+func (s *Service) Series(ctx context.Context, userID int64, publicID string) (SeriesPreview, error) {
+	t, err := s.seriesOrImport(ctx, publicID)
+	if err != nil {
+		return SeriesPreview{}, err
+	}
+	ts := []store.Title{t}
+	if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
+		return SeriesPreview{}, err
+	}
+	p := SeriesPreview{Title: ts[0]}
+	if p.Info, err = s.Store.SeriesInfoOf(ctx, t.ID); err != nil {
+		return SeriesPreview{}, err
+	}
+	if p.Seasons, err = s.Store.SeasonsOf(ctx, t.ID); err != nil {
+		return SeriesPreview{}, err
+	}
+	if p.Credits, err = s.Store.CreditsOf(ctx, t.ID); err != nil {
+		return SeriesPreview{}, err
+	}
+	if p.Videos, err = s.Store.VideosOf(ctx, t.ID); err != nil {
+		return SeriesPreview{}, err
+	}
+	e, err := s.Store.EntryFor(ctx, userID, t.ID)
+	switch {
+	case err == nil:
+		p.Entry = &e
+	case !errors.Is(err, store.ErrNotFound):
+		return SeriesPreview{}, err
+	}
+	return p, nil
+}
+
+// Season returns one season of a series with its episodes. Like Series, it
+// imports a series the catalog lacks (a season's address can be the first
+// one opened). ErrNotFound when the series has no such season.
+func (s *Service) Season(ctx context.Context, publicID string, number int) (SeasonView, error) {
+	t, err := s.seriesOrImport(ctx, publicID)
+	if err != nil {
+		return SeasonView{}, err
+	}
+	seasons, err := s.Store.SeasonsOf(ctx, t.ID)
+	if err != nil {
+		return SeasonView{}, err
+	}
+	i := slices.IndexFunc(seasons, func(se store.Season) bool { return se.Number == number })
+	if i < 0 {
+		return SeasonView{}, ErrNotFound
+	}
+	eps, err := s.Store.EpisodesOf(ctx, t.ID, number)
+	if err != nil {
+		return SeasonView{}, err
+	}
+	return SeasonView{Title: t, Season: seasons[i], Episodes: eps}, nil
+}
+
+// SeriesCredits returns the full credits of a series in the catalog. It never
+// imports (the series page has already); ErrNotFound otherwise.
+func (s *Service) SeriesCredits(ctx context.Context, publicID string) ([]store.CreditRow, error) {
+	return s.creditsOf(ctx, publicID, store.TitleTypeSeries)
+}
+
+// seriesOrImport loads a series from the catalog by its public id, or imports
+// it from TMDB when the id is a TMDB series'.
+func (s *Service) seriesOrImport(ctx context.Context, publicID string) (store.Title, error) {
+	t, err := s.Store.TitleByPublicID(ctx, publicID)
+	if errors.Is(err, store.ErrNotFound) {
+		k, tmdbID, ok := publicid.Parse(publicID)
+		if !ok || k != publicid.TMDBSeries {
+			return store.Title{}, ErrNotFound
+		}
+		return s.fetchAndSaveSeries(ctx, tmdbID)
+	}
+	if err == nil && t.Type != store.TitleTypeSeries {
+		return store.Title{}, ErrNotFound
+	}
+	return t, err
+}
+
+// fetchAndSaveSeries imports a series; several people opening the same new
+// series at once share one import, as for movies.
+func (s *Service) fetchAndSaveSeries(ctx context.Context, tmdbID int) (store.Title, error) {
+	ctx = context.WithoutCancel(ctx)
+	v, err, _ := s.imports.Do("tv/"+strconv.Itoa(tmdbID), func() (any, error) {
+		if t, err := s.Store.TitleByTMDB(ctx, store.TitleTypeSeries, tmdbID); !errors.Is(err, store.ErrNotFound) {
+			return t, err
+		}
+		return s.importSeries(ctx, tmdbID)
+	})
+	if err != nil {
+		return store.Title{}, err
+	}
+	return v.(store.Title), nil
+}
+
+func (s *Service) importSeries(ctx context.Context, tmdbID int) (store.Title, error) {
+	key, err := s.key(ctx)
+	if err != nil {
+		return store.Title{}, err
+	}
+	answers := map[string]tmdb.Series{}
+	for _, lang := range Languages {
+		a, err := s.TMDB.Series(ctx, key, tmdbID, lang)
+		if errors.Is(err, tmdb.ErrNotFound) {
+			return store.Title{}, ErrNotFound
+		}
+		if err != nil {
+			return store.Title{}, err
+		}
+		if a.ID != tmdbID {
+			return store.Title{}, fmt.Errorf("tmdb answered for series %d (%s) with id %d: %w %w", tmdbID, lang, a.ID, errWrongAnswer, tmdb.ErrUnavailable)
+		}
+		answers[lang] = a
+	}
+	t := seriesFromTMDB(answers)
+	t.Videos, t.VideosChecked = s.seriesVideosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
+	return s.Store.ImportTitle(ctx, t, seriesCreditsFromTMDB(answers), s.Now())
+}
+
+// seriesVideosFromTMDB is videosFromTMDB for a series.
+func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, original string, answers map[string]tmdb.Series) ([]store.Video, bool) {
+	var all []tmdb.Video
+	for _, lang := range Languages {
+		all = append(all, answers[lang].Videos.Results...)
+	}
+	if original != "" && !slices.Contains(Languages, original) {
+		more, err := s.TMDB.SeriesVideos(ctx, key, tmdbID, original)
+		if err != nil {
+			slog.Warn("videos in the original language not imported with a series", "tmdbId", tmdbID, "err", err)
+			return nil, false
+		}
+		all = append(all, more...)
+	}
+	return storedVideos(all), true
+}
+
+// placeholderName matches what TMDB calls an episode it has no name for in a
+// language ("Episode 5", "Эпизод 5"): such a name is stored as "" so the
+// other language's real name is shown instead.
+var placeholderName = regexp.MustCompile(`^(Episode|Эпизод|Серия) \d+$`)
+
+// seriesFromTMDB builds the title with its series data from the answers in
+// every language. Language-neutral fields come from the English answer.
+func seriesFromTMDB(answers map[string]tmdb.Series) store.Title {
+	en, ok := answers["en"]
+	if !ok {
+		for _, lang := range Languages {
+			if a, ok := answers[lang]; ok {
+				en = a
+				break
+			}
+		}
+	}
+	t := store.Title{
+		Type: store.TitleTypeSeries, TMDBID: en.ID, OriginalTitle: en.OriginalName, OriginalLanguage: en.OriginalLanguage,
+		ReleaseDate: en.FirstAirDate, Year: YearOf(en.FirstAirDate), PosterPath: en.PosterPath, BackdropPath: en.BackdropPath,
+		Countries: en.OriginCountry, Companies: en.CompanyNames(), Releases: map[string]store.Release{}, FactsChecked: true,
+		Texts: map[string]store.TitleText{},
+	}
+	if t.Countries == nil {
+		t.Countries = []string{}
+	}
+	if en.ExternalIDs.IMDbID != "" {
+		id := en.ExternalIDs.IMDbID
+		t.IMDbID = &id
+	}
+	if en.VoteCount > 0 {
+		avg, n := en.VoteAverage, en.VoteCount
+		t.VoteAverage, t.VoteCount = &avg, &n
+	}
+	for _, r := range en.ContentRatings.Results {
+		if r.Country != "" && r.Rating != "" {
+			t.Releases[r.Country] = store.Release{Certification: r.Rating}
+		}
+	}
+	for lang, a := range answers {
+		t.Texts[lang] = store.TitleText{Title: a.Name, Overview: a.Overview, Genres: a.GenreNames(),
+			PosterPath: a.PosterPath, BackdropPath: a.BackdropPath}
+	}
+
+	in := &store.SeriesInput{Status: en.Status, Kind: en.Type, LastAirDate: en.LastAirDate, Networks: en.NetworkNames()}
+	if en.NextEpisodeToAir != nil {
+		in.NextAirDate = en.NextEpisodeToAir.AirDate
+	}
+	runtimes := map[int]int{}
+	for _, sum := range en.Seasons {
+		se := store.SeasonInput{Number: sum.SeasonNumber, AirDate: sum.AirDate, EpisodeCount: sum.EpisodeCount,
+			Texts: map[string]store.SeasonText{}}
+		if d, ok := en.SeasonDetails[sum.SeasonNumber]; ok {
+			se.TMDBID = d.ID
+			if d.AirDate != "" {
+				se.AirDate = d.AirDate
+			}
+			if d.VoteAverage > 0 {
+				v := d.VoteAverage
+				se.VoteAverage = &v
+			}
+			se.EpisodeCount = len(d.Episodes)
+			for _, e := range d.Episodes {
+				if e.ID <= 0 {
+					continue
+				}
+				ep := store.EpisodeInput{Number: e.EpisodeNumber, TMDBID: e.ID, AirDate: e.AirDate, StillPath: e.StillPath,
+					Kind: e.EpisodeType, Texts: map[string]store.EpisodeText{}}
+				if e.Runtime > 0 {
+					r := e.Runtime
+					ep.Runtime = &r
+					if sum.SeasonNumber > 0 {
+						runtimes[r]++
+					}
+				}
+				if e.VoteCount > 0 {
+					avg, n := e.VoteAverage, e.VoteCount
+					ep.VoteAverage, ep.VoteCount = &avg, &n
+				}
+				se.Episodes = append(se.Episodes, ep)
+			}
+		}
+		if sum.SeasonNumber > 0 {
+			in.SeasonCount++
+			in.EpisodeCount += se.EpisodeCount
+		}
+		in.Seasons = append(in.Seasons, se)
+	}
+	// Texts of seasons and episodes, from each language's own answer.
+	for lang, a := range answers {
+		for i := range in.Seasons {
+			se := &in.Seasons[i]
+			d, ok := a.SeasonDetails[se.Number]
+			if !ok {
+				continue
+			}
+			se.Texts[lang] = store.SeasonText{Name: d.Name, Overview: d.Overview, PosterPath: d.PosterPath}
+			byID := map[int]tmdb.Episode{}
+			for _, e := range d.Episodes {
+				byID[e.ID] = e
+			}
+			for j := range se.Episodes {
+				e, ok := byID[se.Episodes[j].TMDBID]
+				if !ok {
+					continue
+				}
+				name := strings.TrimSpace(e.Name)
+				if placeholderName.MatchString(name) {
+					name = ""
+				}
+				se.Episodes[j].Texts[lang] = store.EpisodeText{Name: name, Overview: e.Overview}
+			}
+		}
+	}
+	// The usual episode length: TMDB's own when it gives one, else the most
+	// common runtime of the regular episodes (the shorter one on a tie).
+	if len(en.EpisodeRunTime) > 0 && en.EpisodeRunTime[0] > 0 {
+		r := en.EpisodeRunTime[0]
+		t.Runtime = &r
+	} else {
+		best, count := 0, 0
+		for r, n := range runtimes {
+			if n > count || (n == count && r < best) {
+				best, count = r, n
+			}
+		}
+		if best > 0 {
+			t.Runtime = &best
+		}
+	}
+	t.Series = in
+	return t
+}
+
+// seriesCreditsFromTMDB turns the per-language answers about one series into
+// the credits to store: the creators (crew, job "Creator"), the cast with
+// every character they played (most episodes first, joined with " / ") and
+// their episode count, and the crew with one credit per job. The structure
+// comes from the English answer; names and characters from each language's.
+func seriesCreditsFromTMDB(answers map[string]tmdb.Series) []store.CreditInput {
+	var out []store.CreditInput
+	index := map[string]int{}
+	add := func(key string, c store.CreditInput, lang, name, character string) {
+		i, ok := index[key]
+		if !ok {
+			c.Person.Names = map[string]string{}
+			c.Characters = map[string]string{}
+			out = append(out, c)
+			i = len(out) - 1
+			index[key] = i
+		}
+		if out[i].Person.ProfilePath == "" {
+			out[i].Person.ProfilePath = c.Person.ProfilePath
+		}
+		if name != "" {
+			out[i].Person.Names[lang] = name
+		}
+		if c.Kind == store.CreditCast {
+			out[i].Characters[lang] = character
+		}
+	}
+	langs := slices.Clone(Languages)
+	slices.SortStableFunc(langs, func(a, b string) int { // English first: it sets the order
+		switch {
+		case a == "en" && b != "en":
+			return -1
+		case b == "en" && a != "en":
+			return 1
+		}
+		return 0
+	})
+	for _, lang := range langs {
+		a, ok := answers[lang]
+		if !ok {
+			continue
+		}
+		for i, c := range a.CreatedBy {
+			if c.ID <= 0 {
+				continue
+			}
+			add("creator/"+strconv.Itoa(c.ID), store.CreditInput{
+				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: "Writing"},
+				Kind:   store.CreditCrew, Department: "Writing", Job: "Creator", Position: i,
+			}, lang, c.Name, "")
+		}
+		for _, c := range a.AggregateCredits.Cast {
+			if c.ID <= 0 {
+				continue
+			}
+			var chars []string
+			for _, r := range c.Roles {
+				if r.Character != "" && !slices.Contains(chars, r.Character) {
+					chars = append(chars, r.Character)
+				}
+			}
+			n := c.TotalEpisodeCount
+			add("cast/"+strconv.Itoa(c.ID), store.CreditInput{
+				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: c.KnownFor},
+				Kind:   store.CreditCast, Department: store.CastDepartment, Job: store.CastJob, Position: c.Order, Episodes: &n,
+			}, lang, c.Name, strings.Join(chars, " / "))
+		}
+		pos := len(a.CreatedBy)
+		for _, c := range a.AggregateCredits.Crew {
+			if c.ID <= 0 {
+				continue
+			}
+			for _, j := range c.Jobs {
+				if j.Job == "" {
+					continue
+				}
+				n := j.EpisodeCount
+				add("crew/"+strconv.Itoa(c.ID)+"/"+c.Department+"/"+j.Job, store.CreditInput{
+					Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: c.KnownFor},
+					Kind:   store.CreditCrew, Department: c.Department, Job: j.Job, Position: pos, Episodes: &n,
+				}, lang, c.Name, "")
+				pos++
+			}
+		}
+	}
+	// A person with several credits gets the data of all of them.
+	people := map[int]store.PersonInput{}
+	for _, c := range out {
+		p, ok := people[c.Person.TMDBID]
+		if !ok {
+			p = store.PersonInput{TMDBID: c.Person.TMDBID, Names: map[string]string{}}
+		}
+		for lang, n := range c.Person.Names {
+			if p.Names[lang] == "" {
+				p.Names[lang] = n
+			}
+		}
+		if p.ProfilePath == "" {
+			p.ProfilePath = c.Person.ProfilePath
+		}
+		if p.KnownFor == "" {
+			p.KnownFor = c.Person.KnownFor
+		}
+		people[c.Person.TMDBID] = p
+	}
+	for i := range out {
+		out[i].Person = people[out[i].Person.TMDBID]
+	}
+	return out
+}
+
+// SeasonText is a season's texts in one language, falling back to English,
+// then Russian; a season with no name gets none (clients name it by number).
+func SeasonText(se store.Season, lang string) store.SeasonText {
+	var out store.SeasonText
+	for _, l := range []string{lang, "en", "ru"} {
+		tx := se.Texts[l]
+		if out.Name == "" {
+			out.Name = tx.Name
+		}
+		if out.Overview == "" {
+			out.Overview = tx.Overview
+		}
+		if out.PosterPath == "" {
+			out.PosterPath = tx.PosterPath
+		}
+	}
+	return out
+}
+
+// EpisodeText is an episode's texts in one language, with the same fallback.
+func EpisodeText(e store.Episode, lang string) store.EpisodeText {
+	var out store.EpisodeText
+	for _, l := range []string{lang, "en", "ru"} {
+		tx := e.Texts[l]
+		if out.Name == "" {
+			out.Name = tx.Name
+		}
+		if out.Overview == "" {
+			out.Overview = tx.Overview
+		}
+	}
+	return out
+}

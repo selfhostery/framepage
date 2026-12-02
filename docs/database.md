@@ -17,6 +17,11 @@ erDiagram
     titles ||--o{ title_ratings : "is rated by"
     titles ||--o{ credits : "has"
     titles ||--o{ title_videos : "has videos"
+    titles ||--o| series : "is a series with"
+    titles ||--o{ seasons : "has"
+    titles ||--o{ episodes : "has"
+    seasons ||--o{ season_texts : "has texts in"
+    episodes ||--o{ episode_texts : "has texts in"
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
     people ||--o{ person_filmography : "has films in"
@@ -53,7 +58,7 @@ erDiagram
     titles {
         INTEGER id PK
         TEXT public_id UK "the id addresses use"
-        TEXT type "movie (more types later)"
+        TEXT type "movie | series"
         INTEGER tmdb_id UK "with type"
         TEXT original_title
         TEXT original_language
@@ -77,6 +82,51 @@ erDiagram
         TEXT releases "JSON: country to date and age rating"
         TEXT facts_checked_at "NULL = facts never fetched"
         TEXT videos_checked_at "NULL = videos never fetched"
+    }
+    series {
+        INTEGER title_id PK, FK
+        TEXT status "TMDB's: Returning Series, Ended, ..."
+        TEXT kind "TMDB's type: Scripted, Miniseries, ..."
+        TEXT last_air_date
+        TEXT next_air_date "'' = none known"
+        INTEGER season_count "regular seasons"
+        INTEGER episode_count "regular episodes"
+        TEXT networks "JSON list of names"
+    }
+    seasons {
+        INTEGER id PK
+        INTEGER title_id FK "unique with number"
+        INTEGER number "0 = Specials"
+        INTEGER tmdb_id
+        TEXT air_date
+        INTEGER episode_count
+        REAL vote_average
+    }
+    season_texts {
+        INTEGER season_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT name
+        TEXT overview
+        TEXT poster_path
+    }
+    episodes {
+        INTEGER id PK
+        INTEGER title_id FK "unique with season_number, number"
+        INTEGER season_number
+        INTEGER number
+        INTEGER tmdb_id UK
+        TEXT air_date "'' = not known yet"
+        INTEGER runtime "minutes"
+        TEXT still_path
+        REAL vote_average
+        INTEGER vote_count
+        TEXT kind "standard | finale | mid_season"
+    }
+    episode_texts {
+        INTEGER episode_id PK, FK
+        TEXT lang PK "ru | en"
+        TEXT name "'' = no name in that language"
+        TEXT overview
     }
     title_videos {
         INTEGER title_id PK, FK
@@ -155,6 +205,7 @@ erDiagram
         TEXT department
         TEXT job
         INTEGER position
+        INTEGER episodes "series only"
     }
     credit_texts {
         INTEGER credit_id PK, FK
@@ -279,13 +330,13 @@ Example row:
 
 ### `titles` — the shared catalog
 
-Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it in their list; nobody can tell who added what. For now every row is a movie; series, books and the rest will use the same table (`type`). A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while someone lists it.
+Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it in their list; nobody can tell who added what. A row is a movie or, since `0017`, a TV series (`type`); books and the rest will use the same table. For a series the movie columns mean: `original_title` its original name, `release_date` and `year` the first episode's, `runtime` the usual episode length, `countries` the countries it comes from, `companies` the production companies, `releases` the age ratings by country (`{"US": {"certification": "TV-MA"}}`, no dates); `budget`, `revenue` and the franchise stay `NULL`. A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while someone lists it.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | the work's id in Framepage |
 | `public_id` | TEXT | unique; set for every row (added in migration 8, so nullable in the schema) | the id people and clients see (`/movies/n8q90q3jgz`): 10 characters of lower-case Crockford base32 that **encode** the source, the type and the source's own id (a reversible mix with a fixed key, see `internal/publicid`), so the same movie has the same id on every server, and the server can turn an id back into the TMDB id and give an id to a TMDB movie before it is in the catalog. Written with the row and never changed |
-| `type` | TEXT | not null | `movie` (more later) |
+| `type` | TEXT | not null | `movie` or `series` |
 | `tmdb_id` | INTEGER | not null; unique together with `type` | the work's id on TMDB |
 | `original_title` | TEXT | not null | the title in the original language |
 | `original_language` | TEXT | not null, default `''` | the original language code, e.g. `ja` |
@@ -315,6 +366,107 @@ Example row:
 | id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` |
+
+### `series` — what only a TV series has
+
+Added in `0017_series.sql`. One row per series (a `titles` row of the type `series`), written with it in the import's transaction. Deleting the title deletes it.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `title_id` | INTEGER | primary key, → `titles.id`, `ON DELETE CASCADE` | the series |
+| `status` | TEXT | not null, default `''` | TMDB's status: `Returning Series`, `Ended`, `Canceled`, `In Production`, `Planned`, `Pilot` |
+| `kind` | TEXT | not null, default `''` | TMDB's type: `Scripted`, `Miniseries`, `Documentary`, `Reality`, `Talk Show`, `News`, `Video` |
+| `last_air_date` | TEXT | not null, default `''` | the latest aired episode's date, `YYYY-MM-DD` |
+| `next_air_date` | TEXT | not null, default `''` | the next episode's date as TMDB knows it; `''` = none known |
+| `season_count` | INTEGER | not null, default 0 | regular seasons (Specials not counted) |
+| `episode_count` | INTEGER | not null, default 0 | episodes of the regular seasons |
+| `networks` | TEXT | not null, default `'[]'` | JSON list of the networks' names, in TMDB's order |
+
+Example row:
+
+| title_id | status | kind | last_air_date | next_air_date | season_count | episode_count | networks |
+|---|---|---|---|---|---|---|---|
+| 3 | `Returning Series` | `Scripted` | `2025-03-21` | `''` | 2 | 19 | `["Example Network"]` |
+
+### `seasons` — a series' seasons
+
+Added in `0017_series.sql`. One row per season, **replaced as a whole** with every import of the series (nothing links to a season's row). Season `0` is TMDB's *Specials*.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | |
+| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE`; unique with `number` | the series |
+| `number` | INTEGER | not null | the season's number; `0` = Specials |
+| `tmdb_id` | INTEGER | not null, default 0 | TMDB's id of the season |
+| `air_date` | TEXT | not null, default `''` | the first episode's date |
+| `episode_count` | INTEGER | not null, default 0 | how many episodes it has |
+| `vote_average` | REAL | nullable | TMDB's average vote; `NULL` when none |
+
+Example row:
+
+| id | title_id | number | tmdb_id | air_date | episode_count | vote_average |
+|---|---|---|---|---|---|---|
+| 1 | 3 | 1 | 3002 | `2022-02-18` | 9 | 8.2 |
+
+### `season_texts` — a season's name, overview and poster per language
+
+Added in `0017_series.sql`. TMDB localizes a season's name and overview and picks its poster per language. A language without a value falls back to English, then Russian; a season with no poster at all shows the series' poster.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `season_id` | INTEGER | primary key with `lang`, → `seasons.id`, `ON DELETE CASCADE` | the season |
+| `lang` | TEXT | primary key with `season_id` | `ru` or `en` |
+| `name` | TEXT | not null, default `''` | `Season 1`, `Specials`, or the season's own name |
+| `overview` | TEXT | not null, default `''` | |
+| `poster_path` | TEXT | not null, default `''` | a TMDB image path |
+
+Example row:
+
+| season_id | lang | name | overview | poster_path |
+|---|---|---|---|---|
+| 1 | `en` | `Season 1` | `The first season.` | `/example-s1.jpg` |
+
+### `episodes` — a series' episodes
+
+Added in `0017_series.sql`. One row per episode. An import of the series **keeps an episode's row** when TMDB still lists it (matched by `tmdb_id`, even if it got another number or moved to another season), so what will link to episodes (a user's progress) survives a refresh; episodes TMDB no longer lists are deleted.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | |
+| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE`; unique with `season_number` and `number` | the series |
+| `season_number` | INTEGER | not null | the season it is in (`seasons.number`) |
+| `number` | INTEGER | not null | its number in the season |
+| `tmdb_id` | INTEGER | not null, unique | TMDB's id of the episode |
+| `air_date` | TEXT | not null, default `''` | `YYYY-MM-DD`; `''` = not known yet |
+| `runtime` | INTEGER | nullable | minutes |
+| `still_path` | TEXT | not null, default `''` | a 16:9 picture from the episode, a TMDB image path |
+| `vote_average` | REAL | nullable | TMDB's average vote |
+| `vote_count` | INTEGER | nullable | the number of votes |
+| `kind` | TEXT | not null, default `''` | TMDB's `episode_type`: `standard`, `finale` or `mid_season` |
+
+Example row:
+
+| id | title_id | season_number | number | tmdb_id | air_date | runtime | still_path | vote_average | vote_count | kind |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 1 | 1 | 4101 | `2022-02-18` | 57 | `/example-still.jpg` | 8.1 | 120 | `standard` |
+
+### `episode_texts` — an episode's name and overview per language
+
+Added in `0017_series.sql`. Replaced with every import of the series. TMDB calls an episode it has no name for in a language "Episode 5" / "Эпизод 5"; such a name is stored as `''`, so the name in the other language is shown instead.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `episode_id` | INTEGER | primary key with `lang`, → `episodes.id`, `ON DELETE CASCADE` | the episode |
+| `lang` | TEXT | primary key with `episode_id` | `ru` or `en` |
+| `name` | TEXT | not null, default `''` | `''` = no name in that language |
+| `overview` | TEXT | not null, default `''` | |
+
+Example rows:
+
+| episode_id | lang | name | overview |
+|---|---|---|---|
+| 1 | `en` | `Example episode` | `A short example.` |
+| 1 | `ru` | `''` | `''` |
 
 ### `title_videos` — a movie's videos
 
@@ -499,6 +651,7 @@ Added in `0011_people_credits.sql`. One row per credit: a cast member gets one r
 | `department` | TEXT | not null | `Acting` for cast; TMDB's department for crew (`Directing`, `Writing`, `Production`, `Sound`, `Camera`, …) |
 | `job` | TEXT | not null | `Actor` for cast; TMDB's English job name for crew (`Director`, `Screenplay`, `Producer`, …) |
 | `position` | INTEGER | not null | TMDB's billing `order` for cast (0 is the lead); the place in TMDB's list for crew |
+| `episodes` | INTEGER | nullable | series only: how many episodes the person is in (in that job, for crew); `NULL` for movies. Added in `0017`. A series' cast has one row per actor with all their characters in `credit_texts` joined with " / ", from TMDB's `aggregate_credits` over all seasons; its creators are crew with the job `Creator` |
 
 Indexes: `credits_title` on (`title_id`, `kind`, `position`) — a movie's credits in order; `credits_person` on `person_id` — a person's credits.
 
@@ -506,11 +659,12 @@ Which crew are the "makers" shown first, and the order of departments in the ful
 
 Example rows:
 
-| id | title_id | person_id | kind | department | job | position |
-|---|---|---|---|---|---|---|
-| 1 | 1 | 2 | `cast` | `Acting` | `Actor` | 0 |
-| 2 | 1 | 1 | `crew` | `Directing` | `Director` | 0 |
-| 3 | 1 | 1 | `crew` | `Writing` | `Screenplay` | 1 |
+| id | title_id | person_id | kind | department | job | position | episodes |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 | 2 | `cast` | `Acting` | `Actor` | 0 | `NULL` |
+| 2 | 1 | 1 | `crew` | `Directing` | `Director` | 0 | `NULL` |
+| 3 | 1 | 1 | `crew` | `Writing` | `Screenplay` | 1 | `NULL` |
+| 4 | 3 | 2 | `cast` | `Acting` | `Actor` | 0 | 19 |
 
 ### `credit_texts` — characters per language
 
@@ -667,3 +821,4 @@ Example rows on a fresh database:
 | `0014_franchises.sql` | `franchises`, `franchise_texts` (a movie collection's name, overview and movies per language); `titles.franchise_id` and `titles.franchise_checked_at`. Existing movies get their franchise from a background task at server start |
 | `0015_movie_facts.sql` | `titles.budget`, `revenue`, `companies`, `releases` and `facts_checked_at` (the facts shown beside a movie). Existing movies get them from a background task at server start |
 | `0016_movie_videos.sql` | `title_videos` (a movie's YouTube videos: trailers, teasers, clips) and `titles.videos_checked_at`. Existing movies get their videos from a background task at server start |
+| `0017_series.sql` | TV series: `series`, `seasons`, `season_texts`, `episodes`, `episode_texts`, and `credits.episodes` (how many episodes a person is in); a series itself is a `titles` row of the type `series` |

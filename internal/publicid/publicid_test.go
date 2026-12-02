@@ -67,6 +67,26 @@ func TestCollectionIDs(t *testing.T) {
 	}
 }
 
+// A series is a fourth kind: TMDB numbers series apart from movies, so the
+// same number must give a different id.
+func TestSeriesIDs(t *testing.T) {
+	for _, n := range []int{1, 95396, MaxSourceID} {
+		id, ok := For(TMDBSeries, n)
+		if !ok || !Valid(id) {
+			t.Fatalf("For(%d) = %q, %v", n, id, ok)
+		}
+		k, got, ok := Parse(id)
+		if !ok || k != TMDBSeries || got != n {
+			t.Fatalf("Parse(%q) = %v %d %v, want %d", id, k, got, ok, n)
+		}
+		for _, other := range []Kind{TMDBMovie, TMDBPerson, TMDBCollection} {
+			if MustFor(other, n) == id {
+				t.Fatalf("a series shares the id %q with a %s", id, other.Type)
+			}
+		}
+	}
+}
+
 func TestNeighboursLookUnrelated(t *testing.T) {
 	a, b := MustFor(TMDBMovie, 27205), MustFor(TMDBMovie, 27206)
 	same := 0

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// TitleTypeMovie is the only type in the MVP; series, books… come later.
+// TitleTypeMovie is a movie (TitleTypeSeries, in series.go, a TV series).
 const TitleTypeMovie = "movie"
 
 // Title is a work in the shared catalog.
@@ -44,8 +44,12 @@ type Title struct {
 	// never fills them (VideosOf does).
 	Videos        []Video
 	VideosChecked bool
-	CreatedAt     time.Time
-	RefreshedAt   time.Time
+	// Series is saved with a series (its facts, seasons and episodes) when it
+	// is not nil. Reading a title never fills it (SeriesInfoOf, SeasonsOf and
+	// EpisodesOf do).
+	Series      *SeriesInput
+	CreatedAt   time.Time
+	RefreshedAt time.Time
 	// Texts by language ("ru", "en").
 	Texts map[string]TitleText
 	// PosterChoices (language → poster path) are the viewing user's own
@@ -350,6 +354,11 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 			return Title{}, err
 		}
 	}
+	if t.Series != nil {
+		if err := saveSeries(ctx, tx, id, *t.Series); err != nil {
+			return Title{}, err
+		}
+	}
 	// The directors' names, in every language, are searchable too.
 	directors, err := directorNames(ctx, tx, id)
 	if err != nil {
@@ -424,8 +433,9 @@ func ftsQuery(q string) string {
 	return strings.Join(parts, " ")
 }
 
-// SearchTitles finds works in the catalog by any of their titles. Works in the
-// user's list come first.
+// SearchTitles finds movies in the catalog by any of their titles. Movies in
+// the user's list come first. Series join the search together with their
+// screens (docs/tv-series.md).
 func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]SearchHit, error) {
 	q := ftsQuery(query)
 	if q == "" {
@@ -436,9 +446,9 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 		FROM titles_fts f
 		JOIN titles t ON t.id = f.rowid
 		LEFT JOIN list_entries e ON e.title_id = t.id AND e.user_id = ?
-		WHERE titles_fts MATCH ?
+		WHERE titles_fts MATCH ? AND t.type = ?
 		ORDER BY e.status IS NULL, bm25(titles_fts), t.vote_count DESC
-		LIMIT ?`, userID, q, limit)
+		LIMIT ?`, userID, q, TitleTypeMovie, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
@@ -520,17 +530,18 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	return out, rows.Err()
 }
 
-// CatalogPage is one page of the whole catalog (the administrator's view):
+// CatalogPage is one page of the catalog's movies (the administrator's view):
 // newest first, optionally narrowed by a title search. Total counts every
 // match, not only this page. Nothing about lists or users is read.
 func (s *Store) CatalogPage(ctx context.Context, query string, offset, limit int) (titles []Title, total int, err error) {
-	from, args := `FROM titles t`, []any{}
+	// Movies only until the administrator's catalog has a page for series.
+	from, args := `FROM titles t WHERE t.type = ?`, []any{TitleTypeMovie}
 	if strings.TrimSpace(query) != "" {
 		q := ftsQuery(query)
 		if q == "" {
 			return nil, 0, nil
 		}
-		from, args = `FROM titles_fts f JOIN titles t ON t.id = f.rowid WHERE titles_fts MATCH ?`, []any{q}
+		from, args = `FROM titles_fts f JOIN titles t ON t.id = f.rowid WHERE titles_fts MATCH ? AND t.type = ?`, []any{q, TitleTypeMovie}
 	}
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("catalog count: %w", err)

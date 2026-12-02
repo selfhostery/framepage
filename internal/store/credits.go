@@ -38,6 +38,7 @@ type CreditInput struct {
 	Job        string
 	Position   int               // billing order for cast; the order in TMDB's list for crew
 	Characters map[string]string // language → character (cast only)
+	Episodes   *int              // how many episodes (series only), nil for a movie
 }
 
 // CreditRow is a stored credit with its person, every language's texts kept
@@ -53,6 +54,7 @@ type CreditRow struct {
 	Job         string
 	Position    int
 	Characters  map[string]string
+	Episodes    *int // series only
 }
 
 // replaceCredits makes credits the movie's whole set: the old ones go, people
@@ -73,8 +75,8 @@ func replaceCredits(ctx context.Context, tx *sql.Tx, titleID int64, credits []Cr
 		}
 		var id int64
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO credits (title_id, person_id, kind, department, job, position) VALUES (?, ?, ?, ?, ?, ?)
-			RETURNING id`, titleID, pid, c.Kind, c.Department, c.Job, c.Position).Scan(&id); err != nil {
+			INSERT INTO credits (title_id, person_id, kind, department, job, position, episodes) VALUES (?, ?, ?, ?, ?, ?, ?)
+			RETURNING id`, titleID, pid, c.Kind, c.Department, c.Job, c.Position, c.Episodes).Scan(&id); err != nil {
 			return fmt.Errorf("insert credit: %w", err)
 		}
 		for lang, character := range c.Characters {
@@ -117,12 +119,12 @@ func upsertPerson(ctx context.Context, tx *sql.Tx, p PersonInput, now time.Time)
 	return id, nil
 }
 
-// directorNames lists the names, in every language, of a movie's directors,
-// for the search index.
+// directorNames lists the names, in every language, of a movie's directors
+// or a series' creators, for the search index.
 func directorNames(ctx context.Context, tx *sql.Tx, titleID int64) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT pt.name FROM credits c JOIN person_texts pt ON pt.person_id = c.person_id
-		WHERE c.title_id = ? AND c.kind = 'crew' AND c.job = 'Director' ORDER BY c.position, pt.lang`, titleID)
+		WHERE c.title_id = ? AND c.kind = 'crew' AND c.job IN ('Director', 'Creator') ORDER BY c.position, pt.lang`, titleID)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +144,7 @@ func directorNames(ctx context.Context, tx *sql.Tx, titleID int64) ([]string, er
 // TMDB's order.
 func (s *Store) CreditsOf(ctx context.Context, titleID int64) ([]CreditRow, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT c.id, c.person_id, p.public_id, p.profile_path, p.known_for, c.kind, c.department, c.job, c.position
+		SELECT c.id, c.person_id, p.public_id, p.profile_path, p.known_for, c.kind, c.department, c.job, c.position, c.episodes
 		FROM credits c JOIN people p ON p.id = c.person_id
 		WHERE c.title_id = ? ORDER BY c.kind, c.position, c.id`, titleID)
 	if err != nil {
@@ -154,8 +156,13 @@ func (s *Store) CreditsOf(ctx context.Context, titleID int64) ([]CreditRow, erro
 	for rows.Next() {
 		var id int64
 		var r CreditRow
-		if err := rows.Scan(&id, &r.PersonID, &r.PersonPub, &r.ProfilePath, &r.KnownFor, &r.Kind, &r.Department, &r.Job, &r.Position); err != nil {
+		var episodes sql.NullInt64
+		if err := rows.Scan(&id, &r.PersonID, &r.PersonPub, &r.ProfilePath, &r.KnownFor, &r.Kind, &r.Department, &r.Job, &r.Position, &episodes); err != nil {
 			return nil, err
+		}
+		if episodes.Valid {
+			n := int(episodes.Int64)
+			r.Episodes = &n
 		}
 		out = append(out, r)
 		ids = append(ids, id)

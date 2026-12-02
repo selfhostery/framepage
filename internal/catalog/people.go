@@ -229,7 +229,7 @@ func groupFilmography(credits []store.FilmCredit, known map[int]store.KnownTMDB)
 		case c.Kind == store.CreditCast:
 			key, label = "cast", store.CastJob
 		default:
-			if g, _, ok := keyJob(c.Job); ok {
+			if g, _, ok := keyJob(keyJobs, c.Job); ok {
 				key, order, label = "key/"+strconv.Itoa(g), [3]int{1, g, 0}, keyJobs[g][0]
 			} else {
 				key, order = "job/"+c.Department+"/"+c.Job, [3]int{2, departmentRank(c.Department), 0}
@@ -293,8 +293,8 @@ func groupFilmography(credits []store.FilmCredit, known map[int]store.KnownTMDB)
 				fi.Jobs = append(fi.Jobs, j)
 			}
 			slices.SortFunc(fi.Jobs, func(a, b string) int {
-				_, ra, oka := keyJob(a)
-				_, rb, okb := keyJob(b)
+				_, ra, oka := keyJob(keyJobs, a)
+				_, rb, okb := keyJob(keyJobs, b)
 				switch {
 				case oka && okb && ra != rb:
 					return cmp.Compare(ra, rb)
