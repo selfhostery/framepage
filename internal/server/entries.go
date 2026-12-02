@@ -1,11 +1,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
-	"slices"
 	"time"
 
 	"framepage/internal/catalog"
@@ -35,7 +35,17 @@ func (o *optionalRating) UnmarshalJSON(b []byte) error {
 // id. A malformed id and one the catalog doesn't have are answered like a movie
 // that is not in the user's list.
 func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := s.movies.TitleID(r.Context(), r.PathValue("id"))
+	return s.idParam(w, r, s.movies.TitleID)
+}
+
+// listTitleIDParam is titleIDParam for the list's endpoints, which take a
+// movie or a series.
+func (s *server) listTitleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	return s.idParam(w, r, s.movies.ListTitleID)
+}
+
+func (s *server) idParam(w http.ResponseWriter, r *http.Request, resolve func(context.Context, string) (int64, error)) (int64, bool) {
+	id, err := resolve(r.Context(), r.PathValue("id"))
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_in_list", "this movie is not in your list")
@@ -104,7 +114,7 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	titleID, ok := s.titleIDParam(w, r)
+	titleID, ok := s.listTitleIDParam(w, r)
 	if !ok {
 		return
 	}
@@ -122,7 +132,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 		p.add("status", problemInvalid)
 	case req.Status.set:
 		patch.Status = req.Status.ptr()
-		if !slices.Contains(catalog.MovieStatuses, req.Status.value) {
+		if !catalog.KnownStatus(req.Status.value) {
 			p.add("status", problemInvalid)
 		}
 	}
@@ -155,7 +165,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 // The movie stays in the shared catalog.
 func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	titleID, ok := s.titleIDParam(w, r)
+	titleID, ok := s.listTitleIDParam(w, r)
 	if !ok {
 		return
 	}
@@ -172,7 +182,7 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 // Never replaces: an existing entry is 409 already_in_list and stays as it is.
 func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	titleID, ok := s.titleIDParam(w, r)
+	titleID, ok := s.listTitleIDParam(w, r)
 	if !ok {
 		return
 	}
@@ -188,7 +198,7 @@ func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := problems{}
-	if !slices.Contains(catalog.MovieStatuses, req.Status) {
+	if !catalog.KnownStatus(req.Status) {
 		p.add("status", problemInvalid)
 	}
 	if req.Rating != nil {

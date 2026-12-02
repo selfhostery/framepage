@@ -10,6 +10,8 @@ erDiagram
     users ||--o{ access_tokens : "creates"
     users ||--o{ list_entries : "keeps in a list"
     users ||--o{ poster_choices : "picks posters"
+    users ||--o{ episode_watches : "watched"
+    episodes ||--o{ episode_watches : "is watched in"
     titles ||--o{ poster_choices : "has own posters"
     titles ||--o{ list_entries : "is listed in"
     titles ||--o{ title_texts : "has texts in"
@@ -215,10 +217,15 @@ erDiagram
     list_entries {
         INTEGER user_id PK, FK
         INTEGER title_id PK, FK
-        TEXT status "planning | completed | dropped"
+        TEXT status "planning | watching | paused | completed | dropped"
         INTEGER rating "half points 1-20, NULL = none"
         TEXT added_at
         TEXT updated_at
+    }
+    episode_watches {
+        INTEGER user_id PK, FK
+        INTEGER episode_id PK, FK
+        TEXT watched_at
     }
     poster_choices {
         INTEGER user_id PK, FK
@@ -685,13 +692,13 @@ Example rows:
 
 ### `list_entries` — users' lists
 
-Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `rating` column). A user's own list: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
+Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `rating` column) and in `0018_series_progress.sql` (the series' statuses). A user's own list: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose list; deleting the account deletes its list |
 | `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the work; a work that is in somebody's list can't be deleted from the catalog |
-| `status` | TEXT | not null, one of `planning`, `completed`, `dropped` (a `CHECK`) | where a movie stands: plan to watch, watched, dropped. The allowed set is the movie's statuses (`catalog.MovieStatuses` in the code); series and books will add their own with a new migration |
+| `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a work stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie only `planning`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the list as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended series whose every episode is watched becomes `completed` |
 | `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Before `0006` it held whole points 1 to 10; that migration doubled them. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page. **Always `NULL` while `status` is `planning`**: the app refuses a rating for a planned work and clears it when an entry moves to `planning` (`0009` cleared the ratings planned entries had) |
 | `added_at` | TEXT | not null | when it was added; My list shows the newest first |
 | `updated_at` | TEXT | not null | when the entry last changed |
@@ -706,6 +713,22 @@ Example row:
 |---|---|---|---|---|---|
 | 2 | 1 | `planning` | `NULL` | `2026-11-29T15:20:11.050Z` | `2026-11-29T15:20:11.050Z` |
 | 2 | 2 | `completed` | `15` (7.5 out of 10) | `2026-11-29T15:22:40.310Z` | `2026-11-29T15:31:02.774Z` |
+
+### `episode_watches` — the episodes a user watched
+
+Added in `0018_series_progress.sql`. One row per user and watched episode. **Private** like `list_entries`. A user's progress in a series, what is up next and the counts per season are computed from it (only regular episodes count, not Specials). The rows stay when the series is removed from the list, so "Undo" and marking again bring the progress back; deleting the account or the episode deletes them.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `user_id` | INTEGER | primary key with `episode_id`, → `users.id`, `ON DELETE CASCADE` | who watched |
+| `episode_id` | INTEGER | primary key with `user_id`, → `episodes.id`, `ON DELETE CASCADE`, indexed | the episode |
+| `watched_at` | TEXT | not null | when it was marked; marking again keeps the first time |
+
+Example row:
+
+| user_id | episode_id | watched_at |
+|---|---|---|
+| 2 | 1 | `2026-12-02T20:15:00.000Z` |
 
 ### `poster_choices` — a user's own posters
 
@@ -822,3 +845,4 @@ Example rows on a fresh database:
 | `0015_movie_facts.sql` | `titles.budget`, `revenue`, `companies`, `releases` and `facts_checked_at` (the facts shown beside a movie). Existing movies get them from a background task at server start |
 | `0016_movie_videos.sql` | `title_videos` (a movie's YouTube videos: trailers, teasers, clips) and `titles.videos_checked_at`. Existing movies get their videos from a background task at server start |
 | `0017_series.sql` | TV series: `series`, `seasons`, `season_texts`, `episodes`, `episode_texts`, and `credits.episodes` (how many episodes a person is in); a series itself is a `titles` row of the type `series` |
+| `0018_series_progress.sql` | `list_entries.status` also takes `watching` and `paused` (the table is rebuilt for the new `CHECK`); `episode_watches` |

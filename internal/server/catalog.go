@@ -395,7 +395,9 @@ func toCreditsJSON(full catalog.Full) creditsJSON {
 }
 
 // POST /api/list?lang=… {"id": "n8q90q3jgz", "status": "planning"} → 201
-// (added) or 200 (already in the list, unchanged) with the movie and its entry.
+// (added) or 200 (already in the list, unchanged) with the movie or series and
+// its entry. The status must be one of the title's type (a movie can't be
+// watching).
 func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	var req struct {
@@ -415,7 +417,7 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case req.Status == "":
 		p.add("status", problemRequired)
-	case !slices.Contains(catalog.MovieStatuses, req.Status):
+	case !catalog.KnownStatus(req.Status):
 		p.add("status", problemInvalid)
 	}
 	if len(p) > 0 {
@@ -425,7 +427,14 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	e, t, created, err := s.movies.Add(r.Context(), u.ID, req.ID, req.Status)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
+		if k, _, _ := publicid.Parse(req.ID); k == publicid.TMDBSeries {
+			writeError(w, http.StatusNotFound, "series_not_found", "TMDB has no such series")
+			return
+		}
 		writeError(w, http.StatusNotFound, "movie_not_found", "TMDB has no such movie")
+		return
+	case errors.Is(err, catalog.ErrBadStatus):
+		writeValidation(w, problems{"status": problemInvalid})
 		return
 	case err != nil:
 		if !s.writeTMDBError(w, err) {
@@ -440,15 +449,26 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, toSummaryJSON(t, langOf(r), &e))
 }
 
-// GET /api/list?lang=…&status=all|planning|…&sort=added|title|year|rating →
+// listItemJSON is an item of the list: a series' carries its progress.
+type listItemJSON struct {
+	movieSummaryJSON
+	Progress *progressJSON `json:"progress,omitempty"`
+}
+
+// GET /api/list?lang=…&type=movie|series&status=all|planning|…&sort=added|title|year|rating →
 // {"items": [...], "counts": {"all": N, "planning": n, …}}. Counts cover the
 // whole list, whatever the filter. Defaults: every status, newest added first.
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := r.URL.Query()
-	opts := catalog.ListOptions{Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r)}
+	opts := catalog.ListOptions{Type: q.Get("type"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r)}
+	if opts.Type == "" {
+		opts.Type = store.TitleTypeMovie
+	}
 	p := problems{}
-	if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.MovieStatuses, opts.Status) {
+	if opts.Type != store.TitleTypeMovie && opts.Type != store.TitleTypeSeries {
+		p.add("type", problemInvalid)
+	} else if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.StatusesFor(opts.Type), opts.Status) {
 		p.add("status", problemInvalid)
 	}
 	if opts.Sort != "" && !slices.Contains(catalog.Sorts, opts.Sort) {
@@ -463,10 +483,20 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	out := make([]movieSummaryJSON, 0, len(res.Items))
+	out := make([]listItemJSON, 0, len(res.Items))
 	for _, it := range res.Items {
 		e := it.Entry
-		out = append(out, toSummaryJSON(it.Title, opts.Lang, &e))
+		item := listItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e)}
+		if p, ok := res.Progress[it.TitleID]; ok {
+			var next *store.Episode
+			if p.UpNext != nil {
+				if ep, ok := res.UpNext[p.UpNext.ID]; ok {
+					next = &ep
+				}
+			}
+			item.Progress = toProgressJSON(p, next, opts.Lang)
+		}
+		out = append(out, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts})
 }

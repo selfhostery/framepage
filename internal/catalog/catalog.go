@@ -28,6 +28,7 @@ var (
 	ErrNoKey     = errors.New("catalog: no TMDB key configured")
 	ErrBadStatus = errors.New("catalog: unknown status")
 	ErrBadSort   = errors.New("catalog: unknown sort")
+	ErrBadType   = errors.New("catalog: unknown type")
 	ErrNotFound  = errors.New("catalog: movie, series or person not found")
 )
 
@@ -79,6 +80,10 @@ type Store interface {
 	SeriesInfoOf(ctx context.Context, titleID int64) (store.SeriesInfo, error)
 	SeasonsOf(ctx context.Context, titleID int64) ([]store.Season, error)
 	EpisodesOf(ctx context.Context, titleID int64, season int) ([]store.Episode, error)
+	EpisodeRefsOf(ctx context.Context, titleIDs []int64) (map[int64][]store.EpisodeRef, error)
+	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
+	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
+	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -92,8 +97,17 @@ var ErrRatingNotAllowed = errors.New("catalog: no rating while planning")
 // Moving it to planning removes the rating; rating a planned movie is
 // ErrRatingNotAllowed.
 func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch) (store.Entry, error) {
-	if p.Status != nil && !slices.Contains(MovieStatuses, *p.Status) {
-		return store.Entry{}, ErrBadStatus
+	if p.Status != nil {
+		t, err := s.Store.TitleByID(ctx, titleID)
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Entry{}, ErrNotInList
+		}
+		if err != nil {
+			return store.Entry{}, err
+		}
+		if !slices.Contains(StatusesFor(typeOf(t)), *p.Status) {
+			return store.Entry{}, ErrBadStatus
+		}
 	}
 	e, err := s.Store.UpdateEntry(ctx, userID, titleID, p, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
@@ -122,17 +136,17 @@ var ErrAlreadyInList = errors.New("catalog: already in your list")
 // Restore puts an entry back exactly as it was (undo of Remove). If the movie
 // is in the list again, nothing changes: ErrAlreadyInList.
 func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, error) {
-	if !slices.Contains(MovieStatuses, e.Status) {
+	t, err := s.Store.TitleByID(ctx, e.TitleID)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Entry{}, ErrNotFound
+	} else if err != nil {
+		return store.Entry{}, err
+	}
+	if !slices.Contains(StatusesFor(typeOf(t)), e.Status) {
 		return store.Entry{}, ErrBadStatus
 	}
 	if e.Rating != nil && !store.RatingAllowed(e.Status) {
 		return store.Entry{}, ErrRatingNotAllowed
-	}
-	// Only movies can be in a list for now; series get their statuses first.
-	if t, err := s.Store.TitleByID(ctx, e.TitleID); errors.Is(err, store.ErrNotFound) || (err == nil && t.Type != store.TitleTypeMovie) {
-		return store.Entry{}, ErrNotFound
-	} else if err != nil {
-		return store.Entry{}, err
 	}
 	e.UpdatedAt = s.Now()
 	if e.AddedAt.IsZero() {
@@ -324,6 +338,15 @@ func (s *Service) TitleID(ctx context.Context, publicID string) (int64, error) {
 	return s.titleIDOf(ctx, publicID, store.TitleTypeMovie)
 }
 
+// ListTitleID is TitleID for a title that can be in a list: a movie or a series.
+func (s *Service) ListTitleID(ctx context.Context, publicID string) (int64, error) {
+	id, err := s.titleIDOf(ctx, publicID, store.TitleTypeMovie)
+	if errors.Is(err, ErrNotFound) {
+		return s.titleIDOf(ctx, publicID, store.TitleTypeSeries)
+	}
+	return id, err
+}
+
 // titleIDOf is TitleID for a title of the given type.
 func (s *Service) titleIDOf(ctx context.Context, publicID, typ string) (int64, error) {
 	if !publicid.Valid(publicID) {
@@ -389,12 +412,28 @@ func (s *Service) CatalogPage(ctx context.Context, query string, offset, limit i
 // the catalog yet, its data is fetched from TMDB in every language and saved
 // first. created is false if it was already in the list (left unchanged).
 func (s *Service) Add(ctx context.Context, userID int64, publicID, status string) (store.Entry, store.Title, bool, error) {
-	if !slices.Contains(MovieStatuses, status) {
+	// The id tells the type, so a status the type doesn't have is refused
+	// before anything is imported.
+	k, _, _ := publicid.Parse(publicID)
+	typ := store.TitleTypeMovie
+	if k == publicid.TMDBSeries {
+		typ = store.TitleTypeSeries
+	}
+	if !slices.Contains(StatusesFor(typ), status) {
 		return store.Entry{}, store.Title{}, false, ErrBadStatus
 	}
-	t, err := s.titleOrImport(ctx, publicID)
+	var t store.Title
+	var err error
+	if typ == store.TitleTypeSeries {
+		t, err = s.seriesOrImport(ctx, publicID)
+	} else {
+		t, err = s.titleOrImport(ctx, publicID)
+	}
 	if err != nil {
 		return store.Entry{}, store.Title{}, false, err
+	}
+	if !slices.Contains(StatusesFor(typeOf(t)), status) {
+		return store.Entry{}, store.Title{}, false, ErrBadStatus
 	}
 	e, created, err := s.Store.AddEntry(ctx, userID, t.ID, status, s.Now())
 	if err != nil {
@@ -490,9 +529,10 @@ var Sorts = []string{SortAdded, SortTitle, SortYear, SortRating}
 // StatusAll is the "no filter" value of ListOptions.Status.
 const StatusAll = "all"
 
-// ListOptions narrows and orders the list. Zero value: everything, newest first.
+// ListOptions narrows and orders the list. Zero value: every movie, newest first.
 type ListOptions struct {
-	Status string // "", "all" or one of MovieStatuses
+	Type   string // store.TitleTypeMovie (also "") or store.TitleTypeSeries
+	Status string // "", "all" or one of the type's statuses
 	Sort   string // "" or one of Sorts
 	Lang   string // language of titles for the title sort
 }
@@ -500,13 +540,24 @@ type ListOptions struct {
 // ListResult is the filtered, sorted list plus counts over the whole list.
 type ListResult struct {
 	Items  []store.ListItem
-	Counts map[string]int // "all" and every status, over the whole list
+	Counts map[string]int // "all" and every status of the type, over the type's whole list
+	// Progress is each series' progress, by title id (series lists only).
+	Progress map[int64]Progress
+	// UpNext are the episodes of the progress' UpNext, with their texts, by id.
+	UpNext map[int64]store.Episode
 }
 
 // List returns the user's list filtered by status and sorted. Counts cover
 // the whole list, so they don't change with the filter.
 func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListResult, error) {
-	if o.Status != "" && o.Status != StatusAll && !slices.Contains(MovieStatuses, o.Status) {
+	if o.Type == "" {
+		o.Type = store.TitleTypeMovie
+	}
+	if o.Type != store.TitleTypeMovie && o.Type != store.TitleTypeSeries {
+		return ListResult{}, ErrBadType
+	}
+	statuses := StatusesFor(o.Type)
+	if o.Status != "" && o.Status != StatusAll && !slices.Contains(statuses, o.Status) {
 		return ListResult{}, ErrBadStatus
 	}
 	if o.Sort != "" && !slices.Contains(Sorts, o.Sort) {
@@ -516,8 +567,9 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 	if err != nil {
 		return ListResult{}, err
 	}
+	all = slices.DeleteFunc(all, func(it store.ListItem) bool { return typeOf(it.Title) != o.Type })
 	res := ListResult{Counts: map[string]int{StatusAll: len(all)}}
-	for _, st := range MovieStatuses {
+	for _, st := range statuses {
 		res.Counts[st] = 0
 	}
 	items := make([]store.ListItem, 0, len(all))
@@ -529,7 +581,45 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 	}
 	sortItems(items, o.Sort, o.Lang)
 	res.Items = items
+	if o.Type == store.TitleTypeSeries {
+		if err := s.listProgress(ctx, userID, &res); err != nil {
+			return ListResult{}, err
+		}
+	}
 	return res, nil
+}
+
+// listProgress fills a series list's progress and up next episodes.
+func (s *Service) listProgress(ctx context.Context, userID int64, res *ListResult) error {
+	ids := make([]int64, len(res.Items))
+	for i, it := range res.Items {
+		ids[i] = it.TitleID
+	}
+	refs, err := s.Store.EpisodeRefsOf(ctx, ids)
+	if err != nil {
+		return err
+	}
+	watched, err := s.Store.WatchedOf(ctx, userID, ids)
+	if err != nil {
+		return err
+	}
+	res.Progress, res.UpNext = map[int64]Progress{}, map[int64]store.Episode{}
+	var next []int64
+	for _, id := range ids {
+		p := ProgressOf(refs[id], watched[id], s.Now())
+		res.Progress[id] = p
+		if p.UpNext != nil {
+			next = append(next, p.UpNext.ID)
+		}
+	}
+	eps, err := s.Store.EpisodesByID(ctx, next)
+	if err != nil {
+		return err
+	}
+	for _, e := range eps {
+		res.UpNext[e.ID] = e
+	}
+	return nil
 }
 
 // sortItems orders items, which come newest first; ties keep that order.
@@ -613,4 +703,12 @@ func YearOf(date string) *int {
 		return nil
 	}
 	return &y
+}
+
+// typeOf is a title's type; a title with none (only in tests' fakes) is a movie.
+func typeOf(t store.Title) string {
+	if t.Type == "" {
+		return store.TitleTypeMovie
+	}
+	return t.Type
 }

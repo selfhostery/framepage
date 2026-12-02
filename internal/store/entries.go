@@ -7,10 +7,13 @@ import (
 	"time"
 )
 
-// A movie's statuses in a list. Other kinds of works (series, books) will get
-// their own sets when they come.
+// Statuses in a list. Which type may use which is decided by the catalog
+// (catalog.StatusesFor): a movie has planning, completed and dropped; a
+// series also watching and paused.
 const (
 	StatusPlanning  = "planning"
+	StatusWatching  = "watching"
+	StatusPaused    = "paused"
 	StatusCompleted = "completed"
 	StatusDropped   = "dropped"
 )

@@ -182,6 +182,13 @@ var SeriesList = []FakeSeries{
 			{ID: 6202, Number: 2, EN: SeriesText{Name: "Season 2"}, Episodes: []FakeEpisode{{ID: 62002, Number: 1, Type: "standard"}}},
 		},
 		RU: SeriesText{Name: "Пропуски"}, EN: SeriesText{Name: "Gaps"}},
+	// A series still airing: its second episode airs in the far future.
+	{ID: 63, OriginalName: "Upcoming", OriginalLanguage: "en", FirstAirDate: "2020-01-01", Status: "Returning Series", NextAirDate: "2099-01-01",
+		Seasons: []FakeSeason{{ID: 6301, Number: 1, EN: SeriesText{Name: "Season 1"}, Episodes: []FakeEpisode{
+			{ID: 63001, Number: 1, AirDate: "2020-01-01", Type: "standard", EN: SeriesText{Name: "Pilot"}},
+			{ID: 63002, Number: 2, AirDate: "2099-01-01", Type: "standard", EN: SeriesText{Name: "Later"}},
+		}}},
+		RU: SeriesText{Name: "Скоро"}, EN: SeriesText{Name: "Upcoming"}},
 }
 
 func seriesByID(id int) (FakeSeries, bool) {

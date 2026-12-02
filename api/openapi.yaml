@@ -1135,7 +1135,8 @@ paths:
         episodes they are in; `makers` are the series' creators (and composer),
         not every episode's director; the full lists are `getSeriesCredits`.
         `seasons` lists every season in number order, Specials (`number` 0)
-        first. A series can't be put in a list yet, so `entry` is `null`.
+        first, each with how many episodes the user watched; `progress` is the
+        user's progress and the episode up next.
       security:
         - session: []
       parameters:
@@ -1190,8 +1191,13 @@ paths:
                 trailer: { key: aBcDeFgHiJk, name: Official Trailer, type: Trailer, lang: en, publishedAt: "2022-01-13T17:00:00.000Z" }
                 videoCount: 3
                 seasons:
-                  - { number: 0, name: Specials, posterPath: null, airDate: "2022-04-08", episodeCount: 1, voteAverage: null }
-                  - { number: 1, name: Season 1, posterPath: /example-s1.jpg, airDate: "2022-02-18", episodeCount: 9, voteAverage: 8.2 }
+                  - { number: 0, name: Specials, posterPath: null, airDate: "2022-04-08", episodeCount: 1, voteAverage: null, watchedCount: 0 }
+                  - { number: 1, name: Season 1, posterPath: /example-s1.jpg, airDate: "2022-02-18", episodeCount: 9, voteAverage: 8.2, watchedCount: 4 }
+                progress:
+                  watched: 4
+                  aired: 19
+                  total: 19
+                  upNext: { season: 1, episode: 5, name: Example episode, airDate: "2022-03-11", stillPath: /example-still.jpg }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`)."
@@ -1243,9 +1249,10 @@ paths:
                 airDate: "2022-02-18"
                 episodeCount: 9
                 voteAverage: 8.2
+                watchedCount: 1
                 overview: The first season.
                 episodes:
-                  - { number: 1, name: Example episode, overview: A short example., airDate: "2022-02-18", runtime: 57, stillPath: /example-still.jpg, voteAverage: 8.1, voteCount: 120, kind: standard }
+                  - { number: 1, name: Example episode, overview: A short example., airDate: "2022-02-18", runtime: 57, stillPath: /example-still.jpg, voteAverage: 8.1, voteCount: 120, kind: standard, watchedAt: "2026-12-02T20:15:00.000Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`), or the series has no such season (`season_not_found`)."
@@ -1333,6 +1340,224 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: series_not_found, message: no such series } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/series/{id}/seasons/{number}/episodes/{episode}/watched:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/SeriesId" }
+      - $ref: "#/components/parameters/Lang"
+      - name: number
+        in: path
+        required: true
+        schema: { type: string }
+      - name: episode
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      tags: [series]
+      operationId: markEpisodeWatched
+      summary: Mark an episode watched
+      description: |
+        Marks one aired episode as watched (again is fine: the first time is kept).
+        The status follows (see `docs/tv-series.md`): marking puts a series
+        that isn't in the list there as `watching` and moves `planning`,
+        `paused` or `dropped` to `watching`; when every known regular episode of
+        an ended or canceled series has aired and is watched, it becomes
+        `completed`. Unmarking never changes the status. It never imports a
+        series (`getSeries` does). Marks are private and stay when the series
+        leaves the list.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The user's entry and progress afterwards.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchResult" }
+              example:
+                entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
+                progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "The series is not in the catalog (`series_not_found`) or has no such episode (`episode_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: episode_not_found, message: no such episode } }
+        "422":
+          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { episode: not_allowed } } }
+        "500": { $ref: "#/components/responses/Internal" }
+    delete:
+      tags: [series]
+      operationId: unmarkEpisodeWatched
+      summary: Unmark an episode
+      description: Removes the user's mark of the episode. The status doesn't change.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The user's entry and progress afterwards.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchResult" }
+              example:
+                entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
+                progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "The series is not in the catalog (`series_not_found`) or has no such episode (`episode_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: episode_not_found, message: no such episode } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/series/{id}/seasons/{number}/watched:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/SeriesId" }
+      - $ref: "#/components/parameters/Lang"
+      - name: number
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      tags: [series]
+      operationId: markSeasonWatched
+      summary: Mark a whole season watched
+      description: |
+        Marks every aired episode of the season as watched.
+        The status follows (see `docs/tv-series.md`): marking puts a series
+        that isn't in the list there as `watching` and moves `planning`,
+        `paused` or `dropped` to `watching`; when every known regular episode of
+        an ended or canceled series has aired and is watched, it becomes
+        `completed`. Unmarking never changes the status. It never imports a
+        series (`getSeries` does). Marks are private and stay when the series
+        leaves the list.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The user's entry and progress afterwards.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchResult" }
+              example:
+                entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
+                progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "The series is not in the catalog (`series_not_found`) or has no such season (`season_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: season_not_found, message: no such season } }
+        "422":
+          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { episode: not_allowed } } }
+        "500": { $ref: "#/components/responses/Internal" }
+    delete:
+      tags: [series]
+      operationId: unmarkSeasonWatched
+      summary: Unmark a whole season
+      description: Removes the user's marks of every episode of the season. The status doesn't change.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The user's entry and progress afterwards.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchResult" }
+              example:
+                entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
+                progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "The series is not in the catalog (`series_not_found`) or has no such season (`season_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: season_not_found, message: no such season } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/series/{id}/watched-up-to:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/SeriesId" }
+      - $ref: "#/components/parameters/Lang"
+    post:
+      tags: [series]
+      operationId: markWatchedUpTo
+      summary: Mark everything up to an episode watched
+      description: |
+        Marks the episode and every aired regular episode before it (by season
+        and number; Specials are left out) as watched.
+        The status follows (see `docs/tv-series.md`): marking puts a series
+        that isn't in the list there as `watching` and moves `planning`,
+        `paused` or `dropped` to `watching`; when every known regular episode of
+        an ended or canceled series has aired and is watched, it becomes
+        `completed`. Unmarking never changes the status. It never imports a
+        series (`getSeries` does). Marks are private and stay when the series
+        leaves the list.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [season, episode]
+              additionalProperties: false
+              properties:
+                season: { type: integer, minimum: 0 }
+                episode: { type: integer, minimum: 1 }
+            example: { season: 2, episode: 5 }
+      responses:
+        "200":
+          description: The user's entry and progress afterwards.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchResult" }
+              example:
+                entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
+                progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404":
+          description: "The series is not in the catalog (`series_not_found`) or has no such episode (`episode_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: episode_not_found, message: no such episode } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`season` or `episode` is missing (`required`) or not a number of the right range (`invalid`), or the episode hasn't aired yet (`episode`: `not_allowed`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { episode: required } } }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/videos/{key}/thumb:
@@ -1518,8 +1743,9 @@ paths:
       operationId: getMyList
       summary: The user's list
       description: |
-        The user's list, filtered by `status` and ordered by `sort`; by default
-        everything, the most recently added first. Titles and posters follow
+        The user's list of one type (`type`: movies when missing), filtered by
+        `status` and ordered by `sort`; by default everything, the most
+        recently added first. A series item also carries the user's `progress`. Titles and posters follow
         `lang`. `counts` always covers the whole list, whatever the filter, so a
         client can show the number next to every filter. Sorting by title uses
         the collation of `lang`; sorting by year or rating puts movies without
@@ -1529,12 +1755,16 @@ paths:
         - session: []
       parameters:
         - $ref: "#/components/parameters/Lang"
+        - name: type
+          in: query
+          description: "`movie` (when missing) or `series`."
+          schema: { type: string, enum: [movie, series] }
         - name: status
           in: query
-          description: Show only entries with this status; `all` or missing shows everything.
+          description: Show only entries with this status (one of the type's); `all` or missing shows everything.
           schema:
             oneOf:
-              - { $ref: "#/components/schemas/MovieStatus" }
+              - { $ref: "#/components/schemas/Status" }
               - { type: string, enum: [all] }
         - name: sort
           in: query
@@ -1557,15 +1787,20 @@ paths:
                 properties:
                   items:
                     type: array
-                    items: { $ref: "#/components/schemas/MovieSummary" }
+                    items:
+                      oneOf:
+                        - $ref: "#/components/schemas/MovieSummary"
+                        - $ref: "#/components/schemas/SeriesListItem"
                   counts:
                     type: object
-                    description: Entries per status over the whole list, and `all` for the total.
+                    description: Entries per status of the type over the type's whole list, and `all` for the total; `watching` and `paused` only for series.
                     required: [all, planning, completed, dropped]
                     additionalProperties: false
                     properties:
                       all: { type: integer, minimum: 0 }
                       planning: { type: integer, minimum: 0 }
+                      watching: { type: integer, minimum: 0 }
+                      paused: { type: integer, minimum: 0 }
                       completed: { type: integer, minimum: 0 }
                       dropped: { type: integer, minimum: 0 }
               example:
@@ -1574,7 +1809,7 @@ paths:
                 counts: { all: 1, planning: 1, completed: 0, dropped: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`status` is not `all` or a status, or `sort` is not a known order (`invalid`) (`validation_failed`)."
+          description: "`type` is not `movie` or `series`, `status` is not `all` or a status of the type, or `sort` is not a known order (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -1587,9 +1822,11 @@ paths:
     post:
       tags: [list]
       operationId: addToMyList
-      summary: Add a movie to the user's list
+      summary: Add a movie or a series to the user's list
       description: |
-        A movie that is already in the catalog is added without TMDB, so adding
+        Takes a movie's or a series' id; `status` must be one of the title's
+        type (a movie can't be `watching`). A series is imported like
+        `getSeries` when the catalog lacks it. A movie that is already in the catalog is added without TMDB, so adding
         works without a TMDB key. A new one is fetched from TMDB in every
         language and saved to the catalog first. A movie that is already in the
         user's list is left exactly as it was (200 instead of 201). The answer
@@ -1607,8 +1844,10 @@ paths:
               required: [id, status]
               additionalProperties: false
               properties:
-                id: { $ref: "#/components/schemas/MovieId" }
-                status: { $ref: "#/components/schemas/MovieStatus" }
+                id:
+                  $ref: "#/components/schemas/MovieId"
+                  description: A movie's or a series' public id (`SeriesId`).
+                status: { $ref: "#/components/schemas/Status" }
             example: { id: n8q90q3jgz, status: planning }
       responses:
         "200":
@@ -1627,7 +1866,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
-          description: "The catalog doesn't have the movie and TMDB doesn't know it (`movie_not_found`)."
+          description: "The catalog doesn't have the movie (or series) and TMDB doesn't know it (`movie_not_found`, `series_not_found`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1635,7 +1874,7 @@ paths:
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`id` or `status` is missing (`required`), `id` is not a movie id or `status` is not a status (`invalid`) (`validation_failed`)."
+          description: "`id` or `status` is missing (`required`), `id` is not an id or `status` is not a status of the title's type (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -1654,7 +1893,7 @@ paths:
         in: path
         required: true
         schema: { $ref: "#/components/schemas/MovieId" }
-        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
+        description: The movie's or series' public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
     patch:
       tags: [list]
       operationId: updateListEntry
@@ -2187,8 +2426,15 @@ components:
       enum: [planning, completed, dropped]
       description: |
         Where a movie stands in a user's list: `planning` (plan to watch),
-        `completed` (watched), `dropped`. Series and books will get their own
-        sets of statuses when they come.
+        `completed` (watched), `dropped`.
+
+    Status:
+      type: string
+      enum: [planning, watching, paused, completed, dropped]
+      description: |
+        A status in a user's list. A movie has `planning`, `completed` and
+        `dropped` (`MovieStatus`); a series also `watching` and `paused`. A
+        status the title's type doesn't have is refused (`invalid`).
 
     MovieSummary:
       type: object
@@ -2621,10 +2867,60 @@ components:
         airDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` when unknown." }
         episodeCount: { type: integer, minimum: 0 }
         voteAverage: { type: [number, "null"] }
+        watchedCount: { type: integer, minimum: 0, description: "How many of the season's episodes the user has watched." }
+
+    Progress:
+      type: object
+      required: [watched, aired, total, upNext]
+      additionalProperties: false
+      description: The user's progress in a series. Only regular episodes count (Specials, season 0, don't).
+      properties:
+        watched: { type: integer, minimum: 0, description: Regular episodes the user has watched. }
+        aired: { type: integer, minimum: 0, description: Regular episodes aired so far. }
+        total: { type: integer, minimum: 0, description: "Regular episodes TMDB knows, aired or not." }
+        upNext:
+          description: "The first aired regular episode the user hasn't watched (an episode skipped earlier comes first); `null` when none is left."
+          oneOf:
+            - type: object
+              required: [season, episode, name, airDate, stillPath]
+              additionalProperties: false
+              properties:
+                season: { type: integer }
+                episode: { type: integer }
+                name: { type: [string, "null"] }
+                airDate: { type: [string, "null"] }
+                stillPath: { type: [string, "null"] }
+            - type: "null"
+
+    WatchResult:
+      type: object
+      required: [entry, progress]
+      additionalProperties: false
+      description: After marking episodes, the user's entry (it may have been created or changed status) and progress.
+      properties:
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/Entry"
+            - type: "null"
+        progress: { $ref: "#/components/schemas/Progress" }
+
+    SeriesListItem:
+      type: object
+      required: [id, title, originalTitle, year, posterPath, entry, progress]
+      additionalProperties: false
+      description: A series in the user's list (`getMyList` with `type=series`).
+      properties:
+        id: { $ref: "#/components/schemas/SeriesId" }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"] }
+        posterPath: { type: string }
+        entry: { $ref: "#/components/schemas/Entry" }
+        progress: { $ref: "#/components/schemas/Progress" }
 
     Season:
       type: object
-      required: [series, number, name, posterPath, airDate, episodeCount, voteAverage, overview, episodes]
+      required: [series, number, name, posterPath, airDate, episodeCount, voteAverage, watchedCount, overview, episodes]
       additionalProperties: false
       properties:
         series:
@@ -2640,6 +2936,7 @@ components:
         airDate: { type: [string, "null"] }
         episodeCount: { type: integer, minimum: 0 }
         voteAverage: { type: [number, "null"] }
+        watchedCount: { type: integer, minimum: 0 }
         overview: { type: [string, "null"] }
         episodes:
           type: array
@@ -2647,7 +2944,7 @@ components:
 
     Episode:
       type: object
-      required: [number, name, overview, airDate, runtime, stillPath, voteAverage, voteCount, kind]
+      required: [number, name, overview, airDate, runtime, stillPath, voteAverage, voteCount, kind, watchedAt]
       additionalProperties: false
       properties:
         number: { type: integer }
@@ -2659,13 +2956,14 @@ components:
         voteAverage: { type: [number, "null"] }
         voteCount: { type: [integer, "null"] }
         kind: { type: [string, "null"], description: "TMDB's episode type: standard, finale or mid_season." }
+        watchedAt: { type: [string, "null"], format: date-time, description: "When the user marked it watched; `null` when they haven't." }
 
     Series:
       type: object
       additionalProperties: false
       required: [id, title, originalTitle, year, posterPath, entry, tmdbId, firstAirDate, lastAirDate, nextAirDate, status, kind,
         seasonCount, episodeCount, episodeRuntime, genres, countries, originalLanguage, networks, companies, ageRating, overview,
-        backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons]
+        backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons, progress]
       description: A series with its details, in one language. Every field is always there; what is not known is `null` (or `[]`).
       properties:
         id: { $ref: "#/components/schemas/SeriesId" }
@@ -2674,7 +2972,7 @@ components:
         year: { type: [integer, "null"], description: The year of the first episode. }
         posterPath: { type: string, description: 'As in `MovieSummary`; "" when there is none.' }
         entry:
-          description: Always `null` for now (a series can't be put in a list yet).
+          description: The user's own data for it; `null` when it is not in their list.
           oneOf:
             - $ref: "#/components/schemas/Entry"
             - type: "null"
@@ -2718,6 +3016,7 @@ components:
             - type: "null"
         videoCount: { type: integer }
         seasons: { type: array, items: { $ref: "#/components/schemas/SeasonSummary" } }
+        progress: { $ref: "#/components/schemas/Progress" }
 
     MovieId:
       type: string
@@ -2775,7 +3074,7 @@ components:
       additionalProperties: false
       description: A movie in the user's list, with what the user says about it.
       properties:
-        status: { $ref: "#/components/schemas/MovieStatus" }
+        status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
         addedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -2786,7 +3085,7 @@ components:
       minProperties: 1
       description: What to change; a field that is not sent stays as it is. At least one is needed. `status` cannot be `null`.
       properties:
-        status: { $ref: "#/components/schemas/MovieStatus" }
+        status: { $ref: "#/components/schemas/Status" }
         rating:
           description: 0.5 to 10 in steps of 0.5, or `null` to remove the rating.
           $ref: "#/components/schemas/Rating"
@@ -2797,7 +3096,7 @@ components:
       additionalProperties: false
       description: A whole entry, as `DELETE` answered it.
       properties:
-        status: { $ref: "#/components/schemas/MovieStatus" }
+        status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
         addedAt: { type: string, format: date-time, description: "When it was first added; now when missing or in the future." }
         updatedAt: { type: string, format: date-time, description: "Ignored." }

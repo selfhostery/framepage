@@ -181,7 +181,7 @@ func TestEntriesAndLookup(t *testing.T) {
 	if err != nil || created || e2.Status != StatusPlanning {
 		t.Fatalf("re-add: %+v created=%v err=%v", e2, created, err)
 	}
-	if _, _, err := s.AddEntry(ctx, u.ID, saved[1].ID, "watching", t0); err == nil {
+	if _, _, err := s.AddEntry(ctx, u.ID, saved[1].ID, "reading", t0); err == nil {
 		t.Fatal("unknown status must be refused by the database")
 	}
 	if _, _, err := s.AddEntry(ctx, u.ID, saved[1].ID, StatusDropped, t0.Add(time.Minute)); err != nil {
