@@ -25,7 +25,7 @@ Prototype of the series page and the season view: **[interactive prototype](http
 | Posters for the picker | `GET /tv/{id}/images?include_image_language=…` | only when a user opens the poster picker, as for movies |
 | Search | `GET /search/multi` (one request: movies, series and people mixed by TMDB's relevance; people are dropped); `GET /search/tv` when the user picks the "TV Series" chip | the results of `/search/tv` and the `tv` items of `/search/multi` have `name`, `original_name`, `first_air_date`, `origin_country` instead of the movie fields |
 
-**`append_to_response` takes at most 20 items**, and every `season/N` is one of them. So one details request carries `aggregate_credits,content_ratings,external_ids,videos` and the first 16 seasons; a longer series asks for the rest in requests of 20 seasons each (`/tv/{id}?append_to_response=season/17,…`). TMDB localizes names and overviews of seasons and episodes, so this is done per language (`ru`, `en`), the two languages at the same time.
+**`append_to_response` takes at most 20 items**, and every `season/N` is one of them. So one details request carries `aggregate_credits,content_ratings,external_ids,videos` and the seasons 0 (Specials) to 15; a longer series asks for the rest in requests of 20 seasons each (`/tv/{id}?append_to_response=season/16,…`). TMDB localizes names and overviews of seasons and episodes, so this is done per language (`ru`, `en`), the two languages at the same time.
 
 **Request counts at import:** a series with up to 16 seasons (almost all) — **2 requests** (one per language), plus one for videos in another original language. A very long one, like a 36-season animated series, — 3 per language, 6 in all. The answers of long series are big (every episode carries its guest stars): a few megabytes per language, read as a stream and not kept.
 
@@ -81,7 +81,7 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 **Progress** is per episode (`episode_watches`), and drives the status, so a user mostly just ticks episodes:
 
 - ticking an episode of a series that is not in the list adds it as `watching`; of a `planning`, `paused` or `dropped` one moves it to `watching`;
-- when **every aired regular episode** of an **ended or canceled** series is ticked, it moves to `completed`; a series still airing stays `watching` and shows **"Up to date"** until a new episode airs;
+- when **every known regular episode** of an **ended or canceled** series has aired and is ticked, it moves to `completed` (a known future episode keeps it `watching`); a series still airing stays `watching` and shows **"Up to date"** until a new episode airs;
 - unticking never changes the status; the user can always set any status by hand;
 - **Specials (season 0) don't count** toward progress or "completed", but can be ticked.
 
