@@ -59,10 +59,10 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 - **First open (import):** everything above — details, all seasons with all episodes, credits, videos, age ratings, IMDb id — in one transaction. The ratings job is nudged as for movies.
 - **Background refresh** (the roadmap's catalog refresh, series part): a series is re-fetched by how likely it is to change:
   - **airing** (`Returning Series`/`In Production` with an episode in the last 30 days or a known next one) — **daily**, and on the day after `next_air_date`;
-  - **returning, between seasons** — **weekly**;
+  - **returning, between seasons**, and **announced** (`Planned`, `Pilot`) — **weekly**;
   - **ended or canceled** — **monthly**.
 
-  A refresh fetches the details with the **seasons that can change** only: the latest season, any season with episodes not aired yet, and any season whose episode count in the details differs from ours. One or two requests per language for an airing series. TMDB's `/tv/changes` list (ids changed in the last day) is a possible later saving; not needed to start.
+  A refresh fetches the details with the **seasons that can change** only: the latest season, any season with episodes not aired yet, and any season whose episode count in the details differs from ours. One or two requests per language for an airing series. Once a month every series is fetched **in full**, all seasons, so corrections to old seasons (a name, an air date) reach the catalog too. TMDB's `/tv/changes` list (ids changed in the last day) is a possible later saving; not needed to start.
 
 ## Lists, statuses and progress
 
@@ -81,11 +81,11 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 **Progress** is per episode (`episode_watches`), and drives the status, so a user mostly just ticks episodes:
 
 - ticking an episode of a series that is not in the list adds it as `watching`; of a `planning`, `paused` or `dropped` one moves it to `watching`;
-- ticking the last aired regular episode of an **ended or canceled** series moves it to `completed`; a series still airing stays `watching` and shows **"Up to date"** until a new episode airs;
+- when **every aired regular episode** of an **ended or canceled** series is ticked, it moves to `completed`; a series still airing stays `watching` and shows **"Up to date"** until a new episode airs;
 - unticking never changes the status; the user can always set any status by hand;
 - **Specials (season 0) don't count** toward progress or "completed", but can be ticked.
 
-Quick actions: tick one episode, **tick a whole season**, **"watched up to here"** (every earlier episode too), and **"Mark next watched"** on the series page and in My list. **Up next** is the first unwatched aired episode after the last watched one (by season and number, Specials left out).
+Quick actions: tick one episode, **tick a whole season**, **"watched up to here"** (every earlier episode too), and **"Mark next watched"** on the series page and in My list. **Up next** is the first unwatched aired regular episode by season and number (Specials left out), so an episode skipped earlier comes up before the later ones.
 
 **Rating:** one rating for the series (half stars, as for movies; not while `planning`). Season and episode ratings are not in the first version (an open question below).
 
