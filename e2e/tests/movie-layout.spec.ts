@@ -47,10 +47,10 @@ test('with a backdrop: it fills the content column edge to edge, and the poster 
   const overview = (await page.getByRole('heading', { name: 'Overview' }).boundingBox())!
   expect(Math.abs(poster.x - rail.x)).toBeLessThan(2)
   expect(Math.abs(title.x - overview.x)).toBeLessThan(2)
-  // No ratings in the hero any more; the TMDB trailer button is not there either.
+  // No ratings in the hero any more; the trailer is a button that opens our own player, not a link out to TMDB.
   await expect(h.getByRole('list', { name: 'Ratings' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: /trailer/i })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /trailer/i })).toHaveCount(0)
+  await expect(h.getByRole('button', { name: 'Watch the trailer' })).toHaveCount(1)
 })
 
 test('on a phone the poster is small', async ({ page }) => {

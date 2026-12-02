@@ -67,6 +67,11 @@ type movieJSON struct {
 	Revenue          *int64       `json:"revenue"`
 	Companies        []string     `json:"companies"`
 	Release          *releaseJSON `json:"release"`
+	// Trailer is the video the trailer button plays: the movie's main trailer
+	// in the answer's language (else in the original one), null when none.
+	// VideoCount is the videos in those two languages, the trailer included.
+	Trailer    *videoJSON `json:"trailer"`
+	VideoCount int        `json:"videoCount"`
 	// IMDbID is for the link to the movie on IMDb; null until known.
 	IMDbID *string `json:"imdbId"`
 	// Ratings come from the catalog's own data (filled by a background job),
@@ -262,6 +267,8 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 		Franchise:        toMovieFranchiseJSON(p.FranchiseIn(lang)),
 		OriginalLanguage: strPtr(t.OriginalLanguage), Budget: t.Budget, Revenue: t.Revenue,
 		Companies: nonNil(t.Companies), Release: toReleaseJSON(t, lang),
+		Trailer:    toTrailerJSON(catalog.MainTrailer(p.Videos, lang, t.OriginalLanguage)),
+		VideoCount: len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
 	}
 }
 
@@ -478,6 +485,93 @@ func (s *server) handleImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// File names are TMDB's content ids: they never change, cache for a year.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeFile(w, r, path)
+}
+
+// videoJSON is one video. Official is left out of the movie's trailer.
+type videoJSON struct {
+	Key         string  `json:"key"`
+	Name        string  `json:"name"`
+	Type        string  `json:"type"`
+	Lang        string  `json:"lang"`
+	PublishedAt *string `json:"publishedAt"`
+}
+
+func toTrailerJSON(v *store.Video) *videoJSON {
+	if v == nil {
+		return nil
+	}
+	return &videoJSON{Key: v.Key, Name: v.Name, Type: v.Type, Lang: v.Lang, PublishedAt: strPtr(v.PublishedAt)}
+}
+
+type videoItemJSON struct {
+	videoJSON
+	Official bool `json:"official"`
+}
+
+type videoLanguageJSON struct {
+	Lang  string `json:"lang"`
+	Count int    `json:"count"`
+}
+
+type videosJSON struct {
+	Languages []videoLanguageJSON `json:"languages"`
+	Videos    []videoItemJSON     `json:"videos"`
+}
+
+// GET /api/movies/{id}/videos?lang=… → the movie's videos in the answer
+// language and the original one, by type, newest first. It reads the catalog
+// only and never imports a movie (the movie page has already); a movie the
+// catalog lacks is 404.
+func (s *server) handleVideos(w http.ResponseWriter, r *http.Request) {
+	list, err := s.movies.MovieVideos(r.Context(), r.PathValue("id"), langOf(r))
+	if errors.Is(err, catalog.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	out := videosJSON{Languages: make([]videoLanguageJSON, 0, len(list.Languages)), Videos: make([]videoItemJSON, 0, len(list.Videos))}
+	for _, l := range list.Languages {
+		out.Languages = append(out.Languages, videoLanguageJSON{Lang: l.Lang, Count: l.Count})
+	}
+	for _, v := range list.Videos {
+		out.Videos = append(out.Videos, videoItemJSON{videoJSON: *toTrailerJSON(&v), Official: v.Official})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GET /api/videos/{key}/thumb → the YouTube thumbnail of a video the catalog
+// knows, from our disk (downloaded once). A key no movie has is 404, so the
+// endpoint can't be used to fetch just any image.
+func (s *server) handleVideoThumb(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	known, err := s.movies.HasVideo(r.Context(), key)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if !known {
+		writeError(w, http.StatusNotFound, "video_not_found", "no such video")
+		return
+	}
+	path, err := s.VideoThumbs.Thumb(r.Context(), key)
+	switch {
+	case errors.Is(err, images.ErrBadRequest):
+		writeError(w, http.StatusNotFound, "video_not_found", "no such video")
+		return
+	case errors.Is(err, images.ErrUnavailable):
+		s.Logger.Warn("video thumbnail unavailable", "err", err)
+		writeError(w, http.StatusBadGateway, "image_unavailable", "the image is not available right now")
+		return
+	case err != nil:
+		s.internalError(w, r, err)
+		return
+	}
+	// A key names the same video for good: cache for a year.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.ServeFile(w, r, path)
 }

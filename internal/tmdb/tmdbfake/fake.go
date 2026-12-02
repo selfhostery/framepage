@@ -147,8 +147,12 @@ func Handler() http.Handler {
 		if strings.Contains(r.URL.Query().Get("append_to_response"), "credits") {
 			body["credits"] = creditsJSON(m.ID, r.URL.Query().Get("language"))
 		}
+		if strings.Contains(r.URL.Query().Get("append_to_response"), "videos") {
+			body["videos"] = map[string]any{"results": videosJSON(m.ID, r.URL.Query().Get("include_video_language"), r.URL.Query().Get("language"))}
+		}
 		writeJSON(w, http.StatusOK, body)
 	})
+	registerVideos(mux)
 	mux.HandleFunc("GET /3/collection/{id}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
 		if !authorize(w, r) {

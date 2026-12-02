@@ -112,14 +112,14 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 
 - **Account (top bar, right corner, all sizes):** a round avatar button (36 px, 44 px touch target, `raised` ground, initials of the name, else of the e-mail); from 1024 px the short name beside it, below that the avatar alone. It opens a dropdown (`overlay`, right-aligned): name, e-mail and role small and muted, then **Settings**, **Server settings** (administrators only, with the Server icon) and, after a separator, **Sign out**. The top bar keeps the search; on a phone the brand is on the left.
 
-## The movie page (approved on 2026-12-01, "C++")
+## The movie page (approved on 2026-12-01)
 
 - **Hero:** the backdrop full width and tall, darkened toward the bottom; over its lower part the poster (220 px on expanded, 100 px on compact) and next to it the title, meta (year · age badge · runtime · director), genres and **Watch the trailer** (on compact the trailer is in the action bar instead).
 - **No backdrop:** the poster, blurred, becomes the ground and the hero is lower. **No pictures:** a calm brand ground and the title alone.
 - **Below the hero, expanded:** a left rail (~260 px) that stays while the page scrolls: **Mine** (status, my rating, added, remove), **Ratings** (one line per source: value, votes, a link out) and **Facts** (release date, countries, language, studios, budget and box office). The main column: overview, Cast & crew, More videos (all but the main trailer), Franchise.
 - **compact and medium:** the ratings right under the hero (two columns on medium), then the main column, the facts last; on compact an **action bar** above the bottom bar: status · rate · trailer, so the user's own controls are always one tap away.
 
-- **As built:** the two-column layout starts at **1024 px** (where the sidebar is), not at 840; the rail is 260 px. The hero keeps a dark navy scrim and white text in both themes (in light too, so text stays legible over any picture; it meets the light page with a hard edge). A movie in the list keeps the poster placeholder in the hero when it has no picture, so a poster can still be picked. The trailer button and the videos row come with the videos.
+- **As built:** the two-column layout starts at **1024 px** (where the sidebar is), not at 840; the rail is 260 px. The hero keeps a dark navy scrim and white text in both themes (in light too, so text stays legible over any picture; it meets the light page with a hard edge). A movie in the list keeps the poster placeholder in the hero when it has no picture, so a poster can still be picked. **Videos:** the **Watch the trailer** button is translucent white on the hero (a ▶ icon button "Trailer" in the action bar on compact) and opens a dark overlay with a 16:9 player (up to 960 px) that exists only after the button is pressed — Video.js's default skin with amber accents (the captions button turns amber when captions are on) instead of YouTube's own bar; **More videos** is a row of 16:9 thumbnail cards (our own cached thumbnails, a play badge, the name over two lines, the kind muted) with the all-videos page at `/movies/:id/videos` (language chips, the selected video as a picture with a play button, groups by type).
 
 ## Screens (to be redesigned in this order)
 

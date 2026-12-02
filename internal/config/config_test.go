@@ -132,3 +132,24 @@ func TestMDBListAPIURL(t *testing.T) {
 		}
 	}
 }
+
+func TestYouTubeThumbURL(t *testing.T) {
+	cfg, err := LoadFrom(env(nil))
+	if err != nil || cfg.YouTubeThumbURL != DefaultYouTubeThumbURL || DefaultYouTubeThumbURL != "https://i.ytimg.com/vi" {
+		t.Fatalf("default: %q %v", cfg.YouTubeThumbURL, err)
+	}
+	cfg, err = LoadFrom(env(map[string]string{"FRAMEPAGE_YOUTUBE_THUMB_URL": "  "}))
+	if err != nil || cfg.YouTubeThumbURL != DefaultYouTubeThumbURL {
+		t.Fatalf("blank: %q %v", cfg.YouTubeThumbURL, err)
+	}
+	if _, err := LoadFrom(env(map[string]string{"FRAMEPAGE_YOUTUBE_THUMB_URL": "http://thumbs.example.com/vi"})); !errors.Is(err, ErrYouTubeThumbNotHTTPS) {
+		t.Fatalf("plain http: %v", err)
+	}
+	if _, err := LoadFrom(env(map[string]string{"FRAMEPAGE_YOUTUBE_THUMB_URL": "not a url"})); !errors.Is(err, ErrYouTubeThumbNotHTTPS) {
+		t.Fatalf("not a url: %v", err)
+	}
+	cfg, err = LoadFrom(env(map[string]string{"FRAMEPAGE_YOUTUBE_THUMB_URL": "http://tmdbfake:18081/yt/vi", "FRAMEPAGE_TMDB_ALLOW_HTTP": "1"}))
+	if err != nil || cfg.YouTubeThumbURL != "http://tmdbfake:18081/yt/vi" {
+		t.Fatalf("allowed http: %q %v", cfg.YouTubeThumbURL, err)
+	}
+}

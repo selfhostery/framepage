@@ -3,6 +3,7 @@ import { useMe, useSetupStatus } from './api/auth'
 import { AppShell } from './components/AppShell'
 import { safeNext } from './lib/redirect'
 import { CreditsPage } from './pages/CreditsPage'
+import { VideosPage } from './pages/VideosPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MoviePage } from './pages/MoviePage'
@@ -50,6 +51,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="movies/:id" element={<MoviePage />} />
         <Route path="movies/:id/credits" element={<CreditsPage />} />
+        <Route path="movies/:id/videos" element={<VideosPage />} />
         <Route path="people/:id" element={<PersonPage />} />
         <Route path="franchises/:id" element={<FranchisePage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}

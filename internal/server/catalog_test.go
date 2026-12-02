@@ -161,7 +161,7 @@ func TestMovieEndpointsNeedSignIn(t *testing.T) {
 	env.setupAdmin(t)
 	guest := env.newClient()
 	for _, p := range []string{
-		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/" + pidOf(157336), "/api/movies/" + pidOf(157336) + "/credits", "/api/list", "/api/images/w92/a.jpg",
+		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/" + pidOf(157336), "/api/movies/" + pidOf(157336) + "/credits", "/api/movies/" + pidOf(157336) + "/videos", "/api/videos/enTrailer01/thumb", "/api/list", "/api/images/w92/a.jpg",
 	} {
 		expectError(t, guest.do(t, http.MethodGet, p, nil), http.StatusUnauthorized, "unauthenticated")
 	}

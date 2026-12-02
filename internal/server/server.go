@@ -100,6 +100,9 @@ type Deps struct {
 	// Images keeps local copies of posters; browsers never talk to TMDB.
 	// Required for GET /api/images.
 	Images *images.Cache
+	// VideoThumbs keeps local copies of YouTube thumbnails. Required for
+	// GET /api/videos/{key}/thumb.
+	VideoThumbs *images.Cache
 }
 
 type server struct {
@@ -154,6 +157,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/search/tmdb", s.requireUser(http.HandlerFunc(s.handleSearchTMDB)))
 	mux.Handle("GET /api/movies/{id}", s.requireUser(http.HandlerFunc(s.handleMovie)))
 	mux.Handle("GET /api/movies/{id}/credits", s.requireUser(http.HandlerFunc(s.handleCredits)))
+	mux.Handle("GET /api/movies/{id}/videos", s.requireUser(http.HandlerFunc(s.handleVideos)))
+	mux.Handle("GET /api/videos/{key}/thumb", s.requireUser(http.HandlerFunc(s.handleVideoThumb)))
 	mux.Handle("GET /api/people/{id}", s.requireUser(http.HandlerFunc(s.handlePerson)))
 	mux.Handle("GET /api/franchises/{id}", s.requireUser(http.HandlerFunc(s.handleFranchise)))
 	mux.Handle("GET /api/list", s.requireUser(http.HandlerFunc(s.handleList)))

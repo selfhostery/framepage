@@ -143,3 +143,16 @@
     outline-offset: 2px;
   }
 }
+
+/* The video player (Video.js's default skin, components/VideoJsFrame.tsx) in our colours and font. */
+.framepage-player {
+  --media-accent-color: var(--amber);
+  --media-accent-text-color: var(--brand);
+  --media-font-family: inherit;
+  --media-border-radius: 0;
+}
+/* The skin tells captions on from off by the icon only; on, the button is amber. */
+.framepage-player .media-captions-button[data-active] {
+  color: var(--amber);
+}
+

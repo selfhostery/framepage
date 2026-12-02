@@ -53,6 +53,8 @@ services:
       FRAMEPAGE_TMDB_IMAGE_URL: http://tmdbfake:18081/t/p
       # MDBList (ratings) is the fake too: the same process, under /mdblist.
       FRAMEPAGE_MDBLIST_API_URL: http://tmdbfake:18081/mdblist
+      # YouTube thumbnails (the videos' pictures) come from the fake too.
+      FRAMEPAGE_YOUTUBE_THUMB_URL: http://tmdbfake:18081/yt/vi
       # The fake speaks plain HTTP; the real server insists on HTTPS.
       FRAMEPAGE_TMDB_ALLOW_HTTP: "1"
     volumes:

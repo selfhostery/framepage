@@ -39,8 +39,13 @@ type Title struct {
 	Companies       []string
 	Releases        map[string]Release // by country code
 	FactsChecked    bool
-	CreatedAt       time.Time
-	RefreshedAt     time.Time
+	// Videos are saved with the movie (replacing the stored ones) only when
+	// VideosChecked is true: the movie was fetched with them. Reading a title
+	// never fills them (VideosOf does).
+	Videos        []Video
+	VideosChecked bool
+	CreatedAt     time.Time
+	RefreshedAt   time.Time
 	// Texts by language ("ru", "en").
 	Texts map[string]TitleText
 	// PosterChoices (language → poster path) are the viewing user's own
@@ -337,6 +342,11 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 	}
 	if credits != nil {
 		if err := replaceCredits(ctx, tx, id, credits, now); err != nil {
+			return Title{}, err
+		}
+	}
+	if t.VideosChecked {
+		if err := replaceVideos(ctx, tx, id, t.Videos, now); err != nil {
 			return Title{}, err
 		}
 	}

@@ -196,3 +196,33 @@ func TestPathFollowsRedirectsOnTheSameServer(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestThumbDownloadsOnceFromTheRightAddress(t *testing.T) {
+	var path atomic.Value
+	srv, downloads := source(t, func(w http.ResponseWriter, r *http.Request) {
+		path.Store(r.URL.Path)
+		serveImage(w, r)
+	})
+	dir := t.TempDir()
+	c := images.NewThumbs(dir, srv.URL+"/vi/")
+	for i := 0; i < 3; i++ {
+		got, err := c.Thumb(context.Background(), "aB-_1234567")
+		if err != nil || got != filepath.Join(dir, "aB-_1234567.jpg") {
+			t.Fatalf("Thumb = %q, %v", got, err)
+		}
+	}
+	if downloads.Load() != 1 || path.Load() != "/vi/aB-_1234567/hqdefault.jpg" {
+		t.Fatalf("downloads = %d from %v", downloads.Load(), path.Load())
+	}
+	// Only the shape of a video id is accepted.
+	for _, key := range []string{"", "short", "../../etc/pw", "aB-_12345678", "aB-_123456."} {
+		if _, err := c.Thumb(context.Background(), key); !errors.Is(err, images.ErrBadRequest) {
+			t.Errorf("%q: %v", key, err)
+		}
+	}
+	// A missing thumbnail is not kept.
+	gone, _ := source(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	if _, err := images.NewThumbs(t.TempDir(), gone.URL).Thumb(context.Background(), "aB-_1234567"); !errors.Is(err, images.ErrUnavailable) {
+		t.Fatalf("missing: %v", err)
+	}
+}

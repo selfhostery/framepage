@@ -185,6 +185,15 @@ export const ACCOUNT_KEYS = [
   'layoutBarPlan',
   'layoutBarRate',
   'layoutBarAdd',
+  // videos.spec.ts: the trailer button, the player overlay, the videos row and the videos page (the Russian ones change their own language).
+  'videosHero',
+  'videosRussian',
+  'videosRow',
+  'videosPage',
+  'videosPageRussian',
+  'videosNone',
+  'videosPhone',
+  'videosOverflow',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

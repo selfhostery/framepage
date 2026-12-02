@@ -202,8 +202,9 @@ func TestPreview(t *testing.T) {
 		catalog.Directors(p.Credits, "ru")[0] != "Хаяо Миядзаки" || p.Title.Text("en").Title != "Spirited Away" {
 		t.Fatalf("imported: %+v %v", p, err)
 	}
-	if got := tmdbfake.Requests.Load() - before; got != int64(len(catalog.Languages)) {
-		t.Fatalf("TMDB calls = %d, want one per language", got)
+	// Spirited Away is Japanese: TMDB's videos in that language need one more request.
+	if got := tmdbfake.Requests.Load() - before; got != int64(len(catalog.Languages))+1 {
+		t.Fatalf("TMDB calls = %d, want one per language and one for the videos in Japanese", got)
 	}
 	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "унесенные"); len(hits) != 1 || hits[0].ID != p.Title.ID {
 		t.Fatalf("a preview fills the catalog: %+v", hits)
@@ -441,9 +442,10 @@ func TestBackfillFillsMoviesThatHaveNoCredits(t *testing.T) {
 		}
 	}
 	// One fetch per language for each movie TMDB knows (Interstellar also has a
-	// collection, fetched per language), one failed fetch for the other.
-	if n := tmdbfake.Requests.Load() - before; n != 2+2+1+2 {
-		t.Errorf("TMDB requests = %d, want 7", n)
+	// collection, fetched per language), one failed fetch for the other, and
+	// one more for the videos of Spirited Away in Japanese, its original language.
+	if n := tmdbfake.Requests.Load() - before; n != 2+2+1+2+1 {
+		t.Errorf("TMDB requests = %d, want 8", n)
 	}
 	// The import also refreshed the movie's own texts, and it is found by its director now.
 	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "nolan"); len(hits) != 1 || hits[0].TMDBID != 157336 {
