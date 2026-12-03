@@ -452,8 +452,14 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 			return Entry{}, fmt.Errorf("update status: %w", err)
 		}
 	}
+	// The entry as this transaction left it: read before the commit, so a
+	// removal right after can't turn saved marks into an error.
+	e, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	if err != nil {
+		return Entry{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Entry{}, err
 	}
-	return s.EntryFor(ctx, userID, titleID)
+	return e, nil
 }
