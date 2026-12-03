@@ -151,6 +151,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("PUT /api/admin/mdblist", s.requireAdmin(http.HandlerFunc(s.handleSetMDBListKey)))
 	mux.Handle("DELETE /api/admin/mdblist", s.requireAdmin(http.HandlerFunc(s.handleDeleteMDBListKey)))
 	mux.Handle("GET /api/admin/catalog", s.requireAdmin(http.HandlerFunc(s.handleAdminCatalog)))
+	mux.Handle("PUT /api/admin/catalog/{id}/kinds", s.requireAdmin(http.HandlerFunc(s.handleSetKinds)))
+	mux.Handle("DELETE /api/admin/catalog/{id}/kinds", s.requireAdmin(http.HandlerFunc(s.handleResetKinds)))
 	mux.Handle("GET /api/admin/people", s.requireAdmin(http.HandlerFunc(s.handleAdminPeople)))
 
 	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearchLocal)))

@@ -55,7 +55,7 @@ internal/publicid/  the public ids of movies, people, franchises and series (/mo
 internal/secret/    AES-256-GCM encryption of secrets at rest (key file `secret.key` in the data folder)
 internal/mdblist/   MDBList API client (key check, the ratings of movies by TMDB id; `mdblistfake/` is the fake MDBList tests use, served under `/mdblist` by `cmd/tmdbfake`)
 internal/tmdb/      TMDB API client (key format detection and check, movie search, details and posters, a series with all its seasons); `tmdbfake/` is the fake TMDB all tests use (API and posters)
-internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose), accounts, personal access tokens, settings, the shared catalog with its search index, people and credits (a person's filmography snapshot), franchises (a collection's movies snapshot), series with their seasons and episodes, users' lists and their own poster choices
+internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose), accounts, personal access tokens, settings, the shared catalog with its search index and the kinds of titles (live action, animation, anime, documentary: the rule and the administrator's choice), people and credits (a person's filmography snapshot), franchises (a collection's movies snapshot), series with their seasons and episodes, users' lists and their own poster choices
 internal/version/   build version
 api/openapi.yaml    the API: every endpoint, request, answer and error (OpenAPI 3.1)
 web/                React + TypeScript app (Vite, Tailwind); web/dist is embedded into the binary (web/embed.go)

@@ -29,6 +29,7 @@ var (
 	ErrBadStatus = errors.New("catalog: unknown status")
 	ErrBadSort   = errors.New("catalog: unknown sort")
 	ErrBadType   = errors.New("catalog: unknown type")
+	ErrBadKind   = errors.New("catalog: unknown kind")
 	ErrNotFound  = errors.New("catalog: movie, series or person not found")
 )
 
@@ -50,7 +51,9 @@ type Store interface {
 	PersonByPublicID(ctx context.Context, publicID string) (store.Person, error)
 	SavePerson(ctx context.Context, d store.PersonDetails, now time.Time) error
 	NextWithoutCredits(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
-	CatalogPage(ctx context.Context, typ, query string, offset, limit int) ([]store.Title, int, error)
+	CatalogPage(ctx context.Context, typ, kind, query string, offset, limit int) ([]store.Title, int, error)
+	SetKinds(ctx context.Context, titleID int64, kinds []string, now time.Time) error
+	ResetKinds(ctx context.Context, titleID int64) error
 	SeriesInfosOf(ctx context.Context, titleIDs []int64) (map[int64]store.SeriesInfo, error)
 	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
@@ -464,9 +467,13 @@ type CatalogTitle struct {
 
 // CatalogPage is one page of the whole shared catalog of one type
 // (store.TitleTypeMovie or store.TitleTypeSeries), newest first, for the
-// administrator. It never says who has a title in their list.
-func (s *Service) CatalogPage(ctx context.Context, typ, query string, offset, limit int) ([]CatalogTitle, int, error) {
-	titles, total, err := s.Store.CatalogPage(ctx, typ, query, offset, limit)
+// administrator, optionally of one kind ("" = every kind). It never says who
+// has a title in their list.
+func (s *Service) CatalogPage(ctx context.Context, typ, kind, query string, offset, limit int) ([]CatalogTitle, int, error) {
+	if kind != "" && !slices.Contains(store.Kinds, kind) {
+		return nil, 0, ErrBadKind
+	}
+	titles, total, err := s.Store.CatalogPage(ctx, typ, kind, query, offset, limit)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -617,22 +624,29 @@ const StatusAll = "all"
 type ListOptions struct {
 	Type   string // store.TitleTypeMovie (also "") or store.TitleTypeSeries
 	Status string // "", "all" or one of the type's statuses
+	Kind   string // "", "all" or one of store.Kinds
 	Sort   string // "" or one of Sorts
 	Lang   string // language of titles for the title sort
 }
 
 // ListResult is the filtered, sorted list plus counts over the whole list.
 type ListResult struct {
-	Items  []store.ListItem
-	Counts map[string]int // "all" and every status of the type, over the type's whole list
+	Items []store.ListItem
+	// Counts are "all" and every status of the type, over the titles of the
+	// chosen kind (the whole list when no kind is chosen), whatever the status filter.
+	Counts map[string]int
+	// KindCounts are "all" and every kind, over the type's whole list,
+	// whatever the filters. A title of two kinds counts in both.
+	KindCounts map[string]int
 	// Progress is each series' progress, by title id (series lists only).
 	Progress map[int64]Progress
 	// UpNext are the episodes of the progress' UpNext, with their texts, by id.
 	UpNext map[int64]store.Episode
 }
 
-// List returns the user's list filtered by status and sorted. Counts cover
-// the whole list, so they don't change with the filter.
+// List returns the user's list filtered by kind and status and sorted. Counts
+// cover the chosen kind and KindCounts the whole list, so neither changes with
+// the status filter.
 func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListResult, error) {
 	if o.Type == "" {
 		o.Type = store.TitleTypeMovie
@@ -647,17 +661,33 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 	if o.Sort != "" && !slices.Contains(Sorts, o.Sort) {
 		return ListResult{}, ErrBadSort
 	}
+	if o.Kind == StatusAll {
+		o.Kind = ""
+	}
+	if o.Kind != "" && !slices.Contains(store.Kinds, o.Kind) {
+		return ListResult{}, ErrBadKind
+	}
 	all, err := s.Store.ListEntries(ctx, userID, o.Type) // newest first
 	if err != nil {
 		return ListResult{}, err
 	}
 	all = slices.DeleteFunc(all, func(it store.ListItem) bool { return typeOf(it.Title) != o.Type })
-	res := ListResult{Counts: map[string]int{StatusAll: len(all)}}
+	res := ListResult{Counts: map[string]int{StatusAll: 0}, KindCounts: map[string]int{StatusAll: len(all)}}
 	for _, st := range statuses {
 		res.Counts[st] = 0
 	}
+	for _, k := range store.Kinds {
+		res.KindCounts[k] = 0
+	}
 	items := make([]store.ListItem, 0, len(all))
 	for _, it := range all {
+		for _, k := range it.Title.Kinds {
+			res.KindCounts[k]++
+		}
+		if o.Kind != "" && !slices.Contains(it.Title.Kinds, o.Kind) {
+			continue
+		}
+		res.Counts[StatusAll]++
 		res.Counts[it.Status]++
 		if o.Status == "" || o.Status == StatusAll || it.Status == o.Status {
 			items = append(items, it)

@@ -70,10 +70,14 @@ func searchType(w http.ResponseWriter, r *http.Request) (string, bool) {
 type movieJSON struct {
 	movieSummaryJSON
 	// TMDBID is for the link to the movie on TMDB; it is not an id to use with this API.
-	TMDBID       int      `json:"tmdbId"`
-	ReleaseDate  *string  `json:"releaseDate"`
-	Runtime      *int     `json:"runtime"`
-	Genres       []string `json:"genres"`
+	TMDBID      int      `json:"tmdbId"`
+	ReleaseDate *string  `json:"releaseDate"`
+	Runtime     *int     `json:"runtime"`
+	Genres      []string `json:"genres"`
+	// Kinds are the codes of store.Kinds in their order; KindsManual is true
+	// when an administrator set them by hand (docs/title-kinds.md).
+	Kinds        []string `json:"kinds"`
+	KindsManual  bool     `json:"kindsManual"`
 	Countries    []string `json:"countries"`
 	Overview     *string  `json:"overview"`
 	BackdropPath *string  `json:"backdropPath"`
@@ -278,7 +282,7 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 	return movieJSON{
 		movieSummaryJSON: toSummaryJSON(t, lang, e),
 		TMDBID:           t.TMDBID, ReleaseDate: strPtr(t.ReleaseDate), Runtime: t.Runtime,
-		Genres: nonNil(tx.Genres), Countries: nonNil(t.Countries),
+		Genres: nonNil(tx.Genres), Kinds: nonNil(t.Kinds), KindsManual: t.KindsManual, Countries: nonNil(t.Countries),
 		Overview: strPtr(tx.Overview), BackdropPath: strPtr(tx.BackdropPath),
 		VoteAverage: t.VoteAverage, VoteCount: t.VoteCount,
 		IMDbID: t.IMDbID, Ratings: toRatingsJSON(p.Ratings),
@@ -481,16 +485,18 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 // listItemJSON is an item of the list: a series' carries its progress.
 type listItemJSON struct {
 	movieSummaryJSON
+	Kinds    []string      `json:"kinds"`
 	Progress *progressJSON `json:"progress,omitempty"`
 }
 
-// GET /api/list?lang=…&type=movie|series&status=all|planning|…&sort=added|title|year|rating →
-// {"items": [...], "counts": {"all": N, "planning": n, …}}. Counts cover the
-// whole list, whatever the filter. Defaults: every status, newest added first.
+// GET /api/list?lang=…&type=movie|series&kind=all|anime|…&status=all|planning|…&sort=added|title|year|rating →
+// {"items": [...], "counts": {"all": N, "planning": n, …}, "kindCounts": {"all": N, "anime": n, …}}.
+// Counts cover the chosen kind, kindCounts the whole list, both whatever the
+// status filter. Defaults: every kind and status, newest added first.
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := r.URL.Query()
-	opts := catalog.ListOptions{Type: q.Get("type"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r)}
+	opts := catalog.ListOptions{Type: q.Get("type"), Kind: q.Get("kind"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r)}
 	if opts.Type == "" {
 		opts.Type = store.TitleTypeMovie
 	}
@@ -502,6 +508,9 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	if opts.Sort != "" && !slices.Contains(catalog.Sorts, opts.Sort) {
 		p.add("sort", problemInvalid)
+	}
+	if !kindFilterOK(opts.Kind) {
+		p.add("kind", problemInvalid)
 	}
 	if len(p) > 0 {
 		writeValidation(w, p)
@@ -515,7 +524,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	out := make([]listItemJSON, 0, len(res.Items))
 	for _, it := range res.Items {
 		e := it.Entry
-		item := listItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e)}
+		item := listItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e), Kinds: nonNil(it.Title.Kinds)}
 		if p, ok := res.Progress[it.TitleID]; ok {
 			var next *store.Episode
 			if p.UpNext != nil {
@@ -527,7 +536,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts, "kindCounts": res.KindCounts})
 }
 
 // GET /api/images/{size}/{file} → a TMDB poster/backdrop served from our disk

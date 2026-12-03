@@ -47,7 +47,13 @@ type Title struct {
 	// Series is saved with a series (its facts, seasons and episodes) when it
 	// is not nil. Reading a title never fills it (SeriesInfoOf, SeasonsOf and
 	// EpisodesOf do).
-	Series      *SeriesInput
+	Series *SeriesInput
+	// Kinds are the title's kinds in the order of store.Kinds (see kinds.go),
+	// filled whenever a title is read; KindsManual is true when an
+	// administrator set them by hand. Saving a title never takes them from
+	// here: the rule sets them, SetKinds and ResetKinds change them.
+	Kinds       []string
+	KindsManual bool
 	CreatedAt   time.Time
 	RefreshedAt time.Time
 	// Texts by language ("ru", "en").
@@ -122,7 +128,7 @@ func NormalizeSearch(s string) string {
 const titleColumns = `t.id, COALESCE(t.public_id, ''), t.type, t.tmdb_id, t.original_title, t.original_language, t.release_date, t.year,
 	t.runtime, t.poster_path, t.backdrop_path, t.vote_average, t.vote_count, t.countries,
 	t.created_at, t.refreshed_at, t.imdb_id,
-	t.budget, t.revenue, t.companies, t.releases, t.facts_checked_at`
+	t.budget, t.revenue, t.companies, t.releases, t.facts_checked_at, t.kinds_set_at IS NOT NULL`
 
 func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error) {
 	var t Title
@@ -135,7 +141,7 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	var factsAt sql.NullString
 	dest := []any{&t.ID, &t.PublicID, &t.Type, &t.TMDBID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
 		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &countries, &created, &refreshed, &imdb,
-		&budget, &revenue, &companies, &releases, &factsAt}
+		&budget, &revenue, &companies, &releases, &factsAt, &t.KindsManual}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Title{}, ErrNotFound
@@ -186,10 +192,13 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	return t, nil
 }
 
-// loadTexts fills Texts for the given titles.
+// loadTexts fills Texts (and Kinds) for the given titles.
 func (s *Store) loadTexts(ctx context.Context, titles []Title) error {
 	if len(titles) == 0 {
 		return nil
+	}
+	if err := s.loadKinds(ctx, titles); err != nil {
+		return err
 	}
 	idx := make(map[int64]int, len(titles))
 	args := make([]any, len(titles))
@@ -343,6 +352,9 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 			return Title{}, fmt.Errorf("upsert title text: %w", err)
 		}
 		names = append(names, text.Title)
+	}
+	if err := applyAutoKinds(ctx, tx, id); err != nil {
+		return Title{}, err
 	}
 	if credits != nil {
 		if err := replaceCredits(ctx, tx, id, credits, now); err != nil {
@@ -531,9 +543,9 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 
 // CatalogPage is one page of the catalog's titles of one type (the
 // administrator's view): newest first, optionally narrowed by a title search.
-// Total counts every match, not only this page. Nothing about lists or users
-// is read.
-func (s *Store) CatalogPage(ctx context.Context, typ, query string, offset, limit int) (titles []Title, total int, err error) {
+// A kind ("" = any) keeps only the titles of that kind. Total counts every
+// match, not only this page. Nothing about lists or users is read.
+func (s *Store) CatalogPage(ctx context.Context, typ, kind, query string, offset, limit int) (titles []Title, total int, err error) {
 	from, args := `FROM titles t WHERE t.type = ?`, []any{typ}
 	if strings.TrimSpace(query) != "" {
 		q := ftsQuery(query)
@@ -541,6 +553,10 @@ func (s *Store) CatalogPage(ctx context.Context, typ, query string, offset, limi
 			return nil, 0, nil
 		}
 		from, args = `FROM titles_fts f JOIN titles t ON t.id = f.rowid WHERE titles_fts MATCH ? AND t.type = ?`, []any{q, typ}
+	}
+	if kind != "" {
+		from += ` AND EXISTS (SELECT 1 FROM title_kinds k WHERE k.title_id = t.id AND k.kind = ?)`
+		args = append(args, kind)
 	}
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("catalog count: %w", err)

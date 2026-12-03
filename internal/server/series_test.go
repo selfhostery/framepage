@@ -12,6 +12,8 @@ func seriesPid(tmdbID int) string { return publicid.MustFor(publicid.TMDBSeries,
 
 type seriesBody struct {
 	ID             string   `json:"id"`
+	Kinds          []string `json:"kinds"`
+	KindsManual    bool     `json:"kindsManual"`
 	Title          string   `json:"title"`
 	OriginalTitle  string   `json:"originalTitle"`
 	Year           *int     `json:"year"`

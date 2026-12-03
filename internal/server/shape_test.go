@@ -42,7 +42,7 @@ func wantKeys(t *testing.T, what string, m map[string]any, want ...string) {
 var (
 	entryKeys   = []string{"status", "rating", "addedAt", "updatedAt"}
 	summaryKeys = []string{"id", "title", "originalTitle", "year", "posterPath", "entry"}
-	detailKeys  = append([]string{"tmdbId", "releaseDate", "runtime", "genres", "countries", "overview",
+	detailKeys  = append([]string{"tmdbId", "releaseDate", "runtime", "genres", "kinds", "kindsManual", "countries", "overview",
 		"backdropPath", "voteAverage", "voteCount", "imdbId", "ratings", "posterCustom", "cast", "makers", "castCount", "crewCount", "franchise",
 		"originalLanguage", "budget", "revenue", "companies", "release", "trailer", "videoCount"}, summaryKeys...)
 )
@@ -211,7 +211,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 			t.Fatalf("list: %v", items)
 		}
 		for _, it := range items {
-			wantKeys(t, "list item", it.(map[string]any), summaryKeys...)
+			wantKeys(t, "list item", it.(map[string]any), append(slices.Clone(summaryKeys), "kinds")...)
 			checkEntryField(t, "list item", it.(map[string]any), true)
 		}
 	}
