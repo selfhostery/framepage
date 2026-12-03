@@ -2,16 +2,18 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { LIST_SORTS, MOVIE_STATUSES, useMyList, type ListSort, type ListStatusFilter } from '../api/catalog'
+import { KindFilterControl } from '../components/KindBits'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage } from '../lib/errors'
+import { kindFilterOf, type KindFilter } from '../lib/kinds'
 import { formatRating } from '../lib/rating'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 
 const FILTERS: ListStatusFilter[] = ['all', ...MOVIE_STATUSES]
 
-/** "My list": everything the user added, with a status filter and sorting kept in the URL (?status=…&sort=…). */
+/** "My list": everything the user added, with a kind and a status filter and sorting kept in the URL (?kind=…&status=…&sort=…). */
 export function HomePage() {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -20,10 +22,13 @@ export function HomePage() {
   const sortParam = params.get('sort')
   const status = FILTERS.find((f) => f === statusParam) ?? 'all'
   const sort = LIST_SORTS.find((s) => s === sortParam) ?? 'added'
-  const list = useMyList(locale, status, sort)
+  const kind = kindFilterOf(params.get('kind'))
+  const list = useMyList(locale, status, sort, kind)
   const items = list.data?.items ?? []
   const counts = list.data?.counts
-  const total = counts?.all ?? 0
+  const kindCounts = list.data?.kindCounts
+  // The whole list, whatever the filters: an empty kind is not an empty list.
+  const total = kindCounts?.all ?? 0
 
   // Defaults stay out of the URL; every change is a new history entry (Back returns to the previous choice).
   // React Router hands every update the URL of the last render, so a second
@@ -37,11 +42,13 @@ export function HomePage() {
   useEffect(() => {
     if (pending.current && (navigation === 'POP' || pending.current.toString() === params.toString())) pending.current = null
   }, [params, location.key, navigation])
-  function update(next: { status?: ListStatusFilter; sort?: ListSort }) {
+  function update(next: { status?: ListStatusFilter; sort?: ListSort; kind?: KindFilter }) {
     const prev = pending.current ?? params
+    const k = next.kind ?? kindFilterOf(prev.get('kind'))
     const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
     const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
     const q = new URLSearchParams()
+    if (k !== 'all') q.set('kind', k)
     if (s !== 'all') q.set('status', s)
     if (o !== 'added') q.set('sort', o)
     pending.current = q
@@ -67,7 +74,8 @@ export function HomePage() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <KindFilterControl value={kind} counts={kindCounts} onChange={(k) => update({ kind: k, status: 'all' })} />
+          <div className="-mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
               {FILTERS.map((f) => (
                 <button
@@ -106,7 +114,7 @@ export function HomePage() {
             // A new filter or sort is on its way: don't show the old selection under it.
             <p className="py-10 text-center text-muted">{t('common.loading')}</p>
           ) : items.length === 0 ? (
-            <p className="py-10 text-center text-muted">{t('list.nothing')}</p>
+            <p className="py-10 text-center text-muted">{t(kind !== 'all' && counts?.all === 0 ? 'list.kindEmpty' : 'list.nothing')}</p>
           ) : (
             <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
               {items.map((m) => (

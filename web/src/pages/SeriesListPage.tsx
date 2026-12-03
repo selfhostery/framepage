@@ -4,9 +4,11 @@ import { Link, useLocation, useNavigationType, useSearchParams } from 'react-rou
 import { Check } from 'lucide-react'
 import { LIST_SORTS, SERIES_STATUSES, type ListSort, type Status } from '../api/catalog'
 import { useMySeries, useWatch, type SeriesListItem } from '../api/series'
+import { KindFilterControl } from '../components/KindBits'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { kindFilterOf, type KindFilter } from '../lib/kinds'
 import { useToast } from '../lib/toast'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
@@ -14,17 +16,20 @@ import { useLocale } from '../lib/useLocale'
 type Filter = 'all' | Status
 const FILTERS: Filter[] = ['all', ...SERIES_STATUSES]
 
-/** /series — the user's series: a status filter, sorting, and each one's progress with a tick for the next episode. */
+/** /series — the user's series: a kind and a status filter, sorting, and each one's progress with a tick for the next episode. */
 export function SeriesListPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()
   const status = FILTERS.find((f) => f === params.get('status')) ?? 'all'
   const sort = LIST_SORTS.find((s) => s === params.get('sort')) ?? 'added'
-  const list = useMySeries(locale, status, sort)
+  const kind = kindFilterOf(params.get('kind'))
+  const list = useMySeries(locale, status, sort, kind)
   const items = list.data?.items ?? []
   const counts = list.data?.counts
-  const total = counts?.all ?? 0
+  const kindCounts = list.data?.kindCounts
+  // The whole list, whatever the filters: an empty kind is not an empty list.
+  const total = kindCounts?.all ?? 0
 
   // React Router hands every update the URL of the last render, so a second
   // quick choice (a filter, then a sort, before the first is drawn) would
@@ -37,11 +42,13 @@ export function SeriesListPage() {
   useEffect(() => {
     if (pending.current && (navigation === 'POP' || pending.current.toString() === params.toString())) pending.current = null
   }, [params, location.key, navigation])
-  function update(next: { status?: Filter; sort?: ListSort }) {
+  function update(next: { status?: Filter; sort?: ListSort; kind?: KindFilter }) {
     const prev = pending.current ?? params
+    const k = next.kind ?? kindFilterOf(prev.get('kind'))
     const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
     const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
     const q = new URLSearchParams()
+    if (k !== 'all') q.set('kind', k)
     if (s !== 'all') q.set('status', s)
     if (o !== 'added') q.set('sort', o)
     pending.current = q
@@ -67,7 +74,8 @@ export function SeriesListPage() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <KindFilterControl value={kind} counts={kindCounts} onChange={(k) => update({ kind: k, status: 'all' })} />
+          <div className="-mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
               {FILTERS.map((f) => (
                 <button
@@ -105,7 +113,7 @@ export function SeriesListPage() {
           {list.isPlaceholderData ? (
             <p className="py-10 text-center text-muted">{t('common.loading')}</p>
           ) : items.length === 0 ? (
-            <p className="py-10 text-center text-muted">{t('list.nothing')}</p>
+            <p className="py-10 text-center text-muted">{t(kind !== 'all' && counts?.all === 0 ? 'list.kindEmpty' : 'list.nothing')}</p>
           ) : (
             <ul aria-label={t('series.myList')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
               {items.map((s) => (

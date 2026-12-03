@@ -132,6 +132,14 @@ The movie page's layout and parts (hero, rail, action bar), so a series feels li
 - **Season view** (`/series/:id/seasons/:n`): the season's poster, name, year and counts, its progress and "Mark season watched"; the seasons as text tabs with the amber underline; the episodes as rows: a 16:9 still, number, name, date and runtime, two lines of overview (from 600 px), a round 44 px tick (filled `status-done` when watched, dashed and disabled before it airs) and a menu with "Watched up to here". An episode opens a bottom sheet on a phone and a dialog from 1024 px.
 - **My series** (`/series`): My list's grid and filters with the five statuses; each card says what is next and how many are left, with a small tick for the next episode.
 
+## Kinds of titles (decided on 2026-12-04)
+
+Live action, animation, anime and documentary ([docs/title-kinds.md](docs/title-kinds.md)).
+
+- **Filter:** in My list, My series and the administrator's catalog (movies and series), a **segmented control** above the status filter: **All · Live action · Animation · Anime · Documentary**, one choice at a time (`raised` track, the chosen segment on `surface` with a small shadow); in the lists each segment has its count. It scrolls sideways on a phone instead of wrapping. The status chips under it count within the chosen kind. Not in the search.
+- **Labels:** on a movie's or a series' hero, before the genres: small amber pills with navy text (`bg-amber`, `text-brand`). Live action alone has no label (the ordinary case). The administrator's catalog shows the same labels on `amber/20` under a row's title.
+- **Edit (administrators only):** a translucent white pill **Edit kinds** (pencil icon) after the labels opens a dialog from 600 px and a bottom sheet under it: the four kinds as checkboxes with a one-line hint each, **Save** (disabled with a message when nothing is chosen), **Cancel**, and **Back to automatic** when the kinds were set by hand; then the hero says "Kinds set by hand".
+
 ## Screens (to be redesigned in this order)
 
 1. **Movie page:** as in [The movie page](#the-movie-page-approved-on-2026-12-01-c) above.
