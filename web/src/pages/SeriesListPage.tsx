@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
 import { LIST_SORTS, SERIES_STATUSES, type ListSort, type Status } from '../api/catalog'
 import { useMySeries, useWatch, type SeriesListItem } from '../api/series'
@@ -30,9 +30,11 @@ export function SeriesListPage() {
   // quick choice (a filter, then a sort, before the first is drawn) would
   // drop the first: build on the URL that is on its way instead.
   const pending = useRef<URLSearchParams | null>(null)
+  // Any navigation (also Back to the same search) is drawn: nothing is on its way any more.
+  const location = useLocation()
   useEffect(() => {
     pending.current = null
-  }, [params])
+  }, [params, location.key])
   function update(next: { status?: Filter; sort?: ListSort }) {
     const prev = pending.current ?? params
     const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
