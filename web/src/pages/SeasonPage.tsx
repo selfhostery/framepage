@@ -129,6 +129,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
           season={season}
           // The open episode as the season has it now, so its tick follows the list.
           episode={season.episodes.find((e) => e.number === open.number) ?? open}
+          error={watch.error ? movieErrorMessage(t, watch.error) : null}
           onMark={mark}
           onClose={() => setOpen(null)}
         />
@@ -212,7 +213,22 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
 }
 
 /** An episode in a bottom sheet on a phone, a dialog on a wide screen. */
-function EpisodeSheet({ series: s, season, episode: e, onMark, onClose }: { series: Series; season: Season; episode: Episode; onMark: Mark; onClose: () => void }) {
+function EpisodeSheet({
+  series: s,
+  season,
+  episode: e,
+  error,
+  onMark,
+  onClose,
+}: {
+  series: Series
+  season: Season
+  episode: Episode
+  /** A failed tick: the page behind the sheet can't be read while it is open. */
+  error: string | null
+  onMark: Mark
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const locale = useLocale()
   const x = useEpisodeText(season, e)
@@ -251,6 +267,7 @@ function EpisodeSheet({ series: s, season, episode: e, onMark, onClose }: { seri
                 {e.overview}
               </p>
             )}
+            <FormError>{error}</FormError>
             {x.aired && (
               <div className="flex flex-wrap gap-2">
                 <Button variant={watched ? 'secondary' : 'primary'} onClick={() => onMark({ kind: 'episode', season: season.number, episode: e.number }, !watched)}>
