@@ -110,7 +110,8 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
   const none = draft.length === 0
 
   function change(open: boolean) {
-    if (open) {
+    // A save still on its way keeps its state (and its error, if it fails).
+    if (open && !save.isPending) {
       setDraft(kinds)
       save.reset()
     }
@@ -130,7 +131,7 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
       <Dialog.Trigger asChild>
         <button
           type="button"
-          className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-white/25 [@media(pointer:coarse)]:min-h-9"
+          className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-white/25 [@media(pointer:coarse)]:min-h-11"
         >
           <Pencil aria-hidden="true" strokeWidth={1.75} className="size-3.5" />
           {t('kind.edit')}
