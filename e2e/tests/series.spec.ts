@@ -123,3 +123,34 @@ test.describe('on a phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 })
+
+test('the search finds series next to movies, and All · Movies · Series narrows it', async ({ page }) => {
+  await signInAs(page, 'seriesSearch')
+  await page.goto('/')
+  const search = page.getByRole('combobox', { name: 'Search movies and series' })
+  const results = page.getByRole('listbox', { name: 'Search results' })
+  const types = page.getByRole('group', { name: 'What to search' })
+
+  await search.fill('severance')
+  const row = results.getByRole('option', { name: /Severance/ })
+  await expect(row).toContainText('Series')
+  await expect(types.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+
+  // Movies only: the series is gone; Series only: it is back. The choice stays for the next search.
+  await types.getByRole('button', { name: 'Movies' }).click()
+  await expect(types.getByRole('button', { name: 'Movies' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(results).toContainText('Nothing found.')
+  await expect(search).toBeFocused()
+  await types.getByRole('button', { name: 'Series' }).click()
+  await expect(row).toBeVisible()
+  await search.fill('interstellar')
+  await expect(results).toContainText('Nothing found.')
+  await types.getByRole('button', { name: 'All' }).click()
+  await expect(results.getByRole('option', { name: /Interstellar/ }).first()).toContainText('Movie')
+
+  // A series opens on its own page (a movie opens in the preview).
+  await search.fill('severance')
+  await results.getByRole('option', { name: /Severance/ }).click()
+  await expect(page).toHaveURL(new RegExp(`${seriesPath(SEVERANCE)}$`))
+  await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
+})

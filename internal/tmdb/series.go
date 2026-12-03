@@ -279,3 +279,53 @@ func (c *Client) SeriesVideos(ctx context.Context, key Key, id int, langs ...str
 	}
 	return YouTubeVideos(body.Results), nil
 }
+
+// Media types of search results.
+const (
+	MediaMovie = "movie"
+	MediaTV    = "tv"
+)
+
+// asMovieFields copies a series' own fields to the movie ones, so callers read
+// one set.
+func (r *SearchResult) asMovieFields() {
+	if r.MediaType != MediaTV {
+		return
+	}
+	r.Title, r.OriginalTitle, r.ReleaseDate = r.Name, r.OriginalName, r.FirstAirDate
+}
+
+// SearchSeries returns the first page of TMDB's series search in lang.
+func (c *Client) SearchSeries(ctx context.Context, key Key, query, lang string) ([]SearchResult, error) {
+	var body struct {
+		Results []SearchResult `json:"results"`
+	}
+	err := c.get(ctx, key, "/search/tv", map[string]string{
+		"query": query, "language": tmdbLanguage(lang), "include_adult": "false", "page": "1",
+	}, &body)
+	for i := range body.Results {
+		body.Results[i].MediaType = MediaTV
+		body.Results[i].asMovieFields()
+	}
+	return body.Results, err
+}
+
+// SearchMulti returns the first page of TMDB's search over movies and series
+// together, in TMDB's own order; people are left out.
+func (c *Client) SearchMulti(ctx context.Context, key Key, query, lang string) ([]SearchResult, error) {
+	var body struct {
+		Results []SearchResult `json:"results"`
+	}
+	err := c.get(ctx, key, "/search/multi", map[string]string{
+		"query": query, "language": tmdbLanguage(lang), "include_adult": "false", "page": "1",
+	}, &body)
+	out := make([]SearchResult, 0, len(body.Results))
+	for _, r := range body.Results {
+		if r.MediaType != MediaMovie && r.MediaType != MediaTV {
+			continue
+		}
+		r.asMovieFields()
+		out = append(out, r)
+	}
+	return out, err
+}

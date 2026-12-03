@@ -97,20 +97,7 @@ func Handler() http.Handler {
 		if !authorize(w, r) {
 			return
 		}
-		lang := r.URL.Query().Get("language")
-		q := foldForSearch(r.URL.Query().Get("query"))
-		results := []map[string]any{}
-		for _, m := range Movies {
-			tx := m.text(lang)
-			if q == "" || !strings.Contains(foldForSearch(m.OriginalTitle+" "+m.RU.Title+" "+m.EN.Title), q) {
-				continue
-			}
-			results = append(results, map[string]any{
-				"id": m.ID, "title": tx.Title, "original_title": m.OriginalTitle, "original_language": m.OriginalLanguage,
-				"release_date": m.ReleaseDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
-				"overview": tx.Overview, "vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genre_ids": []int{},
-			})
-		}
+		results := movieSearchJSON(r.URL.Query().Get("query"), r.URL.Query().Get("language"))
 		writeJSON(w, http.StatusOK, map[string]any{"page": 1, "results": results, "total_pages": 1, "total_results": len(results)})
 	})
 	mux.HandleFunc("GET /3/movie/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -309,4 +296,22 @@ func releaseDatesJSON(all []CountryReleases) []map[string]any {
 		out = append(out, map[string]any{"iso_3166_1": c.Country, "release_dates": list})
 	}
 	return out
+}
+
+// movieSearchJSON is /search/movie's results for a query.
+func movieSearchJSON(query, lang string) []map[string]any {
+	q := foldForSearch(query)
+	results := []map[string]any{}
+	for _, m := range Movies {
+		tx := m.text(lang)
+		if q == "" || !strings.Contains(foldForSearch(m.OriginalTitle+" "+m.RU.Title+" "+m.EN.Title), q) {
+			continue
+		}
+		results = append(results, map[string]any{
+			"id": m.ID, "title": tx.Title, "original_title": m.OriginalTitle, "original_language": m.OriginalLanguage,
+			"release_date": m.ReleaseDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
+			"overview": tx.Overview, "vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genre_ids": []int{},
+		})
+	}
+	return results
 }

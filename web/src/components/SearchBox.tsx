@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import type { User } from '../api/auth'
-import { useAddToList, useCatalogSearch, useTMDBSearch, type MovieSummary } from '../api/catalog'
+import { useAddToList, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID, useMoviePreview } from '../lib/moviePreview'
 import { STATUS_TEXT } from '../lib/status'
@@ -14,11 +14,13 @@ import { StatusChip } from './StatusChip'
 import { Search } from 'lucide-react'
 
 /**
- * Search in the header. Results open right under the field as one list: the
- * catalog's matches at once (my list first), then movies found elsewhere a
- * moment later, added below so nothing already shown moves. People don't see
- * where a movie comes from; opening one puts it in the catalog. Without a
- * TMDB key only the catalog is searched (the administrator is told).
+ * Search in the header, over movies and series. Results open right under the
+ * field as one list: the catalog's matches at once (my list first), then
+ * titles found elsewhere a moment later, added below so nothing already shown
+ * moves. Above them, All · Movies · Series narrows the search to one type
+ * (kept while the app is open). People don't see where a title comes from;
+ * opening one puts it in the catalog: a movie in its preview, a series on its
+ * page. Without a TMDB key only the catalog is searched (the administrator is told).
  */
 export function SearchBox({ user }: { user: User }) {
   const { t } = useTranslation()
@@ -26,6 +28,8 @@ export function SearchBox({ user }: { user: User }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  const [type, setType] = useState<SearchType>('all')
+  const navigate = useNavigate()
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const preview = useMoviePreview()
@@ -34,18 +38,22 @@ export function SearchBox({ user }: { user: User }) {
   // asked only when the typing pauses (every request to it is on purpose).
   const localQ = useDebounced(q.trim(), 120)
   const tmdbQ = useDebounced(q.trim(), 400)
-  const local = useCatalogSearch(localQ, locale)
-  const tmdb = useTMDBSearch(tmdbQ, locale)
+  const local = useCatalogSearch(localQ, locale, type)
+  const tmdb = useTMDBSearch(tmdbQ, locale, type)
 
-  const localResults = useMemo(() => (localQ ? (local.data?.results ?? []) : []), [localQ, local.data])
+  // While a new type's answer is on its way the previous one is kept on screen:
+  // only its titles of the chosen type are shown.
+  const ofType = (m: SearchItem) => type === 'all' || m.type === type
+  const localResults = useMemo(() => (localQ ? (local.data?.results ?? []).filter((m) => type === 'all' || m.type === type) : []), [localQ, local.data, type])
   const shownIds = new Set(localResults.map((m) => m.id))
   const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
-  const localPending = localQ !== q.trim() || (local.isFetching && !local.data)
+  // Kept results of another type (placeholder data) are not this search's answer: it is still on its way.
+  const localPending = localQ !== q.trim() || (local.isFetching && (!local.data || local.isPlaceholderData))
   // TMDB's rows wait for the catalog's (unless that search failed): they go
   // below it, and rows on screen must never move.
   const localDone = localQ === q.trim() && !local.isPlaceholderData && (local.isSuccess || local.isError)
   const tmdbReady = localDone && !!tmdbQ && !!tmdb.data?.available && !tmdb.isError && !tmdbPending
-  const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => !shownIds.has(m.id)) : []
+  const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => ofType(m) && !shownIds.has(m.id)) : []
   // The keyboard walks exactly the rows on screen.
   const rows = [...localResults, ...moreResults]
   const searching = tmdbPending || localPending
@@ -63,9 +71,11 @@ export function SearchBox({ user }: { user: User }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  const openPreview = (m: MovieSummary) => {
+  const openPreview = (m: SearchItem) => {
     setOpen(false)
-    preview.open(m.id)
+    // Series have no preview yet: their page opens (importing a new one).
+    if (m.type === 'series') navigate(`/series/${m.id}`)
+    else preview.open(m.id)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -136,30 +146,36 @@ export function SearchBox({ user }: { user: User }) {
         </kbd>
       )}
       {open && q.trim() && (
-        <div
-          id="search-results"
-          role="listbox"
-          aria-label={t('search.results')}
-          className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl"
-        >
-          {rows.map((m, i) => (
-            <ResultRow key={m.id} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
-          ))}
-          {searching ? (
-            <Note>{t('search.searching')}</Note>
-          ) : tmdb.isError && tmdbQ ? (
-            <Note>{t('search.partial')}</Note>
-          ) : rows.length === 0 ? (
-            <Note>{t('search.nothing')}</Note>
-          ) : null}
-          {noKey && user.role === 'admin' && !searching && (
-            <Note>
-              {t('search.noKeyAdmin')}{' '}
-              <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">
-                {t('search.addKey')}
-              </Link>
-            </Note>
-          )}
+        <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl">
+          {/* Beside the listbox, not in it: a listbox holds only options. */}
+          <TypeSwitch
+            value={type}
+            onChange={(v) => {
+              setType(v)
+              setActive(-1)
+              inputRef.current?.focus()
+            }}
+          />
+          <div id="search-results" role="listbox" aria-label={t('search.results')}>
+            {rows.map((m, i) => (
+              <ResultRow key={m.id} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
+            ))}
+            {searching ? (
+              <Note>{t('search.searching')}</Note>
+            ) : tmdb.isError && tmdbQ ? (
+              <Note>{t('search.partial')}</Note>
+            ) : rows.length === 0 ? (
+              <Note>{t('search.nothing')}</Note>
+            ) : null}
+            {noKey && user.role === 'admin' && !searching && (
+              <Note>
+                {t('search.noKeyAdmin')}{' '}
+                <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">
+                  {t('search.addKey')}
+                </Link>
+              </Note>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -170,7 +186,34 @@ function Note({ children }: { children: ReactNode }) {
   return <p className="mx-1.5 my-1 rounded-xl bg-bg px-3 py-2.5 text-sm text-muted">{children}</p>
 }
 
-function ResultRow({ movie: m, active, id, onOpen }: { movie: MovieSummary; active: boolean; id: string; onOpen: () => void }) {
+const TYPES: { value: SearchType; label: 'search.typeAll' | 'search.typeMovies' | 'search.typeSeries' }[] = [
+  { value: 'all', label: 'search.typeAll' },
+  { value: 'movie', label: 'search.typeMovies' },
+  { value: 'series', label: 'search.typeSeries' },
+]
+
+/** All · Movies · Series: a segmented control (DESIGN.md) over the results. */
+function TypeSwitch({ value, onChange }: { value: SearchType; onChange: (v: SearchType) => void }) {
+  const { t } = useTranslation()
+  return (
+    // preventDefault on mousedown: the field keeps the focus, so the list stays open.
+    <div role="group" aria-label={t('search.type')} className="mx-1.5 mt-1 mb-1.5 inline-grid grid-cols-3 rounded-xl bg-bg p-1" onMouseDown={(e) => e.preventDefault()}>
+      {TYPES.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`min-h-8 rounded-lg px-3 text-xs font-semibold [@media(pointer:coarse)]:min-h-10 ${value === o.value ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+        >
+          {t(o.label)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function ResultRow({ movie: m, active, id, onOpen }: { movie: SearchItem; active: boolean; id: string; onOpen: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const add = useAddToList(locale)
@@ -186,7 +229,12 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: MovieSummary; acti
     >
       <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">
-        <div className="truncate font-bold">{m.title}</div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-bold">{m.title}</span>
+          <span className="shrink-0 rounded-md bg-raised px-1.5 py-px text-[11px] font-semibold text-muted">
+            {t(m.type === 'series' ? 'search.seriesBadge' : 'search.movieBadge')}
+          </span>
+        </div>
         {sub && <div className="truncate text-xs text-muted">{sub}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>

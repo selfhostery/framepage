@@ -109,7 +109,8 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 - **Library by type:** Movies, TV Series, Anime, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). **Administration** (administrators only): **Catalog** with one entry per type and People. **Server settings** (administrators) is in the account menu. The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
 - **medium:** an icon rail (~76 px) with short labels.
-- **compact:** a bottom bar (Movies · Series · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only. (The type chips under the search are not built yet: only Movies exists.)
+- **compact:** a bottom bar (Movies · Series · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only.
+- **Search, every size:** the results open under the field with **All · Movies · Series** above them (a segmented control); every row has a small label with its type ("Movie", "Series").
 
 - **Account (top bar, right corner, all sizes):** a round avatar button (36 px, 44 px touch target, `raised` ground, initials of the name, else of the e-mail); from 1024 px the short name beside it, below that the avatar alone. It opens a dropdown (`overlay`, right-aligned): name, e-mail and role small and muted, then **Settings**, **Server settings** (administrators only, with the Server icon) and, after a separator, **Sign out**. The top bar keeps the search; on a phone the brand is on the left.
 

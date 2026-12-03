@@ -62,8 +62,8 @@ func TestSeriesRefreshKeepsEpisodeRows(t *testing.T) {
 	}
 }
 
-// Series stay out of the movie search and the administrator's movie catalog.
-func TestSeriesAreNotInMovieSearch(t *testing.T) {
+// The search finds one type or both; series stay out of the administrator's movie catalog.
+func TestSearchByTypeAndSeriesNotInMovieCatalog(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
@@ -71,9 +71,15 @@ func TestSeriesAreNotInMovieSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	importMovie(t, s, 8, "Show movie", nil)
-	hits, err := s.SearchTitles(ctx, 1, "show", 10)
+	hits, err := s.SearchTitles(ctx, 1, "show", 10, TitleTypeMovie)
 	if err != nil || len(hits) != 1 || hits[0].Type != TitleTypeMovie {
-		t.Fatalf("search: %+v %v", hits, err)
+		t.Fatalf("movies: %+v %v", hits, err)
+	}
+	if hits, err = s.SearchTitles(ctx, 1, "show", 10, TitleTypeSeries); err != nil || len(hits) != 1 || hits[0].Type != TitleTypeSeries {
+		t.Fatalf("series: %+v %v", hits, err)
+	}
+	if hits, err = s.SearchTitles(ctx, 1, "show", 10, ""); err != nil || len(hits) != 2 {
+		t.Fatalf("both: %+v %v", hits, err)
 	}
 	page, total, err := s.CatalogPage(ctx, "", 0, 10)
 	if err != nil || total != 1 || page[0].Type != TitleTypeMovie {

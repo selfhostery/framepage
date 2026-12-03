@@ -30,13 +30,19 @@ func tmdbLanguage(lang string) string {
 	}
 }
 
-// SearchResult is one movie from /search/movie.
+// SearchResult is one movie from /search/movie, or (SearchSeries,
+// SearchMulti) a series: their fields are made the movie's, and MediaType
+// says which it is.
 type SearchResult struct {
 	ID               int     `json:"id"`
+	MediaType        string  `json:"media_type"` // "movie" or "tv"
 	Title            string  `json:"title"`
 	OriginalTitle    string  `json:"original_title"`
 	OriginalLanguage string  `json:"original_language"`
 	ReleaseDate      string  `json:"release_date"`
+	Name             string  `json:"name"`           // a series' title
+	OriginalName     string  `json:"original_name"`  // a series' original title
+	FirstAirDate     string  `json:"first_air_date"` // a series' first episode
 	PosterPath       string  `json:"poster_path"`
 	BackdropPath     string  `json:"backdrop_path"`
 	Overview         string  `json:"overview"`

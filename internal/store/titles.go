@@ -433,10 +433,9 @@ func ftsQuery(q string) string {
 	return strings.Join(parts, " ")
 }
 
-// SearchTitles finds movies in the catalog by any of their titles. Movies in
-// the user's list come first. Series join the search together with their
-// screens (docs/tv-series.md).
-func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]SearchHit, error) {
+// SearchTitles finds works of the type in the catalog by any of their titles
+// (typ "": every type). Works in the user's list come first.
+func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, limit int, typ string) ([]SearchHit, error) {
 	q := ftsQuery(query)
 	if q == "" {
 		return nil, nil
@@ -446,9 +445,9 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 		FROM titles_fts f
 		JOIN titles t ON t.id = f.rowid
 		LEFT JOIN list_entries e ON e.title_id = t.id AND e.user_id = ?
-		WHERE titles_fts MATCH ? AND t.type = ?
+		WHERE titles_fts MATCH ? AND (? = '' OR t.type = ?)
 		ORDER BY e.status IS NULL, bm25(titles_fts), t.vote_count DESC
-		LIMIT ?`, userID, q, TitleTypeMovie, limit)
+		LIMIT ?`, userID, q, typ, typ, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}

@@ -222,15 +222,55 @@ func TestSeriesNotFound(t *testing.T) {
 	// A series is not a movie: the movie endpoints don't open it.
 	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusNotFound, "movie_not_found")
 	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id+"/credits", nil), http.StatusNotFound, "movie_not_found")
-	// Nor does it show up in the movie search.
-	resp := user.do(t, http.MethodGet, "/api/search?q=severance", nil)
-	expectStatus(t, resp, http.StatusOK)
-	var found struct {
-		Results []struct{ ID string } `json:"results"`
+}
+
+// The catalog's search finds movies and series, each with its type; type
+// narrows it to one. TMDB's search does the same (all: one mixed search).
+func TestSearchBothTypes(t *testing.T) {
+	_, _, user := movieEnv(t)
+	getSeries(t, user, seriesPid(95396), "en")
+	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
+	type hit struct {
+		ID, Type, Title string
 	}
-	decode(t, resp, &found)
-	if len(found.Results) != 0 {
-		t.Fatalf("search: %+v", found)
+	search := func(path string) []hit {
+		t.Helper()
+		resp := user.do(t, http.MethodGet, path, nil)
+		expectStatus(t, resp, http.StatusOK)
+		var out struct{ Results []hit }
+		decode(t, resp, &out)
+		return out.Results
+	}
+	if got := search("/api/search?q=severance"); len(got) != 1 || got[0].Type != "series" || got[0].ID != seriesPid(95396) {
+		t.Fatalf("all: %+v", got)
+	}
+	if got := search("/api/search?q=severance&type=movie"); len(got) != 0 {
+		t.Fatalf("movies only: %+v", got)
+	}
+	if got := search("/api/search?q=interstellar&type=series"); len(got) != 0 {
+		t.Fatalf("series only: %+v", got)
+	}
+	if got := search("/api/search?q=interstellar&type=movie"); len(got) != 1 || got[0].Type != "movie" {
+		t.Fatalf("movie: %+v", got)
+	}
+	// TMDB: all is one mixed search without people; one type asks for that type.
+	if got := search("/api/search/tmdb?q=severance"); len(got) != 1 || got[0].Type != "series" || got[0].Title != "Severance" {
+		t.Fatalf("tmdb all: %+v", got)
+	}
+	if got := search("/api/search/tmdb?q=inter&type=series"); len(got) != 0 {
+		t.Fatalf("tmdb series: %+v", got)
+	}
+	if got := search("/api/search/tmdb?q=simpsons&type=series&lang=ru"); len(got) != 1 || got[0].Title != "Симпсоны" || got[0].ID != seriesPid(456) {
+		t.Fatalf("tmdb series ru: %+v", got)
+	}
+	if got := search("/api/search/tmdb?q=inter&type=movie"); len(got) == 0 || got[0].Type != "movie" {
+		t.Fatalf("tmdb movies: %+v", got)
+	}
+	for _, path := range []string{"/api/search?q=x&type=books", "/api/search/tmdb?q=x&type=books"} {
+		e := expectValidation(t, user.do(t, http.MethodGet, path, nil))
+		if e["type"] != "invalid" {
+			t.Fatalf("%s: %+v", path, e)
+		}
 	}
 }
 

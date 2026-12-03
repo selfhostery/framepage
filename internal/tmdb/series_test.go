@@ -85,3 +85,36 @@ func TestSeriesMissingASeasonIsAnError(t *testing.T) {
 		t.Fatalf("missing season: %v", err)
 	}
 }
+
+// Series search fills the movie fields from the series' own; the mixed search
+// keeps movies and series in TMDB's order and leaves people out.
+func TestSearchSeriesAndMulti(t *testing.T) {
+	c := fakeClient(t)
+	key := tmdb.Key{Value: tmdbfake.ValidAPIKey, Format: tmdb.FormatAPIKey}
+	res, err := c.SearchSeries(context.Background(), key, "сим", "ru")
+	if err != nil || len(res) != 1 || res[0].ID != 456 || res[0].Title != "Симпсоны" || res[0].OriginalTitle != "The Simpsons" ||
+		res[0].ReleaseDate != "1989-12-17" || res[0].MediaType != tmdb.MediaTV {
+		t.Fatalf("series: %+v %v", res, err)
+	}
+	all, err := c.SearchMulti(context.Background(), key, "s", "en")
+	if err != nil || len(all) == 0 {
+		t.Fatalf("multi: %+v %v", all, err)
+	}
+	var movies, series int
+	for _, r := range all {
+		switch r.MediaType {
+		case tmdb.MediaMovie:
+			movies++
+		case tmdb.MediaTV:
+			series++
+			if r.Title == "" {
+				t.Fatalf("a series without its title: %+v", r)
+			}
+		default:
+			t.Fatalf("a person in the results: %+v", r)
+		}
+	}
+	if movies == 0 || series == 0 {
+		t.Fatalf("both kinds expected: %d movies, %d series", movies, series)
+	}
+}
