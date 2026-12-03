@@ -40,6 +40,8 @@ function useMarkNext(s: Series) {
         {
           onSuccess: () =>
             toast.show(t('series.markNext', { code: code(n) }), { label: t('toast.undo'), onClick: () => watch.mutate({ target, watched: false }) }),
+          // The phone's bar has no error line; the Mine card shows it as well.
+          onError: (err) => toast.show(movieErrorMessage(t, err)),
         },
       )
     },
