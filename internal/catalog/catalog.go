@@ -28,7 +28,7 @@ var (
 	ErrNoKey     = errors.New("catalog: no TMDB key configured")
 	ErrBadStatus = errors.New("catalog: unknown status")
 	ErrBadSort   = errors.New("catalog: unknown sort")
-	ErrNotFound  = errors.New("catalog: movie or person not found")
+	ErrNotFound  = errors.New("catalog: movie, series or person not found")
 )
 
 // Languages the catalog keeps texts in.
@@ -76,6 +76,9 @@ type Store interface {
 	VideosOf(ctx context.Context, titleID int64) ([]store.Video, error)
 	HasVideo(ctx context.Context, key string) (bool, error)
 	NextWithoutVideosCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
+	SeriesInfoOf(ctx context.Context, titleID int64) (store.SeriesInfo, error)
+	SeasonsOf(ctx context.Context, titleID int64) ([]store.Season, error)
+	EpisodesOf(ctx context.Context, titleID int64, season int) ([]store.Episode, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -125,7 +128,8 @@ func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, erro
 	if e.Rating != nil && !store.RatingAllowed(e.Status) {
 		return store.Entry{}, ErrRatingNotAllowed
 	}
-	if _, err := s.Store.TitleByID(ctx, e.TitleID); errors.Is(err, store.ErrNotFound) {
+	// Only movies can be in a list for now; series get their statuses first.
+	if t, err := s.Store.TitleByID(ctx, e.TitleID); errors.Is(err, store.ErrNotFound) || (err == nil && t.Type != store.TitleTypeMovie) {
 		return store.Entry{}, ErrNotFound
 	} else if err != nil {
 		return store.Entry{}, err
@@ -149,6 +153,8 @@ type TMDB interface {
 	MoviePosters(ctx context.Context, key tmdb.Key, id int, lang string) ([]tmdb.Image, error)
 	Person(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Person, error)
 	Collection(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Collection, error)
+	Series(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Series, error)
+	SeriesVideos(ctx context.Context, key tmdb.Key, id int, langs ...string) ([]tmdb.Video, error)
 }
 
 // Opener decrypts the stored TMDB key (*secret.Box).
@@ -165,7 +171,7 @@ type Service struct {
 	// MDBList gives the ratings; nil switches the ratings job off.
 	MDBList MDBList
 
-	imports       singleflight.Group // imports of movies by TMDB id, see fetchAndSave
+	imports       singleflight.Group // imports of movies by TMDB id ("tv/" and the id for series), see fetchAndSave
 	personImports singleflight.Group // imports of people by TMDB id, see personOrImport
 
 	// backfillTried holds the movies the credits backfill has already tried
@@ -296,6 +302,9 @@ func (s *Service) titleOrImport(ctx context.Context, publicID string) (store.Tit
 		}
 		return s.fetchAndSave(ctx, tmdbID)
 	}
+	if err == nil && t.Type != store.TitleTypeMovie {
+		return store.Title{}, ErrNotFound
+	}
 	return t, err
 }
 
@@ -309,13 +318,19 @@ func tmdbMovieID(publicID string) (int, bool) {
 }
 
 // TitleID resolves a public id to the internal id of a movie in the catalog;
-// ErrNotFound if the id is malformed or the catalog doesn't have it.
+// ErrNotFound if the id is malformed, the catalog doesn't have it or it is
+// not a movie's.
 func (s *Service) TitleID(ctx context.Context, publicID string) (int64, error) {
+	return s.titleIDOf(ctx, publicID, store.TitleTypeMovie)
+}
+
+// titleIDOf is TitleID for a title of the given type.
+func (s *Service) titleIDOf(ctx context.Context, publicID, typ string) (int64, error) {
 	if !publicid.Valid(publicID) {
 		return 0, ErrNotFound
 	}
 	t, err := s.Store.TitleByPublicID(ctx, publicID)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && t.Type != typ) {
 		return 0, ErrNotFound
 	}
 	return t.ID, err

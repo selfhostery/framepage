@@ -136,7 +136,16 @@ type VideoList struct {
 // original one. It reads the catalog only and never imports: the movie page
 // has already. ErrNotFound for a malformed id or a movie the catalog lacks.
 func (s *Service) MovieVideos(ctx context.Context, publicID, lang string) (VideoList, error) {
-	id, err := s.TitleID(ctx, publicID)
+	return s.videoList(ctx, publicID, lang, store.TitleTypeMovie)
+}
+
+// SeriesVideos is MovieVideos for a series.
+func (s *Service) SeriesVideos(ctx context.Context, publicID, lang string) (VideoList, error) {
+	return s.videoList(ctx, publicID, lang, store.TitleTypeSeries)
+}
+
+func (s *Service) videoList(ctx context.Context, publicID, lang, typ string) (VideoList, error) {
+	id, err := s.titleIDOf(ctx, publicID, typ)
 	if err != nil {
 		return VideoList{}, err
 	}

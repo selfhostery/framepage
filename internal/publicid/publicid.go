@@ -47,7 +47,7 @@ const (
 // Kind is where a thing comes from: a source and what it is (a movie, a person, a collection).
 type Kind struct {
 	Source string // "tmdb"
-	Type   string // "movie", "person", "collection"
+	Type   string // "movie", "person", "collection", "series"
 }
 
 // kinds numbers the known kinds. 0 is never used, so a random string is
@@ -57,6 +57,7 @@ var kinds = []Kind{
 	1: {"tmdb", "movie"},
 	2: {"tmdb", "person"},
 	3: {"tmdb", "collection"},
+	4: {"tmdb", "series"},
 }
 
 // TMDBMovie is the kind of a movie from TMDB.
@@ -67,6 +68,10 @@ var TMDBPerson = kinds[2]
 
 // TMDBCollection is the kind of a franchise (TMDB calls it a collection).
 var TMDBCollection = kinds[3]
+
+// TMDBSeries is the kind of a TV series from TMDB (its ids are their own
+// range, apart from movies').
+var TMDBSeries = kinds[4]
 
 // For returns the id of the title of kind k with the source's own id. ok is
 // false for an unknown kind or an id out of range.

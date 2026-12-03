@@ -38,10 +38,18 @@ var departmentOrder = []string{
 	"Costume & Make-Up", "Visual Effects",
 }
 
-// keyJob finds a job in keyJobs: its group and its place in the whole table.
-func keyJob(job string) (group, rank int, ok bool) {
+// seriesKeyJobs are keyJobs for a series: its creators and composer. A
+// series has a director, writer and producers per episode, too many to be
+// its makers; they are in the full list.
+var seriesKeyJobs = [][]string{
+	{"Creator"},
+	{"Original Music Composer"},
+}
+
+// keyJob finds a job in a key jobs table: its group and its place in the whole table.
+func keyJob(table [][]string, job string) (group, rank int, ok bool) {
 	rank = 0
-	for g, jobs := range keyJobs {
+	for g, jobs := range table {
 		for _, j := range jobs {
 			if j == job {
 				return g, rank, true
@@ -63,6 +71,7 @@ type Person struct {
 type CastEntry struct {
 	Person    Person
 	Character string // "" when unknown
+	Episodes  *int   // how many episodes (series only)
 }
 
 // CrewEntry is a person with their jobs (all of their key jobs, or all of
@@ -111,7 +120,7 @@ func castOf(rows []store.CreditRow, lang string) []CastEntry {
 	var out []CastEntry
 	for _, r := range rows {
 		if r.Kind == store.CreditCast {
-			out = append(out, CastEntry{Person: personOf(r, lang), Character: pick(r.Characters, lang)})
+			out = append(out, CastEntry{Person: personOf(r, lang), Character: pick(r.Characters, lang), Episodes: r.Episodes})
 		}
 	}
 	return out
@@ -121,6 +130,15 @@ func castOf(rows []store.CreditRow, lang string) []CastEntry {
 // (in the table's order), people ordered by their first key job, ties by
 // their place in TMDB's list.
 func Makers(rows []store.CreditRow, lang string) []CrewEntry {
+	return makersBy(keyJobs, rows, lang)
+}
+
+// SeriesMakers is Makers for a series: its creators and composer.
+func SeriesMakers(rows []store.CreditRow, lang string) []CrewEntry {
+	return makersBy(seriesKeyJobs, rows, lang)
+}
+
+func makersBy(table [][]string, rows []store.CreditRow, lang string) []CrewEntry {
 	type maker struct {
 		row   store.CreditRow
 		jobs  map[int]string // rank → job
@@ -133,7 +151,7 @@ func Makers(rows []store.CreditRow, lang string) []CrewEntry {
 		if r.Kind != store.CreditCrew {
 			continue
 		}
-		g, rank, ok := keyJob(r.Job)
+		g, rank, ok := keyJob(table, r.Job)
 		if !ok {
 			continue
 		}
@@ -228,8 +246,17 @@ func Departments(rows []store.CreditRow, lang string) []Department {
 
 // Summarize is what a movie's answer carries from its credits.
 func Summarize(rows []store.CreditRow, lang string) Summary {
+	return summarize(rows, Makers(rows, lang), lang)
+}
+
+// SummarizeSeries is Summarize for a series (SeriesMakers).
+func SummarizeSeries(rows []store.CreditRow, lang string) Summary {
+	return summarize(rows, SeriesMakers(rows, lang), lang)
+}
+
+func summarize(rows []store.CreditRow, makers []CrewEntry, lang string) Summary {
 	cast := castOf(rows, lang)
-	s := Summary{Cast: cast, Makers: Makers(rows, lang)}
+	s := Summary{Cast: cast, Makers: makers}
 	if len(s.Cast) > CastOnMoviePage {
 		s.Cast = s.Cast[:CastOnMoviePage]
 	}
@@ -263,7 +290,11 @@ func Directors(rows []store.CreditRow, lang string) []string {
 // never imports: the movie page has already done that. ErrNotFound for a
 // malformed id or a movie the catalog lacks.
 func (s *Service) Credits(ctx context.Context, publicID string) ([]store.CreditRow, error) {
-	id, err := s.TitleID(ctx, publicID)
+	return s.creditsOf(ctx, publicID, store.TitleTypeMovie)
+}
+
+func (s *Service) creditsOf(ctx context.Context, publicID, typ string) ([]store.CreditRow, error) {
+	id, err := s.titleIDOf(ctx, publicID, typ)
 	if err != nil {
 		return nil, err
 	}

@@ -153,6 +153,7 @@ func Handler() http.Handler {
 		writeJSON(w, http.StatusOK, body)
 	})
 	registerVideos(mux)
+	registerSeries(mux)
 	mux.HandleFunc("GET /3/collection/{id}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
 		if !authorize(w, r) {
