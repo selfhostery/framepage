@@ -41,7 +41,10 @@ export function SearchBox({ user }: { user: User }) {
   const local = useCatalogSearch(localQ, locale, type)
   const tmdb = useTMDBSearch(tmdbQ, locale, type)
 
-  const localResults = useMemo(() => (localQ ? (local.data?.results ?? []) : []), [localQ, local.data])
+  // While a new type's answer is on its way the previous one is kept on screen:
+  // only its titles of the chosen type are shown.
+  const ofType = (m: SearchItem) => type === 'all' || m.type === type
+  const localResults = useMemo(() => (localQ ? (local.data?.results ?? []).filter((m) => type === 'all' || m.type === type) : []), [localQ, local.data, type])
   const shownIds = new Set(localResults.map((m) => m.id))
   const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
   const localPending = localQ !== q.trim() || (local.isFetching && !local.data)
@@ -49,7 +52,7 @@ export function SearchBox({ user }: { user: User }) {
   // below it, and rows on screen must never move.
   const localDone = localQ === q.trim() && !local.isPlaceholderData && (local.isSuccess || local.isError)
   const tmdbReady = localDone && !!tmdbQ && !!tmdb.data?.available && !tmdb.isError && !tmdbPending
-  const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => !shownIds.has(m.id)) : []
+  const moreResults = tmdbReady ? tmdb.data!.results.filter((m) => ofType(m) && !shownIds.has(m.id)) : []
   // The keyboard walks exactly the rows on screen.
   const rows = [...localResults, ...moreResults]
   const searching = tmdbPending || localPending
