@@ -298,9 +298,11 @@ export function useUpdateEntry(id: string, lang: Language) {
         if (patch.status === 'planning') entry.rating = null
         qc.setQueryData<Movie>(key, { ...before, entry })
       }
-      return { before }
+      return { before, account: accountOf(qc) }
     },
     onError: (e, _v, ctx) => {
+      // Another account has signed in meanwhile: what is on screen is theirs now.
+      if (ctx && ctx.account !== accountOf(qc)) return
       // The entry is gone (removed elsewhere): the old snapshot would bring it back on screen.
       // Otherwise take the change back, and once nothing else is queued, ask the server
       // what is really there.
@@ -308,7 +310,8 @@ export function useUpdateEntry(id: string, lang: Language) {
       if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
       if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
     },
-    onSuccess: async (entry) => {
+    onSuccess: async (entry, _v, ctx) => {
+      if (ctx.account !== accountOf(qc)) return
       // A refetch still in flight would overwrite the saved value with older data.
       await qc.cancelQueries({ queryKey: key })
       // While newer changes are still queued, keep their optimistic values on screen.

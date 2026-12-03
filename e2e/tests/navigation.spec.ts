@@ -323,6 +323,8 @@ test.describe('the account menu', () => {
     await expect(page.getByRole('menu')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
+    // The menu gives the focus back to its button a moment after it closes; a key pressed before goes nowhere.
+    await expect(button).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(page.getByRole('menu')).toBeVisible()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
