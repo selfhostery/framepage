@@ -6,8 +6,14 @@ import type { MovieFranchise } from './franchises'
 
 export type MovieStatus = 'planning' | 'completed' | 'dropped'
 
-/** A movie's statuses, in the order they are offered. Series and books will get their own sets. */
+/** Any status in a list: a series also has watching and paused. */
+export type Status = MovieStatus | 'watching' | 'paused'
+
+/** A movie's statuses, in the order they are offered. */
 export const MOVIE_STATUSES: MovieStatus[] = ['planning', 'completed', 'dropped']
+
+/** A series' statuses, in the order they are offered. */
+export const SERIES_STATUSES: Status[] = ['planning', 'watching', 'paused', 'completed', 'dropped']
 
 /** A movie in search results and in the list: the short form. */
 export interface MovieSummary {
@@ -153,14 +159,14 @@ export type ListedMovie = MovieSummary & { entry: Entry }
 
 /** The user's own data about a movie in their list. */
 export interface Entry {
-  status: MovieStatus
+  status: Status
   rating: number | null // 0.5 … 10 in steps of 0.5
   addedAt: string
   updatedAt: string
 }
 
 export interface EntryPatch {
-  status?: MovieStatus
+  status?: Status
   rating?: number | null // null removes the rating
 }
 
@@ -239,8 +245,22 @@ export function useAddToList(lang: Language) {
   })
 }
 
-/** Changes and the removal of one movie's entry share a scope, so they reach the server in the order they were made. */
-const entryScope = (id: string) => ({ id: `entry-${id}` })
+/** The signed-in account now: a change that settles after a sign-out (or another sign-in) must not touch what is on screen. */
+export const accountOf = (qc: ReturnType<typeof useQueryClient>) => qc.getQueryData<User | null>(meKey)?.id ?? null
+
+/** The account a change was made by; it is checked again when the change is sent. */
+export type Fenced = { account: number | null }
+
+/**
+ * A change waits in its series' queue behind the ones before it; if another
+ * account has signed in meanwhile, it must not be sent with that session.
+ */
+export function fence(qc: ReturnType<typeof useQueryClient>, v: Fenced) {
+  if (v.account !== accountOf(qc)) throw new ApiError(401, 'unauthenticated', 'the account that made this change is no longer signed in')
+}
+
+/** Changes and the removal of one title's entry share a scope, so they reach the server in the order they were made. */
+export const entryScope = (id: string) => ({ id: `entry-${id}` })
 
 /**
  * Changes status or rating. The movie page updates at once (optimistic)
@@ -253,10 +273,13 @@ export function useUpdateEntry(id: string, lang: Language) {
   const qc = useQueryClient()
   const key = ['movie', lang, id]
   const mutationKey = ['entry', id]
-  return useMutation({
+  const m = useMutation({
     mutationKey,
     scope: entryScope(id),
-    mutationFn: (v: { patch: EntryPatch }) => api<Entry>(`/list/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) }),
+    mutationFn: (v: { patch: EntryPatch } & Fenced) => {
+      fence(qc, v)
+      return api<Entry>(`/list/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
+    },
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
       const before = qc.getQueryData<Movie>(key)
@@ -266,9 +289,11 @@ export function useUpdateEntry(id: string, lang: Language) {
         if (patch.status === 'planning') entry.rating = null
         qc.setQueryData<Movie>(key, { ...before, entry })
       }
-      return { before }
+      return { before, account: accountOf(qc) }
     },
     onError: (e, _v, ctx) => {
+      // Another account has signed in meanwhile: what is on screen is theirs now.
+      if (ctx && ctx.account !== accountOf(qc)) return
       // The entry is gone (removed elsewhere): the old snapshot would bring it back on screen.
       // Otherwise take the change back, and once nothing else is queued, ask the server
       // what is really there.
@@ -276,7 +301,8 @@ export function useUpdateEntry(id: string, lang: Language) {
       if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
       if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
     },
-    onSuccess: async (entry) => {
+    onSuccess: async (entry, _v, ctx) => {
+      if (ctx.account !== accountOf(qc)) return
       // A refetch still in flight would overwrite the saved value with older data.
       await qc.cancelQueries({ queryKey: key })
       // While newer changes are still queued, keep their optimistic values on screen.
@@ -297,10 +323,14 @@ export function useUpdateEntry(id: string, lang: Language) {
       void qc.invalidateQueries({ queryKey: ['search'] })
     },
   })
+  // The account is taken when the change is made, not when it is sent (see fence).
+  return { ...m, mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
 }
 
 function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['movie'] })
+  void qc.invalidateQueries({ queryKey: ['series'] })
+  void qc.invalidateQueries({ queryKey: ['season'] })
   void qc.invalidateQueries({ queryKey: ['list'] })
   void qc.invalidateQueries({ queryKey: ['search'] })
 }
@@ -308,11 +338,15 @@ function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
 /** Removes a movie from the list; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */
 export function useRemoveEntry(id: string) {
   const qc = useQueryClient()
-  return useMutation({
+  const m = useMutation({
     scope: entryScope(id),
-    mutationFn: () => api<Entry>(`/list/${id}`, { method: 'DELETE' }),
+    mutationFn: (v: Fenced) => {
+      fence(qc, v)
+      return api<Entry>(`/list/${id}`, { method: 'DELETE' })
+    },
     onSuccess: () => invalidateMovie(qc),
   })
+  return { ...m, mutate: () => m.mutate({ account: accountOf(qc) }), mutateAsync: () => m.mutateAsync({ account: accountOf(qc) }) }
 }
 
 /**
@@ -322,14 +356,18 @@ export function useRemoveEntry(id: string) {
  */
 export function useRestoreEntry(id: string) {
   const qc = useQueryClient()
-  return useMutation({
+  const m = useMutation({
     scope: entryScope(id),
-    mutationFn: (e: Entry) => api<Entry>(`/list/${id}/restore`, post(e)),
+    mutationFn: (v: { entry: Entry } & Fenced) => {
+      fence(qc, v)
+      return api<Entry>(`/list/${id}/restore`, post(v.entry))
+    },
     onSuccess: () => invalidateMovie(qc),
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
     },
   })
+  return { ...m, mutateAsync: (entry: Entry) => m.mutateAsync({ entry, account: accountOf(qc) }) }
 }
 
 /** A TMDB image straight from TMDB's image server (no key needed; nothing saved on our side). */

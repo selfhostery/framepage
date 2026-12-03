@@ -1,26 +1,30 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MovieStatus } from '../api/catalog'
+import type { Status } from '../api/catalog'
 import { STATUS_HINT, STATUS_TEXT } from '../lib/status'
-import { Bookmark, ChevronDown, CircleCheck, CircleMinus } from 'lucide-react'
+import { Bookmark, ChevronDown, CircleCheck, CircleMinus, CirclePause, CirclePlay } from 'lucide-react'
 
-const LOOK: Record<MovieStatus, string> = {
+const LOOK: Record<Status, string> = {
   planning: 'text-status-plan border-status-plan/55 bg-status-plan/10',
+  watching: 'text-status-watch border-status-watch/55 bg-status-watch/10',
+  paused: 'text-status-pause border-status-pause/55 bg-status-pause/10',
   completed: 'text-status-done border-status-done/55 bg-status-done/10',
   dropped: 'text-status-drop border-status-drop/55 bg-status-drop/10',
 }
-const TEXT: Record<MovieStatus, string> = {
+const TEXT: Record<Status, string> = {
   planning: 'text-status-plan',
+  watching: 'text-status-watch',
+  paused: 'text-status-pause',
   completed: 'text-status-done',
   dropped: 'text-status-drop',
 }
 
-function StatusIcon({ status, className = 'size-5.5' }: { status: MovieStatus; className?: string }) {
-  const Icon = status === 'completed' ? CircleCheck : status === 'dropped' ? CircleMinus : Bookmark
+function StatusIcon({ status, className = 'size-5.5' }: { status: Status; className?: string }) {
+  const Icon = status === 'completed' ? CircleCheck : status === 'dropped' ? CircleMinus : status === 'watching' ? CirclePlay : status === 'paused' ? CirclePause : Bookmark
   return <Icon aria-hidden="true" strokeWidth={1.75} className={className} />
 }
 
-/** MovieStatus as a big colored button with a dropdown list (listbox). */
+/** Status as a big colored button with a dropdown list (listbox). */
 export function StatusSelect({
   value,
   options,
@@ -28,9 +32,9 @@ export function StatusSelect({
   labelId,
   compact = false,
 }: {
-  value: MovieStatus
-  options: MovieStatus[]
-  onChange: (s: MovieStatus) => void
+  value: Status
+  options: Status[]
+  onChange: (s: Status) => void
   labelId: string
   /** A smaller button without the hint, and the list opens upwards: for the phone's action bar. */
   compact?: boolean
@@ -56,7 +60,7 @@ export function StatusSelect({
     setActive(Math.max(0, options.indexOf(value)))
     setOpen(!open)
   }
-  const pick = (s: MovieStatus) => {
+  const pick = (s: Status) => {
     setOpen(false)
     button.current?.focus()
     if (s !== value) onChange(s)

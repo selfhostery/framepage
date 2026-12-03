@@ -1,6 +1,6 @@
 # TV series — the plan
 
-> **Status: a plan, not built yet.** How Framepage adds TV series next to movies: what comes from TMDB, how it is stored, the API, the screens and the order of the pull requests. Each pull request that builds a part updates this file (and moves what it built into the matching docs: [database.md](database.md), [development.md](development.md), `api/openapi.yaml`). The open questions at the end have a chosen default each; the owner can change any of them before the part that depends on it is built.
+> **Status: being built.** Done: the plan and the prototype, series in the catalog (import and read API), series in lists (statuses and progress per episode), and the series screens (My series, the series page, the season view). Next: search with both types, the administrator's catalog of series, fresh data (refresh and MDBList ratings), people and assistants. How Framepage adds TV series next to movies: what comes from TMDB, how it is stored, the API, the screens and the order of the pull requests. Each pull request that builds a part updates this file (and moves what it built into the matching docs: [database.md](database.md), [development.md](development.md), `api/openapi.yaml`). The open questions at the end have a chosen default each; the owner can change any of them before the part that depends on it is built.
 
 Prototype of the series page and the season view: **[interactive prototype](https://claude.ai/artifact/MPw3hsjCZXLAm8b6T1eH76)** (compact, medium and expanded widths, both themes). No series screen is built before the owner approves it.
 
@@ -128,8 +128,8 @@ One part each, in this order. Every part has its tests (API tests with the fake 
 1. **This plan** and the prototype.
 2. **Series in the catalog (API):** the TMDB TV client and fake, the `series`, `seasons`, `episodes` tables, the import on first open, `GET /api/series/{id}`, `/seasons/{n}`, `/credits`, `/videos`; the movie endpoints stay movies only. No UI.
 3. **Series in the list (API):** the statuses `watching` and `paused`, adding a series to the list, `episode_watches` and the tick endpoints with the status rules, progress and up next, `GET /api/list?type=series`.
-4. **The series page and season view (web)** as approved in the prototype; the TV Series library item and the action bar.
-5. **TV Series library page, search with both types, the preview card and the admin catalog (web + the API parts they need).**
+4. **The series screens (web)** as approved in the prototype: the series page with its action bar, the season view, and My series behind the TV Series item.
+5. **Search with both types, the preview card and the admin catalog (web + the API parts they need).**
 6. **Fresh data:** the background refresh of series (and with it the movie refresh from the roadmap), MDBList ratings for series.
 7. **People and assistants:** series in a person's filmography; the MCP tools learn series.
 

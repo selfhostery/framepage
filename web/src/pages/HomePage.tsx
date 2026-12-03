@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { LIST_SORTS, MOVIE_STATUSES, useMyList, type ListSort, type ListStatusFilter } from '../api/catalog'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
@@ -25,12 +26,25 @@ export function HomePage() {
   const total = counts?.all ?? 0
 
   // Defaults stay out of the URL; every change is a new history entry (Back returns to the previous choice).
+  // React Router hands every update the URL of the last render, so a second
+  // quick choice (a filter, then a sort, before the first is drawn) would
+  // drop the first: build on the URL that is on its way instead.
+  const pending = useRef<URLSearchParams | null>(null)
+  // Kept until the URL it was made for is drawn (router updates are transitions,
+  // so a render in between doesn't mean it has arrived); Back or Forward drops it.
+  const location = useLocation()
+  const navigation = useNavigationType()
+  useEffect(() => {
+    if (pending.current && (navigation === 'POP' || pending.current.toString() === params.toString())) pending.current = null
+  }, [params, location.key, navigation])
   function update(next: { status?: ListStatusFilter; sort?: ListSort }) {
-    const s = next.status ?? status
-    const o = next.sort ?? sort
+    const prev = pending.current ?? params
+    const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
+    const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
     const q = new URLSearchParams()
     if (s !== 'all') q.set('status', s)
     if (o !== 'added') q.set('sort', o)
+    pending.current = q
     setParams(q)
   }
 

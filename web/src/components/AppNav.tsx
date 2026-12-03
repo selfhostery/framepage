@@ -5,7 +5,7 @@ import { BookOpen, Book, Clapperboard, BowlChopsticks, LayoutGrid, Tv, Users, ty
 import { useCatalogTotals } from '../api/admin-catalog'
 import type { User } from '../api/auth'
 import { cn } from '@/lib/utils'
-import { isLibraryPath } from '../lib/navPaths'
+import { isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { Logo } from './Logo'
 
 type Icon = ComponentType<LucideProps>
@@ -92,6 +92,11 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
                 {t('nav.people')}
               </NavItem>
             </li>
+            <li>
+              <SoonItem icon={Tv} indent touch={touch}>
+                {t('nav.series')}
+              </SoonItem>
+            </li>
             {SOON.map(([key, icon]) => (
               <li key={key}>
                 <SoonItem icon={icon} indent touch={touch}>
@@ -106,8 +111,8 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
   )
 }
 
+/** The library's types that are not built yet. */
 const SOON = [
-  ['nav.series', Tv],
   ['nav.anime', BowlChopsticks],
   ['nav.manga', BookOpen],
   ['nav.books', Book],
@@ -125,6 +130,11 @@ export function NavMenu({ user, touch = false, onNavigate }: { user: User; touch
           <li>
             <NavItem to="/" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
               {t('nav.movies')}
+            </NavItem>
+          </li>
+          <li>
+            <NavItem to="/series" icon={Tv} active={isSeriesPath(path)} touch={touch} onNavigate={onNavigate}>
+              {t('nav.series')}
             </NavItem>
           </li>
           {SOON.map(([key, icon]) => (
@@ -173,7 +183,6 @@ export function Rail({ user }: { user: User }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
   const soon = [
-    ['nav.seriesShort', Tv],
     ['nav.anime', BowlChopsticks],
     ['nav.manga', BookOpen],
     ['nav.books', Book],
@@ -188,6 +197,11 @@ export function Rail({ user }: { user: User }) {
           <li>
             <RailItem to="/" icon={Clapperboard} active={isLibraryPath(path)}>
               {t('nav.movies')}
+            </RailItem>
+          </li>
+          <li>
+            <RailItem to="/series" icon={Tv} active={isSeriesPath(path)}>
+              {t('nav.seriesShort')}
             </RailItem>
           </li>
           {soon.map(([key, I]) => (

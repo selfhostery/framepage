@@ -1,31 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Movie } from '../api/catalog'
+import { languageName, longDate, regionName } from '../lib/format'
 import { useLocale } from '../lib/useLocale'
-
-/** Short names people use where the standard one is long ("США", not "Соединенные Штаты"). */
-const SHORT_REGIONS: Record<string, Record<string, string>> = { ru: { US: 'США' } }
-
-function regionName(locale: string, code: string): string {
-  const short = SHORT_REGIONS[locale]?.[code]
-  if (short) return short
-  try {
-    return new Intl.DisplayNames(locale, { type: 'region' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
-
-function languageName(locale: string, code: string): string {
-  try {
-    return new Intl.DisplayNames(locale, { type: 'language' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
-
-function longDate(locale: string, date: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(date + 'T12:00:00'))
-}
 
 function dollars(locale: string, n: number): string {
   return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(n)
