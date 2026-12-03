@@ -47,7 +47,8 @@ export function SearchBox({ user }: { user: User }) {
   const localResults = useMemo(() => (localQ ? (local.data?.results ?? []).filter((m) => type === 'all' || m.type === type) : []), [localQ, local.data, type])
   const shownIds = new Set(localResults.map((m) => m.id))
   const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
-  const localPending = localQ !== q.trim() || (local.isFetching && !local.data)
+  // Kept results of another type (placeholder data) are not this search's answer: it is still on its way.
+  const localPending = localQ !== q.trim() || (local.isFetching && (!local.data || local.isPlaceholderData))
   // TMDB's rows wait for the catalog's (unless that search failed): they go
   // below it, and rows on screen must never move.
   const localDone = localQ === q.trim() && !local.isPlaceholderData && (local.isSuccess || local.isError)
