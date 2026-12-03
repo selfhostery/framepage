@@ -721,13 +721,20 @@ paths:
       operationId: getCatalog
       summary: The whole shared catalog
       description: |
-        Administrators only. Every movie in the shared catalog, the most recently
-        imported first, a page at a time; `q` narrows it by title the same way
-        as `searchCatalog`. It shows what the catalog holds and when the data
-        came from TMDB, never who has a movie in their list.
+        Administrators only. Every movie in the shared catalog (or every series,
+        with `type=series`), the most recently imported first, a page at a time;
+        `q` narrows it by title the same way as `searchCatalog`. It shows what
+        the catalog holds and when the data came from TMDB, never who has a
+        title in their list. Series rows carry the years they aired and their
+        seasons and episodes (`CatalogSeriesItem`).
       security:
         - session: []
       parameters:
+        - name: type
+          in: query
+          required: false
+          description: "`movie` (when missing) or `series`."
+          schema: { type: string, enum: [movie, series] }
         - name: q
           in: query
           required: false
@@ -757,7 +764,11 @@ paths:
                   total: { type: integer, minimum: 0 }
                   items:
                     type: array
-                    items: { $ref: "#/components/schemas/CatalogItem" }
+                    description: "Movies (`CatalogItem`), or series (`CatalogSeriesItem`) with `type=series`."
+                    items:
+                      oneOf:
+                        - $ref: "#/components/schemas/CatalogItem"
+                        - $ref: "#/components/schemas/CatalogSeriesItem"
               example:
                 total: 1
                 items:
@@ -777,7 +788,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: forbidden, message: administrators only } }
         "422":
-          description: "`offset` or `limit` is out of range or not a number (`validation_failed`, field code `invalid`)."
+          description: "`type` is unknown, or `offset` or `limit` is out of range or not a number (`validation_failed`, field code `invalid`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3082,6 +3093,26 @@ components:
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
+        posterPath: { type: string, description: 'As in `Movie`; "" when there is none.' }
+        addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
+        refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
+
+    CatalogSeriesItem:
+      type: object
+      required: [id, tmdbId, title, originalTitle, year, firstAirDate, lastAirDate, status, seasonCount, episodeCount, posterPath, addedAt, refreshedAt]
+      additionalProperties: false
+      description: A series in the shared catalog, as the administrator's catalog lists it (`type=series`).
+      properties:
+        id: { $ref: "#/components/schemas/SeriesId" }
+        tmdbId: { type: integer, description: "The series' id on TMDB (the administrator sees the source)." }
+        title: { type: string, description: The title in the language asked for. }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"], description: The year of the first episode. }
+        firstAirDate: { type: [string, "null"], format: date }
+        lastAirDate: { type: [string, "null"], format: date }
+        status: { type: [string, "null"], description: "TMDB's status: Returning Series, Ended, Canceled, In Production, Planned or Pilot." }
+        seasonCount: { type: integer, minimum: 0, description: Regular seasons (Specials not counted). }
+        episodeCount: { type: integer, minimum: 0, description: Regular episodes. }
         posterPath: { type: string, description: 'As in `Movie`; "" when there is none.' }
         addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
         refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }

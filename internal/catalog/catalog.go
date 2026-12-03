@@ -50,7 +50,8 @@ type Store interface {
 	PersonByPublicID(ctx context.Context, publicID string) (store.Person, error)
 	SavePerson(ctx context.Context, d store.PersonDetails, now time.Time) error
 	NextWithoutCredits(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
-	CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error)
+	CatalogPage(ctx context.Context, typ, query string, offset, limit int) ([]store.Title, int, error)
+	SeriesInfosOf(ctx context.Context, titleIDs []int64) (map[int64]store.SeriesInfo, error)
 	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
@@ -453,10 +454,42 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	return p, nil
 }
 
-// CatalogPage is one page of the whole shared catalog, newest first, for the
-// administrator. It never says who has a movie in their list.
-func (s *Service) CatalogPage(ctx context.Context, query string, offset, limit int) ([]store.Title, int, error) {
-	return s.Store.CatalogPage(ctx, query, offset, limit)
+// CatalogTitle is a title as the administrator's catalog lists it; Info
+// holds a series' own facts (seasons, episodes, last air date) and is nil for
+// a movie.
+type CatalogTitle struct {
+	store.Title
+	Info *store.SeriesInfo
+}
+
+// CatalogPage is one page of the whole shared catalog of one type
+// (store.TitleTypeMovie or store.TitleTypeSeries), newest first, for the
+// administrator. It never says who has a title in their list.
+func (s *Service) CatalogPage(ctx context.Context, typ, query string, offset, limit int) ([]CatalogTitle, int, error) {
+	titles, total, err := s.Store.CatalogPage(ctx, typ, query, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]CatalogTitle, len(titles))
+	for i, t := range titles {
+		out[i].Title = t
+	}
+	if typ != store.TitleTypeSeries || len(titles) == 0 {
+		return out, total, nil
+	}
+	ids := make([]int64, len(titles))
+	for i, t := range titles {
+		ids[i] = t.ID
+	}
+	infos, err := s.Store.SeriesInfosOf(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range out {
+		in := infos[out[i].ID]
+		out[i].Info = &in
+	}
+	return out, total, nil
 }
 
 // Add puts a movie into the user's list with status. If the movie isn't in

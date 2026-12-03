@@ -93,9 +93,9 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
               </NavItem>
             </li>
             <li>
-              <SoonItem icon={Tv} indent touch={touch}>
+              <NavItem to="/catalog/series" icon={Tv} indent active={path === '/catalog/series'} touch={touch} onNavigate={onNavigate} count={totals.series}>
                 {t('nav.series')}
-              </SoonItem>
+              </NavItem>
             </li>
             {SOON.map(([key, icon]) => (
               <li key={key}>

@@ -62,7 +62,7 @@ func TestSeriesRefreshKeepsEpisodeRows(t *testing.T) {
 	}
 }
 
-// The search finds one type or both; series stay out of the administrator's movie catalog.
+// The search finds one type or both; the administrator's catalog lists one type.
 func TestSearchByTypeAndSeriesNotInMovieCatalog(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
@@ -81,9 +81,16 @@ func TestSearchByTypeAndSeriesNotInMovieCatalog(t *testing.T) {
 	if hits, err = s.SearchTitles(ctx, 1, "show", 10, ""); err != nil || len(hits) != 2 {
 		t.Fatalf("both: %+v %v", hits, err)
 	}
-	page, total, err := s.CatalogPage(ctx, "", 0, 10)
+	page, total, err := s.CatalogPage(ctx, TitleTypeMovie, "", 0, 10)
 	if err != nil || total != 1 || page[0].Type != TitleTypeMovie {
 		t.Fatalf("catalog: %+v %d %v", page, total, err)
+	}
+	if page, total, err = s.CatalogPage(ctx, TitleTypeSeries, "show", 0, 10); err != nil || total != 1 || page[0].Type != TitleTypeSeries {
+		t.Fatalf("series catalog: %+v %d %v", page, total, err)
+	}
+	infos, err := s.SeriesInfosOf(ctx, []int64{page[0].ID, 9999})
+	if err != nil || len(infos) != 1 || infos[page[0].ID].Status != "Ended" {
+		t.Fatalf("infos: %+v %v", infos, err)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -179,22 +178,46 @@ func saveSeries(ctx context.Context, tx *sql.Tx, titleID int64, in SeriesInput) 
 // SeriesInfoOf returns a series' own facts; ErrNotFound when the title is no
 // series (or not in the catalog).
 func (s *Store) SeriesInfoOf(ctx context.Context, titleID int64) (SeriesInfo, error) {
-	var in SeriesInfo
-	var networks string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT status, kind, last_air_date, next_air_date, season_count, episode_count, networks
-		FROM series WHERE title_id = ?`, titleID).Scan(&in.Status, &in.Kind, &in.LastAirDate, &in.NextAirDate,
-		&in.SeasonCount, &in.EpisodeCount, &networks)
-	if errors.Is(err, sql.ErrNoRows) {
-		return SeriesInfo{}, ErrNotFound
-	}
+	infos, err := s.SeriesInfosOf(ctx, []int64{titleID})
 	if err != nil {
 		return SeriesInfo{}, err
 	}
-	if err := json.Unmarshal([]byte(networks), &in.Networks); err != nil {
-		return SeriesInfo{}, fmt.Errorf("series %d networks: %w", titleID, err)
+	in, ok := infos[titleID]
+	if !ok {
+		return SeriesInfo{}, ErrNotFound
 	}
 	return in, nil
+}
+
+// SeriesInfosOf returns the own facts of the given series in one query, by
+// title id; titles that are no series are left out.
+func (s *Store) SeriesInfosOf(ctx context.Context, titleIDs []int64) (map[int64]SeriesInfo, error) {
+	out := map[int64]SeriesInfo{}
+	if len(titleIDs) == 0 {
+		return out, nil
+	}
+	args, marks := idArgs(titleIDs)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT title_id, status, kind, last_air_date, next_air_date, season_count, episode_count, networks
+		FROM series WHERE title_id IN (`+marks+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("series infos: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var in SeriesInfo
+		var networks string
+		if err := rows.Scan(&id, &in.Status, &in.Kind, &in.LastAirDate, &in.NextAirDate,
+			&in.SeasonCount, &in.EpisodeCount, &networks); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(networks), &in.Networks); err != nil {
+			return nil, fmt.Errorf("series %d networks: %w", id, err)
+		}
+		out[id] = in
+	}
+	return out, rows.Err()
 }
 
 // SeasonsOf returns a series' seasons in number order (Specials, season 0,
