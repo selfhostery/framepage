@@ -860,6 +860,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
           description: "`kinds` is missing (`required`), empty, has an unknown kind or a kind twice, or more than four (`invalid`) (`validation_failed`)."
           content:
@@ -875,7 +876,8 @@ paths:
         Administrators only. Drops the kinds an administrator set by hand; the
         automatic rule sets them again at once, from the data the catalog
         already has (no TMDB request). Also fine for a title whose kinds were
-        never set by hand.
+        never set by hand. Like every request that changes something, it is
+        sent with `Content-Type: application/json` (no body needed).
       security:
         - session: []
       responses:
@@ -898,6 +900,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/admin/people:
