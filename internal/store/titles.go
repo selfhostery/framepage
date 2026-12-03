@@ -529,18 +529,18 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	return out, rows.Err()
 }
 
-// CatalogPage is one page of the catalog's movies (the administrator's view):
-// newest first, optionally narrowed by a title search. Total counts every
-// match, not only this page. Nothing about lists or users is read.
-func (s *Store) CatalogPage(ctx context.Context, query string, offset, limit int) (titles []Title, total int, err error) {
-	// Movies only until the administrator's catalog has a page for series.
-	from, args := `FROM titles t WHERE t.type = ?`, []any{TitleTypeMovie}
+// CatalogPage is one page of the catalog's titles of one type (the
+// administrator's view): newest first, optionally narrowed by a title search.
+// Total counts every match, not only this page. Nothing about lists or users
+// is read.
+func (s *Store) CatalogPage(ctx context.Context, typ, query string, offset, limit int) (titles []Title, total int, err error) {
+	from, args := `FROM titles t WHERE t.type = ?`, []any{typ}
 	if strings.TrimSpace(query) != "" {
 		q := ftsQuery(query)
 		if q == "" {
 			return nil, 0, nil
 		}
-		from, args = `FROM titles_fts f JOIN titles t ON t.id = f.rowid WHERE titles_fts MATCH ? AND t.type = ?`, []any{q, TitleTypeMovie}
+		from, args = `FROM titles_fts f JOIN titles t ON t.id = f.rowid WHERE titles_fts MATCH ? AND t.type = ?`, []any{q, typ}
 	}
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("catalog count: %w", err)

@@ -7,8 +7,6 @@ import { gotoMovie, signInAs } from './fixtures'
 // a regular user is the shared 'searcher', who only looks.
 
 const SOON = ['Anime', 'Manga', 'Books']
-// The administrator's catalog has no page for series yet.
-const ADMIN_SOON = ['TV Series', ...SOON]
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
 test.describe('expanded', () => {
@@ -59,7 +57,10 @@ test.describe('expanded', () => {
     await expect(movies).toHaveAttribute('aria-current', 'page')
     await expect(people).toHaveAttribute('href', '/catalog/people')
     await expect(people).not.toHaveAttribute('aria-current', 'page')
-    for (const name of ADMIN_SOON) await expect(admin.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled()
+    const series = admin.getByRole('link', { name: /^TV Series \d+$/ })
+    await expect(series).toHaveAttribute('href', '/catalog/series')
+    await expect(series).not.toHaveAttribute('aria-current', 'page')
+    for (const name of SOON) await expect(admin.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled()
     // Server settings moved to the account menu.
     await expect(admin.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
 

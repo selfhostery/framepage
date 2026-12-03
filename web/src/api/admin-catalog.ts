@@ -14,21 +14,35 @@ export interface CatalogItem {
   refreshedAt: string
 }
 
-export interface CatalogPage {
-  total: number
-  items: CatalogItem[]
+/** A series in the shared catalog: the movie row's fields with the years it aired and its size. */
+export interface CatalogSeriesItem extends CatalogItem {
+  firstAirDate: string | null
+  lastAirDate: string | null
+  /** TMDB's status: Returning Series, Ended, Canceled, … */
+  status: string | null
+  seasonCount: number
+  episodeCount: number
 }
+
+export type CatalogType = 'movie' | 'series'
+
+export interface CatalogPage<T extends CatalogItem = CatalogItem> {
+  total: number
+  items: T[]
+}
+
+type CatalogItemOf<K extends CatalogType> = K extends 'series' ? CatalogSeriesItem : CatalogItem
 
 export const CATALOG_PAGE_SIZE = 50
 
-/** Administrator: the whole catalog, newest first, a page at a time ("Show more"). */
-export function useAdminCatalog(q: string, lang: Language) {
+/** Administrator: the whole catalog of one type, newest first, a page at a time ("Show more"). */
+export function useAdminCatalog<K extends CatalogType>(type: K, q: string, lang: Language) {
   return useInfiniteQuery({
-    queryKey: ['admin', 'catalog', lang, q],
+    queryKey: ['admin', 'catalog', type, lang, q],
     queryFn: ({ pageParam }) => {
-      const p = new URLSearchParams({ lang, offset: String(pageParam), limit: String(CATALOG_PAGE_SIZE) })
+      const p = new URLSearchParams({ type, lang, offset: String(pageParam), limit: String(CATALOG_PAGE_SIZE) })
       if (q) p.set('q', q)
-      return api<CatalogPage>(`/admin/catalog?${p}`)
+      return api<CatalogPage<CatalogItemOf<K>>>(`/admin/catalog?${p}`)
     },
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
@@ -85,10 +99,11 @@ export function useAdminPeople(q: string, lang: Language) {
   })
 }
 
-/** How many movies and people the catalog holds, for the numbers on the tabs (not narrowed by any search). */
+/** How many movies, series and people the catalog holds, for the numbers on the tabs (not narrowed by any search). */
 export function useCatalogTotals() {
   const one = new URLSearchParams({ offset: '0', limit: '1' })
   const movies = useQuery({ queryKey: ['admin', 'catalog-total'], queryFn: () => api<CatalogPage>(`/admin/catalog?${one}`) })
+  const series = useQuery({ queryKey: ['admin', 'catalog-total', 'series'], queryFn: () => api<CatalogPage>(`/admin/catalog?type=series&${one}`) })
   const people = useQuery({ queryKey: ['admin', 'people-total'], queryFn: () => api<CatalogPeoplePage>(`/admin/people?${one}`) })
-  return { movies: movies.data?.total, people: people.data?.total }
+  return { movies: movies.data?.total, series: series.data?.total, people: people.data?.total }
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useAdminCatalog, useCatalogTotals } from '../api/admin-catalog'
+import { useAdminCatalog, useCatalogTotals, type CatalogItem, type CatalogSeriesItem, type CatalogType } from '../api/admin-catalog'
+import { seriesYears } from '../api/series'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
 import { errorMessage } from '../lib/errors'
@@ -9,13 +10,18 @@ import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
 import { PeopleTab } from './CatalogPeopleTab'
 
-/** Administrator only: everything in the shared catalog, and how it fills up. Two tabs, movies and people, at /catalog and /catalog/people. */
-export function CatalogPage({ tab }: { tab: 'movies' | 'people' }) {
+type Tab = 'movies' | 'people' | 'series'
+
+/** Administrator only: everything in the shared catalog, and how it fills up. Three tabs: movies, people and series, at /catalog, /catalog/people and /catalog/series. */
+export function CatalogPage({ tab }: { tab: Tab }) {
   const { t, i18n } = useTranslation()
   const totals = useCatalogTotals()
   const number = new Intl.NumberFormat(i18n.resolvedLanguage)
-  const tabClass = (on: boolean) =>
-    `inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-1.5 font-bold ${on ? 'border-primary bg-primary text-primary-fg' : 'border-line text-muted hover:text-text'}`
+  const tabs: { key: Tab; to: string; label: string; total: number | undefined }[] = [
+    { key: 'movies', to: '/catalog', label: t('catalog.tabMovies'), total: totals.movies },
+    { key: 'people', to: '/catalog/people', label: t('catalog.tabPeople'), total: totals.people },
+    { key: 'series', to: '/catalog/series', label: t('catalog.tabSeries'), total: totals.series },
+  ]
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
@@ -37,30 +43,48 @@ export function CatalogPage({ tab }: { tab: 'movies' | 'people' }) {
       </section>
 
       <nav aria-label={t('catalog.tabs')} className="flex flex-wrap gap-2">
-        <Link to="/catalog" aria-current={tab === 'movies' ? 'page' : undefined} className={tabClass(tab === 'movies')}>
-          {t('catalog.tabMovies')}
-          {totals.movies !== undefined && <span className="font-semibold tabular-nums opacity-80">{number.format(totals.movies)}</span>}
-        </Link>
-        <Link to="/catalog/people" aria-current={tab === 'people' ? 'page' : undefined} className={tabClass(tab === 'people')}>
-          {t('catalog.tabPeople')}
-          {totals.people !== undefined && <span className="font-semibold tabular-nums opacity-80">{number.format(totals.people)}</span>}
-        </Link>
+        {tabs.map((x) => (
+          <Link
+            key={x.key}
+            to={x.to}
+            aria-current={tab === x.key ? 'page' : undefined}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-1.5 font-bold ${tab === x.key ? 'border-primary bg-primary text-primary-fg' : 'border-line text-muted hover:text-text'}`}
+          >
+            {x.label}
+            {x.total !== undefined && <span className="font-semibold tabular-nums opacity-80">{number.format(x.total)}</span>}
+          </Link>
+        ))}
       </nav>
 
-      {tab === 'movies' ? <MoviesTab /> : <PeopleTab />}
+      {tab === 'people' ? <PeopleTab /> : <TitlesTab key={tab} type={tab === 'series' ? 'series' : 'movie'} />}
     </div>
   )
 }
 
-function MoviesTab() {
+/** The movies or the series of the catalog: a search, the rows newest first, and "Show more". */
+function TitlesTab({ type }: { type: CatalogType }) {
   const { t, i18n } = useTranslation()
   const locale = useLocale()
   const [q, setQ] = useState('')
   const query = useDebounced(q.trim(), 250)
-  const catalog = useAdminCatalog(query, locale)
-  const items = catalog.data?.pages.flatMap((p) => p.items) ?? []
+  const catalog = useAdminCatalog(type, query, locale)
+  const items: CatalogItem[] = catalog.data?.pages.flatMap((p) => p.items) ?? []
   const total = catalog.data?.pages[0]?.total
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
+  const series = type === 'series'
+
+  /** Under the title: the original title, then the year (a movie) or the years, seasons and episodes (a series). */
+  const meta = (m: CatalogItem) => {
+    const original = m.originalTitle !== m.title ? m.originalTitle : null
+    if (!series) return [original, m.year]
+    const s = m as CatalogSeriesItem
+    return [
+      original,
+      seriesYears(s),
+      s.seasonCount > 0 ? t('series.seasonsCount', { count: s.seasonCount }) : null,
+      s.episodeCount > 0 ? t('series.episodesCount', { count: s.episodeCount }) : null,
+    ]
+  }
 
   return (
     <>
@@ -74,7 +98,7 @@ function MoviesTab() {
           onChange={(e) => setQ(e.target.value)}
           className="min-h-11 w-full max-w-md flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-[15px] outline-none focus:border-amber focus:ring-3 focus:ring-amber/25"
         />
-        {total !== undefined && <span className="text-sm text-muted">{t('catalog.count', { n: total })}</span>}
+        {total !== undefined && <span className="text-sm text-muted">{t(series ? 'catalog.countSeries' : 'catalog.count', { n: total })}</span>}
       </div>
 
       {catalog.isError && !catalog.data ? (
@@ -89,19 +113,17 @@ function MoviesTab() {
       ) : catalog.isPending ? (
         <p className="text-muted">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : t('catalog.empty')}</p>
+        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : t(series ? 'catalog.emptySeries' : 'catalog.empty')}</p>
       ) : (
         <ul aria-label={t('catalog.title')} className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
           {items.map((m) => (
             <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
               <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
               <div className="min-w-0 flex-1">
-                <Link to={`/movies/${m.id}`} className="block truncate font-bold hover:underline">
+                <Link to={`/${series ? 'series' : 'movies'}/${m.id}`} className="block truncate font-bold hover:underline">
                   {m.title}
                 </Link>
-                <div className="truncate text-xs text-muted">
-                  {[m.originalTitle !== m.title ? m.originalTitle : null, m.year].filter(Boolean).join(' · ')}
-                </div>
+                <div className="truncate text-xs text-muted">{meta(m).filter(Boolean).join(' · ')}</div>
               </div>
               <div className="shrink-0 text-right text-xs text-muted">
                 <div>{t('catalog.added', { date: date.format(new Date(m.addedAt)) })}</div>
