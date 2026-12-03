@@ -146,7 +146,7 @@ test('the search finds series next to movies, and All · Movies · Series narrow
   await search.fill('interstellar')
   await expect(results).toContainText('Nothing found.')
   await types.getByRole('button', { name: 'All' }).click()
-  await expect(results.getByRole('option', { name: /Interstellar/ }).first()).toBeVisible()
+  await expect(results.getByRole('option', { name: /Interstellar/ }).first()).toContainText('Movie')
 
   // A series opens on its own page (a movie opens in the preview).
   await search.fill('severance')

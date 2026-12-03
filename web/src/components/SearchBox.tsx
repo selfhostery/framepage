@@ -227,7 +227,9 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: SearchItem; active
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate font-bold">{m.title}</span>
-          {m.type === 'series' && <span className="shrink-0 rounded-md bg-raised px-1.5 py-px text-[11px] font-semibold text-muted">{t('search.seriesBadge')}</span>}
+          <span className="shrink-0 rounded-md bg-raised px-1.5 py-px text-[11px] font-semibold text-muted">
+            {t(m.type === 'series' ? 'search.seriesBadge' : 'search.movieBadge')}
+          </span>
         </div>
         {sub && <div className="truncate text-xs text-muted">{sub}</div>}
       </div>

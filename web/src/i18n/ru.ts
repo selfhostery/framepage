@@ -569,4 +569,5 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'search.typeMovies': 'Фильмы',
   'search.typeSeries': 'Сериалы',
   'search.seriesBadge': 'Сериал',
+  'search.movieBadge': 'Фильм',
 }

@@ -535,6 +535,7 @@ export const en = {
   'search.typeMovies': 'Movies',
   'search.typeSeries': 'Series',
   'search.seriesBadge': 'Series',
+  'search.movieBadge': 'Movie',
 } as const
 
 export type MessageKey = keyof typeof en
