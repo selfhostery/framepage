@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MOVIE_STATUSES, type MovieStatus } from '../api/catalog'
+import { MOVIE_STATUSES, type Status } from '../api/catalog'
 import { STATUS_TEXT } from '../lib/status'
-
-const DEFAULT_STATUS: MovieStatus = 'planning'
 
 /**
  * Split button "Add to my list ▾": the main part adds with the default status
@@ -14,13 +12,16 @@ const DEFAULT_STATUS: MovieStatus = 'planning'
  * item focused (↑: the last), ↑ ↓ move (wrapping), Home/End jump, Tab closes, and
  * when the menu closes with the focus inside it, the focus goes back to ▾.
  */
-export function AddToListButton({
+export function AddToListButton<S extends Status>({
   onAdd,
+  statuses = MOVIE_STATUSES as S[],
   menuOpen: controlledOpen,
   setMenuOpen: setControlledOpen,
   menuBelow = false,
 }: {
-  onAdd: (status: MovieStatus) => void
+  onAdd: (status: S) => void
+  /** The statuses in the menu (default: a movie's); the first is the default. */
+  statuses?: S[]
   /** Open the menu downwards (default: upwards, for the bottom of the preview). */
   menuBelow?: boolean
   menuOpen?: boolean
@@ -71,7 +72,7 @@ export function AddToListButton({
     }
   }, [open, setOpen, controlled])
 
-  const add = (s: MovieStatus) => {
+  const add = (s: S) => {
     setOpen(false)
     onAdd(s)
   }
@@ -111,7 +112,7 @@ export function AddToListButton({
     <div ref={ref} className="relative inline-flex">
       <button
         type="button"
-        onClick={() => add(DEFAULT_STATUS)}
+        onClick={() => add(statuses[0]!)}
         className="rounded-l-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
       >
         {t('preview.addToList')}
@@ -142,7 +143,7 @@ export function AddToListButton({
           aria-label={t('preview.chooseStatus')}
           className={`absolute left-0 z-10 min-w-full ${menuBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5'} rounded-xl border border-line bg-surface p-1.5 shadow-xl`}
         >
-          {MOVIE_STATUSES.map((s) => (
+          {statuses.map((s) => (
             <button
               key={s}
               type="button"
@@ -151,8 +152,8 @@ export function AddToListButton({
               onClick={() => add(s)}
               className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-bg"
             >
-              {t(STATUS_TEXT[s])}
-              {s === DEFAULT_STATUS && <span className="ml-2 text-xs text-muted">{t('preview.default')}</span>}
+              {t(STATUS_TEXT[s as Status])}
+              {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('preview.default')}</span>}
             </button>
           ))}
         </div>
