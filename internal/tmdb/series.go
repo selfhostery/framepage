@@ -122,10 +122,13 @@ type AggregateCast struct {
 	KnownFor          string `json:"known_for_department"`
 	Order             int    `json:"order"`
 	TotalEpisodeCount int    `json:"total_episode_count"`
-	Roles             []struct {
-		Character    string `json:"character"`
-		EpisodeCount int    `json:"episode_count"`
-	} `json:"roles"`
+	Roles             []Role `json:"roles"`
+}
+
+// Role is a character an actor played in a series, in how many episodes.
+type Role struct {
+	Character    string `json:"character"`
+	EpisodeCount int    `json:"episode_count"`
 }
 
 // AggregateCrew is a crew member over all seasons with every job they did.

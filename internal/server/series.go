@@ -178,8 +178,12 @@ func (s *server) handleSeason(w http.ResponseWriter, r *http.Request) {
 	v, err := s.movies.Season(r.Context(), id, number)
 	if errors.Is(err, catalog.ErrNotFound) {
 		// Tell a missing series from a missing season of a series we have.
-		if _, serr := s.movies.SeriesCredits(r.Context(), id); serr == nil {
+		switch _, serr := s.movies.SeriesCredits(r.Context(), id); {
+		case serr == nil:
 			writeError(w, http.StatusNotFound, "season_not_found", "no such season")
+			return
+		case !errors.Is(serr, catalog.ErrNotFound):
+			s.internalError(w, r, serr)
 			return
 		}
 	}

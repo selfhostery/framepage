@@ -357,7 +357,9 @@ func seriesCreditsFromTMDB(answers map[string]tmdb.Series) []store.CreditInput {
 				continue
 			}
 			add("creator/"+strconv.Itoa(c.ID), store.CreditInput{
-				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: "Writing"},
+				// No known-for department: TMDB gives none here, and a guess
+				// would replace the person's own (an actor who created it).
+				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath},
 				Kind:   store.CreditCrew, Department: "Writing", Job: "Creator", Position: i,
 			}, lang, c.Name, "")
 		}
@@ -365,8 +367,10 @@ func seriesCreditsFromTMDB(answers map[string]tmdb.Series) []store.CreditInput {
 			if c.ID <= 0 {
 				continue
 			}
+			roles := slices.Clone(c.Roles)
+			slices.SortStableFunc(roles, func(a, b tmdb.Role) int { return b.EpisodeCount - a.EpisodeCount })
 			var chars []string
-			for _, r := range c.Roles {
+			for _, r := range roles {
 				if r.Character != "" && !slices.Contains(chars, r.Character) {
 					chars = append(chars, r.Character)
 				}

@@ -241,6 +241,8 @@ func aggregateCreditsJSON(s FakeSeries, lang string) map[string]any {
 		for j, ch := range c.Characters {
 			roles = append(roles, map[string]any{"credit_id": "c" + strconv.Itoa(i) + strconv.Itoa(j), "character": ch, "episode_count": c.Episodes - j})
 		}
+		// TMDB doesn't promise an order: the fake lists the roles backwards.
+		slices.Reverse(roles)
 		cast = append(cast, map[string]any{"id": c.ID, "name": name(c.RU, c.EN), "profile_path": nullable(c.Profile),
 			"known_for_department": "Acting", "order": i, "total_episode_count": c.Episodes, "roles": roles})
 	}
