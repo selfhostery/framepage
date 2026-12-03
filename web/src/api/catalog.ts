@@ -27,8 +27,16 @@ export interface MovieSummary {
   entry: Entry | null
 }
 
+/** What a search looks for: everything, movies or series. */
+export type SearchType = 'all' | 'movie' | 'series'
+
+/** A search result: a movie or a series (its id is a series' id then). */
+export interface SearchItem extends MovieSummary {
+  type: 'movie' | 'series'
+}
+
 /** A TMDB search result. */
-export interface TMDBMovie extends MovieSummary {
+export interface TMDBMovie extends SearchItem {
   voteAverage: number | null
 }
 
@@ -170,24 +178,24 @@ export interface EntryPatch {
   rating?: number | null // null removes the rating
 }
 
-const params = (q: string, lang: Language) => `q=${encodeURIComponent(q)}&lang=${lang}`
+const params = (q: string, lang: Language, type: SearchType) => `q=${encodeURIComponent(q)}&lang=${lang}&type=${type}`
 
 /** Search in the shared catalog (instant, no TMDB). */
-export function useCatalogSearch(q: string, lang: Language) {
+export function useCatalogSearch(q: string, lang: Language, type: SearchType = 'all') {
   return useQuery({
-    queryKey: ['search', 'local', lang, q],
-    queryFn: () => api<{ results: MovieSummary[] }>(`/search?${params(q, lang)}`),
+    queryKey: ['search', 'local', lang, type, q],
+    queryFn: () => api<{ results: SearchItem[] }>(`/search?${params(q, lang, type)}`),
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   })
 }
 
-/** Search in TMDB; available=false when the server has no TMDB key. */
-export function useTMDBSearch(q: string, lang: Language) {
+/** Search in TMDB (all: movies and series in one search); available=false when the server has no TMDB key. */
+export function useTMDBSearch(q: string, lang: Language, type: SearchType = 'all') {
   return useQuery({
-    queryKey: ['search', 'tmdb', lang, q],
-    queryFn: () => api<{ available: boolean; results: TMDBMovie[] }>(`/search/tmdb?${params(q, lang)}`),
+    queryKey: ['search', 'tmdb', lang, type, q],
+    queryFn: () => api<{ available: boolean; results: TMDBMovie[] }>(`/search/tmdb?${params(q, lang, type)}`),
     enabled: q.trim().length > 0,
     staleTime: 60_000,
     retry: false,
@@ -241,6 +249,7 @@ export function useAddToList(lang: Language) {
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
       void qc.invalidateQueries({ queryKey: ['movie'] })
+      void qc.invalidateQueries({ queryKey: ['series'] })
     },
   })
 }

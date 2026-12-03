@@ -198,6 +198,7 @@ export const ACCOUNT_KEYS = [
   'seriesSeason',
   'seriesList',
   'seriesPhone',
+  'seriesSearch',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

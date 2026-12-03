@@ -152,18 +152,18 @@ func TestDeletingATitleDeletesItsCreditsButNotThePeople(t *testing.T) {
 func TestSearchFindsAMovieByItsDirector(t *testing.T) {
 	s, u, _ := seedCatalog(t)
 	ctx := context.Background()
-	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10); len(hits) != 0 {
+	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10, ""); len(hits) != 0 {
 		t.Fatalf("before credits: %+v", hits)
 	}
 	importMovie(t, s, 157336, "Interstellar", movieCredits())
 	// Director, in either language, by the start of a word; the composer and the cast don't count.
 	for _, q := range []string{"christopher nolan", "нолан", "Крис"} {
-		if hits, _ := s.SearchTitles(ctx, u.ID, q, 10); len(hits) != 1 || hits[0].TMDBID != 157336 {
+		if hits, _ := s.SearchTitles(ctx, u.ID, q, 10, ""); len(hits) != 1 || hits[0].TMDBID != 157336 {
 			t.Errorf("%q: %+v", q, hits)
 		}
 	}
 	for _, q := range []string{"zimmer", "cooper", "mcconaughey"} {
-		if hits, _ := s.SearchTitles(ctx, u.ID, q, 10); len(hits) != 0 {
+		if hits, _ := s.SearchTitles(ctx, u.ID, q, 10, ""); len(hits) != 0 {
 			t.Errorf("%q must not find the movie: %+v", q, hits)
 		}
 	}
@@ -172,11 +172,11 @@ func TestSearchFindsAMovieByItsDirector(t *testing.T) {
 	if _, err := s.UpsertTitle(ctx, Title{Type: TitleTypeMovie, TMDBID: 157336, OriginalTitle: "Interstellar"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10); len(hits) != 1 {
+	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10, ""); len(hits) != 1 {
 		t.Fatalf("after a refresh without credits: %+v", hits)
 	}
 	importMovie(t, s, 157336, "Interstellar", []CreditInput{})
-	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10); len(hits) != 0 {
+	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10, ""); len(hits) != 0 {
 		t.Fatalf("after the credits were removed: %+v", hits)
 	}
 }

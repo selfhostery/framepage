@@ -182,7 +182,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 			t.Fatalf("local search: %v", rows)
 		}
 		row := rows[0].(map[string]any)
-		wantKeys(t, "local search row", row, summaryKeys...)
+		wantKeys(t, "local search row", row, append([]string{"type"}, summaryKeys...)...)
 		checkEntryField(t, "local search row", row, inList)
 
 		// TMDB search
@@ -193,7 +193,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 			t.Fatalf("tmdb search: %v", rows)
 		}
 		row = rows[0].(map[string]any)
-		wantKeys(t, "tmdb search row", row, append([]string{"voteAverage"}, summaryKeys...)...)
+		wantKeys(t, "tmdb search row", row, append([]string{"voteAverage", "type"}, summaryKeys...)...)
 		checkEntryField(t, "tmdb search row", row, inList)
 
 		// Detail

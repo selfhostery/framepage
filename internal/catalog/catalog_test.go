@@ -79,7 +79,7 @@ func TestHasKey(t *testing.T) {
 
 func TestSearchTMDBNeedsAKey(t *testing.T) {
 	e := newEnv(t, false)
-	if _, err := e.svc.SearchTMDB(context.Background(), e.user.ID, "inter", "en"); !errors.Is(err, catalog.ErrNoKey) {
+	if _, err := e.svc.SearchTMDB(context.Background(), e.user.ID, "inter", "en", catalog.SearchMovies); !errors.Is(err, catalog.ErrNoKey) {
 		t.Fatalf("err = %v, want ErrNoKey", err)
 	}
 }
@@ -93,15 +93,15 @@ func TestSearchTMDBMarksWhatIsInTheCatalog(t *testing.T) {
 	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(157336), store.StatusCompleted); err != nil {
 		t.Fatal(err)
 	}
-	hits, err := e.svc.SearchTMDB(ctx, e.user.ID, "nothing like this", "en")
+	hits, err := e.svc.SearchTMDB(ctx, e.user.ID, "nothing like this", "en", catalog.SearchMovies)
 	if err != nil || len(hits) != 0 {
 		t.Fatalf("no match: %+v %v", hits, err)
 	}
-	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en")
+	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en", catalog.SearchMovies)
 	if err != nil || len(hits) != 1 || hits[0].ID != 157336 || hits[0].PublicID != pid(157336) || hits[0].Entry == nil || hits[0].Entry.Status != store.StatusCompleted {
 		t.Fatalf("hits: %+v %v", hits, err)
 	}
-	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "arrival", "en")
+	hits, err = e.svc.SearchTMDB(ctx, e.user.ID, "arrival", "en", catalog.SearchMovies)
 	if err != nil || len(hits) != 1 || hits[0].PublicID != pid(329865) || hits[0].Entry != nil {
 		t.Fatalf("not in the catalog: %+v %v", hits, err)
 	}
@@ -206,7 +206,7 @@ func TestPreview(t *testing.T) {
 	if got := tmdbfake.Requests.Load() - before; got != int64(len(catalog.Languages))+1 {
 		t.Fatalf("TMDB calls = %d, want one per language and one for the videos in Japanese", got)
 	}
-	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "унесенные"); len(hits) != 1 || hits[0].ID != p.Title.ID {
+	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "унесенные", catalog.SearchAll); len(hits) != 1 || hits[0].ID != p.Title.ID {
 		t.Fatalf("a preview fills the catalog: %+v", hits)
 	}
 
@@ -264,7 +264,7 @@ func TestKeyThatCannotBeOpenedIsReported(t *testing.T) {
 	if err := e.store.SetTMDBKey(ctx, store.TMDBKey{Sealed: "garbage", Format: "token", CheckedAt: e.now}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en")
+	_, err := e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en", catalog.SearchMovies)
 	if err == nil || errors.Is(err, catalog.ErrNoKey) {
 		t.Fatalf("err = %v, want a real error", err)
 	}
@@ -274,7 +274,7 @@ func TestTMDBErrorsPassThrough(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
 	e.setKey(t, tmdbfake.RejectedAPIKey, "api_key")
-	if _, err := e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en"); !errors.Is(err, tmdb.ErrRejected) {
+	if _, err := e.svc.SearchTMDB(ctx, e.user.ID, "inter", "en", catalog.SearchMovies); !errors.Is(err, tmdb.ErrRejected) {
 		t.Fatalf("search: %v", err)
 	}
 	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(157336), store.StatusPlanning); !errors.Is(err, tmdb.ErrRejected) {
@@ -448,7 +448,7 @@ func TestBackfillFillsMoviesThatHaveNoCredits(t *testing.T) {
 		t.Errorf("TMDB requests = %d, want 8", n)
 	}
 	// The import also refreshed the movie's own texts, and it is found by its director now.
-	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "nolan"); len(hits) != 1 || hits[0].TMDBID != 157336 {
+	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "nolan", catalog.SearchAll); len(hits) != 1 || hits[0].TMDBID != 157336 {
 		t.Fatalf("search by director: %+v", hits)
 	}
 	// Run again: only the movie TMDB doesn't know is still without credits, and

@@ -39,10 +39,30 @@ type movieSummaryJSON struct {
 	Entry *entryJSON `json:"entry"`
 }
 
-// tmdbResultJSON is a TMDB search result: the summary and TMDB's vote.
-type tmdbResultJSON struct {
+// searchItemJSON is a search result: the summary and what it is.
+type searchItemJSON struct {
 	movieSummaryJSON
+	Type string `json:"type"` // "movie" or "series"
+}
+
+// tmdbResultJSON is a TMDB search result: the summary, what it is and TMDB's vote.
+type tmdbResultJSON struct {
+	searchItemJSON
 	VoteAverage *float64 `json:"voteAverage"` // null when nobody voted
+}
+
+// searchType reads ?type= of a search: all (also when missing), movie or
+// series; false (and a 422 written) for anything else.
+func searchType(w http.ResponseWriter, r *http.Request) (string, bool) {
+	switch typ := r.URL.Query().Get("type"); typ {
+	case "", "all":
+		return catalog.SearchAll, true
+	case catalog.SearchMovies, catalog.SearchSeries:
+		return typ, true
+	default:
+		writeValidation(w, problems{"type": problemInvalid})
+		return "", false
+	}
 }
 
 // movieJSON is a movie with its details (GET /api/movies/{id}), texts in one
@@ -290,30 +310,39 @@ func (s *server) writeTMDBError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// GET /api/search?q=…&lang=ru|en → {"results": [...]} from the shared catalog;
-// the user's own movies come first and carry their status.
+// GET /api/search?q=…&lang=ru|en&type=all|movie|series → {"results": [...]}
+// from the shared catalog; the user's own titles come first and carry their status.
 func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
+	typ, ok := searchType(w, r)
+	if !ok {
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	out := []movieSummaryJSON{}
+	out := []searchItemJSON{}
 	if q != "" {
-		hits, err := s.movies.SearchLocal(r.Context(), u.ID, q)
+		hits, err := s.movies.SearchLocal(r.Context(), u.ID, q, typ)
 		if err != nil {
 			s.internalError(w, r, err)
 			return
 		}
 		for _, h := range hits {
-			out = append(out, toSummaryJSON(h.Title, langOf(r), h.Entry))
+			out = append(out, searchItemJSON{movieSummaryJSON: toSummaryJSON(h.Title, langOf(r), h.Entry), Type: h.Title.Type})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": out})
 }
 
-// GET /api/search/tmdb?q=…&lang=ru|en → {"available": bool, "results": [...]}.
+// GET /api/search/tmdb?q=…&lang=ru|en&type=all|movie|series → {"available": bool, "results": [...]}.
+// type all (the default) is TMDB's search over movies and series together.
 // available=false when no TMDB key is set (search the catalog only).
 // Every result carries its public id, in the catalog or not (and status if in the list).
 func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
+	typ, ok := searchType(w, r)
+	if !ok {
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	hasKey, err := s.movies.HasKey(r.Context())
 	if err != nil {
@@ -325,7 +354,7 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"available": hasKey, "results": out})
 		return
 	}
-	hits, err := s.movies.SearchTMDB(r.Context(), u.ID, q, langOf(r))
+	hits, err := s.movies.SearchTMDB(r.Context(), u.ID, q, langOf(r), typ)
 	if err != nil {
 		if !s.writeTMDBError(w, err) {
 			s.internalError(w, r, err)
@@ -333,10 +362,10 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, h := range hits {
-		row := tmdbResultJSON{movieSummaryJSON: movieSummaryJSON{
+		row := tmdbResultJSON{searchItemJSON: searchItemJSON{movieSummaryJSON: movieSummaryJSON{
 			ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: catalog.YearOf(h.ReleaseDate),
 			PosterPath: h.PosterPath, Entry: optEntryJSON(h.Entry),
-		}}
+		}, Type: h.Type}}
 		if h.VoteCount > 0 {
 			v := h.VoteAverage
 			row.VoteAverage = &v

@@ -864,19 +864,22 @@ paths:
       operationId: searchCatalog
       summary: Search the shared catalog
       description: |
-        Movies that anyone on this server has added, found by any of their titles
-        (original, Russian, English): every word of the query matches the start of
-        a word in a title, case and accents don't matter and `ё` is `е`. Movies
-        in the signed-in user's own list come first and carry their `entry`.
-        Answers at once and never calls TMDB. Nobody can tell who added what.
+        Movies and series that anyone on this server has opened or added, found
+        by any of their titles (original, Russian, English): every word of the
+        query matches the start of a word in a title, case and accents don't
+        matter and `ё` is `е`. `type` narrows it to movies or series. Titles in
+        the signed-in user's own list come first and carry their `entry`; every
+        result says its `type`. Answers at once and never calls TMDB. Nobody can
+        tell who added what.
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/Query"
         - $ref: "#/components/parameters/Lang"
+        - $ref: "#/components/parameters/SearchType"
       responses:
         "200":
-          description: Up to 20 movies; an empty query finds nothing.
+          description: Up to 20 titles; an empty query finds nothing.
           content:
             application/json:
               schema:
@@ -886,11 +889,18 @@ paths:
                 properties:
                   results:
                     type: array
-                    items: { $ref: "#/components/schemas/MovieSummary" }
+                    items: { $ref: "#/components/schemas/SearchItem" }
               example:
                 results:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
+                  - { id: n8q90q3jgz, type: movie, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
+                  - { id: 4kq7c1m8rz, type: series, title: Example series, originalTitle: Example series, year: 2022, posterPath: /example-series.jpg, entry: null }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422":
+          description: "`type` is not `all`, `movie` or `series` (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { type: invalid } } }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/search/tmdb:
@@ -900,9 +910,12 @@ paths:
       summary: Search TMDB
       description: |
         Asks TMDB (the first page of results) with the server's key; only an
-        explicit search calls TMDB. Every result carries its public `id` (it is
-        known without the catalog, so the same id is used whether or not the movie
-        is in the catalog yet), and `entry` when it is in the user's list (else `null`). Without a TMDB
+        explicit search calls TMDB. `type` all (the default) is TMDB's search
+        over movies and series together, in TMDB's order (people are left out);
+        `movie` and `series` search one type. Every result says its `type` and
+        carries its public `id` (it is known without the catalog, so the same id
+        is used whether or not the title is in the catalog yet), and `entry`
+        when it is in the user's list (else `null`). Without a TMDB
         key it answers `available: false` and no results, so clients can search
         the catalog only.
       security:
@@ -910,6 +923,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Query"
         - $ref: "#/components/parameters/Lang"
+        - $ref: "#/components/parameters/SearchType"
       responses:
         "200":
           description: "`available` is false when the server has no TMDB key."
@@ -927,8 +941,14 @@ paths:
               example:
                 available: true
                 results:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null, voteAverage: 8.4 }
+                  - { id: n8q90q3jgz, type: movie, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null, voteAverage: 8.4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422":
+          description: "`type` is not `all`, `movie` or `series` (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { type: invalid } } }
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
@@ -2466,13 +2486,31 @@ components:
             - $ref: "#/components/schemas/Entry"
             - type: "null"
 
-    TMDBMovie:
+    SearchItem:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, voteAverage]
+      required: [id, type, title, originalTitle, year, posterPath, entry]
       additionalProperties: false
-      description: "A TMDB search result: a `MovieSummary` and TMDB's average vote."
+      description: "A search result: a `MovieSummary` (a series' has its `SeriesId`) and what it is."
       properties:
         id: { $ref: "#/components/schemas/MovieId" }
+        type: { type: string, enum: [movie, series], description: "A movie (opened with `getMovie`) or a series (`getSeries`)." }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"], description: "The release year, or the year of a series' first episode." }
+        posterPath: { type: string }
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/Entry"
+            - type: "null"
+
+    TMDBMovie:
+      type: object
+      required: [id, type, title, originalTitle, year, posterPath, entry, voteAverage]
+      additionalProperties: false
+      description: "A TMDB search result: a `SearchItem` and TMDB's average vote."
+      properties:
+        id: { $ref: "#/components/schemas/MovieId" }
+        type: { type: string, enum: [movie, series] }
         title: { type: string }
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
@@ -3269,6 +3307,11 @@ components:
       required: false
       schema: { type: string }
       description: What to search for; spaces around it are ignored. Empty finds nothing.
+    SearchType:
+      name: type
+      in: query
+      description: "What to search: `all` (also when missing), `movie` or `series`."
+      schema: { type: string, enum: [all, movie, series] }
     Lang:
       name: lang
       in: query

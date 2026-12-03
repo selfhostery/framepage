@@ -41,7 +41,7 @@ var MovieStatuses = []string{store.StatusPlanning, store.StatusCompleted, store.
 // Store is what the service needs from the database (*store.Store).
 type Store interface {
 	GetTMDBKey(ctx context.Context) (store.TMDBKey, bool, error)
-	SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]store.SearchHit, error)
+	SearchTitles(ctx context.Context, userID int64, query string, limit int, typ string) ([]store.SearchHit, error)
 	LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error)
 	TitleByTMDB(ctx context.Context, typ string, tmdbID int) (store.Title, error)
 	TitleByPublicID(ctx context.Context, publicID string) (store.Title, error)
@@ -163,6 +163,8 @@ func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, erro
 // TMDB is what the service needs from TMDB (*tmdb.Client).
 type TMDB interface {
 	SearchMovies(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
+	SearchSeries(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
+	SearchMulti(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
 	Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error)
 	Videos(ctx context.Context, key tmdb.Key, id int, langs ...string) ([]tmdb.Video, error)
 	MoviePosters(ctx context.Context, key tmdb.Key, id int, lang string) ([]tmdb.Image, error)
@@ -235,45 +237,90 @@ func (s *Service) HasKey(ctx context.Context) (bool, error) {
 	return ok, err
 }
 
-// SearchLocal finds movies in the shared catalog; the user's own come first.
-func (s *Service) SearchLocal(ctx context.Context, userID int64, query string) ([]store.SearchHit, error) {
-	return s.Store.SearchTitles(ctx, userID, query, 20)
+// Search types: what a search looks for. SearchAll is both.
+const (
+	SearchAll    = ""
+	SearchMovies = store.TitleTypeMovie
+	SearchSeries = store.TitleTypeSeries
+)
+
+// ValidSearchType reports whether typ is a search type.
+func ValidSearchType(typ string) bool {
+	return typ == SearchAll || typ == SearchMovies || typ == SearchSeries
+}
+
+// SearchLocal finds titles of the type (SearchAll: movies and series) in the
+// shared catalog; the user's own come first.
+func (s *Service) SearchLocal(ctx context.Context, userID int64, query, typ string) ([]store.SearchHit, error) {
+	if !ValidSearchType(typ) {
+		return nil, ErrBadType
+	}
+	return s.Store.SearchTitles(ctx, userID, query, 20, typ)
 }
 
 // TMDBHit is a TMDB search result, marked if it's already in the catalog.
 type TMDBHit struct {
 	tmdb.SearchResult
-	PublicID string       // the movie's public id (known without the catalog: it encodes the TMDB id)
+	Type     string       // store.TitleTypeMovie or store.TitleTypeSeries
+	PublicID string       // its public id (known without the catalog: it encodes the TMDB id)
 	Entry    *store.Entry // the user's entry, nil if not in their list
 }
 
-// SearchTMDB searches TMDB in lang. ErrNoKey when no key is configured.
-func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang string) ([]TMDBHit, error) {
+// SearchTMDB searches TMDB in lang for titles of the type: SearchAll is one
+// search over movies and series together, in TMDB's own order. ErrNoKey when
+// no key is configured.
+func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang, typ string) ([]TMDBHit, error) {
+	if !ValidSearchType(typ) {
+		return nil, ErrBadType
+	}
 	key, err := s.key(ctx)
 	if err != nil {
 		return nil, err
 	}
-	results, err := s.TMDB.SearchMovies(ctx, key, query, lang)
+	var results []tmdb.SearchResult
+	switch typ {
+	case SearchMovies:
+		results, err = s.TMDB.SearchMovies(ctx, key, query, lang)
+		for i := range results {
+			results[i].MediaType = tmdb.MediaMovie
+		}
+	case SearchSeries:
+		results, err = s.TMDB.SearchSeries(ctx, key, query, lang)
+	default:
+		results, err = s.TMDB.SearchMulti(ctx, key, query, lang)
+	}
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]int, len(results))
-	for i, r := range results {
-		ids[i] = r.ID
+	var movieIDs, seriesIDs []int
+	for _, r := range results {
+		if r.MediaType == tmdb.MediaTV {
+			seriesIDs = append(seriesIDs, r.ID)
+		} else {
+			movieIDs = append(movieIDs, r.ID)
+		}
 	}
-	known, err := s.Store.LookupTMDB(ctx, userID, store.TitleTypeMovie, ids)
+	knownMovies, err := s.Store.LookupTMDB(ctx, userID, store.TitleTypeMovie, movieIDs)
+	if err != nil {
+		return nil, err
+	}
+	knownSeries, err := s.Store.LookupTMDB(ctx, userID, store.TitleTypeSeries, seriesIDs)
 	if err != nil {
 		return nil, err
 	}
 	hits := make([]TMDBHit, 0, len(results))
 	for _, r := range results {
+		kind, typ, known := publicid.TMDBMovie, store.TitleTypeMovie, knownMovies
+		if r.MediaType == tmdb.MediaTV {
+			kind, typ, known = publicid.TMDBSeries, store.TitleTypeSeries, knownSeries
+		}
 		// A result without a usable id (TMDB never sends one, but it isn't
 		// checked on the way in) can't be opened or added: leave it out.
-		pid, ok := publicid.For(publicid.TMDBMovie, r.ID)
+		pid, ok := publicid.For(kind, r.ID)
 		if !ok {
 			continue
 		}
-		hits = append(hits, TMDBHit{SearchResult: r, PublicID: pid, Entry: known[r.ID].Entry})
+		hits = append(hits, TMDBHit{SearchResult: r, Type: typ, PublicID: pid, Entry: known[r.ID].Entry})
 	}
 	return hits, nil
 }

@@ -78,11 +78,11 @@ func TestPosterChoices(t *testing.T) {
 	}
 
 	// Local search applies it too, for the searching user only.
-	hits, err := s.SearchTitles(ctx, u.ID, "interstellar", 5)
+	hits, err := s.SearchTitles(ctx, u.ID, "interstellar", 5, "")
 	if err != nil || len(hits) != 1 || hits[0].Text("en").PosterPath != "/mine-en-2.jpg" {
 		t.Fatalf("search: %+v %v", hits, err)
 	}
-	hits, _ = s.SearchTitles(ctx, other.ID, "interstellar", 5)
+	hits, _ = s.SearchTitles(ctx, other.ID, "interstellar", 5, "")
 	if hits[0].Text("en").PosterPath != "/inter.jpg" {
 		t.Fatalf("search, other user: %+v", hits)
 	}
@@ -92,7 +92,7 @@ func TestPosterChoices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hits, _ = s.SearchTitles(ctx, u.ID, "interstellar", 5)
+	hits, _ = s.SearchTitles(ctx, u.ID, "interstellar", 5, "")
 	if hits[0].Text("en").PosterPath != "/inter.jpg" || hits[0].PosterChoices != nil {
 		t.Fatalf("applied outside the list: %+v", hits[0])
 	}

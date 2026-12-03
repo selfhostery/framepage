@@ -285,7 +285,53 @@ func seriesVideosJSON(s FakeSeries, asked string) []map[string]any {
 	return out
 }
 
+// seriesSearchJSON is /search/tv's results for a query.
+func seriesSearchJSON(query, lang string) []map[string]any {
+	q := foldForSearch(query)
+	results := []map[string]any{}
+	for _, s := range SeriesList {
+		tx := s.text(lang)
+		if q == "" || !strings.Contains(foldForSearch(s.OriginalName+" "+s.RU.Name+" "+s.EN.Name), q) {
+			continue
+		}
+		results = append(results, map[string]any{
+			"id": s.ID, "name": tx.Name, "original_name": s.OriginalName, "original_language": s.OriginalLanguage,
+			"first_air_date": s.FirstAirDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
+			"overview": tx.Overview, "vote_average": s.Vote, "vote_count": s.Votes, "origin_country": s.Countries, "genre_ids": []int{},
+		})
+	}
+	return results
+}
+
 func registerSeries(mux *http.ServeMux) {
+	mux.HandleFunc("GET /3/search/tv", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		results := seriesSearchJSON(r.URL.Query().Get("query"), r.URL.Query().Get("language"))
+		writeJSON(w, http.StatusOK, map[string]any{"page": 1, "results": results, "total_pages": 1, "total_results": len(results)})
+	})
+	// Movies and series together, each marked with media_type; like the real
+	// one, people are in it too (a person whose name matches any query), and
+	// the client must leave them out.
+	mux.HandleFunc("GET /3/search/multi", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		q, lang := r.URL.Query().Get("query"), r.URL.Query().Get("language")
+		results := []map[string]any{{"id": 99999, "media_type": "person", "name": "Someone " + q, "known_for_department": "Acting"}}
+		for _, m := range movieSearchJSON(q, lang) {
+			m["media_type"] = "movie"
+			results = append(results, m)
+		}
+		for _, s := range seriesSearchJSON(q, lang) {
+			s["media_type"] = "tv"
+			results = append(results, s)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"page": 1, "results": results, "total_pages": 1, "total_results": len(results)})
+	})
 	mux.HandleFunc("GET /3/tv/{id}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
 		if !authorize(w, r) {

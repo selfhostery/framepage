@@ -41,13 +41,13 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'statusHint.completed': 'уже видел(а)',
   'statusHint.dropped': 'начал(а) и не досмотрел(а)',
 
-  'search.label': 'Поиск фильмов',
-  'search.placeholder': 'Найти фильм…',
+  'search.label': 'Поиск фильмов и сериалов',
+  'search.placeholder': 'Найти фильм или сериал…',
   'search.results': 'Результаты поиска',
   'search.nothing': 'Ничего не найдено.',
   'search.searching': 'Ищем…',
   'search.partial': 'Сейчас удалось поискать не везде. Попробуйте через минуту; если не поможет — сообщите администратору сервера.',
-  'search.noKeyAdmin': 'Ищем только в каталоге: ключ TMDB не задан, поэтому фильмы, которых ещё нет в каталоге, не находятся.',
+  'search.noKeyAdmin': 'Ищем только в каталоге: ключ TMDB не задан, поэтому фильмы и сериалы, которых ещё нет в каталоге, не находятся.',
   'search.addKey': 'Добавить ключ →',
   'search.add': 'Добавить',
 
@@ -564,4 +564,9 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'error.series_not_found': 'Такого сериала нет.',
   'error.season_not_found': 'У этого сериала нет такого сезона.',
   'error.episode_not_found': 'У этого сериала нет такой серии.',
+  'search.type': 'Что искать',
+  'search.typeAll': 'Всё',
+  'search.typeMovies': 'Фильмы',
+  'search.typeSeries': 'Сериалы',
+  'search.seriesBadge': 'Сериал',
 }

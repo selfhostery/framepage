@@ -250,7 +250,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 	case limit < 1 || limit > maxSearchLimit:
 		return fail(fmt.Sprintf("limit must be from 1 to %d.", maxSearchLimit), searchOut{Results: []searchItem{}})
 	}
-	local, err := t.svc.SearchLocal(ctx, t.user.ID, q)
+	local, err := t.svc.SearchLocal(ctx, t.user.ID, q, catalog.SearchMovies) // assistants know movies only
 	if err != nil {
 		return nil, searchOut{}, internal(err)
 	}
@@ -263,7 +263,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 		})
 	}
 	note := ""
-	hits, err := t.svc.SearchTMDB(ctx, t.user.ID, q, t.lang)
+	hits, err := t.svc.SearchTMDB(ctx, t.user.ID, q, t.lang, catalog.SearchMovies)
 	switch {
 	case errors.Is(err, catalog.ErrNoKey):
 		// Without a TMDB key only the catalog is searched.

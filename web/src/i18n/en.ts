@@ -39,13 +39,13 @@ export const en = {
   'statusHint.completed': 'already seen it',
   'statusHint.dropped': 'started and didn’t finish',
 
-  'search.label': 'Search movies',
-  'search.placeholder': 'Find a movie…',
+  'search.label': 'Search movies and series',
+  'search.placeholder': 'Find a movie or series…',
   'search.results': 'Search results',
   'search.nothing': 'Nothing found.',
   'search.searching': 'Searching…',
   'search.partial': 'Not everything could be searched right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.',
-  'search.noKeyAdmin': 'Only the catalog is searched: no TMDB key is set, so movies that aren’t in the catalog yet can’t be found.',
+  'search.noKeyAdmin': 'Only the catalog is searched: no TMDB key is set, so movies and series that aren’t in the catalog yet can’t be found.',
   'search.addKey': 'Add the key →',
   'search.add': 'Add',
 
@@ -530,6 +530,11 @@ export const en = {
   'error.series_not_found': 'There is no such series.',
   'error.season_not_found': 'This series has no such season.',
   'error.episode_not_found': 'This series has no such episode.',
+  'search.type': 'What to search',
+  'search.typeAll': 'All',
+  'search.typeMovies': 'Movies',
+  'search.typeSeries': 'Series',
+  'search.seriesBadge': 'Series',
 } as const
 
 export type MessageKey = keyof typeof en

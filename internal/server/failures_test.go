@@ -187,11 +187,11 @@ func (f *flakyStore) DeleteMDBListKey(ctx context.Context) error {
 	return f.DataStore.DeleteMDBListKey(ctx)
 }
 
-func (f *flakyStore) SearchTitles(ctx context.Context, userID int64, query string, limit int) ([]store.SearchHit, error) {
+func (f *flakyStore) SearchTitles(ctx context.Context, userID int64, query string, limit int, typ string) ([]store.SearchHit, error) {
 	if f.failing("SearchTitles") {
 		return nil, errDiskOnFire
 	}
-	return f.DataStore.SearchTitles(ctx, userID, query, limit)
+	return f.DataStore.SearchTitles(ctx, userID, query, limit, typ)
 }
 
 func (f *flakyStore) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error) {

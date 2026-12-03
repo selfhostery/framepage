@@ -126,7 +126,7 @@ func TestSearchTitles(t *testing.T) {
 		"spirited away": 129,    // several words
 	}
 	for q, want := range cases {
-		hits, err := s.SearchTitles(ctx, u.ID, q, 10)
+		hits, err := s.SearchTitles(ctx, u.ID, q, 10, "")
 		if err != nil {
 			t.Fatalf("%q: %v", q, err)
 		}
@@ -135,13 +135,13 @@ func TestSearchTitles(t *testing.T) {
 		}
 	}
 	for _, q := range []string{"", "   ", "!!!", "zzzz"} {
-		hits, err := s.SearchTitles(ctx, u.ID, q, 10)
+		hits, err := s.SearchTitles(ctx, u.ID, q, 10, "")
 		if err != nil || len(hits) != 0 {
 			t.Errorf("%q: hits=%d err=%v", q, len(hits), err)
 		}
 	}
 	// Quotes and FTS syntax in the query are treated as text, not operators.
-	if _, err := s.SearchTitles(ctx, u.ID, `inter" OR "x`, 10); err != nil {
+	if _, err := s.SearchTitles(ctx, u.ID, `inter" OR "x`, 10, ""); err != nil {
 		t.Fatalf("query with quotes: %v", err)
 	}
 }
@@ -158,7 +158,7 @@ func TestSearchPutsMyListFirstAndShowsStatus(t *testing.T) {
 	if _, _, err := s.AddEntry(ctx, u.ID, other.ID, StatusPlanning, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	hits, err := s.SearchTitles(ctx, u.ID, "spirited", 10)
+	hits, err := s.SearchTitles(ctx, u.ID, "spirited", 10, "")
 	if err != nil || len(hits) != 2 {
 		t.Fatalf("hits=%v err=%v", hits, err)
 	}
@@ -281,7 +281,7 @@ func TestFTSQuery(t *testing.T) {
 
 func TestSearchFindsADecomposedAccent(t *testing.T) {
 	s, u, _ := seedCatalog(t)
-	hits, err := s.SearchTitles(context.Background(), u.ID, "Amélie", 10)
+	hits, err := s.SearchTitles(context.Background(), u.ID, "Amélie", 10, "")
 	if err != nil || len(hits) != 1 || hits[0].TMDBID != 194 {
 		t.Fatalf("hits = %+v, %v", hits, err)
 	}
@@ -330,14 +330,14 @@ func TestRefreshReplacesTheSearchIndexEntry(t *testing.T) {
 	if _, err := s.UpsertTitle(ctx, upd, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if hits, _ := s.SearchTitles(ctx, u.ID, "звезды", 10); len(hits) != 1 || hits[0].TMDBID != 157336 {
+	if hits, _ := s.SearchTitles(ctx, u.ID, "звезды", 10, ""); len(hits) != 1 || hits[0].TMDBID != 157336 {
 		t.Fatalf("new name: %+v", hits)
 	}
-	if hits, _ := s.SearchTitles(ctx, u.ID, "интерстеллар", 10); len(hits) != 0 {
+	if hits, _ := s.SearchTitles(ctx, u.ID, "интерстеллар", 10, ""); len(hits) != 0 {
 		t.Fatalf("old name still found: %+v", hits)
 	}
 	// The original title is kept in the index.
-	if hits, _ := s.SearchTitles(ctx, u.ID, "interstellar", 10); len(hits) != 1 {
+	if hits, _ := s.SearchTitles(ctx, u.ID, "interstellar", 10, ""); len(hits) != 1 {
 		t.Fatalf("original title: %+v", hits)
 	}
 }
@@ -353,7 +353,7 @@ func TestDamagedRowsAreReported(t *testing.T) {
 		if _, err := s.TitleByID(ctx, saved[0].ID); err == nil {
 			t.Errorf("%s: damaged JSON must be an error", column)
 		}
-		if _, err := s.SearchTitles(ctx, u.ID, "interstellar", 10); err == nil {
+		if _, err := s.SearchTitles(ctx, u.ID, "interstellar", 10, ""); err == nil {
 			t.Errorf("%s: search must report it", column)
 		}
 	}
