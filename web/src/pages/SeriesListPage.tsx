@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
@@ -25,16 +26,22 @@ export function SeriesListPage() {
   const counts = list.data?.counts
   const total = counts?.all ?? 0
 
-  // From the URL as it is now (see HomePage): quick choices in a row all stay.
+  // React Router hands every update the URL of the last render, so a second
+  // quick choice (a filter, then a sort, before the first is drawn) would
+  // drop the first: build on the URL that is on its way instead.
+  const pending = useRef<URLSearchParams | null>(null)
+  useEffect(() => {
+    pending.current = null
+  }, [params])
   function update(next: { status?: Filter; sort?: ListSort }) {
-    setParams((prev) => {
-      const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
-      const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
-      const q = new URLSearchParams()
-      if (s !== 'all') q.set('status', s)
-      if (o !== 'added') q.set('sort', o)
-      return q
-    })
+    const prev = pending.current ?? params
+    const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
+    const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
+    const q = new URLSearchParams()
+    if (s !== 'all') q.set('status', s)
+    if (o !== 'added') q.set('sort', o)
+    pending.current = q
+    setParams(q)
   }
 
   return (

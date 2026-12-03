@@ -188,6 +188,17 @@ export function useMySeries(lang: Language, status: 'all' | Status, sort: string
 /** The signed-in account now: a change that settles after a sign-out (or another sign-in) must not touch what is on screen. */
 const accountOf = (qc: ReturnType<typeof useQueryClient>) => qc.getQueryData<User | null>(meKey)?.id ?? null
 
+/** The account a change was made by; it is checked again when the change is sent. */
+type Fenced = { account: number | null }
+
+/**
+ * A change waits in its series' queue behind the ones before it; if another
+ * account has signed in meanwhile, it must not be sent with that session.
+ */
+function fence(qc: ReturnType<typeof useQueryClient>, v: Fenced) {
+  if (v.account !== accountOf(qc)) throw new ApiError(401, 'unauthenticated', 'the account that made this change is no longer signed in')
+}
+
 function invalidateSeries(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['series'] })
   void qc.invalidateQueries({ queryKey: ['season'] })
@@ -214,10 +225,13 @@ function watchRequest(id: string, target: WatchTarget, watched: boolean): Promis
  */
 export function useWatch(id: string, lang: Language) {
   const qc = useQueryClient()
-  return useMutation({
+  const m = useMutation({
     mutationKey: ['watch', id],
     scope: entryScope(id),
-    mutationFn: (v: { target: WatchTarget; watched: boolean }) => watchRequest(id, v.target, v.watched),
+    mutationFn: (v: { target: WatchTarget; watched: boolean } & Fenced) => {
+      fence(qc, v)
+      return watchRequest(id, v.target, v.watched)
+    },
     onMutate: async ({ target, watched }) => {
       const account = accountOf(qc)
       if (target.kind !== 'episode') return { account }
@@ -240,6 +254,8 @@ export function useWatch(id: string, lang: Language) {
     },
     onSettled: () => invalidateSeries(qc),
   })
+  // The account is taken when the change is made, not when it is sent.
+  return { ...m, mutate: (v: { target: WatchTarget; watched: boolean }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
 }
 
 /** Adds a series to the list with a status. */
@@ -259,10 +275,13 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
   const qc = useQueryClient()
   const key = ['series', lang, id]
   const mutationKey = ['entry', id]
-  return useMutation({
+  const m = useMutation({
     mutationKey,
     scope: entryScope(id),
-    mutationFn: (v: { patch: EntryPatch }) => api<Entry>(`/list/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) }),
+    mutationFn: (v: { patch: EntryPatch } & Fenced) => {
+      fence(qc, v)
+      return api<Entry>(`/list/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
+    },
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
       const before = qc.getQueryData<Series>(key)
@@ -287,4 +306,5 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
       void qc.invalidateQueries({ queryKey: ['list'] })
     },
   })
+  return { ...m, mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
 }
