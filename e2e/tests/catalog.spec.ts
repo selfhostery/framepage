@@ -59,12 +59,23 @@ test('a series someone opened is on the TV Series tab, with its years and size, 
   const item = list.getByRole('listitem').filter({ hasText: 'Attack on Titan' })
   await expect(item).toHaveCount(1)
   await expect(item).toContainText('進撃の巨人 · 2013 · 1 season · 1 episode')
+  await expect(item.getByText('Ended', { exact: true })).toBeVisible()
   await expect(item).toContainText('Added')
   // Movies stay on their own tab.
   await expect(list.getByRole('listitem')).toHaveCount(1)
   await item.getByRole('link', { name: 'Attack on Titan' }).click()
   await expect(page).toHaveURL(new RegExp(`${seriesPath(1429)}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
+})
+
+test('a series that still airs is marked as returning', async ({ page }) => {
+  const opened = await page.request.get(`/api/series/${seriesPath(95396).split('/').pop()}?lang=en`)
+  expect(opened.status(), await opened.text()).toBe(200)
+  await page.goto('/catalog/series')
+  await page.getByRole('searchbox', { name: 'Search the catalog' }).fill('severance')
+  const item = page.getByRole('list', { name: 'Catalog' }).getByRole('listitem').filter({ hasText: 'Severance' })
+  await expect(item.getByText('Returning', { exact: true })).toBeVisible()
+  await expect(item).toContainText('2022–')
 })
 
 test('the TV Series tab lists no movies', async ({ page }) => {

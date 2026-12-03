@@ -61,6 +61,18 @@ export function CatalogPage({ tab }: { tab: Tab }) {
   )
 }
 
+/** TMDB's status of a series as a chip: colored while it still airs or is coming, outlined once it is over. */
+function SeriesStateChip({ status }: { status: string | null }) {
+  const { t } = useTranslation()
+  if (!status) return null
+  const over = status === 'Ended' || status === 'Canceled'
+  return (
+    <span className={`mb-0.5 w-fit rounded-full px-2.5 py-px font-bold ${over ? 'ring-1 ring-line ring-inset' : 'bg-status-watch/12 text-status-watch'}`}>
+      {t(`series.state.${status}` as 'series.state.Ended', { defaultValue: status })}
+    </span>
+  )
+}
+
 /** The movies or the series of the catalog: a search, the rows newest first, and "Show more". */
 function TitlesTab({ type }: { type: CatalogType }) {
   const { t, i18n } = useTranslation()
@@ -125,7 +137,8 @@ function TitlesTab({ type }: { type: CatalogType }) {
                 </Link>
                 <div className="truncate text-xs text-muted">{meta(m).filter(Boolean).join(' · ')}</div>
               </div>
-              <div className="shrink-0 text-right text-xs text-muted">
+              <div className="flex shrink-0 flex-col items-end text-right text-xs text-muted">
+                {series && <SeriesStateChip status={(m as CatalogSeriesItem).status} />}
                 <div>{t('catalog.added', { date: date.format(new Date(m.addedAt)) })}</div>
                 <div>{t('catalog.refreshed', { date: date.format(new Date(m.refreshedAt)) })}</div>
               </div>
