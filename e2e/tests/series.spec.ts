@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { seriesPath } from './env'
+import { SIGNED_OUT, account, seriesPath } from './env'
 import { signInAs } from './fixtures'
 
 // TV series: the series page (Mine with progress and up next), a season's
@@ -148,9 +148,85 @@ test('the search finds series next to movies, and All · Movies · Series narrow
   await types.getByRole('button', { name: 'All' }).click()
   await expect(results.getByRole('option', { name: /Interstellar/ }).first()).toContainText('Movie')
 
-  // A series opens on its own page (a movie opens in the preview).
+  // A series opens in its preview, as a movie does.
   await search.fill('severance')
   await results.getByRole('option', { name: /Severance/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Severance' })).toBeVisible()
+})
+
+test('the series preview: seasons and episodes, the series statuses, and a link to its page', async ({ page }) => {
+  await signInAs(page, 'seriesPreview')
+  await page.goto('/')
+  const search = page.getByRole('combobox', { name: 'Search movies and series' })
+  await expect(search).toBeVisible()
+
+  // The keyboard opens it too: ↓ picks the row, Enter opens the preview.
+  await search.fill('severance')
+  const row = page.getByRole('listbox', { name: 'Search results' }).getByRole('option', { name: /Severance/ })
+  await expect(row).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(row).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+
+  const dialog = page.getByRole('dialog', { name: 'Severance' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('2022– · 2 seasons · 5 episodes · Dan Erickson')).toBeVisible()
+  await expect(dialog).toContainText('Drama')
+  await expect(dialog).toContainText('★ 8.4')
+  await expect(dialog).toContainText('Office workers whose memories are split.')
+  await expect(dialog.getByRole('link', { name: 'Open on TMDB ↗' })).toHaveAttribute('href', 'https://www.themoviedb.org/tv/95396')
+
+  // ▾ offers the series' own statuses; Escape closes the menu first, not the dialog.
+  const more = dialog.getByRole('button', { name: 'Add with another status' })
+  await more.click()
+  const menu = dialog.getByRole('menu', { name: 'Add with another status' })
+  await expect(menu.getByRole('menuitem')).toHaveText(['Plan to watchdefault', 'Watching', 'Paused', 'Watched', 'Dropped'])
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+
+  await more.click()
+  await menu.getByRole('menuitem', { name: 'Watching' }).click()
+  await expect(dialog.getByText('In your list:')).toContainText('Watching')
+  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your list: Watching')
+
+  // A press on the backdrop closes it.
+  await page.mouse.click(5, 5)
+  await expect(dialog).toHaveCount(0)
+
+  // The preview links to the series page, and closes itself on the way.
+  await search.fill('severance')
+  await row.click()
+  await dialog.getByRole('link', { name: 'Open the series page →' }).click()
   await expect(page).toHaveURL(new RegExp(`${seriesPath(SEVERANCE)}$`))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
+  await expect(mine(page).getByRole('button', { name: /^Status Watching/ })).toBeVisible()
+})
+
+test('a series new to the catalog is imported when its preview opens, and nobody gets it in a list', async ({ page, playwright, baseURL }) => {
+  await signInAs(page, 'seriesPreviewNew')
+  await page.goto('/')
+  await page.getByRole('combobox', { name: 'Search movies and series' }).fill('attack on titan')
+  await page.getByRole('listbox', { name: 'Search results' }).getByRole('option', { name: /Attack on Titan/ }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Attack on Titan' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('進撃の巨人')
+  await expect(dialog.getByText('2013 · 1 season · 1 episode')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Add to my list' })).toBeVisible()
+
+  // Someone else now finds it in the shared catalog, not in anyone's list.
+  const other = account('catalogReader')
+  const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+  try {
+    expect((await api.post('/api/auth/login', { data: { email: other.email, password: other.password } })).status()).toBe(200)
+    const found = await api.get('/api/search?q=attack&lang=en&type=series')
+    const body = (await found.json()) as { results: { title: string; entry: unknown }[] }
+    expect(body.results).toContainEqual(expect.objectContaining({ title: 'Attack on Titan', entry: null }))
+  } finally {
+    await api.dispose()
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
 })

@@ -2,7 +2,7 @@ import { Outlet } from 'react-router'
 import { useShownPreferences, type User } from '../api/auth'
 import { Brand, Rail, Sidebar } from './AppNav'
 import { BottomBar } from './MobileNav'
-import { MoviePreviewProvider } from './MoviePreview'
+import { PreviewProvider } from './Preview'
 import { PreferencesSync } from './PreferencesSync'
 import { SearchBox } from './SearchBox'
 import { ToastProvider } from './Toast'
@@ -17,7 +17,7 @@ export function AppShell({ user }: { user: User }) {
   const preferences = useShownPreferences(user)
   return (
     <ToastProvider>
-      <MoviePreviewProvider>
+      <PreviewProvider>
         <div className="min-h-dvh min-[600px]:flex">
           <PreferencesSync preferences={preferences} />
           <Sidebar user={user} />
@@ -45,7 +45,7 @@ export function AppShell({ user }: { user: User }) {
           </div>
           <BottomBar user={user} />
         </div>
-      </MoviePreviewProvider>
+      </PreviewProvider>
     </ToastProvider>
   )
 }

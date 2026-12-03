@@ -293,3 +293,8 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
   })
   return { ...m, mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
 }
+
+/** The series' page on themoviedb.org, a link the user opens on purpose. */
+export function tmdbSeriesUrl(tmdbId: number, lang: Language): string {
+  return `https://www.themoviedb.org/tv/${tmdbId}${lang === 'ru' ? '?language=ru-RU' : ''}`
+}

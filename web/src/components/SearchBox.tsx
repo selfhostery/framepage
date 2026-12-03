@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import type { User } from '../api/auth'
 import { useAddToList, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
-import { SEARCH_INPUT_ID, useMoviePreview } from '../lib/moviePreview'
+import { SEARCH_INPUT_ID, usePreview } from '../lib/preview'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
@@ -19,8 +19,7 @@ import { Search } from 'lucide-react'
  * titles found elsewhere a moment later, added below so nothing already shown
  * moves. Above them, All · Movies · Series narrows the search to one type
  * (kept while the app is open). People don't see where a title comes from;
- * opening one puts it in the catalog: a movie in its preview, a series on its
- * page. Without a TMDB key only the catalog is searched (the administrator is told).
+ * opening one in its preview puts it in the catalog. Without a TMDB key only the catalog is searched (the administrator is told).
  */
 export function SearchBox({ user }: { user: User }) {
   const { t } = useTranslation()
@@ -29,10 +28,9 @@ export function SearchBox({ user }: { user: User }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const [type, setType] = useState<SearchType>('all')
-  const navigate = useNavigate()
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const preview = useMoviePreview()
+  const preview = usePreview()
 
   // The catalog answers at once, so it follows the typing closely; TMDB is
   // asked only when the typing pauses (every request to it is on purpose).
@@ -73,9 +71,7 @@ export function SearchBox({ user }: { user: User }) {
 
   const openPreview = (m: SearchItem) => {
     setOpen(false)
-    // Series have no preview yet: their page opens (importing a new one).
-    if (m.type === 'series') navigate(`/series/${m.id}`)
-    else preview.open(m.id)
+    preview.open(m.id, m.type)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

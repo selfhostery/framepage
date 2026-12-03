@@ -35,7 +35,7 @@ export function Genres({ genres, className = 'ring-line' }: { genres: string[]; 
 }
 
 /** "★ 8.5 TMDB · votes: 17,300" */
-export function TMDBRating({ movie: m, className = 'text-sm' }: { movie: Movie; className?: string }) {
+export function TMDBRating({ movie: m, className = 'text-sm' }: { movie: Pick<Movie, 'voteAverage' | 'voteCount'>; className?: string }) {
   const { t } = useTranslation()
   const locale = useLocale()
   if (m.voteAverage === null) return null

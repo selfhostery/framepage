@@ -66,6 +66,7 @@ export const en = {
   'toast.removeFailed': '“{{title}}” was not removed. {{reason}}',
   'toast.undoFailed': '“{{title}}” was not restored. {{reason}}',
   'preview.openPage': 'Open the movie page →',
+  'preview.openSeriesPage': 'Open the series page →',
 
 
   'credits.cast': 'Cast',

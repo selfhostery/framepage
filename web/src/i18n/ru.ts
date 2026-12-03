@@ -68,6 +68,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'toast.removeFailed': '«{{title}}» не удалось убрать. {{reason}}',
   'toast.undoFailed': '«{{title}}» не удалось вернуть. {{reason}}',
   'preview.openPage': 'Открыть страницу фильма →',
+  'preview.openSeriesPage': 'Открыть страницу сериала →',
 
 
   'credits.cast': 'В ролях',
