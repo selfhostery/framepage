@@ -141,7 +141,7 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
         <Dialog.Overlay className="fixed inset-0 z-40 bg-bg/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
         <Dialog.Content
           className={cn(
-            'fixed z-50 flex flex-col gap-3 border-line bg-overlay text-text shadow-2xl motion-reduce:animate-none',
+            'fixed z-50 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 overflow-y-auto border-line bg-overlay text-text shadow-2xl motion-reduce:animate-none',
             // A bottom sheet on a phone, a dialog from 600 px.
             'inset-x-0 bottom-0 rounded-t-2xl border-t px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom',
             'min-[600px]:inset-x-auto min-[600px]:top-1/2 min-[600px]:bottom-auto min-[600px]:left-1/2 min-[600px]:w-[min(26rem,calc(100%-2rem))] min-[600px]:-translate-x-1/2 min-[600px]:-translate-y-1/2 min-[600px]:rounded-2xl min-[600px]:border min-[600px]:p-6 min-[600px]:data-[state=open]:slide-in-from-bottom-0',
