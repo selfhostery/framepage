@@ -6,8 +6,14 @@ import type { MovieFranchise } from './franchises'
 
 export type MovieStatus = 'planning' | 'completed' | 'dropped'
 
-/** A movie's statuses, in the order they are offered. Series and books will get their own sets. */
+/** Any status in a list: a series also has watching and paused. */
+export type Status = MovieStatus | 'watching' | 'paused'
+
+/** A movie's statuses, in the order they are offered. */
 export const MOVIE_STATUSES: MovieStatus[] = ['planning', 'completed', 'dropped']
+
+/** A series' statuses, in the order they are offered. */
+export const SERIES_STATUSES: Status[] = ['planning', 'watching', 'paused', 'completed', 'dropped']
 
 /** A movie in search results and in the list: the short form. */
 export interface MovieSummary {
@@ -153,14 +159,14 @@ export type ListedMovie = MovieSummary & { entry: Entry }
 
 /** The user's own data about a movie in their list. */
 export interface Entry {
-  status: MovieStatus
+  status: Status
   rating: number | null // 0.5 … 10 in steps of 0.5
   addedAt: string
   updatedAt: string
 }
 
 export interface EntryPatch {
-  status?: MovieStatus
+  status?: Status
   rating?: number | null // null removes the rating
 }
 
@@ -239,8 +245,8 @@ export function useAddToList(lang: Language) {
   })
 }
 
-/** Changes and the removal of one movie's entry share a scope, so they reach the server in the order they were made. */
-const entryScope = (id: string) => ({ id: `entry-${id}` })
+/** Changes and the removal of one title's entry share a scope, so they reach the server in the order they were made. */
+export const entryScope = (id: string) => ({ id: `entry-${id}` })
 
 /**
  * Changes status or rating. The movie page updates at once (optimistic)
@@ -301,6 +307,8 @@ export function useUpdateEntry(id: string, lang: Language) {
 
 function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['movie'] })
+  void qc.invalidateQueries({ queryKey: ['series'] })
+  void qc.invalidateQueries({ queryKey: ['season'] })
   void qc.invalidateQueries({ queryKey: ['list'] })
   void qc.invalidateQueries({ queryKey: ['search'] })
 }

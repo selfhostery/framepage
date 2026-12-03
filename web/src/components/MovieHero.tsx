@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Play } from 'lucide-react'
 import { imageUrl, type Movie } from '../api/catalog'
@@ -24,11 +25,69 @@ type Ground = 'backdrop' | 'poster' | 'plain'
  * next to it the title, the original title, the meta line and the genres.
  */
 export function MovieHero({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTrailer: () => void }) {
+  return (
+    <HeroShell
+      backdropPath={m.backdropPath}
+      posterPath={m.posterPath}
+      // key: a new instance per movie, so a save still running for another movie can't touch this one's dialogs.
+      // Without a poster the title stands alone; but in my list the placeholder stays, so a poster can still be picked.
+      poster={(m.posterPath || m.entry) && <HeroPoster key={m.id} movie={m} />}
+    >
+      <HeroTitle title={m.title} originalTitle={m.originalTitle} />
+      <MovieMeta movie={m} className="text-fluid-sm text-white/80" ageRating />
+      <Genres genres={m.genres} className="ring-white/30" />
+      {m.trailer && <HeroTrailerButton onClick={onPlayTrailer} />}
+    </HeroShell>
+  )
+}
+
+/** The hero's title (the page's h1) and the original title when it differs. */
+export function HeroTitle({ title, originalTitle }: { title: string; originalTitle: string }) {
+  return (
+    <>
+      <h1 id="movie-title" className="text-fluid-2xl font-extrabold tracking-tight text-balance">
+        {title}
+      </h1>
+      {originalTitle !== title && <p className="text-fluid-base text-white/75">{originalTitle}</p>}
+    </>
+  )
+}
+
+/** "Watch the trailer" on the hero; on a phone the trailer is in the action bar instead. */
+export function HeroTrailerButton({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation()
-  const ground: Ground = m.backdropPath ? 'backdrop' : m.posterPath ? 'poster' : 'plain'
+  return (
+    <Button
+      variant="secondary"
+      onClick={onClick}
+      className="mt-1 hidden self-start bg-white/15 text-white ring-1 ring-white/30 ring-inset hover:bg-white/25 hover:opacity-100 min-[600px]:inline-flex"
+    >
+      <Play aria-hidden="true" fill="currentColor" strokeWidth={0} className="size-4.5" />
+      {t('videos.watchTrailer')}
+    </Button>
+  )
+}
+
+/**
+ * The hero's frame, shared by movies and series: the ground (backdrop, else
+ * the blurred poster, else a calm brand ground), the poster on the page's
+ * columns and the text beside it. The text is labelled by the h1 of HeroTitle.
+ */
+export function HeroShell({
+  backdropPath,
+  posterPath,
+  poster,
+  children,
+}: {
+  backdropPath: string | null
+  posterPath: string
+  poster: ReactNode
+  children: ReactNode
+}) {
+  const ground: Ground = backdropPath ? 'backdrop' : posterPath ? 'poster' : 'plain'
   return (
     <section data-hero={ground} aria-labelledby="movie-title" className={HERO}>
-      <HeroGround movie={m} ground={ground} />
+      <HeroGround backdropPath={backdropPath} posterPath={posterPath} ground={ground} />
       <div
         className={cn(
           // From 1024 px the hero uses the page's own columns (the 260 px rail, a 40 px gap, the main column),
@@ -39,38 +98,18 @@ export function MovieHero({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTra
           ground === 'plain' && 'pt-12 min-[1024px]:pt-16',
         )}
       >
-        {/* key: a new instance per movie, so a save still running for another movie can't touch this one's dialogs */}
-        {/* Without a poster the title stands alone; but in my list the placeholder stays, so a poster can still be picked. */}
-        {(m.posterPath || m.entry) && <HeroPoster key={m.id} movie={m} />}
-        <div className="flex min-w-0 flex-1 flex-col gap-2 min-[600px]:gap-3 min-[1024px]:col-start-2">
-          <h1 id="movie-title" className="text-fluid-2xl font-extrabold tracking-tight text-balance">
-            {m.title}
-          </h1>
-          {m.originalTitle !== m.title && <p className="text-fluid-base text-white/75">{m.originalTitle}</p>}
-          <MovieMeta movie={m} className="text-fluid-sm text-white/80" ageRating />
-          <Genres genres={m.genres} className="ring-white/30" />
-          {/* On a phone the trailer is in the action bar instead. */}
-          {m.trailer && (
-            <Button
-              variant="secondary"
-              onClick={onPlayTrailer}
-              className="mt-1 hidden self-start bg-white/15 text-white ring-1 ring-white/30 ring-inset hover:bg-white/25 hover:opacity-100 min-[600px]:inline-flex"
-            >
-              <Play aria-hidden="true" fill="currentColor" strokeWidth={0} className="size-4.5" />
-              {t('videos.watchTrailer')}
-            </Button>
-          )}
-        </div>
+        {poster}
+        <div className="flex min-w-0 flex-1 flex-col gap-2 min-[600px]:gap-3 min-[1024px]:col-start-2">{children}</div>
       </div>
     </section>
   )
 }
 
-function HeroGround({ movie: m, ground }: { movie: Movie; ground: Ground }) {
+function HeroGround({ backdropPath, posterPath, ground }: { backdropPath: string | null; posterPath: string; ground: Ground }) {
   if (ground === 'backdrop') {
     return (
       <>
-        <img src={imageUrl(m.backdropPath, 'w1280') ?? ''} alt="" className="absolute inset-0 -z-10 size-full object-cover object-top" />
+        <img src={imageUrl(backdropPath, 'w1280') ?? ''} alt="" className="absolute inset-0 -z-10 size-full object-cover object-top" />
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-brand via-brand/60 to-transparent" />
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-brand/85 via-brand/35 to-transparent" />
       </>
@@ -80,7 +119,7 @@ function HeroGround({ movie: m, ground }: { movie: Movie; ground: Ground }) {
     return (
       <>
         {/* The poster, blurred, is the ground; scaled up so the blur's soft edge stays outside. */}
-        <img src={imageUrl(m.posterPath, 'w342') ?? ''} alt="" className="absolute inset-0 -z-10 size-full scale-125 object-cover blur-[48px]" />
+        <img src={imageUrl(posterPath, 'w342') ?? ''} alt="" className="absolute inset-0 -z-10 size-full scale-125 object-cover blur-[48px]" />
         <div aria-hidden="true" className="absolute inset-0 bg-brand/70" />
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-brand to-transparent" />
       </>
@@ -95,7 +134,7 @@ function HeroGround({ movie: m, ground }: { movie: Movie; ground: Ground }) {
 }
 
 /** The page before the details are here: the hero as a placeholder with the loading text, or the error with "Retry". */
-export function MovieHeroFrame({ error, onRetry }: { error?: string; onRetry?: () => void }) {
+export function MovieHeroFrame({ error, onRetry, loadingText }: { error?: string; onRetry?: () => void; loadingText?: string }) {
   const { t } = useTranslation()
   return (
     <section data-hero="plain" aria-label={t('movie.loadingRegion')} className={HERO}>
@@ -113,7 +152,7 @@ export function MovieHeroFrame({ error, onRetry }: { error?: string; onRetry?: (
           ) : (
             <>
               <p role="status" className="text-fluid-2xl font-extrabold tracking-tight">
-                {t('movie.loadingTmdb')}
+                {loadingText ?? t('movie.loadingTmdb')}
               </p>
               <div aria-hidden="true" className="h-4 w-2/3 animate-pulse rounded bg-white/15 motion-reduce:animate-none" />
               <div aria-hidden="true" className="h-4 w-1/2 animate-pulse rounded bg-white/15 motion-reduce:animate-none" />

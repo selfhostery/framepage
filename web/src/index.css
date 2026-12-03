@@ -20,6 +20,8 @@
   --status-plan: #3f63d8;
   --status-done: #2d8a4e;
   --status-drop: #c23b4e;
+  --status-watch: #0e7c86;
+  --status-pause: #6b55a8;
   --danger: #c23b4e;
   --radius: 0.75rem;
   /* Brand colours: the same in both themes (logo, focus ring). */
@@ -44,6 +46,8 @@
     --status-plan: #8fa6ff;
     --status-done: #6bd68f;
     --status-drop: #ff8a98;
+    --status-watch: #5fd3dc;
+    --status-pause: #c3b2f0;
     --danger: #ff8a98;
     color-scheme: dark;
   }
@@ -64,6 +68,8 @@
   --status-plan: #8fa6ff;
   --status-done: #6bd68f;
   --status-drop: #ff8a98;
+  --status-watch: #5fd3dc;
+  --status-pause: #c3b2f0;
   --danger: #ff8a98;
   color-scheme: dark;
 }
@@ -92,6 +98,8 @@
   --color-status-plan: var(--status-plan);
   --color-status-done: var(--status-done);
   --color-status-drop: var(--status-drop);
+  --color-status-watch: var(--status-watch);
+  --color-status-pause: var(--status-pause);
 
   /* shadcn/ui semantic names, mapped onto our tokens. Ours keep their meaning:
      "muted" stays the secondary TEXT colour, so a shadcn "bg-muted" is written

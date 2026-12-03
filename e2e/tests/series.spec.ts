@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test'
+import { seriesPath } from './env'
+import { signInAs } from './fixtures'
+
+// TV series: the series page (Mine with progress and up next), a season's
+// episodes with their ticks, My series, and the phone's action bar. Each test
+// signs in as an account of its own: lists and ticks are per account.
+
+const SEVERANCE = 95396
+const UPCOMING = 63
+
+const mine = (page: Page) => page.getByRole('region', { name: 'Mine' })
+const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'watched' })
+const tick = (page: Page, code: string) => page.getByRole('button', { name: `Watched: ${code}` })
+
+test('the series page: hero, seasons, cast, and ticking up next adds it as Watching', async ({ page }) => {
+  await signInAs(page, 'seriesPage')
+  await page.goto(seriesPath(SEVERANCE))
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
+  await expect(page.getByText('2022– · TV-MA · 2 seasons · Apple TV+')).toBeVisible()
+  const seasons = page.getByRole('region', { name: 'Seasons' })
+  // The regular seasons first, Specials last.
+  await expect(seasons.getByRole('link')).toHaveText([/^Season 1/, /^Season 2/, /^Specials/])
+  await expect(page.getByRole('region', { name: 'Cast' }).getByRole('link', { name: /Britt Lower/ })).toContainText('Helly R. / Helena Eagan · 19 episodes')
+  const facts = page.getByRole('complementary', { name: 'About the series' })
+  await expect(facts).toContainText('Returning')
+  await expect(facts).toContainText('Dan Erickson')
+
+  await expect(mine(page)).toContainText('This series isn’t in your list.')
+  await mine(page).getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(toast(page)).toContainText('S1 E1 watched')
+  await expect(mine(page).getByRole('button', { name: /^Status Watching/ })).toBeVisible()
+  await expect(mine(page)).toContainText('1 of 5 episodes')
+  // Up next moves on, with the episode's name.
+  await expect(mine(page)).toContainText('Half Loop')
+  await expect(mine(page).getByRole('button', { name: 'Mark S1 E2 watched' })).toBeVisible()
+
+  // The status can be set by hand, with the series' own statuses.
+  await mine(page).getByRole('button', { name: /^Status / }).click()
+  await mine(page).getByRole('listbox', { name: 'Status' }).getByRole('option', { name: /Paused/ }).click()
+  await expect(mine(page).getByRole('button', { name: /^Status Paused/ })).toBeVisible()
+})
+
+test('a season: tick, watched up to here, the whole season, and an episode in a sheet', async ({ page }) => {
+  await signInAs(page, 'seriesSeason')
+  await page.goto(seriesPath(SEVERANCE))
+  await page.getByRole('region', { name: 'Seasons' }).getByRole('link', { name: /^Season 1/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Season 1/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Season 1' })).toHaveAttribute('aria-current', 'page')
+
+  await tick(page, 'S1 E2').click()
+  await expect(tick(page, 'S1 E2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('1 of 3 watched')).toBeVisible()
+
+  await page.getByRole('button', { name: 'More for S1 E3' }).click()
+  await page.getByRole('menuitem', { name: 'Watched up to here' }).click()
+  for (const code of ['S1 E1', 'S1 E2', 'S1 E3']) await expect(tick(page, code)).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByRole('button', { name: 'Unmark season' }).click()
+  for (const code of ['S1 E1', 'S1 E2', 'S1 E3']) await expect(tick(page, code)).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'Mark season watched' })).toBeVisible()
+
+  // An episode opens in a sheet with its details; it can be ticked there.
+  await page.getByRole('button', { name: /Good News About Hell/ }).first().click()
+  const sheet = page.getByRole('dialog', { name: 'Good News About Hell' })
+  await expect(sheet).toContainText('Helly wakes up.')
+  await sheet.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(sheet.getByRole('button', { name: 'Watched: S1 E1' })).toBeVisible()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(sheet).toBeHidden()
+  await expect(tick(page, 'S1 E1')).toHaveAttribute('aria-pressed', 'true')
+
+  // Other seasons are a tab away; the Russian name missing for an episode falls back to English.
+  await page.getByRole('link', { name: 'Season 2' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Season 2/ })).toBeVisible()
+  await expect(page.getByText('Hello, Ms. Cobel')).toBeVisible()
+})
+
+test('an episode that has not aired cannot be ticked', async ({ page }) => {
+  await signInAs(page, 'seriesSeason')
+  await page.goto(`${seriesPath(UPCOMING)}/seasons/1`)
+  await expect(tick(page, 'S1 E2')).toBeDisabled()
+  await expect(page.getByText(/Airs January 1, 2099/)).toBeVisible()
+  await expect(page.getByText('1 still to air', { exact: false })).toBeVisible()
+})
+
+test('My series: TV Series in the navigation, the progress, and a tick for the next episode', async ({ page }) => {
+  await signInAs(page, 'seriesList')
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'TV Series' }).click()
+  await expect(page).toHaveURL(/\/series$/)
+  await expect(page.getByRole('heading', { name: 'No series yet' })).toBeVisible()
+
+  await page.goto(seriesPath(SEVERANCE))
+  await mine(page).getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(mine(page)).toContainText('1 of 5 episodes')
+
+  await page.goto('/series')
+  const card = page.getByRole('list', { name: 'My series' }).getByRole('listitem').filter({ hasText: 'Severance' })
+  await expect(card).toContainText('Watching')
+  await expect(card).toContainText('Next: S1 E2 · 4 left')
+  await card.getByRole('button', { name: 'Mark S1 E2 watched' }).click()
+  await expect(card).toContainText('Next: S1 E3 · 3 left')
+
+  await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Paused/ }).click()
+  await expect(page).toHaveURL(/status=paused/)
+  await expect(page.getByText('Nothing here yet')).toBeVisible()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the action bar has the status and the next episode, and the bottom bar has Series', async ({ page }) => {
+    await signInAs(page, 'seriesPhone')
+    await page.goto(seriesPath(SEVERANCE))
+    const bar = page.getByRole('toolbar', { name: 'My series' })
+    await bar.getByRole('button', { name: 'S1 E1 watched' }).click()
+    await expect(bar.getByRole('button', { name: /^Status Watching/ })).toBeVisible()
+    await expect(bar.getByRole('button', { name: 'S1 E2 watched' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Quick navigation' }).getByRole('link', { name: 'Series' })).toHaveAttribute('aria-current', 'page')
+    // Nothing scrolls sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+})

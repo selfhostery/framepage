@@ -53,6 +53,7 @@ Dark is the primary theme; light is designed with the same care (not an inversio
 | `accent` | primary action, selection, "mine", focus | #FFB91F | #8A5800 (text) / #FFB91F (fills) |
 | `accent-ink` | text on accent | #071A33 | #071A33 |
 | `status-plan` / `-done` / `-drop` | list statuses | #8FA6FF / #6BD68F / #FF8A98 | #3F63D8 / #2D8A4E / #C23B4E |
+| `status-watch` / `-pause` | the series' statuses *Watching* and *Paused*; watching also fills progress bars | #5FD3DC / #C3B2F0 | #0E7C86 / #6B55A8 |
 | `danger` | destructive actions | #FF8A98 | #C23B4E |
 
 Contrast: body text ≥ 4.5:1 on its ground, large text and icons ≥ 3:1, in both themes. Status colors are never the only signal (a word or an icon goes with them).
@@ -108,7 +109,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 - **Library by type:** Movies, TV Series, Anime, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). **Administration** (administrators only): **Catalog** with one entry per type and People. **Server settings** (administrators) is in the account menu. The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
 - **medium:** an icon rail (~76 px) with short labels.
-- **compact:** a bottom bar (Movies · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only. (The type chips under the search are not built yet: only Movies exists.)
+- **compact:** a bottom bar (Movies · Series · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only. (The type chips under the search are not built yet: only Movies exists.)
 
 - **Account (top bar, right corner, all sizes):** a round avatar button (36 px, 44 px touch target, `raised` ground, initials of the name, else of the e-mail); from 1024 px the short name beside it, below that the avatar alone. It opens a dropdown (`overlay`, right-aligned): name, e-mail and role small and muted, then **Settings**, **Server settings** (administrators only, with the Server icon) and, after a separator, **Sign out**. The top bar keeps the search; on a phone the brand is on the left.
 
@@ -120,6 +121,15 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 - **compact and medium:** the ratings right under the hero (two columns on medium), then the main column, the facts last; on compact an **action bar** above the bottom bar: status · rate · trailer, so the user's own controls are always one tap away.
 
 - **As built:** the two-column layout starts at **1024 px** (where the sidebar is), not at 840; the rail is 260 px. The hero keeps a dark navy scrim and white text in both themes (in light too, so text stays legible over any picture; it meets the light page with a hard edge). A movie in the list keeps the poster placeholder in the hero when it has no picture, so a poster can still be picked. **Videos:** the **Watch the trailer** button is translucent white on the hero (a ▶ icon button "Trailer" in the action bar on compact) and opens a dark overlay with a 16:9 player (up to 960 px) that exists only after the button is pressed — Video.js's default skin with amber accents (the captions button turns amber when captions are on) instead of YouTube's own bar; **More videos** is a row of 16:9 thumbnail cards (our own cached thumbnails, a play badge, the name over two lines, the kind muted) with the all-videos page at `/movies/:id/videos` (language chips, the selected video as a picture with a play button, groups by type).
+
+## The series page (approved on 2026-12-03)
+
+The movie page's layout and parts (hero, rail, action bar), so a series feels like the same app; the plan is [docs/tv-series.md](docs/tv-series.md).
+
+- **Hero:** as a movie's, the meta line is years (`2022–` while it runs) · age rating · seasons · network. The poster has no picker yet.
+- **Rail (expanded):** **Mine** (the five statuses, my rating, the progress bar, **Up next** with its still and "Mark S2 E5 watched", or "up to date" with the next air date), then the **facts** (status, next episode, first and last aired, seasons and episodes, episode length, created by, network, countries, language, studios). The main column: overview, **Seasons** (a row of season posters with the user's count, Specials last), **Cast** (with episode counts). Under 1024 px Mine comes first, the facts last; under 600 px the **action bar** has the status, the next episode's tick and the trailer.
+- **Season view** (`/series/:id/seasons/:n`): the season's poster, name, year and counts, its progress and "Mark season watched"; the seasons as text tabs with the amber underline; the episodes as rows: a 16:9 still, number, name, date and runtime, two lines of overview (from 600 px), a round 44 px tick (filled `status-done` when watched, dashed and disabled before it airs) and a menu with "Watched up to here". An episode opens a bottom sheet on a phone and a dialog from 1024 px.
+- **My series** (`/series`): My list's grid and filters with the five statuses; each card says what is next and how many are left, with a small tick for the next episode.
 
 ## Screens (to be redesigned in this order)
 

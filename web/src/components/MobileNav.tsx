@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
-import { Clapperboard, Menu, Search, X } from 'lucide-react'
+import { Clapperboard, Menu, Search, Tv, X } from 'lucide-react'
 import type { User } from '../api/auth'
 import { SEARCH_INPUT_ID } from '../lib/moviePreview'
 import { cn } from '@/lib/utils'
-import { isLibraryPath } from '../lib/navPaths'
+import { isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { Brand, NavMenu } from './AppNav'
 
 const barItem = 'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold [&_svg]:size-5'
@@ -17,6 +17,7 @@ export function BottomBar({ user }: { user: User }) {
   const path = useLocation().pathname
   const [open, setOpen] = useState(false)
   const library = isLibraryPath(path)
+  const series = isSeriesPath(path)
   // The drawer belongs to the phone layout: once the window is wide enough for
   // the rail or the sidebar, it closes, so it never blocks them.
   useEffect(() => {
@@ -31,11 +32,15 @@ export function BottomBar({ user }: { user: User }) {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <nav
         aria-label={t('nav.quick')}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden"
       >
         <Link to="/" aria-current={library ? 'page' : undefined} className={cn(barItem, library ? 'text-accent-text' : 'text-muted')}>
           <Clapperboard strokeWidth={1.75} aria-hidden="true" />
           {t('nav.movies')}
+        </Link>
+        <Link to="/series" aria-current={series ? 'page' : undefined} className={cn(barItem, series ? 'text-accent-text' : 'text-muted')}>
+          <Tv strokeWidth={1.75} aria-hidden="true" />
+          {t('nav.seriesShort')}
         </Link>
         <button
           type="button"

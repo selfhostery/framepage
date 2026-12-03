@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
-import { useAddToList, useUpdateEntry, type Entry, type Movie, type MovieStatus } from '../api/catalog'
+import { useAddToList, useUpdateEntry, type Entry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { errorMessage, movieErrorMessage } from './errors'
 import { STATUS_TEXT } from './status'
@@ -30,7 +30,7 @@ export function useEntryEditing(entry: Entry, movie: Movie) {
       },
     )
   const [confirmPlanning, setConfirmPlanning] = useState(false)
-  const changeStatus = (s: MovieStatus) => {
+  const changeStatus = (s: Status) => {
     if (s === 'planning' && entry.status !== 'planning' && entry.rating !== null) setConfirmPlanning(true)
     else patch({ status: s })
   }

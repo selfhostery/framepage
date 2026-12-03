@@ -194,6 +194,10 @@ export const ACCOUNT_KEYS = [
   'videosNone',
   'videosPhone',
   'videosOverflow',
+  'seriesPage',
+  'seriesSeason',
+  'seriesList',
+  'seriesPhone',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
@@ -288,3 +292,18 @@ export function personPath(tmdbId: number): string {
 
 /** The address of the page of the fake TMDB's one collection (franchise): Inception, Interstellar, Arrival, Stargazers: Beyond and one movie without a date. */
 export const FRANCHISE_PATH = '/franchises/vr7cqy208s'
+
+/** The public ids of the fake TMDB's series, by TMDB id (see internal/tmdb/tmdbfake/series.go). */
+const SERIES_IDS: Record<number, string> = {
+  95396: '16zwwjexbr', // Severance: Specials, two seasons, still returning
+  456: 'wa8kssb15t', // The Simpsons: 18 seasons
+  1429: 'ffsg93jjwy', // Attack on Titan: one episode, ended
+  63: 'x65h570dan', // Upcoming: its second episode airs in 2099
+}
+
+/** The address of a series' page, by TMDB id. */
+export function seriesPath(tmdbId: number): string {
+  const id = SERIES_IDS[tmdbId]
+  if (!id) throw new Error(`no public id known for TMDB series ${tmdbId}; add it to SERIES_IDS in env.ts`)
+  return `/series/${id}`
+}

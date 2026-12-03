@@ -12,6 +12,9 @@ import { PersonPage } from './pages/PersonPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { ServerSettingsPage } from './pages/ServerSettingsPage'
+import { SeasonPage } from './pages/SeasonPage'
+import { SeriesListPage } from './pages/SeriesListPage'
+import { SeriesPage } from './pages/SeriesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SetupPage } from './pages/SetupPage'
 import { Splash } from './pages/Splash'
@@ -54,6 +57,9 @@ export function App() {
         <Route path="movies/:id/videos" element={<VideosPage />} />
         <Route path="people/:id" element={<PersonPage />} />
         <Route path="franchises/:id" element={<FranchisePage />} />
+        <Route path="series" element={<SeriesListPage />} />
+        <Route path="series/:id" element={<SeriesPage />} />
+        <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
         {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}

@@ -1,0 +1,145 @@
+import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router'
+import { Check } from 'lucide-react'
+import { LIST_SORTS, SERIES_STATUSES, type ListSort, type Status } from '../api/catalog'
+import { useMySeries, useWatch, type SeriesListItem } from '../api/series'
+import { Poster } from '../components/Poster'
+import { StatusChip } from '../components/StatusChip'
+import { errorMessage } from '../lib/errors'
+import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
+import { useLocale } from '../lib/useLocale'
+
+type Filter = 'all' | Status
+const FILTERS: Filter[] = ['all', ...SERIES_STATUSES]
+
+/** /series — the user's series: a status filter, sorting, and each one's progress with a tick for the next episode. */
+export function SeriesListPage() {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const [params, setParams] = useSearchParams()
+  const status = FILTERS.find((f) => f === params.get('status')) ?? 'all'
+  const sort = LIST_SORTS.find((s) => s === params.get('sort')) ?? 'added'
+  const list = useMySeries(locale, status, sort)
+  const items = list.data?.items ?? []
+  const counts = list.data?.counts
+  const total = counts?.all ?? 0
+
+  function update(next: { status?: Filter; sort?: ListSort }) {
+    const q = new URLSearchParams()
+    const s = next.status ?? status
+    const o = next.sort ?? sort
+    if (s !== 'all') q.set('status', s)
+    if (o !== 'added') q.set('sort', o)
+    setParams(q)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-baseline gap-3">
+        <h1 className="text-3xl font-extrabold tracking-tight">{t('series.myList')}</h1>
+        {total > 0 && <span className="text-muted tabular-nums">{total}</span>}
+      </div>
+      {list.isError ? (
+        <p role="alert" className="text-status-drop">
+          {errorMessage(t, list.error)}
+        </p>
+      ) : list.isPending ? (
+        <p className="text-muted">{t('common.loading')}</p>
+      ) : total === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-16 text-center">
+          <h2 className="text-lg font-bold">{t('series.listEmptyTitle')}</h2>
+          <p className="max-w-prose text-muted">{t('series.listEmptyText')}</p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
+              {FILTERS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={status === f}
+                  onClick={() => update({ status: f })}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                    status === f ? 'border-primary bg-primary text-primary-fg' : 'border-line bg-surface hover:border-muted'
+                  }`}
+                >
+                  {f === 'all' ? t('list.filterAll') : t(STATUS_TEXT[f])}
+                  <span className={`text-xs font-medium ${status === f ? 'opacity-80' : 'text-muted'}`}>{counts?.[f] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="series-sort" className="text-sm text-muted">
+                {t('list.sort')}
+              </label>
+              <select
+                id="series-sort"
+                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm"
+                value={sort}
+                onChange={(e) => update({ sort: LIST_SORTS.find((s) => s === e.target.value) ?? 'added' })}
+              >
+                {LIST_SORTS.map((s) => (
+                  <option key={s} value={s}>
+                    {t(SORT_TEXT[s])}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {list.isPlaceholderData ? (
+            <p className="py-10 text-center text-muted">{t('common.loading')}</p>
+          ) : items.length === 0 ? (
+            <p className="py-10 text-center text-muted">{t('list.nothing')}</p>
+          ) : (
+            <ul aria-label={t('series.myList')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
+              {items.map((s) => (
+                <li key={s.id}>
+                  <SeriesCard item={s} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** A series in the grid: the poster and title link to it; under them the status, progress and the next episode's tick. */
+function SeriesCard({ item: s }: { item: SeriesListItem }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const watch = useWatch(s.id, locale)
+  const n = s.progress.upNext
+  const code = n ? t('series.code', { s: n.season, e: n.episode }) : ''
+  const left = s.progress.aired - s.progress.watched
+  return (
+    <div className="flex flex-col gap-2">
+      <Link to={`/series/${s.id}`} className="group flex flex-col gap-2">
+        <Poster path={s.posterPath} title={s.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
+        <span className="line-clamp-2 font-bold leading-snug">{s.title}</span>
+      </Link>
+      <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
+        {s.year}
+        <StatusChip status={s.entry.status} />
+      </span>
+      {s.progress.aired > 0 && (
+        <span className="text-xs text-muted tabular-nums">
+          {n ? `${t('series.nextShort', { code })} · ${t('series.left', { count: left })}` : t('series.upToDate')}
+        </span>
+      )}
+      {n && (
+        <button
+          type="button"
+          disabled={watch.isPending}
+          onClick={() => watch.mutate({ target: { kind: 'episode', season: n.season, episode: n.episode }, watched: true })}
+          className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-lg border border-line px-2.5 text-xs font-semibold hover:border-status-watch hover:text-status-watch [@media(pointer:coarse)]:min-h-11"
+        >
+          <Check aria-hidden="true" strokeWidth={2.5} className="size-4" />
+          {t('series.markWatched', { code })}
+        </button>
+      )}
+    </div>
+  )
+}

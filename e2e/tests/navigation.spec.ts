@@ -6,7 +6,9 @@ import { gotoMovie, signInAs } from './fixtures'
 // and the bottom bar with its drawer. Tests start as the shared administrator;
 // a regular user is the shared 'searcher', who only looks.
 
-const SOON = ['TV Series', 'Anime', 'Manga', 'Books']
+const SOON = ['Anime', 'Manga', 'Books']
+// The administrator's catalog has no page for series yet.
+const ADMIN_SOON = ['TV Series', ...SOON]
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
 test.describe('expanded', () => {
@@ -26,7 +28,8 @@ test.describe('expanded', () => {
       await expect(item).toHaveAttribute('aria-disabled', 'true')
       await expect(item).toContainText('Soon')
     }
-    await expect(library.getByRole('link')).toHaveCount(1)
+    await expect(library.getByRole('link', { name: 'TV Series' })).toHaveAttribute('href', '/series')
+    await expect(library.getByRole('link')).toHaveCount(2)
     // The brand and the search are in the shell; the page is beside the sidebar.
     await expect(page.getByRole('link', { name: 'Framepage' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
@@ -56,7 +59,7 @@ test.describe('expanded', () => {
     await expect(movies).toHaveAttribute('aria-current', 'page')
     await expect(people).toHaveAttribute('href', '/catalog/people')
     await expect(people).not.toHaveAttribute('aria-current', 'page')
-    for (const name of SOON) await expect(admin.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled()
+    for (const name of ADMIN_SOON) await expect(admin.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled()
     // Server settings moved to the account menu.
     await expect(admin.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
 
@@ -88,7 +91,8 @@ test.describe('medium', () => {
     await page.goto('/')
     const nav = page.getByRole('navigation', { name: 'Main navigation' })
     await expect(nav.getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
-    for (const name of ['Series', 'Anime', 'Manga', 'Books']) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
+    await expect(nav.getByRole('link', { name: 'Series', exact: true })).toHaveAttribute('href', '/series')
+    for (const name of ['Anime', 'Manga', 'Books']) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
     await expect(nav.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/catalog')
     await expect(nav.getByRole('link', { name: 'Server' })).toHaveCount(0)
     // No sub-items, no group titles, no totals.
@@ -114,12 +118,13 @@ test.describe('medium', () => {
 test.describe('compact', () => {
   test.use({ viewport: { width: 390, height: 800 } })
 
-  test('there is no sidebar: the bottom bar has Movies, Search and Menu', async ({ page }) => {
+  test('there is no sidebar: the bottom bar has Movies, Series, Search and Menu', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('complementary')).toBeHidden()
     const bar = page.getByRole('navigation', { name: 'Quick navigation' })
     await expect(bar).toBeVisible()
     await expect(bar.getByRole('link', { name: 'Movies' })).toHaveAttribute('aria-current', 'page')
+    await expect(bar.getByRole('link', { name: 'Series' })).toHaveAttribute('href', '/series')
     await expect(bar.getByRole('button', { name: 'Search' })).toBeVisible()
     await expect(bar.getByRole('button', { name: 'Menu' })).toBeVisible()
     const box = (await bar.boundingBox())!
@@ -207,7 +212,8 @@ test.describe('in Russian', () => {
     const nav = page.getByRole('navigation', { name: 'Основная навигация' })
     const library = nav.getByRole('group', { name: 'Библиотека' })
     await expect(library.getByRole('link', { name: 'Фильмы', exact: true })).toBeVisible()
-    for (const name of ['Сериалы', 'Аниме', 'Манга', 'Книги']) {
+    await expect(library.getByRole('link', { name: 'Сериалы', exact: true })).toHaveAttribute('href', '/series')
+    for (const name of ['Аниме', 'Манга', 'Книги']) {
       const item = library.getByRole('button', { name: new RegExp(`^${name}`) })
       await expect(item).toBeDisabled()
       await expect(item).toContainText('Скоро')
