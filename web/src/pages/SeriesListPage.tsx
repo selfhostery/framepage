@@ -5,7 +5,8 @@ import { LIST_SORTS, SERIES_STATUSES, type ListSort, type Status } from '../api/
 import { useMySeries, useWatch, type SeriesListItem } from '../api/series'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
-import { errorMessage } from '../lib/errors'
+import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { useToast } from '../lib/toast'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 
@@ -24,13 +25,16 @@ export function SeriesListPage() {
   const counts = list.data?.counts
   const total = counts?.all ?? 0
 
+  // From the URL as it is now (see HomePage): quick choices in a row all stay.
   function update(next: { status?: Filter; sort?: ListSort }) {
-    const q = new URLSearchParams()
-    const s = next.status ?? status
-    const o = next.sort ?? sort
-    if (s !== 'all') q.set('status', s)
-    if (o !== 'added') q.set('sort', o)
-    setParams(q)
+    setParams((prev) => {
+      const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
+      const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
+      const q = new URLSearchParams()
+      if (s !== 'all') q.set('status', s)
+      if (o !== 'added') q.set('sort', o)
+      return q
+    })
   }
 
   return (
@@ -111,6 +115,7 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const watch = useWatch(s.id, locale)
+  const toast = useToast()
   const n = s.progress.upNext
   const code = n ? t('series.code', { s: n.season, e: n.episode }) : ''
   const left = s.progress.aired - s.progress.watched
@@ -133,7 +138,12 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
         <button
           type="button"
           disabled={watch.isPending}
-          onClick={() => watch.mutate({ target: { kind: 'episode', season: n.season, episode: n.episode }, watched: true })}
+          onClick={() =>
+            watch.mutate(
+              { target: { kind: 'episode', season: n.season, episode: n.episode }, watched: true },
+              { onError: (err) => toast.show(movieErrorMessage(t, err)) },
+            )
+          }
           className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-lg border border-line px-2.5 text-xs font-semibold hover:border-status-watch hover:text-status-watch [@media(pointer:coarse)]:min-h-11"
         >
           <Check aria-hidden="true" strokeWidth={2.5} className="size-4" />

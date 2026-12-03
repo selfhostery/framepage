@@ -140,7 +140,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
 }
 
 /** Status and rating of a series in my list, shared by the Mine card and the phone's bar. */
-function useSeriesEditing(s: Series, entry: Entry) {
+function useSeriesEditing(s: Series, entry: Entry, toastErrors = false) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
@@ -151,8 +151,11 @@ function useSeriesEditing(s: Series, entry: Entry) {
     update.mutate(
       { patch: p },
       {
+        // Not in the list any more: the editor and its error line go away, so a toast says it.
+        // The phone's bar has no error line at all.
         onError: (err) => {
           if (err instanceof ApiError && err.code === 'not_in_list') toast.show(errorMessage(t, err))
+          else if (toastErrors) toast.show(movieErrorMessage(t, err))
         },
       },
     )
@@ -296,7 +299,7 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
 
 function BarStatus({ series: s, entry }: { series: Series; entry: Entry }) {
   const { t } = useTranslation()
-  const editing = useSeriesEditing(s, entry)
+  const editing = useSeriesEditing(s, entry, true)
   return (
     <>
       <PlanningQuestion series={s} entry={entry} editing={editing} />

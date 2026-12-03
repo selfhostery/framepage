@@ -37,7 +37,10 @@ export function SeasonPage() {
       </p>
     )
   }
-  return <SeasonView series={series.data} season={season.data} stale={season.isPlaceholderData} />
+  // The previous season stays on screen while the next one loads: no actions on it then
+  // (they would change the old season), and a new view per season (an open episode closes).
+  const stale = season.isPlaceholderData || season.data.number !== n || season.data.series.id !== series.data.id
+  return <SeasonView key={`${series.data.id}/${season.data.number}`} series={series.data} season={season.data} stale={stale} />
 }
 
 function SeasonView({ series: s, season, stale }: { series: Series; season: Season; stale: boolean }) {
@@ -49,7 +52,9 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const allWatched = aired.length > 0 && aired.every((e) => e.watchedAt)
   const name = seasonLabel(t, season)
   const toAir = season.episodes.length - aired.length
-  const mark = (target: WatchTarget, watched: boolean) => watch.mutate({ target, watched })
+  const mark = (target: WatchTarget, watched: boolean) => {
+    if (!stale) watch.mutate({ target, watched })
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -80,7 +85,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
           {aired.length > 0 && (
             <Button
               variant={allWatched ? 'secondary' : 'primary'}
-              disabled={watch.isPending}
+              disabled={watch.isPending || stale}
               className="mt-1 self-start"
               onClick={() => mark({ kind: 'season', season: season.number }, !allWatched)}
             >
@@ -114,7 +119,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
       ) : (
         <ol aria-label={name} className={cn('flex flex-col', stale && 'opacity-60')}>
           {season.episodes.map((e) => (
-            <EpisodeRow key={e.number} season={season} episode={e} busy={watch.isPending} onOpen={() => setOpen(e)} onMark={mark} />
+            <EpisodeRow key={e.number} season={season} episode={e} busy={watch.isPending || stale} onOpen={() => setOpen(e)} onMark={mark} />
           ))}
         </ol>
       )}
@@ -181,7 +186,7 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
         </button>
         {x.aired && season.number > 0 && (
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
+            <DropdownMenu.Trigger asChild disabled={busy}>
               <button type="button" aria-label={t('series.moreFor', { code: x.code })} className="grid h-9 w-11 place-items-center rounded-lg text-muted hover:bg-raised">
                 <MoreVertical aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
               </button>

@@ -25,13 +25,17 @@ export function HomePage() {
   const total = counts?.all ?? 0
 
   // Defaults stay out of the URL; every change is a new history entry (Back returns to the previous choice).
+  // From the URL as it is now, not as this render saw it: two quick choices
+  // (a filter, then a sort) must both stay.
   function update(next: { status?: ListStatusFilter; sort?: ListSort }) {
-    const s = next.status ?? status
-    const o = next.sort ?? sort
-    const q = new URLSearchParams()
-    if (s !== 'all') q.set('status', s)
-    if (o !== 'added') q.set('sort', o)
-    setParams(q)
+    setParams((prev) => {
+      const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
+      const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
+      const q = new URLSearchParams()
+      if (s !== 'all') q.set('status', s)
+      if (o !== 'added') q.set('sort', o)
+      return q
+    })
   }
 
   return (

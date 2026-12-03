@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import { entryScope, type CastCredit, type Entry, type EntryPatch, type Maker, type MovieSummary, type Status, type Video } from './catalog'
+import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 
 /** One season in a series' answer. */
@@ -184,6 +185,9 @@ export function useMySeries(lang: Language, status: 'all' | Status, sort: string
   })
 }
 
+/** The signed-in account now: a change that settles after a sign-out (or another sign-in) must not touch what is on screen. */
+const accountOf = (qc: ReturnType<typeof useQueryClient>) => qc.getQueryData<User | null>(meKey)?.id ?? null
+
 function invalidateSeries(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['series'] })
   void qc.invalidateQueries({ queryKey: ['season'] })
@@ -215,7 +219,8 @@ export function useWatch(id: string, lang: Language) {
     scope: entryScope(id),
     mutationFn: (v: { target: WatchTarget; watched: boolean }) => watchRequest(id, v.target, v.watched),
     onMutate: async ({ target, watched }) => {
-      if (target.kind !== 'episode') return {}
+      const account = accountOf(qc)
+      if (target.kind !== 'episode') return { account }
       const key = ['season', lang, id, target.season]
       await qc.cancelQueries({ queryKey: key })
       const before = qc.getQueryData<Season>(key)
@@ -228,10 +233,10 @@ export function useWatch(id: string, lang: Language) {
           episodes: before.episodes.map((e) => (e.number === target.episode ? { ...e, watchedAt: watched ? (e.watchedAt ?? at) : null } : e)),
         })
       }
-      return { key, before }
+      return { key, before, account }
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.key && ctx.before) qc.setQueryData(ctx.key, ctx.before)
+      if (ctx?.key && ctx.before && ctx.account === accountOf(qc)) qc.setQueryData(ctx.key, ctx.before)
     },
     onSettled: () => invalidateSeries(qc),
   })
@@ -266,14 +271,16 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
         if (patch.status === 'planning') entry.rating = null
         qc.setQueryData<Series>(key, { ...before, entry })
       }
-      return { before }
+      return { before, account: accountOf(qc) }
     },
     onError: (e, _v, ctx) => {
+      if (ctx && ctx.account !== accountOf(qc)) return
       const gone = e instanceof ApiError && e.code === 'not_in_list'
       if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
       if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
     },
-    onSuccess: async (entry) => {
+    onSuccess: async (entry, _v, ctx) => {
+      if (ctx.account !== accountOf(qc)) return
       await qc.cancelQueries({ queryKey: key })
       const cur = qc.getQueryData<Series>(key)
       if (cur?.entry && qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<Series>(key, { ...cur, entry })
