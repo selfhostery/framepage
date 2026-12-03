@@ -2,8 +2,6 @@
 
 > **Status: planned.** How Framepage tells live action, animation, anime and documentaries apart, for movies and series alike: what is stored, the automatic rule, the API, the screens and the order of the pull requests. Each pull request that builds a part updates this file (and moves what it built into the matching docs: [database.md](database.md), [development.md](development.md), `api/openapi.yaml`).
 
-Prototype of the filter, the labels and the administrator's edit: **[interactive prototype](https://claude.ai/artifact/B6CsmkWh8mvjyejt5krREt)** (compact, medium and expanded widths, both themes). No screen is built before the owner approves it.
-
 ## What a kind is
 
 - A **kind** says *what sort of picture* a title is: **live action**, **animation**, **anime** or **documentary**. It is a separate axis: not a **type** (`movie`, `series` — what the title *is* and which data it has: seasons, episodes) and not a **genre** (TMDB's list, in each language, as TMDB gives it).
@@ -77,7 +75,7 @@ The search (`/api/search`, `/api/search/tmdb`) and the preview card don't change
 
 ## Screens
 
-What the prototype shows; the details are decided there.
+The screens follow [DESIGN.md](../DESIGN.md) and the existing filters; the owner decided them without a separate prototype.
 
 - **My list** (`/`) and **My series** (`/series`): a **kind filter** above the status filter: a segmented control **All · Live action · Animation · Anime · Documentary**, one choice at a time, kept in the address (`?kind=anime`) like the status and the sort. The status chips then count within the kind. A kind the user has nothing of stays in the control (with the count `0` in its label for screen readers); the grid says the kind is empty.
 - **Movie and series page:** the kinds as small labels in the hero, before the genres (`Animation · Documentary`, then the genres), so a page says at once what it is. A title that is only *live action* shows no label — it is the ordinary case and would only add noise.
@@ -88,9 +86,9 @@ What the prototype shows; the details are decided there.
 
 One part each, in this order. Every part has its tests and updates the docs and the spec.
 
-1. **This plan** and the prototype.
+1. **This plan.**
 2. **Kinds in the catalog (API):** `title_kinds` and `titles.kinds_set_at`, the rule at import and refresh, the migration that fills the existing titles, `kinds` in the answers (movie, series, list items, catalog items), the `kind` filter of the list and the administrator's catalog, `kindCounts`, the administrator's `PUT`/`DELETE` of kinds. Fake TMDB titles for each case (animation, anime, documentary, animated documentary). No UI.
-3. **The screens (web)** as approved in the prototype: the filter in My list, My series and the administrator's catalog, the labels on the movie and series pages, the administrator's edit; English and Russian; UI tests.
+3. **The screens (web):** the filter in My list, My series and the administrator's catalog, the labels on the movie and series pages, the administrator's edit; English and Russian; UI tests.
 
 ## Open questions (with the default taken)
 
