@@ -243,11 +243,11 @@ func (f *flakyStore) EntryFor(ctx context.Context, userID, titleID int64) (store
 	return f.DataStore.EntryFor(ctx, userID, titleID)
 }
 
-func (f *flakyStore) ListEntries(ctx context.Context, userID int64) ([]store.ListItem, error) {
+func (f *flakyStore) ListEntries(ctx context.Context, userID int64, typ string) ([]store.ListItem, error) {
 	if f.failing("ListEntries") {
 		return nil, errDiskOnFire
 	}
-	return f.DataStore.ListEntries(ctx, userID)
+	return f.DataStore.ListEntries(ctx, userID, typ)
 }
 
 func (f *flakyStore) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error) {

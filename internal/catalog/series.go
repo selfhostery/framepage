@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"framepage/internal/publicid"
 	"framepage/internal/store"
@@ -25,13 +26,19 @@ type SeriesPreview struct {
 	Entry   *store.Entry      // the user's entry, nil if not in their list
 	Credits []store.CreditRow // SummarizeSeries turns them into an answer's fields
 	Videos  []store.Video     // MainTrailer and VideosIn pick from them
+	// Progress is the user's, with the up next episode's texts in UpNext;
+	// SeasonWatched counts their watched episodes per season number.
+	Progress      Progress
+	UpNext        *store.Episode
+	SeasonWatched map[int]int
 }
 
-// SeasonView is one season with its episodes.
+// SeasonView is one season with its episodes and when the user watched them.
 type SeasonView struct {
 	Title    store.Title
 	Season   store.Season
 	Episodes []store.Episode
+	Watched  map[int64]time.Time // by episode id
 }
 
 // Series returns a series by its public id for the series page. A series the
@@ -60,12 +67,27 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 	if p.Videos, err = s.Store.VideosOf(ctx, t.ID); err != nil {
 		return SeriesPreview{}, err
 	}
-	e, err := s.Store.EntryFor(ctx, userID, t.ID)
-	switch {
-	case err == nil:
-		p.Entry = &e
-	case !errors.Is(err, store.ErrNotFound):
+	w, err := s.SeriesProgress(ctx, userID, t.ID)
+	if err != nil {
 		return SeriesPreview{}, err
+	}
+	p.Entry, p.Progress = w.Entry, w.Progress
+	if len(w.Episodes) > 0 {
+		p.UpNext = &w.Episodes[0]
+	}
+	refs, err := s.Store.EpisodeRefsOf(ctx, []int64{t.ID})
+	if err != nil {
+		return SeriesPreview{}, err
+	}
+	watched, err := s.Store.WatchedOf(ctx, userID, []int64{t.ID})
+	if err != nil {
+		return SeriesPreview{}, err
+	}
+	p.SeasonWatched = map[int]int{}
+	for _, e := range refs[t.ID] {
+		if _, ok := watched[t.ID][e.ID]; ok {
+			p.SeasonWatched[e.SeasonNumber]++
+		}
 	}
 	return p, nil
 }
@@ -73,7 +95,7 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 // Season returns one season of a series with its episodes. Like Series, it
 // imports a series the catalog lacks (a season's address can be the first
 // one opened). ErrNotFound when the series has no such season.
-func (s *Service) Season(ctx context.Context, publicID string, number int) (SeasonView, error) {
+func (s *Service) Season(ctx context.Context, userID int64, publicID string, number int) (SeasonView, error) {
 	t, err := s.seriesOrImport(ctx, publicID)
 	if err != nil {
 		return SeasonView{}, err
@@ -90,7 +112,11 @@ func (s *Service) Season(ctx context.Context, publicID string, number int) (Seas
 	if err != nil {
 		return SeasonView{}, err
 	}
-	return SeasonView{Title: t, Season: seasons[i], Episodes: eps}, nil
+	w, err := s.Store.WatchedOf(ctx, userID, []int64{t.ID})
+	if err != nil {
+		return SeasonView{}, err
+	}
+	return SeasonView{Title: t, Season: seasons[i], Episodes: eps, Watched: w[t.ID]}, nil
 }
 
 // SeriesCredits returns the full credits of a series in the catalog. It never

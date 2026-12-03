@@ -9,7 +9,7 @@ import (
 // shown is the poster the user sees for a work (ids from seedCatalog) via the list.
 func shownInList(t *testing.T, s *Store, userID, titleID int64, lang string) (string, bool) {
 	t.Helper()
-	items, err := s.ListEntries(context.Background(), userID)
+	items, err := s.ListEntries(context.Background(), userID, "")
 	if err != nil {
 		t.Fatal(err)
 	}

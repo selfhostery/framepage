@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 )
 
 // TitleTypeSeries is a TV series: a title with seasons and episodes.
@@ -240,6 +242,12 @@ func (s *Store) EpisodesOf(ctx context.Context, titleID int64, season int) ([]Ep
 	if err != nil {
 		return nil, fmt.Errorf("episodes: %w", err)
 	}
+	return scanEpisodes(rows)
+}
+
+// scanEpisodes reads episode rows joined with their texts, one row per
+// language, an episode's rows together.
+func scanEpisodes(rows *sql.Rows) ([]Episode, error) {
 	defer rows.Close()
 	out := []Episode{}
 	for rows.Next() {
@@ -272,4 +280,186 @@ func (s *Store) EpisodesOf(ctx context.Context, titleID int64, season int) ([]Ep
 		}
 	}
 	return out, rows.Err()
+}
+
+// EpisodeRef is an episode by its numbers, without texts: what progress needs.
+type EpisodeRef struct {
+	ID           int64
+	SeasonNumber int
+	Number       int
+	AirDate      string // "" = not known yet
+}
+
+// EpisodeRefsOf returns the episodes of the given series, each series' in
+// season and number order.
+func (s *Store) EpisodeRefsOf(ctx context.Context, titleIDs []int64) (map[int64][]EpisodeRef, error) {
+	out := map[int64][]EpisodeRef{}
+	if len(titleIDs) == 0 {
+		return out, nil
+	}
+	args, marks := idArgs(titleIDs)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT title_id, id, season_number, number, air_date FROM episodes
+		WHERE title_id IN (`+marks+`) ORDER BY title_id, season_number, number`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("episode refs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var titleID int64
+		var e EpisodeRef
+		if err := rows.Scan(&titleID, &e.ID, &e.SeasonNumber, &e.Number, &e.AirDate); err != nil {
+			return nil, err
+		}
+		out[titleID] = append(out[titleID], e)
+	}
+	return out, rows.Err()
+}
+
+// EpisodesByID loads episodes with their texts, in no particular order.
+func (s *Store) EpisodesByID(ctx context.Context, ids []int64) ([]Episode, error) {
+	if len(ids) == 0 {
+		return []Episode{}, nil
+	}
+	args, marks := idArgs(ids)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT e.id, e.season_number, e.number, e.air_date, e.runtime, e.still_path, e.vote_average, e.vote_count, e.kind,
+			t.lang, t.name, t.overview
+		FROM episodes e LEFT JOIN episode_texts t ON t.episode_id = e.id
+		WHERE e.id IN (`+marks+`) ORDER BY e.id, t.lang`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("episodes by id: %w", err)
+	}
+	return scanEpisodes(rows)
+}
+
+// WatchedOf returns, for the given series, the user's watched episodes and
+// when they were marked: series → episode id → time.
+func (s *Store) WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error) {
+	out := map[int64]map[int64]time.Time{}
+	if len(titleIDs) == 0 {
+		return out, nil
+	}
+	args, marks := idArgs(titleIDs)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT e.title_id, w.episode_id, w.watched_at FROM episode_watches w JOIN episodes e ON e.id = w.episode_id
+		WHERE w.user_id = ? AND e.title_id IN (`+marks+`)`, append([]any{userID}, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("watched: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var titleID, episodeID int64
+		var at string
+		if err := rows.Scan(&titleID, &episodeID, &at); err != nil {
+			return nil, err
+		}
+		t, err := parseTime(at)
+		if err != nil {
+			return nil, err
+		}
+		if out[titleID] == nil {
+			out[titleID] = map[int64]time.Time{}
+		}
+		out[titleID][episodeID] = t
+	}
+	return out, rows.Err()
+}
+
+// SetWatched marks the episodes as watched by the user (an episode already
+// marked keeps its time) or removes the marks, in one transaction.
+func (s *Store) SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, id := range episodeIDs {
+		if watched {
+			_, err = tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at) VALUES (?, ?, ?)
+				ON CONFLICT (user_id, episode_id) DO NOTHING`, userID, id, formatTime(now))
+		} else {
+			_, err = tx.ExecContext(ctx, `DELETE FROM episode_watches WHERE user_id = ? AND episode_id = ?`, userID, id)
+		}
+		if err != nil {
+			return fmt.Errorf("set watched: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+func idArgs(ids []int64) ([]any, string) {
+	args := make([]any, len(ids))
+	marks := make([]string, len(ids))
+	for i, id := range ids {
+		args[i] = id
+		marks[i] = "?"
+	}
+	return args, strings.Join(marks, ",")
+}
+
+// MarkWatched marks episodes as watched by the user and moves their entry for
+// the series in the same transaction, so the marks and the status never part
+// (and a status saved meanwhile by another request is read, not overwritten):
+//   - no entry: the series is added as watching;
+//   - planning, paused or dropped: it becomes watching;
+//   - when complete is not empty and the user has now watched every one of
+//     those episodes (the caller passes them only for a series that is over,
+//     every regular episode aired), it becomes completed.
+//
+// An episode already marked keeps its time.
+func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs, complete []int64, now time.Time) (Entry, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer tx.Rollback()
+	// The writes come first, so the transaction holds the write lock before it
+	// reads the entry (see upsertTitle).
+	for _, id := range episodeIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at) VALUES (?, ?, ?)
+			ON CONFLICT (user_id, episode_id) DO NOTHING`, userID, id, formatTime(now)); err != nil {
+			return Entry{}, fmt.Errorf("mark watched: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, titleID, StatusWatching, formatTime(now), formatTime(now)); err != nil {
+		return Entry{}, fmt.Errorf("add watching: %w", err)
+	}
+	var status string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&status); err != nil {
+		return Entry{}, err
+	}
+	next := status
+	if status == StatusPlanning || status == StatusPaused || status == StatusDropped {
+		next = StatusWatching
+	}
+	if len(complete) > 0 && next != StatusCompleted {
+		args, marks := idArgs(complete)
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM episode_watches WHERE user_id = ? AND episode_id IN (`+marks+`)`,
+			append([]any{userID}, args...)...).Scan(&n); err != nil {
+			return Entry{}, err
+		}
+		if n == len(complete) {
+			next = StatusCompleted
+		}
+	}
+	if next != status {
+		if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET status = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
+			next, formatTime(now), userID, titleID); err != nil {
+			return Entry{}, fmt.Errorf("update status: %w", err)
+		}
+	}
+	// The entry as this transaction left it: read before the commit, so a
+	// removal right after can't turn saved marks into an error.
+	e, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	if err != nil {
+		return Entry{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Entry{}, err
+	}
+	return e, nil
 }

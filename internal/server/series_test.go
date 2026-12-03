@@ -219,17 +219,11 @@ func TestSeriesNotFound(t *testing.T) {
 	for _, n := range []string{"7", "-1", "x"} {
 		expectError(t, user.do(t, http.MethodGet, "/api/series/"+id+"/seasons/"+n, nil), http.StatusNotFound, "season_not_found")
 	}
-	// A series is not a movie: the movie endpoints don't open it, and it can't
-	// be put in a list until series have their statuses.
+	// A series is not a movie: the movie endpoints don't open it.
 	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusNotFound, "movie_not_found")
 	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id+"/credits", nil), http.StatusNotFound, "movie_not_found")
-	resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": id, "status": "planning"})
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("adding a series: %d", resp.StatusCode)
-	}
-	resp.Body.Close()
 	// Nor does it show up in the movie search.
-	resp = user.do(t, http.MethodGet, "/api/search?q=severance", nil)
+	resp := user.do(t, http.MethodGet, "/api/search?q=severance", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var found struct {
 		Results []struct{ ID string } `json:"results"`

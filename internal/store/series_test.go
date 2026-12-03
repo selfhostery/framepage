@@ -80,3 +80,40 @@ func TestSeriesAreNotInMovieSearch(t *testing.T) {
 		t.Fatalf("catalog: %+v %d %v", page, total, err)
 	}
 }
+
+// Marking and the status it brings are one transaction against the entry as
+// it is then: a status the user set meanwhile is read, never overwritten.
+func TestMarkWatchedMovesTheEntry(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	u, err := s.CreateFirstAdmin(ctx, "admin@example.com", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.ImportTitle(ctx, seriesTitle(SeasonInput{Number: 1, Episodes: []EpisodeInput{episode(11, 1, "A"), episode(12, 2, "B")}}), nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eps, _ := s.EpisodesOf(ctx, saved.ID, 1)
+	all := []int64{eps[0].ID, eps[1].ID}
+
+	e, err := s.MarkWatched(ctx, u.ID, saved.ID, all[:1], all, now)
+	if err != nil || e.Status != StatusWatching {
+		t.Fatalf("first mark adds it as watching: %+v %v", e, err)
+	}
+	paused := StatusPaused
+	if _, err := s.UpdateEntry(ctx, u.ID, saved.ID, EntryPatch{Status: &paused}, now); err != nil {
+		t.Fatal(err)
+	}
+	if e, err = s.MarkWatched(ctx, u.ID, saved.ID, all[:1], nil, now.Add(time.Hour)); err != nil || e.Status != StatusWatching {
+		t.Fatalf("paused → watching: %+v %v", e, err)
+	}
+	if e, err = s.MarkWatched(ctx, u.ID, saved.ID, all[1:], all, now); err != nil || e.Status != StatusCompleted {
+		t.Fatalf("all watched → completed: %+v %v", e, err)
+	}
+	w, _ := s.WatchedOf(ctx, u.ID, []int64{saved.ID})
+	if len(w[saved.ID]) != 2 || !w[saved.ID][eps[0].ID].Equal(now) {
+		t.Fatalf("marks keep their first time: %+v", w)
+	}
+}
