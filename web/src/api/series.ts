@@ -1,8 +1,7 @@
 import type { TFunction } from 'i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
-import { entryScope, type CastCredit, type Entry, type EntryPatch, type Maker, type MovieSummary, type Status, type Video } from './catalog'
-import { meKey, type User } from './auth'
+import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type Status, type Video } from './catalog'
 import { ApiError, api, post } from './client'
 
 /** One season in a series' answer. */
@@ -183,20 +182,6 @@ export function useMySeries(lang: Language, status: 'all' | Status, sort: string
     queryFn: () => api<MySeriesList>(`/list?type=series&lang=${lang}&status=${status}&sort=${sort}`),
     placeholderData: keepPreviousData,
   })
-}
-
-/** The signed-in account now: a change that settles after a sign-out (or another sign-in) must not touch what is on screen. */
-const accountOf = (qc: ReturnType<typeof useQueryClient>) => qc.getQueryData<User | null>(meKey)?.id ?? null
-
-/** The account a change was made by; it is checked again when the change is sent. */
-type Fenced = { account: number | null }
-
-/**
- * A change waits in its series' queue behind the ones before it; if another
- * account has signed in meanwhile, it must not be sent with that session.
- */
-function fence(qc: ReturnType<typeof useQueryClient>, v: Fenced) {
-  if (v.account !== accountOf(qc)) throw new ApiError(401, 'unauthenticated', 'the account that made this change is no longer signed in')
 }
 
 function invalidateSeries(qc: ReturnType<typeof useQueryClient>) {
