@@ -96,4 +96,4 @@ One part each, in this order. Every part has its tests and updates the docs and 
 2. **Labels for live action.** *Default:* not shown on the page (the ordinary case); still a choice in the filter and in the edit.
 3. **Kinds in the search and in the AI assistants' tools.** *Default:* not now; the API carries `kinds` where the screens need them, the MCP tools can learn them later.
 4. **A series' TMDB type `Documentary` without the genre.** *Default:* not used; the genre alone decides, the edit covers the rest.
-5. **The "Anime" item in the navigation** (listed as "Soon" since the navigation was designed, when anime was meant to be a type). *Kept for now:* the screens part leaves it as it is; the owner decides later whether it goes (anime is found in Movies and TV Series with the kind filter).
+5. **The "Anime" item in the navigation** (listed as "Soon" since the navigation was designed, when anime was meant to be a type). *Decided:* removed (2026-12-04): anime is found in Movies and TV Series with the kind filter.

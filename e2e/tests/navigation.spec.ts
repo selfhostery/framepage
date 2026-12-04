@@ -6,7 +6,7 @@ import { gotoMovie, signInAs } from './fixtures'
 // and the bottom bar with its drawer. Tests start as the shared administrator;
 // a regular user is the shared 'searcher', who only looks.
 
-const SOON = ['Anime', 'Manga', 'Books']
+const SOON = ['Manga', 'Books']
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
 test.describe('expanded', () => {
@@ -26,6 +26,8 @@ test.describe('expanded', () => {
       await expect(item).toHaveAttribute('aria-disabled', 'true')
       await expect(item).toContainText('Soon')
     }
+    // Anime is a kind of movie or series (the kind filter), not an item of its own.
+    await expect(library.getByRole('button', { name: /^Anime/ })).toHaveCount(0)
     await expect(library.getByRole('link', { name: 'TV Series' })).toHaveAttribute('href', '/series')
     await expect(library.getByRole('link')).toHaveCount(2)
     // The brand and the search are in the shell; the page is beside the sidebar.
@@ -93,7 +95,7 @@ test.describe('medium', () => {
     const nav = page.getByRole('navigation', { name: 'Main navigation' })
     await expect(nav.getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(nav.getByRole('link', { name: 'Series', exact: true })).toHaveAttribute('href', '/series')
-    for (const name of ['Anime', 'Manga', 'Books']) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
+    for (const name of SOON) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
     await expect(nav.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/catalog')
     await expect(nav.getByRole('link', { name: 'Server' })).toHaveCount(0)
     // No sub-items, no group titles, no totals.
@@ -148,7 +150,7 @@ test.describe('compact', () => {
     const drawer = page.getByRole('dialog', { name: 'Menu' })
     await expect(drawer).toBeVisible()
     await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('button', { name: /^Anime/ })).toBeDisabled()
+    await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('button', { name: /^Manga/ })).toBeDisabled()
     await expect(drawer.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^People \d+$/ })).toBeVisible()
     await expect(drawer.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
     // The account lives in the top bar, not in the drawer.
@@ -214,7 +216,7 @@ test.describe('in Russian', () => {
     const library = nav.getByRole('group', { name: 'Библиотека' })
     await expect(library.getByRole('link', { name: 'Фильмы', exact: true })).toBeVisible()
     await expect(library.getByRole('link', { name: 'Сериалы', exact: true })).toHaveAttribute('href', '/series')
-    for (const name of ['Аниме', 'Манга', 'Книги']) {
+    for (const name of ['Манга', 'Книги']) {
       const item = library.getByRole('button', { name: new RegExp(`^${name}`) })
       await expect(item).toBeDisabled()
       await expect(item).toContainText('Скоро')
