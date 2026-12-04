@@ -10,7 +10,6 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'nav.movies': 'Фильмы',
   'nav.series': 'Сериалы',
   'nav.seriesShort': 'Сериалы',
-  'nav.anime': 'Аниме',
   'nav.manga': 'Манга',
   'nav.books': 'Книги',
   'nav.soon': 'Скоро',

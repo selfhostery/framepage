@@ -8,7 +8,6 @@ export const en = {
   'nav.movies': 'Movies',
   'nav.series': 'TV Series',
   'nav.seriesShort': 'Series',
-  'nav.anime': 'Anime',
   'nav.manga': 'Manga',
   'nav.books': 'Books',
   'nav.soon': 'Soon',

@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Book, Clapperboard, BowlChopsticks, LayoutGrid, Tv, Users, type LucideProps } from 'lucide-react'
+import { BookOpen, Book, Clapperboard, LayoutGrid, Tv, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
 import type { User } from '../api/auth'
 import { cn } from '@/lib/utils'
@@ -113,7 +113,6 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
 
 /** The library's types that are not built yet. */
 const SOON = [
-  ['nav.anime', BowlChopsticks],
   ['nav.manga', BookOpen],
   ['nav.books', Book],
 ] as const
@@ -183,7 +182,6 @@ export function Rail({ user }: { user: User }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
   const soon = [
-    ['nav.anime', BowlChopsticks],
     ['nav.manga', BookOpen],
     ['nav.books', Book],
   ] as const

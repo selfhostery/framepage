@@ -106,7 +106,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 
 ## Navigation (approved on 2026-12-01)
 
-- **Library by type:** Movies, TV Series, Anime, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). **Administration** (administrators only): **Catalog** with one entry per type and People. **Server settings** (administrators) is in the account menu. The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
+- **Library by type:** Movies, TV Series, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). Anime has no item: it is a kind of movie or series, found with the kind filter. **Administration** (administrators only): **Catalog** with one entry per type and People. **Server settings** (administrators) is in the account menu. The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
 - **medium:** an icon rail (~76 px) with short labels.
 - **compact:** a bottom bar (Movies · Series · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only.
