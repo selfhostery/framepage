@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { Button } from './ui/Button'
 
 /**
  * A small modal question: the action happens only after "confirm". A native
  * modal dialog keeps focus inside; Escape, a click outside and Cancel all say no.
- * Focus starts on Cancel (the safe answer) and goes back where it was on close.
+ * Focus starts on Cancel (the safe answer) and goes back where it was on close
+ * (if the answer removed that control, to the nearest one still there).
  */
 export function ConfirmDialog({
   title,
@@ -22,18 +24,17 @@ export function ConfirmDialog({
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
+  useReturnFocusOnUnmount()
 
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
-    const before = document.activeElement
     if (!dialog.open) dialog.showModal()
     dialog.querySelector<HTMLButtonElement>('[data-cancel]')?.focus()
     return () => {
-      // Close first: while the modal is open the rest of the page is inert and
-      // can't take focus (React's Strict Mode runs this cleanup with it open).
+      // While the modal is open the rest of the page is inert and can't take
+      // the focus back (React's Strict Mode runs this cleanup with it open).
       if (dialog.open) dialog.close()
-      if (before instanceof HTMLElement && before.isConnected) before.focus()
     }
   }, [])
 

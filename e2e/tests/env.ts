@@ -205,6 +205,11 @@ export const ACCOUNT_KEYS = [
   'kindsList',
   'kindsSeries',
   'kindsUser',
+  // dialog-focus.spec.ts
+  'focusMovie',
+  'focusAdd',
+  'focusSeries',
+  'focusTokens',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

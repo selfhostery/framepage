@@ -94,7 +94,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 | Button | primary (amber fill), secondary (raised), ghost, danger; 44 px tall on touch; one primary per view |
 | Input, select, combobox | `raised` ground, 44 px, label above, error under it |
 | Tabs | text tabs with an amber underline (sections); segmented control for 2–3 view switches |
-| Dialog / Sheet | a dialog on expanded, a bottom sheet on compact |
+| Dialog / Sheet | a dialog on expanded, a bottom sheet on compact; closing it (also by a save) gives the keyboard focus back to what opened it, or to the control that took its place |
 | Menu, tooltip, toast | shadcn defaults restyled; toasts bottom-center on compact |
 | **Poster card** | poster 2:3, title (2 lines max), year muted, the user's status as a small chip; the whole card is the link |
 | **Person card** | photo 2:3, name, role or job muted (jobs in amber for the key crew) |

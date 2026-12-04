@@ -93,8 +93,8 @@ export function HeroKinds({ id, kinds, kindsManual }: { id: string; kinds: Kind[
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <KindLabels kinds={kinds} className="bg-amber text-brand" />
-        {/* key: a fresh draft every time the saved kinds change. */}
-        <KindsDialog key={`${id}:${kinds.join()}:${kindsManual}`} id={id} kinds={kinds} kindsManual={kindsManual} />
+        {/* Not keyed by the kinds: a save must not draw the button anew, or the focus is lost when the dialog closes. Opening takes a fresh draft. */}
+        <KindsDialog id={id} kinds={kinds} kindsManual={kindsManual} />
       </div>
       {kindsManual && <p className="text-xs text-white/80">{t('kind.byHand')}</p>}
     </div>
