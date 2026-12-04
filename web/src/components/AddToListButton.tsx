@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MOVIE_STATUSES, type Status } from '../api/catalog'
+import { returnFocus } from '../lib/focusReturn'
 import { STATUS_TEXT } from '../lib/status'
 
 /**
@@ -73,6 +74,8 @@ export function AddToListButton<S extends Status>({
   }, [open, setOpen, controlled])
 
   const add = (s: S) => {
+    // Adding replaces this button with the status control: the focus moves on to it.
+    returnFocus(focusInside.current ? toggle.current : document.activeElement)
     setOpen(false)
     onAdd(s)
   }

@@ -136,7 +136,8 @@ export function PreviewActions({ error, inList, adding, button }: { error: unkno
       <FormError>{error ? movieErrorMessage(t, error) : null}</FormError>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {inList ? (
-          <p className="flex items-center gap-2 text-sm font-semibold">
+          // tabIndex -1: the focus lands here when adding replaces the "Add" button with it.
+          <p tabIndex={-1} className="flex items-center gap-2 text-sm font-semibold">
             {t('preview.inList')} {inList}
           </p>
         ) : adding ? (

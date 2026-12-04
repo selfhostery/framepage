@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { Dialog, DropdownMenu } from 'radix-ui'
@@ -12,6 +12,7 @@ import { FormError } from '../components/ui/FormError'
 import { cn } from '@/lib/utils'
 import { movieErrorMessage } from '../lib/errors'
 import { longDate } from '../lib/format'
+import { returnFocus, useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 
 /** /series/:id/seasons/:n — a season's episodes with the user's ticks. */
@@ -156,12 +157,13 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
   const x = useEpisodeText(season, e)
   const still = imageUrl(e.stillPath, 'w342')
   const watched = e.watchedAt !== null
+  const more = useRef<HTMLButtonElement>(null)
   return (
     <li className="grid grid-cols-[112px_minmax(0,1fr)_auto] items-start gap-3 border-t border-line py-3.5 first:border-t-0 min-[600px]:grid-cols-[176px_minmax(0,1fr)_auto] min-[600px]:gap-4.5">
       <button type="button" onClick={onOpen} className={cn('aspect-video overflow-hidden rounded-lg bg-line', !x.aired && 'opacity-55')} aria-label={`${t('series.episodeDetails')}: ${x.code} ${x.name}`}>
         {still && <img src={still} alt="" loading="lazy" className="size-full object-cover" />}
       </button>
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-col items-start text-left">
+      <button type="button" id={episodeButtonId(e)} onClick={onOpen} className="flex min-w-0 flex-col items-start text-left">
         <span className="text-xs font-semibold text-muted tabular-nums">
           {t('series.episode', { n: e.number })}
           {x.kind && <span className="ml-2 text-[10.5px] font-bold tracking-wide text-accent-text uppercase">{x.kind}</span>}
@@ -188,12 +190,21 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
         {x.aired && season.number > 0 && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild disabled={busy}>
-              <button type="button" aria-label={t('series.moreFor', { code: x.code })} className="grid h-9 w-11 place-items-center rounded-lg text-muted hover:bg-raised">
+              <button ref={more} type="button" aria-label={t('series.moreFor', { code: x.code })} className="grid h-9 w-11 place-items-center rounded-lg text-muted hover:bg-raised">
                 <MoreVertical aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
               </button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-52 rounded-xl border border-line bg-overlay p-1.5 text-text shadow-xl">
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={4}
+                // "Watched up to here" disables the button while it is saved, so Radix can't give the focus back to it.
+                onCloseAutoFocus={(ev) => {
+                  ev.preventDefault()
+                  returnFocus(more.current)
+                }}
+                className="z-50 min-w-52 rounded-xl border border-line bg-overlay p-1.5 text-text shadow-xl"
+              >
                 <DropdownMenu.Item onSelect={onOpen} className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised">
                   {t('series.episodeDetails')}
                 </DropdownMenu.Item>
@@ -211,6 +222,8 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
     </li>
   )
 }
+
+const episodeButtonId = (e: Episode) => `episode-${e.number}`
 
 /** An episode in a bottom sheet on a phone, a dialog on a wide screen. */
 function EpisodeSheet({
@@ -234,6 +247,8 @@ function EpisodeSheet({
   const x = useEpisodeText(season, e)
   const still = imageUrl(e.stillPath, 'w780')
   const watched = e.watchedAt !== null
+  // Opened by a row (or its menu), not by a Dialog.Trigger: the focus goes back to that row.
+  useReturnFocusOnUnmount(() => document.getElementById(episodeButtonId(e)))
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>

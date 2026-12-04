@@ -62,7 +62,7 @@ web/                React + TypeScript app (Vite, Tailwind); web/dist is embedde
 web/src/pages/      one file per screen (first run, sign-in, sign-up, start page = my list, the movie page, a person's page, a franchise's page, my series, a series, a season, account settings, server settings, the administrator's catalog)
 web/src/components/ shared parts (the shell's navigation: sidebar, icon rail, bottom bar and drawer; search, the preview of a movie or a series, poster, toast, the "Add to my list" button, the status dropdown, the star rating, the movie page's hero, poster viewer and picker, Mine card, phone action bar, ratings card, facts card and franchise strip); components/ui has the shadcn/ui-based basic pieces (button, form fields)
 web/src/api/        server calls as TanStack Query hooks
-web/src/lib/        `utils.ts` (`cn()`), helpers: theme, validation, error texts, safe redirects, status texts, the contexts behind the toast and the preview, rating format
+web/src/lib/        `utils.ts` (`cn()`), helpers: theme, validation, error texts, safe redirects, status texts, the contexts behind the toast and the preview, rating format, giving the focus back when a dialog closes (`focusReturn.ts`)
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 ```
@@ -84,6 +84,7 @@ compose.yaml        local development with Docker (with Dockerfile.dev and .air.
 - Every user-visible text goes through i18next: `t('key')` from `useTranslation()`. Add the key to `web/src/i18n/en.ts` (the source of keys) **and** `ru.ts`; keys are flat strings (`group.name`).
 - Package versions are pinned exactly; take the latest stable release that is at least two weeks old.
 - `.tsx` component files export only components (React Fast Refresh); helpers go to `web/src/api/` or `web/src/lib/`.
+- Closing a dialog, a sheet or a menu gives the keyboard focus back to what opened it. A radix-ui `Dialog.Trigger` or menu trigger does that itself, as long as it is not drawn anew or disabled by the save (don't `key` it by the data it changes); anything else uses `web/src/lib/focusReturn.ts` (details: [docs/development.md](docs/development.md#the-web-app)).
 
 **Tests**
 - Tests sit next to the code (`*_test.go`). Every endpoint gets an API test: start the real handler with `httptest.NewServer(server.New(...))` and a real SQLite database in `t.TempDir()`, and check the status, headers and JSON body, including error cases.
