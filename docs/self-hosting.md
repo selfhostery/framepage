@@ -58,7 +58,7 @@ Everything Framepage keeps is in the `data` folder next to `compose.yaml`:
 | `secret.key` | the key that encrypts the TMDB and MDBList keys in the database. Keep it together with the database: without it they can't be read, and the administrator has to enter them again |
 | `images/`, `video-thumbs/` | posters, photos and video pictures downloaded once; if lost, they are downloaded again when needed |
 
-To back up, stop Framepage (`docker compose stop`), copy the whole `data` folder, and start it again (`docker compose start`). When the container runs as root (the default), only root can read `secret.key`, so copy as root, e.g. `sudo cp -a data /backup/framepage-data`; a copy made as a normal user silently misses the key.
+To back up, stop Framepage (`docker compose stop`), copy the whole `data` folder, and start it again (`docker compose start`). When the container runs as root (the default), only root can read `secret.key`, so copy as root into a new folder each time, e.g. `sudo cp -a data /backup/framepage-$(date +%F)`; a copy made as a normal user silently misses the key.
 
 The container runs as root, so Docker creates `data` and the files in it as owned by root. To change or delete them by hand on the server, use `sudo`, or run Framepage as your own user (below).
 

@@ -12,12 +12,12 @@
 #     the same, run as that user with ./data created beforehand
 #     (the variant docs/self-hosting.md describes)
 #
-# It uses its own Compose project and port (SMOKE_PROJECT, SMOKE_PORT) and
-# removes the container and the temporary folder at the end.
+# It uses its own Compose project (one per run unless SMOKE_PROJECT is set)
+# and port (SMOKE_PORT) and removes the container and the temporary folder at the end.
 set -eu
 
 image=${1:?usage: image-smoke-test.sh <image>}
-project=${SMOKE_PROJECT:-framepage-smoke}
+project=${SMOKE_PROJECT:-framepage-smoke-$$}
 port=${SMOKE_PORT:-14080}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d)
