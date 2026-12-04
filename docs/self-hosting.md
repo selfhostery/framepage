@@ -38,7 +38,11 @@ docker compose up -d
 
 Framepage is now on port 4080 of that computer: `http://<server>:4080`. `docker compose ps` shows it as `healthy` once it is ready; `docker compose logs` shows what it says.
 
+**Create the administrator right away (next step):** until then, anyone who can reach port 4080 can do it instead of you. If the port can be reached from the internet, first publish it on the loopback address only (`"127.0.0.1:4080:4080"`, see [Behind a reverse proxy](#behind-a-reverse-proxy)) and do the first visit from the server itself or through your proxy.
+
 ## 3. First visit
+
+Plain `http://` is fine on your home network. Over the internet, put Framepage behind a reverse proxy with HTTPS first ([below](#behind-a-reverse-proxy)): your password and the TMDB key travel in the requests.
 
 1. Open `http://<server>:4080`. The first visit asks you to **create the administrator**: the account that manages the server.
 2. In **Server settings**, add your **TMDB key**. Until then only the server's own catalog can be searched, and it starts empty.
@@ -54,7 +58,7 @@ Everything Framepage keeps is in the `data` folder next to `compose.yaml`:
 | `secret.key` | the key that encrypts the TMDB and MDBList keys in the database. Keep it together with the database: without it they can't be read, and the administrator has to enter them again |
 | `images/`, `video-thumbs/` | posters, photos and video pictures downloaded once; if lost, they are downloaded again when needed |
 
-To back up, stop Framepage (`docker compose stop`), copy the whole `data` folder, and start it again (`docker compose start`).
+To back up, stop Framepage (`docker compose stop`), copy the whole `data` folder, and start it again (`docker compose start`). When the container runs as root (the default), only root can read `secret.key`, so copy as root, e.g. `sudo cp -a data /backup/framepage-data`; a copy made as a normal user silently misses the key.
 
 The container runs as root, so Docker creates `data` and the files in it as owned by root. To change or delete them by hand on the server, use `sudo`, or run Framepage as your own user (below).
 
@@ -98,7 +102,26 @@ To serve Framepage under your own domain with HTTPS (nginx, Caddy, Traefik, Ngin
       - "127.0.0.1:4080:4080"
 ```
 
-and point the proxy at `http://127.0.0.1:4080`. The proxy must send `X-Forwarded-Proto: https` (most do by default): Framepage then marks its sign-in cookie as HTTPS-only. Framepage doesn't use the visitor's address from the proxy yet, so the limit on failed sign-ins counts all visitors coming through the proxy together; this is on the [roadmap](roadmap.md#2-easy-self-hosting).
+and point the proxy at `http://127.0.0.1:4080`.
+
+If the proxy itself runs in Docker (Nginx Proxy Manager, Traefik, Caddy in a container), `127.0.0.1` is the proxy's own container. Put both containers on one Docker network instead and point the proxy at `http://framepage:4080`; Framepage then needs no `ports:` at all:
+
+```yaml
+services:
+  framepage:
+    image: framepage
+    container_name: framepage
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true   # the network your proxy container is on
+```
+
+The proxy must send `X-Forwarded-Proto: https` (most do by default): Framepage then marks its sign-in cookie as HTTPS-only. Framepage doesn't use the visitor's address from the proxy yet, so the limit on failed sign-ins counts all visitors coming through the proxy together; this is on the [roadmap](roadmap.md#2-easy-self-hosting).
 
 ## Settings
 

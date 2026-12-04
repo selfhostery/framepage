@@ -5,23 +5,25 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
 // healthServer answers /api/health with status and counts the calls.
-func healthServer(t *testing.T, status int) (*httptest.Server, *int) {
+// The handler runs on the server's goroutine, so the count is atomic.
+func healthServer(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
-	calls := 0
+	calls := new(atomic.Int32)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/health" {
 			http.NotFound(w, r)
 			return
 		}
-		calls++
+		calls.Add(1)
 		w.WriteHeader(status)
 	}))
 	t.Cleanup(srv.Close)
-	return srv, &calls
+	return srv, calls
 }
 
 func TestCheckHealthOK(t *testing.T) {
@@ -30,8 +32,8 @@ func TestCheckHealthOK(t *testing.T) {
 	if err := checkHealth(context.Background(), srv.Client(), addr); err != nil {
 		t.Fatalf("checkHealth: %v", err)
 	}
-	if *calls != 1 {
-		t.Fatalf("calls = %d, want 1", *calls)
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("calls = %d, want 1", n)
 	}
 }
 
@@ -48,8 +50,8 @@ func TestCheckHealthAllInterfaces(t *testing.T) {
 			t.Fatalf("checkHealth(%q): %v", addr, err)
 		}
 	}
-	if *calls != 2 {
-		t.Fatalf("calls = %d, want 2", *calls)
+	if n := calls.Load(); n != 2 {
+		t.Fatalf("calls = %d, want 2", n)
 	}
 }
 
