@@ -1,4 +1,13 @@
-# The development image needs no files from the repository: compose mounts the
-# working copy at run time. Keep the build context small.
+# Only what the images need goes into the build context; everything else
+# (data, node_modules, test output, .git) stays out.
+# Dockerfile.dev needs no files at all: compose mounts the working copy.
 *
 !Dockerfile.dev
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!web/
+web/node_modules/
+web/dist/
+**/*_test.go

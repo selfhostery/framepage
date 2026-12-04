@@ -45,7 +45,7 @@ Commit both `package.json` and `package-lock.json`.
 
 What's where: `compose.yaml` (both services, ports, mounted source, data volume, Go caches and the web packages), `Dockerfile.dev` (Go toolchain plus air), `.air.toml` (what to rebuild and how). The image doesn't contain the code: your working copy is mounted into it.
 
-This setup is for development only. An image for running Framepage on a server comes later.
+This setup is for development only. Running Framepage on a server: [Self-hosting](self-hosting.md) and [The self-hosting image](#the-self-hosting-image) below.
 
 ## With Go on your computer (alternative)
 
@@ -164,13 +164,33 @@ The server logs to the console it was started from. How much it logs depends on 
 | Build | Version | Log level |
 |---|---|---|
 | development: `go run`, plain `go build` | `dev` | **debug** — everything, including a line for every request |
-| release: built with a version (the Docker image, later) | e.g. `v0.1.0` | **info** — start, stop and problems |
+| release: built with a version (the Docker image) | e.g. `v0.1.0` | **info** — start, stop and problems |
 
 A release build sets the version like this:
 
 ```sh
 go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/framepage
 ```
+
+## The self-hosting image
+
+`Dockerfile` in the repository root builds the image people run on their own servers ([Self-hosting](self-hosting.md)); `Dockerfile.dev` is only for development.
+
+- **Stages.** Node builds the web app, Go builds the server with it embedded (`CGO_ENABLED=0`: SQLite is pure Go, so the binary is static), and the result is copied alone into [distroless](https://github.com/GoogleContainerTools/distroless) `static-debian13`, pinned by digest: CA certificates and time zones, no shell. Both build stages run on the builder's platform and cross-compile, so `docker buildx build --platform linux/arm64 .` works on an amd64 machine without emulation.
+- **What it sets:** `FRAMEPAGE_ADDR=0.0.0.0:4080`, `FRAMEPAGE_DATA_DIR=/data` (`VOLUME`), port 4080. It runs as root, so a `./data` folder Docker creates for a bind mount is writable without extra steps; `user:` with a folder created beforehand also works (both are checked in CI).
+- **Version:** the build argument `VERSION` (default `local`) becomes `version.Version`; anything but `dev` logs at info.
+- **Health:** `HEALTHCHECK` runs `framepage healthcheck` (`cmd/framepage/healthcheck.go`): the binary asks its own server for `GET /api/health` and exits 0 or 1, since the image has no curl or wget.
+- **Build context:** `.dockerignore` lets in only `go.mod`, `go.sum`, `cmd/`, `internal/` and `web/` (without `node_modules`, `dist` and Go tests).
+- **Check:** `scripts/image-smoke-test.sh <image>` starts the image the way [compose.example.yaml](compose.example.yaml) does, in its own Compose project on port 14080 (`SMOKE_PROJECT`, `SMOKE_PORT`), and checks that it becomes healthy, answers `/api/health`, serves the web app and writes the database and key file into `./data`; `IMAGE_USER=<uid>:<gid>` runs the variant without root. It removes everything it started.
+
+```sh
+docker build -t framepage-smoke .
+scripts/image-smoke-test.sh framepage-smoke
+IMAGE_USER="$(id -u):$(id -g)" scripts/image-smoke-test.sh framepage-smoke
+docker image rm framepage-smoke
+```
+
+The image is not published yet. The next step is GitHub's registry (`ghcr.io/selfhostery/framepage`) for amd64 and arm64: `edge` from `main`, and a version plus `latest` for every release tag ([roadmap](roadmap.md#2-easy-self-hosting)).
 
 ## API
 
@@ -239,7 +259,7 @@ There are three kinds of tests, in this order of importance:
 2. **API tests** (Go `httptest`) — every endpoint: status codes, headers, JSON, errors.
 3. **Unit tests** — small pieces of tricky logic.
 
-**CI.** GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs all of it on every pull request and every change of `main`, in seven jobs side by side, so a pull request shows which kind of check failed: **Go: lint** (`gofmt`: the official formatting; `go vet`: code that compiles but is almost certainly wrong), **Go: unit tests** (every package but `internal/server`), **Go: API tests** (`internal/server` but the MCP tests: the endpoints over HTTP, answers checked against `api/openapi.yaml`), **Go: MCP tests** (`TestMCP*` in `internal/server`: `/mcp` with the SDK's own client, see [MCP](mcp.md#tests)), **Web: lint** (ESLint), **Web: build** (`npm run build`: the type check, then the Vite build; the web app has no tests of its own — the UI tests cover it) and **UI tests** (the same `compose.test.yaml` stand as below; when it fails, the Playwright report and traces are kept for 14 days as the run's `playwright-report` artifact). A pull request can be merged into `main` only when all seven pass (required checks of the ruleset on `main`, by job name). GitHub lists a check as `CI / <name> (pull_request)`; the part in brackets is the event that started the run. Actions are pinned to commit hashes, with the version in a comment.
+**CI.** GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs all of it on every pull request and every change of `main`, in seven jobs side by side, so a pull request shows which kind of check failed: **Go: lint** (`gofmt`: the official formatting; `go vet`: code that compiles but is almost certainly wrong), **Go: unit tests** (every package but `internal/server`), **Go: API tests** (`internal/server` but the MCP tests: the endpoints over HTTP, answers checked against `api/openapi.yaml`), **Go: MCP tests** (`TestMCP*` in `internal/server`: `/mcp` with the SDK's own client, see [MCP](mcp.md#tests)), **Web: lint** (ESLint), **Web: build** (`npm run build`: the type check, then the Vite build; the web app has no tests of its own — the UI tests cover it) and **UI tests** (the same `compose.test.yaml` stand as below; when it fails, the Playwright report and traces are kept for 14 days as the run's `playwright-report` artifact). A pull request can be merged into `main` only when all seven pass (required checks of the ruleset on `main`, by job name). A second workflow, [`.github/workflows/image.yml`](../.github/workflows/image.yml), builds [the self-hosting image](#the-self-hosting-image) for amd64, starts it twice with `scripts/image-smoke-test.sh` (as root and as a normal user) and builds it for arm64 too (**Image: build and start**). GitHub lists a check as `CI / <name> (pull_request)`; the part in brackets is the event that started the run. Actions are pinned to commit hashes, with the version in a comment.
 
 ### Go checks and tests
 

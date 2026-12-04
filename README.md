@@ -24,7 +24,7 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies, putting them on your list, and a page for every movie with your status and half-star rating. AI assistants can connect through MCP to work with your list ([docs/mcp.md](docs/mcp.md)).
 
-To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
+To run it on your own server with Docker, see [docs/self-hosting.md](docs/self-hosting.md) (for now you build the image yourself). To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
 
 ## Plans
 
