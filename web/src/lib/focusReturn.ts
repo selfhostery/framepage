@@ -20,7 +20,6 @@ const WATCH_MS = 10_000
 
 const nobody = () => document.activeElement === null || document.activeElement === document.body
 const usable = (el: HTMLElement | null | undefined): el is HTMLElement => !!el && el.isConnected && !el.matches(':disabled')
-const inOpenDialog = (el: Element | null) => !!el?.closest('dialog[open], [role="dialog"], [role="alertdialog"]')
 
 /**
  * The first control in the nearest ancestor of the opener that is still in the
@@ -76,7 +75,8 @@ export function returnFocus(opener: Element | null, fallback?: () => HTMLElement
 
   // After the frame the dialog is gone from the page and React has drawn what the close changed.
   frame = requestAnimationFrame(() => {
-    if (!nobody() && document.activeElement !== from && inOpenDialog(document.activeElement)) return stop()
+    // The focus already moved on (the user, another dialog): leave it there.
+    if (!nobody() && document.activeElement !== from) return stop()
     place()
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] })
     document.addEventListener('focusin', onFocusIn)

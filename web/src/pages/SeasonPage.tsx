@@ -163,7 +163,7 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
       <button type="button" onClick={onOpen} className={cn('aspect-video overflow-hidden rounded-lg bg-line', !x.aired && 'opacity-55')} aria-label={`${t('series.episodeDetails')}: ${x.code} ${x.name}`}>
         {still && <img src={still} alt="" loading="lazy" className="size-full object-cover" />}
       </button>
-      <button type="button" id={episodeButtonId(e)} onClick={onOpen} className="flex min-w-0 flex-col items-start text-left">
+      <button type="button" id={episodeButtonId(season, e)} onClick={onOpen} className="flex min-w-0 flex-col items-start text-left">
         <span className="text-xs font-semibold text-muted tabular-nums">
           {t('series.episode', { n: e.number })}
           {x.kind && <span className="ml-2 text-[10.5px] font-bold tracking-wide text-accent-text uppercase">{x.kind}</span>}
@@ -223,7 +223,8 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
   )
 }
 
-const episodeButtonId = (e: Episode) => `episode-${e.number}`
+/** Unique in the page, also while the next season is drawn over the closing one. */
+const episodeButtonId = (season: Season, e: Episode) => `episode-${season.series.id}-${season.number}-${e.number}`
 
 /** An episode in a bottom sheet on a phone, a dialog on a wide screen. */
 function EpisodeSheet({
@@ -248,7 +249,7 @@ function EpisodeSheet({
   const still = imageUrl(e.stillPath, 'w780')
   const watched = e.watchedAt !== null
   // Opened by a row (or its menu), not by a Dialog.Trigger: the focus goes back to that row.
-  useReturnFocusOnUnmount(() => document.getElementById(episodeButtonId(e)))
+  useReturnFocusOnUnmount(() => document.getElementById(episodeButtonId(season, e)))
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
