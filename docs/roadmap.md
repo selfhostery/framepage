@@ -10,7 +10,7 @@ Every step below keeps these:
 - **Fast.** Pages read only the local database. Outside services (TMDB, Plex and the like) are called in the background or on an explicit action, never while a page opens — except the first open of a movie the catalog doesn't have yet, or of a person's page whose details it doesn't have yet: that one waits for the import, so every page is drawn from our own data.
 - **One API.** The web app, the Android app, the Telegram bot and AI assistants all use the same API and the same rules on the server.
 - **Simple to host.** One program with a built-in database.
-- **Ready for every kind of title.** A title has a type (`movie` and `series` now; later `book` and `manga`) and, planned, one or more kinds (live action, animation, anime, documentary: [title-kinds.md](title-kinds.md)); anime will be a kind of movie or series, not a type of its own. Things only one type has (seasons and episodes, volumes and chapters, editions) are added with that type, without changing the core.
+- **Ready for every kind of title.** A title has a type (`movie` and `series` now; later `book` and `manga`) and one or more kinds (live action, animation, anime, documentary: [title-kinds.md](title-kinds.md)); anime is a kind of movie or series, not a type of its own. Things only one type has (seasons and episodes, volumes and chapters, editions) are added with that type, without changing the core.
 
 ## 1. Movies — the first version
 

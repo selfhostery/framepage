@@ -8,7 +8,7 @@ Prototype of the series page and the season view: **[interactive prototype](http
 
 - A **series** is a title of the type `series` in the shared catalog, next to movies. It has **seasons** (season 0 is TMDB's "Specials") and every season has **episodes**.
 - A user keeps a series in their list like a movie: a **status**, a **rating** and, new for series, **progress**: which episodes they have watched.
-- Data comes from **TMDB's TV API** (`/tv/{id}`). Anime that TMDB lists as TV series opens as a series. *Planned* ([title-kinds.md](title-kinds.md)): such a series gets the **kind** `anime` by an automatic rule (TMDB's genre *Animation* and the original language Japanese), and an administrator sets it by hand where the rule doesn't; anime catalogs come later as one more source of data, not as a separate type.
+- Data comes from **TMDB's TV API** (`/tv/{id}`). Anime that TMDB lists as TV series opens as a series. Such a series ([title-kinds.md](title-kinds.md)) gets the **kind** `anime` by an automatic rule (TMDB's genre *Animation* and the original language Japanese), and an administrator sets it by hand where the rule doesn't; anime catalogs come later as one more source of data, not as a separate type.
 - The rules that hold for movies hold here: pages read only our own database; the one exception is the **first open of a series the catalog does not have yet** — it is imported before it is shown, and after that it never waits on TMDB again. Data then stays fresh through a **background refresh** (below).
 
 ## TMDB for TV
