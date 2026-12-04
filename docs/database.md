@@ -15,6 +15,7 @@ erDiagram
     titles ||--o{ poster_choices : "has own posters"
     titles ||--o{ list_entries : "is listed in"
     titles ||--o{ title_texts : "has texts in"
+    titles ||--|{ title_kinds : "is of kinds"
     titles ||--|| titles_fts : "is searched by"
     titles ||--o{ title_ratings : "is rated by"
     titles ||--o{ credits : "has"
@@ -84,6 +85,11 @@ erDiagram
         TEXT releases "JSON: country to date and age rating"
         TEXT facts_checked_at "NULL = facts never fetched"
         TEXT videos_checked_at "NULL = videos never fetched"
+        TEXT kinds_set_at "NULL = kinds follow the rule"
+    }
+    title_kinds {
+        INTEGER title_id PK, FK
+        TEXT kind PK "live_action | animation | anime | documentary"
     }
     series {
         INTEGER title_id PK, FK
@@ -253,7 +259,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -367,12 +373,13 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `releases` | TEXT | not null, default `'{}'` | a JSON object: country code → `{"date": "YYYY-MM-DD", "certification": "16+"}`, either key may be missing. The date is the earliest theatrical release in that country (else limited theatrical, premiere, digital), the certification the first theatrical one (else the first there is). Added in `0015` |
 | `facts_checked_at` | TEXT | nullable | when the movie was fetched with the four columns above (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0015`; a movie with no facts at all has a value here and empty ones |
 | `videos_checked_at` | TEXT | nullable | when the movie was fetched with its videos (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0016`; a movie with no videos has a value here and no rows in `title_videos`. An import whose request for the original language's videos failed leaves it `NULL`, so the job tries again |
+| `kinds_set_at` | TEXT | nullable | when an administrator set the title's kinds by hand (`title_kinds`); `NULL` = they follow the automatic rule. Added in `0019` |
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at | kinds_set_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` | `NULL` |
 
 ### `series` — what only a TV series has
 
@@ -538,6 +545,22 @@ Example rows:
 |---|---|---|---|---|---|---|
 | 1 | `en` | `Example movie` | `A short example.` | `["Drama"]` | `/example.jpg` | `/example-bg.jpg` |
 | 1 | `ru` | `Пример` | `Короткий пример.` | `["драма"]` | `/example-ru.jpg` | `/example-bg.jpg` |
+
+### `title_kinds` — what sort of picture a title is
+
+Added in `0019_title_kinds.sql`. One row per title and kind: **live action**, **animation**, **anime** or **documentary** — an axis apart from the type (`titles.type`) and from TMDB's genres; a title has one or more ([title-kinds.md](title-kinds.md)). Unless an administrator set them by hand (`titles.kinds_set_at`), they follow a rule over data the title already has (`store.AutoKinds`): the English genre `Animation` (in `title_texts` of `en`) makes it `anime` when `titles.original_language` is `ja`, else `animation`; the genre `Documentary` adds `documentary`; neither makes it `live_action`. The rule never puts `anime` with `animation` or `live_action` with anything; such mixes are set by hand. The rows are written in the transaction that saves the title, so every import and refresh applies the rule again; a title set by hand keeps its rows. The migration filled them for the titles already in the catalog with the same rule. Deleting the title deletes them.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `title_id` | INTEGER | primary key with `kind`, → `titles.id`, `ON DELETE CASCADE` | the title |
+| `kind` | TEXT | primary key with `title_id`; one of `live_action`, `animation`, `anime`, `documentary`; indexed with `title_id` (`title_kinds_kind`) for the filters | the kind |
+
+Example rows (an animated documentary):
+
+| title_id | kind |
+|---|---|
+| 5 | `animation` |
+| 5 | `documentary` |
 
 ### `titles_fts` — the search index
 
@@ -846,3 +869,4 @@ Example rows on a fresh database:
 | `0016_movie_videos.sql` | `title_videos` (a movie's YouTube videos: trailers, teasers, clips) and `titles.videos_checked_at`. Existing movies get their videos from a background task at server start |
 | `0017_series.sql` | TV series: `series`, `seasons`, `season_texts`, `episodes`, `episode_texts`, and `credits.episodes` (how many episodes a person is in); a series itself is a `titles` row of the type `series` |
 | `0018_series_progress.sql` | `list_entries.status` also takes `watching` and `paused` (the table is rebuilt for the new `CHECK`); `episode_watches` |
+| `0019_title_kinds.sql` | `title_kinds` (live action, animation, anime, documentary) and `titles.kinds_set_at`; fills the kinds of the titles already in the catalog by the rule, from their English genres and original language |

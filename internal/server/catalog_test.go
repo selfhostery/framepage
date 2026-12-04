@@ -21,7 +21,9 @@ import (
 // A movie as the API returns it (search rows, previews and list cards).
 type movieBody struct {
 	ID            string      `json:"id"`
-	TMDBID        int         `json:"tmdbId"` // detail answers only
+	TMDBID        int         `json:"tmdbId"`      // detail answers only
+	Kinds         []string    `json:"kinds"`       // detail answers only
+	KindsManual   bool        `json:"kindsManual"` // detail answers only
 	Title         string      `json:"title"`
 	OriginalTitle string      `json:"originalTitle"`
 	Year          *int        `json:"year"`

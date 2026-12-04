@@ -88,6 +88,26 @@ var Movies = []Movie{
 			"/parasite-ru.jpg", ""},
 		EN: text{"Parasite", "A poor family schemes its way into a rich household.", []string{"Comedy", "Thriller", "Drama"},
 			"/parasite.jpg", ""}},
+	// One movie per kind of title (docs/title-kinds.md) besides live action and
+	// anime above: an animated film, a documentary and an animated documentary.
+	{ID: 812, OriginalTitle: "Aladdin", OriginalLanguage: "en", ReleaseDate: "1992-11-25", Runtime: 90,
+		VoteAverage: 7.7, VoteCount: 11000, Countries: []string{"US"},
+		RU: text{"Аладдин", "Юноша из бедного квартала находит волшебную лампу.", []string{"мультфильм", "семейный", "приключения"},
+			"/aladdin-ru.jpg", ""},
+		EN: text{"Aladdin", "A street boy finds a magic lamp.", []string{"Animation", "Family", "Adventure"},
+			"/aladdin.jpg", ""}},
+	{ID: 515042, OriginalTitle: "Free Solo", OriginalLanguage: "en", ReleaseDate: "2018-08-31", Runtime: 100,
+		VoteAverage: 7.9, VoteCount: 1500, Countries: []string{"US"},
+		RU: text{"Альпинист", "Скалолаз поднимается по отвесной стене без страховки.", []string{"документальный"},
+			"/free-solo-ru.jpg", ""},
+		EN: text{"Free Solo", "A climber goes up a sheer wall without a rope.", []string{"Documentary"},
+			"/free-solo.jpg", ""}},
+	{ID: 8885, OriginalTitle: "ואלס עם באשיר", OriginalLanguage: "he", ReleaseDate: "2008-06-12", Runtime: 90,
+		VoteAverage: 7.6, VoteCount: 1100, Countries: []string{"IL", "DE", "FR"},
+		RU: text{"Вальс с Баширом", "Режиссёр восстанавливает свои воспоминания о войне.", []string{"мультфильм", "документальный", "военный"},
+			"/bashir-ru.jpg", ""},
+		EN: text{"Waltz with Bashir", "A director pieces together his memories of a war.", []string{"Animation", "Documentary", "War"},
+			"/bashir.jpg", ""}},
 }
 
 // extraPosters are more posters (file, language; "" = textless) a movie has

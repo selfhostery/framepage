@@ -726,7 +726,8 @@ paths:
         `q` narrows it by title the same way as `searchCatalog`. It shows what
         the catalog holds and when the data came from TMDB, never who has a
         title in their list. Series rows carry the years they aired and their
-        seasons and episodes (`CatalogSeriesItem`).
+        seasons and episodes (`CatalogSeriesItem`). `kind` narrows it to the
+        titles of one kind (docs/title-kinds.md).
       security:
         - session: []
       parameters:
@@ -735,6 +736,14 @@ paths:
           required: false
           description: "`movie` (when missing) or `series`."
           schema: { type: string, enum: [movie, series] }
+        - name: kind
+          in: query
+          required: false
+          description: Only titles of this kind; `all` or missing lists every kind.
+          schema:
+            oneOf:
+              - { $ref: "#/components/schemas/Kind" }
+              - { type: string, enum: [all] }
         - name: q
           in: query
           required: false
@@ -778,6 +787,7 @@ paths:
                     originalTitle: Example movie
                     year: 2014
                     posterPath: /example.jpg
+                    kinds: [live_action]
                     addedAt: "2026-11-29T12:00:00Z"
                     refreshedAt: "2026-11-29T12:00:00Z"
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -788,11 +798,109 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: forbidden, message: administrators only } }
         "422":
-          description: "`type` is unknown, or `offset` or `limit` is out of range or not a number (`validation_failed`, field code `invalid`)."
+          description: "`type` or `kind` is unknown, or `offset` or `limit` is out of range or not a number (`validation_failed`, field code `invalid`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/catalog/{id}/kinds:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The public id of a movie or a series in the catalog.
+        schema: { type: string }
+    put:
+      tags: [movies]
+      operationId: setKinds
+      summary: Set a title's kinds by hand
+      description: |
+        Administrators only. Sets the kinds of a movie or a series in the
+        catalog (docs/title-kinds.md): one to four distinct kinds. From then on
+        imports and refreshes from TMDB keep them instead of applying the
+        automatic rule. Nothing is asked of TMDB.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kinds]
+              additionalProperties: false
+              properties:
+                kinds:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  uniqueItems: true
+                  items: { $ref: "#/components/schemas/Kind" }
+            example: { kinds: [live_action, animation] }
+      responses:
+        "200":
+          description: The title's kinds now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TitleKinds" }
+              example: { kinds: [live_action, animation], kindsManual: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request came from another site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404":
+          description: "No movie or series with this id in the catalog (`title_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`kinds` is missing (`required`), empty, has an unknown kind or a kind twice, or more than four (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { kinds: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+    delete:
+      tags: [movies]
+      operationId: resetKinds
+      summary: Put a title's kinds back under the automatic rule
+      description: |
+        Administrators only. Drops the kinds an administrator set by hand; the
+        automatic rule sets them again at once, from the data the catalog
+        already has (no TMDB request). Also fine for a title whose kinds were
+        never set by hand. Like every request that changes something, it is
+        sent with `Content-Type: application/json` (no body needed).
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The title's kinds now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TitleKinds" }
+              example: { kinds: [animation], kindsManual: false }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request came from another site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404":
+          description: "No movie or series with this id in the catalog (`title_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/admin/people:
@@ -1003,6 +1111,8 @@ paths:
                 releaseDate: "2014-11-05"
                 runtime: 120
                 genres: [Drama]
+                kinds: [live_action]
+                kindsManual: false
                 countries: [US]
                 originalLanguage: en
                 budget: 165000000
@@ -1199,6 +1309,8 @@ paths:
                 episodeCount: 19
                 episodeRuntime: 50
                 genres: [Drama, Mystery]
+                kinds: [live_action]
+                kindsManual: false
                 countries: [US]
                 originalLanguage: en
                 networks: [Example Network]
@@ -1779,10 +1891,11 @@ paths:
       summary: The user's list
       description: |
         The user's list of one type (`type`: movies when missing), filtered by
-        `status` and ordered by `sort`; by default everything, the most
+        `kind` and `status` and ordered by `sort`; by default everything, the most
         recently added first. A series item also carries the user's `progress`. Titles and posters follow
-        `lang`. `counts` always covers the whole list, whatever the filter, so a
-        client can show the number next to every filter. Sorting by title uses
+        `lang`. `counts` covers the titles of the chosen kind (the whole list
+        when no kind is chosen) and `kindCounts` the whole list, both whatever
+        the status filter, so a client can show the number next to every filter. Sorting by title uses
         the collation of `lang`; sorting by year or rating puts movies without
         one last; ties go to the most recently added. Lists are private. Every
         item's `entry` is the user's own data for it.
@@ -1794,6 +1907,13 @@ paths:
           in: query
           description: "`movie` (when missing) or `series`."
           schema: { type: string, enum: [movie, series] }
+        - name: kind
+          in: query
+          description: Show only titles of this kind; `all` or missing shows every kind.
+          schema:
+            oneOf:
+              - { $ref: "#/components/schemas/Kind" }
+              - { type: string, enum: [all] }
         - name: status
           in: query
           description: Show only entries with this status (one of the type's); `all` or missing shows everything.
@@ -1817,18 +1937,29 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, counts]
+                required: [items, counts, kindCounts]
                 additionalProperties: false
                 properties:
                   items:
                     type: array
                     items:
                       oneOf:
-                        - $ref: "#/components/schemas/MovieSummary"
+                        - $ref: "#/components/schemas/MovieListItem"
                         - $ref: "#/components/schemas/SeriesListItem"
+                  kindCounts:
+                    type: object
+                    description: Entries per kind over the type's whole list, whatever the filters, and `all` for the total. A title of two kinds counts in both.
+                    required: [all, live_action, animation, anime, documentary]
+                    additionalProperties: false
+                    properties:
+                      all: { type: integer, minimum: 0 }
+                      live_action: { type: integer, minimum: 0 }
+                      animation: { type: integer, minimum: 0 }
+                      anime: { type: integer, minimum: 0 }
+                      documentary: { type: integer, minimum: 0 }
                   counts:
                     type: object
-                    description: Entries per status of the type over the type's whole list, and `all` for the total; `watching` and `paused` only for series.
+                    description: Entries per status of the type over the titles of the chosen kind (the whole list when none is chosen), and `all` for their total; `watching` and `paused` only for series.
                     required: [all, planning, completed, dropped]
                     additionalProperties: false
                     properties:
@@ -1840,11 +1971,12 @@ paths:
                       dropped: { type: integer, minimum: 0 }
               example:
                 items:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, kinds: [live_action], entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
                 counts: { all: 1, planning: 1, completed: 0, dropped: 0 }
+                kindCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `movie` or `series`, `status` is not `all` or a status of the type, or `sort` is not a known order (`invalid`) (`validation_failed`)."
+          description: "`type` is not `movie` or `series`, `kind` is not `all` or a kind, `status` is not `all` or a status of the type, or `sort` is not a known order (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2471,6 +2603,46 @@ components:
         `dropped` (`MovieStatus`); a series also `watching` and `paused`. A
         status the title's type doesn't have is refused (`invalid`).
 
+    Kind:
+      type: string
+      enum: [live_action, animation, anime, documentary]
+      description: |
+        What sort of picture a title is (docs/title-kinds.md): live action,
+        animation, anime or documentary. A title has one or more, listed in
+        this order. They follow an automatic rule (TMDB's genres Animation and
+        Documentary and the original language) unless an administrator set
+        them by hand (`setKinds`).
+
+    TitleKinds:
+      type: object
+      required: [kinds, kindsManual]
+      additionalProperties: false
+      properties:
+        kinds:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Kind" }
+          description: Its kinds, in the order of `Kind`.
+        kindsManual: { type: boolean, description: True when an administrator set them by hand. }
+
+    MovieListItem:
+      type: object
+      required: [id, title, originalTitle, year, posterPath, entry, kinds]
+      additionalProperties: false
+      description: A movie in the user's list (`getMyList`).
+      properties:
+        id: { $ref: "#/components/schemas/MovieId" }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"] }
+        posterPath: { type: string }
+        entry: { $ref: "#/components/schemas/Entry" }
+        kinds:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Kind" }
+          description: Its kinds, in the order of `Kind`.
+
     MovieSummary:
       type: object
       required: [id, title, originalTitle, year, posterPath, entry]
@@ -2534,7 +2706,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, kinds, kindsManual, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -2564,6 +2736,12 @@ components:
         genres:
           type: array
           items: { type: string }
+        kinds:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Kind" }
+          description: Its kinds, in the order of `Kind`.
+        kindsManual: { type: boolean, description: True when an administrator set the kinds by hand. }
         countries:
           type: array
           items: { type: string }
@@ -2959,7 +3137,7 @@ components:
 
     SeriesListItem:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, progress]
+      required: [id, title, originalTitle, year, posterPath, entry, kinds, progress]
       additionalProperties: false
       description: A series in the user's list (`getMyList` with `type=series`).
       properties:
@@ -2969,6 +3147,11 @@ components:
         year: { type: [integer, "null"] }
         posterPath: { type: string }
         entry: { $ref: "#/components/schemas/Entry" }
+        kinds:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Kind" }
+          description: Its kinds, in the order of `Kind`.
         progress: { $ref: "#/components/schemas/Progress" }
 
     Season:
@@ -3015,7 +3198,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, title, originalTitle, year, posterPath, entry, tmdbId, firstAirDate, lastAirDate, nextAirDate, status, kind,
-        seasonCount, episodeCount, episodeRuntime, genres, countries, originalLanguage, networks, companies, ageRating, overview,
+        seasonCount, episodeCount, episodeRuntime, genres, kinds, kindsManual, countries, originalLanguage, networks, companies, ageRating, overview,
         backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons, progress]
       description: A series with its details, in one language. Every field is always there; what is not known is `null` (or `[]`).
       properties:
@@ -3034,7 +3217,13 @@ components:
         lastAirDate: { type: [string, "null"] }
         nextAirDate: { type: [string, "null"], description: "The next episode's air date as TMDB knows it; `null` when none is known." }
         status: { type: [string, "null"], description: "TMDB's status: Returning Series, Ended, Canceled, In Production, Planned or Pilot." }
-        kind: { type: [string, "null"], description: "TMDB's type: Scripted, Miniseries, Documentary, Reality, Talk Show, News, Video." }
+        kind: { type: [string, "null"], description: "TMDB's type: Scripted, Miniseries, Documentary, Reality, Talk Show, News, Video. Not the same as `kinds`." }
+        kinds:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Kind" }
+          description: Its kinds, in the order of `Kind`.
+        kindsManual: { type: boolean, description: True when an administrator set the kinds by hand. }
         seasonCount: { type: integer, description: Regular seasons (Specials not counted). }
         episodeCount: { type: integer, description: Episodes of the regular seasons. }
         episodeRuntime: { type: [integer, "null"], description: "The usual episode length in minutes: TMDB's own, else the most common one." }
@@ -3084,7 +3273,7 @@ components:
 
     CatalogItem:
       type: object
-      required: [id, tmdbId, title, originalTitle, year, posterPath, addedAt, refreshedAt]
+      required: [id, tmdbId, title, originalTitle, year, posterPath, kinds, addedAt, refreshedAt]
       additionalProperties: false
       description: A movie in the shared catalog, as the administrator's catalog lists it.
       properties:
@@ -3094,12 +3283,17 @@ components:
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
         posterPath: { type: string, description: 'As in `Movie`; "" when there is none.' }
+        kinds:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Kind" }
+          description: Its kinds, in the order of `Kind`.
         addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
         refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
 
     CatalogSeriesItem:
       type: object
-      required: [id, tmdbId, title, originalTitle, year, firstAirDate, lastAirDate, status, seasonCount, episodeCount, posterPath, addedAt, refreshedAt]
+      required: [id, tmdbId, title, originalTitle, year, firstAirDate, lastAirDate, status, seasonCount, episodeCount, posterPath, kinds, addedAt, refreshedAt]
       additionalProperties: false
       description: A series in the shared catalog, as the administrator's catalog lists it (`type=series`).
       properties:
@@ -3114,6 +3308,11 @@ components:
         seasonCount: { type: integer, minimum: 0, description: Regular seasons (Specials not counted). }
         episodeCount: { type: integer, minimum: 0, description: Regular episodes. }
         posterPath: { type: string, description: 'As in `Movie`; "" when there is none.' }
+        kinds:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Kind" }
+          description: Its kinds, in the order of `Kind`.
         addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
         refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
 
