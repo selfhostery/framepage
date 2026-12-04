@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import type { Language } from '../i18n'
+import type { Kind, KindFilter } from '../lib/kinds'
 import { api } from './client'
 
 /** A movie in the shared catalog, as the administrator's catalog lists it. */
@@ -10,6 +11,8 @@ export interface CatalogItem {
   originalTitle: string
   year: number | null
   posterPath: string
+  /** Its kinds, in their fixed order. */
+  kinds: Kind[]
   addedAt: string
   refreshedAt: string
 }
@@ -35,13 +38,14 @@ type CatalogItemOf<K extends CatalogType> = K extends 'series' ? CatalogSeriesIt
 
 export const CATALOG_PAGE_SIZE = 50
 
-/** Administrator: the whole catalog of one type, newest first, a page at a time ("Show more"). */
-export function useAdminCatalog<K extends CatalogType>(type: K, q: string, lang: Language) {
+/** Administrator: the whole catalog of one type (of one kind, or every kind), newest first, a page at a time ("Show more"). */
+export function useAdminCatalog<K extends CatalogType>(type: K, q: string, lang: Language, kind: KindFilter = 'all') {
   return useInfiniteQuery({
-    queryKey: ['admin', 'catalog', type, lang, q],
+    queryKey: ['admin', 'catalog', type, lang, q, kind],
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ type, lang, offset: String(pageParam), limit: String(CATALOG_PAGE_SIZE) })
       if (q) p.set('q', q)
+      if (kind !== 'all') p.set('kind', kind)
       return api<CatalogPage<CatalogItemOf<K>>>(`/admin/catalog?${p}`)
     },
     initialPageParam: 0,

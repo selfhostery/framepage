@@ -1,6 +1,6 @@
 # Kinds of titles — the plan
 
-> **Status: planned.** How Framepage tells live action, animation, anime and documentaries apart, for movies and series alike: what is stored, the automatic rule, the API, the screens and the order of the pull requests. Each pull request that builds a part updates this file (and moves what it built into the matching docs: [database.md](database.md), [development.md](development.md), `api/openapi.yaml`).
+> **Status: built** (all three parts below). How Framepage tells live action, animation, anime and documentaries apart, for movies and series alike: what is stored, the automatic rule, the API, the screens and the order of the pull requests. Each pull request that builds a part updates this file (and moves what it built into the matching docs: [database.md](database.md), [development.md](development.md), `api/openapi.yaml`).
 
 ## What a kind is
 
@@ -96,4 +96,4 @@ One part each, in this order. Every part has its tests and updates the docs and 
 2. **Labels for live action.** *Default:* not shown on the page (the ordinary case); still a choice in the filter and in the edit.
 3. **Kinds in the search and in the AI assistants' tools.** *Default:* not now; the API carries `kinds` where the screens need them, the MCP tools can learn them later.
 4. **A series' TMDB type `Documentary` without the genre.** *Default:* not used; the genre alone decides, the edit covers the rest.
-5. **The "Anime" item in the navigation** (listed as "Soon" since the navigation was designed, when anime was meant to be a type). *Default:* removed in the screens part: anime is found in Movies and TV Series with the kind filter. DESIGN.md changes with it.
+5. **The "Anime" item in the navigation** (listed as "Soon" since the navigation was designed, when anime was meant to be a type). *Kept for now:* the screens part leaves it as it is; the owner decides later whether it goes (anime is found in Movies and TV Series with the kind filter).

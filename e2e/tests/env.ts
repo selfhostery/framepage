@@ -201,6 +201,10 @@ export const ACCOUNT_KEYS = [
   'seriesSearch',
   'seriesPreview',
   'seriesPreviewNew',
+  // kinds.spec.ts
+  'kindsList',
+  'kindsSeries',
+  'kindsUser',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
@@ -258,6 +262,9 @@ const MOVIE_IDS: Record<number, string> = {
   329865: 'b50xmhwfa9', // Arrival
   129: 'qxs1ta3ak5', // Spirited Away
   496243: '3bn3kfpfsq', // Parasite
+  812: '2degjzvsrp', // Aladdin: animation
+  515042: 'ew1n253ra0', // Free Solo: documentary
+  8885: '9fvahahy4s', // Waltz with Bashir: animation and documentary
   9000101: '7yb0npcnfk', // Stargazers: Beyond, a part of the fake collection that only its page leads to
   999999999: '0vbhpjwbbk', // well-formed, but the fake TMDB doesn't know it
   900001: '5fqbn4mwnx', // made-up search results of the mocked searches

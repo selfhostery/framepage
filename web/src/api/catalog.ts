@@ -1,5 +1,6 @@
 import { MutationObserver, keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
+import type { Kind, KindFilter } from '../lib/kinds'
 import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 import type { MovieFranchise } from './franchises'
@@ -47,6 +48,10 @@ export interface Movie extends MovieSummary {
   releaseDate: string | null
   runtime: number | null
   genres: string[]
+  /** Its kinds (live action, animation, anime, documentary), in their fixed order. */
+  kinds: Kind[]
+  /** An administrator set the kinds by hand; imports from TMDB keep them. */
+  kindsManual: boolean
   countries: string[]
   /** ISO 639-1 code of the original language. */
   originalLanguage: string | null
@@ -225,17 +230,24 @@ export type ListStatusFilter = 'all' | MovieStatus
 export type ListSort = 'added' | 'title' | 'year' | 'rating'
 export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
-/** The user's list; counts are over the whole list, whatever the filter. */
+/** A movie in the user's list, with its kinds. */
+export type MyListItem = ListedMovie & { kinds: Kind[] }
+
+/**
+ * The user's list. counts (per status) cover the chosen kind, whatever the
+ * status filter; kindCounts (per kind) cover the whole list, whatever the filters.
+ */
 export interface MyList {
-  items: ListedMovie[]
+  items: MyListItem[]
   counts: Record<ListStatusFilter, number>
+  kindCounts: Record<KindFilter, number>
 }
 
-/** The user's list filtered by status and sorted (the server does both). */
-export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListSort = 'added') {
+/** The user's list filtered by kind and status and sorted (the server does all of it). */
+export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListSort = 'added', kind: KindFilter = 'all') {
   return useQuery({
-    queryKey: ['list', lang, status, sort],
-    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}`),
+    queryKey: ['list', lang, status, sort, kind],
+    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&kind=${kind}`),
     placeholderData: keepPreviousData,
   })
 }

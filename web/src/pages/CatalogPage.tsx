@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useAdminCatalog, useCatalogTotals, type CatalogItem, type CatalogSeriesItem, type CatalogType } from '../api/admin-catalog'
 import { seriesYears } from '../api/series'
+import { KindFilterControl, KindLabels } from '../components/KindBits'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
 import { errorMessage } from '../lib/errors'
+import type { KindFilter } from '../lib/kinds'
 import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
 import { PeopleTab } from './CatalogPeopleTab'
@@ -78,8 +80,9 @@ function TitlesTab({ type }: { type: CatalogType }) {
   const { t, i18n } = useTranslation()
   const locale = useLocale()
   const [q, setQ] = useState('')
+  const [kind, setKind] = useState<KindFilter>('all')
   const query = useDebounced(q.trim(), 250)
-  const catalog = useAdminCatalog(type, query, locale)
+  const catalog = useAdminCatalog(type, query, locale, kind)
   const items: CatalogItem[] = catalog.data?.pages.flatMap((p) => p.items) ?? []
   const total = catalog.data?.pages[0]?.total
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
@@ -112,6 +115,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
         />
         {total !== undefined && <span className="text-sm text-muted">{t(series ? 'catalog.countSeries' : 'catalog.count', { n: total })}</span>}
       </div>
+      <KindFilterControl value={kind} onChange={setKind} />
 
       {catalog.isError && !catalog.data ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -125,7 +129,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
       ) : catalog.isPending ? (
         <p className="text-muted">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : t(series ? 'catalog.emptySeries' : 'catalog.empty')}</p>
+        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : kind !== 'all' ? t('catalog.kindEmpty') : t(series ? 'catalog.emptySeries' : 'catalog.empty')}</p>
       ) : (
         <ul aria-label={t('catalog.title')} className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
           {items.map((m) => (
@@ -136,6 +140,9 @@ function TitlesTab({ type }: { type: CatalogType }) {
                   {m.title}
                 </Link>
                 <div className="truncate text-xs text-muted">{meta(m).filter(Boolean).join(' · ')}</div>
+                <div className="mt-1 empty:hidden">
+                  <KindLabels kinds={m.kinds} inline />
+                </div>
               </div>
               <div className="flex shrink-0 flex-col items-end text-right text-xs text-muted">
                 {series && <SeriesStateChip status={(m as CatalogSeriesItem).status} />}

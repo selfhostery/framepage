@@ -5,6 +5,7 @@ import { browseOrder, seasonLabel, seriesYears, type Series } from '../api/serie
 import { languageName, longDate, regionName } from '../lib/format'
 import { useLocale } from '../lib/useLocale'
 import { HeroShell, HeroTitle, HeroTrailerButton } from './MovieHero'
+import { HeroKinds } from './KindBits'
 import { Genres } from './MovieBits'
 import { PersonCard } from './PeopleBits'
 import { Poster } from './Poster'
@@ -34,6 +35,7 @@ export function SeriesHero({ series: s, onPlayTrailer }: { series: Series; onPla
         )}
         {meta.slice(1).map((m) => ` · ${m}`)}
       </p>
+      <HeroKinds id={s.id} kinds={s.kinds} kindsManual={s.kindsManual} />
       <Genres genres={s.genres} className="ring-white/30" />
       {s.trailer && <HeroTrailerButton onClick={onPlayTrailer} />}
     </HeroShell>
