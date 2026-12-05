@@ -277,7 +277,7 @@ export type Fenced = { account: number | null }
  * account has signed in meanwhile, it must not be sent with that session.
  */
 export function fence(qc: ReturnType<typeof useQueryClient>, v: Fenced) {
-  if (v.account !== accountOf(qc)) throw new ApiError(401, 'unauthenticated', 'the account that made this change is no longer signed in')
+  if (v.account !== accountOf(qc)) throw new ApiError(401, 'account_changed', 'the account that made this change is no longer signed in')
 }
 
 /** Changes and the removal of one title's entry share a scope, so they reach the server in the order they were made. */
@@ -436,7 +436,7 @@ function posterMutation(qc: QueryClient, scopeId: string) {
       // A save can wait in line behind another one for the movie. If its account has signed
       // out meanwhile (or another one signed in), it must not be sent with that session.
       if (qc.getQueryData<User | null>(meKey)?.id !== v.userId) {
-        throw new ApiError(401, 'unauthenticated', 'the account that chose this poster is no longer signed in')
+        throw new ApiError(401, 'account_changed', 'the account that chose this poster is no longer signed in')
       }
       return api<PosterSaved>(`/list/${v.id}/poster?lang=${v.lang}`, { method: 'PUT', body: JSON.stringify({ path: v.path }) })
     },

@@ -5,6 +5,7 @@ import { ApiError } from '../api/client'
 import { useCreateToken, useDeleteToken, useTokens, type AccessToken, type AccessTokenCreated, type AccessTokenInput } from '../api/tokens'
 import { copyText } from '../lib/copy'
 import { errorMessage, fieldMessage } from '../lib/errors'
+import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { checkTokenName } from '../lib/validation'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -36,6 +37,7 @@ export function TokensSection() {
   const [formOpen, setFormOpen] = useState(false)
   const [created, setCreated] = useState<AccessTokenCreated | null>(null)
   const [asking, setAsking] = useState<AccessToken | null>(null)
+  const newButton = useRef<HTMLButtonElement>(null)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
 
   const meta = (k: AccessToken) =>
@@ -56,7 +58,11 @@ export function TokensSection() {
           </h2>
           <p className="text-sm text-muted">{t('tokens.about')}</p>
         </div>
-        {!formOpen && !created && <Button onClick={() => setFormOpen(true)}>{t('tokens.new')}</Button>}
+        {!formOpen && !created && (
+          <Button ref={newButton} onClick={() => setFormOpen(true)}>
+            {t('tokens.new')}
+          </Button>
+        )}
       </div>
 
       {formOpen && (
@@ -68,7 +74,16 @@ export function TokensSection() {
           }}
         />
       )}
-      {created && <CreatedToken token={created} onDone={() => setCreated(null)} />}
+      {created && (
+        <CreatedToken
+          token={created}
+          onDone={() => {
+            setCreated(null)
+            // "Done" goes away with the token: the focus moves to "New token", back in its place.
+            returnFocus(null, () => newButton.current)
+          }}
+        />
+      )}
 
       <FormError>{remove.error ? errorMessage(t, remove.error) : null}</FormError>
       {tokens.isError && !tokens.data && (

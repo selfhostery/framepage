@@ -10,7 +10,7 @@ import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
 import { cn } from '@/lib/utils'
-import { movieErrorMessage } from '../lib/errors'
+import { seriesErrorMessage } from '../lib/errors'
 import { longDate } from '../lib/format'
 import { returnFocus, useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
@@ -29,7 +29,7 @@ export function SeasonPage() {
   const err = series.error ?? season.error
   if (err) {
     if (err instanceof ApiError && (err.code === 'series_not_found' || err.code === 'season_not_found')) return <FormError>{t(`error.${err.code}`)}</FormError>
-    return <FormError>{movieErrorMessage(t, err)}</FormError>
+    return <FormError>{seriesErrorMessage(t, err)}</FormError>
   }
   if (!series.data || !season.data) {
     return (
@@ -113,7 +113,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
         ))}
       </nav>
 
-      <FormError>{watch.error ? movieErrorMessage(t, watch.error) : null}</FormError>
+      <FormError>{watch.error ? seriesErrorMessage(t, watch.error) : null}</FormError>
       {season.overview && <p className="max-w-prose text-sm text-muted">{season.overview}</p>}
       {season.episodes.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">{t('series.noEpisodes')}</p>
@@ -130,7 +130,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
           season={season}
           // The open episode as the season has it now, so its tick follows the list.
           episode={season.episodes.find((e) => e.number === open.number) ?? open}
-          error={watch.error ? movieErrorMessage(t, watch.error) : null}
+          error={watch.error ? seriesErrorMessage(t, watch.error) : null}
           onMark={mark}
           onClose={() => setOpen(null)}
         />

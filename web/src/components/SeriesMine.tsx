@@ -6,10 +6,11 @@ import { Check, Play, Plus, Trash2 } from 'lucide-react'
 import { SERIES_STATUSES, imageUrl, useRemoveEntry, useRestoreEntry, type Entry, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useAddSeries, useUpdateSeriesEntry, useWatch, type Series, type UpNext } from '../api/series'
-import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { seriesErrorMessage } from '../lib/errors'
 import { formatRating } from '../lib/rating'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
+import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StarRating } from './StarRating'
@@ -41,7 +42,7 @@ function useMarkNext(s: Series) {
           onSuccess: () =>
             toast.show(t('series.markNext', { code: code(n) }), { label: t('toast.undo'), onClick: () => watch.mutate({ target, watched: false }) }),
           // The phone's bar has no error line; the Mine card shows it as well.
-          onError: (err) => toast.show(movieErrorMessage(t, err)),
+          onError: (err) => toast.show(seriesErrorMessage(t, err)),
         },
       )
     },
@@ -94,7 +95,7 @@ function UpNextBlock({ series: s }: { series: Series }) {
           <div className="truncate text-sm font-semibold">{n.name ?? t('series.episode', { n: n.episode })}</div>
         </div>
       </div>
-      <FormError>{next.error ? movieErrorMessage(t, next.error) : null}</FormError>
+      <FormError>{next.error ? seriesErrorMessage(t, next.error) : null}</FormError>
       <Button disabled={next.pending} onClick={() => next.mark(n)}>
         <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />
         {t('series.markWatched', { code: code(n) })}
@@ -119,7 +120,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted">{t('series.notInList')}</p>
-          <FormError>{add.error ? movieErrorMessage(t, add.error) : null}</FormError>
+          <FormError>{add.error ? seriesErrorMessage(t, add.error) : null}</FormError>
           <Button
             variant="secondary"
             disabled={add.isPending}
@@ -156,8 +157,8 @@ function useSeriesEditing(s: Series, entry: Entry, toastErrors = false) {
         // Not in the list any more: the editor and its error line go away, so a toast says it.
         // The phone's bar has no error line at all.
         onError: (err) => {
-          if (err instanceof ApiError && err.code === 'not_in_list') toast.show(errorMessage(t, err))
-          else if (toastErrors) toast.show(movieErrorMessage(t, err))
+          if (err instanceof ApiError && err.code === 'not_in_list') toast.show(seriesErrorMessage(t, err))
+          else if (toastErrors) toast.show(seriesErrorMessage(t, err))
         },
       },
     )
@@ -197,7 +198,7 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
   const undo = (removed: Entry) => {
     restore.mutateAsync(removed).catch((err: unknown) => {
       if (err instanceof ApiError && err.code === 'already_in_list') toast.show(t('toast.alreadyInList', { title: s.title }))
-      else toast.show(t('toast.undoFailed', { title: s.title, reason: movieErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) })
+      else toast.show(t('toast.undoFailed', { title: s.title, reason: seriesErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) })
     })
   }
   const open = useRef(true)
@@ -210,7 +211,7 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
   return (
     <>
       <PlanningQuestion series={s} entry={entry} editing={editing} />
-      <FormError>{failure ? movieErrorMessage(t, failure) : null}</FormError>
+      <FormError>{failure ? seriesErrorMessage(t, failure) : null}</FormError>
       <div className="flex flex-col gap-2">
         <span id="mine-status" className="text-sm font-semibold">
           {t('movie.status')}
@@ -232,14 +233,16 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
         <button
           type="button"
           disabled={remove.isPending}
-          onClick={() =>
+          onClick={(e) => {
+            // The button goes away with the entry: the focus moves to "Add to my list" in its place.
+            returnFocus(e.currentTarget)
             remove
               .mutateAsync()
               .then((removed) => toast.show(t('toast.removed', { title: s.title }), { label: t('toast.undo'), onClick: () => undo(removed) }))
               .catch((err: unknown) => {
-                if (!open.current) toast.show(t('toast.removeFailed', { title: s.title, reason: movieErrorMessage(t, err) }))
+                if (!open.current) toast.show(t('toast.removeFailed', { title: s.title, reason: seriesErrorMessage(t, err) }))
               })
-          }
+          }}
           className="inline-flex min-h-8 items-center gap-1.5 font-semibold text-status-drop hover:underline [@media(pointer:coarse)]:min-h-11"
         >
           <Trash2 aria-hidden="true" strokeWidth={1.75} className="size-4" />
@@ -282,7 +285,7 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
       aria-label={t('series.mySeries')}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
-      {s.entry ? <BarStatus series={s} entry={s.entry} /> : <span className="min-w-0 flex-1 truncate text-sm text-muted">{t('movie.notInList')}</span>}
+      {s.entry ? <BarStatus series={s} entry={s.entry} /> : <span className="min-w-0 flex-1 truncate text-sm text-muted">{t('series.notInListShort')}</span>}
       {n && (
         <Button disabled={next.pending} onClick={() => next.mark(n)} className="min-h-11 shrink-0 gap-1.5">
           <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />

@@ -94,7 +94,11 @@ test.describe('medium', () => {
     await page.goto('/')
     const nav = page.getByRole('navigation', { name: 'Main navigation' })
     await expect(nav.getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(nav.getByRole('link', { name: 'Series', exact: true })).toHaveAttribute('href', '/series')
+    // A short label on screen, the full one as the link's name.
+    const series = nav.getByRole('link', { name: 'TV Series', exact: true })
+    await expect(series).toHaveAttribute('href', '/series')
+    await expect(series).toHaveText('Series')
+    await expect(nav.getByRole('link', { name: 'Users', exact: true })).toHaveAttribute('href', '/users')
     for (const name of SOON) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
     await expect(nav.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/catalog')
     await expect(nav.getByRole('link', { name: 'Server' })).toHaveCount(0)
@@ -114,7 +118,11 @@ test.describe('medium', () => {
     test('long labels stay inside their rail items', async ({ page }) => {
       await page.goto('/users')
       const nav = page.getByRole('navigation', { name: 'Основная навигация' })
-      await expect(nav.getByRole('link', { name: /Пользо\u00AD?ватели/ })).toHaveAttribute('aria-current', 'page')
+      // The short label may break with a soft hyphen; the link's name is the full label without it.
+      await expect(nav.getByRole('link', { name: 'Пользователи', exact: true })).toHaveAttribute('aria-current', 'page')
+      for (const name of ['Фильмы', 'Сериалы', 'Манга', 'Книги', 'Каталог']) {
+        await expect(nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))).toBeVisible()
+      }
       // Every item's label fits its item: nothing sticks out of the highlight.
       const items = nav.getByRole('link').or(nav.getByRole('button'))
       expect(await items.count()).toBeGreaterThan(5)

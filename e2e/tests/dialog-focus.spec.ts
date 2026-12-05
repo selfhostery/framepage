@@ -205,6 +205,31 @@ test('"Add to my list ▾": the focus moves on to the status that takes its plac
   })
 })
 
+test('"Remove from my list": the focus moves on to "Add to my list" that takes its place', async ({ page }) => {
+  await start(page, 'focusRemove')
+  await removeMovie(page, ARRIVAL)
+  const seriesId = seriesPath(SEVERANCE).split('/').pop()!
+  const gone = await page.request.delete(`/api/list/${seriesId}`, { headers: JSON_HEADERS })
+  expect([200, 204, 404], await gone.text()).toContain(gone.status())
+
+  for (const [what, open] of [
+    ['a movie', () => gotoMovie(page, ARRIVAL)],
+    ['a series', () => page.goto(seriesPath(SEVERANCE))],
+  ] as const) {
+    await test.step(what, async () => {
+      await open()
+      const mine = page.getByRole('region', { name: 'Mine' })
+      const add = mine.getByRole('button', { name: 'Add to my list', exact: true })
+      await add.click()
+      const remove = mine.getByRole('button', { name: 'Remove from my list' })
+      await remove.focus()
+      await page.keyboard.press('Enter')
+      await expect(remove).toHaveCount(0)
+      await expectFocused(page, add)
+    })
+  }
+})
+
 test('deleting an access token moves the focus to the next one; Cancel keeps it on Delete', async ({ page }) => {
   await start(page, 'focusTokens')
   const listed = await page.request.get('/api/me/tokens')
@@ -219,6 +244,8 @@ test('deleting an access token moves the focus to the next one; Cancel keeps it 
     await s.getByLabel('Name').fill(name)
     await s.getByRole('button', { name: 'Create token' }).click()
     await s.getByRole('button', { name: 'Done, I copied it' }).click()
+    // "Done" goes away with the new token: the focus moves to "New token", back in its place.
+    await expectFocused(page, s.getByRole('button', { name: '+ New token' }))
   }
 
   const dialog = page.getByRole('dialog')

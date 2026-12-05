@@ -108,6 +108,26 @@ test('My series: TV Series in the navigation, the progress, and a tick for the n
   await expect(page.getByText('Nothing here yet')).toBeVisible()
 })
 
+test('on 1280 × 800 the whole left rail is reached by scrolling the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  // Only looks: the account's list stays empty.
+  await signInAs(page, 'searcher')
+  await page.goto(seriesPath(SEVERANCE))
+  const facts = page.getByRole('complementary', { name: 'About the series' })
+  await expect(facts).toContainText('Dan Erickson')
+  const rail = mine(page).locator('xpath=..')
+  // No scroll area of its own: sticky only while it fits, else it moves with the page.
+  expect(await rail.evaluate((el) => el.scrollHeight <= el.clientHeight && getComputedStyle(el).overflowY === 'visible')).toBe(true)
+  const fits = await rail.evaluate((el) => el.offsetHeight + 96 <= window.innerHeight)
+  expect(await rail.evaluate((el) => getComputedStyle(el).position)).toBe(fits ? 'sticky' : 'static')
+  const b = (await facts.boundingBox())!
+  const bottom = b.y + b.height + (await page.evaluate(() => window.scrollY))
+  await page.evaluate((y) => window.scrollTo(0, y), bottom - 780)
+  const now = (await facts.boundingBox())!
+  expect(now.y + now.height).toBeLessThanOrEqual(800)
+  expect(now.y + now.height).toBeGreaterThan(0)
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
@@ -115,12 +135,26 @@ test.describe('on a phone', () => {
     await signInAs(page, 'seriesPhone')
     await page.goto(seriesPath(SEVERANCE))
     const bar = page.getByRole('toolbar', { name: 'My series' })
+    await expect(bar).toContainText('This series isn’t in your list.')
     await bar.getByRole('button', { name: 'S1 E1 watched' }).click()
     await expect(bar.getByRole('button', { name: /^Status Watching/ })).toBeVisible()
     await expect(bar.getByRole('button', { name: 'S1 E2 watched' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Quick navigation' }).getByRole('link', { name: 'Series' })).toHaveAttribute('aria-current', 'page')
     // Nothing scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  test.describe('in Russian', () => {
+    test.use({ locale: 'ru-RU' })
+
+    test('the action bar speaks of a series, not a movie', async ({ page }) => {
+      // Only looks: the account's list stays empty.
+      await signInAs(page, 'searcher')
+      await page.goto(seriesPath(SEVERANCE))
+      const bar = page.getByRole('toolbar', { name: 'Мой сериал' })
+      await expect(bar).toContainText('Этого сериала нет в вашем списке.')
+      await expect(page.getByRole('main').getByText(/фильм/i)).toHaveCount(0)
+    })
   })
 })
 

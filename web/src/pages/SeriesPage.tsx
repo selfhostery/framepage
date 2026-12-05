@@ -8,7 +8,8 @@ import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../component
 import { SeriesBar, SeriesMine } from '../components/SeriesMine'
 import { PlayerOverlay } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
-import { movieErrorMessage } from '../lib/errors'
+import { SideRail } from '../components/SideRail'
+import { seriesErrorMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useVideoPlayer } from '../lib/useVideoPlayer'
@@ -22,16 +23,16 @@ export function SeriesPage() {
   const series = useSeries(valid ? id : null, locale)
 
   if (!valid) return <FormError>{t('error.series_not_found')}</FormError>
-  if (series.isPending || (series.isError && series.isFetching)) return <MovieHeroFrame loadingText={t('series.loading')} />
+  if (series.isPending || (series.isError && series.isFetching)) return <MovieHeroFrame label={t('series.loadingRegion')} loadingText={t('series.loading')} />
   if (series.isError) {
     if (series.error instanceof ApiError && series.error.code === 'series_not_found') return <FormError>{t('error.series_not_found')}</FormError>
-    return <MovieHeroFrame loadingText={t('series.loading')} error={movieErrorMessage(t, series.error)} onRetry={() => void series.refetch()} />
+    return <MovieHeroFrame label={t('series.loadingRegion')} loadingText={t('series.loading')} error={seriesErrorMessage(t, series.error)} onRetry={() => void series.refetch()} />
   }
   return <SeriesLayout key={series.data.id} series={series.data} />
 }
 
 /**
- * DESIGN.md's movie page for a series. From 1024 px a sticky left rail (Mine
+ * DESIGN.md's movie page for a series. From 1024 px a left rail (Mine, sticky while it fits the window,
  * with the progress and up next, the facts) and the main column (overview,
  * seasons, cast). Narrower: one column, Mine first so the next episode is near;
  * under 600 px the action bar holds the status and the next episode's tick.
@@ -55,10 +56,10 @@ function SeriesLayout({ series: s }: { series: Series }) {
       <SeriesHero series={s} onPlayTrailer={playTrailer} />
       {wide ? (
         <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-10">
-          <div className="sticky top-20 -m-1 flex max-h-[calc(100dvh-6rem)] flex-col gap-4 overflow-y-auto p-1">
+          <SideRail>
             {mine}
             {facts}
-          </div>
+          </SideRail>
           {main}
         </div>
       ) : (

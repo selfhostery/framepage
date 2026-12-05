@@ -12,6 +12,7 @@ import { MyMovieBar } from '../components/MyMovieBar'
 import { RatingsCard } from '../components/RatingsCard'
 import { PlayerOverlay } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
+import { SideRail } from '../components/SideRail'
 import { movieErrorMessage } from '../lib/errors'
 import { hasFacts } from '../lib/movieFacts'
 import { useLocale } from '../lib/useLocale'
@@ -38,7 +39,7 @@ export function MoviePage() {
 }
 
 /**
- * The page under DESIGN.md's "The movie page". From 1024 px: a sticky left rail
+ * The page under DESIGN.md's "The movie page". From 1024 px: a left rail (sticky while it fits the window)
  * (Mine, Ratings, Facts) and the main column (overview, Cast & crew, More videos, Franchise).
  * Narrower: one column in reading order, the ratings first, Mine and the facts
  * last; under 600 px the action bar holds my own controls.
@@ -66,12 +67,11 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
       <MovieHero movie={m} onPlayTrailer={playTrailer} />
       {wide ? (
         <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-10">
-          {/* sticky: under the slim top bar; its own scroll if it is taller than the window */}
-          <div className="sticky top-20 -m-1 flex max-h-[calc(100dvh-6rem)] flex-col gap-4 overflow-y-auto p-1">
+          <SideRail>
             {mine}
             {ratings}
             {facts}
-          </div>
+          </SideRail>
           {main}
         </div>
       ) : (
