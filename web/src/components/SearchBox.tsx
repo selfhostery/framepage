@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import type { User } from '../api/auth'
 import { useAddToList, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
@@ -31,6 +31,7 @@ export function SearchBox({ user }: { user: User }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const preview = usePreview()
+  const location = useLocation()
 
   // The catalog answers at once, so it follows the typing closely; TMDB is
   // asked only when the typing pauses (every request to it is on purpose).
@@ -68,6 +69,14 @@ export function SearchBox({ user }: { user: User }) {
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
+
+  // Going to another page (the preview's page link, say) closes the list.
+  const [page, setPage] = useState(location.key)
+  if (page !== location.key) {
+    setPage(location.key)
+    setOpen(false)
+    setActive(-1)
+  }
 
   const openPreview = (m: SearchItem) => {
     setOpen(false)

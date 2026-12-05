@@ -46,10 +46,13 @@ export function PreviewDialog({
   const { t } = useTranslation()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Closed by its page link: the focus stays with the new page.
+  const leaving = useRef(false)
 
   // A native modal dialog keeps Tab inside and makes the page behind inert.
   // When it closes, focus goes back to where it was; if that element is gone
-  // (a search result row, say), to the search field.
+  // (a search result row, say), to the search field. Not after the page link:
+  // the search field would take the focus on the new page and open its list.
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
@@ -57,6 +60,7 @@ export function PreviewDialog({
     if (!dialog.open) dialog.showModal()
     closeRef.current?.focus()
     return () => {
+      if (leaving.current) return
       const back =
         before instanceof HTMLElement && before !== document.body && before.isConnected ? before : document.getElementById(SEARCH_INPUT_ID)
       back?.focus()
@@ -113,7 +117,13 @@ export function PreviewDialog({
               {m.overview && <p className="leading-relaxed">{m.overview}</p>}
               {actions}
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
-                <Link to={pageLink.to} onClick={onClose} className="text-accent-text hover:underline">
+                <Link
+                  to={pageLink.to}
+                  onClick={() => {
+                    leaving.current = true
+                    onClose()
+                  }}
+                  className="text-accent-text hover:underline">
                   {pageLink.text}
                 </Link>
                 <a href={tmdbLink.href} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">

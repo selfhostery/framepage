@@ -312,6 +312,34 @@ test('closing a preview opened from a search result focuses the search field', a
   await expect(search(page)).toBeFocused()
 })
 
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('going to the page from the preview closes the results', async ({ page }) => {
+    await signInAs(page, 'searcher')
+    await page.goto('/')
+    // A tap on a row, then the page link.
+    await search(page).fill('spirited')
+    await row(page, 'Spirited Away').click()
+    await page.getByRole('dialog', { name: 'Spirited Away' }).getByRole('link', { name: 'Open the movie page →' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(results(page)).toHaveCount(0)
+    await expect(search(page)).toHaveAttribute('aria-expanded', 'false')
+    await expect(search(page)).not.toBeFocused()
+
+    // From the keyboard: the preview opens with the focus in the field.
+    await search(page).fill('interstellar')
+    await expect(row(page, 'Interstellar')).toBeVisible()
+    await search(page).press('ArrowDown')
+    await search(page).press('Enter')
+    await page.getByRole('dialog', { name: 'Interstellar' }).getByRole('link', { name: 'Open the movie page →' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
+    await expect(results(page)).toHaveCount(0)
+    await expect(search(page)).not.toBeFocused()
+  })
+})
+
 test('Arrow keys and Enter never use TMDB results that are not on screen', async ({ page }) => {
   await signInAs(page, 'searcher')
   let release!: () => void
