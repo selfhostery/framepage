@@ -178,10 +178,15 @@ function RailLabel({ children }: { children: ReactNode }) {
   return <span className="w-full text-center leading-tight hyphens-auto [overflow-wrap:anywhere]">{children}</span>
 }
 
-function RailItem({ to, icon: I, active, children }: { to: string; icon: Icon; active: boolean; children: ReactNode }) {
+/**
+ * A rail item. Its short label may break with a soft hyphen, which would end up
+ * in the link's name (voice control, screen readers): the name is the full label.
+ */
+function RailItem({ to, icon: I, active, label, children }: { to: string; icon: Icon; active: boolean; label: string; children: ReactNode }) {
   return (
     <Link
       to={to}
+      aria-label={label}
       aria-current={active ? 'page' : undefined}
       className={cn('flex min-h-11 w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold [&_svg]:size-5', active ? activeClass : 'text-muted hover:bg-raised hover:text-text')}
     >
@@ -207,12 +212,12 @@ export function Rail({ user }: { user: User }) {
       <nav aria-label={t('nav.label')} className="min-h-0 w-full flex-1 overflow-y-auto px-2">
         <ul className="space-y-0.5">
           <li>
-            <RailItem to="/" icon={Clapperboard} active={isLibraryPath(path)}>
+            <RailItem to="/" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
               {t('nav.movies')}
             </RailItem>
           </li>
           <li>
-            <RailItem to="/series" icon={Tv} active={isSeriesPath(path)}>
+            <RailItem to="/series" icon={Tv} active={isSeriesPath(path)} label={t('nav.series')}>
               {t('nav.seriesShort')}
             </RailItem>
           </li>
@@ -222,6 +227,7 @@ export function Rail({ user }: { user: User }) {
                 type="button"
                 disabled
                 aria-disabled="true"
+                aria-label={t(key)}
                 className="flex min-h-11 w-full cursor-default flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold text-muted opacity-60 [&_svg]:size-5"
               >
                 <I strokeWidth={1.75} aria-hidden="true" />
@@ -233,12 +239,12 @@ export function Rail({ user }: { user: User }) {
         {user.role === 'admin' && (
           <ul className="mt-3 space-y-0.5 border-t border-line pt-3">
             <li>
-              <RailItem to="/catalog" icon={LayoutGrid} active={path.startsWith('/catalog')}>
+              <RailItem to="/catalog" icon={LayoutGrid} active={path.startsWith('/catalog')} label={t('nav.catalog')}>
                 {t('nav.catalog')}
               </RailItem>
             </li>
             <li>
-              <RailItem to="/users" icon={UserCog} active={path === '/users'}>
+              <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
                 {t('nav.usersShort')}
               </RailItem>
             </li>
