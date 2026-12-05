@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { setupKey, type SetupStatus } from './auth'
 import { api } from './client'
 
 /** The server's TMDB key as the administrator sees it (the key itself never leaves the server). */
@@ -25,8 +26,14 @@ export function useSetTMDBKey() {
       // A status read started before the change must not overwrite it.
       await qc.cancelQueries({ queryKey: tmdbKeyKey })
       qc.setQueryData(tmdbKeyKey, info)
+      setFooterTMDB(qc, true)
     },
   })
+}
+
+/** The footer's TMDB attribution follows the key at once (other users see it on their next visit). */
+function setFooterTMDB(qc: QueryClient, tmdb: boolean) {
+  qc.setQueryData<SetupStatus>(setupKey, (s) => s && { ...s, tmdb })
 }
 
 export function useDeleteTMDBKey() {
@@ -36,6 +43,7 @@ export function useDeleteTMDBKey() {
     onSuccess: async () => {
       await qc.cancelQueries({ queryKey: tmdbKeyKey })
       qc.setQueryData<TMDBKeyInfo>(tmdbKeyKey, { configured: false, format: null, last4: null, checkedAt: null })
+      setFooterTMDB(qc, false)
     },
   })
 }

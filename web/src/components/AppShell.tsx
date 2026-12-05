@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router'
 import { useShownPreferences, type User } from '../api/auth'
+import { AppFooter } from './AppFooter'
 import { Brand, Rail, Sidebar } from './AppNav'
 import { BottomBar } from './MobileNav'
 import { PreviewProvider } from './Preview'
@@ -39,9 +40,14 @@ export function AppShell({ user }: { user: User }) {
                 </div>
               </div>
             </header>
-            <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-10 max-[599px]:pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
+            <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-10">
               <Outlet />
             </main>
+            {/* Under the content, never fixed. On a phone it keeps clear of the bottom bar,
+                and of a page's action bar above it (its height is --toast-bottom, set while it shows). */}
+            <div className="border-t border-line">
+              <AppFooter className="mx-auto w-full max-w-6xl px-4 py-6 max-[599px]:pb-[max(calc(6.5rem+env(safe-area-inset-bottom,0px)),calc(var(--toast-bottom,0px)+1rem))]" />
+            </div>
           </div>
           <BottomBar user={user} />
         </div>

@@ -48,13 +48,25 @@ export const meKey = ['auth', 'me'] as const
  */
 export function clearAccountCache(qc: QueryClient) {
   qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'setup' && q.queryKey[0] !== 'auth' })
+  // The server's version is told to signed-in users only: ask again for the new account.
+  void qc.invalidateQueries({ queryKey: setupKey })
 }
 
-/** Whether the server still needs its administrator (first run). */
+/** What the app needs to know about the server before anything else (GET /api/setup). */
+export interface SetupStatus {
+  /** True until the administrator exists (first run). */
+  needsSetup: boolean
+  /** Whether the administrator has added a TMDB key: the footer then shows TMDB's attribution. */
+  tmdb: boolean
+  /** The server build, for a signed-in user only. */
+  version: string | null
+}
+
+/** Whether the server still needs its administrator (first run), and what the footer shows. */
 export function useSetupStatus() {
   return useQuery({
     queryKey: setupKey,
-    queryFn: () => api<{ needsSetup: boolean }>('/setup'),
+    queryFn: () => api<SetupStatus>('/setup'),
     staleTime: Infinity,
   })
 }
@@ -85,7 +97,7 @@ export function useSetup() {
       await qc.cancelQueries({ queryKey: meKey })
       clearAccountCache(qc)
       qc.setQueryData(meKey, user)
-      qc.setQueryData(setupKey, { needsSetup: false })
+      qc.setQueryData<SetupStatus>(setupKey, (s) => s && { ...s, needsSetup: false })
     },
   })
 }

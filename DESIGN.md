@@ -140,6 +140,12 @@ Live action, animation, anime and documentary ([docs/title-kinds.md](docs/title-
 - **Labels:** on a movie's or a series' hero, before the genres: small amber pills with navy text (`bg-amber`, `text-brand`). Live action alone has no label (the ordinary case). The administrator's catalog shows the same labels on `amber/20` under a row's title.
 - **Edit (administrators only):** a translucent white pill **Edit kinds** (pencil icon) after the labels opens a dialog from 600 px and a bottom sheet under it: the four kinds as checkboxes with a one-line hint each, **Save** (disabled with a message when nothing is chosen), **Cancel**, and **Back to automatic** when the kinds were set by hand; then the hero says "Kinds set by hand".
 
+## Footer (decided on 2026-12-05)
+
+- **Where:** at the end of every page, under the content and never fixed: across the content column (from the sidebar or rail to the edge), above a hairline (`line`), with the page's max width and gutters. On a phone its bottom padding keeps it clear of the bottom bar and of a page's action bar. On the sign-in, sign-up, first-run and new-password screens a compact, centered variant sits under the card.
+- **What:** `xs` text in `muted`. **Powered by Framepage** (semibold, `ink`; a link to the repository in a new tab) and, for signed-in users, the server's version after a middle dot (tabular figures). While the administrator has added a TMDB key, TMDB's attribution comes first: their logo, unchanged in shape and colour (TMDB's terms; their own colours read on both themes), 12 px tall so it is less prominent than Framepage's marks, linked to themoviedb.org, then their notice *"This product uses the TMDB API but is not endorsed or certified by TMDB."* Without a key there is no word about TMDB.
+- **Layout:** from 600 px the attribution on the left and Powered by on the right, in one row; under 600 px stacked, the attribution first.
+
 ## Screens (to be redesigned in this order)
 
 1. **Movie page:** as in [The movie page](#the-movie-page-approved-on-2026-12-01-c) above.

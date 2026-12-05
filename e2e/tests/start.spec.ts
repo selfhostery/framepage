@@ -16,7 +16,7 @@ test('the start page is my list, empty until a movie is added', async ({ page })
   await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
   await expect(page.getByText('Find a movie with the search at the top and add it to your list.')).toBeVisible()
   // The shell: the brand, the search field, Movies (my list) in the sidebar and the account menu.
-  await expect(page.getByRole('link', { name: 'Framepage' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Framepage', exact: true })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Search movies' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()

@@ -24,7 +24,7 @@ test.describe('signed out', () => {
     await page.route('**/api/registration', (route) => route.fulfill({ json: { open: false } }))
     await page.goto('/login')
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    await expect(page.getByRole('link')).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(0) // the footer's links aside
   })
 
   test('wrong password shows an error and keeps you signed out', async ({ page }) => {

@@ -323,6 +323,9 @@ func TestSetupStatusDatabaseError(t *testing.T) {
 	env, fs := newFlakyEnv(t)
 	fs.set("HasUsers", true)
 	expectInternal(t, env.newClient().do(t, http.MethodGet, "/api/setup", nil))
+	fs.set("HasUsers", false)
+	fs.set("GetTMDBKey", true)
+	expectInternal(t, env.newClient().do(t, http.MethodGet, "/api/setup", nil))
 }
 
 func TestSetupDatabaseErrors(t *testing.T) {

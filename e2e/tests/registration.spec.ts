@@ -126,7 +126,7 @@ test.describe('administrator and visitors, on the real switch', () => {
     const visitor = await context.newPage()
     await visitor.goto('/login')
     await expect(visitor.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    await expect(visitor.getByRole('link')).toHaveCount(0)
+    await expect(visitor.getByRole('main').getByRole('link')).toHaveCount(0) // the footer's links aside
 
     await visitor.goto('/register')
     await expect(visitor.getByRole('heading', { name: 'Registration is closed' })).toBeVisible()
