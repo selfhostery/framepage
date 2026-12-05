@@ -129,6 +129,34 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL('/?a=1')
   })
 
+  test('a session that ended elsewhere leads to sign-in, and back to the same page', async ({ page }) => {
+    // Its own session, ended on the server while this browser still holds its
+    // cookie (as when the password is reset on another device).
+    await startOwnSession(page, ADMIN.email, ADMIN.password)
+    await page.goto('/')
+    await expect(start(page)).toBeVisible()
+    await expect(page.getByRole('contentinfo')).toContainText('Version')
+    const cookies = await page.context().cookies()
+    expect((await page.request.post('/api/auth/logout', { headers: { 'Content-Type': 'application/json' } })).status()).toBe(204)
+    await page.context().addCookies(cookies)
+
+    // The next page asks the server for the user's data and gets 401: no error
+    // on the page, the sign-in page instead, and what was cached for the
+    // account (the footer's version from /api/setup too) is asked again.
+    const setupAgain = page.waitForResponse((r) => r.url().endsWith('/api/setup'))
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+    await expect(page).toHaveURL('/login?next=%2Fsettings')
+    await setupAgain
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+    await expect(page.getByRole('contentinfo')).not.toContainText('Version')
+
+    await signInWithForm(page, ADMIN.email, ADMIN.password)
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+    await expect(page).toHaveURL('/settings')
+  })
+
   test('if signing out fails, you stay signed in and see why', async ({ page }) => {
     await page.route('**/api/auth/logout', (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
