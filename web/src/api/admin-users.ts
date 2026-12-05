@@ -86,8 +86,9 @@ export function useResetPassword() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: { token: string; password: string }) => api<void>('/password-reset', post(input)),
-    // Every session of the account has ended, perhaps this browser's too. Here,
-    // not in the form: it runs even if the form is gone by the time the answer comes.
-    onSuccess: () => qc.invalidateQueries({ queryKey: meKey }),
+    // Every session of the account may have ended, perhaps this browser's too
+    // (also when the answer was lost after the server committed). Here, not in
+    // the form: it runs even if the form is gone by the time the answer comes.
+    onSettled: () => qc.invalidateQueries({ queryKey: meKey }),
   })
 }

@@ -116,7 +116,7 @@ test.describe('medium', () => {
       const nav = page.getByRole('navigation', { name: 'Основная навигация' })
       await expect(nav.getByRole('link', { name: /Пользо\u00AD?ватели/ })).toHaveAttribute('aria-current', 'page')
       // Every item's label fits its item: nothing sticks out of the highlight.
-      const items = nav.locator('a, button')
+      const items = nav.getByRole('link').or(nav.getByRole('button'))
       expect(await items.count()).toBeGreaterThan(5)
       for (const item of await items.all()) {
         const label = item.locator('span').last()
