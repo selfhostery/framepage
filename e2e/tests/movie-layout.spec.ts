@@ -3,8 +3,8 @@ import { movieId, type AccountKey } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
 // The movie page's layout (DESIGN.md, "The movie page"): the hero with a
-// backdrop, with a blurred poster or with neither; the sticky left rail on a
-// wide screen; the reading order on a narrow one; the phone's action bar.
+// backdrop, with a blurred poster or with neither; the left rail on a wide
+// screen (sticky while it fits the window); the reading order on a narrow one; the phone's action bar.
 // Interstellar has a backdrop, a poster and a franchise; Parasite has a poster
 // and no backdrop. The lists belong to accounts, so the bar's tests each have one.
 
@@ -94,7 +94,8 @@ test('with no pictures at all the hero is a calm ground and the title', async ({
 })
 
 test('the left rail stays in view beside the main column while the page scrolls', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 700 })
+  // Tall enough for the whole rail: it stays only while it fits the window.
+  await page.setViewportSize({ width: 1280, height: 1000 })
   await gotoMovie(page, INTERSTELLAR)
   const rail = mine(page).locator('xpath=..')
   expect(await rail.evaluate((el) => getComputedStyle(el).position)).toBe('sticky')
@@ -114,6 +115,24 @@ test('the left rail stays in view beside the main column while the page scrolls'
   const top = (await mine(page).boundingBox())!.y
   expect(top).toBeGreaterThan(40)
   expect(top).toBeLessThan(110)
+})
+
+test('a rail taller than the window scrolls with the page, without a scroll of its own', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await gotoMovie(page, INTERSTELLAR)
+  const rail = mine(page).locator('xpath=..')
+  const facts = page.getByRole('complementary', { name: 'About the movie' })
+  await expect(facts).toBeVisible()
+  await expect.poll(() => rail.evaluate((el) => getComputedStyle(el).position)).toBe('static')
+  expect(await rail.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  // Scrolling the page brings the bottom of the facts into the window.
+  const f = await box(page, facts)
+  await page.evaluate((y) => window.scrollTo(0, y), f.bottom - 580)
+  const now = (await facts.boundingBox())!
+  expect(now.y + now.height).toBeLessThanOrEqual(600)
+  // A taller window: the rail fits and stays again.
+  await page.setViewportSize({ width: 1280, height: 1400 })
+  await expect.poll(() => rail.evaluate((el) => getComputedStyle(el).position)).toBe('sticky')
 })
 
 test('on a phone the order is: hero, ratings, overview, cast and crew, franchise, mine, facts', async ({ page }) => {

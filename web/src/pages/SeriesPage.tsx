@@ -8,6 +8,7 @@ import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../component
 import { SeriesBar, SeriesMine } from '../components/SeriesMine'
 import { PlayerOverlay } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
+import { SideRail } from '../components/SideRail'
 import { seriesErrorMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -31,7 +32,7 @@ export function SeriesPage() {
 }
 
 /**
- * DESIGN.md's movie page for a series. From 1024 px a sticky left rail (Mine
+ * DESIGN.md's movie page for a series. From 1024 px a left rail (Mine, sticky while it fits the window,
  * with the progress and up next, the facts) and the main column (overview,
  * seasons, cast). Narrower: one column, Mine first so the next episode is near;
  * under 600 px the action bar holds the status and the next episode's tick.
@@ -55,10 +56,10 @@ function SeriesLayout({ series: s }: { series: Series }) {
       <SeriesHero series={s} onPlayTrailer={playTrailer} />
       {wide ? (
         <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-10">
-          <div className="sticky top-20 -m-1 flex max-h-[calc(100dvh-6rem)] flex-col gap-4 overflow-y-auto p-1">
+          <SideRail>
             {mine}
             {facts}
-          </div>
+          </SideRail>
           {main}
         </div>
       ) : (
