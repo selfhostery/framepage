@@ -83,6 +83,24 @@ test.describe('signed out', () => {
   })
 })
 
+test('on a short page the footer sits at the bottom, also on a phone', async ({ page }) => {
+  await signInAs(page, 'footerUser') // its list stays empty: a short page
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+    const f = (await footer(page).boundingBox())!
+    expect(f.y + f.height, `${width}: the footer ends where the window does`).toBeGreaterThanOrEqual(843)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width}: nothing to scroll`).toBeLessThanOrEqual(844)
+    if (width === 390) {
+      const bar = (await page.getByRole('navigation', { name: 'Quick navigation' }).boundingBox())!
+      const link = (await footer(page).getByRole('link', { name: 'Powered by Framepage' }).boundingBox())!
+      expect(link.y + link.height, 'its last line is above the bottom bar').toBeLessThanOrEqual(bar.y)
+      expect(bar.y - (link.y + link.height), 'and close to it').toBeLessThan(80)
+    }
+  }
+})
+
 test('on a phone the footer is not hidden behind the bottom bar or the action bar', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const pages = [

@@ -19,7 +19,8 @@ export function AppShell({ user }: { user: User }) {
   return (
     <ToastProvider>
       <PreviewProvider>
-        <div className="min-h-dvh min-[600px]:flex">
+        {/* A column on a phone, a row beside the sidebar or rail: either way the content column fills the height, so the footer sits at the bottom of a short page. */}
+        <div className="flex min-h-dvh flex-col min-[600px]:flex-row">
           <PreferencesSync preferences={preferences} />
           <Sidebar user={user} />
           <Rail user={user} />
