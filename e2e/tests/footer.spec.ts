@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { SIGNED_OUT } from './env'
+import { SIGNED_OUT, seriesPath } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
 // The footer (DESIGN.md, Footer): "Powered by Framepage" with the server's
@@ -8,6 +8,7 @@ import { gotoMovie, signInAs } from './fixtures'
 // administrator adding and deleting one, are in tmdb-key.spec.ts.
 
 const INTERSTELLAR = 157336
+const SEVERANCE = 95396
 const NOTICE = 'This product uses the TMDB API but is not endorsed or certified by TMDB.'
 
 const footer = (page: Page) => page.getByRole('contentinfo')
@@ -84,9 +85,23 @@ test.describe('signed out', () => {
 
 test('on a phone the footer is not hidden behind the bottom bar or the action bar', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const open of [() => page.goto('/'), () => gotoMovie(page, INTERSTELLAR)]) {
+  const pages = [
+    { open: () => page.goto('/'), bar: null },
+    { open: () => gotoMovie(page, INTERSTELLAR), bar: 'My movie' },
+    { open: () => page.goto(seriesPath(SEVERANCE)), bar: 'My series' },
+  ]
+  for (const { open, bar } of pages) {
     await open()
     await expect(footer(page).getByText(NOTICE)).toBeVisible()
+    if (bar) await expect(page.getByRole('toolbar', { name: bar })).toBeVisible()
+    // Only the page's usual space between the content and the footer: no extra room for the bar there.
+    // The page ends with its last visible part: no empty spacer after it.
+    const gap = await page.evaluate(() => {
+      const root = document.querySelector('main > *')!
+      const parts = [...root.children].filter((el) => el.getAttribute('aria-hidden') !== 'true' && el.getBoundingClientRect().height > 0)
+      return root.getBoundingClientRect().bottom - Math.max(...parts.map((el) => el.getBoundingClientRect().bottom))
+    })
+    expect(gap, 'empty space at the end of the page').toBeLessThan(8)
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     // Whatever is fixed at the bottom (the bottom bar, and the movie's action bar above it).
     const covered = await page.evaluate(() =>
@@ -100,8 +115,6 @@ test('on a phone the footer is not hidden behind the bottom bar or the action ba
     const link = (await footer(page).getByRole('link', { name: 'Powered by Framepage' }).boundingBox())!
     expect(link.y + link.height, 'the last line of the footer is above the bars').toBeLessThanOrEqual(covered)
   }
-  // On the movie page the action bar is there.
-  await expect(page.getByRole('toolbar', { name: 'My movie' })).toBeVisible()
   // Both links are easy to tap (DESIGN.md: 44 px).
   for (const name of ['Powered by Framepage', 'The Movie Database (TMDB)']) {
     const b = (await footer(page).getByRole('link', { name }).boundingBox())!
