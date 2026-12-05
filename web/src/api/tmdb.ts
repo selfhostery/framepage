@@ -26,14 +26,20 @@ export function useSetTMDBKey() {
       // A status read started before the change must not overwrite it.
       await qc.cancelQueries({ queryKey: tmdbKeyKey })
       qc.setQueryData(tmdbKeyKey, info)
-      setFooterTMDB(qc, true)
+      await setFooterTMDB(qc, true)
     },
   })
 }
 
-/** The footer's TMDB attribution follows the key at once (other users see it on their next visit). */
-function setFooterTMDB(qc: QueryClient, tmdb: boolean) {
+/**
+ * The footer's TMDB attribution follows the key at once (other users see it on
+ * their next visit). A status read still on its way (e.g. after signing in) must
+ * not bring the old value back, so it is cancelled, then asked for again.
+ */
+async function setFooterTMDB(qc: QueryClient, tmdb: boolean) {
+  await qc.cancelQueries({ queryKey: setupKey })
   qc.setQueryData<SetupStatus>(setupKey, (s) => s && { ...s, tmdb })
+  void qc.invalidateQueries({ queryKey: setupKey })
 }
 
 export function useDeleteTMDBKey() {
@@ -43,7 +49,7 @@ export function useDeleteTMDBKey() {
     onSuccess: async () => {
       await qc.cancelQueries({ queryKey: tmdbKeyKey })
       qc.setQueryData<TMDBKeyInfo>(tmdbKeyKey, { configured: false, format: null, last4: null, checkedAt: null })
-      setFooterTMDB(qc, false)
+      await setFooterTMDB(qc, false)
     },
   })
 }

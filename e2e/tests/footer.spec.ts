@@ -102,4 +102,9 @@ test('on a phone the footer is not hidden behind the bottom bar or the action ba
   }
   // On the movie page the action bar is there.
   await expect(page.getByRole('toolbar', { name: 'My movie' })).toBeVisible()
+  // Both links are easy to tap (DESIGN.md: 44 px).
+  for (const name of ['Powered by Framepage', 'The Movie Database (TMDB)']) {
+    const b = (await footer(page).getByRole('link', { name }).boundingBox())!
+    expect(b.height, name).toBeGreaterThanOrEqual(44)
+  }
 })
