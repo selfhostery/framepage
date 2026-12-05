@@ -89,6 +89,9 @@ export function useResetPassword() {
     // Every session of the account may have ended, perhaps this browser's too
     // (also when the answer was lost after the server committed). Here, not in
     // the form: it runs even if the form is gone by the time the answer comes.
-    onSettled: () => qc.invalidateQueries({ queryKey: meKey }),
+    // Not awaited: the form shows the answer at once, whatever /me takes.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: meKey })
+    },
   })
 }
