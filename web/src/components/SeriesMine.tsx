@@ -10,6 +10,7 @@ import { seriesErrorMessage } from '../lib/errors'
 import { formatRating } from '../lib/rating'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
+import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StarRating } from './StarRating'
@@ -232,14 +233,16 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
         <button
           type="button"
           disabled={remove.isPending}
-          onClick={() =>
+          onClick={(e) => {
+            // The button goes away with the entry: the focus moves to "Add to my list" in its place.
+            returnFocus(e.currentTarget)
             remove
               .mutateAsync()
               .then((removed) => toast.show(t('toast.removed', { title: s.title }), { label: t('toast.undo'), onClick: () => undo(removed) }))
               .catch((err: unknown) => {
                 if (!open.current) toast.show(t('toast.removeFailed', { title: s.title, reason: seriesErrorMessage(t, err) }))
               })
-          }
+          }}
           className="inline-flex min-h-8 items-center gap-1.5 font-semibold text-status-drop hover:underline [@media(pointer:coarse)]:min-h-11"
         >
           <Trash2 aria-hidden="true" strokeWidth={1.75} className="size-4" />

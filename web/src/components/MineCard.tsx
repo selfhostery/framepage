@@ -7,6 +7,7 @@ import { movieErrorMessage } from '../lib/errors'
 import { useAddMovie, useEntryEditing } from '../lib/entryEditing'
 import { formatRating } from '../lib/rating'
 import { useToast } from '../lib/toast'
+import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { AddToListButton } from './AddToListButton'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -125,7 +126,9 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
         <button
           type="button"
           disabled={remove.isPending}
-          onClick={() =>
+          onClick={(e) => {
+            // The button goes away with the entry: the focus moves to "Add to my list" in its place.
+            returnFocus(e.currentTarget)
             // mutateAsync, not per-call callbacks: those don't run once the user has left the page,
             // and the Undo toast must appear anyway (a failure is shown by remove.error while the page is open).
             remove
@@ -134,7 +137,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
               .catch((err: unknown) => {
                 if (!open.current) toast.show(t('toast.removeFailed', { title: m.title, reason: movieErrorMessage(t, err) }))
               })
-          }
+          }}
           className="inline-flex min-h-8 items-center gap-1.5 font-semibold text-status-drop hover:underline [@media(pointer:coarse)]:min-h-11"
         >
           <Trash2 aria-hidden="true" strokeWidth={1.75} className="size-4" />
