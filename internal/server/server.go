@@ -29,7 +29,13 @@ type DataStore interface {
 	RegisterUser(ctx context.Context, email, passwordHash string) (store.User, error)
 	UpdateProfile(ctx context.Context, userID int64, p store.Profile) (store.User, error)
 
-	CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error
+	UsersPage(ctx context.Context, query string, offset, limit int) ([]store.UserRow, int, error)
+	DeleteUser(ctx context.Context, id int64) error
+	CreatePasswordReset(ctx context.Context, userID int64, tokenHash string, now, expires time.Time) error
+	UserByPasswordReset(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
+	ResetPassword(ctx context.Context, tokenHash, passwordHash string, now time.Time) (store.User, error)
+
+	CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 
@@ -139,6 +145,9 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleCreateToken)))
 	mux.Handle("DELETE /api/me/tokens/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteToken)))
 
+	mux.HandleFunc("POST /api/password-reset/check", s.handleCheckPasswordReset)
+	mux.HandleFunc("POST /api/password-reset", s.handleResetPassword)
+
 	mux.HandleFunc("GET /api/registration", s.handleRegistrationStatus)
 	mux.HandleFunc("POST /api/register", s.handleRegister)
 	mux.Handle("PUT /api/admin/registration", s.requireAdmin(http.HandlerFunc(s.handleSetRegistration)))
@@ -153,6 +162,9 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/admin/catalog", s.requireAdmin(http.HandlerFunc(s.handleAdminCatalog)))
 	mux.Handle("PUT /api/admin/catalog/{id}/kinds", s.requireAdmin(http.HandlerFunc(s.handleSetKinds)))
 	mux.Handle("DELETE /api/admin/catalog/{id}/kinds", s.requireAdmin(http.HandlerFunc(s.handleResetKinds)))
+	mux.Handle("GET /api/admin/users", s.requireAdmin(http.HandlerFunc(s.handleAdminUsers)))
+	mux.Handle("DELETE /api/admin/users/{id}", s.requireAdmin(http.HandlerFunc(s.handleDeleteUser)))
+	mux.Handle("POST /api/admin/users/{id}/password-reset", s.requireAdmin(http.HandlerFunc(s.handleCreatePasswordReset)))
 	mux.Handle("GET /api/admin/people", s.requireAdmin(http.HandlerFunc(s.handleAdminPeople)))
 
 	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearchLocal)))

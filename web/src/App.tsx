@@ -10,6 +10,7 @@ import { MoviePage } from './pages/MoviePage'
 import { FranchisePage } from './pages/FranchisePage'
 import { PersonPage } from './pages/PersonPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { ServerSettingsPage } from './pages/ServerSettingsPage'
 import { SeasonPage } from './pages/SeasonPage'
@@ -17,13 +18,15 @@ import { SeriesListPage } from './pages/SeriesListPage'
 import { SeriesPage } from './pages/SeriesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SetupPage } from './pages/SetupPage'
+import { UsersPage } from './pages/UsersPage'
 import { Splash } from './pages/Splash'
 
 /**
  * Decides what the visitor sees:
  * - server without accounts → first-run setup (whatever the URL);
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
- * - signed in → the app (/settings for everyone, /server only for administrators).
+ * - /reset-password (a link from the administrator) is open to everyone;
+ * - signed in → the app (/settings for everyone, /server, /catalog and /users only for administrators).
  */
 export function App() {
   const setup = useSetupStatus()
@@ -50,6 +53,7 @@ export function App() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to={safeNext(next)} replace /> : <LoginPage />} />
       <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={user ? <AppShell user={user} /> : <Navigate to={loginTarget} replace />}>
         <Route index element={<HomePage />} />
         <Route path="movies/:id" element={<MoviePage />} />
@@ -65,6 +69,7 @@ export function App() {
         {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
         {user?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
         {user?.role === 'admin' && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
+        {user?.role === 'admin' && <Route path="users" element={<UsersPage me={user} />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

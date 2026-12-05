@@ -210,6 +210,10 @@ export const ACCOUNT_KEYS = [
   'focusAdd',
   'focusSeries',
   'focusTokens',
+  // users.spec.ts: the administrator resets the password of one and deletes another.
+  'usersList',
+  'usersReset',
+  'usersDelete',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

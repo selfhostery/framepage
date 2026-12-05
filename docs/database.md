@@ -8,6 +8,7 @@ Framepage keeps everything in one SQLite file, `framepage.db` in the data folder
 erDiagram
     users ||--o{ sessions : "signs in as"
     users ||--o{ access_tokens : "creates"
+    users ||--o| password_resets : "may reset with"
     users ||--o{ list_entries : "keeps in a list"
     users ||--o{ poster_choices : "picks posters"
     users ||--o{ episode_watches : "watched"
@@ -41,6 +42,13 @@ erDiagram
         TEXT locale "ru | en | NULL = not chosen"
         TEXT theme "system | light | dark"
         TEXT created_at
+        TEXT last_sign_in_at "NULL = none recorded"
+    }
+    password_resets {
+        INTEGER user_id PK,FK
+        TEXT token_hash UK "SHA-256 of the token"
+        TEXT created_at
+        TEXT expires_at
     }
     sessions {
         TEXT id PK "SHA-256 of the cookie token"
@@ -259,7 +267,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -275,11 +283,11 @@ These apply to Framepage's own tables. `goose_db_version` belongs to goose and f
 
 ### `users` — accounts
 
-Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferences.sql`. The first account, created by `POST /api/setup`, is the administrator.
+Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`. The first account, created by `POST /api/setup`, is the administrator.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `id` | INTEGER | primary key | account id, used in the API |
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | account id, used in the API; never given to another account after this one is deleted, so a late delete from an old page can't hit a newer account |
 | `email` | TEXT | not null, unique | the account name; trimmed and lower-cased before it is stored, so unique regardless of case |
 | `display_name` | TEXT | not null, default `''` | the name shown in the interface; `''` = not set, clients show the e-mail |
 | `password_hash` | TEXT | not null | argon2id hash in PHC format, with its parameters; never sent to clients |
@@ -287,15 +295,16 @@ Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferen
 | `locale` | TEXT | nullable, `ru` or `en` | the interface language the user chose; `NULL` = not chosen yet, clients use the browser's language |
 | `theme` | TEXT | not null, default `system`, `system`, `light` or `dark` | the interface theme; `system` follows the device's light or dark setting |
 | `created_at` | TEXT | not null, default now | when the account was created |
+| `last_sign_in_at` | TEXT | | when the account last signed in (setup and sign-up count), written with the new session; `NULL` = none recorded (also for sign-ins before `0020`) |
 
-`display_name`, `locale` and `theme` are changed by `PATCH /api/me`. Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`.
+`display_name`, `locale` and `theme` are changed by `PATCH /api/me`. Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced only through a reset link (`password_resets`). Deleting an account (the administrator, `DELETE /api/admin/users/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
 
 Example rows:
 
-| id | email | display_name | password_hash | role | locale | theme | created_at |
-|---|---|---|---|---|---|---|---|
-| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` |
-| 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` |
+| id | email | display_name | password_hash | role | locale | theme | created_at | last_sign_in_at |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` |
+| 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` | `NULL` |
 
 ### `sessions` — signed-in browsers
 
@@ -340,6 +349,25 @@ Example row:
 | id | user_id | name | token_hash | scopes | created_at | expires_at | last_used_at |
 |---|---|---|---|---|---|---|---|
 | 1 | 2 | `Claude Code on the laptop` | `e3b0c44298fc1c14…` (64 hex) | `["read","write"]` | `2026-11-30T09:00:00.000Z` | `2027-02-28T09:00:00.000Z` | `2026-11-30T10:15:00.000Z` |
+
+### `password_resets` — links to set a new password
+
+Added in `0020_user_management.sql`. There is no e-mail yet, so the administrator makes a one-time link (`POST /api/admin/users/{id}/password-reset`) and gives it to the user. Like sessions, the table stores only the SHA-256 of the link's token.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `user_id` | INTEGER | primary key, → `users.id`, `ON DELETE CASCADE` | whose password the link resets; one link per account, so a new link replaces the old one |
+| `token_hash` | TEXT | not null, unique | SHA-256 of the link's token, 64 hex characters |
+| `created_at` | TEXT | not null | when the administrator made the link |
+| `expires_at` | TEXT | not null | 24 hours later; an expired link no longer works |
+
+Using the link deletes the row in the same transaction that replaces the password and deletes the account's sessions and access tokens, so a link works once. The hourly cleanup deletes expired links.
+
+Example row:
+
+| user_id | token_hash | created_at | expires_at |
+|---|---|---|---|
+| 2 | `2c26b46b68ffc68f…` (64 hex) | `2026-12-05T10:00:00.000Z` | `2026-12-06T10:00:00.000Z` |
 
 ### `titles` — the shared catalog
 
@@ -788,7 +816,7 @@ Added in `0004_login_attempts.sql`. Counts failed sign-ins to stop password gues
 | `window_start` | TEXT | not null | when the first of them happened; failures add up for 15 minutes from here, then the count starts over |
 | `locked_until` | TEXT | nullable | sign-in is refused until this time; `NULL` = not locked |
 
-When `failures` reaches the limit (the administrator's `login_max_attempts` for an e-mail, 4 times as many for an address), `locked_until` is set 15 minutes ahead. A successful sign-in deletes the e-mail's row. A row whose window and lock have both passed is useless and is deleted by the hourly cleanup (which also deletes expired sessions). The counters live in the database, so restarting the server doesn't reset them.
+When `failures` reaches the limit (the administrator's `login_max_attempts` for an e-mail, 4 times as many for an address), `locked_until` is set 15 minutes ahead. A successful sign-in deletes the e-mail's row. A row whose window and lock have both passed is useless and is deleted by the hourly cleanup (which also deletes expired sessions and password reset links). The counters live in the database, so restarting the server doesn't reset them.
 
 Example rows (the limit for an e-mail is 5):
 
@@ -870,3 +898,4 @@ Example rows on a fresh database:
 | `0017_series.sql` | TV series: `series`, `seasons`, `season_texts`, `episodes`, `episode_texts`, and `credits.episodes` (how many episodes a person is in); a series itself is a `titles` row of the type `series` |
 | `0018_series_progress.sql` | `list_entries.status` also takes `watching` and `paused` (the table is rebuilt for the new `CHECK`); `episode_watches` |
 | `0019_title_kinds.sql` | `title_kinds` (live action, animation, anime, documentary) and `titles.kinds_set_at`; fills the kinds of the titles already in the catalog by the rule, from their English genres and original language |
+| `0020_user_management.sql` | `users.last_sign_in_at`; `password_resets` (the administrator's one-time links to set a new password) |

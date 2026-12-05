@@ -1,0 +1,133 @@
+import { expect, test, type Page } from '@playwright/test'
+import { ADMIN, account, newPassword, type AccountKey } from './env'
+import { signInAs, signInWithForm } from './fixtures'
+
+// The administrator's list of users: a password reset link and deleting an
+// account. Tests start as the shared administrator; every test works on an
+// account of its own (env.ts), since a reset or a deletion changes it for good.
+
+/** Opens Users from the navigation and narrows the list to one account. */
+async function openUsers(page: Page, email: string) {
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Users' }).click()
+  await expect(page).toHaveURL(/\/users$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(email)
+  await expect(page.getByText('1 user', { exact: true })).toBeVisible()
+}
+
+const row = (page: Page, email: string) => page.getByRole('list', { name: 'Users' }).getByRole('listitem').filter({ hasText: email })
+
+test('the list shows every account with its dates, and the administrator can’t delete themselves', async ({ page }) => {
+  const a = account('usersList')
+  await openUsers(page, a.email)
+  const r = row(page, a.email)
+  await expect(r).toContainText('Joined')
+  await expect(r).toContainText('last signed in')
+  await expect(r).toContainText('0 titles in the list')
+  await expect(r.getByRole('button', { name: `Delete ${a.email}` })).toBeEnabled()
+
+  await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(ADMIN.email)
+  const me = row(page, ADMIN.email)
+  await expect(me).toContainText('Administrator')
+  await expect(me).toContainText('You')
+  await expect(me).toContainText('You can’t delete your own account.')
+  await expect(me.getByRole('button', { name: `Delete ${ADMIN.email}` })).toBeDisabled()
+
+  await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill('nobody-like-this')
+  await expect(page.getByText('No one matches the search.')).toBeVisible()
+})
+
+test('a reset link: the user sets a new password, is signed out everywhere and signs in with it', async ({ page, browser }) => {
+  const key: AccountKey = 'usersReset'
+  // The user is signed in on another device; the reset must end that session.
+  const device = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  const devicePage = await device.newPage()
+  const a = await signInAs(devicePage, key)
+  await devicePage.goto('/')
+  await expect(devicePage.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+
+  // The administrator makes the link and copies it. The test stand is plain
+  // http on a host name, where browsers have no clipboard: use a stand-in that
+  // remembers the text.
+  await page.addInitScript(() => {
+    let copied = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => ((copied = text), Promise.resolve()), readText: () => Promise.resolve(copied) },
+    })
+  })
+  await openUsers(page, a.email)
+  await row(page, a.email).getByRole('button', { name: `Reset the password of ${a.email}` }).click()
+  const dialog = page.getByRole('dialog', { name: `New password for ${a.email}` })
+  await expect(dialog).toContainText('A link made earlier stops working.')
+  await dialog.getByRole('button', { name: 'Make a link' }).click()
+  await expect(dialog).toContainText('The link is shown only now.')
+  const link = (await dialog.getByLabel('Password reset link').textContent()) ?? ''
+  expect(link).toMatch(/\/reset-password#[\w-]{40,}$/)
+  await dialog.getByRole('button', { name: 'Copy' }).click()
+  await expect(dialog.getByRole('button', { name: '✓ Copied' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toBeHidden()
+
+  // The user opens it signed out, on a fresh browser.
+  const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  const v = await visitor.newPage()
+  await v.goto(link)
+  await expect(v.getByRole('heading', { name: 'Set a new password' })).toBeVisible()
+  await expect(v.getByText(`For ${a.email}`)).toBeVisible()
+  // The usual password rules.
+  await v.getByLabel('New password').fill('short')
+  await v.getByLabel('Repeat password').fill('short')
+  await v.getByRole('button', { name: 'Save the password' }).click()
+  await expect(v.getByLabel('New password')).toBeFocused()
+  const fresh = newPassword()
+  await v.getByLabel('New password').fill(fresh)
+  await v.getByLabel('Repeat password').fill(fresh)
+  await v.getByRole('button', { name: 'Save the password' }).click()
+  await expect(v.getByRole('heading', { name: 'Password changed' })).toBeVisible()
+
+  // Signed out on the other device.
+  await devicePage.reload()
+  await expect(devicePage.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await device.close()
+
+  // Signing in with the new password works.
+  await v.getByRole('link', { name: 'Sign in' }).click()
+  await signInWithForm(v, a.email, fresh)
+  await expect(v.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+
+  // The link works once. (A link that doesn't work counts as a failed sign-in
+  // from this address: see the budget in login-lock.spec.ts.)
+  await v.goto(link)
+  await expect(v.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible()
+  await visitor.close()
+})
+
+test('deleting an account asks first, then the account is gone', async ({ page, browser }) => {
+  const a = account('usersDelete')
+  await openUsers(page, a.email)
+  const del = row(page, a.email).getByRole('button', { name: `Delete ${a.email}` })
+
+  // Cancel keeps it.
+  await del.click()
+  const ask = page.getByRole('dialog', { name: `Delete ${a.email}?` })
+  await expect(ask).toContainText('This can’t be undone.')
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(ask).toBeHidden()
+  await expect(row(page, a.email)).toBeVisible()
+
+  await del.click()
+  await ask.getByRole('button', { name: 'Delete account' }).click()
+  await expect(page.getByText(`${a.email} is deleted`)).toBeVisible()
+  await expect(page.getByText('No one matches the search.')).toBeVisible()
+
+  // Its sign-in no longer works (one failed sign-in: see the budget in login-lock.spec.ts).
+  const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  const v = await visitor.newPage()
+  await v.goto('/login')
+  await signInWithForm(v, a.email, a.password)
+  await expect(v.getByRole('alert')).toHaveText('Wrong e-mail or password.')
+  await visitor.close()
+})

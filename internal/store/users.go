@@ -14,6 +14,9 @@ var (
 	ErrAlreadySetUp = errors.New("store: an administrator already exists")
 	ErrEmailTaken   = errors.New("store: e-mail is already in use")
 	ErrEntryExists  = errors.New("store: the work is already in the list")
+	// ErrPasswordChanged: the account's password changed (or the account is
+	// gone) since the sign-in checked it, so no session is created.
+	ErrPasswordChanged = errors.New("store: the password changed during sign-in")
 	// ErrRatingNotAllowed: a planned work can't have a rating (see RatingAllowed).
 	ErrRatingNotAllowed = errors.New("store: a planned work has no rating")
 )
@@ -188,12 +191,34 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p Profile) (Use
 	return s.UserByID(ctx, userID)
 }
 
-// CreateSession stores a signed-in session (tokenHash = auth.HashToken(cookie)).
-func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-		tokenHash, userID, formatTime(now), formatTime(expires))
-	return err
+// CreateSession stores a signed-in session (tokenHash = auth.HashToken(cookie))
+// and records it as the account's last sign-in, in one transaction. The
+// session is created only while the account's password is still passwordHash,
+// the one the sign-in was checked against: a sign-in that checked the old
+// password while a reset replaced it gets ErrPasswordChanged instead of a
+// session that would outlive the reset.
+func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO sessions (id, user_id, created_at, expires_at)
+		SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ?`,
+		tokenHash, formatTime(now), formatTime(expires), userID, passwordHash)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrPasswordChanged
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET last_sign_in_at = ? WHERE id = ?`, formatTime(now), userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UserBySession returns the account of a live session, or ErrNotFound when
