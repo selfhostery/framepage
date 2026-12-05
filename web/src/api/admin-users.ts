@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { meKey } from './auth'
 import { api, post } from './client'
 
 /** An account as the administrator's list of users shows it. */
@@ -82,7 +83,11 @@ export function useCheckPasswordReset(token: string) {
 }
 
 export function useResetPassword() {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: { token: string; password: string }) => api<void>('/password-reset', post(input)),
+    // Every session of the account has ended, perhaps this browser's too. Here,
+    // not in the form: it runs even if the form is gone by the time the answer comes.
+    onSuccess: () => qc.invalidateQueries({ queryKey: meKey }),
   })
 }

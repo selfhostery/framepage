@@ -2,9 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
 import { useCheckPasswordReset, useResetPassword } from '../api/admin-users'
-import { meKey } from '../api/auth'
 import { ApiError } from '../api/client'
 import { AuthLayout } from '../components/AuthLayout'
 import { PasswordRules } from '../components/PasswordRules'
@@ -30,7 +28,6 @@ export function ResetPasswordPage() {
 
 function ResetForm({ token }: { token: string }) {
   const { t } = useTranslation()
-  const qc = useQueryClient()
   const check = useCheckPasswordReset(token)
   const reset = useResetPassword()
   const [form, setForm] = useState({ password: '', password2: '' })
@@ -94,11 +91,7 @@ function ResetForm({ token }: { token: string }) {
       if (input instanceof HTMLInputElement) input.focus()
       return
     }
-    reset.mutate(
-      { token, password: form.password },
-      // Every session of the account has ended, perhaps this browser's too.
-      { onSuccess: () => void qc.invalidateQueries({ queryKey: meKey }) },
-    )
+    reset.mutate({ token, password: form.password })
   }
 
   const serverFields = reset.error instanceof ApiError && reset.error.code === 'validation_failed' ? reset.error.fields : {}
