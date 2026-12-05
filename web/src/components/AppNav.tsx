@@ -169,6 +169,15 @@ export function Sidebar({ user }: { user: User }) {
   )
 }
 
+/**
+ * A label under a rail icon. The rail is narrow, so a long word wraps inside
+ * the item instead of running out of it: hyphenated where the browser knows
+ * the language (or at a soft hyphen in the text), else broken anywhere.
+ */
+function RailLabel({ children }: { children: ReactNode }) {
+  return <span className="w-full text-center leading-tight hyphens-auto [overflow-wrap:anywhere]">{children}</span>
+}
+
 function RailItem({ to, icon: I, active, children }: { to: string; icon: Icon; active: boolean; children: ReactNode }) {
   return (
     <Link
@@ -177,7 +186,7 @@ function RailItem({ to, icon: I, active, children }: { to: string; icon: Icon; a
       className={cn('flex min-h-11 w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold [&_svg]:size-5', active ? activeClass : 'text-muted hover:bg-raised hover:text-text')}
     >
       <I strokeWidth={1.75} aria-hidden="true" />
-      {children}
+      <RailLabel>{children}</RailLabel>
     </Link>
   )
 }
@@ -216,7 +225,7 @@ export function Rail({ user }: { user: User }) {
                 className="flex min-h-11 w-full cursor-default flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold text-muted opacity-60 [&_svg]:size-5"
               >
                 <I strokeWidth={1.75} aria-hidden="true" />
-                {t(key)}
+                <RailLabel>{t(key)}</RailLabel>
               </button>
             </li>
           ))}
@@ -230,7 +239,7 @@ export function Rail({ user }: { user: User }) {
             </li>
             <li>
               <RailItem to="/users" icon={UserCog} active={path === '/users'}>
-                {t('nav.users')}
+                {t('nav.usersShort')}
               </RailItem>
             </li>
           </ul>

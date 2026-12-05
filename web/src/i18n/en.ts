@@ -563,6 +563,8 @@ export const en = {
   'list.kindEmpty': 'Nothing of this kind in your list yet',
   'catalog.kindEmpty': 'Nothing of this kind in the catalog.',
   'nav.users': 'Users',
+  // In the narrow icon rail: put a soft hyphen (\u00AD) where a long word may break.
+  'nav.usersShort': 'Users',
   'users.title': 'Users',
   'users.about': 'Everyone with an account on this server. You can make a link for someone to set a new password, or delete an account with everything in it.',
   'users.search': 'Search by e-mail or name',

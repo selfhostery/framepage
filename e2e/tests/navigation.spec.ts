@@ -108,6 +108,26 @@ test.describe('medium', () => {
     expect(await noOverflow(page)).toBe(true)
   })
 
+  test.describe('in Russian', () => {
+    test.use({ locale: 'ru-RU' })
+
+    test('long labels stay inside their rail items', async ({ page }) => {
+      await page.goto('/users')
+      const nav = page.getByRole('navigation', { name: 'Основная навигация' })
+      await expect(nav.getByRole('link', { name: /Пользо\u00AD?ватели/ })).toHaveAttribute('aria-current', 'page')
+      // Every item's label fits its item: nothing sticks out of the highlight.
+      const items = nav.locator('a, button')
+      expect(await items.count()).toBeGreaterThan(5)
+      for (const item of await items.all()) {
+        const label = item.locator('span').last()
+        const [i, l] = [(await item.boundingBox())!, (await label.boundingBox())!]
+        expect(l.x).toBeGreaterThanOrEqual(i.x)
+        expect(l.x + l.width).toBeLessThanOrEqual(i.x + i.width + 0.5)
+        expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      }
+    })
+  })
+
   test('a regular user has no Catalog or Server in the rail', async ({ page }) => {
     await signInAs(page, 'searcher')
     await page.goto('/')
