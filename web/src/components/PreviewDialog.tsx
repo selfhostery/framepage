@@ -31,6 +31,7 @@ export function PreviewDialog({
   actions,
   pageLink,
   tmdbLink,
+  errorText = movieErrorMessage,
 }: {
   query: { data?: PreviewTitle; isPending: boolean; isError: boolean; error: unknown }
   onClose: () => void
@@ -42,6 +43,8 @@ export function PreviewDialog({
   actions: ReactNode
   pageLink: { to: string; text: string }
   tmdbLink: { href: string; text: string }
+  /** The text of a failure (a series' differs from a movie's). */
+  errorText?: typeof movieErrorMessage
 }) {
   const { t } = useTranslation()
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -104,7 +107,7 @@ export function PreviewDialog({
           <p className="px-6 pb-6 text-muted">{t('common.loading')}</p>
         ) : query.isError ? (
           <div className="px-6 pb-6">
-            <FormError>{movieErrorMessage(t, query.error)}</FormError>
+            <FormError>{errorText(t, query.error)}</FormError>
           </div>
         ) : m ? (
           <div className="relative -mt-20 flex flex-wrap gap-5 px-6 pb-6">
@@ -139,11 +142,23 @@ export function PreviewDialog({
 }
 
 /** "In your list: <status>", "Adding…" or the add button, with the add error above. */
-export function PreviewActions({ error, inList, adding, button }: { error: unknown; inList: ReactNode; adding: boolean; button: ReactNode }) {
+export function PreviewActions({
+  error,
+  inList,
+  adding,
+  button,
+  errorText = movieErrorMessage,
+}: {
+  error: unknown
+  inList: ReactNode
+  adding: boolean
+  button: ReactNode
+  errorText?: typeof movieErrorMessage
+}) {
   const { t } = useTranslation()
   return (
     <>
-      <FormError>{error ? movieErrorMessage(t, error) : null}</FormError>
+      <FormError>{error ? errorText(t, error) : null}</FormError>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {inList ? (
           // tabIndex -1: the focus lands here when adding replaces the "Add" button with it.

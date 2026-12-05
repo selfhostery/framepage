@@ -115,12 +115,26 @@ test.describe('on a phone', () => {
     await signInAs(page, 'seriesPhone')
     await page.goto(seriesPath(SEVERANCE))
     const bar = page.getByRole('toolbar', { name: 'My series' })
+    await expect(bar).toContainText('This series isn’t in your list.')
     await bar.getByRole('button', { name: 'S1 E1 watched' }).click()
     await expect(bar.getByRole('button', { name: /^Status Watching/ })).toBeVisible()
     await expect(bar.getByRole('button', { name: 'S1 E2 watched' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Quick navigation' }).getByRole('link', { name: 'Series' })).toHaveAttribute('aria-current', 'page')
     // Nothing scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  test.describe('in Russian', () => {
+    test.use({ locale: 'ru-RU' })
+
+    test('the action bar speaks of a series, not a movie', async ({ page }) => {
+      // Only looks: the account's list stays empty.
+      await signInAs(page, 'searcher')
+      await page.goto(seriesPath(SEVERANCE))
+      const bar = page.getByRole('toolbar', { name: 'Мой сериал' })
+      await expect(bar).toContainText('Этого сериала нет в вашем списке.')
+      await expect(page.getByRole('main').getByText(/фильм/i)).toHaveCount(0)
+    })
   })
 })
 

@@ -8,7 +8,7 @@ import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../component
 import { SeriesBar, SeriesMine } from '../components/SeriesMine'
 import { PlayerOverlay } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
-import { movieErrorMessage } from '../lib/errors'
+import { seriesErrorMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useVideoPlayer } from '../lib/useVideoPlayer'
@@ -22,10 +22,10 @@ export function SeriesPage() {
   const series = useSeries(valid ? id : null, locale)
 
   if (!valid) return <FormError>{t('error.series_not_found')}</FormError>
-  if (series.isPending || (series.isError && series.isFetching)) return <MovieHeroFrame loadingText={t('series.loading')} />
+  if (series.isPending || (series.isError && series.isFetching)) return <MovieHeroFrame label={t('series.loadingRegion')} loadingText={t('series.loading')} />
   if (series.isError) {
     if (series.error instanceof ApiError && series.error.code === 'series_not_found') return <FormError>{t('error.series_not_found')}</FormError>
-    return <MovieHeroFrame loadingText={t('series.loading')} error={movieErrorMessage(t, series.error)} onRetry={() => void series.refetch()} />
+    return <MovieHeroFrame label={t('series.loadingRegion')} loadingText={t('series.loading')} error={seriesErrorMessage(t, series.error)} onRetry={() => void series.refetch()} />
   }
   return <SeriesLayout key={series.data.id} series={series.data} />
 }
