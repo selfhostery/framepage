@@ -323,6 +323,12 @@ func TestSetupStatusDatabaseError(t *testing.T) {
 	env, fs := newFlakyEnv(t)
 	fs.set("HasUsers", true)
 	expectInternal(t, env.newClient().do(t, http.MethodGet, "/api/setup", nil))
+	// A key that can't be read only hides the footer's attribution: the app still starts.
+	fs.set("HasUsers", false)
+	fs.set("GetTMDBKey", true)
+	if b, _ := setupStatus(t, env.newClient()); !b.NeedsSetup || b.TMDB {
+		t.Fatalf("with an unreadable key: %+v", b)
+	}
 }
 
 func TestSetupDatabaseErrors(t *testing.T) {

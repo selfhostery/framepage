@@ -38,7 +38,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
 
     // The menu closes after the choice, and the way back is the logo.
     await expect(page.getByRole('menu')).toHaveCount(0)
-    await page.getByRole('link', { name: 'Framepage' }).click()
+    await page.getByRole('link', { name: 'Framepage', exact: true }).click()
     await expect(page).toHaveURL('/')
   })
 

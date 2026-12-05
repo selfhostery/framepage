@@ -31,7 +31,7 @@ test.describe('expanded', () => {
     await expect(library.getByRole('link', { name: 'TV Series' })).toHaveAttribute('href', '/series')
     await expect(library.getByRole('link')).toHaveCount(2)
     // The brand and the search are in the shell; the page is beside the sidebar.
-    await expect(page.getByRole('link', { name: 'Framepage' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Framepage', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
     await expect(page.getByRole('combobox', { name: 'Search movies' })).toBeVisible()
     const box = (await page.getByRole('complementary').boundingBox())!
@@ -153,7 +153,7 @@ test.describe('compact', () => {
     const box = (await bar.boundingBox())!
     expect(box.y + box.height).toBeCloseTo(800, 0)
     expect(box.height).toBeGreaterThanOrEqual(44)
-    await expect(page.getByRole('link', { name: 'Framepage' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Framepage', exact: true })).toBeVisible()
     expect(await noOverflow(page)).toBe(true)
   })
 
@@ -217,13 +217,15 @@ test.describe('compact', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const bar = (await page.getByRole('navigation', { name: 'Quick navigation' }).boundingBox())!
-    const main = (await page.getByRole('main').boundingBox())!
-    const lastBottom = await page.getByRole('main').evaluate((el) => {
+    // The page ends with the footer: its last line stays above the bar, and its
+    // bottom padding reaches under it.
+    const footer = (await page.getByRole('contentinfo').boundingBox())!
+    const lastBottom = await page.getByRole('contentinfo').evaluate((el) => {
       const last = el.querySelector(':scope > *:last-child') as HTMLElement
       return last.getBoundingClientRect().bottom
     })
     expect(lastBottom).toBeLessThanOrEqual(bar.y)
-    expect(main.y + main.height).toBeGreaterThan(bar.y)
+    expect(footer.y + footer.height).toBeGreaterThan(bar.y)
   })
 })
 

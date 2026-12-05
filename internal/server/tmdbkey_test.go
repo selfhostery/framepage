@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"framepage/internal/tmdb/tmdbfake"
+	"framepage/internal/version"
 )
 
 type tmdbKeyBody struct {
@@ -277,5 +279,65 @@ func TestTMDBKeyUnreadableStoredValue(t *testing.T) {
 	expectStatus(t, putTMDBKey(admin, t, tmdbfake.ValidToken), http.StatusOK)
 	if b := getTMDBKey(t, admin); !b.Configured {
 		t.Fatal("a new key must replace the damaged value")
+	}
+}
+
+type setupStatusBody struct {
+	NeedsSetup bool    `json:"needsSetup"`
+	TMDB       bool    `json:"tmdb"`
+	Version    *string `json:"version"`
+}
+
+func setupStatus(t *testing.T, c *client) (setupStatusBody, string) {
+	t.Helper()
+	resp := c.do(t, http.MethodGet, "/api/setup", nil)
+	expectStatus(t, resp, http.StatusOK)
+	raw := readBody(t, resp)
+	var b setupStatusBody
+	if err := json.Unmarshal([]byte(raw), &b); err != nil {
+		t.Fatalf("%v: %s", err, raw)
+	}
+	return b, raw
+}
+
+// The footer's TMDB attribution follows the key: everyone (also a visitor on
+// the sign-in page) learns whether one is set and nothing about the key; the
+// version only a signed-in user.
+func TestSetupStatusTellsWhetherTMDBKeyIsSet(t *testing.T) {
+	env := newTestEnv(t)
+	visitor := env.newClient()
+	if b, _ := setupStatus(t, visitor); !b.NeedsSetup || b.TMDB || b.Version != nil {
+		t.Fatalf("fresh server: %+v", b)
+	}
+
+	admin := env.setupAdmin(t)
+	expectStatus(t, admin.do(t, http.MethodPut, "/api/admin/registration", map[string]bool{"open": true}), http.StatusOK)
+	user := env.registerUser(t, "reader@example.com", goodPassword)
+	clients := map[string]*client{"admin": admin, "user": user, "visitor": visitor}
+	for name, c := range clients {
+		if b, _ := setupStatus(t, c); b.NeedsSetup || b.TMDB {
+			t.Fatalf("%s, no key: %+v", name, b)
+		}
+	}
+
+	expectStatus(t, putTMDBKey(admin, t, tmdbfake.ValidAPIKey), http.StatusOK)
+	k := tmdbfake.ValidAPIKey
+	for name, c := range clients {
+		b, raw := setupStatus(t, c)
+		if !b.TMDB {
+			t.Fatalf("%s, key set: %+v", name, b)
+		}
+		signedIn := name != "visitor"
+		if signedIn != (b.Version != nil) || (signedIn && *b.Version != version.Version) {
+			t.Fatalf("%s: version = %v", name, b.Version)
+		}
+		if strings.Contains(raw, k[:8]) || strings.Contains(raw, k[len(k)-4:]) || strings.Contains(raw, "api_key") {
+			t.Fatalf("%s: the answer tells about the key: %s", name, raw)
+		}
+	}
+
+	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)
+	if b, _ := setupStatus(t, user); b.TMDB {
+		t.Fatalf("after deleting the key: %+v", b)
 	}
 }

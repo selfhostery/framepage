@@ -83,13 +83,8 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
         </div>
       )}
       <PlayerOverlay player={player} />
-      {phone && (
-        <>
-          <MyMovieBar movie={m} onPlayTrailer={playTrailer} />
-          {/* room for the bar over the page's own bottom padding */}
-          <div aria-hidden="true" className="h-14" />
-        </>
-      )}
+      {/* The footer's bottom padding keeps the page's end clear of the bar (AppShell). */}
+      {phone && <MyMovieBar movie={m} onPlayTrailer={playTrailer} />}
     </div>
   )
 }

@@ -69,12 +69,8 @@ function SeriesLayout({ series: s }: { series: Series }) {
         </div>
       )}
       <PlayerOverlay player={player} />
-      {phone && (
-        <>
-          <SeriesBar series={s} onPlayTrailer={playTrailer} />
-          <div aria-hidden="true" className="h-14" />
-        </>
-      )}
+      {/* The footer's bottom padding keeps the page's end clear of the bar (AppShell). */}
+      {phone && <SeriesBar series={s} onPlayTrailer={playTrailer} />}
     </div>
   )
 }

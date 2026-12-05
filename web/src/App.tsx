@@ -39,8 +39,9 @@ export function App() {
   }
   // Setup first: on a fresh server the setup form shows even if /me fails,
   // and a failing /me never replaces a form that is being filled in.
-  if (setup.isError) return <Splash error onRetry={retry} />
-  if (setup.isPending) return <Splash />
+  // Once known, the status stays on screen even if asking again fails (it is
+  // asked again when another account signs in, for the footer's version).
+  if (!setup.data) return setup.isError ? <Splash error onRetry={retry} /> : <Splash />
   if (setup.data.needsSetup) return <SetupPage />
   if (me.isError) return <Splash error onRetry={retry} />
   if (me.isPending) return <Splash />

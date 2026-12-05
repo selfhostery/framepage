@@ -647,4 +647,9 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'error.cannot_delete_self': 'Свой аккаунт удалить нельзя.',
   'error.last_admin': 'Единственного администратора удалить нельзя.',
   'error.reset_link_invalid': 'Ссылка больше не работает. Попросите у администратора новую.',
+
+  'footer.poweredBy': 'Работает на Framepage',
+  'footer.version': 'Версия',
+  'footer.tmdb': 'The Movie Database (TMDB)',
+  'footer.tmdbNotice': 'Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.',
 }

@@ -214,6 +214,8 @@ export const ACCOUNT_KEYS = [
   'usersList',
   'usersReset',
   'usersDelete',
+  // footer.spec.ts: a regular user sees the footer too.
+  'footerUser',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

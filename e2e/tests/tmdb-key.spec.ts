@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ADMIN_STATE, tmdbKeys, type TMDBKeys } from './env'
+import { ADMIN_STATE, SIGNED_OUT, tmdbKeys, type TMDBKeys } from './env'
 import { signInAs } from './fixtures'
 
 // The administrator sets the server's TMDB key (checked against the fake TMDB).
@@ -53,6 +53,26 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 
 test.afterAll(async ({ playwright, baseURL }) => {
   await clearKey(baseURL, playwright.request)
+})
+
+// The footer's TMDB attribution (footer.spec.ts has the rest of the footer).
+const footer = (page: Page) => page.getByRole('contentinfo')
+const tmdbNotice = (page: Page) => footer(page).getByText('This product uses the TMDB API but is not endorsed or certified by TMDB.')
+const tmdbLogo = (page: Page) => footer(page).getByRole('link', { name: 'The Movie Database (TMDB)' })
+
+test('no key yet: the footer has no word about TMDB, also on the sign-in page', async ({ page, browser }) => {
+  await page.goto('/')
+  await expect(footer(page).getByRole('link', { name: 'Powered by Framepage' })).toBeVisible()
+  await expect(tmdbNotice(page)).toHaveCount(0)
+  await expect(tmdbLogo(page)).toHaveCount(0)
+  await expect(footer(page)).not.toContainText('TMDB')
+
+  const visitor = await browser.newContext({ storageState: SIGNED_OUT })
+  const signIn = await visitor.newPage()
+  await signIn.goto('/login')
+  await expect(footer(signIn).getByRole('link', { name: 'Powered by Framepage' })).toBeVisible()
+  await expect(footer(signIn)).not.toContainText('TMDB')
+  await visitor.close()
 })
 
 test('no key yet: search offers the catalog only and points the administrator to the settings', async ({ page }) => {
@@ -122,9 +142,13 @@ test('pasting does nothing by itself; the administrator saves with the button', 
   await expect(s.getByText(/^Checked /)).toBeVisible()
   // The page never shows the key itself.
   await expect(page.getByText(keys.token.slice(0, 20))).toHaveCount(0)
+  // TMDB's attribution appears in the footer at once.
+  await expect(tmdbNotice(page)).toBeVisible()
+  await expect(tmdbLogo(page)).toBeVisible()
 
   await page.reload()
   await expect(section(page).getByText('Key works · API Read Access Token')).toBeVisible()
+  await expect(tmdbNotice(page)).toBeVisible()
 })
 
 test('replacing the key: cancel keeps the old one, a failed check keeps it, an API key is detected', async ({ page }) => {
@@ -161,9 +185,11 @@ test('deleting the key asks first', async ({ page }) => {
   await s.getByRole('button', { name: 'Delete key' }).click()
   await s.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(keyField(page)).toBeVisible()
+  await expect(tmdbNotice(page)).toHaveCount(0) // the footer follows at once
   expect(await savedKey(page)).toEqual({ configured: false, format: null, last4: null, checkedAt: null })
   await page.reload()
   await expect(keyField(page)).toBeVisible()
+  await expect(tmdbNotice(page)).toHaveCount(0)
 })
 
 test.describe('in Russian', () => {
