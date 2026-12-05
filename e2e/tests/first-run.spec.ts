@@ -9,10 +9,14 @@ test.use({ storageState: SIGNED_OUT })
 
 const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' } }
 
-/** The server says "needs setup"; POST /api/setup is answered by `onPost`. */
-async function freshServer(page: Page, onPost?: (route: Route, request: Request) => Promise<void>) {
+/**
+ * The server says "needs setup" (until `state.created` is set, as a real one
+ * would after a successful setup); POST /api/setup is answered by `onPost`.
+ */
+async function freshServer(page: Page, onPost?: (route: Route, request: Request) => Promise<void>, state = { created: false }) {
   await page.route('**/api/setup', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { needsSetup: true } })
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: { needsSetup: !state.created, tmdb: false, version: state.created ? 'dev' : null } })
     if (onPost) return onPost(route, route.request())
     return route.abort()
   })
@@ -116,10 +120,16 @@ test('says so when the administrator already exists', async ({ page }) => {
 
 test('creating the administrator signs you in and opens the app', async ({ page }) => {
   let body: unknown
-  await freshServer(page, (route, request) => {
-    body = request.postDataJSON()
-    return route.fulfill({ status: 201, json: user })
-  })
+  const state = { created: false }
+  await freshServer(
+    page,
+    (route, request) => {
+      body = request.postDataJSON()
+      state.created = true
+      return route.fulfill({ status: 201, json: user })
+    },
+    state,
+  )
   await page.goto('/movies/1')
   await fillAccountForm(page, 'Admin@Example.com', password)
   await createButton(page).click()

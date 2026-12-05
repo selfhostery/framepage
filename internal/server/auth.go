@@ -9,6 +9,7 @@ import (
 
 	"framepage/internal/auth"
 	"framepage/internal/store"
+	"framepage/internal/version"
 )
 
 // userJSON is how an account is shown to clients.
@@ -36,14 +37,41 @@ func toUserJSON(u store.User) userJSON {
 	}
 }
 
-// GET /api/setup → {"needsSetup": true} while no administrator exists.
+// setupStatusJSON is what every screen needs to know about the server before
+// anything else; the web app asks for it once, when it starts.
+type setupStatusJSON struct {
+	NeedsSetup bool `json:"needsSetup"`
+	// TMDB is true once the administrator has added a TMDB key: the footer then
+	// shows the attribution TMDB's terms ask for. It says only whether a key is
+	// set, never anything about the key.
+	TMDB bool `json:"tmdb"`
+	// Version is null unless the caller is signed in, as in /api/health.
+	Version *string `json:"version"`
+}
+
+// GET /api/setup → {"needsSetup": true while no administrator exists,
+// "tmdb": whether a TMDB key is set, "version": the build for a signed-in
+// user, else null}. Public: the sign-in screens need it too.
 func (s *server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	has, err := s.Store.HasUsers(r.Context())
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"needsSetup": !has})
+	// The footer's attribution must never keep the app from starting (and the
+	// administrator from reaching the settings that can fix a damaged key):
+	// if the key can't be read, TMDB isn't used either, so there is nothing to attribute.
+	hasKey, err := s.movies.HasKey(r.Context())
+	if err != nil {
+		s.Logger.Error("setup status: reading the TMDB key failed", "err", err)
+		hasKey = false
+	}
+	res := setupStatusJSON{NeedsSetup: !has, TMDB: hasKey}
+	if _, ok := currentUser(r); ok {
+		v := version.Version
+		res.Version = &v
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // credentialsRequest is the body of setup and sign-in.

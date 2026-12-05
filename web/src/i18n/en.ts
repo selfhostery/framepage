@@ -610,6 +610,11 @@ export const en = {
   'error.cannot_delete_self': 'You can’t delete your own account.',
   'error.last_admin': 'The only administrator can’t be deleted.',
   'error.reset_link_invalid': 'This link doesn’t work any more. Ask the administrator for a new one.',
+
+  'footer.poweredBy': 'Powered by Framepage',
+  'footer.version': 'Version',
+  'footer.tmdb': 'The Movie Database (TMDB)',
+  'footer.tmdbNotice': 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
 } as const
 
 export type MessageKey = keyof typeof en
