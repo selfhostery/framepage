@@ -120,8 +120,9 @@ export function PreviewDialog({
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
                 <Link
                   to={pageLink.to}
-                  onClick={() => {
-                    leaving.current = true
+                  onClick={(e) => {
+                    // Only a plain click goes to the page here; Ctrl/⌘/Shift opens another tab and this page stays.
+                    leaving.current = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
                     onClose()
                   }}
                   className="text-accent-text hover:underline">
