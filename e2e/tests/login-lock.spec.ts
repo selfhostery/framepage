@@ -12,7 +12,8 @@ import { signInWithForm } from './fixtures'
 //   - auth.spec.ts: wrong password (1) and the Russian sign-in page (1)
 //   - this file: 5 on the "lockout" account (the 6th and later attempts are
 //     refused without counting)
-// = 7 of 20. Keep the total well under 20 when adding failed sign-ins; the
+//   - users.spec.ts: a used reset link (1) and the deleted account's sign-in (1)
+// = 9 of 20. Keep the total well under 20 when adding failed sign-ins; the
 // address limit itself is covered by API tests (Go), never by a UI test.
 // The administrator's setting is not changed here (nor by security-admin.spec.ts
 // for real): the limit is global, so changing it would break the count above.

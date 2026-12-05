@@ -1,0 +1,131 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useAdminUsers, useDeleteUser, type AdminUser } from '../api/admin-users'
+import { shownName, type User } from '../api/auth'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { ResetLinkDialog } from '../components/ResetLinkDialog'
+import { Button } from '../components/ui/Button'
+import { FormError } from '../components/ui/FormError'
+import { errorMessage } from '../lib/errors'
+import { useToast } from '../lib/toast'
+import { useDebounced } from '../lib/useDebounced'
+
+/** Administrator only: every account, with a password reset link and deleting an account. At /users. */
+export function UsersPage({ me }: { me: User }) {
+  const { t, i18n } = useTranslation()
+  const toast = useToast()
+  const [q, setQ] = useState('')
+  const query = useDebounced(q.trim(), 250)
+  const users = useAdminUsers(query)
+  const remove = useDeleteUser()
+  const [resetFor, setResetFor] = useState<AdminUser | null>(null)
+  const [deleting, setDeleting] = useState<AdminUser | null>(null)
+  const items = users.data?.pages.flatMap((p) => p.users) ?? []
+  const total = users.data?.pages[0]?.total
+  const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
+
+  const meta = (u: AdminUser) =>
+    [
+      t('users.joined', { date: date.format(new Date(u.createdAt)) }),
+      u.lastSignInAt ? t('users.lastSignIn', { date: date.format(new Date(u.lastSignInAt)) }) : t('users.neverSignedIn'),
+      t('users.titles', { count: u.titles }),
+    ].join(' · ')
+
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-3xl font-extrabold tracking-tight">{t('users.title')}</h1>
+        <p className="text-sm text-muted">{t('users.about')}</p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <input
+          type="search"
+          aria-label={t('users.search')}
+          placeholder={t('users.search')}
+          autoComplete="off"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="min-h-11 w-full max-w-md flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-[15px] outline-none focus:border-amber focus:ring-3 focus:ring-amber/25"
+        />
+        {total !== undefined && <span className="text-sm text-muted">{t('users.count', { count: total })}</span>}
+      </div>
+
+      <FormError>{remove.error ? errorMessage(t, remove.error) : null}</FormError>
+
+      {users.isError && !users.data ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm font-semibold text-status-drop">
+            {errorMessage(t, users.error)}
+          </p>
+          <Button variant="ghost" className="px-3 py-1.5" onClick={() => void users.refetch()}>
+            {t('splash.retry')}
+          </Button>
+        </div>
+      ) : users.isPending ? (
+        <p className="text-muted">{t('common.loading')}</p>
+      ) : items.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{t('users.nobody')}</p>
+      ) : (
+        <ul aria-label={t('users.list')} className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
+          {items.map((u) => {
+            const name = shownName(u)
+            const self = u.id === me.id
+            return (
+              <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate font-bold">{name}</span>
+                    {u.role === 'admin' && (
+                      <span className="rounded-full bg-amber/15 px-2 py-0.5 text-xs font-bold text-accent-text">{t('users.admin')}</span>
+                    )}
+                    {self && <span className="rounded-full px-2 py-0.5 text-xs font-bold text-muted ring-1 ring-line ring-inset">{t('users.you')}</span>}
+                  </div>
+                  {u.displayName && <span className="truncate text-sm text-muted">{u.email}</span>}
+                  <span className="text-xs text-muted">{meta(u)}</span>
+                  {self && <span className="text-xs text-muted">{t('users.selfNote')}</span>}
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <Button variant="ghost" size="sm" aria-label={t('users.resetLabel', { name })} onClick={() => setResetFor(u)}>
+                    {t('users.resetPassword')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('users.deleteLabel', { name })}
+                    disabled={self || (remove.isPending && remove.variables === u.id)}
+                    title={self ? t('users.selfNote') : undefined}
+                    onClick={() => setDeleting(u)}
+                  >
+                    {t('users.delete')}
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {users.hasNextPage && (
+        <Button variant="ghost" className="self-center px-4 py-2" disabled={users.isFetchingNextPage} onClick={() => void users.fetchNextPage()}>
+          {users.isFetchingNextPage ? t('common.loading') : t('catalog.more')}
+        </Button>
+      )}
+
+      {resetFor && <ResetLinkDialog user={resetFor} onClose={() => setResetFor(null)} />}
+      {deleting && (
+        <ConfirmDialog
+          title={t('users.confirmTitle', { name: shownName(deleting) })}
+          text={t('users.confirmText')}
+          confirmLabel={t('users.confirmYes')}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            const u = deleting
+            remove.mutate(u.id, { onSuccess: () => toast.show(t('users.deleted', { name: shownName(u) })) })
+            setDeleting(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}

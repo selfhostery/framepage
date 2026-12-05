@@ -188,12 +188,23 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p Profile) (Use
 	return s.UserByID(ctx, userID)
 }
 
-// CreateSession stores a signed-in session (tokenHash = auth.HashToken(cookie)).
+// CreateSession stores a signed-in session (tokenHash = auth.HashToken(cookie))
+// and records it as the account's last sign-in, in one transaction.
 func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error {
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-		tokenHash, userID, formatTime(now), formatTime(expires))
-	return err
+		tokenHash, userID, formatTime(now), formatTime(expires)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET last_sign_in_at = ? WHERE id = ?`, formatTime(now), userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UserBySession returns the account of a live session, or ErrNotFound when

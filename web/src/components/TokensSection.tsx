@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { useCreateToken, useDeleteToken, useTokens, type AccessToken, type AccessTokenCreated, type AccessTokenInput } from '../api/tokens'
+import { copyText } from '../lib/copy'
 import { errorMessage, fieldMessage } from '../lib/errors'
 import { useLocale } from '../lib/useLocale'
 import { checkTokenName } from '../lib/validation'
@@ -239,25 +240,7 @@ claude mcp add --transport http framepage ${window.location.origin}/mcp \\
 unset FRAMEPAGE_TOKEN`
 
   const code = useRef<HTMLElement>(null)
-  const doCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(token.token)
-      setCopy('done')
-      return
-    } catch {
-      // The Clipboard API exists only on https (and localhost); a server on a
-      // plain http address, a tailnet one say, gets the older way below.
-    }
-    const sel = window.getSelection()
-    if (code.current && sel) {
-      sel.selectAllChildren(code.current)
-      // execCommand is deprecated but still the only way without https.
-      const ok = document.execCommand('copy')
-      setCopy(ok ? 'done' : 'failed')
-      return
-    }
-    setCopy('failed')
-  }
+  const doCopy = async () => setCopy((await copyText(token.token, code.current)) ? 'done' : 'failed')
 
   return (
     <div

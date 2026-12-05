@@ -62,8 +62,12 @@ func cleanupLoop(ctx context.Context, st *store.Store, log *slog.Logger, interva
 		if err != nil && ctx.Err() == nil {
 			log.Error("cleanup: expired sign-in attempts", "err", err)
 		}
-		if sessions > 0 || attempts > 0 {
-			log.Info("cleanup", "sessions_deleted", sessions, "login_attempts_deleted", attempts)
+		resets, err := st.DeleteExpiredPasswordResets(ctx, now)
+		if err != nil && ctx.Err() == nil {
+			log.Error("cleanup: expired password reset links", "err", err)
+		}
+		if sessions > 0 || attempts > 0 || resets > 0 {
+			log.Info("cleanup", "sessions_deleted", sessions, "login_attempts_deleted", attempts, "password_resets_deleted", resets)
 		}
 	}
 	clean()

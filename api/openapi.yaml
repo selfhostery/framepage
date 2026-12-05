@@ -48,6 +48,8 @@ tags:
     description: The signed-in user's own list.
   - name: tokens
     description: The user's personal access tokens, for assistants (MCP) and other apps.
+  - name: users
+    description: The administrator's management of accounts.
 
 paths:
   /api/health:
@@ -975,6 +977,225 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/users:
+    get:
+      tags: [users]
+      operationId: getAdminUsers
+      summary: Every account on the server
+      description: |
+        Administrators only. Every account, the most recently created first, a
+        page at a time; `q` narrows it by a case-insensitive part of the e-mail
+        or the name. Never a password or its hash.
+      security:
+        - session: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+          description: Part of an e-mail or a name; empty lists everyone.
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+          description: How many accounts to skip.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+          description: How many accounts to return.
+      responses:
+        "200":
+          description: "`total` counts every match, not only this page."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, users]
+                additionalProperties: false
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  users:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminUser" }
+              example:
+                total: 1
+                users:
+                  - { id: 2, email: anna@example.com, displayName: Anna, role: user, createdAt: "2026-12-01T10:00:00.000Z", lastSignInAt: "2026-12-04T19:30:00.000Z", titles: 42 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422":
+          description: "`offset` or `limit` is out of range or not a number (`validation_failed`, field code `invalid`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    delete:
+      tags: [users]
+      operationId: deleteUser
+      summary: Delete an account
+      description: |
+        Administrators only. Deletes the account and everything only it has:
+        its list with ratings and progress, its own posters, its sessions,
+        access tokens and reset link. The shared catalog stays. No body, but
+        `Content-Type` must still be `application/json`.
+
+        An administrator can't delete their own account (`cannot_delete_self`),
+        and the only administrator is never deleted (`last_admin`); the second
+        check is part of the same database statement as the deletion, so two
+        administrators deleting each other at the same time can't both succeed.
+      security:
+        - session: []
+      responses:
+        "204": { description: The account is gone. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404": { $ref: "#/components/responses/UserNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "The administrator's own account (`cannot_delete_self`) or the only administrator (`last_admin`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: cannot_delete_self, message: "you can't delete your own account" } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/users/{id}/password-reset:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      tags: [users]
+      operationId: createPasswordReset
+      summary: Make a one-time link to reset a user's password
+      description: |
+        Administrators only. There is no e-mail yet, so the administrator gives
+        the link to the user themselves. The answer carries the token **once**;
+        the server keeps only its SHA-256. The web app's link is
+        `/reset-password#<token>`. The link works once, for 24 hours; a new link
+        replaces the user's earlier one, which stops working. The administrator
+        never sees or sets the password. No body, but `Content-Type` must still
+        be `application/json`.
+      security:
+        - session: []
+      responses:
+        "201":
+          description: The token and when it stops working.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expiresAt]
+                additionalProperties: false
+                properties:
+                  token: { type: string, description: The secret part of the link. }
+                  expiresAt: { type: string, format: date-time }
+              example: { token: "<token>", expiresAt: "2026-12-06T10:00:00Z" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404": { $ref: "#/components/responses/UserNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/password-reset/check:
+    post:
+      tags: [accounts]
+      operationId: checkPasswordReset
+      summary: Check a reset link
+      description: |
+        Public: the token is the proof. Says whose password a working link
+        resets, so the page can show it before the new password is typed. The
+        token travels in the body, not the address, so it stays out of logs.
+
+        A link that doesn't work counts as a failed sign-in from the client
+        address (the same counter and limit as `POST /api/auth/login`); one
+        that works doesn't. Past the limit: 429 `too_many_attempts`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              additionalProperties: false
+              properties:
+                token: { type: string }
+            example: { token: "<token>" }
+      responses:
+        "200":
+          description: The link works.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email]
+                additionalProperties: false
+                properties:
+                  email: { type: string, description: The account's e-mail. }
+              example: { email: anna@example.com }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/ResetLinkInvalid" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/password-reset:
+    post:
+      tags: [accounts]
+      operationId: resetPassword
+      summary: Set a new password with a reset link
+      description: |
+        Public: the token is the proof. Sets the new password (the same rules
+        as setup and sign-up) and uses the link up: it never works again.
+        Every session and access token of the account is revoked, so the user
+        signs in again with the new password; this request signs no one in.
+        Of two requests with the same link, only one succeeds.
+
+        A link that doesn't work counts as a failed sign-in from the client
+        address, as in `POST /api/password-reset/check`. The password is checked
+        against the rules first and hashed only once the link is known to work.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              additionalProperties: false
+              properties:
+                token: { type: string }
+                password: { type: string }
+            example: { token: "<token>", password: "<password>" }
+      responses:
+        "204": { description: The password is changed. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/ResetLinkInvalid" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "The password breaks the rules (`validation_failed`; `password`: `required`, `too_short`, `too_long` or `weak`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { password: weak } } }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/search:
@@ -3331,6 +3552,20 @@ components:
         pageLoaded: { type: boolean, description: "Someone opened the person's page, so TMDB's details and filmography are stored." }
         addedAt: { type: string, format: date-time, description: When the person came into the catalog. }
 
+    AdminUser:
+      type: object
+      required: [id, email, displayName, role, createdAt, lastSignInAt, titles]
+      additionalProperties: false
+      description: An account as the administrator's list of users shows it.
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string }
+        displayName: { type: string, description: '"" until the user sets a name.' }
+        role: { type: string, enum: [admin, user] }
+        createdAt: { type: string, format: date-time }
+        lastSignInAt: { type: [string, "null"], format: date-time, description: "The last sign-in (also setup and sign-up); `null` when there was none since the server started recording it." }
+        titles: { type: integer, minimum: 0, description: How many titles are on the user's list. }
+
     Rating:
       type: [number, "null"]
       minimum: 0.5
@@ -3553,6 +3788,13 @@ components:
         body. When it is missing or anything else, the signed-in user's saved
         language (`preferences.locale`) is used, else `en`.
 
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+      description: The account's id (`id` in the list of users).
+
   responses:
     BadRequest:
       description: "The body isn't one valid JSON object, is empty, has an unknown field, or is over 1 MiB (`bad_request`)."
@@ -3578,6 +3820,34 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: unauthenticated, message: sign in first } }
+    Forbidden:
+      description: "Not an administrator (`forbidden`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: forbidden, message: administrators only } }
+    UserNotFound:
+      description: "No such account (`user_not_found`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: user_not_found, message: no such user } }
+    ResetLinkInvalid:
+      description: "The link is wrong, expired, replaced by a newer one or already used (`reset_link_invalid`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: reset_link_invalid, message: "the link is wrong, expired or already used" } }
+    TooManyAttempts:
+      description: "Too many failed attempts from this client address (`too_many_attempts`). `error.retryAfter` and the `Retry-After` header say how many seconds to wait."
+      headers:
+        Retry-After:
+          description: Seconds until the lock ends, rounded up.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TooManyAttempts" }
+          example: { error: { code: too_many_attempts, message: "too many failed attempts; try again later", retryAfter: 900 } }
     Internal:
       description: "Something failed on the server (`internal`); details are only in the server log."
       content:

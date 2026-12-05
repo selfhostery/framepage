@@ -26,6 +26,10 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'franchise_not_found') return t('error.franchise_not_found')
   if (err instanceof ApiError && err.code === 'too_many_tokens') return t('error.too_many_tokens')
   if (err instanceof ApiError && err.code === 'not_in_list') return t('error.not_in_list')
+  if (err instanceof ApiError && err.code === 'user_not_found') return t('error.user_not_found')
+  if (err instanceof ApiError && err.code === 'cannot_delete_self') return t('error.cannot_delete_self')
+  if (err instanceof ApiError && err.code === 'last_admin') return t('error.last_admin')
+  if (err instanceof ApiError && err.code === 'reset_link_invalid') return t('error.reset_link_invalid')
   return t('error.generic')
 }
 
