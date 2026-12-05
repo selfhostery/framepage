@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { imageUrl } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
+import { returnFocus } from '../lib/focusReturn'
 import { SEARCH_INPUT_ID } from '../lib/preview'
 import { Poster } from './Poster'
 import { FormError } from './ui/FormError'
@@ -63,10 +64,7 @@ export function PreviewDialog({
     if (!dialog.open) dialog.showModal()
     closeRef.current?.focus()
     return () => {
-      if (leaving.current) return
-      const back =
-        before instanceof HTMLElement && before !== document.body && before.isConnected ? before : document.getElementById(SEARCH_INPUT_ID)
-      back?.focus()
+      if (!leaving.current) returnFocus(before, () => document.getElementById(SEARCH_INPUT_ID))
     }
   }, [])
 

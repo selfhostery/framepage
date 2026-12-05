@@ -3,21 +3,11 @@ import { useIsMutating } from '@tanstack/react-query'
 import { imageUrl, posterMutationKey, tmdbImageUrl, useMoviePosters } from '../api/catalog'
 import { useTranslation } from 'react-i18next'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { Poster } from './Poster'
 import { FormError } from './ui/FormError'
 import { Maximize2 } from 'lucide-react'
-
-/** Puts focus back where it was when the dialog opened (if that element is still there). */
-function useRestoreFocus() {
-  const from = useRef<Element | null>(document.activeElement)
-  useEffect(() => {
-    const el = from.current
-    return () => {
-      if (el instanceof HTMLElement && el.isConnected) el.focus()
-    }
-  }, [])
-}
 
 /**
  * A native modal dialog: Tab stays inside it and everything behind (including a
@@ -96,7 +86,7 @@ export function PosterViewer({
   const n = paths.length
   const step = (d: number) => onIndex((index + d + n) % n)
   const innerRef = useRef<HTMLDivElement>(null)
-  useRestoreFocus()
+  useReturnFocusOnUnmount()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -186,7 +176,7 @@ export function PosterPicker({
   const pending = useIsMutating({ mutationKey: posterMutationKey(id) }) > 0 || q.isRefetching
   const [viewing, setViewing] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
-  useRestoreFocus()
+  useReturnFocusOnUnmount()
 
   const data = q.data
   // Focus the current poster once the tiles are there (before that: the close button).
