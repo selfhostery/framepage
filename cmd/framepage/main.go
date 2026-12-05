@@ -27,6 +27,10 @@ import (
 )
 
 func main() {
+	// `framepage healthcheck`: the Docker image's HEALTHCHECK (healthcheck.go).
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(runHealthcheck())
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "framepage:", err)
 		os.Exit(1)

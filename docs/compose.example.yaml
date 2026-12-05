@@ -1,0 +1,16 @@
+# Framepage on your own server: put this file into an empty folder as
+# compose.yaml and run `docker compose up -d`. Then open http://<server>:4080.
+# The whole guide: docs/self-hosting.md.
+services:
+  framepage:
+    # The image is not published yet: build it first from the Framepage
+    # repository with `docker build -t framepage .` (docs/self-hosting.md).
+    image: framepage
+    container_name: framepage
+    restart: unless-stopped
+    ports:
+      - "4080:4080"
+    volumes:
+      # Everything Framepage keeps: the database, its key file and the
+      # downloaded posters. Back up this folder as a whole.
+      - ./data:/data

@@ -1,0 +1,41 @@
+# The Docker image for self-hosting (Dockerfile, docs/self-hosting.md): every
+# pull request and every change of main builds it and checks that it starts
+# and works. Nothing is published yet.
+name: Image
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run that is still going.
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    name: "Image: build and start"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Plain docker commands: the runner's Docker builds with BuildKit, so no
+      # third-party actions are needed.
+      - name: Build the image (amd64)
+        run: docker build --build-arg "VERSION=sha-${GITHUB_SHA}" -t framepage-smoke .
+      # The way docs/compose.example.yaml runs it: as root, with a ./data
+      # folder that Docker creates.
+      - name: Start it and check it
+        run: scripts/image-smoke-test.sh framepage-smoke
+      # The variant without root from docs/self-hosting.md: another user and a
+      # ./data folder created beforehand.
+      - name: Start it as a normal user and check it
+        run: IMAGE_USER="$(id -u):$(id -g)" scripts/image-smoke-test.sh framepage-smoke
+      # The build stages cross-compile, so arm64 builds without emulation; it
+      # is only built, not started or kept.
+      - name: Build the image (arm64)
+        run: docker buildx build --platform linux/arm64 --output type=cacheonly .

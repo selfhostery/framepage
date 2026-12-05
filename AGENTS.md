@@ -32,6 +32,7 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 | `docker compose run --rm server <command>` | runs a command (e.g. `go test ./...`) in the same Docker environment |
 | `go run ./cmd/framepage` | alternative without Docker: starts the server on `127.0.0.1:4080` with Go installed locally |
 | `go build -o bin/ ./cmd/framepage` | builds `bin/framepage` (embeds whatever is in `web/dist`) |
+| `docker build -t framepage .` → `scripts/image-smoke-test.sh framepage` | builds the self-hosting image (`Dockerfile`) and checks that it starts and works ([self-hosting.md](docs/self-hosting.md)) |
 | `docker compose run --rm web npm run lint` / `npm run typecheck` / `npm run build` | web app checks and build (in `web/`) |
 | `docker compose -f compose.test.yaml down` → `run --rm e2e` → `down` | UI tests (Playwright) on a separate test stand; the first `down` makes sure the test server is built from the current code |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
@@ -43,7 +44,7 @@ Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is cl
 ## Code map
 
 ```
-cmd/framepage/      server entry point: settings, HTTP server, clean shutdown
+cmd/framepage/      server entry point: settings, HTTP server, clean shutdown; `framepage healthcheck` for the image's HEALTHCHECK
 cmd/tmdbfake/       runs the fake TMDB, and under `/mdblist` the fake MDBList, as a server (the UI test stand starts it)
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id), session tokens and personal access tokens
@@ -65,6 +66,7 @@ web/src/api/        server calls as TanStack Query hooks
 web/src/lib/        `utils.ts` (`cn()`), helpers: theme, validation, error texts, safe redirects, status texts, the contexts behind the toast and the preview, rating format, giving the focus back when a dialog closes (`focusReturn.ts`)
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
+Dockerfile          the self-hosting image; docs/self-hosting.md and docs/compose.example.yaml are its guide, scripts/image-smoke-test.sh its check
 ```
 
 ## Conventions
