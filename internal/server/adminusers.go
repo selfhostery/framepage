@@ -157,12 +157,12 @@ func (s *server) handleCheckPasswordReset(w http.ResponseWriter, r *http.Request
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.Token == "" || len(req.Token) > 100 {
-		writeResetLinkInvalid(w)
-		return
-	}
 	release, ok := s.resetGate(w, r)
 	if !ok {
+		return
+	}
+	if req.Token == "" || len(req.Token) > 100 {
+		writeResetLinkInvalid(w) // counted, like any link that doesn't work
 		return
 	}
 	u, err := s.Store.UserByPasswordReset(r.Context(), auth.HashToken(req.Token), s.Now())
@@ -195,12 +195,12 @@ func (s *server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, problems{"password": p})
 		return
 	}
-	if req.Token == "" || len(req.Token) > 100 {
-		writeResetLinkInvalid(w)
-		return
-	}
 	release, ok := s.resetGate(w, r)
 	if !ok {
+		return
+	}
+	if req.Token == "" || len(req.Token) > 100 {
+		writeResetLinkInvalid(w) // counted, like any link that doesn't work
 		return
 	}
 	ctx := r.Context()

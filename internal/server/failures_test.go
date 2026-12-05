@@ -82,11 +82,11 @@ func (f *flakyStore) UserByEmail(ctx context.Context, email string) (store.User,
 	return f.DataStore.UserByEmail(ctx, email)
 }
 
-func (f *flakyStore) CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error {
+func (f *flakyStore) CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error {
 	if f.failing("CreateSession") {
 		return errDiskOnFire
 	}
-	return f.DataStore.CreateSession(ctx, tokenHash, userID, now, expires)
+	return f.DataStore.CreateSession(ctx, tokenHash, userID, passwordHash, now, expires)
 }
 
 func (f *flakyStore) UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error) {

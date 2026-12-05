@@ -122,7 +122,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.Us
 	}
 	now := s.Now()
 	expires := now.Add(sessionLifetime)
-	if err := s.Store.CreateSession(r.Context(), hash, u.ID, now, expires); err != nil {
+	if err := s.Store.CreateSession(r.Context(), hash, u.ID, u.PasswordHash, now, expires); err != nil {
 		return err
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {

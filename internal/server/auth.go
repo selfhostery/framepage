@@ -203,6 +203,11 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.startSession(w, r, u); err != nil {
+		if errors.Is(err, store.ErrPasswordChanged) {
+			// The password was reset while this one was being checked.
+			writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
+			return
+		}
 		s.internalError(w, r, err)
 		return
 	}

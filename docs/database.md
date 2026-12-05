@@ -287,7 +287,7 @@ Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferen
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `id` | INTEGER | primary key | account id, used in the API |
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | account id, used in the API; never given to another account after this one is deleted, so a late delete from an old page can't hit a newer account |
 | `email` | TEXT | not null, unique | the account name; trimmed and lower-cased before it is stored, so unique regardless of case |
 | `display_name` | TEXT | not null, default `''` | the name shown in the interface; `''` = not set, clients show the e-mail |
 | `password_hash` | TEXT | not null | argon2id hash in PHC format, with its parameters; never sent to clients |

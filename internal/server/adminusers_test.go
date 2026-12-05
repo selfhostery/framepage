@@ -248,8 +248,13 @@ func TestWrongResetLinksAreLimited(t *testing.T) {
 	_, id := userWithClient(t, env, admin, "anna@example.com", newPassword())
 	token := createReset(t, admin, id)
 	visitor := env.newClient()
-	for range 3 * ipLimitFactor {
-		expectError(t, visitor.do(t, http.MethodPost, "/api/password-reset/check", map[string]string{"token": "wrong"}), http.StatusNotFound, "reset_link_invalid")
+	// Wrong and malformed (empty) links both count.
+	for i := range 3 * ipLimitFactor {
+		bad := map[string]string{"token": "wrong"}
+		if i%2 == 1 {
+			bad["token"] = ""
+		}
+		expectError(t, visitor.do(t, http.MethodPost, "/api/password-reset/check", bad), http.StatusNotFound, "reset_link_invalid")
 	}
 	resp := visitor.do(t, http.MethodPost, "/api/password-reset", map[string]string{"token": token, "password": newPassword()})
 	expectError(t, resp, http.StatusTooManyRequests, "too_many_attempts")

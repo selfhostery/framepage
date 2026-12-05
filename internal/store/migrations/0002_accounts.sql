@@ -1,7 +1,9 @@
 -- +goose Up
 -- Accounts. The first account is the administrator (created by the setup request).
 CREATE TABLE users (
-    id            INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: an id is never given again after its account is deleted,
+    -- so a late "delete" from an old page can't hit a newer account.
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
     email         TEXT NOT NULL UNIQUE,          -- stored lower-case
     display_name  TEXT NOT NULL DEFAULT '',      -- optional; '' = not set (clients show the e-mail)
     password_hash TEXT NOT NULL,                 -- argon2id, PHC string

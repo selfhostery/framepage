@@ -23,9 +23,14 @@ const invalid = (err: unknown) => err instanceof ApiError && err.code === 'reset
  * Open to everyone, signed in or not: the token is the proof.
  */
 export function ResetPasswordPage() {
+  const token = useLocation().hash.replace(/^#/, '')
+  // Keyed by the token: another link pasted into the same tab starts afresh.
+  return <ResetForm key={token} token={token} />
+}
+
+function ResetForm({ token }: { token: string }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const token = useLocation().hash.replace(/^#/, '')
   const check = useCheckPasswordReset(token)
   const reset = useResetPassword()
   const [form, setForm] = useState({ password: '', password2: '' })

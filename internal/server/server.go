@@ -35,7 +35,7 @@ type DataStore interface {
 	UserByPasswordReset(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
 	ResetPassword(ctx context.Context, tokenHash, passwordHash string, now time.Time) (store.User, error)
 
-	CreateSession(ctx context.Context, tokenHash string, userID int64, now, expires time.Time) error
+	CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 

@@ -148,7 +148,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := testNow
-	if err := s.CreateSession(ctx, "h1", u.ID, now, now.Add(time.Hour)); err != nil {
+	if err := s.CreateSession(ctx, "h1", u.ID, u.PasswordHash, now, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.UserBySession(ctx, "h1", now.Add(30*time.Minute))
@@ -167,7 +167,7 @@ func TestSessions(t *testing.T) {
 
 	// Time zones don't matter: a session made with a non-UTC clock expires at the same instant.
 	zone := time.FixedZone("test", 5*3600)
-	if err := s.CreateSession(ctx, "h2", u.ID, now.In(zone), now.Add(time.Hour).In(zone)); err != nil {
+	if err := s.CreateSession(ctx, "h2", u.ID, u.PasswordHash, now.In(zone), now.Add(time.Hour).In(zone)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.UserBySession(ctx, "h2", now.Add(59*time.Minute)); err != nil {
@@ -183,7 +183,7 @@ func TestDeleteSession(t *testing.T) {
 	ctx := context.Background()
 	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
 	for _, id := range []string{"a", "b"} {
-		if err := s.CreateSession(ctx, id, u.ID, testNow, testNow.Add(time.Hour)); err != nil {
+		if err := s.CreateSession(ctx, id, u.ID, u.PasswordHash, testNow, testNow.Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -206,7 +206,7 @@ func TestDeleteExpiredSessions(t *testing.T) {
 	ctx := context.Background()
 	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
 	for id, ttl := range map[string]time.Duration{"old1": time.Hour, "old2": 2 * time.Hour, "live": 48 * time.Hour} {
-		if err := s.CreateSession(ctx, id, u.ID, testNow, testNow.Add(ttl)); err != nil {
+		if err := s.CreateSession(ctx, id, u.ID, u.PasswordHash, testNow, testNow.Add(ttl)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,7 +224,7 @@ func TestDeletingUserDeletesSessions(t *testing.T) {
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	ctx := context.Background()
 	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
-	if err := s.CreateSession(ctx, "h1", u.ID, testNow, testNow.Add(time.Hour)); err != nil {
+	if err := s.CreateSession(ctx, "h1", u.ID, u.PasswordHash, testNow, testNow.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); err != nil {
@@ -235,7 +235,7 @@ func TestDeletingUserDeletesSessions(t *testing.T) {
 		t.Fatalf("sessions left = %d err=%v, want 0 (ON DELETE CASCADE)", n, err)
 	}
 	// A session for a user that doesn't exist is refused (foreign keys are on).
-	if err := s.CreateSession(ctx, "h2", 999, testNow, testNow.Add(time.Hour)); err == nil {
+	if err := s.CreateSession(ctx, "h2", 999, "x", testNow, testNow.Add(time.Hour)); err == nil {
 		t.Fatal("session for a missing user must be refused")
 	}
 }
@@ -332,7 +332,7 @@ func TestUserBySessionHasPreferences(t *testing.T) {
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	ctx := context.Background()
 	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
-	if err := s.CreateSession(ctx, "h1", u.ID, testNow, testNow.Add(time.Hour)); err != nil {
+	if err := s.CreateSession(ctx, "h1", u.ID, u.PasswordHash, testNow, testNow.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.UpdateProfile(ctx, u.ID, Profile{Locale: str("en"), Theme: str("light")}); err != nil {
