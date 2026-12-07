@@ -82,16 +82,15 @@ paths:
       summary: Does the server still need its first account, and what every screen shows about it
       description: |
         Public: the web app asks for it once, when it starts, before anyone signs
-        in. Besides `needsSetup` it tells whether the administrator has added a
-        TMDB key (`tmdb`; the footer then shows TMDB's attribution) and, to a
-        signed-in user only, the server's `version` (as `/api/health` does).
+        in. Besides `needsSetup` it tells, to a signed-in user only, the server's
+        `version` (as `/api/health` does).
       responses:
         "200":
           description: "`needsSetup` is true until the administrator exists."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SetupStatus" }
-              example: { needsSetup: false, tmdb: true, version: v0.1.0 }
+              example: { needsSetup: false, version: v0.1.0 }
         "500": { $ref: "#/components/responses/Internal" }
     post:
       tags: [accounts]
@@ -2674,13 +2673,10 @@ components:
 
     SetupStatus:
       type: object
-      required: [needsSetup, tmdb, version]
+      required: [needsSetup, version]
       additionalProperties: false
       properties:
         needsSetup: { type: boolean }
-        tmdb:
-          type: boolean
-          description: True once the administrator has added a TMDB key. Only whether one is set; nothing about the key itself.
         version:
           type: [string, "null"]
           description: The server build (`dev` for development builds) for a signed-in user; `null` for anyone else.

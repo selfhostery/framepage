@@ -16,7 +16,7 @@ const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin'
 async function freshServer(page: Page, onPost?: (route: Route, request: Request) => Promise<void>, state = { created: false }) {
   await page.route('**/api/setup', (route) => {
     if (route.request().method() === 'GET')
-      return route.fulfill({ json: { needsSetup: !state.created, tmdb: false, version: state.created ? 'dev' : null } })
+      return route.fulfill({ json: { needsSetup: !state.created, version: state.created ? 'dev' : null } })
     if (onPost) return onPost(route, route.request())
     return route.abort()
   })

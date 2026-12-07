@@ -41,32 +41,20 @@ func toUserJSON(u store.User) userJSON {
 // anything else; the web app asks for it once, when it starts.
 type setupStatusJSON struct {
 	NeedsSetup bool `json:"needsSetup"`
-	// TMDB is true once the administrator has added a TMDB key: the footer then
-	// shows the attribution TMDB's terms ask for. It says only whether a key is
-	// set, never anything about the key.
-	TMDB bool `json:"tmdb"`
 	// Version is null unless the caller is signed in, as in /api/health.
 	Version *string `json:"version"`
 }
 
 // GET /api/setup → {"needsSetup": true while no administrator exists,
-// "tmdb": whether a TMDB key is set, "version": the build for a signed-in
-// user, else null}. Public: the sign-in screens need it too.
+// "version": the build for a signed-in user, else null}. Public: the sign-in
+// screens need it too.
 func (s *server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	has, err := s.Store.HasUsers(r.Context())
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	// The footer's attribution must never keep the app from starting (and the
-	// administrator from reaching the settings that can fix a damaged key):
-	// if the key can't be read, TMDB isn't used either, so there is nothing to attribute.
-	hasKey, err := s.movies.HasKey(r.Context())
-	if err != nil {
-		s.Logger.Error("setup status: reading the TMDB key failed", "err", err)
-		hasKey = false
-	}
-	res := setupStatusJSON{NeedsSetup: !has, TMDB: hasKey}
+	res := setupStatusJSON{NeedsSetup: !has}
 	if _, ok := currentUser(r); ok {
 		v := version.Version
 		res.Version = &v
