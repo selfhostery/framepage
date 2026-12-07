@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { imageUrl } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
+import { returnFocus } from '../lib/focusReturn'
 import { SEARCH_INPUT_ID } from '../lib/preview'
 import { Poster } from './Poster'
 import { FormError } from './ui/FormError'
@@ -31,6 +32,7 @@ export function PreviewDialog({
   actions,
   pageLink,
   tmdbLink,
+  errorText = movieErrorMessage,
 }: {
   query: { data?: PreviewTitle; isPending: boolean; isError: boolean; error: unknown }
   onClose: () => void
@@ -42,14 +44,19 @@ export function PreviewDialog({
   actions: ReactNode
   pageLink: { to: string; text: string }
   tmdbLink: { href: string; text: string }
+  /** The text of a failure (a series' differs from a movie's). */
+  errorText?: typeof movieErrorMessage
 }) {
   const { t } = useTranslation()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Closed by its page link: the focus stays with the new page.
+  const leaving = useRef(false)
 
   // A native modal dialog keeps Tab inside and makes the page behind inert.
   // When it closes, focus goes back to where it was; if that element is gone
-  // (a search result row, say), to the search field.
+  // (a search result row, say), to the search field. Not after the page link:
+  // the search field would take the focus on the new page and open its list.
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
@@ -57,9 +64,7 @@ export function PreviewDialog({
     if (!dialog.open) dialog.showModal()
     closeRef.current?.focus()
     return () => {
-      const back =
-        before instanceof HTMLElement && before !== document.body && before.isConnected ? before : document.getElementById(SEARCH_INPUT_ID)
-      back?.focus()
+      if (!leaving.current) returnFocus(before, () => document.getElementById(SEARCH_INPUT_ID))
     }
   }, [])
 
@@ -100,7 +105,7 @@ export function PreviewDialog({
           <p className="px-6 pb-6 text-muted">{t('common.loading')}</p>
         ) : query.isError ? (
           <div className="px-6 pb-6">
-            <FormError>{movieErrorMessage(t, query.error)}</FormError>
+            <FormError>{errorText(t, query.error)}</FormError>
           </div>
         ) : m ? (
           <div className="relative -mt-20 flex flex-wrap gap-5 px-6 pb-6">
@@ -113,7 +118,14 @@ export function PreviewDialog({
               {m.overview && <p className="leading-relaxed">{m.overview}</p>}
               {actions}
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold">
-                <Link to={pageLink.to} onClick={onClose} className="text-accent-text hover:underline">
+                <Link
+                  to={pageLink.to}
+                  onClick={(e) => {
+                    // Only a plain click goes to the page here; Ctrl/⌘/Shift opens another tab and this page stays.
+                    leaving.current = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+                    onClose()
+                  }}
+                  className="text-accent-text hover:underline">
                   {pageLink.text}
                 </Link>
                 <a href={tmdbLink.href} target="_blank" rel="noopener noreferrer" className="ml-auto text-accent-text hover:underline">
@@ -129,11 +141,23 @@ export function PreviewDialog({
 }
 
 /** "In your list: <status>", "Adding…" or the add button, with the add error above. */
-export function PreviewActions({ error, inList, adding, button }: { error: unknown; inList: ReactNode; adding: boolean; button: ReactNode }) {
+export function PreviewActions({
+  error,
+  inList,
+  adding,
+  button,
+  errorText = movieErrorMessage,
+}: {
+  error: unknown
+  inList: ReactNode
+  adding: boolean
+  button: ReactNode
+  errorText?: typeof movieErrorMessage
+}) {
   const { t } = useTranslation()
   return (
     <>
-      <FormError>{error ? movieErrorMessage(t, error) : null}</FormError>
+      <FormError>{error ? errorText(t, error) : null}</FormError>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {inList ? (
           // tabIndex -1: the focus lands here when adding replaces the "Add" button with it.

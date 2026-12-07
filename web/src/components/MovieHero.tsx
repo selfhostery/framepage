@@ -136,10 +136,10 @@ function HeroGround({ backdropPath, posterPath, ground }: { backdropPath: string
 }
 
 /** The page before the details are here: the hero as a placeholder with the loading text, or the error with "Retry". */
-export function MovieHeroFrame({ error, onRetry, loadingText }: { error?: string; onRetry?: () => void; loadingText?: string }) {
+export function MovieHeroFrame({ error, onRetry, label, loadingText }: { error?: string; onRetry?: () => void; label?: string; loadingText?: string }) {
   const { t } = useTranslation()
   return (
-    <section data-hero="plain" aria-label={t('movie.loadingRegion')} className={HERO}>
+    <section data-hero="plain" aria-label={label ?? t('movie.loadingRegion')} className={HERO}>
       <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(ellipse_at_85%_0%,color-mix(in_oklab,var(--amber)_18%,transparent),transparent_60%)]" />
       <div className="relative mx-auto flex w-full max-w-6xl items-end gap-4 px-4 pt-24 pb-8 min-[600px]:gap-6">
         <div aria-hidden="true" className="aspect-2/3 w-25 shrink-0 animate-pulse rounded-lg bg-white/15 motion-reduce:animate-none min-[600px]:w-40 min-[1024px]:w-65" />

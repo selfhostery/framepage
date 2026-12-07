@@ -52,6 +52,26 @@ export function clearAccountCache(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: setupKey })
 }
 
+/** Whether an error says the browser's session is no longer valid (the server's 401 for a request that needs an account). */
+export function isSessionLost(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && error.code === 'unauthenticated'
+}
+
+/**
+ * Signs the browser out when the server stops accepting its session (the
+ * password was reset on another device, the account was deleted, the session
+ * expired). The query client calls it for every failed request, so the app
+ * shows the sign-in page (which brings the user back to the same address)
+ * instead of an error on the page. A 401 while nobody is signed in (a wrong
+ * password) is left to the form that sent it.
+ */
+export function signOutLostSession(qc: QueryClient, error: unknown) {
+  if (!isSessionLost(error) || !qc.getQueryData<User | null>(meKey)) return
+  void qc.cancelQueries({ queryKey: meKey })
+  qc.setQueryData(meKey, null)
+  clearAccountCache(qc)
+}
+
 /** What the app needs to know about the server before anything else (GET /api/setup). */
 export interface SetupStatus {
   /** True until the administrator exists (first run). */
@@ -150,7 +170,7 @@ export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
       // meanwhile (or another one signed in), it must not be sent at all:
       // the browser's session cookie would now belong to someone else.
       if (qc.getQueryData<User | null>(meKey)?.id !== userId) {
-        throw new ApiError(401, 'unauthenticated', 'the account that made this change is no longer signed in')
+        throw new ApiError(401, 'account_changed', 'the account that made this change is no longer signed in')
       }
       return api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) })
     },

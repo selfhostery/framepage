@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SERIES_STATUSES, type Status } from '../api/catalog'
 import { seriesYears, tmdbSeriesUrl, useAddSeries, useSeries, type Series } from '../api/series'
+import { seriesErrorMessage } from '../lib/errors'
 import { STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 import { useToast } from '../lib/toast'
@@ -47,6 +48,7 @@ export function SeriesPreview({ id, onClose }: { id: string; onClose: () => void
       actions={
         <PreviewActions
           error={add.error}
+          errorText={seriesErrorMessage}
           inList={s?.entry && <StatusChip status={s.entry.status} />}
           adding={add.isPending}
           button={<AddToListButton statuses={SERIES_STATUSES} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onAdd={addAs} />}
@@ -54,6 +56,7 @@ export function SeriesPreview({ id, onClose }: { id: string; onClose: () => void
       }
       pageLink={{ to: `/series/${id}`, text: t('preview.openSeriesPage') }}
       tmdbLink={{ href: s ? tmdbSeriesUrl(s.tmdbId, locale) : '', text: t('preview.openTmdb') }}
+      errorText={seriesErrorMessage}
     />
   )
 }

@@ -33,10 +33,16 @@ function nearby(ancestors: HTMLElement[]): HTMLElement | null {
 }
 
 let stopPrevious: (() => void) | null = null
+/** The opener of the call still waiting for its first frame, if any. */
+let waitingFor: HTMLElement | null = null
 
 export function returnFocus(opener: Element | null, fallback?: () => HTMLElement | null) {
-  stopPrevious?.()
   const from = opener instanceof HTMLElement && opener !== document.body ? opener : null
+  // Two dialogs closing at once (the poster viewer over the picker): the outer
+  // one, whose opener is still there, wins over the inner one, whose opener
+  // went with the outer dialog. A call that names its fallback still wins.
+  if (from && !from.isConnected && !fallback && waitingFor?.isConnected) return
+  stopPrevious?.()
   const ancestors: HTMLElement[] = []
   for (let p = from?.parentElement; p; p = p.parentElement) ancestors.push(p)
   const target = () => (from?.isConnected ? from : (fallback?.() ?? nearby(ancestors)))
@@ -69,12 +75,17 @@ export function returnFocus(opener: Element | null, fallback?: () => HTMLElement
     document.removeEventListener('focusin', onFocusIn)
     document.removeEventListener('pointerdown', stop)
     window.clearTimeout(timer)
-    if (stopPrevious === stop) stopPrevious = null
+    if (stopPrevious === stop) {
+      stopPrevious = null
+      waitingFor = null
+    }
   }
   stopPrevious = stop
+  waitingFor = from
 
   // After the frame the dialog is gone from the page and React has drawn what the close changed.
   frame = requestAnimationFrame(() => {
+    if (stopPrevious === stop) waitingFor = null
     // The focus already moved on (the user, another dialog): leave it there.
     if (!nobody() && document.activeElement !== from) return stop()
     place()
@@ -92,5 +103,6 @@ export function useReturnFocusOnUnmount(fallback?: () => HTMLElement | null) {
   useEffect(() => {
     back.current = fallback
   })
-  useEffect(() => () => returnFocus(opener, () => back.current?.() ?? null), [opener])
+  // The fallback as it is then; none given: the nearest control (and an outer dialog closing at once wins).
+  useEffect(() => () => returnFocus(opener, back.current), [opener])
 }

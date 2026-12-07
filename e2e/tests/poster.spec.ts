@@ -141,6 +141,8 @@ test('full-size viewer from a tile: counter, arrows, keys, use this poster', asy
   await expect(picker(page)).toBeHidden()
   await expect(toast(page)).toContainText('Poster changed')
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-3.jpg'))
+  // Both closed at once: the focus goes back to what opened the picker.
+  await expect(hero(page).getByRole('button', { name: 'Change poster' })).toBeFocused()
 })
 
 test('Escape closes the viewer first (back to the picker), then the picker', async ({ page }) => {

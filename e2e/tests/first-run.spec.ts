@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test'
-import { SIGNED_OUT, newPassword } from './env'
+import { ADMIN_STATE, SIGNED_OUT, newPassword } from './env'
 import { fillAccountForm } from './fixtures'
 
 // The first-run screen. The real first run happens once in global.setup.ts; here
@@ -118,6 +118,13 @@ test('says so when the administrator already exists', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('The administrator already exists. Reload the page and sign in.')
 })
 
+test.describe(() => {
+  // A real setup sets the new administrator's session cookie. The played one
+  // can't, so the browser carries the test administrator's session: the app's
+  // own requests after it (the list, the navigation) are answered, not refused
+  // as signed out (which would lead back to sign-in).
+  test.use({ storageState: ADMIN_STATE })
+
 test('creating the administrator signs you in and opens the app', async ({ page }) => {
   let body: unknown
   const state = { created: false }
@@ -141,6 +148,7 @@ test('creating the administrator signs you in and opens the app', async ({ page 
   const menu = page.getByRole('menu')
   await expect(menu.getByText('admin@example.com', { exact: true })).toBeVisible()
   await expect(menu.getByText('administrator', { exact: true })).toBeVisible()
+})
 })
 
 test('on a server that has its administrator the form is gone and cannot be used', async ({ page }) => {

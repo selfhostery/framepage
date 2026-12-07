@@ -51,6 +51,14 @@ export function personErrorMessage(t: TFunction, err: unknown): string {
   return errorMessage(t, err)
 }
 
+/** Like movieErrorMessage, for a series, its seasons and its preview. */
+export function seriesErrorMessage(t: TFunction, err: unknown): string {
+  if (err instanceof ApiError && (err.code === 'tmdb_unavailable' || err.code === 'tmdb_rate_limited')) return t('error.tmdb_unavailable_series')
+  if (err instanceof ApiError && (err.code === 'tmdb_key_missing' || err.code === 'tmdb_key_rejected')) return t('error.series_not_set_up')
+  if (err instanceof ApiError && err.code === 'not_in_list') return t('error.series_not_in_list')
+  return errorMessage(t, err)
+}
+
 export function fieldMessage(t: TFunction, field: string, problem: string): string {
   switch (`${field}.${problem}`) {
     case 'email.invalid':

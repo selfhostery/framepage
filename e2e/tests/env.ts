@@ -210,6 +210,7 @@ export const ACCOUNT_KEYS = [
   'focusAdd',
   'focusSeries',
   'focusTokens',
+  'focusRemove',
   // users.spec.ts: the administrator resets the password of one and deletes another.
   'usersList',
   'usersReset',
