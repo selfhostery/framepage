@@ -159,6 +159,17 @@ test('trouble with TMDB is a message and the row stays as it was', async ({ page
   await expect(row.getByRole('button', { name: 'Refresh from TMDB now' })).toBeEnabled()
 })
 
+test('TMDB not answering is told without a word about saving a key', async ({ page }) => {
+  const row = await openRow(page)
+  await page.route('**/api/admin/catalog/*/refresh?*', (route) =>
+    route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is not responding' } } }),
+  )
+  await row.getByRole('button', { name: 'Refresh from TMDB now' }).click()
+  const toast = page.getByRole('status').filter({ hasText: 'TMDB isn’t responding right now. Try again in a minute.' })
+  await expect(toast).toBeVisible()
+  await expect(toast).not.toContainText('key')
+})
+
 test('a series row has the button too', async ({ page }) => {
   const opened = await page.request.get(`/api/series/${seriesPath(1429).split('/').pop()}?lang=en`)
   expect(opened.status(), await opened.text()).toBe(200)
@@ -171,6 +182,11 @@ test('the phone keeps the row and the panel inside the screen', async ({ page })
   await panelAnswers(page, { failed: 1, lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 5, failed: 1, stoppedBy: 'tmdb_unavailable' } })
   const row = await openRow(page)
   await expect(row.getByRole('button', { name: 'Refresh from TMDB now' })).toBeVisible()
+  // The title keeps the width of the row; the dates go under it.
+  const title = await row.getByRole('link', { name: 'Arrival' }).boundingBox()
+  expect(title?.width ?? 0).toBeGreaterThan(150)
+  const dates = await row.getByText(/^Added/).boundingBox()
+  expect(dates?.y ?? 0).toBeGreaterThan((title?.y ?? 0) + (title?.height ?? 0))
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
   expect(wide).toBe(false)
 })

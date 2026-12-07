@@ -8,7 +8,7 @@ import { KindFilterControl, KindLabels } from '../components/KindBits'
 import { Poster } from '../components/Poster'
 import { RefreshPanel } from '../components/RefreshPanel'
 import { Button } from '../components/ui/Button'
-import { errorMessage } from '../lib/errors'
+import { errorMessage, refreshErrorMessage } from '../lib/errors'
 import type { KindFilter } from '../lib/kinds'
 import { nextRefreshWhen } from '../lib/refreshTime'
 import { useToast } from '../lib/toast'
@@ -149,7 +149,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
       ) : (
         <ul aria-label={t('catalog.title')} className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
           {items.map((m) => (
-            <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+            <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 sm:flex-nowrap">
               <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
               <div className="min-w-0 flex-1">
                 <Link to={`/${series ? 'series' : 'movies'}/${m.id}`} className="block truncate font-bold hover:underline">
@@ -160,7 +160,19 @@ function TitlesTab({ type }: { type: CatalogType }) {
                   <KindLabels kinds={m.kinds} inline />
                 </div>
               </div>
-              <div className="flex max-w-[45%] shrink-0 flex-col items-end text-right text-xs text-muted sm:max-w-none">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                aria-label={t('catalog.refreshNow')}
+                title={t('catalog.refreshNow')}
+                disabled={refresh.isPending}
+                aria-busy={refresh.isPending && refresh.variables === m.id}
+                onClick={() => refresh.mutate(m.id, { onError: (e) => toast.show(refreshErrorMessage(t, e)) })}
+              >
+                <RefreshCw className={refresh.isPending && refresh.variables === m.id ? 'animate-spin' : undefined} aria-hidden />
+              </Button>
+              <div className="order-last flex basis-full flex-wrap items-center gap-x-3 text-xs text-muted sm:order-none sm:basis-auto sm:shrink-0 sm:flex-col sm:items-end sm:gap-x-0 sm:text-right">
                 {series && <SeriesStateChip status={(m as CatalogSeriesItem).status} />}
                 <div>{t('catalog.added', { date: date.format(new Date(m.addedAt)) })}</div>
                 {m.refreshError ? (
@@ -170,18 +182,6 @@ function TitlesTab({ type }: { type: CatalogType }) {
                 )}
                 <div>{t('catalog.next', { when: nextText(m.nextRefreshAt) })}</div>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="shrink-0"
-                aria-label={t('catalog.refreshNow')}
-                title={t('catalog.refreshNow')}
-                disabled={refresh.isPending}
-                aria-busy={refresh.isPending && refresh.variables === m.id}
-                onClick={() => refresh.mutate(m.id, { onError: (e) => toast.show(errorMessage(t, e)) })}
-              >
-                <RefreshCw className={refresh.isPending && refresh.variables === m.id ? 'animate-spin' : undefined} aria-hidden />
-              </Button>
             </li>
           ))}
         </ul>

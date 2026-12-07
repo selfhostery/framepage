@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useRefreshStatus, useRunRefresh } from '../api/admin-catalog'
-import { errorMessage } from '../lib/errors'
+import { errorMessage, refreshErrorMessage } from '../lib/errors'
 import { useToast } from '../lib/toast'
 import { Button } from './ui/Button'
 
@@ -35,7 +35,7 @@ export function RefreshPanel() {
         stopPolling.current = window.setTimeout(() => setPolling(false), POLL_AFTER_RUN_MS)
         toast.show(t(wasRunning ? 'refresh.alreadyRunning' : 'refresh.started'))
       },
-      onError: (e) => toast.show(errorMessage(t, e)),
+      onError: (e) => toast.show(refreshErrorMessage(t, e)),
     })
   }
 

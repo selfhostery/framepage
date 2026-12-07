@@ -438,6 +438,7 @@ export const en = {
   'error.mdblist_unavailable': 'MDBList is not responding right now. The key was not saved: try again in a minute.',
   'error.mdblist_rate_limited': 'MDBList asks to slow down. Try again in a minute.',
   'error.tmdb_rate_limited': 'TMDB asks to slow down. Try again in a minute.',
+  'error.tmdb_unavailable_refresh': 'TMDB isn’t responding right now. Try again in a minute.',
   'error.tmdb_unavailable_movies': 'Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.',
   'error.movies_not_set_up': 'Movies can’t be loaded: the server isn’t set up for that yet. Tell the server’s administrator.',
   'error.tmdb_unavailable_people': 'The person can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.',

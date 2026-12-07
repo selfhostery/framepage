@@ -458,6 +458,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'error.mdblist_unavailable': 'MDBList сейчас не отвечает. Ключ не сохранён: попробуйте через минуту.',
   'error.mdblist_rate_limited': 'MDBList просит снизить частоту запросов. Попробуйте через минуту.',
   'error.tmdb_rate_limited': 'TMDB просит снизить частоту запросов. Попробуйте через минуту.',
+  'error.tmdb_unavailable_refresh': 'TMDB сейчас не отвечает. Попробуйте через минуту.',
   'error.tmdb_unavailable_movies': 'Не удалось загрузить данные фильма. Попробуйте через минуту; если не поможет — сообщите администратору сервера.',
   'error.movies_not_set_up': 'Фильмы не загружаются: сервер для этого ещё не настроен. Сообщите администратору сервера.',
   'error.tmdb_unavailable_people': 'Не удалось загрузить человека. Попробуйте через минуту; если не поможет — сообщите администратору сервера.',
