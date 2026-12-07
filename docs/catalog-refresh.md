@@ -19,7 +19,7 @@ A title is imported from TMDB the first time anyone opens it, and pages never wa
 
 Everything the catalog takes from TMDB, in every catalog language, the same way as at the import: the titles and overviews, genres, posters and backdrops, the release date and the releases by country with their age ratings, TMDB's rating, the runtime, the countries, budget, box office and studios, the cast and crew, the videos, the franchise (a movie's TMDB collection with its parts); for a series also its status, its seasons and episodes (names, overviews, air dates, runtimes, stills, ratings) and its next episode. A series is always fetched **in full**: up to 15 seasons and the Specials it is one request per language anyway.
 
-**Kept as they are:** a user's own poster choice, kinds an administrator set by hand, everything personal (lists, ratings, watched episodes). The ratings from IMDb, Rotten Tomatoes and Metacritic come from MDBList on their own weekly schedule. People's pages are not refreshed yet.
+**Kept as they are:** a user's own poster choice, kinds an administrator set by hand, everything personal (lists, ratings, watched episodes). The ratings from IMDb, Rotten Tomatoes and Metacritic come from MDBList on their own weekly schedule, for movies only so far (series get them with the "fresh data" step of [tv-series.md](tv-series.md#pull-requests)). People's pages are not refreshed yet.
 
 An episode TMDB has deleted is deleted with the refresh, and the "watched" marks on it with it; the server log says how many marks went. (TMDB keeps an episode's id when it renumbers it, so this is only for episodes really removed.)
 
@@ -34,7 +34,7 @@ Automatic, no settings. When a title is imported or refreshed, its next refresh 
 | Movie released more than a year ago | in a month (30 days) |
 | Series that ended or was canceled — even with its last episode a day ago (this row comes first) | in a month |
 | Series with an episode in the last 30 days or the next one within 30 days | in a day |
-| Series between seasons, announced (`Planned`, `Pilot`) or in production with no dates | in a week |
+| Any other series: between seasons, announced (`Planned`, `Pilot`), in production, or with no status | in a week |
 
 The time counts from the title's own refresh, not from midnight, so refreshes spread over the day by themselves.
 
@@ -50,7 +50,7 @@ TMDB's change lists (`/movie/changes`, `/tv/changes`: the ids changed in the las
 
 - **One background job for movies and series**, in place of the four backfill jobs (credits, franchises, facts, videos) that filled in titles imported before those were kept: a refresh brings all of it. After the update every title is due once, oldest first.
 - It runs at start, every ten minutes and when asked; a round takes every title that is due, earliest first.
-- **A page never waits for it.** Opening a movie or a series whose refresh is overdue puts it first in the queue; the page shows the saved data, and the fresh data is there the next time it is opened. (A title is overdue only when the server was off or had no key: a round normally clears the queue in minutes.)
+- **A page never waits for it.** Opening a movie or a series whose refresh is overdue puts it first in the queue; the page shows the saved data, and the fresh data is there on the first open after that refresh is done. (A title is overdue only when the server was off or had no key: a round normally clears the queue in minutes.)
 - The administrator can **refresh one title now** (the request waits for TMDB, a few seconds, and answers with the fresh row) and **run the queue now** (starts a round at once; there is no "refresh everything", which would take hours and help nobody).
 
 ## What the administrator sees
