@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Kind, KindFilter } from '../lib/kinds'
+import { useLocale } from '../lib/useLocale'
 import { api, post } from './client'
 
 /** A movie in the shared catalog, as the administrator's catalog lists it. */
@@ -161,8 +162,10 @@ export function useRunRefresh() {
 /** Administrator: fetches one title from TMDB now; its row in every loaded list is replaced with the answer and the panel's counts are asked for again. */
 export function useRefreshTitle(type: CatalogType) {
   const qc = useQueryClient()
+  const lang = useLocale()
   return useMutation({
-    mutationFn: (id: string) => api<CatalogItem>(`/admin/catalog/${id}/refresh`, post()),
+    // The row comes back in the language the lists are shown in.
+    mutationFn: (id: string) => api<CatalogItem>(`/admin/catalog/${id}/refresh?lang=${lang}`, post()),
     onSuccess: (row) => {
       qc.setQueriesData<InfiniteData<CatalogPage>>({ queryKey: ['admin', 'catalog', type] }, (data) =>
         data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === row.id ? row : m)) })) },

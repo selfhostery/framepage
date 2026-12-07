@@ -28,12 +28,12 @@ export function RefreshPanel() {
   const onRun = () => {
     const wasRunning = status.data?.running ?? false
     run.mutate(undefined, {
-      onSuccess: (s) => {
+      onSuccess: () => {
         // Ask again every few seconds for half a minute; after that only while a round runs.
         setPolling(true)
         window.clearTimeout(stopPolling.current)
         stopPolling.current = window.setTimeout(() => setPolling(false), POLL_AFTER_RUN_MS)
-        toast.show(t(wasRunning || s.running ? 'refresh.alreadyRunning' : 'refresh.started'))
+        toast.show(t(wasRunning ? 'refresh.alreadyRunning' : 'refresh.started'))
       },
       onError: (e) => toast.show(errorMessage(t, e)),
     })
@@ -103,7 +103,7 @@ export function RefreshPanel() {
       )}
 
       <details className="group">
-        <summary className="inline-flex min-h-8 cursor-pointer items-center font-semibold text-accent-text hover:underline">{t('refresh.howTitle')}</summary>
+        <summary className="inline-flex min-h-8 cursor-pointer [@media(any-pointer:coarse)]:min-h-11 items-center font-semibold text-accent-text hover:underline">{t('refresh.howTitle')}</summary>
         <div className="mt-2 flex flex-col gap-2 text-muted">
           <p>{t('refresh.howWhat')}</p>
           <ul className="list-disc ps-5">

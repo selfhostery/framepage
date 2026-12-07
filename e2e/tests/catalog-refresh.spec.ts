@@ -71,15 +71,6 @@ test('Run now starts a round and the panel follows it', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Run now' })).toBeEnabled()
 })
 
-test('a round that is already running is said so', async ({ page }) => {
-  // The page opened before the round began; the answer to Run now finds it going.
-  await page.route('**/api/admin/refresh/run', (route) => route.fulfill({ status: 202, json: { ...status, running: true } }))
-  await panelAnswers(page, {})
-  await page.goto('/catalog')
-  await page.getByRole('button', { name: 'Run now' }).click()
-  await expect(page.getByText('The refresh is already running')).toBeVisible()
-})
-
 test('without a TMDB key the panel is paused and links to server settings', async ({ page }) => {
   await panelAnswers(page, { keySet: false })
   await page.goto('/catalog')
@@ -149,7 +140,7 @@ test('a title TMDB no longer has shows the error in its row', async ({ page }) =
   const rows = await page.request.get('/api/admin/catalog?lang=en&q=arrival&offset=0&limit=1')
   const first = (await rows.json()).items[0]
   const failed = { ...first, refreshError: { code: 'not_found', at: '2026-12-05T10:00:00Z' }, nextRefreshAt: '2020-01-01T00:00:00Z' }
-  await page.route('**/api/admin/catalog/*/refresh', (route) => route.fulfill({ json: failed }))
+  await page.route('**/api/admin/catalog/*/refresh?*', (route) => route.fulfill({ json: failed }))
   await row.getByRole('button', { name: 'Refresh from TMDB now' }).click()
   await expect(row).toContainText('⚠ Not found on TMDB (')
   await expect(row).toContainText('Next: due now')
@@ -159,7 +150,7 @@ test('a title TMDB no longer has shows the error in its row', async ({ page }) =
 test('trouble with TMDB is a message and the row stays as it was', async ({ page }) => {
   const row = await openRow(page)
   const before = await row.innerText()
-  await page.route('**/api/admin/catalog/*/refresh', (route) =>
+  await page.route('**/api/admin/catalog/*/refresh?*', (route) =>
     route.fulfill({ status: 429, json: { error: { code: 'tmdb_rate_limited', message: 'TMDB asks to slow down' } } }),
   )
   await row.getByRole('button', { name: 'Refresh from TMDB now' }).click()
