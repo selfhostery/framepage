@@ -18,7 +18,7 @@ Done: accounts with an administrator, open or closed registration, English and R
 
 Still to do before the first release:
 
-- **Catalog refresh in the background:** movie data is brought up to date by age — released in the last three months daily, in the last year weekly, older monthly; a page shows the saved data at once and picks up fresher data when it arrives.
+- **Catalog refresh in the background** ([catalog-refresh.md](catalog-refresh.md)): movies and series are brought up to date with TMDB by how likely they are to change — new movies and series on the air daily, the rest weekly or monthly — within TMDB's limits; the administrator sees when each title was refreshed and what is due, and can refresh a title or run the queue by hand. Pages never wait for it.
 - **Poster cache limits:** downloaded posters are cleaned up instead of growing without end.
 - **Accessibility:** a more visible keyboard focus in the light theme.
 
