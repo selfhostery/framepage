@@ -32,9 +32,9 @@ Automatic, no settings. When a title is imported or refreshed, its next refresh 
 | Movie released, or to be released, within three months of today | in a day |
 | Movie released three to twelve months ago, or to be released later than three months from now, or with no release date | in a week |
 | Movie released more than a year ago | in a month (30 days) |
+| Series that ended or was canceled — even with its last episode a day ago (this row comes first) | in a month |
 | Series with an episode in the last 30 days or the next one within 30 days | in a day |
 | Series between seasons, announced (`Planned`, `Pilot`) or in production with no dates | in a week |
-| Series that ended or was canceled | in a month |
 
 The time counts from the title's own refresh, not from midnight, so refreshes spread over the day by themselves.
 

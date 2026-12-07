@@ -57,7 +57,7 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 ### What is stored when
 
 - **First open (import):** everything above — details, all seasons with all episodes, credits, videos, age ratings, IMDb id — in one transaction. The ratings job is nudged as for movies.
-- **Background refresh**: the catalog refresh of movies and series ([catalog-refresh.md](catalog-refresh.md)). A series on the air (an episode in the last 30 days or the next one within 30 days) is refreshed daily, one between seasons or announced weekly, one that ended or was canceled monthly. It is always fetched **in full**, every season: up to 15 seasons and the Specials that is one request per language anyway, so fetching only the seasons that can change would save almost nothing.
+- **Background refresh**: the catalog refresh of movies and series ([catalog-refresh.md](catalog-refresh.md)). A series that ended or was canceled is refreshed monthly, even right after its last episode; one on the air (an episode in the last 30 days or the next one within 30 days) daily; one between seasons or announced weekly. It is always fetched **in full**, every season: up to 15 seasons and the Specials that is one request per language anyway, so fetching only the seasons that can change would save almost nothing.
 
 ## Lists, statuses and progress
 
