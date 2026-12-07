@@ -101,6 +101,7 @@ type RefreshStatus struct {
 // database's refresh_due_at).
 type refreshState struct {
 	running bool
+	current *RefreshRound // the round running now
 	last    *RefreshRound
 	first   []int64 // titles opened while overdue: refreshed before the others
 	nudge   chan struct{}
@@ -120,9 +121,14 @@ func (s *Service) RefreshStatus(ctx context.Context) (RefreshStatus, error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 	st.Running = s.refresh.running
-	if s.refresh.last != nil {
-		last := *s.refresh.last
-		st.LastRound = &last
+	// A running round shows once it did something; until then the last one.
+	shown := s.refresh.last
+	if c := s.refresh.current; c != nil && (c.Refreshed > 0 || c.Failed > 0) {
+		shown = c
+	}
+	if shown != nil {
+		round := *shown
+		st.LastRound = &round
 	}
 	return st, nil
 }
@@ -198,22 +204,30 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 		return
 	}
 	s.refresh.running = true
+	round := &RefreshRound{StartedAt: s.Now()}
+	s.refresh.current = round
 	s.refreshMu.Unlock()
 
-	round := RefreshRound{StartedAt: s.Now()}
+	// The round's counts change under refreshMu, so RefreshStatus can show
+	// them while it runs.
+	count := func(f func()) {
+		s.refreshMu.Lock()
+		defer s.refreshMu.Unlock()
+		f()
+	}
 	defer func() {
 		s.refreshMu.Lock()
 		defer s.refreshMu.Unlock()
-		s.refresh.running = false
+		s.refresh.running, s.refresh.current = false, nil
 		if round.Refreshed > 0 || round.Failed > 0 || round.StoppedBy != "" {
 			end := s.Now()
 			round.FinishedAt = &end
-			s.refresh.last = &round
+			s.refresh.last = round
 			log.Info("catalog refresh", "refreshed", round.Refreshed, "failed", round.Failed, "stoppedBy", round.StoppedBy)
 		}
 	}()
 	stop := func(ref store.TitleRef, err error) {
-		round.StoppedBy = stopCode(err)
+		count(func() { round.StoppedBy = stopCode(err) })
 		log.Warn("catalog refresh stopped", "titleId", ref.ID, "err", err)
 	}
 	for first := true; ; first = false {
@@ -237,18 +251,15 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 		err = s.refreshTitle(ctx, ref)
 		switch {
 		case err == nil:
-			round.Refreshed++
+			count(func() { round.Refreshed++ })
 		case ctx.Err() != nil:
 			return
 		case titleOnly(err):
-			round.Failed++
+			// Recorded on the title by refreshTitle.
+			count(func() { round.Failed++ })
 			log.Warn("catalog refresh: title skipped", "titleId", ref.ID, "err", err)
-			if err := s.recordRefreshFailure(ctx, ref.ID, err); err != nil {
-				stop(ref, err)
-				return
-			}
 		default:
-			round.Failed++
+			count(func() { round.Failed++ })
 			stop(ref, err)
 			return
 		}
@@ -283,18 +294,48 @@ func (s *Service) nextToRefresh(ctx context.Context) (store.TitleRef, bool, erro
 }
 
 // refreshTitle fetches a title again in every language and saves it, through
-// the same import as on first open (and shared with one running for it).
+// the same import as on first open (and shared with one running for it). A
+// problem of that title is recorded on it within the same shared call, so a
+// refresh that works right after can't be overwritten by an older failure.
+// An incompleteError (the title was saved, a part of it wasn't fetched) is
+// returned as it is: the title stays due, and the round stops on it.
 func (s *Service) refreshTitle(ctx context.Context, ref store.TitleRef) error {
-	var err error
-	switch ref.Type {
-	case store.TitleTypeSeries:
-		_, err, _ = s.imports.Do("tv/"+strconv.Itoa(ref.TMDBID), func() (any, error) {
-			return s.importSeries(ctx, ref.TMDBID)
-		})
-	default:
-		_, err, _ = s.imports.Do(strconv.Itoa(ref.TMDBID), func() (any, error) {
-			return s.importMovie(ctx, ref.TMDBID)
-		})
+	key, importIt := strconv.Itoa(ref.TMDBID), s.importMovie
+	if ref.Type == store.TitleTypeSeries {
+		key, importIt = "tv/"+key, s.importSeries
+	}
+	_, err, _ := s.imports.Do(key, func() (any, error) {
+		t, err := importIt(ctx, ref.TMDBID)
+		if titleOnly(err) {
+			if rerr := s.recordRefreshFailure(ctx, ref.ID, err); rerr != nil {
+				return t, rerr
+			}
+		}
+		return t, err
+	})
+	return err
+}
+
+// incompleteError: the title was saved, but a part of it that takes a
+// request of its own (videos in its original language, its franchise) could
+// not be fetched. The title stays due, so the refresh asks again. The first
+// import of a title takes it as done (firstImportError).
+type incompleteError struct{ err error }
+
+func (e incompleteError) Error() string { return "saved without all its parts: " + e.err.Error() }
+func (e incompleteError) Unwrap() error { return e.err }
+
+// incomplete reports whether a failed extra request leaves the title
+// incomplete: TMDB trouble, not a problem of that one part (TMDB not having
+// the collection), which would only fail again.
+func incomplete(err error) bool { return err != nil && !titleOnly(err) }
+
+// firstImportError is err without an incompleteError: a first import that
+// saved the title succeeded, and the refresh brings the rest.
+func firstImportError(err error) error {
+	var inc incompleteError
+	if errors.As(err, &inc) {
+		return nil
 	}
 	return err
 }
@@ -367,11 +408,10 @@ func (s *Service) RefreshNow(ctx context.Context, publicID string) (CatalogTitle
 	if _, err := s.key(ctx); err != nil {
 		return CatalogTitle{}, err
 	}
+	// Detached: the refresh and its record must not stop when the
+	// administrator's request goes away.
 	err = s.refreshTitle(context.WithoutCancel(ctx), store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, Type: t.Type})
-	if titleOnly(err) {
-		err = s.recordRefreshFailure(ctx, t.ID, err)
-	}
-	if err != nil {
+	if err != nil && !titleOnly(err) {
 		return CatalogTitle{}, err
 	}
 	return s.catalogTitle(ctx, t.ID)

@@ -179,6 +179,88 @@ func TestARoundStopsWhenTMDBIsInTrouble(t *testing.T) {
 	}
 }
 
+// A refresh that saved the title but couldn't fetch a part of it (the
+// franchise, videos in the original language) because TMDB is in trouble
+// keeps it due and stops the round; the next round brings the rest. A first
+// open takes the same title as imported.
+func TestARefreshMissingAPartKeepsTheTitleDue(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	real := e.svc.TMDB
+	movies := oldTitles(t, e, store.TitleTypeMovie, 157336, 129)
+	e.svc.TMDB = failingCollections{TMDB: real, err: tmdb.ErrUnavailable}
+	e.svc.RefreshRound(ctx, 0, quietLog())
+	inter, err := e.store.TitleByID(ctx, movies[0].ID)
+	if err != nil || inter.OriginalTitle != "Interstellar" || inter.RefreshDueAt.After(e.now) || inter.RefreshError != "" {
+		t.Fatalf("saved and still due: %+v %v", inter, err)
+	}
+	st, _ := e.svc.RefreshStatus(ctx)
+	if st.LastRound == nil || st.LastRound.StoppedBy != catalog.RefreshStopUnavailable || st.DueNow != 2 {
+		t.Fatalf("status: %+v %+v", st, st.LastRound)
+	}
+	e.svc.TMDB = real
+	e.svc.RefreshRound(ctx, 0, quietLog())
+	if f, _ := e.store.FranchiseOfTitle(ctx, movies[0].ID); f == nil {
+		t.Fatal("the next round brings the franchise")
+	}
+	if st, _ := e.svc.RefreshStatus(ctx); st.DueNow != 0 {
+		t.Fatalf("still due: %+v", st)
+	}
+
+	// Lupin's videos in French fail (the fake's TMDB is down for them): the
+	// first open shows it, a refresh keeps it due.
+	if _, err := e.svc.Series(ctx, e.user.ID, seriesPid(61)); err != nil {
+		t.Fatalf("first open: %v", err)
+	}
+	if _, err := e.svc.RefreshNow(ctx, seriesPid(61)); !errors.Is(err, tmdb.ErrUnavailable) {
+		t.Fatalf("refresh: %v", err)
+	}
+	lupin, err := e.store.TitleByPublicID(ctx, seriesPid(61))
+	if err != nil || lupin.RefreshDueAt.After(e.now) {
+		t.Fatalf("lupin: %v %v", lupin.RefreshDueAt, err)
+	}
+}
+
+// blockingTMDB holds the answer about one movie until released.
+type blockingTMDB struct {
+	catalog.TMDB
+	id      int
+	reached chan struct{}
+	release chan struct{}
+}
+
+func (b blockingTMDB) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
+	if id == b.id && lang == "ru" {
+		close(b.reached)
+		<-b.release
+	}
+	return b.TMDB.Movie(ctx, key, id, lang)
+}
+
+// While a round runs, the status shows what it has done so far.
+func TestTheStatusShowsARunningRound(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	oldTitles(t, e, store.TitleTypeMovie, 157336, 27205)
+	b := blockingTMDB{TMDB: e.svc.TMDB, id: 27205, reached: make(chan struct{}), release: make(chan struct{})}
+	e.svc.TMDB = b
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.svc.RefreshRound(ctx, 0, quietLog())
+	}()
+	<-b.reached
+	st, err := e.svc.RefreshStatus(ctx)
+	if err != nil || !st.Running || st.LastRound == nil || st.LastRound.Refreshed != 1 || st.LastRound.FinishedAt != nil {
+		t.Fatalf("running: %+v %+v %v", st, st.LastRound, err)
+	}
+	close(b.release)
+	<-done
+	if st, _ := e.svc.RefreshStatus(ctx); st.Running || st.LastRound.Refreshed != 2 || st.LastRound.FinishedAt == nil {
+		t.Fatalf("done: %+v %+v", st, st.LastRound)
+	}
+}
+
 // recordingTMDB notes the movies it is asked for, in order.
 type recordingTMDB struct {
 	catalog.TMDB

@@ -86,6 +86,7 @@ type Store interface {
 	NextDueTitle(ctx context.Context, now time.Time) (store.TitleRef, bool, error)
 	RecordRefreshFailure(ctx context.Context, titleID int64, code string, at, nextDue time.Time) error
 	RefreshCountsAt(ctx context.Context, now time.Time) (store.RefreshCounts, error)
+	SetRefreshDue(ctx context.Context, titleID int64, at time.Time) error
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -541,7 +542,7 @@ func (s *Service) fetchAndSave(ctx context.Context, tmdbID int) (store.Title, er
 		}
 		return s.importMovie(ctx, tmdbID)
 	})
-	if err != nil {
+	if err = firstImportError(err); err != nil {
 		return store.Title{}, err
 	}
 	return v.(store.Title), nil
@@ -576,21 +577,38 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 		answers[lang] = m
 	}
 	t.Texts = texts
-	t.Videos, t.VideosChecked = s.videosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
+	var videosErr error
+	t.Videos, t.VideosChecked, videosErr = s.videosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
 	now := s.Now()
 	t.RefreshDueAt = now.Add(RefreshInterval(t.Type, t.ReleaseDate, nil, now))
+	if incomplete(videosErr) {
+		t.RefreshDueAt = now // still due: the next round asks again
+	}
 	saved, err := s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), now)
 	if err != nil {
 		return saved, err
 	}
 	s.RatingsNudge() // the ratings job fetches the new movie's ratings now, not at its next round
 	// The franchise comes with the movie, but a failed collection request must
-	// not fail the import: the movie stays "not looked up" and the franchise
-	// backfill tries again.
-	if err := s.syncFranchise(ctx, key, saved.ID, collectionIDOf(answers["en"])); err != nil {
-		slog.Warn("franchise not imported with a movie", "titleId", saved.ID, "err", err)
-	} else if saved, err = s.Store.TitleByID(ctx, saved.ID); err != nil {
+	// not fail the import: the movie stays "not looked up" and stays due, so
+	// the next round of the refresh asks again.
+	franchiseErr := s.syncFranchise(ctx, key, saved.ID, collectionIDOf(answers["en"]))
+	if franchiseErr != nil {
+		slog.Warn("franchise not imported with a movie", "titleId", saved.ID, "err", franchiseErr)
+		if incomplete(franchiseErr) && !incomplete(videosErr) {
+			if err := s.Store.SetRefreshDue(ctx, saved.ID, now); err != nil {
+				return store.Title{}, err
+			}
+		}
+	}
+	if saved, err = s.Store.TitleByID(ctx, saved.ID); err != nil {
 		return store.Title{}, err
+	}
+	if incomplete(videosErr) {
+		return saved, incompleteError{videosErr}
+	}
+	if incomplete(franchiseErr) {
+		return saved, incompleteError{franchiseErr}
 	}
 	return saved, nil
 }

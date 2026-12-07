@@ -30,9 +30,9 @@ func videoFromTMDB(v tmdb.Video) store.Video {
 // request (one per language: they carry Russian, English and language-less
 // videos alike) and, when the movie's original language is another one, from
 // one more request for that language. YouTube videos only, each key once.
-// A failed extra request is logged, not returned: ok is false and the movie
-// stays "not looked up" for the backfill.
-func (s *Service) videosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, original string, answers map[string]tmdb.Movie) (videos []store.Video, ok bool) {
+// A failed extra request is logged and returned as err: ok is false, so the
+// stored videos stay as they are (see importMovie).
+func (s *Service) videosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, original string, answers map[string]tmdb.Movie) (videos []store.Video, ok bool, err error) {
 	var all []tmdb.Video
 	for _, lang := range Languages {
 		all = append(all, answers[lang].Videos.Results...)
@@ -41,11 +41,11 @@ func (s *Service) videosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, 
 		more, err := s.TMDB.Videos(ctx, key, tmdbID, original)
 		if err != nil {
 			slog.Warn("videos in the original language not imported with a movie", "tmdbId", tmdbID, "err", err)
-			return nil, false
+			return nil, false, err
 		}
 		all = append(all, more...)
 	}
-	return storedVideos(all), true
+	return storedVideos(all), true, nil
 }
 
 // storedVideos keeps the YouTube videos, each key once (the first listing).

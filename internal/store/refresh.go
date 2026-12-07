@@ -44,6 +44,19 @@ func (s *Store) RecordRefreshFailure(ctx context.Context, titleID int64, code st
 	return nil
 }
 
+// SetRefreshDue sets when a title is refreshed next (a refresh that saved the
+// title but not all its parts keeps it due).
+func (s *Store) SetRefreshDue(ctx context.Context, titleID int64, at time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE titles SET refresh_due_at = ? WHERE id = ?`, formatTime(at), titleID)
+	if err != nil {
+		return fmt.Errorf("set refresh due: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // RefreshCounts is how many titles are due for a refresh by when, and how
 // many failed their last one.
 type RefreshCounts struct {
