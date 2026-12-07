@@ -6,12 +6,31 @@ import (
 	"fmt"
 	"log/slog"
 	"testing"
+	"time"
 
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
 
 func logTo(buf *bytes.Buffer) *slog.Logger { return slog.New(slog.NewTextHandler(buf, nil)) }
+
+// Opening a title already first in line (a round stopped at it) wakes the job
+// all the same, without a second place in the line.
+func TestOpeningATitleAlreadyFirstWakesTheJob(t *testing.T) {
+	s := &Service{Now: func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }}
+	due := store.Title{ID: 7, RefreshDueAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)}
+	s.refreshSoon(due)
+	<-s.refreshNudged()
+	s.refreshSoon(due)
+	select {
+	case <-s.refreshNudged():
+	default:
+		t.Fatal("no wake")
+	}
+	if len(s.refresh.first) != 1 {
+		t.Fatalf("first: %v", s.refresh.first)
+	}
+}
 
 // A problem of one title is recorded on it and the refresh goes on; anything
 // else may hit every title and stops the round, with the code the API uses.

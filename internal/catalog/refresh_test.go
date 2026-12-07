@@ -170,7 +170,7 @@ func TestARoundStopsWhenTMDBIsInTrouble(t *testing.T) {
 		e.svc.RefreshRound(ctx, 0, logTo(&logs))
 		st, err := e.svc.RefreshStatus(ctx)
 		if n := tmdbfake.Requests.Load() - before; n != 1 || err != nil || st.DueNow != 2 || st.Failed != 0 ||
-			st.LastRound == nil || st.LastRound.StoppedBy != c.code || st.LastRound.Refreshed != 0 {
+			st.LastRound == nil || st.LastRound.StoppedBy != c.code || st.LastRound.Refreshed != 0 || st.LastRound.Failed != 0 {
 			t.Fatalf("%s: %d requests, status %+v %+v %v", c.code, n, st, st.LastRound, err)
 		}
 		if !strings.Contains(logs.String(), "stopped") {
@@ -301,6 +301,56 @@ func TestOpeningAnOverdueTitleMovesItFirst(t *testing.T) {
 	e.svc.RefreshRound(ctx, 0, quietLog())
 	if len(asked) != 0 {
 		t.Fatalf("refreshed again: %v", asked)
+	}
+}
+
+// A title opened during the pause between two titles is the very next one.
+func TestATitleOpenedDuringThePauseIsNext(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	var mu sync.Mutex
+	var asked []int
+	e.svc.TMDB = recordingTMDB{TMDB: e.svc.TMDB, mu: &mu, ids: &asked}
+	oldTitles(t, e, store.TitleTypeMovie, 157336, 27205, 129) // due in this order
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.svc.RefreshRound(ctx, 500*time.Millisecond, quietLog())
+	}()
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(asked) > 0 })
+	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if len(asked) != 3 || asked[0] != 157336 || asked[1] != 129 || asked[2] != 27205 {
+		t.Fatalf("order: %v", asked)
+	}
+}
+
+// A title opened while overdue keeps its place when TMDB trouble stops the
+// round at it, and the stop is not counted as a failure of that title.
+func TestATitleMovedFirstKeepsItsPlaceWhenTheRoundStops(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, true)
+	var mu sync.Mutex
+	var asked []int
+	e.svc.TMDB = recordingTMDB{TMDB: e.svc.TMDB, mu: &mu, ids: &asked}
+	oldTitles(t, e, store.TitleTypeMovie, 157336, 129)
+	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
+		t.Fatal(err)
+	}
+	e.setKey(t, tmdbfake.BusyAPIKey, "api_key")
+	e.svc.RefreshRound(ctx, 0, quietLog())
+	st, _ := e.svc.RefreshStatus(ctx)
+	if len(asked) != 1 || asked[0] != 129 || st.LastRound == nil || st.LastRound.Failed != 0 ||
+		st.LastRound.StoppedBy != catalog.RefreshStopRateLimited {
+		t.Fatalf("stopped: asked %v, round %+v", asked, st.LastRound)
+	}
+	asked = asked[:0]
+	e.setKey(t, tmdbfake.ValidToken, "token")
+	e.svc.RefreshRound(ctx, 0, quietLog())
+	if len(asked) != 2 || asked[0] != 129 || asked[1] != 157336 {
+		t.Fatalf("order after the stop: %v", asked)
 	}
 }
 

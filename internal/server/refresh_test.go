@@ -127,6 +127,8 @@ func TestARefreshNowNeedsTMDB(t *testing.T) {
 	movie := oldTitle(t, env, store.TitleTypeMovie, 157336)
 	storeKey(t, env, tmdbfake.BusyAPIKey)
 	expectError(t, admin.do(t, http.MethodPost, "/api/admin/catalog/"+movie.PublicID+"/refresh", nil), http.StatusTooManyRequests, "tmdb_rate_limited")
+	storeKey(t, env, tmdbfake.BrokenAPIKey)
+	expectError(t, admin.do(t, http.MethodPost, "/api/admin/catalog/"+movie.PublicID+"/refresh", nil), http.StatusBadGateway, "tmdb_unavailable")
 	storeKey(t, env, tmdbfake.RejectedAPIKey)
 	expectError(t, admin.do(t, http.MethodPost, "/api/admin/catalog/"+movie.PublicID+"/refresh", nil), http.StatusBadGateway, "tmdb_key_rejected")
 	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)
@@ -169,6 +171,14 @@ func TestRefreshStatusAndRun(t *testing.T) {
 	st = refreshStatus(t, admin)
 	if st.DueNow != 1 || st.LastRound == nil || st.LastRound.StoppedBy == nil || *st.LastRound.StoppedBy != "tmdb_rate_limited" {
 		t.Fatalf("stopped: %+v %+v", st, st.LastRound)
+	}
+
+	// The POSTs change something: JSON only, from this site only.
+	for _, path := range []string{"/api/admin/refresh/run", "/api/admin/catalog/" + pidOf(157336) + "/refresh"} {
+		expectError(t, admin.doWith(t, http.MethodPost, path, nil, map[string]string{"Content-Type": "text/plain"}),
+			http.StatusUnsupportedMediaType, "json_required")
+		expectError(t, admin.doWith(t, http.MethodPost, path, nil, map[string]string{"Sec-Fetch-Site": "cross-site"}),
+			http.StatusForbidden, "cross_site")
 	}
 
 	for _, c := range []struct{ method, path string }{{http.MethodGet, "/api/admin/refresh"}, {http.MethodPost, "/api/admin/refresh/run"}} {
