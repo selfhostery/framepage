@@ -231,6 +231,15 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 		log.Warn("catalog refresh stopped", "titleId", ref.ID, "err", err)
 	}
 	for first := true; ; first = false {
+		// The pause comes before the choice, so a title opened meanwhile is
+		// the very next one.
+		if !first {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(pause):
+			}
+		}
 		ref, ok, err := s.nextToRefresh(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -240,13 +249,6 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 		}
 		if !ok {
 			return
-		}
-		if !first {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(pause):
-			}
 		}
 		err = s.refreshTitle(ctx, ref)
 		switch {
@@ -259,15 +261,29 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 			count(func() { round.Failed++ })
 			log.Warn("catalog refresh: title skipped", "titleId", ref.ID, "err", err)
 		default:
-			count(func() { round.Failed++ })
+			// TMDB-wide trouble: the title didn't fail on its own, so it is
+			// not counted, and it keeps its place (first in line, if it was).
 			stop(ref, err)
 			return
 		}
+		s.doneFirst(ref.ID)
+	}
+}
+
+// doneFirst takes a title out of the titles moved first once it was
+// refreshed (or failed on its own).
+func (s *Service) doneFirst(id int64) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	if len(s.refresh.first) > 0 && s.refresh.first[0] == id {
+		s.refresh.first = s.refresh.first[1:]
 	}
 }
 
 // nextToRefresh is the next title of the round: one opened while overdue if
-// it still is, else the one due earliest.
+// it still is, else the one due earliest. A title moved first stays at the
+// head of that list until the round is done with it (doneFirst), so a round
+// stopped by TMDB trouble starts the next one with it.
 func (s *Service) nextToRefresh(ctx context.Context) (store.TitleRef, bool, error) {
 	now := s.Now()
 	for {
@@ -277,18 +293,15 @@ func (s *Service) nextToRefresh(ctx context.Context) (store.TitleRef, bool, erro
 			break
 		}
 		id := s.refresh.first[0]
-		s.refresh.first = s.refresh.first[1:]
 		s.refreshMu.Unlock()
 		t, err := s.Store.TitleByID(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return store.TitleRef{}, false, err
 		}
-		if !t.RefreshDueAt.After(now) {
+		if err == nil && !t.RefreshDueAt.After(now) {
 			return store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, Type: t.Type}, true, nil
 		}
+		s.doneFirst(id) // gone from the catalog, or refreshed meanwhile
 	}
 	return s.Store.NextDueTitle(ctx, now)
 }

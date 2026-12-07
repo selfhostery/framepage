@@ -3759,7 +3759,7 @@ components:
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, "null"], format: date-time, description: Null while the round runs. }
         refreshed: { type: integer, minimum: 0 }
-        failed: { type: integer, minimum: 0, description: "Titles that failed on their own, plus the one a stop happened at." }
+        failed: { type: integer, minimum: 0, description: "Titles that failed on their own (not the one a stop happened at: TMDB-wide trouble is `stoppedBy`)." }
         stoppedBy:
           type: [string, "null"]
           enum: [tmdb_key_rejected, tmdb_rate_limited, tmdb_unavailable, internal, null]
