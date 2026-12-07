@@ -1,6 +1,6 @@
 # Catalog refresh — the plan
 
-> **Status: being built.** Done: the plan, the server (the refresh job, the schedule, the state per title, the administrator's API). Next: the panel and the catalog rows in the web app. How the shared catalog keeps its movies and series up to date with TMDB in the background: what is refreshed and why, the schedule, how it stays within TMDB's limits, what the administrator sees and can do. The built parts are described in [development.md](development.md#movies-the-catalog-and-posters), [database.md](database.md) (`titles.refresh_*`) and `api/openapi.yaml`.
+> **Status: done.** The plan, the server (the refresh job, the schedule, the state per title, the administrator's API) and the panel and catalog rows in the web app. How the shared catalog keeps its movies and series up to date with TMDB in the background: what is refreshed and why, the schedule, how it stays within TMDB's limits, what the administrator sees and can do. The built parts are described in [development.md](development.md#movies-the-catalog-and-posters), [database.md](database.md) (`titles.refresh_*`) and `api/openapi.yaml`.
 
 ## Why
 
@@ -97,4 +97,4 @@ TMDB's change lists; refreshing only the seasons that change; refreshing people'
 
 1. This plan.
 2. The server: the refresh job in place of the backfills, the schedule, the per-title state in the database, the API for the panel and the buttons, with tests. *(done)*
-3. The panel and the catalog rows in the web app, with UI tests. Then this file is marked done and the roadmap step moves to "Done".
+3. The panel and the catalog rows in the web app (`components/RefreshPanel.tsx`, `pages/CatalogPage.tsx`, `api/admin-catalog.ts`), with UI tests (`e2e/tests/catalog-refresh.spec.ts`). *(done)*
