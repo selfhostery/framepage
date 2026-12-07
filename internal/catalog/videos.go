@@ -2,11 +2,9 @@ package catalog
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
-	"time"
 
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -184,66 +182,4 @@ func (s *Service) HasVideo(ctx context.Context, key string) (bool, error) {
 		return false, nil
 	}
 	return s.Store.HasVideo(ctx, key)
-}
-
-// BackfillVideos fetches the videos of catalog movies imported before they
-// were kept (videos_checked_at is empty): like BackfillFacts, one movie at a
-// time with a pause, until none is left. A movie that was looked up, or that
-// TMDB can't give (movieOnly), is not tried again until the server restarts; a
-// service failure (no key, TMDB down) leaves it for the next hourly run.
-func (s *Service) BackfillVideos(ctx context.Context, pause time.Duration, log *slog.Logger) {
-	if ok, err := s.HasKey(ctx); err != nil {
-		if ctx.Err() == nil {
-			log.Error("videos backfill", "err", err)
-		}
-		return
-	} else if !ok {
-		return
-	}
-	s.videosMu.Lock()
-	defer s.videosMu.Unlock()
-	if s.videosTried == nil {
-		s.videosTried = map[int64]bool{}
-	}
-	next := func(ctx context.Context, after int64) (store.TitleRef, bool, error) {
-		for {
-			ref, ok, err := s.Store.NextWithoutVideosCheck(ctx, after)
-			if err != nil || !ok || !s.videosTried[ref.ID] {
-				return ref, ok, err
-			}
-			after = ref.ID
-		}
-	}
-	backfillLoop(ctx, "videos backfill", pause, log, next, func(ctx context.Context, ref store.TitleRef) error {
-		err := s.lookUpVideos(ctx, ref)
-		if err == nil || movieOnly(err) {
-			s.videosTried[ref.ID] = true
-		}
-		return err
-	})
-}
-
-// lookUpVideos reads the movie's videos from TMDB (one request, two when its
-// original language is neither Russian nor English) and stores them.
-func (s *Service) lookUpVideos(ctx context.Context, ref store.TitleRef) error {
-	key, err := s.key(ctx)
-	if err != nil {
-		return err
-	}
-	m, err := s.TMDB.Movie(ctx, key, ref.TMDBID, "en")
-	if err != nil {
-		return err
-	}
-	if m.ID != ref.TMDBID {
-		return fmt.Errorf("tmdb answered for movie %d with id %d: %w %w", ref.TMDBID, m.ID, errWrongAnswer, tmdb.ErrUnavailable)
-	}
-	all := m.Videos.Results
-	if o := m.OriginalLanguage; o != "" && !slices.Contains(Languages, o) {
-		more, err := s.TMDB.Videos(ctx, key, ref.TMDBID, o)
-		if err != nil {
-			return err
-		}
-		all = append(all, more...)
-	}
-	return s.Store.SaveVideos(ctx, ref.ID, storedVideos(all), s.Now())
 }

@@ -1,14 +1,12 @@
 package catalog_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -417,109 +415,5 @@ func TestImportStoresTheCredits(t *testing.T) {
 	}
 	if a == "" || a != b {
 		t.Fatalf("director ids: %q / %q", a, b)
-	}
-}
-
-func TestBackfillFillsMoviesThatHaveNoCredits(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t, true)
-	// Movies as an older server saved them: no credits. One of them TMDB doesn't know.
-	var ids []int64
-	for _, tmdbID := range []int{157336, 1, 129} {
-		title, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old",
-			Texts: map[string]store.TitleText{"en": {Title: "Old"}}}, e.now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, title.ID)
-	}
-	before := tmdbfake.Requests.Load()
-	e.svc.BackfillCredits(ctx, 0, quietLog())
-	for i, want := range []bool{true, false, true} {
-		rows, err := e.store.CreditsOf(ctx, ids[i])
-		if err != nil || (len(rows) > 0) != want {
-			t.Errorf("movie %d: %d credits, %v", ids[i], len(rows), err)
-		}
-	}
-	// One fetch per language for each movie TMDB knows (Interstellar also has a
-	// collection, fetched per language), one failed fetch for the other, and
-	// one more for the videos of Spirited Away in Japanese, its original language.
-	if n := tmdbfake.Requests.Load() - before; n != 2+2+1+2+1 {
-		t.Errorf("TMDB requests = %d, want 8", n)
-	}
-	// The import also refreshed the movie's own texts, and it is found by its director now.
-	if hits, _ := e.svc.SearchLocal(ctx, e.user.ID, "nolan", catalog.SearchAll); len(hits) != 1 || hits[0].TMDBID != 157336 {
-		t.Fatalf("search by director: %+v", hits)
-	}
-	// Run again: only the movie TMDB doesn't know is still without credits, and
-	// it was tried already, so the hourly run asks TMDB nothing.
-	before = tmdbfake.Requests.Load()
-	e.svc.BackfillCredits(ctx, 0, quietLog())
-	if n := tmdbfake.Requests.Load() - before; n != 0 {
-		t.Errorf("second run: %d requests, want 0", n)
-	}
-}
-
-func TestBackfillWithoutAKeyDoesNothing(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t, false)
-	title, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: 157336, OriginalTitle: "Old"}, e.now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := tmdbfake.Requests.Load()
-	var logs bytes.Buffer
-	e.svc.BackfillCredits(ctx, 0, slog.New(slog.NewTextHandler(&logs, nil)))
-	if rows, _ := e.store.CreditsOf(ctx, title.ID); len(rows) != 0 || tmdbfake.Requests.Load() != before || logs.Len() != 0 {
-		t.Fatalf("no key: %d credits, %d requests, log %q", len(rows), tmdbfake.Requests.Load()-before, logs.String())
-	}
-}
-
-func TestBackfillStopsWhenTheKeyIsRejected(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t, true)
-	e.setKey(t, tmdbfake.RejectedAPIKey, "api_key")
-	for _, tmdbID := range []int{157336, 129} {
-		if _, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old"}, e.now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	before := tmdbfake.Requests.Load()
-	var logs bytes.Buffer
-	e.svc.BackfillCredits(ctx, 0, slog.New(slog.NewTextHandler(&logs, nil)))
-	if n := tmdbfake.Requests.Load() - before; n != 1 || !strings.Contains(logs.String(), "stopped") {
-		t.Fatalf("%d requests, log %q", n, logs.String())
-	}
-}
-
-// noCredits answers like TMDB without any credits, and counts the movie requests.
-type noCredits struct {
-	catalog.TMDB
-	calls *int
-}
-
-func (n noCredits) Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error) {
-	*n.calls++
-	m, err := n.TMDB.Movie(ctx, key, id, lang)
-	m.Credits.Cast, m.Credits.Crew = nil, nil
-	return m, err
-}
-
-// A movie TMDB has no credits for is tried once, not again on every hourly run.
-func TestBackfillTriesAMovieWithoutCreditsOnce(t *testing.T) {
-	e := newEnv(t, true)
-	ctx := context.Background()
-	calls := 0
-	e.svc.TMDB = noCredits{e.svc.TMDB, &calls}
-	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
-		t.Fatal(err)
-	}
-	calls = 0
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	e.svc.BackfillCredits(ctx, 0, log)
-	first := calls
-	e.svc.BackfillCredits(ctx, 0, log)
-	if first == 0 || calls != first {
-		t.Fatalf("TMDB calls: %d in the first run, %d after the second", first, calls)
 	}
 }

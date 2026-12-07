@@ -56,6 +56,15 @@ type Title struct {
 	KindsManual bool
 	CreatedAt   time.Time
 	RefreshedAt time.Time
+	// RefreshDueAt is when the catalog refresh brings the title up to date
+	// next (docs/catalog-refresh.md). Saving a title writes it as given and
+	// clears RefreshError: the zero time means "due at once".
+	RefreshDueAt time.Time
+	// RefreshError is why the last refresh of this title failed ("" when it
+	// worked, see RefreshNotFound), RefreshFailedAt when; only
+	// RecordRefreshFailure sets them.
+	RefreshError    string
+	RefreshFailedAt *time.Time
 	// Texts by language ("ru", "en").
 	Texts map[string]TitleText
 	// PosterChoices (language → poster path) are the viewing user's own
@@ -128,7 +137,8 @@ func NormalizeSearch(s string) string {
 const titleColumns = `t.id, COALESCE(t.public_id, ''), t.type, t.tmdb_id, t.original_title, t.original_language, t.release_date, t.year,
 	t.runtime, t.poster_path, t.backdrop_path, t.vote_average, t.vote_count, t.countries,
 	t.created_at, t.refreshed_at, t.imdb_id,
-	t.budget, t.revenue, t.companies, t.releases, t.facts_checked_at, t.kinds_set_at IS NOT NULL`
+	t.budget, t.revenue, t.companies, t.releases, t.facts_checked_at, t.kinds_set_at IS NOT NULL,
+	t.refresh_due_at, t.refresh_error, t.refresh_failed_at`
 
 func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error) {
 	var t Title
@@ -139,9 +149,12 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	var budget, revenue sql.NullInt64
 	var companies, releases string
 	var factsAt sql.NullString
+	var due string
+	var failedAt sql.NullString
 	dest := []any{&t.ID, &t.PublicID, &t.Type, &t.TMDBID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
 		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &countries, &created, &refreshed, &imdb,
-		&budget, &revenue, &companies, &releases, &factsAt, &t.KindsManual}
+		&budget, &revenue, &companies, &releases, &factsAt, &t.KindsManual,
+		&due, &t.RefreshError, &failedAt}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Title{}, ErrNotFound
@@ -188,6 +201,18 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	}
 	if t.RefreshedAt, err = parseTime(refreshed); err != nil {
 		return Title{}, err
+	}
+	if due != "" { // '' only before the first save after the migration: due at once
+		if t.RefreshDueAt, err = parseTime(due); err != nil {
+			return Title{}, err
+		}
+	}
+	if failedAt.Valid {
+		at, err := parseTime(failedAt.String)
+		if err != nil {
+			return Title{}, err
+		}
+		t.RefreshFailedAt = &at
 	}
 	return t, nil
 }
@@ -253,35 +278,6 @@ type Facts struct {
 	Releases        map[string]Release
 }
 
-// SaveFacts stores a movie's facts and marks it as fetched with them.
-func (s *Store) SaveFacts(ctx context.Context, titleID int64, f Facts, now time.Time) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE titles SET budget = ?, revenue = ?, companies = ?, releases = ?, facts_checked_at = ?
-		WHERE id = ?`, f.Budget, f.Revenue, jsonList(f.Companies), jsonReleases(f.Releases), formatTime(now), titleID)
-	if err != nil {
-		return fmt.Errorf("save facts: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// NextWithoutFactsCheck finds the first movie with an id above afterID that
-// was never fetched with its facts; ok is false when there is none.
-func (s *Store) NextWithoutFactsCheck(ctx context.Context, afterID int64) (ref TitleRef, ok bool, err error) {
-	err = s.db.QueryRowContext(ctx, `
-		SELECT id, tmdb_id FROM titles
-		WHERE type = ? AND id > ? AND facts_checked_at IS NULL
-		ORDER BY id LIMIT 1`, TitleTypeMovie, afterID).Scan(&ref.ID, &ref.TMDBID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return TitleRef{}, false, nil
-	}
-	if err != nil {
-		return TitleRef{}, false, err
-	}
-	return ref, true, nil
-}
-
 // UpsertTitle saves a work from TMDB (insert, or refresh if it exists) with
 // its texts and search index entry, in one transaction. Its credits stay as
 // they are; ImportTitle replaces them too.
@@ -318,8 +314,8 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO titles (public_id, type, tmdb_id, original_title, original_language, release_date, year, runtime,
 			poster_path, backdrop_path, vote_average, vote_count, countries, created_at, refreshed_at, imdb_id,
-			budget, revenue, companies, releases, facts_checked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			budget, revenue, companies, releases, facts_checked_at, refresh_due_at, refresh_error, refresh_failed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', NULL)
 		ON CONFLICT (type, tmdb_id) DO UPDATE SET
 			original_title = excluded.original_title, original_language = excluded.original_language,
 			release_date = excluded.release_date, year = excluded.year, runtime = excluded.runtime,
@@ -331,12 +327,13 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 			revenue = CASE WHEN excluded.facts_checked_at IS NULL THEN titles.revenue ELSE excluded.revenue END,
 			companies = CASE WHEN excluded.facts_checked_at IS NULL THEN titles.companies ELSE excluded.companies END,
 			releases = CASE WHEN excluded.facts_checked_at IS NULL THEN titles.releases ELSE excluded.releases END,
-			facts_checked_at = COALESCE(excluded.facts_checked_at, titles.facts_checked_at)
+			facts_checked_at = COALESCE(excluded.facts_checked_at, titles.facts_checked_at),
+			refresh_due_at = excluded.refresh_due_at, refresh_error = '', refresh_failed_at = NULL
 		RETURNING id`,
 		titlePublicID(t.Type, t.TMDBID), t.Type, t.TMDBID, t.OriginalTitle, t.OriginalLanguage, t.ReleaseDate, t.Year, t.Runtime,
 		t.PosterPath, t.BackdropPath, t.VoteAverage, t.VoteCount, jsonList(t.Countries),
 		formatTime(now), formatTime(now), t.IMDbID,
-		t.Budget, t.Revenue, jsonList(t.Companies), jsonReleases(t.Releases), factsAt).Scan(&id)
+		t.Budget, t.Revenue, jsonList(t.Companies), jsonReleases(t.Releases), factsAt, formatTime(t.RefreshDueAt)).Scan(&id)
 	if err != nil {
 		return Title{}, fmt.Errorf("upsert title: %w", err)
 	}

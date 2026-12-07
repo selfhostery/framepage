@@ -181,25 +181,6 @@ func TestSearchFindsAMovieByItsDirector(t *testing.T) {
 	}
 }
 
-func TestNextWithoutCredits(t *testing.T) {
-	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
-	ctx := context.Background()
-	a := importMovie(t, s, 1, "A", nil)
-	b := importMovie(t, s, 2, "B", movieCredits())
-	c := importMovie(t, s, 3, "C", []CreditInput{})
-	ref, ok, err := s.NextWithoutCredits(ctx, 0)
-	if err != nil || !ok || ref.ID != a.ID || ref.TMDBID != 1 {
-		t.Fatalf("first: %+v %v %v", ref, ok, err)
-	}
-	// After A: B has credits, so C.
-	if ref, ok, _ = s.NextWithoutCredits(ctx, a.ID); !ok || ref.ID != c.ID {
-		t.Fatalf("second: %+v %v (B is %d)", ref, ok, b.ID)
-	}
-	if _, ok, _ = s.NextWithoutCredits(ctx, c.ID); ok {
-		t.Fatal("nothing after the last")
-	}
-}
-
 func TestPersonNeedsAUsableTMDBID(t *testing.T) {
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	_, err := s.ImportTitle(context.Background(), Title{Type: TitleTypeMovie, TMDBID: 5, OriginalTitle: "X"},
@@ -214,7 +195,7 @@ func TestPersonNeedsAUsableTMDBID(t *testing.T) {
 }
 
 // A catalog from before credits: the movies stay, lose their old director
-// lists, and have no credits until the background task fills them in.
+// lists, and have no credits until the catalog refresh fills them in.
 func TestMigrationKeepsExistingTitlesWithoutCredits(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "test.db")
@@ -235,8 +216,5 @@ func TestMigrationKeepsExistingTitlesWithoutCredits(t *testing.T) {
 	}
 	if rows, err := s.CreditsOf(ctx, got.ID); err != nil || len(rows) != 0 {
 		t.Fatalf("credits: %+v %v", rows, err)
-	}
-	if ref, ok, err := s.NextWithoutCredits(ctx, 0); err != nil || !ok || ref.TMDBID != 27205 {
-		t.Fatalf("to fill: %+v %v %v", ref, ok, err)
 	}
 }

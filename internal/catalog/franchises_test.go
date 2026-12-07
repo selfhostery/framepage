@@ -1,7 +1,6 @@
 package catalog_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -62,9 +61,6 @@ func TestImportStoresTheFranchise(t *testing.T) {
 	if err != nil || alone.FranchiseIn("en") != nil {
 		t.Fatalf("a movie without a collection: %+v %v", alone.FranchiseIn("en"), err)
 	}
-	if _, ok, _ := e.store.NextWithoutFranchiseCheck(ctx, 0); ok {
-		t.Fatal("both movies were looked up at import")
-	}
 
 	// The page of a franchise never calls TMDB and counts the user's movies.
 	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(27205), store.StatusCompleted); err != nil {
@@ -112,8 +108,8 @@ func (f failingCollections) Collection(context.Context, tmdb.Key, int, string) (
 	return tmdb.Collection{}, f.err
 }
 
-// The movie is saved though its collection can't be fetched; the backfill
-// then finds it again.
+// The movie is saved though its collection can't be fetched; its next
+// refresh brings the franchise.
 func TestAFailedCollectionDoesNotFailTheImport(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
@@ -123,81 +119,12 @@ func TestAFailedCollectionDoesNotFailTheImport(t *testing.T) {
 	if err != nil || p.FranchiseIn("en") != nil {
 		t.Fatalf("import: %v, franchise %+v", err, p.FranchiseIn("en"))
 	}
-	if ref, ok, _ := e.store.NextWithoutFranchiseCheck(ctx, 0); !ok || ref.TMDBID != 27205 {
-		t.Fatalf("the movie should still wait for its franchise: %+v %v", ref, ok)
-	}
 	e.svc.TMDB = real
-	e.svc.BackfillFranchises(ctx, 0, quietLog())
+	if _, err := e.svc.RefreshNow(ctx, pid(27205)); err != nil {
+		t.Fatal(err)
+	}
 	again, err := e.svc.Movie(ctx, e.user.ID, pid(27205))
 	if err != nil || again.FranchiseIn("en") == nil || len(again.FranchiseIn("en").Parts) != 5 {
-		t.Fatalf("after the backfill: %+v %v", again.FranchiseIn("en"), err)
-	}
-}
-
-func TestBackfillLooksUpTheFranchiseOfOlderMovies(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t, true)
-	// Movies as an older server saved them (never looked up); TMDB doesn't know one.
-	ids := map[int]int64{}
-	for _, tmdbID := range []int{157336, 1, 129} {
-		title, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old",
-			Texts: map[string]store.TitleText{"en": {Title: "Old"}}}, e.now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids[tmdbID] = title.ID
-	}
-	before := tmdbfake.Requests.Load()
-	var logs bytes.Buffer
-	e.svc.BackfillFranchises(ctx, 0, logTo(&logs))
-	// Interstellar: the movie and the collection in both languages; the unknown
-	// movie: one failed request; Spirited Away: the movie only.
-	if n := tmdbfake.Requests.Load() - before; n != 3+1+1 {
-		t.Errorf("TMDB requests = %d, want 5", n)
-	}
-	if f, err := e.store.FranchiseOfTitle(ctx, ids[157336]); err != nil || f == nil || f.TMDBID != tmdbfake.CollectionID || len(f.Texts) != 2 {
-		t.Fatalf("Interstellar: %+v %v", f, err)
-	}
-	if f, err := e.store.FranchiseOfTitle(ctx, ids[129]); err != nil || f != nil {
-		t.Fatalf("Spirited Away: %+v %v", f, err)
-	}
-	if ref, ok, _ := e.store.NextWithoutFranchiseCheck(ctx, 0); !ok || ref.TMDBID != 1 {
-		t.Fatalf("only the movie TMDB doesn't know is left: %+v %v", ref, ok)
-	}
-	if !strings.Contains(logs.String(), "franchise backfill") {
-		t.Fatalf("log: %q", logs.String())
-	}
-	// It was tried: the hourly run asks TMDB nothing.
-	before = tmdbfake.Requests.Load()
-	e.svc.BackfillFranchises(ctx, 0, quietLog())
-	if n := tmdbfake.Requests.Load() - before; n != 0 {
-		t.Errorf("second run: %d requests, want 0", n)
-	}
-}
-
-func TestFranchiseBackfillWithoutAKeyDoesNothingAndStopsWhenTMDBIsInTrouble(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t, false)
-	for _, tmdbID := range []int{157336, 129} {
-		if _, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old"}, e.now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	before := tmdbfake.Requests.Load()
-	e.svc.BackfillFranchises(ctx, 0, quietLog())
-	if tmdbfake.Requests.Load() != before {
-		t.Fatal("no key: TMDB was called")
-	}
-	e.setKey(t, tmdbfake.BusyAPIKey, "api_key")
-	var logs bytes.Buffer
-	e.svc.BackfillFranchises(ctx, 0, logTo(&logs))
-	if n := tmdbfake.Requests.Load() - before; n != 1 || !strings.Contains(logs.String(), "stopped") {
-		t.Fatalf("%d requests, log %q", n, logs.String())
-	}
-	// Not marked as tried: with a working key the next run does it.
-	e.setKey(t, tmdbfake.ValidToken, "token")
-	e.svc.BackfillFranchises(ctx, 0, quietLog())
-	if _, ok, _ := e.store.NextWithoutFranchiseCheck(ctx, 0); ok {
-		t.Fatal("movies are still not looked up")
+		t.Fatalf("after the refresh: %+v %v", again.FranchiseIn("en"), err)
 	}
 }

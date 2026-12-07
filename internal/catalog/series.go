@@ -139,6 +139,9 @@ func (s *Service) seriesOrImport(ctx context.Context, publicID string) (store.Ti
 	if err == nil && t.Type != store.TitleTypeSeries {
 		return store.Title{}, ErrNotFound
 	}
+	if err == nil {
+		s.refreshSoon(t)
+	}
 	return t, err
 }
 
@@ -179,7 +182,10 @@ func (s *Service) importSeries(ctx context.Context, tmdbID int) (store.Title, er
 	}
 	t := seriesFromTMDB(answers)
 	t.Videos, t.VideosChecked = s.seriesVideosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
-	return s.Store.ImportTitle(ctx, t, seriesCreditsFromTMDB(answers), s.Now())
+	now := s.Now()
+	info := store.SeriesInfo{Status: t.Series.Status, LastAirDate: t.Series.LastAirDate, NextAirDate: t.Series.NextAirDate}
+	t.RefreshDueAt = now.Add(RefreshInterval(t.Type, t.ReleaseDate, &info, now))
+	return s.Store.ImportTitle(ctx, t, seriesCreditsFromTMDB(answers), now)
 }
 
 // seriesVideosFromTMDB is videosFromTMDB for a series, except that a failed

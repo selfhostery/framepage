@@ -1,0 +1,395 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"framepage/internal/store"
+	"framepage/internal/tmdb"
+)
+
+// The catalog refresh (docs/catalog-refresh.md): every title is fetched from
+// TMDB again, like at its import, when its time comes. The time is set from
+// the title's own data whenever it is saved (RefreshInterval).
+
+// How often a title is refreshed.
+const (
+	RefreshDaily   = 24 * time.Hour
+	RefreshWeekly  = 7 * 24 * time.Hour
+	RefreshMonthly = 30 * 24 * time.Hour
+)
+
+// recentMovie is how close to its release a movie is refreshed daily;
+// airingWindow is how close to its last or next episode a series is.
+const (
+	recentMovie  = 90 * 24 * time.Hour
+	recentYear   = 365 * 24 * time.Hour
+	airingWindow = 30 * 24 * time.Hour
+)
+
+// RefreshInterval is how long a title keeps its data before the next refresh:
+// a movie by its release date (series nil), a series by its status and its
+// last and next episodes. Dates are YYYY-MM-DD; a missing or broken one counts
+// as unknown.
+func RefreshInterval(typ, releaseDate string, series *store.SeriesInfo, now time.Time) time.Duration {
+	if typ == store.TitleTypeSeries && series != nil {
+		switch series.Status {
+		case "Ended", "Canceled":
+			return RefreshMonthly
+		}
+		if last, ok := parseDate(series.LastAirDate); ok && now.Sub(last) <= airingWindow {
+			return RefreshDaily
+		}
+		// A next date already past means an episode has just aired.
+		if next, ok := parseDate(series.NextAirDate); ok && next.Sub(now) <= airingWindow {
+			return RefreshDaily
+		}
+		return RefreshWeekly
+	}
+	released, ok := parseDate(releaseDate)
+	if !ok {
+		return RefreshWeekly
+	}
+	switch age := now.Sub(released); {
+	case age >= -recentMovie && age <= recentMovie:
+		return RefreshDaily
+	case age < 0, age <= recentYear:
+		return RefreshWeekly
+	default:
+		return RefreshMonthly
+	}
+}
+
+func parseDate(s string) (time.Time, bool) {
+	d, err := time.Parse(time.DateOnly, s)
+	return d, err == nil
+}
+
+// RefreshRound is what one round of the refresh did. Only rounds that
+// refreshed something, failed or were stopped are kept (see RefreshStatus).
+type RefreshRound struct {
+	StartedAt  time.Time
+	FinishedAt *time.Time // nil while the round runs
+	Refreshed  int
+	Failed     int
+	// StoppedBy is why the round stopped before the queue was empty:
+	// RefreshStopKeyRejected, RefreshStopRateLimited, RefreshStopUnavailable or
+	// RefreshStopInternal; "" when it went through.
+	StoppedBy string
+}
+
+// Why a round stopped: the codes the API answers with for the same trouble.
+const (
+	RefreshStopKeyRejected = "tmdb_key_rejected"
+	RefreshStopRateLimited = "tmdb_rate_limited"
+	RefreshStopUnavailable = "tmdb_unavailable"
+	RefreshStopInternal    = "internal"
+)
+
+// RefreshStatus is what the administrator sees of the refresh.
+type RefreshStatus struct {
+	store.RefreshCounts
+	KeySet    bool          // without a TMDB key nothing is refreshed
+	Running   bool          // a round is running
+	LastRound *RefreshRound // the last round that did something, nil before one
+}
+
+// refreshState is the job's state in memory (the queue itself is the
+// database's refresh_due_at).
+type refreshState struct {
+	running bool
+	last    *RefreshRound
+	first   []int64 // titles opened while overdue: refreshed before the others
+	nudge   chan struct{}
+}
+
+// RefreshStatus counts what is due and tells how the job is doing.
+func (s *Service) RefreshStatus(ctx context.Context) (RefreshStatus, error) {
+	counts, err := s.Store.RefreshCountsAt(ctx, s.Now())
+	if err != nil {
+		return RefreshStatus{}, err
+	}
+	keySet, err := s.HasKey(ctx)
+	if err != nil {
+		return RefreshStatus{}, err
+	}
+	st := RefreshStatus{RefreshCounts: counts, KeySet: keySet}
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	st.Running = s.refresh.running
+	if s.refresh.last != nil {
+		last := *s.refresh.last
+		st.LastRound = &last
+	}
+	return st, nil
+}
+
+// RunRefresh asks the refresh job for a round now. It never blocks and never
+// queues more than one round; a round already running goes on.
+func (s *Service) RunRefresh() {
+	select {
+	case s.refreshNudged() <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) refreshNudged() chan struct{} {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	if s.refresh.nudge == nil {
+		s.refresh.nudge = make(chan struct{}, 1)
+	}
+	return s.refresh.nudge
+}
+
+// refreshSoon puts a title opened while its refresh is overdue first in the
+// queue and wakes the job. The page that opened it does not wait.
+func (s *Service) refreshSoon(t store.Title) {
+	if t.RefreshDueAt.After(s.Now()) {
+		return
+	}
+	s.refreshMu.Lock()
+	for _, id := range s.refresh.first {
+		if id == t.ID {
+			s.refreshMu.Unlock()
+			return
+		}
+	}
+	s.refresh.first = append(s.refresh.first, t.ID)
+	s.refreshMu.Unlock()
+	s.RunRefresh()
+}
+
+// RefreshLoop runs RefreshRound at start, then every interval and whenever
+// RunRefresh is called, until ctx ends.
+func (s *Service) RefreshLoop(ctx context.Context, log *slog.Logger, interval, pause time.Duration) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		s.RefreshRound(ctx, pause, log)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-s.refreshNudged():
+		}
+	}
+}
+
+// RefreshRound refreshes every title that is due, one at a time with pause
+// between them: first the ones opened while overdue, then the earliest due.
+// A problem of one title is recorded on it, which also sets its next try; any
+// other trouble (the key, the rate limit, TMDB, the database) stops the round,
+// and the next one goes on where it stopped. Without a TMDB key it does
+// nothing.
+func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *slog.Logger) {
+	if ok, err := s.HasKey(ctx); err != nil || !ok {
+		if err != nil && ctx.Err() == nil {
+			log.Error("catalog refresh", "err", err)
+		}
+		return
+	}
+	s.refreshMu.Lock()
+	if s.refresh.running {
+		s.refreshMu.Unlock()
+		return
+	}
+	s.refresh.running = true
+	s.refreshMu.Unlock()
+
+	round := RefreshRound{StartedAt: s.Now()}
+	defer func() {
+		s.refreshMu.Lock()
+		defer s.refreshMu.Unlock()
+		s.refresh.running = false
+		if round.Refreshed > 0 || round.Failed > 0 || round.StoppedBy != "" {
+			end := s.Now()
+			round.FinishedAt = &end
+			s.refresh.last = &round
+			log.Info("catalog refresh", "refreshed", round.Refreshed, "failed", round.Failed, "stoppedBy", round.StoppedBy)
+		}
+	}()
+	stop := func(ref store.TitleRef, err error) {
+		round.StoppedBy = stopCode(err)
+		log.Warn("catalog refresh stopped", "titleId", ref.ID, "err", err)
+	}
+	for first := true; ; first = false {
+		ref, ok, err := s.nextToRefresh(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				stop(ref, err)
+			}
+			return
+		}
+		if !ok {
+			return
+		}
+		if !first {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(pause):
+			}
+		}
+		err = s.refreshTitle(ctx, ref)
+		switch {
+		case err == nil:
+			round.Refreshed++
+		case ctx.Err() != nil:
+			return
+		case titleOnly(err):
+			round.Failed++
+			log.Warn("catalog refresh: title skipped", "titleId", ref.ID, "err", err)
+			if err := s.recordRefreshFailure(ctx, ref.ID, err); err != nil {
+				stop(ref, err)
+				return
+			}
+		default:
+			round.Failed++
+			stop(ref, err)
+			return
+		}
+	}
+}
+
+// nextToRefresh is the next title of the round: one opened while overdue if
+// it still is, else the one due earliest.
+func (s *Service) nextToRefresh(ctx context.Context) (store.TitleRef, bool, error) {
+	now := s.Now()
+	for {
+		s.refreshMu.Lock()
+		if len(s.refresh.first) == 0 {
+			s.refreshMu.Unlock()
+			break
+		}
+		id := s.refresh.first[0]
+		s.refresh.first = s.refresh.first[1:]
+		s.refreshMu.Unlock()
+		t, err := s.Store.TitleByID(ctx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return store.TitleRef{}, false, err
+		}
+		if !t.RefreshDueAt.After(now) {
+			return store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, Type: t.Type}, true, nil
+		}
+	}
+	return s.Store.NextDueTitle(ctx, now)
+}
+
+// refreshTitle fetches a title again in every language and saves it, through
+// the same import as on first open (and shared with one running for it).
+func (s *Service) refreshTitle(ctx context.Context, ref store.TitleRef) error {
+	var err error
+	switch ref.Type {
+	case store.TitleTypeSeries:
+		_, err, _ = s.imports.Do("tv/"+strconv.Itoa(ref.TMDBID), func() (any, error) {
+			return s.importSeries(ctx, ref.TMDBID)
+		})
+	default:
+		_, err, _ = s.imports.Do(strconv.Itoa(ref.TMDBID), func() (any, error) {
+			return s.importMovie(ctx, ref.TMDBID)
+		})
+	}
+	return err
+}
+
+// titleOnly reports whether an import failed because of that one title (TMDB
+// doesn't have it, or answered about another one). Anything else — the key,
+// the rate limit, TMDB or the database in trouble — may hit every title.
+func titleOnly(err error) bool {
+	return refreshErrorCode(err) != ""
+}
+
+// refreshErrorCode is the store's code for a problem of one title, "" for
+// any other error.
+func refreshErrorCode(err error) string {
+	switch {
+	case errors.Is(err, ErrNotFound), errors.Is(err, tmdb.ErrNotFound):
+		return store.RefreshNotFound
+	case errors.Is(err, errWrongAnswer):
+		return store.RefreshWrongAnswer
+	}
+	return ""
+}
+
+// stopCode is why a round stopped, as RefreshRound.StoppedBy says it.
+func stopCode(err error) string {
+	switch {
+	case errors.Is(err, tmdb.ErrRejected), errors.Is(err, ErrNoKey):
+		return RefreshStopKeyRejected
+	case errors.Is(err, tmdb.ErrRateLimited):
+		return RefreshStopRateLimited
+	case errors.Is(err, tmdb.ErrUnavailable):
+		return RefreshStopUnavailable
+	}
+	return RefreshStopInternal
+}
+
+// recordRefreshFailure keeps a title's problem and sets its next try at its
+// usual interval, by the data it has.
+func (s *Service) recordRefreshFailure(ctx context.Context, titleID int64, cause error) error {
+	t, err := s.Store.TitleByID(ctx, titleID)
+	if err != nil {
+		return err
+	}
+	var info *store.SeriesInfo
+	if t.Type == store.TitleTypeSeries {
+		in, err := s.Store.SeriesInfoOf(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		info = &in
+	}
+	now := s.Now()
+	return s.Store.RecordRefreshFailure(ctx, t.ID, refreshErrorCode(cause), now,
+		now.Add(RefreshInterval(t.Type, t.ReleaseDate, info, now)))
+}
+
+// RefreshNow refreshes one title at once, for the administrator: it waits for
+// TMDB and answers with the title as the catalog now lists it. A problem of
+// that title is recorded on it like in a round (the answer carries it); other
+// trouble is returned (ErrNoKey, tmdb.ErrRateLimited, …). ErrNotFound: the
+// catalog has no such title.
+func (s *Service) RefreshNow(ctx context.Context, publicID string) (CatalogTitle, error) {
+	t, err := s.Store.TitleByPublicID(ctx, publicID)
+	if errors.Is(err, store.ErrNotFound) {
+		return CatalogTitle{}, ErrNotFound
+	}
+	if err != nil {
+		return CatalogTitle{}, err
+	}
+	if _, err := s.key(ctx); err != nil {
+		return CatalogTitle{}, err
+	}
+	err = s.refreshTitle(context.WithoutCancel(ctx), store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, Type: t.Type})
+	if titleOnly(err) {
+		err = s.recordRefreshFailure(ctx, t.ID, err)
+	}
+	if err != nil {
+		return CatalogTitle{}, err
+	}
+	return s.catalogTitle(ctx, t.ID)
+}
+
+// catalogTitle is one title as CatalogPage lists it.
+func (s *Service) catalogTitle(ctx context.Context, id int64) (CatalogTitle, error) {
+	t, err := s.Store.TitleByID(ctx, id)
+	if err != nil {
+		return CatalogTitle{}, err
+	}
+	out := CatalogTitle{Title: t}
+	if t.Type == store.TitleTypeSeries {
+		info, err := s.Store.SeriesInfoOf(ctx, id)
+		if err != nil {
+			return CatalogTitle{}, err
+		}
+		out.Info = &info
+	}
+	return out, nil
+}

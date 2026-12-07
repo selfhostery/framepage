@@ -37,13 +37,14 @@ func main() {
 	}
 }
 
-// backfillPause is the wait between two movies of the credits backfill, so
-// filling a big catalog never floods TMDB.
-const backfillPause = 2 * time.Second
+// refreshPause is the wait between two titles of the catalog refresh, so a
+// long queue stays far below TMDB's rate limit (docs/catalog-refresh.md).
+const refreshPause = 2 * time.Second
 
-// backfillInterval is how often the credits backfill looks for movies still
-// without credits.
-const backfillInterval = time.Hour
+// refreshInterval is how often the catalog refresh looks for titles that are
+// due (it also runs when the administrator asks, or a page opens an overdue
+// title).
+const refreshInterval = 10 * time.Minute
 
 // ratingsInterval is how often the ratings job looks for movies whose ratings
 // are missing or stale (it also runs when a movie is imported or a key saved).
@@ -130,37 +131,25 @@ func run() error {
 		<-cleanDone
 	}()
 
-	// Fills in the credits, the franchises and the facts of movies imported before they
-	// were kept, one
-	// at a time in the background: at start, then every hour (a TMDB key set
-	// later, or TMDB back after an outage; a run with nothing to do is one
-	// query). Stopped, and waited for, before the database closes.
+	// Brings the catalog's movies and series up to date with TMDB, one title
+	// at a time in the background, each when its time comes (and fills in
+	// what titles imported by older versions lack): at start, every ten
+	// minutes and when asked. Stopped, and waited for, before the database
+	// closes.
 	tmdbClient := tmdb.New(cfg.TMDBAPIURL)
 	mdblistClient := mdblist.New(cfg.MDBListAPIURL)
 	// One movie service for the web server and the background jobs, so a movie
 	// imported or a key saved while serving a request can wake the ratings job.
 	svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now, MDBList: mdblistClient}
-	backfillCtx, stopBackfill := context.WithCancel(ctx)
-	backfillDone := make(chan struct{})
+	refreshCtx, stopRefresh := context.WithCancel(ctx)
+	refreshDone := make(chan struct{})
 	go func() {
-		defer close(backfillDone)
-		tick := time.NewTicker(backfillInterval)
-		defer tick.Stop()
-		for {
-			svc.BackfillCredits(backfillCtx, backfillPause, log)
-			svc.BackfillFranchises(backfillCtx, backfillPause, log)
-			svc.BackfillFacts(backfillCtx, backfillPause, log)
-			svc.BackfillVideos(backfillCtx, backfillPause, log)
-			select {
-			case <-backfillCtx.Done():
-				return
-			case <-tick.C:
-			}
-		}
+		defer close(refreshDone)
+		svc.RefreshLoop(refreshCtx, log, refreshInterval, refreshPause)
 	}()
 	defer func() {
-		stopBackfill()
-		<-backfillDone
+		stopRefresh()
+		<-refreshDone
 	}()
 
 	// Fetches the ratings (IMDb, Rotten Tomatoes, Metacritic) of movies that

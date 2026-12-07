@@ -50,7 +50,6 @@ type Store interface {
 	CreditsOf(ctx context.Context, titleID int64) ([]store.CreditRow, error)
 	PersonByPublicID(ctx context.Context, publicID string) (store.Person, error)
 	SavePerson(ctx context.Context, d store.PersonDetails, now time.Time) error
-	NextWithoutCredits(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 	CatalogPage(ctx context.Context, typ, kind, query string, offset, limit int) ([]store.Title, int, error)
 	SetKinds(ctx context.Context, titleID int64, kinds []string, now time.Time) error
 	ResetKinds(ctx context.Context, titleID int64) error
@@ -74,13 +73,8 @@ type Store interface {
 	ClearFranchise(ctx context.Context, titleID int64, now time.Time) error
 	FranchiseOfTitle(ctx context.Context, titleID int64) (*store.Franchise, error)
 	FranchiseByPublicID(ctx context.Context, publicID string) (store.Franchise, error)
-	NextWithoutFranchiseCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
-	SaveFacts(ctx context.Context, titleID int64, f store.Facts, now time.Time) error
-	NextWithoutFactsCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
-	SaveVideos(ctx context.Context, titleID int64, videos []store.Video, now time.Time) error
 	VideosOf(ctx context.Context, titleID int64) ([]store.Video, error)
 	HasVideo(ctx context.Context, key string) (bool, error)
-	NextWithoutVideosCheck(ctx context.Context, afterID int64) (store.TitleRef, bool, error)
 	SeriesInfoOf(ctx context.Context, titleID int64) (store.SeriesInfo, error)
 	SeasonsOf(ctx context.Context, titleID int64) ([]store.Season, error)
 	EpisodesOf(ctx context.Context, titleID int64, season int) ([]store.Episode, error)
@@ -89,6 +83,9 @@ type Store interface {
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
 	MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs, complete []int64, now time.Time) (store.Entry, error)
+	NextDueTitle(ctx context.Context, now time.Time) (store.TitleRef, bool, error)
+	RecordRefreshFailure(ctx context.Context, titleID int64, code string, at, nextDue time.Time) error
+	RefreshCountsAt(ctx context.Context, now time.Time) (store.RefreshCounts, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -195,21 +192,8 @@ type Service struct {
 	imports       singleflight.Group // imports of movies by TMDB id ("tv/" and the id for series), see fetchAndSave
 	personImports singleflight.Group // imports of people by TMDB id, see personOrImport
 
-	// backfillTried holds the movies the credits backfill has already tried
-	// since the server started, so an hourly run doesn't fetch again a movie
-	// TMDB has no credits for (or one that failed on its own).
-	backfillMu    sync.Mutex
-	backfillTried map[int64]bool
-
-	// franchiseTried is the same for the franchise backfill.
-	franchiseMu    sync.Mutex
-	franchiseTried map[int64]bool
-	// factsTried is the same for the facts backfill.
-	factsMu    sync.Mutex
-	factsTried map[int64]bool
-	// videosTried is the same for the videos backfill.
-	videosMu    sync.Mutex
-	videosTried map[int64]bool
+	refreshMu sync.Mutex
+	refresh   refreshState // the catalog refresh job, see refresh.go
 
 	nudgeOnce sync.Once
 	nudge     chan struct{} // see RatingsNudge
@@ -370,6 +354,9 @@ func (s *Service) titleOrImport(ctx context.Context, publicID string) (store.Tit
 	}
 	if err == nil && t.Type != store.TitleTypeMovie {
 		return store.Title{}, ErrNotFound
+	}
+	if err == nil {
+		s.refreshSoon(t)
 	}
 	return t, err
 }
@@ -590,7 +577,9 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 	}
 	t.Texts = texts
 	t.Videos, t.VideosChecked = s.videosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
-	saved, err := s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), s.Now())
+	now := s.Now()
+	t.RefreshDueAt = now.Add(RefreshInterval(t.Type, t.ReleaseDate, nil, now))
+	saved, err := s.Store.ImportTitle(ctx, t, creditsFromTMDB(answers), now)
 	if err != nil {
 		return saved, err
 	}

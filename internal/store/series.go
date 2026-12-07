@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 )
@@ -124,12 +125,24 @@ func saveSeries(ctx context.Context, tx *sql.Tx, titleID int64, in SeriesInput) 
 			marks += "?"
 		}
 	}
-	drop := `DELETE FROM episodes WHERE title_id = ?`
+	dropped := `episodes WHERE title_id = ?`
 	if marks != "" {
-		drop += ` AND tmdb_id NOT IN (` + marks + `)`
+		dropped += ` AND tmdb_id NOT IN (` + marks + `)`
 	}
-	if _, err := tx.ExecContext(ctx, drop, keep...); err != nil {
+	// The watched marks on them go too (ON DELETE CASCADE): said in the log,
+	// since a user loses them. TMDB keeps an episode's id when it renumbers
+	// it, so only episodes really removed take marks with them.
+	var gone, watches int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM((SELECT COUNT(*) FROM episode_watches w WHERE w.episode_id = episodes.id)), 0)
+		FROM `+dropped, keep...).Scan(&gone, &watches); err != nil {
+		return fmt.Errorf("count dropped episodes: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM `+dropped, keep...); err != nil {
 		return fmt.Errorf("delete episodes: %w", err)
+	}
+	if watches > 0 {
+		slog.Warn("episodes TMDB no longer has were deleted with their watched marks",
+			"titleId", titleID, "episodes", gone, "watchedMarks", watches)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE episodes SET number = -number - 1 WHERE title_id = ?`, titleID); err != nil {
 		return fmt.Errorf("move episodes: %w", err)

@@ -5,9 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
-	"time"
 
 	"framepage/internal/publicid"
 	"framepage/internal/store"
@@ -184,59 +182,4 @@ func collectionIDOf(m tmdb.Movie) int {
 		return 0
 	}
 	return m.BelongsToCollection.ID
-}
-
-// BackfillFranchises looks up the franchise of catalog movies that were
-// imported before franchises were kept (franchise_checked_at is empty): one
-// movie at a time, pause between them, until none is left. Like the credits
-// backfill it does nothing without a TMDB key, stops when ctx ends or TMDB is
-// in trouble (the next run tries again) and logs only what it did or what
-// failed. A movie that was tried is not tried again until the server restarts.
-func (s *Service) BackfillFranchises(ctx context.Context, pause time.Duration, log *slog.Logger) {
-	if ok, err := s.HasKey(ctx); err != nil {
-		if ctx.Err() == nil {
-			log.Error("franchise backfill", "err", err)
-		}
-		return
-	} else if !ok {
-		return
-	}
-	s.franchiseMu.Lock()
-	defer s.franchiseMu.Unlock()
-	if s.franchiseTried == nil {
-		s.franchiseTried = map[int64]bool{}
-	}
-	next := func(ctx context.Context, after int64) (store.TitleRef, bool, error) {
-		for {
-			ref, ok, err := s.Store.NextWithoutFranchiseCheck(ctx, after)
-			if err != nil || !ok || !s.franchiseTried[ref.ID] {
-				return ref, ok, err
-			}
-			after = ref.ID
-		}
-	}
-	backfillLoop(ctx, "franchise backfill", pause, log, next, func(ctx context.Context, ref store.TitleRef) error {
-		err := s.lookUpFranchise(ctx, ref)
-		if err == nil || movieOnly(err) {
-			s.franchiseTried[ref.ID] = true
-		}
-		return err
-	})
-}
-
-// lookUpFranchise reads the movie's belongs_to_collection from TMDB (one
-// request, in English) and stores the franchise.
-func (s *Service) lookUpFranchise(ctx context.Context, ref store.TitleRef) error {
-	key, err := s.key(ctx)
-	if err != nil {
-		return err
-	}
-	m, err := s.TMDB.Movie(ctx, key, ref.TMDBID, "en")
-	if err != nil {
-		return err
-	}
-	if m.ID != ref.TMDBID {
-		return fmt.Errorf("tmdb answered for movie %d with id %d: %w %w", ref.TMDBID, m.ID, errWrongAnswer, tmdb.ErrUnavailable)
-	}
-	return s.syncFranchise(ctx, key, ref.ID, collectionIDOf(m))
 }
