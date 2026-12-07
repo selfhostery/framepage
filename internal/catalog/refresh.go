@@ -159,8 +159,9 @@ func (s *Service) refreshSoon(t store.Title) {
 	}
 	s.refreshMu.Lock()
 	for _, id := range s.refresh.first {
-		if id == t.ID {
+		if id == t.ID { // already first in line (a stopped round left it): wake the job all the same
 			s.refreshMu.Unlock()
+			s.RunRefresh()
 			return
 		}
 	}
