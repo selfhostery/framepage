@@ -7,6 +7,7 @@ import '@fontsource-variable/noto-sans'
 import './index.css'
 import './i18n' // sets up the interface language before the first render
 import { applyTheme, storedTheme } from './lib/theme'
+import { ScrollManager } from './components/ScrollManager'
 import { App } from './App'
 import { isSessionLost, signOutLostSession } from './api/auth'
 
@@ -32,6 +33,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <ScrollManager />
         <App />
       </BrowserRouter>
     </QueryClientProvider>
