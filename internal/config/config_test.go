@@ -153,3 +153,23 @@ func TestYouTubeThumbURL(t *testing.T) {
 		t.Fatalf("allowed http: %q %v", cfg.YouTubeThumbURL, err)
 	}
 }
+
+func TestPlexURLs(t *testing.T) {
+	cfg, err := LoadFrom(env(nil))
+	if err != nil || cfg.PlexTVURL != "https://plex.tv" || cfg.PlexAppURL != "https://app.plex.tv" {
+		t.Fatalf("default: %q %q %v", cfg.PlexTVURL, cfg.PlexAppURL, err)
+	}
+	for _, name := range []string{"FRAMEPAGE_PLEX_TV_URL", "FRAMEPAGE_PLEX_APP_URL"} {
+		if _, err := LoadFrom(env(map[string]string{name: "http://plex.example.com"})); !errors.Is(err, ErrPlexNotHTTPS) {
+			t.Fatalf("%s over http: %v", name, err)
+		}
+		if _, err := LoadFrom(env(map[string]string{name: "not a url"})); !errors.Is(err, ErrPlexNotHTTPS) {
+			t.Fatalf("%s not a url: %v", name, err)
+		}
+	}
+	cfg, err = LoadFrom(env(map[string]string{"FRAMEPAGE_PLEX_TV_URL": "http://tmdbfake:18081/plextv",
+		"FRAMEPAGE_PLEX_APP_URL": "http://tmdbfake:18081/plexapp", "FRAMEPAGE_TMDB_ALLOW_HTTP": "1"}))
+	if err != nil || cfg.PlexTVURL != "http://tmdbfake:18081/plextv" || cfg.PlexAppURL != "http://tmdbfake:18081/plexapp" {
+		t.Fatalf("allowed http: %+v %v", cfg, err)
+	}
+}

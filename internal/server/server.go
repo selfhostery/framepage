@@ -11,6 +11,7 @@ import (
 	"framepage/internal/catalog"
 	"framepage/internal/config"
 	"framepage/internal/images"
+	"framepage/internal/media"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
@@ -20,6 +21,8 @@ import (
 type DataStore interface {
 	// The movie service (search, preview, adding, my list) reads the same store.
 	catalog.Store
+	// The user's media server links read and write the same store.
+	media.Store
 
 	Ping(ctx context.Context) error
 
@@ -109,12 +112,16 @@ type Deps struct {
 	// VideoThumbs keeps local copies of YouTube thumbnails. Required for
 	// GET /api/videos/{key}/thumb.
 	VideoThumbs *images.Cache
+	// Media links users' Plex accounts (it keeps sign-ins in progress, so
+	// one per process). Built from the other fields when nil.
+	Media *media.Service
 }
 
 type server struct {
 	Deps
 	// movies is the movie service, built from the same store, TMDB client and clock.
 	movies *catalog.Service
+	media  *media.Service
 }
 
 // New builds the HTTP handler with all routes and middleware.
@@ -129,7 +136,11 @@ func New(d Deps) http.Handler {
 	if movies == nil {
 		movies = &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now}
 	}
-	s := &server{Deps: d, movies: movies}
+	ms := d.Media
+	if ms == nil {
+		ms = &media.Service{Store: d.Store, Secrets: d.Secrets, PlexTVURL: d.Config.PlexTVURL, PlexAppURL: d.Config.PlexAppURL, Now: d.Now}
+	}
+	s := &server{Deps: d, movies: movies, media: ms}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -144,6 +155,11 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleListTokens)))
 	mux.Handle("POST /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleCreateToken)))
 	mux.Handle("DELETE /api/me/tokens/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteToken)))
+	mux.Handle("GET /api/me/media", s.requireUser(http.HandlerFunc(s.handleMedia)))
+	mux.Handle("POST /api/me/media/plex/pin", s.requireUser(http.HandlerFunc(s.handleStartPlexPIN)))
+	mux.Handle("POST /api/me/media/plex/pin/{id}", s.requireUser(http.HandlerFunc(s.handleCheckPlexPIN)))
+	mux.Handle("POST /api/me/media/accounts/{id}/refresh", s.requireUser(http.HandlerFunc(s.handleRefreshMediaAccount)))
+	mux.Handle("DELETE /api/me/media/accounts/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteMediaAccount)))
 
 	mux.HandleFunc("POST /api/password-reset/check", s.handleCheckPasswordReset)
 	mux.HandleFunc("POST /api/password-reset", s.handleResetPassword)

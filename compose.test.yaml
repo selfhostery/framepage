@@ -55,6 +55,10 @@ services:
       FRAMEPAGE_MDBLIST_API_URL: http://tmdbfake:18081/mdblist
       # YouTube thumbnails (the videos' pictures) come from the fake too.
       FRAMEPAGE_YOUTUBE_THUMB_URL: http://tmdbfake:18081/yt/vi
+      # plex.tv and Plex's web app are the fake Plex too (its servers are
+      # under /plex; plex.tv points the server at them).
+      FRAMEPAGE_PLEX_TV_URL: http://tmdbfake:18081/plextv
+      FRAMEPAGE_PLEX_APP_URL: http://tmdbfake:18081/plexapp
       # The fake speaks plain HTTP; the real server insists on HTTPS.
       FRAMEPAGE_TMDB_ALLOW_HTTP: "1"
     volumes:

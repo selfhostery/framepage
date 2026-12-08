@@ -31,6 +31,8 @@ type Fake struct {
 	servers map[string]*server
 	pins    map[int]*pin
 	nextPIN int
+	// pinToken is the account a PIN signs in (the owner unless a test says).
+	pinToken string
 	// Now is the clock of plays and ratings without a time of their own.
 	Now func() time.Time
 }
@@ -74,13 +76,13 @@ type pin struct {
 
 // New returns a fake Plex in its starting state.
 func New() *Fake {
-	f := &Fake{servers: map[string]*server{}, pins: map[int]*pin{}, nextPIN: 7001, Now: time.Now}
+	f := &Fake{servers: map[string]*server{}, pins: map[int]*pin{}, nextPIN: 7001, pinToken: OwnerToken, Now: time.Now}
 	libs, items := homeLibrary()
-	f.servers[Home] = newServer("Living Room", HomeMachineID, OwnerID, libs, items,
+	f.servers[Home] = newServer("Example Home", HomeMachineID, OwnerID, libs, items,
 		map[string]string{OwnerToken: "1", FriendHomeToken: strconv.Itoa(FriendID)},
 		map[string][]string{strconv.Itoa(FriendID): {LibMovies, LibTV}})
 	libs, items = otherLibrary()
-	f.servers[Other] = newServer("Friend's Plex", OtherMachineID, FriendID, libs, items,
+	f.servers[Other] = newServer("Example Friend", OtherMachineID, FriendID, libs, items,
 		map[string]string{FriendToken: "1", OwnerOtherToken: strconv.Itoa(OwnerID)},
 		map[string][]string{strconv.Itoa(OwnerID): {"1"}})
 	return f
@@ -97,6 +99,18 @@ func newServer(name, machineID string, owner int, libs []library, items []item, 
 		}
 	}
 	return s
+}
+
+// SignInAs makes the next PIN polls sign in the given plex.tv account
+// ("owner", "friend" or "kid") instead of the owner.
+func (f *Fake) SignInAs(account string) {
+	tok := map[string]string{"owner": OwnerToken, "friend": FriendToken, "kid": KidToken}[account]
+	if tok == "" {
+		panic("plexfake: unknown account " + account)
+	}
+	f.mu.Lock()
+	f.pinToken = tok
+	f.mu.Unlock()
 }
 
 // Tokens is what GET /fake/plex/tokens answers.

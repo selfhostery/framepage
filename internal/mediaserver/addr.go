@@ -59,12 +59,24 @@ func AllowedURL(raw string) error {
 	return ErrAddressNotAllowed
 }
 
+// VerifyConn checks a new plain http connection before any request goes over
+// it (see NewHTTPClientVerified). address is the dialled "host:port".
+type VerifyConn func(ctx context.Context, conn net.Conn, address string) error
+
 // NewHTTPClient returns the HTTP client for media servers. It keeps the
 // address rule where it can't be fooled, at connect time: a plain http
 // request connects only to a local address, whatever a name resolved to, and
 // goes through no proxy. It follows no redirects (a token must not be sent
 // elsewhere).
 func NewHTTPClient(timeout time.Duration) *http.Client {
+	return NewHTTPClientVerified(timeout, nil)
+}
+
+// NewHTTPClientVerified is NewHTTPClient that also runs verify on every new
+// plain http connection before it is used (https has its certificate). On
+// a home network an address can pass to another device at any time, so a
+// check made over an earlier connection says nothing about the next one.
+func NewHTTPClientVerified(timeout time.Duration, verify VerifyConn) *http.Client {
 	secure := http.DefaultTransport.(*http.Transport).Clone()
 	plain := http.DefaultTransport.(*http.Transport).Clone()
 	plain.Proxy = nil
@@ -79,7 +91,17 @@ func NewHTTPClient(timeout time.Duration) *http.Client {
 			return nil
 		},
 	}
-	plain.DialContext = dialer.DialContext
+	plain.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dialer.DialContext(ctx, network, address)
+		if err != nil || verify == nil {
+			return conn, err
+		}
+		if err := verify(ctx, conn, address); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		return conn, nil
+	}
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: guard{plain: plain, secure: secure},
@@ -112,6 +134,8 @@ func RequestError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, ErrAddressNotAllowed):
 		return ErrAddressNotAllowed
+	case errors.Is(err, ErrWrongServer):
+		return ErrWrongServer
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}

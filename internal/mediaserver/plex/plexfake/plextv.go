@@ -23,7 +23,8 @@ var plexTVAccounts = map[string]account{
 // plexTV serves the fake plex.tv under /plextv.
 func (f *Fake) plexTV(mux *http.ServeMux) {
 	const p = "/plextv"
-	// A PIN is allowed on the first poll, for the owner's account.
+	// A PIN is allowed on the first poll, for the owner's account (or the
+	// one SignInAs chose).
 	mux.HandleFunc("POST "+p+"/api/v2/pins", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Plex-Client-Identifier") == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"errors": []map[string]any{{"code": 1000, "message": "X-Plex-Client-Identifier is missing"}}})
@@ -41,12 +42,12 @@ func (f *Fake) plexTV(mux *http.ServeMux) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		f.mu.Lock()
 		pn := f.pins[id]
+		tok := f.pinToken
 		f.mu.Unlock()
 		if pn == nil || r.URL.Query().Get("code") != pn.code {
 			writeJSON(w, http.StatusNotFound, map[string]any{"errors": []map[string]any{{"code": 1020, "message": "Code not found or expired"}}})
 			return
 		}
-		tok := OwnerToken
 		writeJSON(w, http.StatusOK, f.pinJSON(pn, &tok))
 	})
 	user := func(w http.ResponseWriter, r *http.Request) (account, bool) {

@@ -123,7 +123,7 @@ func TestResources(t *testing.T) {
 	if len(home.Connections) != 2 || len(cands) != 1 || !cands[0].Local {
 		t.Fatalf("connections %+v, candidates %+v", home.Connections, cands)
 	}
-	pc, err := plex.New(cands[0].URI, home.AccessToken, plex.Options{Info: info})
+	pc, err := plex.New(cands[0].URI, home.AccessToken, plex.Options{Info: info, MachineID: home.MachineID})
 	if err != nil {
 		t.Fatal(err)
 	}
