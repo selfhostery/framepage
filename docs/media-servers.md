@@ -6,7 +6,7 @@ Framepage learns from your media server what you have and what you watched: Plex
 
 - **Link** a Plex account to a Framepage account in two ways: the user signs in to Plex themselves (plex.tv PIN), or the Framepage administrator who owns a Plex server matches the Plex accounts on it to Framepage users. The user's own link wins. One Plex account belongs to one Framepage user; nothing is counted twice; the user sees an administrator's link to them and can turn it off. A user may have several servers.
 - **"On your server"** (a neutral label, not "Plex"): a title page says the title is on a server, only for servers and libraries this user can really open. When access can't be known for sure, the label is not shown. It opens the item in Plex's web app on that server; with several servers, a list.
-- **Watching and watched:** what you start in Plex becomes *Watching*, what you finish becomes *Watched*, episodes get ticked, an episode in progress shows its percentage, every play is kept in a watch history.
+- **Watching and watched:** what you start in Plex becomes *Watching*, what you finish becomes *Watched*, episodes get ticked, an episode in progress shows its percentage, every play Plex reports is kept in a watch history. This is complete for accounts linked with their own sign-in; an administrator's link sees only finished plays (see [Sync rules](#sync-rules)).
 - **Ratings** come from Plex when Framepage has none of its own. Framepage never writes to Plex.
 - **Only polling**, no webhooks (they need Plex Pass): a new play shows up in Framepage within a couple of minutes.
 - **Pages read only the local database**, as everywhere in Framepage.
@@ -79,7 +79,7 @@ New tables (all `STRICT`; private ones cascade with the user). The names are for
 
 | Table | One row per | Key columns |
 |---|---|---|
-| `media_accounts` | an account on a media service (a plex.tv account) | `kind`, `server_id` (only for kinds whose accounts live on one server, like Jellyfin; `NULL` for Plex), `external_id` (plex.tv user id) — unique together, so **one account belongs to one user**; `name`; `user_id` → `users` (nullable; a user may have several accounts: Plex and Jellyfin, two Jellyfin servers); `link` (`self` \| `admin`); `linked_at`; `token_sealed` (the plex.tv token of a self link, encrypted like the TMDB key; `NULL` for an admin link); `declined_at` (the user turned an admin link off); `error` (`token_invalid`…) |
+| `media_accounts` | an account on a media service (a plex.tv account) | `kind`, `server_id` (only for kinds whose accounts live on one server, like Jellyfin; `NULL` for Plex), `external_id` (plex.tv user id). **One account belongs to one user:** two partial unique indexes, (`kind`, `external_id`) where `server_id` is `NULL` (Plex) and (`kind`, `server_id`, `external_id`) where it is not (SQLite lets several `NULL`s through one plain unique key); `name`; `user_id` → `users` (nullable; a user may have several accounts: Plex and Jellyfin, two Jellyfin servers); `link` (`self` \| `admin`); `linked_at`; `token_sealed` (the plex.tv token of a self link, encrypted like the TMDB key; `NULL` for an admin link); `declined_at` (the user turned an admin link off); `error` (`token_invalid`…) |
 | `media_servers` | a server (shared, never personal) | `kind`, `machine_id` — unique together; `name` (the latest; history keeps its own copy); `owner_account_id` → `media_accounts` when the owner is linked; `last_seen_at`, `error` |
 | `media_server_access` | an account on a server | `server_id`, `account_id` — primary key; `token_sealed` (that server's `accessToken`; `NULL` for an admin link); `connection` (the address that answered); `local_account_id` (the id in the server's history); sync cursors (`state_cursor`, `history_cursor`); `last_sync_at`, `error` |
 | `media_libraries` | a library of a server | `server_id`, `key`; `uuid`, `title`, `type` (`movie` \| `show`), `scanned_at` |
@@ -87,6 +87,7 @@ New tables (all `STRICT`; private ones cascade with the user). The names are for
 | `media_items` | a movie, show or episode on a server | `server_id`, `external_key` (Plex `ratingKey`) — unique together; `library_key`; `type` (`movie` \| `show` \| `episode`); `guid`; `tmdb_id`, `imdb_id`, `tvdb_id`; `title`, `year`; for an episode `show_item_id`, `season`, `number`; `match` (`ids` \| `found` \| `search` \| `none`) and `match_hint` (why not); `added_at`, `seen_at` (last scan that saw it) |
 | `media_item_states` | what one account did with one item | `account_id`, `item_id` — primary key; `view_count`, `last_viewed_at`, `view_offset`, `duration`, `rating`, `rated_at`. Needed to see what changed since the last poll |
 | `watch_events` | one play | `id`; `user_id`; `title_id` → `titles`; `episode_id` → `episodes` (nullable); `watched_at`; `source` (`plex`, later `jellyfin`, `manual`); `server_id` (nullable, `ON DELETE SET NULL`); `server_name` (copied, stays after the server or item is gone); `external_key` (the history row id or `rk:<ratingKey>:<viewCount>`) — unique with `server_id` and `user_id`, so a play read twice is stored once |
+| `list_removals` | a title the user removed from their list | `user_id`, `title_id` — primary key; `removed_at`. Written when an entry is removed, deleted by Undo and by adding the title again; the sync reads it (below) |
 | `watch_progress` | a title or episode started and not finished | `user_id`, `title_id`, `episode_id` — one row; `position_ms`, `duration_ms`, `updated_at`, `server_id`. Deleted when it is watched |
 
 Changes to existing tables:
@@ -115,7 +116,7 @@ An episode is found by its TMDB episode id in our `episodes`, else by season and
 - A watched episode is ticked (`episode_watches`, the time from Plex) and its series becomes *Watching*; the series becomes *Watched* by the rule series already have (an ended series with every aired regular episode ticked). An episode in progress shows its percentage.
 - **Plex only moves a status forward:** *Plan to watch* → *Watching* → *Watched*, never back. It never changes *Dropped* or *Paused*, which the user set (the play is still kept in the history and the episode ticked). Ticking in Framepage keeps its own rule (it moves *Paused* and *Dropped* to *Watching*), because there the user acts on purpose.
 - Plex never takes anything away: marking unwatched in Plex unticks nothing and removes no play.
-- A title the user removed from the list comes back only with a play newer than the removal.
+- A title the user removed from the list comes back only with a play newer than the removal (`list_removals.removed_at`); older plays are still stored in the history but don't add it again.
 
 **Ratings:** Plex's `userRating` (0–10) becomes our half points (`round(rating × 2)`, 1–20) and is applied only when the entry has no rating or its rating came from Plex (`rating_source = 'plex'`). With several servers the one rated last (`lastRatedAt`) wins. The rating says "from Plex" until the user changes it; then it is theirs and Plex no longer touches it. Ratings are never written to Plex. The usual rule stays: no rating while *Plan to watch*.
 
@@ -124,7 +125,7 @@ An episode is found by its TMDB episode id in our `episodes`, else by season and
 - from the **account's own state**: when `viewCount` of an item grows by N, N plays are added, the newest at `lastViewedAt`;
 - the **server owner** also reads the history, which gives each play its own time (also older ones on the first import): those times are used for the plays counted from the state, so nothing is added twice;
 - an **administrator's link** (no token of the user) reads the owner's history filtered by `accountID`: plays only, no progress or manual marks (unless the friend's server token from plex.tv works — to be checked);
-- marking unwatched and then watched again in Plex is not a new play: `viewCount` goes back to where it was and the key `rk:<ratingKey>:<viewCount>` is one already stored. Only a real play (owner: a history row) counts again. Accepted.
+- marking unwatched and then watched again in Plex is not a new play: `viewCount` goes back to where it was and the key `rk:<ratingKey>:<viewCount>` is one already stored. For the server owner a real replay after such a reset still counts (it is a history row); for an account without the owner's history it is missed. Accepted.
 
 On screen: "Watched 12 March 2025 on Living Room Plex · 3 times". The server's name is copied into the row, so it stays after the item or the server is gone.
 
@@ -146,7 +147,7 @@ One loop (`mediaserver.SyncLoop`, started in `cmd/framepage` like the ratings jo
 - The cursor is the newest `lastViewedAt` / `viewedAt` seen, asked again inclusively; what was already stored is recognised by `media_item_states` and `watch_events`.
 - A server that doesn't answer is marked (`error`, shown in the settings) and tried again next time; a plex.tv token that is refused marks the link as needing a new sign-in.
 - "Sync now" (the user's own servers) and the administrator's "Sync now" (a server) only nudge the loop.
-- Connections: the `https` `*.plex.direct` addresses from `resources` first, the local one that answered is remembered. The Framepage container needs DNS that resolves plex.tv and `plex.direct` (some resolvers refuse `plex.direct` names that point at private addresses).
+- Connections: only the `https` addresses from `resources` (`*.plex.direct`, local first, then remote and relay); the one that answered is remembered. Plain `http` is not used (an open question below). The Framepage container needs DNS that resolves plex.tv and `plex.direct` (some resolvers refuse `plex.direct` names that point at private addresses).
 
 ## Screens
 
@@ -207,7 +208,7 @@ With the default this plan takes:
 1. A rating that came from Plex and is removed in Plex: remove it in Framepage too? *Default: keep it.*
 2. A title the user removed from the list: should a later play in Plex add it again? *Default: yes, only a play newer than the removal.*
 3. After a user turned an administrator's link off, may the administrator link it again? *Default: no, until the user turns it back on.*
-4. Plex servers reachable only over plain `http` in the home network (no `plex.direct`): allow? The token travels with every request. *Default: allow only addresses Plex marks as local.*
+4. Plex servers reachable only over plain `http` in the home network (no `plex.direct`): allow? The token would travel unencrypted with every request. *Default: no, `https` only; such a server is shown with a problem.*
 5. Do movies need *Paused* too, or only *Watching*? *Default: only Watching.*
 6. Should the first import take the whole Plex history, or only plays from the link on? *Default: everything (history and watch state).*
 7. The filter "on my server / not on my server" in My list: in this work or later? *Default: later.*

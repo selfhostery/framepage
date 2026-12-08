@@ -32,7 +32,7 @@ The plan — what Plex offers, data, sync rules, screens and the order of the pu
 
 - **Linking:** you connect your own Plex account, or the administrator who owns a Plex server matches its accounts to Framepage users.
 - **What you have:** a title page says when the title is on a server you can open, and opens it there — kept up to date by an hourly library scan, never asked while a page opens.
-- **What you watched:** what you start or finish in Plex becomes *Watching* or *Watched* within a couple of minutes (polling, no webhooks), episodes are ticked, ratings come over when you have none of your own, and every play is kept with its date and server. Movies get the *Watching* status for this, also by hand.
+- **What you watched:** what you start or finish in Plex becomes *Watching* or *Watched* within a couple of minutes (polling, no webhooks), episodes are ticked, ratings come over when you have none of your own, and every play Plex reports is kept with its date and server (for an account the administrator linked, finished plays only). Movies get the *Watching* status for this, also by hand.
 
 ## 4. History and import
 
