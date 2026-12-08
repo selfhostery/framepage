@@ -115,7 +115,7 @@ export function PosterViewer({
           type="button"
           aria-label={t('preview.close')}
           onClick={onClose}
-          className="absolute -top-1.5 -right-1.5 z-10 grid size-9 place-items-center rounded-full bg-white/20 text-lg text-white hover:bg-white/30"
+          className="absolute -top-1.5 -right-1.5 z-10 grid size-9 place-items-center rounded-full bg-white/20 text-lg text-white hover:bg-white/30 focus-visible:shadow-[0_0_0_6px_var(--brand)]"
         >
           ×
         </button>

@@ -84,6 +84,8 @@ test('the poster picker, opened from the navy hero, has the navy ring in the lig
   await page.getByRole('button', { name: 'Change poster' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
+  // The posters load after the dialog opens; until then Close is its only control.
+  await expect(dialog.getByRole('button', { name: 'View full poster' }).first()).toBeVisible()
   await page.keyboard.press('Tab')
   expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
   expect((await activeOutline(page)).color).toBe(NAVY)
