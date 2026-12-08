@@ -1445,7 +1445,7 @@ paths:
     get:
       tags: [movies]
       operationId: getMovie
-      summary: A movie, for the preview and the movie page
+      summary: A movie, for the movie page
       description: |
         The one way to open a movie, by its public id (the movie page's address
         is `/movies/{id}`). From the shared catalog; the first time anyone opens

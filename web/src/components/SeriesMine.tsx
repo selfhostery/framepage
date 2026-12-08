@@ -132,7 +132,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
             }
           >
             <Plus aria-hidden="true" strokeWidth={2} className="size-4.5" />
-            {t('preview.addToList')}
+            {t('addToList.addToList')}
           </Button>
         </div>
       )}

@@ -11,7 +11,7 @@ const INTERSTELLAR = 157336
 const INCEPTION = 27205
 const NOLAN = 525
 
-/** Opening a movie (as its preview or page does) imports it, with its people. */
+/** Opening a movie (as its page does) imports it, with its people. */
 async function open(page: Page, ...tmdbIds: number[]) {
   for (const id of tmdbIds) {
     const res = await page.request.get(`/api/movies/${movieId(id)}?lang=en`)

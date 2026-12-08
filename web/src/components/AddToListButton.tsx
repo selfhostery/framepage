@@ -7,8 +7,7 @@ import { STATUS_TEXT } from '../lib/status'
 /**
  * Split button "Add to my list ▾": the main part adds with the default status
  * (Plan to watch); ▾ opens a menu to pick another status. The menu can be
- * controlled by the parent (the preview dialog does, so Escape closes the
- * menu before the dialog); otherwise it handles Escape itself. The menu follows
+ * controlled by the parent; otherwise it handles Escape itself. The menu follows
  * the menu-button keyboard pattern: Enter, Space or ↓ on ▾ open it with the first
  * item focused (↑: the last), ↑ ↓ move (wrapping), Home/End jump, Tab closes, and
  * when the menu closes with the focus inside it, the focus goes back to ▾.
@@ -23,7 +22,7 @@ export function AddToListButton<S extends Status>({
   onAdd: (status: S) => void
   /** The statuses in the menu (default: a movie's); the first is the default. */
   statuses?: S[]
-  /** Open the menu downwards (default: upwards, for the bottom of the preview). */
+  /** Open the menu downwards (default: upwards, for the bottom of a bar). */
   menuBelow?: boolean
   menuOpen?: boolean
   setMenuOpen?: (open: boolean) => void
@@ -118,12 +117,12 @@ export function AddToListButton<S extends Status>({
         onClick={() => add(statuses[0]!)}
         className="rounded-l-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
       >
-        {t('preview.addToList')}
+        {t('addToList.addToList')}
       </button>
       <button
         ref={toggle}
         type="button"
-        aria-label={t('preview.chooseStatus')}
+        aria-label={t('addToList.chooseStatus')}
         aria-haspopup="menu"
         aria-expanded={open}
         onFocus={() => (focusInside.current = false)}
@@ -143,7 +142,7 @@ export function AddToListButton<S extends Status>({
           role="menu"
           onFocus={() => (focusInside.current = true)}
           onKeyDown={onMenuKey}
-          aria-label={t('preview.chooseStatus')}
+          aria-label={t('addToList.chooseStatus')}
           className={`absolute left-0 z-10 min-w-full ${menuBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5'} rounded-xl border border-line bg-surface p-1.5 shadow-xl`}
         >
           {statuses.map((s) => (
@@ -156,7 +155,7 @@ export function AddToListButton<S extends Status>({
               className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-bg"
             >
               {t(STATUS_TEXT[s as Status])}
-              {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('preview.default')}</span>}
+              {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('addToList.default')}</span>}
             </button>
           ))}
         </div>

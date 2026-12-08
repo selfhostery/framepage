@@ -177,22 +177,6 @@ test('"Add to my list ▾": the focus moves on to the status that takes its plac
     await expectFocused(page, status)
   })
 
-  await test.step('the preview, with the keyboard', async () => {
-    const search = page.getByRole('combobox', { name: 'Search movies' })
-    await search.fill('inception')
-    await page.getByRole('listbox', { name: 'Search results' }).getByRole('option', { name: /Inception/ }).click()
-    const preview = page.getByRole('dialog', { name: 'Inception' })
-    const more = preview.getByRole('button', { name: 'Add with another status' })
-    await more.focus()
-    await page.keyboard.press('Enter')
-    await expect(preview.getByRole('menuitem').first()).toBeFocused()
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Enter')
-    const inList = preview.getByText('In your list:')
-    await expect(inList).toBeVisible()
-    await expectFocused(page, inList)
-  })
-
   await test.step("the phone's action bar", async () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoMovie(page, INTERSTELLAR)

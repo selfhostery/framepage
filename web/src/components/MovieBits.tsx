@@ -5,7 +5,7 @@ import { useLocale } from '../lib/useLocale'
 /** "2001 · 2h 5m · Hayao Miyazaki"; with `ageRating`, the age rating comes after the year as a small badge: "2001 · 16+ · 2h 5m · …". */
 export function MovieMeta({ movie: m, className = 'text-sm text-muted', ageRating = false }: { movie: Movie; className?: string; ageRating?: boolean }) {
   const { t } = useTranslation()
-  const runtime = m.runtime ? t('preview.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
+  const runtime = m.runtime ? t('movie.runtime', { h: Math.floor(m.runtime / 60), m: m.runtime % 60 }) : null
   const cert = ageRating && m.release?.certification ? { text: m.release.certification, country: m.release.country } : null
   const rest = [runtime, directorNames(m).join(', ')].filter(Boolean).join(' · ')
   if (!cert) return <p className={className}>{[m.year, rest].filter(Boolean).join(' · ')}</p>
@@ -42,7 +42,7 @@ export function TMDBRating({ movie: m, className = 'text-sm' }: { movie: Pick<Mo
   return (
     <p className={className}>
       <b className="text-star">★ {m.voteAverage.toFixed(1)}</b>{' '}
-      <span className="opacity-75">TMDB · {t('preview.votes', { n: new Intl.NumberFormat(locale).format(m.voteCount ?? 0) })}</span>
+      <span className="opacity-75">TMDB · {t('movie.votes', { n: new Intl.NumberFormat(locale).format(m.voteCount ?? 0) })}</span>
     </p>
   )
 }

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { SIGNED_OUT, account, movieId, moviePath } from './env'
 import { signInAs } from './fixtures'
 
-// Search under the header field, the preview card and adding to my list.
+// Search under the header field: its results open the title's page; adding to my list.
 //
 // The server has a (fake) TMDB key from the start (global.setup.ts); the only
 // spec that removes it, tmdb-key.spec.ts, runs after this one.
@@ -19,7 +19,7 @@ const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies
 const results = (page: Page) => page.getByRole('listbox', { name: 'Search results' })
 const row = (page: Page, title: string) => results(page).getByRole('option').filter({ hasText: title })
 const myList = (page: Page, name = 'My list') => page.getByRole('list', { name })
-const toast = (page: Page) => page.getByRole('status')
+const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'added to your list' })
 
 test('typing shows results right under the field, in one list', async ({ page }) => {
   await signInAs(page, 'searcher')
@@ -32,7 +32,7 @@ test('typing shows results right under the field, in one list', async ({ page })
   await expect(results(page).getByRole('group')).toHaveCount(0)
   await expect(results(page)).not.toContainText('Searching…')
   await expect(results(page)).not.toContainText('TMDB')
-  await expect(row(page, 'Interstellar').getByRole('link')).toHaveCount(0)
+  await expect(row(page, 'Interstellar').getByRole('link')).toHaveAttribute('href', moviePath(157336)) // a real link, but not a stop for Tab
   await expect(page).toHaveURL(/\/$/) // still on the same page
 
   await search(page).fill('nothing like this at all')
@@ -66,72 +66,37 @@ test('adding from the results puts the movie into my list', async ({ page }) => 
   await expect(page.getByText('Your list is empty')).toHaveCount(0)
 })
 
-test('preview shows details and adds with a chosen status', async ({ page }) => {
+test('a click on a result opens the movie page, closes the results and adds with a chosen status there', async ({ page }) => {
   await signInAs(page, 'statusMenu')
   await page.goto('/')
   await search(page).fill('spirited')
   await row(page, 'Spirited Away').click()
 
-  const dialog = page.getByRole('dialog', { name: 'Spirited Away' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('千と千尋の神隠し')
-  // The poster keeps its 2:3 shape (it used to stretch to the height of the text beside it).
-  const poster = (await dialog.locator('img[src*="/w342/"]').boundingBox())!
-  expect(Math.abs(poster.height / poster.width - 1.5)).toBeLessThan(0.03)
-  await expect(dialog.getByText('2001 · 2h 5m · Hayao Miyazaki')).toBeVisible()
-  await expect(dialog).toContainText('Animation')
-  await expect(dialog).toContainText('★ 8.5')
-  await expect(dialog).not.toContainText('Japan') // countries are kept, but not shown in the preview
-  await expect(dialog.getByRole('link', { name: 'Open on TMDB ↗' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/129')
-  // One button only; the other statuses hide behind ▾.
-  await expect(dialog.getByRole('button', { name: /^\+/ })).toHaveCount(0)
-
-  // ▾ opens the status menu; Escape closes the menu first, not the dialog.
-  const more = dialog.getByRole('button', { name: 'Add with another status' })
-  await more.click()
-  const menu = dialog.getByRole('menu', { name: 'Add with another status' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['Plan to watchdefault', 'Watched', 'Dropped'])
-  await page.keyboard.press('Escape')
-  await expect(menu).toHaveCount(0)
-  await expect(dialog).toBeVisible()
-
-  // Clicking outside the menu closes it too.
-  await more.click()
-  await expect(menu).toBeVisible()
-  await dialog.getByRole('heading', { name: 'Spirited Away' }).click()
-  await expect(menu).toHaveCount(0)
-
-  await more.click()
-  await menu.getByRole('menuitem', { name: 'Watched' }).click()
-  await expect(dialog.getByText('In your list:')).toContainText('Watched')
-  await expect(toast(page)).toHaveText('“Spirited Away” added to your list: Watched')
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  const item = myList(page).getByRole('listitem').filter({ hasText: 'Spirited Away' })
-  await expect(item).toContainText('Watched')
-
-  // The preview links to the full movie page, and closes itself on the way.
-  await search(page).fill('spirited')
-  await row(page, 'Spirited Away').click()
-  await page.getByRole('dialog', { name: 'Spirited Away' }).getByRole('link', { name: 'Open the movie page →' }).click()
   await expect(page).toHaveURL(new RegExp(`${moviePath(129)}$`))
-  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(results(page)).toHaveCount(0)
+  await expect(search(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(search(page)).not.toBeFocused()
+
+  const mine = page.getByRole('region', { name: 'Mine' })
+  await mine.getByRole('button', { name: 'Add with another status' }).click()
+  await mine.getByRole('menuitem', { name: /Watched/ }).click()
+  await expect(toast(page)).toHaveText('“Spirited Away” added to your list: Watched')
+  await expect(mine.getByRole('button', { name: /^Status / })).toContainText('Watched')
 })
 
-test('"Add to my list" adds with the default status, Plan to watch', async ({ page }) => {
+test('"Add to my list" on the page adds with the default status, Plan to watch', async ({ page }) => {
   await signInAs(page, 'defaultAdd')
   await page.goto('/')
   await search(page).fill('parasite')
   await row(page, 'Parasite').click()
-  const dialog = page.getByRole('dialog', { name: 'Parasite' })
-  await dialog.getByRole('button', { name: 'Add to my list' }).click()
-  await expect(dialog.getByText('In your list:')).toContainText('Plan to watch')
+  await expect(page.getByRole('heading', { level: 1, name: 'Parasite' })).toBeVisible()
+  const mine = page.getByRole('region', { name: 'Mine' })
+  await mine.getByRole('button', { name: 'Add to my list' }).click()
   await expect(toast(page)).toHaveText('“Parasite” added to your list: Plan to watch')
-  await expect(dialog.getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Close' }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(myList(page)).toContainText('Parasite')
+  await expect(mine.getByRole('button', { name: /^Status / })).toContainText('Plan to watch')
+  await expect(mine.getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
 })
 
 test('keyboard: "/" focuses the search, arrows pick a result, Enter opens it, Escape closes', async ({ page }) => {
@@ -145,9 +110,10 @@ test('keyboard: "/" focuses the search, arrows pick a result, Enter opens it, Es
   await page.keyboard.press('ArrowDown')
   await expect(row(page, 'Parasite')).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog', { name: 'Parasite' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(496243)}$`))
+  await expect(page.getByRole('heading', { level: 1, name: 'Parasite' })).toBeVisible()
+  await expect(results(page)).toHaveCount(0)
+  await expect(search(page)).not.toBeFocused()
 
   // "/" does not steal the key while typing in a field.
   await search(page).fill('')
@@ -189,13 +155,10 @@ test('the Russian interface searches and shows Russian titles', async ({ page })
   const found = page.getByRole('listbox', { name: 'Результаты поиска' }).getByRole('option').filter({ hasText: 'Унесённые призраками' })
   await expect(found).toBeVisible()
   await found.click()
-  const dialog = page.getByRole('dialog', { name: 'Унесённые призраками' })
-  await expect(dialog.getByText('2001 · 2 ч 5 мин · Хаяо Миядзаки')).toBeVisible()
-  await expect(dialog).toContainText('мультфильм')
-  await expect(dialog.getByRole('link', { name: 'Открыть на TMDB ↗' })).toHaveAttribute('href', /language=ru-RU/)
-  await dialog.getByRole('button', { name: 'Добавить в список' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Унесённые призраками' })).toBeVisible()
+  await page.getByRole('region', { name: 'Моё' }).getByRole('button', { name: 'Добавить в список' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'добавлен в список: Хочу посмотреть' })).toBeVisible()
-  await page.getByRole('button', { name: 'Закрыть' }).click()
+  await page.goto('/')
   await expect(myList(page, 'Мой список')).toContainText('Унесённые призраками')
 })
 
@@ -233,9 +196,8 @@ test('posters come from our server; the browser never calls TMDB itself', async 
   await expect(poster).toHaveAttribute('src', '/api/images/w92/interstellar.jpg')
   await expect.poll(() => poster.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   await row(page, 'Interstellar').click()
-  const dialog = page.getByRole('dialog', { name: 'Interstellar' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.locator('img').first()).toHaveAttribute('src', /^\/api\/images\/w780\//)
+  await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
+  await expect(page.locator('img[src^="/api/images/"]').first()).toBeVisible()
   expect(elsewhere).toEqual([])
 })
 
@@ -250,12 +212,29 @@ test('says so when adding fails, and the button works again', async ({ page }) =
   await search(page).fill('arrival')
   const add = row(page, 'Arrival').getByRole('button', { name: '+ Add' })
   await add.click()
-  await expect(toast(page)).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
+  await expect(page.getByRole('status').filter({ hasText: 'Movie data' })).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
   await expect(add).toBeEnabled()
   await expect(myList(page)).toHaveCount(0)
 })
 
-test('a preview that cannot be loaded says so neutrally and points to the administrator', async ({ page }) => {
+test('a result is a real link: Ctrl+click opens a new tab and leaves the results; "+ Add" is not inside the link', async ({ page, context }) => {
+  await signInAs(page, 'searcher')
+  await page.goto('/')
+  await search(page).fill('spirited')
+  const link = row(page, 'Spirited Away').getByRole('link')
+  await expect(link).toHaveAttribute('href', moviePath(129))
+  await expect(link.getByRole('button')).toHaveCount(0)
+  const opened = context.waitForEvent('page')
+  await link.click({ modifiers: ['ControlOrMeta'] })
+  const tab = await opened
+  await tab.waitForURL(new RegExp(`${moviePath(129)}$`))
+  await expect(tab.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
+  await tab.close()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(results(page)).toBeVisible()
+})
+
+test('a movie that cannot be loaded says so neutrally and points to the administrator', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.route('**/api/movies/*', (route) =>
     route.fulfill({ status: 409, json: { error: { code: 'tmdb_key_missing', message: 'no TMDB key is set' } } }),
@@ -263,77 +242,69 @@ test('a preview that cannot be loaded says so neutrally and points to the admini
   await page.goto('/')
   await search(page).fill('arrival')
   await row(page, 'Arrival').click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('alert')).toHaveText('Movies can’t be loaded: the server isn’t set up for that yet. Tell the server’s administrator.')
-  await page.getByRole('button', { name: 'Close' }).click()
-  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`${moviePath(329865)}$`))
+  await expect(page.getByRole('alert')).toHaveText('Movies can’t be loaded: the server isn’t set up for that yet. Tell the server’s administrator.')
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
 })
 
-test('the preview keeps focus inside, ignores "/" and returns focus to where it came from', async ({ page }) => {
-  // My list cards open the movie page, so the preview is opened from a search result here.
-  await signInAs(page, 'previewFocus')
-  await page.goto('/')
-  await search(page).fill('inception')
-  await row(page, 'Inception').click()
-  const dialog = page.getByRole('dialog', { name: 'Inception' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
-
-  // Tab and Shift+Tab never reach the page behind the dialog. (At the end of
-  // the dialog the browser may pass focus through its own interface, which the
-  // page sees as <body>; the next Tab comes back to the dialog.)
-  const inDialogOrBody = () => page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('dialog'))
-  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
-    await page.keyboard.press(key)
-    expect(await inDialogOrBody()).toBe(true)
-  }
-  await expect(search(page)).not.toBeFocused()
-  await dialog.getByRole('button', { name: 'Close' }).focus()
-  // "/" does not pull focus to the search field behind the dialog.
-  await page.keyboard.press('/')
-  await expect(search(page)).not.toBeFocused()
-  expect(await inDialogOrBody()).toBe(true)
-
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  // The result row went away with the results list: focus goes back to the search field.
-  await expect(search(page)).toBeFocused()
-})
-
-test('closing a preview opened from a search result focuses the search field', async ({ page }) => {
+test('a movie the catalog may lack: its page waits for the import, then shows the movie', async ({ page }) => {
   await signInAs(page, 'searcher')
+  // The import is held until the loading state has been seen.
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  await page.route('**/api/movies/*', async (route) => {
+    await gate
+    await route.continue()
+  })
   await page.goto('/')
-  await search(page).fill('arrival')
-  await row(page, 'Arrival').click()
-  const dialog = page.getByRole('dialog', { name: 'Arrival' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Close' }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(search(page)).toBeFocused()
+  await search(page).fill('free solo')
+  await row(page, 'Free Solo').click()
+  await expect(page).toHaveURL(new RegExp(`${moviePath(515042)}$`))
+  await expect(page.getByRole('status').filter({ hasText: 'Loading the movie…' })).toBeVisible()
+  release()
+  await expect(page.getByRole('heading', { level: 1, name: 'Free Solo' })).toBeVisible()
+  await expect(results(page)).toHaveCount(0)
 })
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test('going to the page from the preview closes the results', async ({ page }) => {
+  test('the results are as wide as the screen: tabs do not overlap and the title is not hidden by "+ Add"', async ({ page }) => {
     await signInAs(page, 'searcher')
     await page.goto('/')
-    // A tap on a row, then the page link.
+    await search(page).fill('spirited')
+    await expect(row(page, 'Spirited Away')).toBeVisible()
+    const list = (await results(page).boundingBox())!
+    expect(list.x).toBeGreaterThanOrEqual(0)
+    expect(list.x + list.width).toBeLessThanOrEqual(390)
+    expect(list.width).toBeGreaterThan(350)
+    const tabs = await page.getByRole('group', { name: 'What to search' }).getByRole('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+    for (let i = 1; i < tabs.length; i++) expect(tabs[i].left).toBeGreaterThanOrEqual(tabs[i - 1].right - 0.5)
+    const title = row(page, 'Spirited Away').getByText('Spirited Away', { exact: true })
+    const add = row(page, 'Spirited Away').getByRole('button', { name: '+ Add' })
+    const t = (await title.boundingBox())!
+    const a = (await add.boundingBox())!
+    expect(t.width).toBeGreaterThan(80)
+    expect(t.x + t.width).toBeLessThanOrEqual(a.x)
+  })
+
+  test('a tap or Enter on a result opens the page and closes the results', async ({ page }) => {
+    await signInAs(page, 'searcher')
+    await page.goto('/')
     await search(page).fill('spirited')
     await row(page, 'Spirited Away').click()
-    await page.getByRole('dialog', { name: 'Spirited Away' }).getByRole('link', { name: 'Open the movie page →' }).click()
+    await expect(page).toHaveURL(new RegExp(`${moviePath(129)}$`))
     await expect(page.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(results(page)).toHaveCount(0)
     await expect(search(page)).toHaveAttribute('aria-expanded', 'false')
     await expect(search(page)).not.toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-    // From the keyboard: the preview opens with the focus in the field.
     await search(page).fill('interstellar')
     await expect(row(page, 'Interstellar')).toBeVisible()
     await search(page).press('ArrowDown')
     await search(page).press('Enter')
-    await page.getByRole('dialog', { name: 'Interstellar' }).getByRole('link', { name: 'Open the movie page →' }).click()
+    await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
     await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
     await expect(results(page)).toHaveCount(0)
     await expect(search(page)).not.toBeFocused()
@@ -425,12 +396,12 @@ test('when part of the search fails, what was found is still shown', async ({ pa
 })
 
 test('opening a movie puts it in the shared catalog', async ({ page, playwright, baseURL }) => {
-  // The reader only opens the preview; then someone else finds it in the catalog.
+  // The reader only opens the page; then someone else finds it in the catalog.
   await signInAs(page, 'searcher')
   await page.goto('/')
   await search(page).fill('parasite')
   await row(page, 'Parasite').click()
-  await expect(page.getByRole('dialog', { name: 'Parasite' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Parasite' })).toBeVisible()
 
   const other = account('catalogReader')
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
@@ -443,6 +414,6 @@ test('opening a movie puts it in the shared catalog', async ({ page, playwright,
     await api.dispose()
   }
   // Opening it doesn't put it in the reader's list.
-  await page.keyboard.press('Escape')
+  await page.goto('/')
   await expect(myList(page)).toHaveCount(0)
 })

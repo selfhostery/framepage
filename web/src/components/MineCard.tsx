@@ -50,7 +50,7 @@ export function MineCard({ movie: m }: { movie: Movie }) {
           <FormError>{adding.error}</FormError>
           {adding.pending ? (
             <p role="status" className="text-sm font-semibold text-muted">
-              {t('preview.adding')}
+              {t('addToList.adding')}
             </p>
           ) : (
             <AddToListButton menuBelow onAdd={adding.add} />
