@@ -683,7 +683,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'list.kindEmpty': 'В списке пока нет ничего такого вида',
   'catalog.kindEmpty': 'В каталоге нет ничего такого вида.',
   'nav.users': 'Пользователи',
-  'nav.usersShort': 'Пользо\u00ADватели',
+  'nav.usersShort': 'Люди',
   'users.title': 'Пользователи',
   'users.about': 'Все, у кого есть аккаунт на этом сервере. Можно сделать ссылку, по которой человек задаст новый пароль, или удалить аккаунт со всем его содержимым.',
   'users.search': 'Поиск по e-mail или имени',

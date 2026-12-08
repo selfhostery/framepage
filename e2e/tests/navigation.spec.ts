@@ -176,7 +176,7 @@ test.describe('medium', () => {
     test('long labels stay inside their rail items', async ({ page }) => {
       await page.goto('/users')
       const nav = page.getByRole('navigation', { name: 'Основная навигация' })
-      // The short label may break with a soft hyphen; the link's name is the full label without it.
+      // The link's name is the full label, whatever the short one on screen.
       await expect(nav.getByRole('link', { name: 'Пользователи', exact: true })).toHaveAttribute('aria-current', 'page')
       for (const name of ['Фильмы', 'Сериалы', 'Манга', 'Книги', 'Каталог: Фильмы', 'Каталог: Люди', 'Каталог: Сериалы']) {
         await expect(nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))).toBeVisible()
@@ -190,6 +190,17 @@ test.describe('medium', () => {
         expect(l.x).toBeGreaterThanOrEqual(i.x)
         expect(l.x + l.width).toBeLessThanOrEqual(i.x + i.width + 0.5)
         expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      }
+    })
+
+    test('no short label of the rail breaks in the middle of a word', async ({ page }) => {
+      await page.goto('/users')
+      const labels = page.getByRole('navigation', { name: 'Основная навигация' }).locator('a > span:last-child')
+      expect(await labels.count()).toBeGreaterThan(5)
+      for (const label of await labels.all()) {
+        // One word, one line: a label that wrapped is taller than a line.
+        const [text, h, lh] = await label.evaluate((el) => [el.textContent, el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).lineHeight)])
+        expect(h, String(text)).toBeLessThanOrEqual(Number(lh) * 1.5)
       }
     })
   })
