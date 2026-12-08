@@ -116,6 +116,19 @@ test('the trailer player is on a dark ground and its ring is amber in the light 
   expect((await activeOutline(page)).color).toBe(AMBER)
 })
 
+test('the theme chips keep a gap between the selected chip and the light ring', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/settings')
+  const radio = page.getByRole('radio').first()
+  await expect(radio).toBeAttached()
+  await tabTo(page, radio)
+  const chip = await radio.locator('xpath=..').evaluate((n) => {
+    const s = getComputedStyle(n)
+    return { color: s.outlineColor, width: s.outlineWidth, offset: s.outlineOffset }
+  })
+  expect(chip).toEqual({ color: NAVY, width: '2px', offset: '2px' })
+})
+
 // Inside a box that clips (overflow) the ring is drawn inward, so it is not cut off.
 for (const scheme of ['light', 'dark'] as const) {
   test(`${scheme} theme: season tabs and rating cards draw the ring inward`, async ({ page }) => {
