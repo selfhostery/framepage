@@ -1,7 +1,8 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Kind, KindFilter } from '../lib/kinds'
-import { api } from './client'
+import { useLocale } from '../lib/useLocale'
+import { api, post } from './client'
 
 /** A movie in the shared catalog, as the administrator's catalog lists it. */
 export interface CatalogItem {
@@ -15,6 +16,10 @@ export interface CatalogItem {
   kinds: Kind[]
   addedAt: string
   refreshedAt: string
+  /** When the catalog refresh brings it up to date next; a time in the past means it is due now. */
+  nextRefreshAt: string
+  /** Why its last refresh failed; null when it worked. */
+  refreshError: { code: 'not_found' | 'wrong_answer'; at: string } | null
 }
 
 /** A series in the shared catalog: the movie row's fields with the years it aired and its size. */
@@ -110,4 +115,65 @@ export function useCatalogTotals() {
   const series = useQuery({ queryKey: ['admin', 'catalog-total', 'series'], queryFn: () => api<CatalogPage>(`/admin/catalog?type=series&${one}`) })
   const people = useQuery({ queryKey: ['admin', 'people-total'], queryFn: () => api<CatalogPeoplePage>(`/admin/people?${one}`) })
   return { movies: movies.data?.total, series: series.data?.total, people: people.data?.total }
+}
+
+/** One round of the catalog refresh. */
+export interface RefreshRound {
+  startedAt: string
+  /** Null while the round runs. */
+  finishedAt: string | null
+  refreshed: number
+  failed: number
+  stoppedBy: 'tmdb_key_rejected' | 'tmdb_rate_limited' | 'tmdb_unavailable' | 'internal' | null
+}
+
+/** The catalog refresh at a glance: what is due, whether a round runs, what the last one did. */
+export interface RefreshStatus {
+  keySet: boolean
+  running: boolean
+  dueNow: number
+  dueIn24Hours: number
+  dueIn7Days: number
+  failed: number
+  lastRound: RefreshRound | null
+}
+
+const REFRESH_KEY = ['admin', 'refresh']
+
+/** Administrator: the refresh panel's data. Asked again every few seconds while `poll` is true or a round runs, else only when the page opens. */
+export function useRefreshStatus(poll: boolean) {
+  return useQuery({
+    queryKey: REFRESH_KEY,
+    staleTime: 0,
+    queryFn: () => api<RefreshStatus>('/admin/refresh'),
+    refetchInterval: (q) => (poll || q.state.data?.running ? 3000 : false),
+  })
+}
+
+/** Administrator: starts a round now (it doesn't wait for the round). */
+export function useRunRefresh() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<RefreshStatus>('/admin/refresh/run', post()),
+    onSuccess: (status) => qc.setQueryData(REFRESH_KEY, status),
+  })
+}
+
+/** Administrator: fetches one title from TMDB now; its row in every loaded list is replaced with the answer and the panel's counts are asked for again. */
+export function useRefreshTitle(type: CatalogType) {
+  const qc = useQueryClient()
+  const lang = useLocale()
+  return useMutation({
+    // The row comes back in the language the lists are shown in.
+    mutationFn: (id: string) => api<CatalogItem>(`/admin/catalog/${id}/refresh?lang=${lang}`, post()),
+    onSuccess: async (row) => {
+      // A "Show more" still in flight would otherwise bring back the old row.
+      // Searches still loading for the first time have nothing to restore, so they go on.
+      await qc.cancelQueries({ queryKey: ['admin', 'catalog', type], predicate: (q) => q.state.data !== undefined })
+      qc.setQueriesData<InfiniteData<CatalogPage>>({ queryKey: ['admin', 'catalog', type] }, (data) =>
+        data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === row.id ? row : m)) })) },
+      )
+      void qc.invalidateQueries({ queryKey: REFRESH_KEY })
+    },
+  })
 }

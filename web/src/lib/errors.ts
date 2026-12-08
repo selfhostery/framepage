@@ -44,6 +44,12 @@ export function movieErrorMessage(t: TFunction, err: unknown): string {
   return errorMessage(t, err)
 }
 
+/** Like errorMessage, for refreshing from TMDB (the administrator's panel and rows): no word about saving a key. */
+export function refreshErrorMessage(t: TFunction, err: unknown): string {
+  if (err instanceof ApiError && err.code === 'tmdb_unavailable') return t('error.tmdb_unavailable_refresh')
+  return errorMessage(t, err)
+}
+
 /** Like movieErrorMessage, for a person's page (the first open waits for TMDB too). */
 export function personErrorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && (err.code === 'tmdb_unavailable' || err.code === 'tmdb_rate_limited')) return t('error.tmdb_unavailable_people')
