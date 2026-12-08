@@ -144,4 +144,30 @@ test.describe('media servers', () => {
     await expect(dialog).toBeHidden()
     await expect(connect).toBeFocused()
   })
+
+  test('after the sign-in failed, the old plex.tv page is no longer offered', async ({ page }) => {
+    await freshAccount(page, 'plexFailed')
+    await page.route('**/api/me/media/plex/pin', (route) =>
+      route.fulfill({ status: 201, json: { id: 'abc', authUrl: 'about:blank', expiresAt: NOW } }),
+    )
+    let answer = { status: 200, json: { state: 'waiting', accountId: null } as object }
+    await page.route('**/api/me/media/plex/pin/abc', (route) => route.fulfill(answer))
+    await page.goto('/settings')
+    const opened = page.waitForEvent('popup')
+    await section(page).getByRole('button', { name: 'Connect Plex' }).click()
+    await (await opened).close()
+    const dialog = page.getByRole('dialog', { name: 'Sign in to Plex' })
+    const again = dialog.getByRole('link', { name: 'open plex.tv again' })
+    await expect(again).toBeVisible()
+
+    answer = { status: 502, json: { error: { code: 'plex_unavailable', message: 'plex.tv is unavailable' } } }
+    await dialog.getByRole('button', { name: 'I’ve allowed it' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('plex.tv doesn’t answer right now. Try again in a minute.')
+    await expect(again).toBeHidden()
+
+    answer = { status: 410, json: { error: { code: 'pin_expired', message: 'The sign-in expired' } } }
+    await dialog.getByRole('button', { name: 'I’ve allowed it' }).click()
+    await expect(dialog.getByRole('button', { name: 'Start again' })).toBeVisible()
+    await expect(again).toBeHidden()
+  })
 })

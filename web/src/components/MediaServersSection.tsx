@@ -353,7 +353,8 @@ function SignInDialog({ tabRef, onClose }: { tabRef: RefObject<Window | null>; o
         {t('media.signInTitle')}
       </h2>
       <p className="mt-3">{t('media.signInText')}</p>
-      {pin && (
+      {/* The old PIN's page is no use once it expired or plex.tv failed. */}
+      {pin && !final && !check.isError && (
         <p className="mt-2 text-sm text-muted">
           {t('media.signInHint')}{' '}
           <a href={pin.authUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-text underline">

@@ -230,6 +230,7 @@ export const ACCOUNT_KEYS = [
   'plexConnect',
   'plexProblems',
   'plexDialog',
+  'plexFailed',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
