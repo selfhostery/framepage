@@ -13,7 +13,7 @@
 ## Principles
 
 1. **Pictures first.** Posters, backdrops and faces carry the page. Text sits on calm surfaces next to them, not on top of busy images (except the hero, over a darkened backdrop).
-2. **One accent, used for meaning.** Amber is for the primary action, the current selection, the user's own things (my rating, "this movie") and focus. Not for decoration, not for links in running text.
+2. **One accent, used for meaning.** Amber is for the primary action, the current selection, the user's own things (my rating, "this movie") and, in the dark theme, focus. Not for decoration, not for links in running text.
 3. **Hierarchy by size, weight and color before boxes.** A section is a heading and space, not a bordered card, unless it is an object you act on (a card, a dialog, a tile). Labels are smaller and muted; values are the ink.
 4. **Content sizes the box.** No card stretches to fill a column; side columns are as tall as their content and may stick while the page scrolls.
 5. **Same thing, same look.** A poster, a person, a status, a rating look the same on every screen (the components below).
@@ -50,11 +50,14 @@ Dark is the primary theme; light is designed with the same care (not an inversio
 | `line` | hairlines, dividers | #1C3150 | #DBE2EC |
 | `ink` | text | #E8EEF6 | #0B1B30 |
 | `muted` | secondary text, labels | #8FA0B6 | #546378 |
-| `accent` | primary action, selection, "mine", focus | #FFB91F | #8A5800 (text) / #FFB91F (fills) |
+| `accent` | primary action, selection, "mine" | #FFB91F | #8A5800 (text) / #FFB91F (fills) |
+| `focus` | the keyboard focus ring (`:focus-visible`): 2 px outline, 2 px offset; text fields show it as border and halo | #FFB91F | #071A33 |
 | `accent-ink` | text on accent | #071A33 | #071A33 |
 | `status-plan` / `-done` / `-drop` | list statuses | #8FA6FF / #6BD68F / #FF8A98 | #3F63D8 / #2D8A4E / #C23B4E |
 | `status-watch` / `-pause` | the series' statuses *Watching* and *Paused*; watching also fills progress bars | #5FD3DC / #C3B2F0 | #0E7C86 / #6B55A8 |
 | `danger` | destructive actions | #FF8A98 | #C23B4E |
+
+Focus: one ring for every control, set once in `index.css` (`:focus-visible`) and the `focus` token; components do not choose their own colour for it. It is at least 3:1 to the ground (WCAG 2.2): amber on the dark grounds, navy on the light ones (amber on white would not be). On a ground that is navy in both themes (the movie hero, the franchise header) the token is amber again: `[--focus:var(--amber)]` on that block.
 
 Contrast: body text ≥ 4.5:1 on its ground, large text and icons ≥ 3:1, in both themes. Status colors are never the only signal (a word or an icon goes with them).
 

@@ -179,7 +179,7 @@ function InterfaceSection({ user }: { user: User }) {
           {THEMES.map((th) => (
             <label
               key={th}
-              className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-amber ${
+              className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-focus ${
                 theme === th ? 'bg-text text-bg' : 'text-muted hover:text-text'
               }`}
             >

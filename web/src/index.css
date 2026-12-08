@@ -27,6 +27,8 @@
   /* Brand colours: the same in both themes (logo, focus ring). */
   --brand: #071a33;
   --amber: #ffb91f;
+  /* The keyboard focus ring: navy on the light grounds (about 17:1), amber on the dark ones. */
+  --focus: #071a33;
   color-scheme: light;
 }
 
@@ -49,6 +51,7 @@
     --status-watch: #5fd3dc;
     --status-pause: #c3b2f0;
     --danger: #ff8a98;
+    --focus: #ffb91f;
     color-scheme: dark;
   }
 }
@@ -71,6 +74,7 @@
   --status-watch: #5fd3dc;
   --status-pause: #c3b2f0;
   --danger: #ff8a98;
+  --focus: #ffb91f;
   color-scheme: dark;
 }
 
@@ -119,7 +123,8 @@
   --color-destructive: var(--danger);
   --color-border: var(--line);
   --color-input: var(--line);
-  --color-ring: var(--amber);
+  --color-ring: var(--focus);
+  --color-focus: var(--focus);
   /* Tailwind's own radius scale (rounded-md, rounded-xl…) is kept as it is:
      DESIGN.md's radii (6 / 10 / 16 px, full) map onto it, and changing it
      here would change every existing screen. */
@@ -147,7 +152,7 @@
     @apply bg-bg font-sans text-text antialiased;
   }
   :focus-visible {
-    outline: 2px solid var(--color-amber);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 }

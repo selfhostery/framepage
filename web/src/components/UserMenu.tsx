@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { shownName, useLogout, type User } from '../api/auth'
 import { errorMessage } from '../lib/errors'
 
-const item = 'block w-full cursor-default rounded-lg px-2.5 py-2 text-left text-sm outline-none data-[disabled]:opacity-60 data-[highlighted]:bg-raised'
+const item = 'block w-full cursor-default rounded-lg px-2.5 py-2 text-left text-sm outline-none data-[disabled]:opacity-60 data-[highlighted]:bg-raised data-[highlighted]:ring-2 data-[highlighted]:ring-focus data-[highlighted]:ring-inset'
 
 /** Up to two initials of the display name; the first letter of the e-mail without one. */
 function initials(user: User): string {

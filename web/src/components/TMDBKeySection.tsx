@@ -146,7 +146,7 @@ export function TMDBKeySection() {
                 save.reset()
               }}
               disabled={save.isPending}
-              className={`min-w-0 flex-1 rounded-xl border bg-bg px-3 py-2.5 font-mono text-sm outline-none focus:border-amber focus:ring-3 focus:ring-amber/25 ${
+              className={`min-w-0 flex-1 rounded-xl border bg-bg px-3 py-2.5 font-mono text-sm outline-none focus:border-focus focus:ring-3 focus:ring-focus/30 ${
                 problem ? 'border-status-drop' : 'border-line'
               }`}
             />

@@ -205,12 +205,12 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
                 }}
                 className="z-50 min-w-52 rounded-xl border border-line bg-overlay p-1.5 text-text shadow-xl"
               >
-                <DropdownMenu.Item onSelect={onOpen} className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised">
+                <DropdownMenu.Item onSelect={onOpen} className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset">
                   {t('series.episodeDetails')}
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   onSelect={() => onMark({ kind: 'upTo', season: season.number, episode: e.number }, true)}
-                  className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised"
+                  className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset"
                 >
                   {t('series.watchedUpTo')}
                 </DropdownMenu.Item>

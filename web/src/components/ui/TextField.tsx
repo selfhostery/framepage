@@ -23,7 +23,7 @@ export function TextField({ label, hint, error, below, className = '', ...input 
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={[errorId, hintId, belowId].filter(Boolean).join(' ') || undefined}
-        className={`rounded-xl border bg-bg px-3 py-2.5 text-[15px] outline-none focus:border-amber focus:ring-3 focus:ring-amber/25 ${
+        className={`rounded-xl border bg-bg px-3 py-2.5 text-[15px] outline-none focus:border-focus focus:ring-3 focus:ring-focus/30 ${
           error ? 'border-status-drop' : 'border-line'
         }`}
         {...input}
