@@ -28,7 +28,7 @@ func TestLocalAddr(t *testing.T) {
 		"172.32.0.1":         false,
 		"100.128.0.1":        false,
 		"100.63.255.255":     false,
-		"8.8.8.8":            false,
+		"198.51.100.8":       false,
 		"203.0.113.10":       false,
 		"2001:db8::1":        false,
 		"0.0.0.0":            false,
