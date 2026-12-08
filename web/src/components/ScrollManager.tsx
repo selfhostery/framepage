@@ -68,24 +68,40 @@ export function ScrollManager() {
         window.scrollTo(0, 0)
         return
       }
-      const deadline = performance.now() + 3000
+      const root = document.documentElement
+      const started = performance.now()
+      let stableSince = started
+      let height = root.scrollHeight
       let frame = 0
-      const cancel = () => window.cancelAnimationFrame(frame)
+      // The browser's scroll anchoring would move the page when the data arrives and the page grows.
+      root.style.overflowAnchor = 'none'
+      const stop = () => {
+        window.cancelAnimationFrame(frame)
+        root.style.overflowAnchor = ''
+      }
       const attempt = () => {
+        const now = performance.now()
         window.scrollTo(0, target)
         // No scroll event comes when the position doesn't change, so note it here.
         current.current.y = window.scrollY
-        // The page may still be loading: try again until it is tall enough (3 s at most).
-        if (Math.abs(window.scrollY - target) > 1 && performance.now() < deadline) frame = window.requestAnimationFrame(attempt)
+        if (root.scrollHeight !== height) {
+          height = root.scrollHeight
+          stableSince = now
+        }
+        // Keep holding the position while the page may still grow: until its height has been steady
+        // for a while at the target, and 3 s at most.
+        const done = Math.abs(window.scrollY - target) <= 1 && now - stableSince > 800
+        if (done || now - started > 3000) root.style.overflowAnchor = ''
+        else frame = window.requestAnimationFrame(attempt)
       }
       attempt()
       // A person scrolling by hand wins.
-      window.addEventListener('wheel', cancel, { once: true, passive: true })
-      window.addEventListener('touchmove', cancel, { once: true, passive: true })
+      window.addEventListener('wheel', stop, { once: true, passive: true })
+      window.addEventListener('touchmove', stop, { once: true, passive: true })
       return () => {
-        cancel()
-        window.removeEventListener('wheel', cancel)
-        window.removeEventListener('touchmove', cancel)
+        stop()
+        window.removeEventListener('wheel', stop)
+        window.removeEventListener('touchmove', stop)
       }
     }
     if (samePage) current.current.y = window.scrollY

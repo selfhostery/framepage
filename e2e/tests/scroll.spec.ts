@@ -51,3 +51,27 @@ test('changing the list filter keeps the scroll position', async ({ page }) => {
   await expect(page).toHaveURL(/status=completed/)
   expect(await scrollY(page)).toBe(40)
 })
+
+test('on a slow connection the position is held while the data arrives', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  await signInAs(page, 'scrollSlow')
+  expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
+  await gotoMovie(page, INCEPTION)
+
+  const link = page.getByTestId('franchise-strip').getByRole('link', { name: /Interstellar/ }).first()
+  await link.scrollIntoViewIfNeeded()
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(100)
+  const before = await scrollY(page)
+  await page.waitForTimeout(300)
+
+  // The page's data comes late: the page is short at first and grows when it arrives.
+  await page.route(/\/api\/movies\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await route.continue()
+  })
+  await page.reload()
+  await expect(page.getByTestId('franchise-strip')).toBeVisible()
+  // Wait past the growth of the page: the position must not slide when the data lands.
+  await page.waitForTimeout(1500)
+  expect(Math.abs((await scrollY(page)) - before)).toBeLessThanOrEqual(5)
+})
