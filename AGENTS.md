@@ -67,6 +67,7 @@ web/src/lib/        `utils.ts` (`cn()`), helpers: theme, validation, error texts
 web/src/assets/     TMDB's logo for the footer's attribution, as TMDB supplies it (their terms: unchanged)
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
+compose.plex.yaml   a throwaway test Plex for work on media servers (scripts/plex-test-media.sh fills it); docs/media-servers.md
 Dockerfile          the self-hosting image; docs/self-hosting.md and docs/compose.example.yaml are its guide, scripts/image-smoke-test.sh its check
 ```
 
