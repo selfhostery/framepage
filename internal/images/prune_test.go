@@ -64,12 +64,19 @@ func TestPruneThumbnailsAreFlat(t *testing.T) {
 	c := images.NewThumbs(dir, "http://unused")
 	writeAged(t, filepath.Join(dir, "abcdefghijk.jpg"), 48*time.Hour)
 	writeAged(t, filepath.Join(dir, "orphanorph1.jpg"), 48*time.Hour)
+	writeAged(t, filepath.Join(dir, "personal.png"), 48*time.Hour) // not a name Thumb makes
+	writeAged(t, filepath.Join(dir, "personal.jpg"), 48*time.Hour) // neither (not 11 characters)
 	res, err := c.Prune(context.Background(), map[string]struct{}{"abcdefghijk.jpg": {}}, time.Now().Add(-24*time.Hour))
 	if err != nil || res.Files != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
 	if !exists(filepath.Join(dir, "abcdefghijk.jpg")) || exists(filepath.Join(dir, "orphanorph1.jpg")) {
 		t.Error("wrong files removed")
+	}
+	for _, kept := range []string{"personal.png", "personal.jpg"} {
+		if !exists(filepath.Join(dir, kept)) {
+			t.Errorf("%s was removed", kept)
+		}
 	}
 }
 

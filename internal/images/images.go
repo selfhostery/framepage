@@ -23,6 +23,9 @@ var Sizes = []string{"w92", "w185", "w342", "w500", "w780", "w1280", "h632"}
 
 var videoKey = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
+// thumbFile is the one name Thumb makes: a YouTube key and .jpg.
+var thumbFile = regexp.MustCompile(`^[A-Za-z0-9_-]{11}\.jpg$`)
+
 var fileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$`)
 
 // ValidFileName reports whether file is a name the cache accepts (and so a
@@ -151,8 +154,8 @@ type PruneResult struct {
 // "abc.jpg"; for a thumbnail cache, "<key>.jpg") and were last written before
 // olderThan, so a file that is being downloaded or has just arrived is never
 // touched. It looks only at the files that Path or Thumb could have made:
-// regular files with a valid name in a folder of a known size (flat for
-// thumbnails). Anything else in the folder is left alone. It stops when ctx
+// regular files with a name it makes (any valid image name in a folder of a
+// known size; for thumbnails only a YouTube key and .jpg, straight in the folder). Anything else in the folder is left alone. It stops when ctx
 // ends; the result counts what was removed by then.
 func (c *Cache) Prune(ctx context.Context, keep map[string]struct{}, olderThan time.Time) (PruneResult, error) {
 	var res PruneResult
@@ -176,7 +179,10 @@ func (c *Cache) Prune(ctx context.Context, keep map[string]struct{}, olderThan t
 			if ctx.Err() != nil {
 				return res, ctx.Err()
 			}
-			if !e.Type().IsRegular() || !fileName.MatchString(e.Name()) {
+			if !e.Type().IsRegular() {
+				continue
+			}
+			if c.flat && !thumbFile.MatchString(e.Name()) || !c.flat && !fileName.MatchString(e.Name()) {
 				continue
 			}
 			if _, ok := keep[e.Name()]; ok {
