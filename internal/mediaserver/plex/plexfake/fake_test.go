@@ -128,3 +128,25 @@ func TestServerNeedsAToken(t *testing.T) {
 		t.Errorf("token in the query: %d", resp.StatusCode)
 	}
 }
+
+func TestHugePageSize(t *testing.T) {
+	srv := httptest.NewServer(New().Handler())
+	defer srv.Close()
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/plex/home/library/all?type=1&X-Plex-Container-Start=2&X-Plex-Container-Size=9223372036854775807", nil)
+	req.Header.Set("X-Plex-Token", OwnerToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body struct {
+		MediaContainer struct {
+			Size      int `json:"size"`
+			TotalSize int `json:"totalSize"`
+		}
+	}
+	err = json.NewDecoder(resp.Body).Decode(&body)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK || body.MediaContainer.TotalSize != 10 || body.MediaContainer.Size != 8 {
+		t.Errorf("huge page: %d %+v %v", resp.StatusCode, body, err)
+	}
+}

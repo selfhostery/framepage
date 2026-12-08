@@ -169,7 +169,7 @@ func paging(r *http.Request, n int) (start, end int, paged bool) {
 		start, paged = min(max(v, 0), n), true
 	}
 	if v, err := strconv.Atoi(get("X-Plex-Container-Size")); err == nil {
-		end, paged = min(start+max(v, 0), n), true
+		end, paged = start+min(max(v, 0), n-start), true // no overflow on a huge size
 	}
 	return start, end, paged
 }
