@@ -57,12 +57,7 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 ### What is stored when
 
 - **First open (import):** everything above — details, all seasons with all episodes, credits, videos, age ratings, IMDb id — in one transaction. The ratings job is nudged as for movies.
-- **Background refresh** (the roadmap's catalog refresh, series part): a series is re-fetched by how likely it is to change:
-  - **airing** (`Returning Series`/`In Production` with an episode in the last 30 days or a known next one) — **daily**, and on the day after `next_air_date`;
-  - **returning, between seasons**, and **announced** (`Planned`, `Pilot`) — **weekly**;
-  - **ended or canceled** — **monthly**.
-
-  A refresh fetches the details with the **seasons that can change** only: the latest season, any season with episodes not aired yet, and any season whose episode count in the details differs from ours. One or two requests per language for an airing series. Once a month every series is fetched **in full**, all seasons, so corrections to old seasons (a name, an air date) reach the catalog too. TMDB's `/tv/changes` list (ids changed in the last day) is a possible later saving; not needed to start.
+- **Background refresh**: the catalog refresh of movies and series ([catalog-refresh.md](catalog-refresh.md)). A series that ended or was canceled is refreshed monthly, even right after its last episode; one on the air (an episode in the last 30 days or the next one within 30 days) daily; any other (between seasons, announced, in production) weekly. It is always fetched **in full**, every season: up to 15 seasons and the Specials that is one request per language anyway, so fetching only the seasons that can change would save almost nothing.
 
 ## Lists, statuses and progress
 
