@@ -249,9 +249,11 @@ test('a movie that cannot be loaded says so neutrally and points to the administ
 
 test('a movie the catalog may lack: its page waits for the import, then shows the movie', async ({ page }) => {
   await signInAs(page, 'searcher')
-  // The import is slowed down, so the page's loading state can be seen.
+  // The import is held until the loading state has been seen.
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
   await page.route('**/api/movies/*', async (route) => {
-    await new Promise((r) => setTimeout(r, 700))
+    await gate
     await route.continue()
   })
   await page.goto('/')
@@ -259,6 +261,7 @@ test('a movie the catalog may lack: its page waits for the import, then shows th
   await row(page, 'Free Solo').click()
   await expect(page).toHaveURL(new RegExp(`${moviePath(515042)}$`))
   await expect(page.getByRole('status').filter({ hasText: 'Loading the movie…' })).toBeVisible()
+  release()
   await expect(page.getByRole('heading', { level: 1, name: 'Free Solo' })).toBeVisible()
   await expect(results(page)).toHaveCount(0)
 })
