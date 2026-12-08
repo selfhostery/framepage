@@ -90,7 +90,7 @@ export function SeasonsRow({ series: s }: { series: Series }) {
       <h2 id="series-seasons" className="text-fluid-lg font-bold">
         {t('series.seasons')}
       </h2>
-      <ul className="-mx-1 grid snap-x snap-mandatory auto-cols-[minmax(130px,150px)] grid-flow-col gap-4 overflow-x-auto px-1 pb-2 min-[1024px]:auto-cols-[160px]">
+      <ul className="-mx-1 -mt-1 pt-1 grid snap-x snap-mandatory auto-cols-[minmax(130px,150px)] grid-flow-col gap-4 overflow-x-auto px-1 pb-2 min-[1024px]:auto-cols-[160px]">
         {browseOrder(s.seasons).map((se) => {
           const name = seasonLabel(t, se)
           const done = se.episodeCount > 0 && se.watchedCount >= se.episodeCount
@@ -132,7 +132,7 @@ export function SeriesCastRow({ series: s }: { series: Series }) {
       <h2 id="series-cast" className="text-fluid-lg font-bold">
         {t('series.cast')}
       </h2>
-      <ul className="-mx-1 grid snap-x snap-mandatory auto-cols-[112px] grid-flow-col gap-4 overflow-x-auto px-1 pb-2 min-[1024px]:auto-cols-[124px]">
+      <ul className="-mx-1 -mt-1 pt-1 grid snap-x snap-mandatory auto-cols-[112px] grid-flow-col gap-4 overflow-x-auto px-1 pb-2 min-[1024px]:auto-cols-[124px]">
         {s.cast.map((c) => (
           <li key={c.person.id + (c.character ?? '')} className="snap-start">
             <PersonCard

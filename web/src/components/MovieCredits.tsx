@@ -164,7 +164,7 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
           </div>
         )}
         {/* Focusable, so the keyboard can scroll the row (the arrow keys scroll it; the cards inside are links to the people). */}
-        <ul aria-label={current.name} tabIndex={0} className="flex gap-4 overflow-x-auto pb-3">
+        <ul aria-label={current.name} tabIndex={0} className="-m-1.5 flex gap-4 overflow-x-auto p-1.5 pb-4.5">
           {cards}
           {more && (
             <li className="w-33 shrink-0">

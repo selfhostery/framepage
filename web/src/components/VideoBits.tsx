@@ -76,7 +76,7 @@ export function YouTubeLink({ video, className }: { video: Video; className?: st
 /** The player for a video; Video.js and YouTube load only when it is rendered (that is, on play). */
 export function VideoFrame({ video, className }: { video: Video; className?: string }) {
   return (
-    <div data-video-key={video.key} className={cn('aspect-video w-full overflow-hidden rounded-xl bg-brand', className)}>
+    <div data-video-key={video.key} className={cn('aspect-video w-full overflow-hidden rounded-xl bg-brand [--focus:var(--amber)]', className)}>
       <Suspense fallback={null}>
         <VideoJsFrame key={video.key} video={video} />
       </Suspense>
@@ -102,7 +102,7 @@ export function PlayerOverlay({ player: { video, close, restoreFocus } }: { play
             e.preventDefault()
             restoreFocus()
           }}
-          className="fixed top-1/2 left-1/2 z-50 flex w-[min(960px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 text-white"
+          className="fixed top-1/2 left-1/2 z-50 flex w-[min(960px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 text-white [--focus:var(--amber)]"
         >
           <div className="flex justify-end">
             <Dialog.Close className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-bold text-white hover:bg-white/15">

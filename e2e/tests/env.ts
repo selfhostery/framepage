@@ -77,6 +77,7 @@ export const ACCOUNT_KEYS = [
   'movieRatingPlanned',
   'movieKeys',
   'movieRemove',
+  'focusRing',
   'movieAddAgain',
   'movieDirect',
   'movieOpenNew',

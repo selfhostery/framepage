@@ -145,7 +145,7 @@ export function SearchBox({ user }: { user: User }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-amber/60 focus:bg-surface focus:ring-3 focus:ring-amber/20 [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-focus focus:bg-surface focus:ring-3 focus:ring-focus/50 [&::-webkit-search-cancel-button]:hidden"
       />
       {!q && (
         <kbd
@@ -238,7 +238,7 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: SearchItem; active
   return (
     // The option is the row; the title is a real link inside it (a new tab, a copied address), kept out of the Tab order:
     // the keyboard stays in the field (arrows and Enter). "+ Add" is beside the link, not inside it.
-    <div id={id} role="option" aria-selected={active} className={`flex items-center gap-1 rounded-xl ${active ? 'bg-bg' : 'hover:bg-bg'}`}>
+    <div id={id} role="option" aria-selected={active} className={`flex items-center gap-1 rounded-xl ${active ? 'bg-bg ring-2 ring-focus ring-inset' : 'hover:bg-bg'}`}>
       <Link to={m.type === 'series' ? `/series/${m.id}` : `/movies/${m.id}`} tabIndex={-1} onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 pl-2">
         <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
         <div className="min-w-0 flex-1">

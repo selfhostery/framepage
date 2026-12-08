@@ -73,7 +73,7 @@ function LineBox({ line }: { line: Line }) {
   )
   if (!line.href) return <div className={className}>{inner}</div>
   return (
-    <a href={line.href} target="_blank" rel="noopener noreferrer" className={`${className} hover:bg-raised`}>
+    <a href={line.href} target="_blank" rel="noopener noreferrer" className={`${className} hover:bg-raised focus-visible:-outline-offset-2`}>
       {inner}
     </a>
   )

@@ -130,7 +130,7 @@ export function StatusSelect({
               tabIndex={-1}
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(s)}
-              className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left ${i === active ? 'bg-bg' : ''}`}
+              className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left ${i === active ? 'bg-bg ring-2 ring-focus ring-inset' : ''}`}
             >
               <span className={TEXT[s]}>
                 <StatusIcon status={s} className="size-5" />

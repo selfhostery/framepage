@@ -65,7 +65,7 @@ function FranchiseView({ f }: { f: Franchise }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="relative overflow-hidden rounded-3xl bg-brand text-white" aria-labelledby="franchise-title">
+      <section className="relative overflow-hidden rounded-3xl bg-brand text-white [--focus:var(--amber)]" aria-labelledby="franchise-title">
         {f.backdropPath && <img src={imageUrl(f.backdropPath, 'w1280') ?? ''} alt="" className="absolute inset-0 size-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/40" />
         <div className="relative flex flex-col gap-3 p-6 sm:p-8">
