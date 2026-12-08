@@ -102,7 +102,7 @@ New tables (all `STRICT`; private ones cascade with the user). The names are for
 | Table | One row per | Key columns |
 |---|---|---|
 | `media_suggestions` | one change Plex suggests for one title | `id`; `user_id`; `title_id` → `titles`; `kind` (`list`: add the title, add it again or change its status, with the episodes to tick; `rating`: copy, change or remove the rating); `proposal` (JSON: the status, the episode ids, the rating or `null` for "remove"); `server_id` and `event_at` (the newest Plex event behind it: a play, a mark, a rating); `state` (`open` \| `accepted` \| `declined`); `decided_at`. **At most one open row per user, title and kind** (a partial unique index): a new event updates the open row, so the episodes 3–5 of season 2 are one suggestion, not three |
-| `notifications` | something else that waits for the user | `id`; `user_id`; `kind` (`link_offer` now; connection problems and more later); `ref_id` (the `media_accounts` row of an offer); `created_at`; `done_at` |
+| `notifications` | something else that waits for the user | `id`; `user_id`; `kind` (`link_offer`, `sync_ready` — the first connection's suggestions are ready; connection problems and more later); `ref_id` (the `media_accounts` row of an offer, the server of a sync); `created_at`; `done_at` |
 
 Changes to existing tables:
 
@@ -134,12 +134,12 @@ An episode is found by its TMDB episode id in our `episodes`, else by season and
 - a movie started → *Watching*; finished → *Watched*; a title not in the list → add it with that status;
 - episodes watched → tick them, and the series' status by the rules series already have (ticking moves *Plan to watch*, *Paused* and *Dropped* to *Watching*; an ended series with every aired regular episode ticked becomes *Watched*); the row says which episodes ("episodes 1–5 of season 1");
 - **never backwards:** nothing suggests *Watched* → *Watching*, unticking an episode or removing a play (marking unwatched in Plex only changes the information);
-- **a different value of the user's** (*Dropped*, *Paused*, another status) is shown with both values, never hidden: the user decides;
+- **a different value of the user's** (*Dropped*, *Paused*, another status) is shown with both values, never hidden: the user decides. Episodes of a *Dropped* or *Paused* series are one row, "Dark: Dropped → Watching, episodes 3–5 of season 2": accepting ticks them and changes the status, as ticking by hand does;
 - **ratings:** "In Plex you rated it 8. Copy?", "Changed in Plex 7 → 9. Update?", "Removed in Plex. Remove here too?" — *Copy* or *No thanks*. A rating is suggested only when it differs from the user's; while a title is *Plan to watch* (no rating allowed) it waits until the status allows one, or comes with the `list` suggestion that changes the status;
 - **a title the user removed from the list:** a play newer than the removal (`list_removals`) suggests adding it again; older plays never bring it back;
 - **declined stays declined:** a declined suggestion comes back only when something new happens in Plex for that title (a newer play, a newer rating, a removed rating: an event newer than the declined row's `event_at`). A removal has no time of its own in Plex (`lastRatedAt` goes back to `null`), so its event time is when Framepage saw it. Rating suggestions follow the Plex rating Framepage shows (the newest over all servers): a removal on one server while another still has a rating changes nothing there and suggests nothing. Accepting applies the change in one transaction through the usual rules of the list (a movie on *Plan to watch* has no rating, and so on) and marks the row `accepted`.
 
-**The first connection:** everything Plex has — every movie and episode watched or started, every rating — goes to the sync screen as suggestions, nothing ticked by default. What the user leaves unticked is declined and does not come back by itself (only with a new event). The watch history is taken whole, by itself (it is information). If the history was cleared on the server, the plays before that are gone; Framepage then knows only `viewCount` and the last date, and stores that many plays, all at that date.
+**The first connection:** everything Plex has — every movie and episode watched or started, every rating — goes to the sync screen as suggestions, nothing ticked by default. First Framepage reads the servers, matches the items and imports the titles it needs into the catalog (a few TMDB requests per title, in the background); meanwhile the settings show the progress ("Reading Plex: 1,200 of 3,400") and the user may leave the page. When it is done the bell says so, and the sync screen opens complete: a stable list with its totals, never filling up while the user looks at it. What the user leaves unticked is declined and does not come back by itself (only with a new event). The watch history is taken whole, by itself (it is information). If the history was cleared on the server, the plays before that are gone; Framepage then knows only `viewCount` and the last date, and stores that many plays, all at that date.
 
 **Watch history:** one `watch_events` row per play, from every server together; the counter is the number of rows, so the same play read twice (history and state, two polls, two links of the same account) is one row. How plays are found:
 
@@ -181,8 +181,8 @@ One loop (`mediaserver.SyncLoop`, started in `cmd/framepage` like the ratings jo
 
 No design yet: prototypes come first, then the code.
 
-- **The bell** in the navigation, at every size (the sidebar or the top bar; on a phone too), with the number of things waiting: the open suggestions (counted per title) and the notifications (an administrator's offer to link a Plex account; later connection problems and more). A click opens the list: "Plex: 12 suggestions" (opens the sync screen) and each notification with its buttons (*Accept* / *Decline* for an offer). No banner over the pages; no e-mail or push.
-- **The sync screen** — one screen for the first connection and for what gathered later (from the bell). A preview of the changes, one row per title: "Inception (2010) — not in your list → Watched", "Dark — Plan to watch → Watching, episodes 1–5 of season 1", "Rating: none → 8". Groups: *add to the list*, *status*, *episodes*, *ratings*, each with "select the group"; filters: movies / series, server and library, search; a tick on every row, *Select all* / *Clear all*, **nothing ticked by default**; a row where the user has another value (*Dropped*, a different rating) shows both. The bottom line sums up: "Add 5, change 3, ratings 7 — Sync"; unticked rows are declined.
+- **The bell** in the navigation, at every size (the sidebar or the top bar; on a phone too), with the number of things waiting: the open suggestions (counted per title) and the notifications (an administrator's offer to link a Plex account, "your Plex is read, the suggestions are ready"; later connection problems and more). A click opens the list: "Plex: 12 suggestions" (opens the sync screen) and each notification with its buttons (*Accept* / *Decline* for an offer). No banner over the pages; no e-mail or push.
+- **The sync screen** — one screen for the first connection and for what gathered later (from the bell). A preview of the changes, one row per title: "Inception (2010) — not in your list → Watched", "Dark — Plan to watch → Watching, episodes 1–5 of season 1", "Rating: none → 8". Groups: *add to the list*, *status*, *episodes*, *ratings*, each with "select the group"; filters: movies / series, server and library, search; a tick on every row, *Select all* / *Clear all*, **nothing ticked by default**; a row where the user has another value (*Dropped*, a different rating) shows both. The bottom line sums up: "Add 5, change 3, ratings 7 — Sync". *Decline* declines the ticked rows; *Decline all* clears the screen. On the first connection the rows left unticked are declined by *Sync*; later they stay open. **Suggestions don't expire:** they wait until accepted or declined.
 - **A title's page:** in Mine, an open suggestion for this title with *Accept* / *No thanks*; "Plex ★ 8" beside the user's rating; the percentage in Plex for a movie or an episode in progress; the history line ("Watched 12 March 2025 on Living Room Plex · 3 times"; a few plays unfolded); the label **"On your server"** (opens the item on app.plex.tv; with several servers a small list of server names). Movies get *Watching* in the status menu.
 - **My list and My series:** the *Watching* filter for movies; a filter **on my server / not on my server**.
 - **Settings → Media servers** (every user): "Connect Plex" (opens plex.tv's sign-in in a new tab, then shows the linked account and opens the sync screen), the servers and libraries Framepage sees for the user, the last sync and problems, "Sync now", "Disconnect"; an administrator's link with its state (*Accepted* with *Turn off*, *Declined* with *Accept*).
@@ -230,7 +230,7 @@ Small steps, each useful on its own:
 5. **"On your server"** on the movie and series pages, and the list filter on my server / not on my server.
 6. **What you did in Plex, as information:** the minute poll, `media_item_states`, Plex's rating and progress on the pages, `watch_events` and the history line.
 7. **Suggestions and the bell:** `media_suggestions`, `notifications`, the bell in the navigation, a suggestion on a title's page with *Accept* / *No thanks*, removals and "declined until something new".
-8. **The sync screen:** the preview with groups, filters and ticks, used for the first connection and from the bell.
+8. **The sync screen:** the preview with groups, filters and ticks, *Decline* and *Decline all*, used for the first connection (with its progress and the bell's "ready") and from the bell.
 9. **The administrator's offers:** offering links to accounts on their server, *Accept* / *Decline* in the bell, the states in both settings.
 10. **The daily check** and the last loose ends; the roadmap and README updated.
 
@@ -246,11 +246,3 @@ What needs plex.tv accounts and was taken from documentation ([above](#from-docu
 - the owner's history: plays of friends and Home users, with their plex.tv ids in `accountID` and in `/accounts`;
 - whether a friend's own token is refused the history;
 - the app.plex.tv link to an item, for the owner and for a friend.
-
-## Open questions
-
-With the default this plan takes:
-
-1. The first connection of someone with thousands of watched titles: each title is imported into the catalog before its suggestion can show its poster and be accepted (a few TMDB requests per title, in the background). *Default: the sync screen opens at once with what is ready and fills up while the rest is imported, saying how many are still coming.*
-2. Accepting episodes of a *Dropped* or *Paused* series moves it to *Watching*, as ticking by hand does (the row shows it). Should the user be able to take the episodes without the status? *Default: no, one row, one decision.*
-3. Do open suggestions ever expire? *Default: no; they stay until decided.*
