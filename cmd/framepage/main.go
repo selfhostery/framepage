@@ -53,6 +53,10 @@ const ratingsInterval = 10 * time.Minute
 // cleanupInterval is how often expired sessions and sign-in counters are deleted.
 const cleanupInterval = time.Hour
 
+// imageCleanupInterval is how often files that nothing refers to any more are
+// removed from the image caches (the first time a day after start).
+const imageCleanupInterval = 24 * time.Hour
+
 // cleanupLoop deletes expired sessions and expired sign-in attempt rows once
 // at start and then every interval, until ctx ends. It logs (INFO) only when
 // something was deleted.
@@ -168,13 +172,30 @@ func run() error {
 		<-ratingsDone
 	}()
 
+	posters := images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL)
+	videoThumbs := images.NewThumbs(filepath.Join(cfg.DataDir, "video-thumbs"), cfg.YouTubeThumbURL)
+
+	// Removes cached pictures that nothing in the database refers to any more
+	// (e.g. after TMDB changed a poster). Stopped, and waited for, before the
+	// database closes.
+	imgCleanCtx, stopImgClean := context.WithCancel(ctx)
+	imgCleanDone := make(chan struct{})
+	go func() {
+		defer close(imgCleanDone)
+		catalog.ImageCleanupLoop(imgCleanCtx, st, posters, videoThumbs, imageCleanupInterval, log)
+	}()
+	defer func() {
+		stopImgClean()
+		<-imgCleanDone
+	}()
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
 			Config: cfg, Store: st, Logger: log, Web: web.Dist(),
 			TMDB: tmdbClient, Secrets: box, MDBList: mdblistClient, Movies: svc,
-			Images:      images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL),
-			VideoThumbs: images.NewThumbs(filepath.Join(cfg.DataDir, "video-thumbs"), cfg.YouTubeThumbURL),
+			Images:      posters,
+			VideoThumbs: videoThumbs,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
