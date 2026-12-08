@@ -503,6 +503,9 @@ func TestMCPAddUpdateRemove(t *testing.T) {
 	if res := call(t, rw, "list_my_movies", map[string]any{"status": "watching"}, &watching); res.IsError || len(watching.Items) != 1 || watching.Counts["watching"] != 1 {
 		t.Fatalf("list watching: %s %+v", resultText(res), watching)
 	}
+	if res := call(t, rw, "list_my_movies", nil, nil); !strings.Contains(resultText(res), " planning, 1 watching, ") {
+		t.Fatalf("the summary names watching: %q", resultText(res))
+	}
 	call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "planning"}, &set)
 	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "paused"}, nil), "status")
 	mustFail(t, call(t, rw, "add_to_my_list", map[string]any{"id": id, "status": "paused"}, nil), "status")

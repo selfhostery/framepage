@@ -468,9 +468,9 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lis
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d movies match (the list has %d: %d planning, %d completed, %d dropped). Showing %d from %d.\n",
-		out.Total, res.Counts[catalog.StatusAll], res.Counts[store.StatusPlanning], res.Counts[store.StatusCompleted],
-		res.Counts[store.StatusDropped], len(out.Items), in.Offset)
+	fmt.Fprintf(&b, "%d movies match (the list has %d: %d planning, %d watching, %d completed, %d dropped). Showing %d from %d.\n",
+		out.Total, res.Counts[catalog.StatusAll], res.Counts[store.StatusPlanning], res.Counts[store.StatusWatching],
+		res.Counts[store.StatusCompleted], res.Counts[store.StatusDropped], len(out.Items), in.Offset)
 	for _, it := range out.Items {
 		r := ""
 		if it.Rating != nil {
