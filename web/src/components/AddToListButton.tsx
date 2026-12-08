@@ -74,7 +74,9 @@ export function AddToListButton<S extends Status>({
 
   const add = (s: S) => {
     // Adding replaces this button with the status control: the focus moves on to it.
-    returnFocus(focusInside.current ? toggle.current : document.activeElement)
+    // Whichever way it was added (the button, ▾ and its menu), the focus lands on the status control that takes the button's place.
+    const part = ref.current?.closest<HTMLElement>('section, [role="toolbar"]')
+    returnFocus(focusInside.current ? toggle.current : document.activeElement, () => part?.querySelector<HTMLElement>('button[aria-haspopup="listbox"]') ?? null)
     setOpen(false)
     onAdd(s)
   }
@@ -115,7 +117,7 @@ export function AddToListButton<S extends Status>({
       <button
         type="button"
         onClick={() => add(statuses[0]!)}
-        className="rounded-l-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
+        className="rounded-l-xl bg-primary px-4 py-2.5 text-sm font-bold whitespace-nowrap text-primary-fg hover:opacity-90"
       >
         {t('addToList.addToList')}
       </button>

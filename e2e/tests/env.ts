@@ -201,6 +201,8 @@ export const ACCOUNT_KEYS = [
   'seriesSearch',
   'seriesOpen',
   'seriesOpenNew',
+  'seriesAddMenu',
+  'seriesPhoneAdd',
   // kinds.spec.ts
   'kindsList',
   'kindsSeries',
@@ -208,6 +210,7 @@ export const ACCOUNT_KEYS = [
   // dialog-focus.spec.ts
   'focusMovie',
   'focusAdd',
+  'focusAddPlain',
   'focusSeries',
   'focusTokens',
   'focusRemove',

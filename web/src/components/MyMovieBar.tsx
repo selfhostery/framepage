@@ -73,14 +73,13 @@ function AddControls({ movie: m }: { movie: Movie }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <FormError>{adding.error}</FormError>
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-sm text-muted">{t('movie.notInList')}</span>
-        {adding.pending ? (
-          <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
-        ) : (
-          <AddToListButton onAdd={adding.add} />
-        )}
-      </div>
+      {/* The hint is for screen readers only: the bar has no room for it next to the button. */}
+      <span className="sr-only">{t('movie.notInList')}</span>
+      {adding.pending ? (
+        <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
+      ) : (
+        <AddToListButton onAdd={adding.add} />
+      )}
     </div>
   )
 }
