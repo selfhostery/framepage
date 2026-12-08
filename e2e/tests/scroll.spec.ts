@@ -75,3 +75,27 @@ test('on a slow connection the position is held while the data arrives', async (
   await page.waitForTimeout(1500)
   expect(Math.abs((await scrollY(page)) - before)).toBeLessThanOrEqual(5)
 })
+
+test('scrolling by hand (a key) while the position is being restored cancels the restore', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  await signInAs(page, 'scrollKeys')
+  expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
+  await gotoMovie(page, INCEPTION)
+
+  const link = page.getByTestId('franchise-strip').getByRole('link', { name: /Interstellar/ }).first()
+  await link.scrollIntoViewIfNeeded()
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(100)
+  await page.waitForTimeout(300)
+
+  await page.route(/\/api\/movies\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await route.continue()
+  })
+  await page.reload()
+  // The page is still waiting for its data and the restore is waiting with it: a key takes over.
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+  await page.keyboard.press('Home')
+  await expect(page.getByTestId('franchise-strip')).toBeVisible()
+  await page.waitForTimeout(1000)
+  expect(await scrollY(page)).toBe(0)
+})

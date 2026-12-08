@@ -3,6 +3,8 @@ import { useLocation, useNavigationType } from 'react-router'
 
 const STORAGE_KEY = 'framepage.scroll'
 
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '])
+
 function load(): Record<string, number> {
   try {
     return JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, number>
@@ -96,12 +98,27 @@ export function ScrollManager() {
       }
       attempt()
       // A person scrolling by hand wins.
+      const onKey = (e: KeyboardEvent) => {
+        if (!SCROLL_KEYS.has(e.key) || e.altKey || e.ctrlKey || e.metaKey) return
+        const el = e.target
+        // Keys in a field move its caret, not the page.
+        if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+        stop()
+      }
+      // A press on the page's own scrollbar lands on the root element.
+      const onPointer = (e: PointerEvent) => {
+        if (e.target === root) stop()
+      }
       window.addEventListener('wheel', stop, { once: true, passive: true })
       window.addEventListener('touchmove', stop, { once: true, passive: true })
+      window.addEventListener('keydown', onKey)
+      window.addEventListener('pointerdown', onPointer)
       return () => {
         stop()
         window.removeEventListener('wheel', stop)
         window.removeEventListener('touchmove', stop)
+        window.removeEventListener('keydown', onKey)
+        window.removeEventListener('pointerdown', onPointer)
       }
     }
     if (samePage) current.current.y = window.scrollY
