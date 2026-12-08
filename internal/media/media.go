@@ -332,6 +332,10 @@ func (s *Service) inspect(ctx context.Context, info plex.ClientInfo, sv plextv.S
 		id, err := cl.Identity(ictx)
 		cancel()
 		switch {
+		case errors.Is(err, mediaserver.ErrWrongServer):
+			// Checked on the new connection itself, before the token went there.
+			worse("wrong_server")
+			continue
 		case errors.Is(err, mediaserver.ErrAddressNotAllowed):
 			worse("address_not_allowed")
 			continue
@@ -352,6 +356,10 @@ func (s *Service) inspect(ctx context.Context, info plex.ClientInfo, sv plextv.S
 		if errors.Is(err, mediaserver.ErrUnauthorized) || errors.Is(err, mediaserver.ErrForbidden) {
 			// Another address may be a proxy that lets it through.
 			worse("token_refused")
+			continue
+		}
+		if errors.Is(err, mediaserver.ErrWrongServer) {
+			worse("wrong_server")
 			continue
 		}
 		if err != nil {

@@ -9,12 +9,14 @@
 package plex
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -61,7 +63,9 @@ func (ci ClientInfo) SetHeaders(h http.Header) {
 type Options struct {
 	Info ClientInfo
 	// MachineID is the server's machineIdentifier, for ItemURL. Identity
-	// tells it.
+	// tells it. Required for a plain http address with a token: every new
+	// connection there first asks /identity (without the token) and is used
+	// only when this id answers.
 	MachineID string
 	// AppURL is Plex's web app; DefaultAppURL when empty.
 	AppURL string
@@ -80,18 +84,74 @@ var _ mediaserver.Source = (*Client)(nil)
 // New returns a client for the server at baseURL (one of its connections,
 // e.g. https://192-168-1-5.abc.plex.direct:32400) with an account's token
 // ("" for a server that lets the network in without one). The address must
-// pass mediaserver.AllowedURL.
+// pass mediaserver.AllowedURL; a plain http address with a token needs
+// opt.MachineID (ErrAddressNotAllowed without it).
 func New(baseURL, token string, opt Options) (*Client, error) {
 	if err := mediaserver.AllowedURL(baseURL); err != nil {
 		return nil, err
 	}
+	u, _ := url.Parse(baseURL)
+	if u.Scheme == "http" && token != "" && opt.MachineID == "" {
+		return nil, mediaserver.ErrAddressNotAllowed
+	}
 	if opt.AppURL == "" {
 		opt.AppURL = DefaultAppURL
 	}
+	base := strings.TrimRight(baseURL, "/")
 	// Always the media server client: it keeps the address rule when it
 	// connects and follows no redirects.
-	hc := mediaserver.NewHTTPClient(30 * time.Second)
-	return &Client{base: strings.TrimRight(baseURL, "/"), token: token, opt: opt, http: hc}, nil
+	var verify mediaserver.VerifyConn
+	if opt.MachineID != "" {
+		verify = identityCheck(strings.TrimRight(u.Path, "/")+"/identity", opt)
+	}
+	hc := mediaserver.NewHTTPClientVerified(30*time.Second, verify)
+	return &Client{base: base, token: token, opt: opt, http: hc}, nil
+}
+
+// identityTimeout bounds the check of a new plain http connection.
+const identityTimeout = 5 * time.Second
+
+// identityCheck asks path (the server's /identity) over a new plain http
+// connection, without the token, and lets the connection be used only when
+// the expected machine id answers and the connection stays open.
+func identityCheck(path string, opt Options) mediaserver.VerifyConn {
+	return func(ctx context.Context, conn net.Conn, address string) error {
+		deadline := time.Now().Add(identityTimeout)
+		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+			deadline = d
+		}
+		if err := conn.SetDeadline(deadline); err != nil {
+			return mediaserver.ErrUnavailable
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+path, nil)
+		if err != nil {
+			return mediaserver.ErrUnavailable
+		}
+		req.Header.Set("Accept", "application/json")
+		opt.Info.SetHeaders(req.Header)
+		if err := req.Write(conn); err != nil {
+			return mediaserver.ErrUnavailable
+		}
+		br := bufio.NewReader(conn)
+		resp, err := http.ReadResponse(br, req)
+		if err != nil {
+			return mediaserver.ErrUnavailable
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK || resp.Close || br.Buffered() > 0 {
+			return mediaserver.ErrUnavailable
+		}
+		var env struct {
+			MediaContainer struct {
+				MachineID string `json:"machineIdentifier"`
+			} `json:"MediaContainer"`
+		}
+		if json.Unmarshal(body, &env) != nil || env.MediaContainer.MachineID != opt.MachineID {
+			return mediaserver.ErrWrongServer
+		}
+		return conn.SetDeadline(time.Time{})
+	}
 }
 
 // get asks path with query, with the token, and decodes the MediaContainer
