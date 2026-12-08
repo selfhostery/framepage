@@ -1,7 +1,6 @@
 package catalog_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -99,13 +98,10 @@ func TestImportStoresTheYouTubeVideos(t *testing.T) {
 	if m := catalog.MainTrailer(p.Videos, "en", p.Title.OriginalLanguage); m == nil || m.Key != "enTrailer01" {
 		t.Errorf("main trailer in en: %+v", m)
 	}
-	// A movie with none is still marked as fetched, and has no trailer.
+	// A movie with none has no trailer.
 	none, err := e.svc.Movie(ctx, e.user.ID, pid(496243))
 	if err != nil || len(none.Videos) != 0 || catalog.MainTrailer(none.Videos, "en", "ko") != nil {
 		t.Fatalf("none: %+v %v", none.Videos, err)
-	}
-	if _, ok, _ := e.store.NextWithoutVideosCheck(ctx, 0); ok {
-		t.Fatal("both are checked")
 	}
 	// Spirited Away is Japanese: its Japanese trailer comes with one more request.
 	ja, err := e.svc.Movie(ctx, e.user.ID, pid(129))
@@ -164,72 +160,5 @@ func TestMovieVideosGroupsByTypeAndLanguage(t *testing.T) {
 	}
 	if _, err := e.svc.MovieVideos(ctx, "nope", "en"); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("a malformed id: %v", err)
-	}
-}
-
-func TestBackfillFetchesTheVideosOfOlderMovies(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t, true)
-	ids := map[int]int64{}
-	for _, tmdbID := range []int{157336, 1, 129} {
-		title, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old",
-			Texts: map[string]store.TitleText{"en": {Title: "Old"}}}, e.now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids[tmdbID] = title.ID
-	}
-	before := tmdbfake.Requests.Load()
-	var logs bytes.Buffer
-	e.svc.BackfillVideos(ctx, 0, logTo(&logs))
-	// One request per movie (the one TMDB doesn't know included), and one more
-	// for Spirited Away: its videos in Japanese, its original language.
-	if n := tmdbfake.Requests.Load() - before; n != 4 {
-		t.Errorf("TMDB requests = %d, want 4", n)
-	}
-	got, err := e.store.VideosOf(ctx, ids[157336])
-	if err != nil || len(got) != 12 {
-		t.Fatalf("Interstellar: %d videos, %v", len(got), err)
-	}
-	ja, _ := e.store.VideosOf(ctx, ids[129])
-	if len(ja) != 2 {
-		t.Fatalf("Spirited Away: %+v", ja)
-	}
-	if ref, ok, _ := e.store.NextWithoutVideosCheck(ctx, 0); !ok || ref.TMDBID != 1 {
-		t.Fatalf("only the movie TMDB doesn't know is left: %+v %v", ref, ok)
-	}
-	if !strings.Contains(logs.String(), "videos backfill") {
-		t.Fatalf("log: %q", logs.String())
-	}
-	before = tmdbfake.Requests.Load()
-	e.svc.BackfillVideos(ctx, 0, quietLog())
-	if n := tmdbfake.Requests.Load() - before; n != 0 {
-		t.Errorf("second run: %d requests, want 0", n)
-	}
-}
-
-func TestVideosBackfillWithoutAKeyDoesNothingAndStopsWhenTMDBIsInTrouble(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t, false)
-	for _, tmdbID := range []int{157336, 129} {
-		if _, err := e.store.UpsertTitle(ctx, store.Title{Type: store.TitleTypeMovie, TMDBID: tmdbID, OriginalTitle: "Old"}, e.now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	before := tmdbfake.Requests.Load()
-	e.svc.BackfillVideos(ctx, 0, quietLog())
-	if tmdbfake.Requests.Load() != before {
-		t.Fatal("no key: TMDB was called")
-	}
-	e.setKey(t, tmdbfake.BusyAPIKey, "api_key")
-	var logs bytes.Buffer
-	e.svc.BackfillVideos(ctx, 0, logTo(&logs))
-	if n := tmdbfake.Requests.Load() - before; n != 1 || !strings.Contains(logs.String(), "stopped") {
-		t.Fatalf("%d requests, log %q", n, logs.String())
-	}
-	e.setKey(t, tmdbfake.ValidToken, "token")
-	e.svc.BackfillVideos(ctx, 0, quietLog())
-	if _, ok, _ := e.store.NextWithoutVideosCheck(ctx, 0); ok {
-		t.Fatal("movies still have no videos")
 	}
 }

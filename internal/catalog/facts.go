@@ -1,11 +1,6 @@
 package catalog
 
 import (
-	"context"
-	"fmt"
-	"log/slog"
-	"time"
-
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
@@ -72,58 +67,4 @@ func certificationOf(list []tmdb.ReleaseDate) string {
 		}
 	}
 	return ""
-}
-
-// BackfillFacts fetches the facts (budget, box office, studios, releases) of
-// catalog movies imported before they were kept (facts_checked_at is empty):
-// like BackfillFranchises, one movie at a time with a pause, one TMDB request
-// each, until none is left. A movie that was tried is not tried again until
-// the server restarts.
-func (s *Service) BackfillFacts(ctx context.Context, pause time.Duration, log *slog.Logger) {
-	if ok, err := s.HasKey(ctx); err != nil {
-		if ctx.Err() == nil {
-			log.Error("facts backfill", "err", err)
-		}
-		return
-	} else if !ok {
-		return
-	}
-	s.factsMu.Lock()
-	defer s.factsMu.Unlock()
-	if s.factsTried == nil {
-		s.factsTried = map[int64]bool{}
-	}
-	next := func(ctx context.Context, after int64) (store.TitleRef, bool, error) {
-		for {
-			ref, ok, err := s.Store.NextWithoutFactsCheck(ctx, after)
-			if err != nil || !ok || !s.factsTried[ref.ID] {
-				return ref, ok, err
-			}
-			after = ref.ID
-		}
-	}
-	backfillLoop(ctx, "facts backfill", pause, log, next, func(ctx context.Context, ref store.TitleRef) error {
-		err := s.lookUpFacts(ctx, ref)
-		if err == nil || movieOnly(err) {
-			s.factsTried[ref.ID] = true
-		}
-		return err
-	})
-}
-
-// lookUpFacts reads the movie's facts from TMDB (one request, in English) and
-// stores them.
-func (s *Service) lookUpFacts(ctx context.Context, ref store.TitleRef) error {
-	key, err := s.key(ctx)
-	if err != nil {
-		return err
-	}
-	m, err := s.TMDB.Movie(ctx, key, ref.TMDBID, "en")
-	if err != nil {
-		return err
-	}
-	if m.ID != ref.TMDBID {
-		return fmt.Errorf("tmdb answered for movie %d with id %d: %w %w", ref.TMDBID, m.ID, errWrongAnswer, tmdb.ErrUnavailable)
-	}
-	return s.Store.SaveFacts(ctx, ref.ID, factsFromTMDB(m), s.Now())
 }

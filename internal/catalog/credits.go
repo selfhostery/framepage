@@ -2,12 +2,9 @@ package catalog
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"slices"
 	"sort"
 	"strconv"
-	"time"
 
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -393,121 +390,4 @@ func creditsFromTMDB(answers map[string]tmdb.Movie) []store.CreditInput {
 		out[i].Person = people[out[i].Person.TMDBID]
 	}
 	return out
-}
-
-// Reimport fetches a movie from TMDB again in every language and saves it with
-// its credits, like the import on first open (and shares it: one import of a
-// movie at a time).
-func (s *Service) Reimport(ctx context.Context, tmdbID int) error {
-	ctx = context.WithoutCancel(ctx)
-	_, err, _ := s.imports.Do(strconv.Itoa(tmdbID), func() (any, error) {
-		return s.importMovie(ctx, tmdbID)
-	})
-	return err
-}
-
-// BackfillCredits fills in the credits of catalog movies that have none
-// (imported before credits were kept): one movie at a time, pause between
-// them, through the same import as a new movie, until none is missing. It does
-// nothing without a TMDB key, stops when ctx ends or TMDB is in trouble (the
-// next start tries again), and logs only what it did or what failed.
-func (s *Service) BackfillCredits(ctx context.Context, pause time.Duration, log *slog.Logger) {
-	if ok, err := s.HasKey(ctx); err != nil {
-		if ctx.Err() == nil {
-			log.Error("credits backfill", "err", err)
-		}
-		return
-	} else if !ok {
-		return
-	}
-	s.backfillMu.Lock()
-	defer s.backfillMu.Unlock()
-	if s.backfillTried == nil {
-		s.backfillTried = map[int64]bool{}
-	}
-	next := func(ctx context.Context, after int64) (store.TitleRef, bool, error) {
-		for {
-			ref, ok, err := s.Store.NextWithoutCredits(ctx, after)
-			if err != nil || !ok || !s.backfillTried[ref.ID] {
-				return ref, ok, err
-			}
-			after = ref.ID // tried in an earlier run: TMDB has no credits for it, or it fails on its own
-		}
-	}
-	backfillCredits(ctx, pause, log, next, func(ctx context.Context, ref store.TitleRef) error {
-		err := s.Reimport(ctx, ref.TMDBID)
-		if err == nil || movieOnly(err) {
-			s.backfillTried[ref.ID] = true
-		}
-		return err
-	})
-}
-
-// movieOnly reports whether an import failed because of that one movie (TMDB
-// doesn't have it, or answered about another one). Anything else — the key,
-// the rate limit, TMDB or the database in trouble — may hit every movie, so the
-// run stops and the movie is tried again next time.
-func movieOnly(err error) bool {
-	return errors.Is(err, ErrNotFound) || errors.Is(err, tmdb.ErrNotFound) || errors.Is(err, errWrongAnswer)
-}
-
-// backfillCredits is the credits job's loop, see backfillLoop.
-func backfillCredits(ctx context.Context, pause time.Duration, log *slog.Logger,
-	next func(ctx context.Context, afterID int64) (store.TitleRef, bool, error),
-	fill func(ctx context.Context, ref store.TitleRef) error) {
-	backfillLoop(ctx, "credits backfill", pause, log, next, fill)
-}
-
-// backfillLoop is the loop of a background job: next finds the movie after an
-// id, fill does the job for it; what names the job in the log. Going by
-// increasing id means a movie TMDB gives nothing for is not tried again in the
-// same run.
-func backfillLoop(ctx context.Context, what string, pause time.Duration, log *slog.Logger,
-	next func(ctx context.Context, afterID int64) (store.TitleRef, bool, error),
-	fill func(ctx context.Context, ref store.TitleRef) error) {
-	filled, failed := 0, 0
-	defer func() {
-		if filled > 0 || failed > 0 {
-			log.Info(what, "filled", filled, "failed", failed)
-		}
-	}()
-	var after int64
-	for first := true; ; first = false {
-		ref, ok, err := next(ctx, after)
-		if err != nil {
-			if ctx.Err() == nil {
-				log.Error(what+": looking for a movie", "err", err)
-			}
-			return
-		}
-		if !ok {
-			return
-		}
-		after = ref.ID
-		if !first {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(pause):
-			}
-		}
-		err = fill(ctx, ref)
-		switch {
-		case err == nil:
-			filled++
-		case ctx.Err() != nil:
-			return
-		case movieOnly(err):
-			// A problem of this one movie (TMDB no longer has it, or answers
-			// about another one): leave it and go on with the others.
-			failed++
-			log.Warn(what+": movie skipped", "titleId", ref.ID, "err", err)
-		default:
-			// The key, the rate limit, TMDB or the database in trouble may
-			// affect every movie: stop, the next run tries again.
-			failed++
-			log.Warn(what+" stopped", "titleId", ref.ID, "err", err)
-			return
-		}
-	}
 }

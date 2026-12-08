@@ -227,25 +227,9 @@ func (s *Store) CreditsOf(ctx context.Context, titleID int64) ([]CreditRow, erro
 	return out, nil
 }
 
-// TitleRef is a movie in the catalog by its two ids.
+// TitleRef is a title in the catalog by its two ids and its type.
 type TitleRef struct {
 	ID     int64
 	TMDBID int
-}
-
-// NextWithoutCredits finds the first movie with an id above afterID that has
-// no credits (movies imported before credits were kept, or whose import had
-// none); ok is false when there is none.
-func (s *Store) NextWithoutCredits(ctx context.Context, afterID int64) (ref TitleRef, ok bool, err error) {
-	err = s.db.QueryRowContext(ctx, `
-		SELECT t.id, t.tmdb_id FROM titles t
-		WHERE t.type = ? AND t.id > ? AND NOT EXISTS (SELECT 1 FROM credits c WHERE c.title_id = t.id)
-		ORDER BY t.id LIMIT 1`, TitleTypeMovie, afterID).Scan(&ref.ID, &ref.TMDBID)
-	if err == sql.ErrNoRows {
-		return TitleRef{}, false, nil
-	}
-	if err != nil {
-		return TitleRef{}, false, err
-	}
-	return ref, true, nil
+	Type   string
 }

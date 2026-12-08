@@ -139,6 +139,9 @@ func (s *Service) seriesOrImport(ctx context.Context, publicID string) (store.Ti
 	if err == nil && t.Type != store.TitleTypeSeries {
 		return store.Title{}, ErrNotFound
 	}
+	if err == nil {
+		s.refreshSoon(t)
+	}
 	return t, err
 }
 
@@ -152,7 +155,7 @@ func (s *Service) fetchAndSaveSeries(ctx context.Context, tmdbID int) (store.Tit
 		}
 		return s.importSeries(ctx, tmdbID)
 	})
-	if err != nil {
+	if err = firstImportError(err); err != nil {
 		return store.Title{}, err
 	}
 	return v.(store.Title), nil
@@ -178,15 +181,25 @@ func (s *Service) importSeries(ctx context.Context, tmdbID int) (store.Title, er
 		answers[lang] = a
 	}
 	t := seriesFromTMDB(answers)
-	t.Videos, t.VideosChecked = s.seriesVideosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
-	return s.Store.ImportTitle(ctx, t, seriesCreditsFromTMDB(answers), s.Now())
+	var videosErr error
+	t.Videos, t.VideosChecked, videosErr = s.seriesVideosFromTMDB(ctx, key, tmdbID, t.OriginalLanguage, answers)
+	now := s.Now()
+	info := store.SeriesInfo{Status: t.Series.Status, LastAirDate: t.Series.LastAirDate, NextAirDate: t.Series.NextAirDate}
+	t.RefreshDueAt = now.Add(RefreshInterval(t.Type, t.ReleaseDate, &info, now))
+	if incomplete(videosErr) {
+		t.RefreshDueAt = now // still due: the next round asks again
+	}
+	saved, err := s.Store.ImportTitle(ctx, t, seriesCreditsFromTMDB(answers), now)
+	if err == nil && incomplete(videosErr) {
+		err = incompleteError{videosErr}
+	}
+	return saved, err
 }
 
 // seriesVideosFromTMDB is videosFromTMDB for a series, except that a failed
-// request for the original language keeps the Russian and English videos:
-// there is no backfill of series videos, so they are saved as they are and
-// the series' refresh brings the rest.
-func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, original string, answers map[string]tmdb.Series) ([]store.Video, bool) {
+// request for the original language keeps the Russian and English videos
+// (they are saved as they are, and the error says the rest is missing).
+func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, original string, answers map[string]tmdb.Series) ([]store.Video, bool, error) {
 	var all []tmdb.Video
 	for _, lang := range Languages {
 		all = append(all, answers[lang].Videos.Results...)
@@ -195,11 +208,11 @@ func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID
 		more, err := s.TMDB.SeriesVideos(ctx, key, tmdbID, original)
 		if err != nil {
 			slog.Warn("videos in the original language not imported with a series", "tmdbId", tmdbID, "err", err)
-			return storedVideos(all), true
+			return storedVideos(all), true, err
 		}
 		all = append(all, more...)
 	}
-	return storedVideos(all), true
+	return storedVideos(all), true, nil
 }
 
 // placeholderName matches what TMDB calls an episode it has no name for in a

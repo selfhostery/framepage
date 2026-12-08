@@ -796,6 +796,8 @@ paths:
                     kinds: [live_action]
                     addedAt: "2026-11-29T12:00:00Z"
                     refreshedAt: "2026-11-29T12:00:00Z"
+                    nextRefreshAt: "2026-12-29T12:00:00Z"
+                    refreshError: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403":
           description: "Not an administrator (`forbidden`)."
@@ -906,6 +908,148 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/catalog/{id}/refresh:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The public id of a movie or a series in the catalog.
+        schema: { type: string }
+    post:
+      tags: [movies]
+      operationId: refreshTitle
+      summary: Refresh one title from TMDB now
+      description: |
+        Administrators only. Fetches a movie or a series from TMDB again, like
+        the catalog refresh does when its time comes (docs/catalog-refresh.md),
+        and answers with its catalog row: the new data, `refreshedAt`, the next
+        `nextRefreshAt`. The request waits for TMDB (a few seconds). A problem
+        of that one title (TMDB no longer has it) is not an error: the row
+        carries it in `refreshError`, and the title keeps its data. Sent with
+        `Content-Type: application/json` (no body needed).
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The title's catalog row after the refresh.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/CatalogItem"
+                  - $ref: "#/components/schemas/CatalogSeriesItem"
+              example:
+                id: n8q90q3jgz
+                tmdbId: 100
+                title: Example movie
+                originalTitle: Example movie
+                year: 2014
+                posterPath: /example.jpg
+                kinds: [live_action]
+                addedAt: "2026-11-29T12:00:00Z"
+                refreshedAt: "2026-12-07T12:00:00Z"
+                nextRefreshAt: "2027-01-06T12:00:00Z"
+                refreshError: null
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request came from another site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404":
+          description: "No movie or series with this id in the catalog (`title_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
+        "409": { $ref: "#/components/responses/TMDBKeyMissing" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/TMDBTrouble" }
+
+  /api/admin/refresh:
+    get:
+      tags: [movies]
+      operationId: getRefreshStatus
+      summary: The catalog refresh at a glance
+      description: |
+        Administrators only. How many movies and series are due for a refresh
+        now, within 24 hours and within 7 days, how many failed their last
+        one, whether a round is running and what the last round did
+        (docs/catalog-refresh.md). Nothing is asked of TMDB.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The refresh now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RefreshStatus" }
+              example:
+                keySet: true
+                running: false
+                dueNow: 12
+                dueIn24Hours: 140
+                dueIn7Days: 820
+                failed: 1
+                lastRound:
+                  startedAt: "2026-12-07T14:05:00Z"
+                  finishedAt: "2026-12-07T14:07:00Z"
+                  refreshed: 37
+                  failed: 1
+                  stoppedBy: tmdb_rate_limited
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/refresh/run:
+    post:
+      tags: [movies]
+      operationId: runRefresh
+      summary: Run the refresh queue now
+      description: |
+        Administrators only. Starts a round of the catalog refresh at once
+        instead of at its next ten-minute tick: every title that is due is
+        refreshed, one at a time. It does not wait for the round; a round
+        already running goes on, and without a TMDB key nothing happens. The
+        answer is the status as the request found it (`running` may still be
+        false: the round starts a moment later). Sent with
+        `Content-Type: application/json` (no body needed).
+      security:
+        - session: []
+      responses:
+        "202":
+          description: The round is asked for.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RefreshStatus" }
+              example:
+                keySet: true
+                running: false
+                dueNow: 12
+                dueIn24Hours: 140
+                dueIn7Days: 820
+                failed: 0
+                lastRound: null
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request came from another site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -3501,7 +3645,7 @@ components:
 
     CatalogItem:
       type: object
-      required: [id, tmdbId, title, originalTitle, year, posterPath, kinds, addedAt, refreshedAt]
+      required: [id, tmdbId, title, originalTitle, year, posterPath, kinds, addedAt, refreshedAt, nextRefreshAt, refreshError]
       additionalProperties: false
       description: A movie in the shared catalog, as the administrator's catalog lists it.
       properties:
@@ -3518,10 +3662,22 @@ components:
           description: Its kinds, in the order of `Kind`.
         addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
         refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
+        nextRefreshAt:
+          type: string
+          format: date-time
+          description: |
+            When the catalog refresh brings it up to date next
+            (docs/catalog-refresh.md). A time in the past means it is due now
+            (after an update, or while the server had no TMDB key).
+        refreshError:
+          oneOf:
+            - { $ref: "#/components/schemas/RefreshError" }
+            - { type: "null" }
+          description: Why its last refresh failed; null when it worked.
 
     CatalogSeriesItem:
       type: object
-      required: [id, tmdbId, title, originalTitle, year, firstAirDate, lastAirDate, status, seasonCount, episodeCount, posterPath, kinds, addedAt, refreshedAt]
+      required: [id, tmdbId, title, originalTitle, year, firstAirDate, lastAirDate, status, seasonCount, episodeCount, posterPath, kinds, addedAt, refreshedAt, nextRefreshAt, refreshError]
       additionalProperties: false
       description: A series in the shared catalog, as the administrator's catalog lists it (`type=series`).
       properties:
@@ -3543,6 +3699,71 @@ components:
           description: Its kinds, in the order of `Kind`.
         addedAt: { type: string, format: date-time, description: When it was imported into the catalog. }
         refreshedAt: { type: string, format: date-time, description: When its data last came from TMDB. }
+        nextRefreshAt:
+          type: string
+          format: date-time
+          description: |
+            When the catalog refresh brings it up to date next
+            (docs/catalog-refresh.md). A time in the past means it is due now
+            (after an update, or while the server had no TMDB key).
+        refreshError:
+          oneOf:
+            - { $ref: "#/components/schemas/RefreshError" }
+            - { type: "null" }
+          description: Why its last refresh failed; null when it worked.
+
+    RefreshError:
+      type: object
+      required: [code, at]
+      additionalProperties: false
+      description: |
+        A problem of one title in the catalog refresh. Its saved data stays as
+        it was, and it is tried again at its usual interval (`nextRefreshAt`).
+      properties:
+        code:
+          type: string
+          enum: [not_found, wrong_answer]
+          description: "`not_found`: TMDB no longer has it; `wrong_answer`: TMDB answered about another title."
+        at: { type: string, format: date-time, description: When the refresh failed. }
+
+    RefreshStatus:
+      type: object
+      required: [keySet, running, dueNow, dueIn24Hours, dueIn7Days, failed, lastRound]
+      additionalProperties: false
+      description: |
+        The catalog refresh as the administrator sees it
+        (docs/catalog-refresh.md). The counts are over movies and series
+        together; each "due" count includes the earlier ones.
+      properties:
+        keySet: { type: boolean, description: "False: the server has no TMDB key, and nothing is refreshed until one is added." }
+        running: { type: boolean, description: A round is running now. }
+        dueNow: { type: integer, minimum: 0, description: Titles due for a refresh now. }
+        dueIn24Hours: { type: integer, minimum: 0, description: Titles due within the next 24 hours. }
+        dueIn7Days: { type: integer, minimum: 0, description: Titles due within the next 7 days. }
+        failed: { type: integer, minimum: 0, description: Titles whose last refresh failed (`refreshError` on their row). }
+        lastRound:
+          oneOf:
+            - { $ref: "#/components/schemas/RefreshRound" }
+            - { type: "null" }
+          description: The last round that refreshed something, failed or was stopped, since the server started; null before one.
+
+    RefreshRound:
+      type: object
+      required: [startedAt, finishedAt, refreshed, failed, stoppedBy]
+      additionalProperties: false
+      properties:
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time, description: Null while the round runs. }
+        refreshed: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0, description: "Titles that failed on their own (not the one a stop happened at: TMDB-wide trouble is `stoppedBy`)." }
+        stoppedBy:
+          type: [string, "null"]
+          enum: [tmdb_key_rejected, tmdb_rate_limited, tmdb_unavailable, internal, null]
+          description: |
+            Why the round stopped before the queue was empty: TMDB refused the
+            key, asked to slow down or didn't answer, or the server failed
+            (`internal`, see its log). The next round, ten minutes later or
+            when asked, goes on where it stopped. Null when it went through.
 
     AdminPerson:
       type: object

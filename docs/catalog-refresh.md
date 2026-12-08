@@ -1,6 +1,6 @@
 # Catalog refresh — the plan
 
-> **Status: planned.** How the shared catalog keeps its movies and series up to date with TMDB in the background: what is refreshed and why, the schedule, how it stays within TMDB's limits, what the administrator sees and can do. The pull request that builds it moves the details into [database.md](database.md), [development.md](development.md) and `api/openapi.yaml`, and marks this file done.
+> **Status: being built.** Done: the plan, the server (the refresh job, the schedule, the state per title, the administrator's API). Next: the panel and the catalog rows in the web app. How the shared catalog keeps its movies and series up to date with TMDB in the background: what is refreshed and why, the schedule, how it stays within TMDB's limits, what the administrator sees and can do. The built parts are described in [development.md](development.md#movies-the-catalog-and-posters), [database.md](database.md) (`titles.refresh_*`) and `api/openapi.yaml`.
 
 ## Why
 
@@ -42,20 +42,23 @@ The time counts from the title's own refresh, not from midnight, so refreshes sp
 
 ## TMDB's limits
 
-TMDB has no daily limit; it caps bulk use "somewhere in the 40 requests per second range" and answers `429` above it ([rate limiting](https://developer.themoviedb.org/docs/rate-limiting)). The refresh goes **one title at a time with a 2-second pause** between titles, a few requests per second at most, so it stays far below. A `429`, a rejected key or TMDB not answering stops the round; the next round, ten minutes later, goes on where it stopped. A problem of one title (TMDB no longer has it, or answers about another one) keeps the saved data, records the error on the title and moves on; that title is tried again at its usual interval.
+TMDB has no daily limit; it caps bulk use "somewhere in the 40 requests per second range" and answers `429` above it ([rate limiting](https://developer.themoviedb.org/docs/rate-limiting)). The refresh goes **one title at a time with a 2-second pause** between titles, a few requests per second at most, so it stays far below. A `429`, a rejected key or TMDB not answering stops the round; the next round, ten minutes later, goes on where it stopped. A problem of one title (TMDB no longer has it, or answers about another one) keeps the saved data, records the error on the title and moves on; that title is tried again at its usual interval. A title saved without a part that takes a request of its own (videos in its original language, its franchise) because TMDB was in trouble stays due and stops the round, so the next round brings the rest.
 
 TMDB's change lists (`/movie/changes`, `/tv/changes`: the ids changed in the last day) are not used for now: they give ids only, ~5,700 movies and ~1,800 series a day, and miss the ratings (votes are not edits). They can later let large catalogs touch old movies less often.
 
 ## How it runs
 
 - **One background job for movies and series**, in place of the four backfill jobs (credits, franchises, facts, videos) that filled in titles imported before those were kept: a refresh brings all of it. After the update every title is due once, oldest first.
-- It runs at start, every ten minutes and when asked; a round takes every title that is due, earliest first.
+- It runs at start, every ten minutes and when asked; a round takes every title that is due, earliest first. Every refresh of a movie also fetches its franchise again (2 requests), so a new part of a collection reaches the franchise page.
 - **A page never waits for it.** Opening a movie or a series whose refresh is overdue puts it first in the queue; the page shows the saved data, and the fresh data is there on the first open after that refresh is done. (Day to day a round clears the queue in minutes, so a title is overdue mostly when the server was off or had no key. Right after the update every title is due at once: a catalog of 5,000 titles then takes a few hours, 2 seconds a title, oldest first, and the panel shows the queue shrinking.)
+- The queue is the database (`titles.refresh_due_at`); the last round and the titles moved first live in the server's memory, so a restart forgets them and the next round starts over from the database.
 - The administrator can **refresh one title now** (the request waits for TMDB, a few seconds, and answers with the fresh row) and **run the queue now** (starts a round at once; there is no "refresh everything", which would take hours and help nobody).
 
 ## What the administrator sees
 
-In **Catalog** (administrators only), above the Movies and Series tabs, a **TMDB refresh** panel:
+The API (`api/openapi.yaml`): `GET /api/admin/refresh` gives the panel (`RefreshStatus`), `POST /api/admin/refresh/run` is **Run now**, `POST /api/admin/catalog/{id}/refresh` is a row's **Refresh now**, and every row of `GET /api/admin/catalog` carries `nextRefreshAt` and `refreshError`.
+
+In **Catalog** (administrators only), above the Movies and Series tabs (the People tab too: the panel is about the whole catalog), a **TMDB refresh** panel:
 
 ```
 TMDB refresh                                              [Run now]
@@ -66,9 +69,13 @@ Last round: 14:05–14:07 — 37 refreshed, 1 failed
    (the schedule and the "What is refreshed" list above, in short)
 ```
 
-- While a round runs, the second line says **Refreshing…** and **Run now** is disabled.
-- With no TMDB key: "Paused: no TMDB key" with the link to server settings.
-- With titles whose last refresh failed: "3 titles failed" — the rows show why.
+- **Counts** (`dueNow`, `dueIn24Hours`, `dueIn7Days`; each includes the earlier ones): always shown, `0` too.
+- **Running** (`running`): the counts line ends with **Refreshing…** and **Run now** is disabled. While it runs, and for half a minute after **Run now**, the panel asks for the status again every few seconds; otherwise only when the page opens.
+- **Last round** (`lastRound`, `null` until a round since the server started did something): start and end times (a running round has no end: "since 14:05"), refreshed and failed. `stoppedBy` adds a warning line: `tmdb_rate_limited` "Stopped: TMDB asked to slow down. The next round tries again.", `tmdb_unavailable` "Stopped: TMDB isn't answering. The next round tries again.", `tmdb_key_rejected` "Stopped: TMDB doesn't accept the key." with the link to server settings, `internal` "Stopped: the server failed; its log says why."
+- **No key** (`keySet: false`): in place of the last round, "Paused: there is no TMDB key." with the link to server settings; **Run now** is disabled.
+- **Failed titles** (`failed` > 0): "3 titles failed their last refresh; their rows say why."
+- **Run now**: `POST /api/admin/refresh/run`; a toast "The refresh has started" (or "is already running").
+- **How the catalog is refreshed**: a collapsed block with the schedule (the table above in four short lines) and what is and isn't refreshed, as in [What is refreshed](#what-is-refreshed).
 
 Each row of the Movies and Series lists already shows when the title was added and refreshed; it also gets the **next refresh**, the **last error** if any, and a **Refresh now** button (↻):
 
@@ -78,7 +85,9 @@ Shōgun (2024–)          Refreshed today 09:12 · Next tomorrow               
 Some old movie (1999)   ⚠ Not found on TMDB (5 Dec) · Next 5 Jan                 [↻]
 ```
 
-The button turns into a spinner while TMDB answers, then the row shows the new dates (or the error, as a toast for TMDB-wide problems like a rate limit).
+- **Next** (`nextRefreshAt`): "today 18:30", "tomorrow", or the date; a time already past is "due now".
+- **Error** (`refreshError`, `null` when the last refresh worked): `not_found` "Not found on TMDB", `wrong_answer` "TMDB answered about another title", with the date (`at`), in the warning colour, in place of "Refreshed …" (that date is of the last refresh that worked).
+- **Refresh now** (↻, an icon button labelled "Refresh from TMDB now"): `POST /api/admin/catalog/{id}/refresh`; a spinner while TMDB answers (a few seconds), then the row is replaced with the answer (new title, poster, dates, or the error) and the panel's counts are asked for again. TMDB-wide trouble is an error answer (`tmdb_key_missing`, `tmdb_key_rejected`, `tmdb_rate_limited`, `tmdb_unavailable`): a toast with the usual text, and the row stays as it was.
 
 ## Not now
 
@@ -87,5 +96,5 @@ TMDB's change lists; refreshing only the seasons that change; refreshing people'
 ## Pull requests
 
 1. This plan.
-2. The server: the refresh job in place of the backfills, the schedule, the per-title state in the database, the API for the panel and the buttons, with tests.
-3. The panel and the catalog rows in the web app, with UI tests.
+2. The server: the refresh job in place of the backfills, the schedule, the per-title state in the database, the API for the panel and the buttons, with tests. *(done)*
+3. The panel and the catalog rows in the web app, with UI tests. Then this file is marked done and the roadmap step moves to "Done".

@@ -27,6 +27,16 @@ type catalogItemJSON struct {
 	Kinds         []string  `json:"kinds"`
 	AddedAt       time.Time `json:"addedAt"`
 	RefreshedAt   time.Time `json:"refreshedAt"`
+	// When the catalog refresh brings it up to date next, and why its last
+	// refresh failed (null when it worked).
+	NextRefreshAt time.Time         `json:"nextRefreshAt"`
+	RefreshError  *refreshErrorJSON `json:"refreshError"`
+}
+
+// refreshErrorJSON is a problem of one title in the catalog refresh.
+type refreshErrorJSON struct {
+	Code string    `json:"code"` // not_found, wrong_answer
+	At   time.Time `json:"at"`
 }
 
 // catalogSeriesItemJSON is a series as the administrator's catalog lists it:
@@ -77,21 +87,98 @@ func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	l := langOf(r)
 	items := make([]any, 0, len(titles))
 	for _, t := range titles {
-		tx := t.Text(l)
-		item := catalogItemJSON{
-			ID: t.PublicID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
-			PosterPath: tx.PosterPath, Kinds: nonNil(t.Kinds), AddedAt: t.CreatedAt, RefreshedAt: t.RefreshedAt,
-		}
-		if t.Info == nil {
-			items = append(items, item)
-			continue
-		}
-		items = append(items, catalogSeriesItemJSON{
-			catalogItemJSON: item, FirstAirDate: strPtr(t.ReleaseDate), LastAirDate: strPtr(t.Info.LastAirDate),
-			Status: strPtr(t.Info.Status), SeasonCount: t.Info.SeasonCount, EpisodeCount: t.Info.EpisodeCount,
-		})
+		items = append(items, toCatalogItemJSON(t, l))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "items": items})
+}
+
+// toCatalogItemJSON is a row of the administrator's catalog: a movie, or a
+// series with its own facts.
+func toCatalogItemJSON(t catalog.CatalogTitle, lang string) any {
+	tx := t.Text(lang)
+	item := catalogItemJSON{
+		ID: t.PublicID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
+		PosterPath: tx.PosterPath, Kinds: nonNil(t.Kinds), AddedAt: t.CreatedAt, RefreshedAt: t.RefreshedAt,
+		NextRefreshAt: t.RefreshDueAt,
+	}
+	if t.RefreshError != "" && t.RefreshFailedAt != nil {
+		item.RefreshError = &refreshErrorJSON{Code: t.RefreshError, At: *t.RefreshFailedAt}
+	}
+	if t.Info == nil {
+		return item
+	}
+	return catalogSeriesItemJSON{
+		catalogItemJSON: item, FirstAirDate: strPtr(t.ReleaseDate), LastAirDate: strPtr(t.Info.LastAirDate),
+		Status: strPtr(t.Info.Status), SeasonCount: t.Info.SeasonCount, EpisodeCount: t.Info.EpisodeCount,
+	}
+}
+
+// refreshStatusJSON is the administrator's view of the catalog refresh.
+type refreshStatusJSON struct {
+	KeySet       bool              `json:"keySet"`
+	Running      bool              `json:"running"`
+	DueNow       int               `json:"dueNow"`
+	DueIn24Hours int               `json:"dueIn24Hours"`
+	DueIn7Days   int               `json:"dueIn7Days"`
+	Failed       int               `json:"failed"`
+	LastRound    *refreshRoundJSON `json:"lastRound"`
+}
+
+type refreshRoundJSON struct {
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+	Refreshed  int        `json:"refreshed"`
+	Failed     int        `json:"failed"`
+	StoppedBy  *string    `json:"stoppedBy"`
+}
+
+// GET /api/admin/refresh → 200 refreshStatusJSON: how many titles are due,
+// how many failed, and what the last round of the refresh did.
+func (s *server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
+	s.writeRefreshStatus(w, r, http.StatusOK)
+}
+
+// POST /api/admin/refresh/run → 202 refreshStatusJSON: starts a round of the
+// refresh now (one already running goes on); the answer is the status as the
+// request found it.
+func (s *server) handleRunRefresh(w http.ResponseWriter, r *http.Request) {
+	s.movies.RunRefresh()
+	s.writeRefreshStatus(w, r, http.StatusAccepted)
+}
+
+func (s *server) writeRefreshStatus(w http.ResponseWriter, r *http.Request, status int) {
+	st, err := s.movies.RefreshStatus(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	out := refreshStatusJSON{KeySet: st.KeySet, Running: st.Running, DueNow: st.DueNow, DueIn24Hours: st.DueIn24Hours,
+		DueIn7Days: st.DueIn7Days, Failed: st.Failed}
+	if l := st.LastRound; l != nil {
+		out.LastRound = &refreshRoundJSON{StartedAt: l.StartedAt, FinishedAt: l.FinishedAt, Refreshed: l.Refreshed,
+			Failed: l.Failed, StoppedBy: strPtr(l.StoppedBy)}
+	}
+	writeJSON(w, status, out)
+}
+
+// POST /api/admin/catalog/{id}/refresh → 200 the catalog row: refreshes one
+// title from TMDB at once (the request waits for it). A problem of that title
+// (TMDB no longer has it) is in the row's refreshError; TMDB-wide trouble is
+// an error answer, and the title stays as it was.
+func (s *server) handleRefreshTitle(w http.ResponseWriter, r *http.Request) {
+	t, err := s.movies.RefreshNow(r.Context(), r.PathValue("id"))
+	if errors.Is(err, catalog.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "title_not_found", "no such movie or series in the catalog")
+		return
+	}
+	if s.writeTMDBError(w, err) {
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toCatalogItemJSON(t, langOf(r)))
 }
 
 // pageParams reads ?offset and ?limit of the administrator's lists (defaults 0

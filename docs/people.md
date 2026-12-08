@@ -66,7 +66,7 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 ## Import and refresh
 
 - **Built: a movie's import** (first open, add to list, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
-- **Built: movies already in the catalog** got no credits when they were imported. A background task (`catalog.Service.BackfillCredits`, at start and then every hour, so a TMDB key set later or TMDB back after an outage is picked up) fills them in, one movie at a time with a pause between, until none is missing; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
+- **Built: movies already in the catalog** got no credits when they were imported. The catalog refresh ([catalog-refresh.md](catalog-refresh.md)) fills them in, one title at a time; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
 - **Built: a person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
 - **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
 

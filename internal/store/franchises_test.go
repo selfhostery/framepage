@@ -33,12 +33,9 @@ func TestSaveFranchiseLinksTheMovieAndKeepsTextsPerLanguage(t *testing.T) {
 	a := importMovie(t, s, 438631, "Dune", nil)
 	b := importMovie(t, s, 693134, "Dune: Part Two", nil)
 
-	// Never looked up: no franchise, and the movie is waiting for the backfill.
+	// Never looked up: no franchise.
 	if f, err := s.FranchiseOfTitle(ctx, a.ID); err != nil || f != nil {
 		t.Fatalf("before: %+v %v", f, err)
-	}
-	if ref, ok, err := s.NextWithoutFranchiseCheck(ctx, 0); err != nil || !ok || ref.ID != a.ID || ref.TMDBID != 438631 {
-		t.Fatalf("next: %+v %v %v", ref, ok, err)
 	}
 
 	if err := s.SaveFranchise(ctx, a.ID, duneInput(), now); err != nil {
@@ -67,9 +64,6 @@ func TestSaveFranchiseLinksTheMovieAndKeepsTextsPerLanguage(t *testing.T) {
 	if err != nil || byPub.ID != f.ID || len(byPub.Texts) != 2 {
 		t.Fatalf("by public id: %+v %v", byPub, err)
 	}
-	if _, ok, _ := s.NextWithoutFranchiseCheck(ctx, 0); ok {
-		t.Fatal("both movies are looked up")
-	}
 
 	// A save replaces the texts (a language TMDB sent no more is left as it was).
 	in := duneInput()
@@ -97,9 +91,6 @@ func TestClearFranchiseAndUnknowns(t *testing.T) {
 	}
 	if f, err := s.FranchiseOfTitle(ctx, c.ID); err != nil || f != nil {
 		t.Fatalf("cleared: %+v %v", f, err)
-	}
-	if _, ok, _ := s.NextWithoutFranchiseCheck(ctx, 0); ok {
-		t.Fatal("a movie without a franchise is looked up")
 	}
 	// A movie that left its franchise.
 	if err := s.ClearFranchise(ctx, a.ID, now); err != nil {

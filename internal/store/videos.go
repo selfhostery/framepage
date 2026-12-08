@@ -40,28 +40,6 @@ func replaceVideos(ctx context.Context, tx *sql.Tx, titleID int64, videos []Vide
 	return nil
 }
 
-// SaveVideos replaces a movie's videos (for the backfill); ErrNotFound for an
-// unknown movie.
-func (s *Store) SaveVideos(ctx context.Context, titleID int64, videos []Video, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	// The write comes first (see upsertTitle).
-	res, err := tx.ExecContext(ctx, `UPDATE titles SET videos_checked_at = ? WHERE id = ?`, formatTime(now), titleID)
-	if err != nil {
-		return fmt.Errorf("save videos: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	if err := replaceVideos(ctx, tx, titleID, videos, now); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // VideosOf lists a movie's videos, newest first (the order within a type and
 // language is for the caller to keep).
 func (s *Store) VideosOf(ctx context.Context, titleID int64) ([]Video, error) {
@@ -92,20 +70,4 @@ func (s *Store) HasVideo(ctx context.Context, key string) (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
-}
-
-// NextWithoutVideosCheck finds the first movie with an id above afterID that
-// was never fetched with its videos; ok is false when there is none.
-func (s *Store) NextWithoutVideosCheck(ctx context.Context, afterID int64) (ref TitleRef, ok bool, err error) {
-	err = s.db.QueryRowContext(ctx, `
-		SELECT id, tmdb_id FROM titles
-		WHERE type = ? AND id > ? AND videos_checked_at IS NULL
-		ORDER BY id LIMIT 1`, TitleTypeMovie, afterID).Scan(&ref.ID, &ref.TMDBID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return TitleRef{}, false, nil
-	}
-	if err != nil {
-		return TitleRef{}, false, err
-	}
-	return ref, true, nil
 }

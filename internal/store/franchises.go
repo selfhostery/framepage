@@ -174,19 +174,3 @@ func (s *Store) franchiseWhere(ctx context.Context, cond string, arg any) (Franc
 	}
 	return f, rows.Err()
 }
-
-// NextWithoutFranchiseCheck finds the first movie with an id above afterID
-// whose franchise was never looked up; ok is false when there is none.
-func (s *Store) NextWithoutFranchiseCheck(ctx context.Context, afterID int64) (ref TitleRef, ok bool, err error) {
-	err = s.db.QueryRowContext(ctx, `
-		SELECT id, tmdb_id FROM titles
-		WHERE type = ? AND id > ? AND franchise_checked_at IS NULL
-		ORDER BY id LIMIT 1`, TitleTypeMovie, afterID).Scan(&ref.ID, &ref.TMDBID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return TitleRef{}, false, nil
-	}
-	if err != nil {
-		return TitleRef{}, false, err
-	}
-	return ref, true, nil
-}

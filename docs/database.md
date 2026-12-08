@@ -94,6 +94,9 @@ erDiagram
         TEXT facts_checked_at "NULL = facts never fetched"
         TEXT videos_checked_at "NULL = videos never fetched"
         TEXT kinds_set_at "NULL = kinds follow the rule"
+        TEXT refresh_due_at "next catalog refresh"
+        TEXT refresh_error "'' = last refresh worked"
+        TEXT refresh_failed_at "NULL = last refresh worked"
     }
     title_kinds {
         INTEGER title_id PK, FK
@@ -394,20 +397,23 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `imdb_id` | TEXT | nullable | the movie's IMDb id (`tt…`), for the link to IMDb. Added in `0013`. It comes from TMDB at import; when TMDB has none, the one MDBList gives fills it (and an id already there is never replaced) |
 | `ratings_fetched_at` | TEXT | nullable | when the background job last asked MDBList about the movie, even if MDBList knew nothing; `NULL` = never asked, so the movie is next in line. Added in `0013`. A movie is asked again a week after |
 | `franchise_id` | INTEGER | nullable, → `franchises.id`, `ON DELETE SET NULL`, indexed | the movie's franchise; `NULL` = in none (or not looked up yet, see the next column). Added in `0014` |
-| `franchise_checked_at` | TEXT | nullable | when the movie's franchise was looked up (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0014`. A movie TMDB puts in no collection has a value here and `franchise_id` `NULL` |
+| `franchise_checked_at` | TEXT | nullable | when the movie's franchise was looked up (at import or a refresh); `NULL` = never (imported by an older version, or the collection request failed), so the next refresh does it. Added in `0014`. A movie TMDB puts in no collection has a value here and `franchise_id` `NULL` |
 | `budget` | INTEGER | nullable | the budget in US dollars; `NULL` = unknown (TMDB's `0`). Added in `0015` |
 | `revenue` | INTEGER | nullable | the box office in US dollars; `NULL` = unknown. Added in `0015` |
 | `companies` | TEXT | not null, default `'[]'` | a JSON list of the production companies' names, in TMDB's order. Added in `0015` |
 | `releases` | TEXT | not null, default `'{}'` | a JSON object: country code → `{"date": "YYYY-MM-DD", "certification": "16+"}`, either key may be missing. The date is the earliest theatrical release in that country (else limited theatrical, premiere, digital), the certification the first theatrical one (else the first there is). Added in `0015` |
-| `facts_checked_at` | TEXT | nullable | when the movie was fetched with the four columns above (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0015`; a movie with no facts at all has a value here and empty ones |
-| `videos_checked_at` | TEXT | nullable | when the movie was fetched with its videos (at import, or by the background job for older movies); `NULL` = never, so the movie is next in line for the job. Added in `0016`; a movie with no videos has a value here and no rows in `title_videos`. An import whose request for the original language's videos failed leaves it `NULL`, so the job tries again |
+| `facts_checked_at` | TEXT | nullable | when the movie was fetched with the four columns above (at import or a refresh); `NULL` = never (imported by an older version). Added in `0015`; a movie with no facts at all has a value here and empty ones |
+| `videos_checked_at` | TEXT | nullable | when the movie was fetched with its videos (at import or a refresh); `NULL` = never. Added in `0016`; a movie with no videos has a value here and no rows in `title_videos`. An import of a movie whose request for the original language's videos failed leaves it `NULL` and the stored videos as they were; a series is saved with its Russian and English videos instead (so its first open has trailers) and the other language's come back with the next refresh, which is due at once |
 | `kinds_set_at` | TEXT | nullable | when an administrator set the title's kinds by hand (`title_kinds`); `NULL` = they follow the automatic rule. Added in `0019` |
+| `refresh_due_at` | TEXT | not null, default `''`, indexed | when the catalog refresh fetches the title from TMDB again ([catalog-refresh.md](catalog-refresh.md)): set by the import and every refresh from the title's own data (a movie by its release date, a series by its status and its last and next episodes: in a day, a week or a month). The background job takes the titles whose time has come, earliest first. Added in `0021`, which set it to `refreshed_at` for every title already saved, so each is refreshed (and filled in) once after the update, the oldest first |
+| `refresh_error` | TEXT | not null, default `''` | why the last refresh of this title failed: `not_found` (TMDB no longer has it) or `wrong_answer` (TMDB answered about another title); `''` when it worked. The title keeps its data, and `refresh_due_at` is set to its usual interval. A refresh that works clears it. Added in `0021` |
+| `refresh_failed_at` | TEXT | nullable | when that refresh failed; `NULL` when `refresh_error` is `''`. Added in `0021` |
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at | kinds_set_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` | `NULL` |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at | kinds_set_at | refresh_due_at | refresh_error | refresh_failed_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` | `NULL` | `2026-12-31T10:00:00.140Z` | `''` | `NULL` |
 
 ### `series` — what only a TV series has
 
@@ -899,3 +905,4 @@ Example rows on a fresh database:
 | `0018_series_progress.sql` | `list_entries.status` also takes `watching` and `paused` (the table is rebuilt for the new `CHECK`); `episode_watches` |
 | `0019_title_kinds.sql` | `title_kinds` (live action, animation, anime, documentary) and `titles.kinds_set_at`; fills the kinds of the titles already in the catalog by the rule, from their English genres and original language |
 | `0020_user_management.sql` | `users.last_sign_in_at`; `password_resets` (the administrator's one-time links to set a new password) |
+| `0021_catalog_refresh.sql` | `titles.refresh_due_at` (when the catalog refresh fetches a title again; every title already saved is due once), `titles.refresh_error` and `titles.refresh_failed_at` (why and when its last refresh failed) |
