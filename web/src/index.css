@@ -179,6 +179,10 @@
   --media-border-radius: 0;
   --focus: var(--amber);
 }
+/* The skin's own keyboard ring is white by default; ours is amber (doubled class: it beats the skin's own rule). */
+.framepage-player.framepage-player {
+  --media-ring: var(--amber);
+}
 /* The skin tells captions on from off by the icon only; on, the button is amber. */
 .framepage-player .media-captions-button[data-active] {
   color: var(--amber);

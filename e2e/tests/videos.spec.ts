@@ -61,6 +61,8 @@ test('the trailer button opens the player with the official English trailer; not
   await expect(player(page)).toBeVisible()
   await expect(player(page).getByRole('heading', { name: 'Interstellar - Official Trailer' })).toBeVisible()
   await playing(player(page), 'enTrailer01')
+  // The skin's keyboard ring is amber, not its default white.
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.framepage-player')!).getPropertyValue('--media-ring').trim())).toBe('#ffb91f')
   // Only the player asks YouTube for anything: its script and the privacy-enhanced embed.
   await expect.poll(() => asked.length).toBeGreaterThan(0)
   expect(asked.filter((u) => !PLAYER.test(u))).toEqual([])
