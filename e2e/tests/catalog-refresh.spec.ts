@@ -117,8 +117,11 @@ async function openRow(page: Page) {
   const opened = await page.request.get(`/api/movies/${movieId(329865)}?lang=en`)
   expect(opened.status(), await opened.text()).toBe(200)
   await page.goto('/catalog')
+  // The filtered answer must be in before the row is used: it would replace a later mock.
+  const filtered = page.waitForResponse((r) => r.url().includes('/api/admin/catalog?') && r.url().includes('q=arrival'))
   await page.getByRole('searchbox', { name: 'Search the catalog' }).fill('arrival')
-  const row = page.getByRole('list', { name: 'Catalog' }).getByRole('listitem').filter({ hasText: 'Arrival' })
+  await filtered
+  const row =page.getByRole('list', { name: 'Catalog' }).getByRole('listitem').filter({ hasText: 'Arrival' })
   await expect(row).toHaveCount(1)
   return row
 }
