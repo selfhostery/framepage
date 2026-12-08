@@ -147,6 +147,21 @@ test('a title TMDB no longer has shows the error in its row', async ({ page }) =
   await expect(row).not.toContainText('Updated')
 })
 
+test('the refresh button keeps its place when the row carries an error', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const row = await openRow(page)
+  const button = row.getByRole('button', { name: 'Refresh from TMDB now' })
+  const before = await button.boundingBox()
+  const rows = await page.request.get('/api/admin/catalog?lang=en&q=arrival&offset=0&limit=1')
+  const first = (await rows.json()).items[0]
+  const failed = { ...first, refreshError: { code: 'not_found', at: '2026-12-05T10:00:00Z' }, nextRefreshAt: '2020-01-01T00:00:00Z' }
+  await page.route('**/api/admin/catalog/*/refresh?*', (route) => route.fulfill({ json: failed }))
+  await button.click()
+  await expect(row).toContainText('⚠ Not found on TMDB (')
+  const after = await button.boundingBox()
+  expect(after?.x).toBe(before?.x)
+})
+
 test('trouble with TMDB is a message and the row stays as it was', async ({ page }) => {
   const row = await openRow(page)
   const before = await row.innerText()
