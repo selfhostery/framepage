@@ -93,7 +93,7 @@ export function PreviewDialog({
           type="button"
           aria-label={t('preview.close')}
           onClick={onClose}
-          className="absolute top-3 right-3 z-10 grid size-9 place-items-center rounded-full bg-black/50 text-lg text-white"
+          className="absolute top-3 right-3 z-10 grid size-9 place-items-center rounded-full bg-black/50 text-lg text-white focus-visible:shadow-[0_0_0_6px_var(--brand)] [--focus:var(--amber)]"
         >
           ×
         </button>

@@ -127,7 +127,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
           autoComplete="off"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="min-h-11 w-full max-w-md flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-[15px] outline-none focus:border-focus focus:ring-3 focus:ring-focus/30"
+          className="min-h-11 w-full max-w-md flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-[15px] outline-none focus:border-focus focus:ring-3 focus:ring-focus/50"
         />
         {total !== undefined && <span className="text-sm text-muted">{t(series ? 'catalog.countSeries' : 'catalog.count', { n: total })}</span>}
       </div>

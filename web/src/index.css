@@ -31,6 +31,7 @@
   --focus-theme: #071a33;
   --focus-inverse: #ffb91f;
   --focus: var(--focus-theme);
+  --focus-halo: #ffffff;
   color-scheme: light;
 }
 
@@ -56,6 +57,7 @@
     --focus-theme: #ffb91f;
     --focus-inverse: #071a33;
     --focus: var(--focus-theme);
+    --focus-halo: #071a33;
     color-scheme: dark;
   }
 }
@@ -81,6 +83,7 @@
   --focus-theme: #ffb91f;
   --focus-inverse: #071a33;
   --focus: var(--focus-theme);
+  --focus-halo: #071a33;
   color-scheme: dark;
 }
 
