@@ -30,9 +30,10 @@ Still to do:
 
 The plan — what Plex offers, data, sync rules, screens and the order of the pull requests: [media-servers.md](media-servers.md).
 
-- **Linking:** you connect your own Plex account, or the administrator who owns a Plex server matches its accounts to Framepage users.
-- **What you have:** a title page says when the title is on a server you can open, and opens it there — kept up to date by an hourly library scan, never asked while a page opens.
-- **What you watched:** what you start or finish in Plex becomes *Watching* or *Watched* within a couple of minutes (polling, no webhooks), episodes are ticked, ratings come over when you have none of your own, and every play Plex reports is kept with its date and server (for an account the administrator linked, finished plays only). Movies get the *Watching* status for this, also by hand.
+- **Plex never changes your list by itself:** what it would change comes as suggestions you accept or decline — on the title's page, behind a bell in the navigation, and on a sync screen that previews the changes (also on the first connection).
+- **Linking:** you connect your own Plex account, or the administrator who owns a Plex server offers to link an account on it to you, and you accept or decline.
+- **What you have:** a title page says when the title is on a server you can open, and opens it there; My list filters by it — kept up to date by an hourly library scan, never asked while a page opens.
+- **What you watched:** plays, episodes and ratings in Plex become suggestions within a couple of minutes (polling, no webhooks); Plex's rating and progress are shown beside yours; every play Plex reports is kept with its date and server (for an account the administrator linked, finished plays only). Movies get the *Watching* status, also by hand.
 
 ## 4. History and import
 
