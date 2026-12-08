@@ -68,13 +68,15 @@ export function ScrollManager() {
         window.scrollTo(0, 0)
         return
       }
-      let tries = 0
+      const deadline = performance.now() + 3000
       let frame = 0
       const cancel = () => window.cancelAnimationFrame(frame)
       const attempt = () => {
         window.scrollTo(0, target)
-        // The page may still be loading: try again until it is tall enough (about 3 s at most).
-        if (Math.abs(window.scrollY - target) > 1 && ++tries < 180) frame = window.requestAnimationFrame(attempt)
+        // No scroll event comes when the position doesn't change, so note it here.
+        current.current.y = window.scrollY
+        // The page may still be loading: try again until it is tall enough (3 s at most).
+        if (Math.abs(window.scrollY - target) > 1 && performance.now() < deadline) frame = window.requestAnimationFrame(attempt)
       }
       attempt()
       // A person scrolling by hand wins.
