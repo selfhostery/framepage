@@ -204,6 +204,11 @@ test.describe('medium', () => {
         const [text, h, lh] = await label.evaluate((el) => [el.textContent, el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).lineHeight)])
         expect(h, String(text)).toBeLessThanOrEqual(Number(lh) * 1.5)
       }
+      // The short labels outside the Catalog group differ, and so do the names of all links.
+      const own = await nav.locator('li > a > span:last-child').evaluateAll((els) => els.filter((el) => !el.closest('[role=group]')).map((el) => el.textContent))
+      expect(new Set(own).size).toBe(own.length)
+      const names = await nav.getByRole('link').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+      expect(new Set(names).size).toBe(names.length)
     })
   })
 

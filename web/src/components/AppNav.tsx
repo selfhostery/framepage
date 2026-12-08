@@ -174,26 +174,32 @@ export function Sidebar({ user }: { user: User }) {
   )
 }
 
+/** A rail label longer than this (in characters) is set in a smaller type. */
+const LONG_RAIL_LABEL = 9
+
 /**
- * A label under a rail icon. The rail is narrow, so a long word wraps inside
- * the item instead of running out of it: hyphenated where the browser knows
- * the language (or at a soft hyphen in the text), else broken anywhere.
+ * A label under a rail icon. The rail is narrow, so a long word is set in a
+ * smaller type to stay whole; only if it still doesn't fit does it wrap inside
+ * the item instead of running out of it (hyphenated where the browser knows
+ * the language, else broken anywhere).
  */
-function RailLabel({ children }: { children: ReactNode }) {
-  return <span className="w-full text-center leading-tight hyphens-auto [overflow-wrap:anywhere]">{children}</span>
+function RailLabel({ children }: { children: string }) {
+  // A long word is set smaller instead of being broken in the middle; the others keep the size.
+  const long = children.length > LONG_RAIL_LABEL
+  return <span className={cn('w-full text-center leading-tight hyphens-auto [overflow-wrap:anywhere]', long && 'text-[9px] tracking-tight')}>{children}</span>
 }
 
 /**
  * A rail item. Its short label may break with a soft hyphen, which would end up
  * in the link's name (voice control, screen readers): the name is the full label.
  */
-function RailItem({ to, icon: I, active, label, children }: { to: string; icon: Icon; active: boolean; label: string; children: ReactNode }) {
+function RailItem({ to, icon: I, active, label, children }: { to: string; icon: Icon; active: boolean; label: string; children: string }) {
   return (
     <Link
       to={to}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={cn('flex min-h-11 w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold [&_svg]:size-5', active ? activeClass : 'text-muted hover:bg-raised hover:text-text')}
+      className={cn('flex min-h-11 w-full flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-[11px] font-semibold [&_svg]:size-5', active ? activeClass : 'text-muted hover:bg-raised hover:text-text')}
     >
       <I strokeWidth={1.75} aria-hidden="true" />
       <RailLabel>{children}</RailLabel>
@@ -214,7 +220,7 @@ export function Rail({ user }: { user: User }) {
       <div className="py-3">
         <Brand iconOnly />
       </div>
-      <nav aria-label={t('nav.label')} className="min-h-0 w-full flex-1 overflow-y-auto px-2">
+      <nav aria-label={t('nav.label')} className="min-h-0 w-full flex-1 overflow-y-auto px-1">
         <ul className="space-y-0.5">
           <li>
             <RailItem to="/" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
