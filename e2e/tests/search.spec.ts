@@ -32,7 +32,7 @@ test('typing shows results right under the field, in one list', async ({ page })
   await expect(results(page).getByRole('group')).toHaveCount(0)
   await expect(results(page)).not.toContainText('Searching…')
   await expect(results(page)).not.toContainText('TMDB')
-  await expect(row(page, 'Interstellar').getByRole('link')).toHaveCount(0)
+  await expect(row(page, 'Interstellar').getByRole('link')).toHaveAttribute('href', moviePath(157336)) // a real link, but not a stop for Tab
   await expect(page).toHaveURL(/\/$/) // still on the same page
 
   await search(page).fill('nothing like this at all')
@@ -217,6 +217,23 @@ test('says so when adding fails, and the button works again', async ({ page }) =
   await expect(myList(page)).toHaveCount(0)
 })
 
+test('a result is a real link: Ctrl+click opens a new tab and leaves the results; "+ Add" is not inside the link', async ({ page, context }) => {
+  await signInAs(page, 'searcher')
+  await page.goto('/')
+  await search(page).fill('spirited')
+  const link = row(page, 'Spirited Away').getByRole('link')
+  await expect(link).toHaveAttribute('href', moviePath(129))
+  await expect(link.getByRole('button')).toHaveCount(0)
+  const opened = context.waitForEvent('page')
+  await link.click({ modifiers: ['ControlOrMeta'] })
+  const tab = await opened
+  await tab.waitForURL(new RegExp(`${moviePath(129)}$`))
+  await expect(tab.getByRole('heading', { level: 1, name: 'Spirited Away' })).toBeVisible()
+  await tab.close()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(results(page)).toBeVisible()
+})
+
 test('a movie that cannot be loaded says so neutrally and points to the administrator', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.route('**/api/movies/*', (route) =>
@@ -248,6 +265,25 @@ test('a movie the catalog may lack: its page waits for the import, then shows th
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the results are as wide as the screen: tabs do not overlap and the title is not hidden by "+ Add"', async ({ page }) => {
+    await signInAs(page, 'searcher')
+    await page.goto('/')
+    await search(page).fill('spirited')
+    await expect(row(page, 'Spirited Away')).toBeVisible()
+    const list = (await results(page).boundingBox())!
+    expect(list.x).toBeGreaterThanOrEqual(0)
+    expect(list.x + list.width).toBeLessThanOrEqual(390)
+    expect(list.width).toBeGreaterThan(350)
+    const tabs = await page.getByRole('group', { name: 'What to search' }).getByRole('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+    for (let i = 1; i < tabs.length; i++) expect(tabs[i].left).toBeGreaterThanOrEqual(tabs[i - 1].right - 0.5)
+    const title = row(page, 'Spirited Away').getByText('Spirited Away', { exact: true })
+    const add = row(page, 'Spirited Away').getByRole('button', { name: '+ Add' })
+    const t = (await title.boundingBox())!
+    const a = (await add.boundingBox())!
+    expect(t.width).toBeGreaterThan(80)
+    expect(t.x + t.width).toBeLessThanOrEqual(a.x)
+  })
 
   test('a tap or Enter on a result opens the page and closes the results', async ({ page }) => {
     await signInAs(page, 'searcher')
