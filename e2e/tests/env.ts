@@ -210,6 +210,7 @@ export const ACCOUNT_KEYS = [
   // dialog-focus.spec.ts
   'focusMovie',
   'focusAdd',
+  'focusAddPlain',
   'focusSeries',
   'focusTokens',
   'focusRemove',

@@ -189,6 +189,38 @@ test('"Add to my list ▾": the focus moves on to the status that takes its plac
   })
 })
 
+test('"Add to my list" itself: the focus moves on to the status too, for a movie and a series', async ({ page }) => {
+  await start(page, 'focusAddPlain')
+  await removeMovie(page, ARRIVAL)
+  const seriesId = seriesPath(SEVERANCE).split('/').pop()!
+  const gone = await page.request.delete(`/api/list/${seriesId}`, { headers: JSON_HEADERS })
+  expect([200, 204, 404], await gone.text()).toContain(gone.status())
+
+  for (const [what, open, toolbar] of [
+    ['a movie', () => gotoMovie(page, ARRIVAL), 'My movie'],
+    ['a series', () => page.goto(seriesPath(SEVERANCE)), 'My series'],
+  ] as const) {
+    for (const phone of [false, true]) {
+      await test.step(`${what}${phone ? ' on a phone' : ''}`, async () => {
+        await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 800 })
+        await open()
+        const scope = phone ? page.getByRole('toolbar', { name: toolbar }) : page.getByRole('region', { name: 'Mine' })
+        const add = scope.getByRole('button', { name: 'Add to my list', exact: true })
+        // One line, not wrapped (the bar is narrow).
+        const box = await add.boundingBox()
+        expect(box!.height).toBeLessThan(48)
+        await add.click()
+        const status = scope.getByRole('button', { name: /^Status / })
+        await expect(status).toBeVisible()
+        await expectFocused(page, status)
+        // Back to "not in the list" for the next round.
+        await removeMovie(page, ARRIVAL)
+        await page.request.delete(`/api/list/${seriesId}`, { headers: JSON_HEADERS })
+      })
+    }
+  }
+})
+
 test('"Remove from my list": the focus moves on to "Add to my list" that takes its place', async ({ page }) => {
   await start(page, 'focusRemove')
   await removeMovie(page, ARRIVAL)

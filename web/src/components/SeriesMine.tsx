@@ -279,7 +279,7 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
       {s.entry ? <BarStatus series={s} entry={s.entry} /> : <BarAdd series={s} />}
-      {n && (
+      {n && s.entry && (
         <Button disabled={next.pending} onClick={() => next.mark(n)} className="min-h-11 shrink-0 gap-1.5">
           <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />
           {t('series.markNext', { code: code(n) })}
@@ -301,14 +301,13 @@ function BarAdd({ series: s }: { series: Series }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <FormError>{adding.error}</FormError>
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-sm text-muted">{t('series.notInListShort')}</span>
-        {adding.pending ? (
-          <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
-        ) : (
-          <AddToListButton statuses={SERIES_STATUSES} onAdd={adding.add} />
-        )}
-      </div>
+      {/* The hint is for screen readers only: the bar has no room for it next to the button. */}
+      <span className="sr-only">{t('series.notInListShort')}</span>
+      {adding.pending ? (
+        <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
+      ) : (
+        <AddToListButton statuses={SERIES_STATUSES} onAdd={adding.add} />
+      )}
     </div>
   )
 }
