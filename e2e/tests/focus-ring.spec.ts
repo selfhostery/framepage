@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { movieId } from './env'
+import { movieId, seriesPath } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
 // The keyboard focus ring (web/src/index.css, the --focus token): navy in the light
@@ -115,3 +115,21 @@ test('the trailer player is on a dark ground and its ring is amber in the light 
   expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
   expect((await activeOutline(page)).color).toBe(AMBER)
 })
+
+// Inside a box that clips (overflow) the ring is drawn inward, so it is not cut off.
+for (const scheme of ['light', 'dark'] as const) {
+  test(`${scheme} theme: season tabs and rating cards draw the ring inward`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    const offset = (el: Locator) => el.evaluate((n) => parseFloat(getComputedStyle(n).outlineOffset))
+
+    await page.goto(`${seriesPath(63)}/seasons/1`)
+    const tab = page.getByRole('navigation', { name: 'Seasons' }).getByRole('link').first()
+    await tabTo(page, tab)
+    expect(await offset(tab)).toBeLessThan(0)
+
+    await gotoMovie(page, 157336)
+    const card = page.getByRole('link', { name: /^TMDB \d/ })
+    await tabTo(page, card)
+    expect(await offset(card)).toBeLessThan(0)
+  })
+}

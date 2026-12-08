@@ -284,7 +284,7 @@ export function PosterPicker({
                           type="button"
                           aria-label={t('poster.zoom')}
                           onClick={() => setViewing(i)}
-                          className="absolute top-1.5 left-1.5 grid size-[30px] cursor-zoom-in place-items-center rounded-lg bg-black/70 text-white hover:bg-black/90"
+                          className="absolute top-1.5 left-1.5 grid size-[30px] cursor-zoom-in place-items-center rounded-lg bg-black/70 text-white hover:bg-black/90 focus-visible:shadow-[0_0_0_6px_white]"
                         >
                           <ZoomIcon />
                         </button>

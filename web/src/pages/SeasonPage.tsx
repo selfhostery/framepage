@@ -104,7 +104,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
             to={`/series/${s.id}/seasons/${se.number}`}
             aria-current={se.number === season.number ? 'page' : undefined}
             className={cn(
-              'relative inline-flex min-h-11 shrink-0 items-center px-3.5 text-sm font-semibold whitespace-nowrap',
+              'relative inline-flex min-h-11 shrink-0 items-center px-3.5 focus-visible:-outline-offset-2 text-sm font-semibold whitespace-nowrap',
               se.number === season.number ? 'text-text after:absolute after:inset-x-2.5 after:-bottom-px after:h-[3px] after:rounded-t after:bg-amber' : 'text-muted hover:text-text',
             )}
           >
