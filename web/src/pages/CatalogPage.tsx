@@ -170,7 +170,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
                 aria-busy={refresh.isPending && refresh.variables === m.id}
                 onClick={() => refresh.mutate(m.id, { onError: (e) => toast.show(refreshErrorMessage(t, e)) })}
               >
-                <RefreshCw className={refresh.isPending && refresh.variables === m.id ? 'animate-spin' : undefined} aria-hidden />
+                <RefreshCw className={refresh.isPending && refresh.variables === m.id ? 'motion-safe:animate-spin' : undefined} aria-hidden />
               </Button>
               <div className="order-last flex basis-full flex-wrap items-center gap-x-3 text-xs text-muted sm:order-none sm:basis-auto sm:shrink-0 sm:flex-col sm:items-end sm:gap-x-0 sm:text-right">
                 {series && <SeriesStateChip status={(m as CatalogSeriesItem).status} />}

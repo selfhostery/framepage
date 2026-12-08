@@ -28,11 +28,13 @@ export function RefreshPanel() {
   const onRun = () => {
     const wasRunning = status.data?.running ?? false
     run.mutate(undefined, {
-      onSuccess: () => {
-        // Ask again every few seconds for half a minute; after that only while a round runs.
+      onSettled: () => {
+        // Ask again every few seconds for half a minute (also after a network error, the round may have started); after that only while a round runs.
         setPolling(true)
         window.clearTimeout(stopPolling.current)
         stopPolling.current = window.setTimeout(() => setPolling(false), POLL_AFTER_RUN_MS)
+      },
+      onSuccess: () => {
         toast.show(t(wasRunning ? 'refresh.alreadyRunning' : 'refresh.started'))
       },
       onError: (e) => toast.show(refreshErrorMessage(t, e)),
