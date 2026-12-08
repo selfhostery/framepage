@@ -20,6 +20,7 @@ type adminUserBody struct {
 	CreatedAt    string  `json:"createdAt"`
 	LastSignInAt *string `json:"lastSignInAt"`
 	Titles       int     `json:"titles"`
+	BlockedAt    *string `json:"blockedAt"`
 }
 
 type adminUsersBody struct {

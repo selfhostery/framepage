@@ -131,3 +131,57 @@ test('deleting an account asks first, then the account is gone', async ({ page, 
   await expect(v.getByRole('alert')).toHaveText('Wrong e-mail or password.')
   await visitor.close()
 })
+
+test('blocking asks first, signs the user out, and the sign-in says so only with the right password; unblocking lets them in', async ({ page, browser }) => {
+  const key: AccountKey = 'usersBlock'
+  // The user is signed in in another browser.
+  const device = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  const devicePage = await device.newPage()
+  const a = await signInAs(devicePage, key)
+  await devicePage.goto('/')
+  await expect(devicePage.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+
+  await openUsers(page, a.email)
+  // An administrator has no Block button.
+  await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(ADMIN.email)
+  await expect(row(page, ADMIN.email)).toBeVisible()
+  await expect(row(page, ADMIN.email).getByRole('button', { name: /^Block / })).toHaveCount(0)
+  await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(a.email)
+  await expect(page.getByText('1 user', { exact: true })).toBeVisible()
+
+  // Cancel keeps the account as it was.
+  const block = row(page, a.email).getByRole('button', { name: `Block ${a.email}` })
+  await block.click()
+  const ask = page.getByRole('dialog', { name: `Block ${a.email}?` })
+  await expect(ask).toContainText('The list, ratings and history are kept.')
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(ask).toBeHidden()
+  await expect(block).toBeFocused()
+  await expect(row(page, a.email)).not.toContainText('Blocked')
+
+  await block.click()
+  await ask.getByRole('button', { name: 'Block account' }).click()
+  await expect(page.getByText(`${a.email} is blocked`)).toBeVisible()
+  await expect(row(page, a.email)).toContainText('Blocked')
+  await expect(row(page, a.email)).toContainText('blocked ')
+  await expect(row(page, a.email).getByRole('button', { name: `Unblock ${a.email}` })).toBeVisible()
+
+  // The user's next action sends them to sign in.
+  await devicePage.reload()
+  await expect(devicePage.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+
+  // A wrong password gets the usual answer; the right one says the account is blocked.
+  await signInWithForm(devicePage, a.email, newPassword())
+  await expect(devicePage.getByRole('alert')).toHaveText('Wrong e-mail or password.')
+  await signInWithForm(devicePage, a.email, a.password)
+  await expect(devicePage.getByRole('alert')).toHaveText('Your account is blocked. Contact the administrator.')
+  await expect(devicePage.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+
+  // Unblocking: the same sign-in works.
+  await row(page, a.email).getByRole('button', { name: `Unblock ${a.email}` }).click()
+  await expect(page.getByText(`${a.email} is unblocked`)).toBeVisible()
+  await expect(row(page, a.email)).not.toContainText('Blocked')
+  await signInWithForm(devicePage, a.email, a.password)
+  await expect(devicePage.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+  await device.close()
+})

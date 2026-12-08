@@ -168,7 +168,8 @@ func (s *server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 
 // userByAccessToken is what the MCP endpoint uses to sign a request in: the
 // account and the record (with its scopes) of a live token. An unknown,
-// deleted or expired token is store.ErrNotFound. Using a token records the
+// deleted or expired token is store.ErrNotFound, a token of a blocked account
+// store.ErrBlocked. Using a token records the
 // time (at most once an hour); a failure to record it never refuses the
 // request.
 func (s *server) userByAccessToken(ctx context.Context, token string) (store.User, store.AccessToken, error) {
@@ -179,6 +180,9 @@ func (s *server) userByAccessToken(ctx context.Context, token string) (store.Use
 	u, t, err := s.Store.UserByAccessToken(ctx, auth.HashToken(token), now)
 	if err != nil {
 		return store.User{}, store.AccessToken{}, err
+	}
+	if u.BlockedAt != nil {
+		return store.User{}, store.AccessToken{}, store.ErrBlocked // the token stays, it just doesn't work
 	}
 	if err := s.Store.TouchAccessToken(ctx, t.ID, now); err != nil {
 		s.Logger.Warn("access token last-used not saved", "token_id", t.ID, "err", err)

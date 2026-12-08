@@ -14,6 +14,8 @@ export interface AdminUser {
   lastSignInAt: string | null
   /** How many titles are on the user's list. */
   titles: number
+  /** When the administrator blocked the account; null = not blocked. */
+  blockedAt: string | null
 }
 
 export interface AdminUsersPage {
@@ -53,6 +55,16 @@ export function useDeleteUser() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/admin/users/${id}`, { method: 'DELETE' }),
+    onSettled: () => qc.invalidateQueries({ queryKey: usersKey }),
+  })
+}
+
+/** Block (or unblock) an account; blocking also ends its sessions at once. */
+export function useBlockUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { id: number; block: boolean }) =>
+      api<void>(`/admin/users/${input.id}/${input.block ? 'block' : 'unblock'}`, post()),
     onSettled: () => qc.invalidateQueries({ queryKey: usersKey }),
   })
 }

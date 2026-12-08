@@ -8,6 +8,8 @@ type TFunction = ReturnType<typeof useTranslation>['t']
 export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof NetworkError) return t('error.network')
   if (err instanceof ApiError && err.code === 'invalid_credentials') return t('error.invalid_credentials')
+  if (err instanceof ApiError && err.code === 'account_blocked') return t('error.account_blocked')
+  if (err instanceof ApiError && err.code === 'cannot_block_admin') return t('error.cannot_block_admin')
   if (err instanceof ApiError && err.code === 'too_many_attempts') {
     // The server says how long to wait, in seconds; show whole minutes, rounded up.
     return t('error.too_many_attempts', { n: Math.max(1, Math.ceil(err.retryAfter / 60)) })

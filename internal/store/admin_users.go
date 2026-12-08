@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// ErrAdminProtected: administrators can't be blocked.
+var ErrAdminProtected = errors.New("store: an administrator can't be blocked")
+
 // ErrLastAdmin: the account is the only administrator, so it can't be deleted.
 var ErrLastAdmin = errors.New("store: the last administrator can't be deleted")
 
@@ -46,12 +49,19 @@ func (s *Store) UsersPage(ctx context.Context, query string, offset, limit int) 
 	for rows.Next() {
 		var r UserRow
 		var created string
-		var last sql.NullString
-		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.PasswordHash, &r.Role, &r.Locale, &r.Theme, &created, &last, &r.Titles); err != nil {
+		var last, blocked sql.NullString
+		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.PasswordHash, &r.Role, &r.Locale, &r.Theme, &created, &blocked, &last, &r.Titles); err != nil {
 			return nil, 0, err
 		}
 		if r.CreatedAt, err = parseTime(created); err != nil {
 			return nil, 0, fmt.Errorf("user %d created_at: %w", r.ID, err)
+		}
+		if blocked.Valid {
+			t, err := parseTime(blocked.String)
+			if err != nil {
+				return nil, 0, fmt.Errorf("user %d blocked_at: %w", r.ID, err)
+			}
+			r.BlockedAt = &t
 		}
 		if last.Valid {
 			t, err := parseTime(last.String)
@@ -174,4 +184,52 @@ func (s *Store) DeleteExpiredPasswordResets(ctx context.Context, now time.Time) 
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// BlockUser blocks an account: it records when (kept if already blocked) and
+// deletes every session of the account, in one transaction, so the user is
+// signed out at their next action. Access tokens stay, they are just refused
+// while the account is blocked. Data is untouched. ErrNotFound when there is
+// no such account, ErrAdminProtected for an administrator (decided in the same
+// statement as the block).
+func (s *Store) BlockUser(ctx context.Context, id int64, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
+		UPDATE users SET blocked_at = COALESCE(blocked_at, ?) WHERE id = ? AND role <> 'admin'`,
+		formatTime(now), id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		tx.Rollback()
+		if _, err := s.UserByID(ctx, id); err != nil {
+			return err // ErrNotFound
+		}
+		return ErrAdminProtected
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UnblockUser lifts the block (nothing to do for an account that isn't
+// blocked). ErrNotFound when there is no such account.
+func (s *Store) UnblockUser(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET blocked_at = NULL WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	return ErrNotFound
 }

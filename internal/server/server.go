@@ -34,6 +34,8 @@ type DataStore interface {
 
 	UsersPage(ctx context.Context, query string, offset, limit int) ([]store.UserRow, int, error)
 	DeleteUser(ctx context.Context, id int64) error
+	BlockUser(ctx context.Context, id int64, now time.Time) error
+	UnblockUser(ctx context.Context, id int64) error
 	CreatePasswordReset(ctx context.Context, userID int64, tokenHash string, now, expires time.Time) error
 	UserByPasswordReset(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
 	ResetPassword(ctx context.Context, tokenHash, passwordHash string, now time.Time) (store.User, error)
@@ -183,6 +185,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/admin/refresh/run", s.requireAdmin(http.HandlerFunc(s.handleRunRefresh)))
 	mux.Handle("GET /api/admin/users", s.requireAdmin(http.HandlerFunc(s.handleAdminUsers)))
 	mux.Handle("DELETE /api/admin/users/{id}", s.requireAdmin(http.HandlerFunc(s.handleDeleteUser)))
+	mux.Handle("POST /api/admin/users/{id}/block", s.requireAdmin(http.HandlerFunc(s.handleBlockUser)))
+	mux.Handle("POST /api/admin/users/{id}/unblock", s.requireAdmin(http.HandlerFunc(s.handleUnblockUser)))
 	mux.Handle("POST /api/admin/users/{id}/password-reset", s.requireAdmin(http.HandlerFunc(s.handleCreatePasswordReset)))
 	mux.Handle("GET /api/admin/people", s.requireAdmin(http.HandlerFunc(s.handleAdminPeople)))
 
