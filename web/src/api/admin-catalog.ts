@@ -168,7 +168,8 @@ export function useRefreshTitle(type: CatalogType) {
     mutationFn: (id: string) => api<CatalogItem>(`/admin/catalog/${id}/refresh?lang=${lang}`, post()),
     onSuccess: async (row) => {
       // A "Show more" still in flight would otherwise bring back the old row.
-      await qc.cancelQueries({ queryKey: ['admin', 'catalog', type] })
+      // Searches still loading for the first time have nothing to restore, so they go on.
+      await qc.cancelQueries({ queryKey: ['admin', 'catalog', type], predicate: (q) => q.state.data !== undefined })
       qc.setQueriesData<InfiniteData<CatalogPage>>({ queryKey: ['admin', 'catalog', type] }, (data) =>
         data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === row.id ? row : m)) })) },
       )

@@ -334,7 +334,7 @@ export const en = {
   'refresh.howSeries': 'Series with an episode in the last 30 days or the next one within 30 days: daily.',
   'refresh.howEnded': 'Series that ended or were canceled: monthly.',
   'refresh.howOther': 'Other series (between seasons, announced, in production): weekly.',
-  'refresh.howKept': 'Refreshed: titles, overviews, posters, dates, ratings, cast and crew, videos, franchises, and for a series its seasons and episodes. Kept as they are: a user’s own poster choice, kinds the administrator set by hand, everything personal. People’s pages and the IMDb, Rotten Tomatoes and Metacritic ratings are not part of it.',
+  'refresh.howKept': 'Refreshed: titles, overviews, posters, dates, ratings, cast and crew, videos, franchises, and for a series its seasons and episodes. Kept as they are: a user’s own poster choice, kinds the administrator set by hand, everything personal (only an episode TMDB has deleted goes, with its watched marks). People’s pages and the IMDb, Rotten Tomatoes and Metacritic ratings are not part of it.',
   'refresh.howLimits': 'A round goes through the titles that are due, 2 seconds apart, every ten minutes. If TMDB slows down, doesn’t answer or refuses the key, the round stops and the next one goes on. Opening a page never waits for it.',
   'catalog.more': 'Show more',
   'catalog.searchPeople': 'Search people',
