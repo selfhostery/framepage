@@ -111,6 +111,10 @@ func New(baseURL, token string, opt Options) (*Client, error) {
 // identityTimeout bounds the check of a new plain http connection.
 const identityTimeout = 5 * time.Second
 
+// identityResponseBytes bounds the whole identity answer, headers included,
+// before it is parsed (the body keeps its own 1 MiB limit).
+const identityResponseBytes = 1<<20 + 64<<10
+
 // identityCheck asks path (the server's /identity) over a new plain http
 // connection, without the token, and lets the connection be used only when
 // the expected machine id answers and the connection stays open.
@@ -132,7 +136,7 @@ func identityCheck(path string, opt Options) mediaserver.VerifyConn {
 		if err := req.Write(conn); err != nil {
 			return mediaserver.ErrUnavailable
 		}
-		br := bufio.NewReader(conn)
+		br := bufio.NewReader(io.LimitReader(conn, identityResponseBytes))
 		resp, err := http.ReadResponse(br, req)
 		if err != nil {
 			return mediaserver.ErrUnavailable
