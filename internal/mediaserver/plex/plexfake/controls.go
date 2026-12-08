@@ -1,0 +1,178 @@
+package plexfake
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+)
+
+// Control is the body of the test controls (POST /fake/plex/play, /rate,
+// /delete, as JSON).
+type Control struct {
+	Server  string `json:"server"`  // "home" or "other"
+	Account string `json:"account"` // "owner" or "friend" (plex.tv accounts); not for delete
+	Key     string `json:"key"`     // the item's ratingKey
+	// Play: how far it was played, 0 to 1; 0 or 1 is a finished play.
+	Progress float64 `json:"progress"`
+	// Play: a manual "mark as watched": counts, but no history row.
+	Manual bool `json:"manual"`
+	// Rate: 0 to 10, or null to remove the rating.
+	Rating *float64 `json:"rating"`
+	// At is the Unix time of the play or the rating; 0 for now.
+	At int64 `json:"at"`
+}
+
+func (f *Fake) controls(mux *http.ServeMux) {
+	mux.HandleFunc("GET /fake/plex/tokens", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, KnownTokens())
+	})
+	control := func(name string, apply func(*Fake, Control) error) {
+		mux.HandleFunc("POST /fake/plex/"+name, func(w http.ResponseWriter, r *http.Request) {
+			var c Control
+			body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+			if err := json.Unmarshal(body, &c); err != nil {
+				controlError(w, "bad_json", "the body is not JSON")
+				return
+			}
+			if err := apply(f, c); err != nil {
+				controlError(w, "invalid", err.Error())
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+	control("play", (*Fake).Play)
+	control("rate", (*Fake).Rate)
+	control("delete", (*Fake).Delete)
+}
+
+// controlError answers a refused control in the project's error shape.
+func controlError(w http.ResponseWriter, code, message string) {
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": code, "message": message}})
+}
+
+// target finds the server, the item and the server's id of the account.
+func (f *Fake) target(c Control, needAccount bool) (*server, *item, string, error) {
+	s := f.servers[c.Server]
+	if s == nil {
+		return nil, nil, "", errors.New("unknown server")
+	}
+	it := s.items[c.Key]
+	if it == nil {
+		return nil, nil, "", errors.New("unknown item")
+	}
+	if !needAccount {
+		return s, it, "", nil
+	}
+	var plexID int
+	switch c.Account {
+	case "owner":
+		plexID = OwnerID
+	case "friend":
+		plexID = FriendID
+	default:
+		return nil, nil, "", errors.New("unknown account")
+	}
+	acct := strconv.Itoa(plexID)
+	if plexID == s.ownerPlexID {
+		acct = "1"
+	}
+	if !s.canOpen(acct, it.lib) {
+		return nil, nil, "", errors.New("the account can't open this item")
+	}
+	return s, it, acct, nil
+}
+
+func (f *Fake) at(c Control) int64 {
+	if c.At > 0 {
+		return c.At
+	}
+	return f.Now().Unix()
+}
+
+// Play plays a movie or an episode, as a player reporting to Plex would: a
+// finished play (Progress 0 or 1) counts and makes a history row (unless
+// Manual); a play in progress keeps its position.
+func (f *Fake) Play(c Control) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, it, acct, err := f.target(c, true)
+	if err != nil {
+		return err
+	}
+	if it.typ == "show" {
+		return errors.New("play an episode, not a show")
+	}
+	if c.Progress < 0 || c.Progress > 1 {
+		return errors.New("progress is 0 to 1")
+	}
+	at := f.at(c)
+	st := s.setState(acct, it.key)
+	st.lastViewedAt = at
+	if c.Progress > 0 && c.Progress < 1 {
+		st.viewOffset = int64(c.Progress * float64(it.duration))
+		return nil
+	}
+	st.viewCount++
+	st.viewOffset = 0
+	if !c.Manual {
+		row := historyRow{id: len(s.history) + 1, itemKey: it.key, it: *it, viewedAt: at, accountID: acct}
+		if sh := s.items[it.show]; sh != nil {
+			row.showTitle = sh.title
+		}
+		s.history = append(s.history, row)
+	}
+	return nil
+}
+
+// Rate sets the account's rating of an item, or removes it (Rating nil).
+func (f *Fake) Rate(c Control) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, it, acct, err := f.target(c, true)
+	if err != nil {
+		return err
+	}
+	st := s.setState(acct, it.key)
+	if c.Rating == nil {
+		st.rating, st.lastRatedAt = nil, 0
+		return nil
+	}
+	if *c.Rating < 0 || *c.Rating > 10 {
+		return errors.New("rating is 0 to 10")
+	}
+	v := *c.Rating
+	st.rating, st.lastRatedAt = &v, f.at(c)
+	return nil
+}
+
+// Delete removes an item (a show with its episodes) from the server: it is
+// gone from every list, and its history rows lose their item key.
+func (f *Fake) Delete(c Control) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, it, _, err := f.target(c, false)
+	if err != nil {
+		return err
+	}
+	gone := map[string]bool{it.key: true}
+	for k, e := range s.items {
+		if e.show == it.key {
+			gone[k] = true
+		}
+	}
+	for k := range gone {
+		delete(s.items, k)
+		for _, states := range s.states {
+			delete(states, k)
+		}
+	}
+	for i := range s.history {
+		if gone[s.history[i].itemKey] {
+			s.history[i].itemKey = ""
+		}
+	}
+	return nil
+}
