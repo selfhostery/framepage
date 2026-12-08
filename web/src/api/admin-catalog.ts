@@ -166,7 +166,9 @@ export function useRefreshTitle(type: CatalogType) {
   return useMutation({
     // The row comes back in the language the lists are shown in.
     mutationFn: (id: string) => api<CatalogItem>(`/admin/catalog/${id}/refresh?lang=${lang}`, post()),
-    onSuccess: (row) => {
+    onSuccess: async (row) => {
+      // A "Show more" still in flight would otherwise bring back the old row.
+      await qc.cancelQueries({ queryKey: ['admin', 'catalog', type] })
       qc.setQueriesData<InfiniteData<CatalogPage>>({ queryKey: ['admin', 'catalog', type] }, (data) =>
         data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === row.id ? row : m)) })) },
       )
