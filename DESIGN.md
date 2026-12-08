@@ -108,7 +108,8 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 
 - **Library by type:** Movies, TV Series, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). Anime has no item: it is a kind of movie or series, found with the kind filter. **Administration** (administrators only): **Catalog** with one entry per type and People, then **Users**. **Server settings** (administrators) is in the account menu. The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
-- **medium:** an icon rail (~76 px) with short labels; a label too long for its item wraps inside it (hyphenated, or at a soft hyphen in the text), never past the highlight.
+- **One structure everywhere:** the same items in the same order on every size class — Library (Movies, TV Series, Manga, Books), then for administrators Administration: Catalog with **Movies**, **People** and **TV Series** as separate items (with their counts where there is room), then Users. A page never repeats the menu as tabs: the catalog page has a title naming its section (*Catalog · Movies*), and the current item of the menu is marked.
+- **medium:** an icon rail (~76 px) with short labels; the administration part sits under a hairline, a small **Catalog** caption over three icons (Movies, People, Series; each named *Catalog: …* for assistive technology), then Users; a label too long for its item wraps inside it (hyphenated, or at a soft hyphen in the text), never past the highlight.
 - **compact:** a bottom bar (Movies · Series · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only.
 - **Search, every size:** the results open under the field with **All · Movies · Series** above them (a segmented control); every row has a small label with its type ("Movie", "Series").
 
