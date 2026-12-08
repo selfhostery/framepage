@@ -184,12 +184,12 @@ func TestTickingRefusals(t *testing.T) {
 	if e["season"] != "invalid" {
 		t.Fatalf("up to Specials: %+v", e)
 	}
-	// A movie can't be watching, and the movie list has no such status.
-	e = expectValidation(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "watching"}))
+	// A movie can't be paused, and the movie list has no such status.
+	e = expectValidation(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "paused"}))
 	if e["status"] != "invalid" {
-		t.Fatalf("movie watching: %+v", e)
+		t.Fatalf("movie paused: %+v", e)
 	}
-	e = expectValidation(t, user.do(t, http.MethodGet, "/api/list?status=watching", nil))
+	e = expectValidation(t, user.do(t, http.MethodGet, "/api/list?status=paused", nil))
 	if e["status"] != "invalid" {
 		t.Fatalf("list: %+v", e)
 	}

@@ -100,6 +100,7 @@ export const ACCOUNT_KEYS = [
   'listReload',
   'listBack',
   'listNothing',
+  'listWatching',
   'listEmpty',
   'listChange',
   'listRussian',

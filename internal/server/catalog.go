@@ -430,7 +430,7 @@ func toCreditsJSON(full catalog.Full) creditsJSON {
 // POST /api/list?lang=… {"id": "n8q90q3jgz", "status": "planning"} → 201
 // (added) or 200 (already in the list, unchanged) with the movie or series and
 // its entry. The status must be one of the title's type (a movie can't be
-// watching).
+// paused).
 func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	var req struct {

@@ -5,13 +5,13 @@ import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 import type { MovieFranchise } from './franchises'
 
-export type MovieStatus = 'planning' | 'completed' | 'dropped'
+export type MovieStatus = 'planning' | 'watching' | 'completed' | 'dropped'
 
-/** Any status in a list: a series also has watching and paused. */
-export type Status = MovieStatus | 'watching' | 'paused'
+/** Any status in a list: a series also has paused. */
+export type Status = MovieStatus | 'paused'
 
 /** A movie's statuses, in the order they are offered. */
-export const MOVIE_STATUSES: MovieStatus[] = ['planning', 'completed', 'dropped']
+export const MOVIE_STATUSES: MovieStatus[] = ['planning', 'watching', 'completed', 'dropped']
 
 /** A series' statuses, in the order they are offered. */
 export const SERIES_STATUSES: Status[] = ['planning', 'watching', 'paused', 'completed', 'dropped']

@@ -49,7 +49,7 @@ test('shows the filter buttons with counts and the total', async ({ page }) => {
 
   await expect(page.getByText('Movies: 5')).toBeVisible()
   const group = filters(page)
-  await expect(group.getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched2', 'Dropped1'])
+  await expect(group.getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watching0', 'Watched2', 'Dropped1'])
   await expect(group.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(group.getByRole('button', { name: /^Dropped/ })).toHaveAttribute('aria-pressed', 'false')
   await expect(sortSelect(page)).toHaveValue('added')
@@ -64,7 +64,7 @@ test('filters by status, counts stay the same, URL follows', async ({ page }) =>
   await expect(page).toHaveURL(/\/\?status=completed$/)
   await titles(page).toHaveText(['Inception', 'Interstellar'])
   await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched2', 'Dropped1'])
+  await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watching0', 'Watched2', 'Dropped1'])
   await expect(page.getByText('Movies: 5')).toBeVisible()
 
   await filters(page).getByRole('button', { name: /^Plan to watch/ }).click()
@@ -151,7 +151,7 @@ test('a filter with no movies says so and keeps the filters', async ({ page }) =
   const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status()).toBe(201)
   await page.goto('/')
-  await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch1', 'Watched0', 'Dropped0'])
+  await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch1', 'Watching0', 'Watched0', 'Dropped0'])
 
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
   await expect(page.getByText('Nothing here yet')).toBeVisible()
@@ -188,7 +188,35 @@ test('changing a movie updates the counts and the filtered list', async ({ page 
   await page.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies' }).click()
   await filters(page).getByRole('button', { name: /^Dropped/ }).click()
   await expect(page.getByText('Nothing here yet')).toBeVisible()
-  await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watched3', 'Dropped0'])
+  await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watching0', 'Watched3', 'Dropped0'])
+})
+
+test('a movie set to Watching shows under the Watching filter, and can be taken off it', async ({ page }) => {
+  await signInAs(page, 'listWatching')
+  const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })
+  expect(added.status()).toBe(201)
+  await page.goto(`/movies/${movieId(157336)}`)
+  const mine = page.getByRole('region', { name: 'Mine' })
+  const status = mine.getByRole('button', { name: /^Status / })
+  const pick = async (name: RegExp) => {
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+    await status.click()
+    await mine.getByRole('listbox', { name: 'Status' }).getByRole('option', { name }).click()
+    await saved
+  }
+  await pick(/^Watching/)
+  await expect(status).toContainText('Watching')
+
+  await page.goto('/')
+  await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch0', 'Watching1', 'Watched0', 'Dropped0'])
+  await filters(page).getByRole('button', { name: /^Watching/ }).click()
+  await expect(page).toHaveURL(/\?status=watching$/)
+  await titles(page).toHaveText(['Interstellar'])
+
+  await page.goto(`/movies/${movieId(157336)}`)
+  await pick(/^Watched/)
+  await page.goto('/?status=watching')
+  await expect(page.getByText('Nothing here yet')).toBeVisible()
 })
 
 test('in Russian: labels and title order', async ({ page }) => {
@@ -198,7 +226,7 @@ test('in Russian: labels and title order', async ({ page }) => {
 
   await expect(page.getByText('Фильмов: 5')).toBeVisible()
   await expect(page.getByRole('group', { name: 'Фильтр по статусу' })).toBeVisible()
-  await expect(filters(page).getByRole('button')).toHaveText(['Все5', 'Хочу посмотреть2', 'Просмотрено2', 'Брошено1'])
+  await expect(filters(page).getByRole('button')).toHaveText(['Все5', 'Хочу посмотреть2', 'Смотрю0', 'Просмотрено2', 'Брошено1'])
   await expect(page.getByLabel('Сортировка')).toBeVisible()
   await expect(sortSelect(page).locator('option')).toHaveText(['Недавно добавленные', 'По названию', 'По году', 'По моей оценке'])
 

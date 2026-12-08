@@ -79,7 +79,7 @@ func TestListSorts(t *testing.T) {
 		if got := ids(res.Items); !equal(got, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
-		if res.Counts["all"] != 6 || res.Counts["completed"] != 3 || res.Counts["planning"] != 2 || res.Counts["dropped"] != 1 || len(res.Counts) != 4 {
+		if res.Counts["all"] != 6 || res.Counts["completed"] != 3 || res.Counts["planning"] != 2 || res.Counts["dropped"] != 1 || len(res.Counts) != 5 {
 			t.Errorf("%s: counts %v", c.name, res.Counts)
 		}
 	}
