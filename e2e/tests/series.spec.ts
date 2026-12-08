@@ -144,6 +144,15 @@ test.describe('on a phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
+  test('the action bar adds a series with the status from ▾', async ({ page }) => {
+    await signInAs(page, 'seriesPhoneAdd')
+    await page.goto(seriesPath(SEVERANCE))
+    const bar = page.getByRole('toolbar', { name: 'My series' })
+    await bar.getByRole('button', { name: 'Add with another status' }).click()
+    await page.getByRole('menuitem', { name: 'Paused' }).click()
+    await expect(bar.getByRole('button', { name: /^Status Paused/ })).toBeVisible()
+  })
+
   test.describe('in Russian', () => {
     test.use({ locale: 'ru-RU' })
 
@@ -214,6 +223,32 @@ test('Enter on a series result opens its page, where it is added', async ({ page
   await mine(page).getByRole('button', { name: 'Add to my list' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your list: Plan to watch')
   await expect(mine(page).getByRole('button', { name: /^Status Plan to watch/ })).toBeVisible()
+})
+
+test('▾ on Add to my list adds a series with the chosen status, by keyboard too', async ({ page }) => {
+  await signInAs(page, 'seriesAddMenu')
+  await page.goto(seriesPath(SEVERANCE))
+  const choose = mine(page).getByRole('button', { name: 'Add with another status' })
+  await choose.click()
+  const menu = page.getByRole('menu', { name: 'Add with another status' })
+  await expect(menu.getByRole('menuitem')).toHaveText(['Plan to watchdefault', 'Watching', 'Paused', 'Watched', 'Dropped'])
+  await menu.getByRole('menuitem', { name: 'Watching' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your list: Watching')
+  await expect(mine(page).getByRole('button', { name: /^Status Watching/ })).toBeVisible()
+
+  // The same from the keyboard: ↓ opens the menu with the first item focused, Escape gives the focus back to ▾.
+  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await expect(choose).toBeVisible()
+  await choose.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: /Plan to watch/ })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(choose).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitem', { name: 'Dropped' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(mine(page).getByRole('button', { name: /^Status Dropped/ })).toBeVisible()
 })
 
 test('a series new to the catalog is imported when its page opens, and nobody gets it in a list', async ({ page, playwright, baseURL }) => {

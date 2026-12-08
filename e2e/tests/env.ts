@@ -201,6 +201,8 @@ export const ACCOUNT_KEYS = [
   'seriesSearch',
   'seriesOpen',
   'seriesOpenNew',
+  'seriesAddMenu',
+  'seriesPhoneAdd',
   // kinds.spec.ts
   'kindsList',
   'kindsSeries',

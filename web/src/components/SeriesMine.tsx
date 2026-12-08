@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
-import { Check, Play, Plus, Trash2 } from 'lucide-react'
+import { Check, Play, Trash2 } from 'lucide-react'
 import { SERIES_STATUSES, imageUrl, useRemoveEntry, useRestoreEntry, type Entry, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
-import { useAddSeries, useUpdateSeriesEntry, useWatch, type Series, type UpNext } from '../api/series'
+import { useUpdateSeriesEntry, useWatch, type Series, type UpNext } from '../api/series'
 import { seriesErrorMessage } from '../lib/errors'
 import { formatRating } from '../lib/rating'
-import { STATUS_TEXT } from '../lib/status'
+import { useAddSeriesEntry } from '../lib/entryEditing'
 import { useToast } from '../lib/toast'
 import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
+import { AddToListButton } from './AddToListButton'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
@@ -107,9 +108,7 @@ function UpNextBlock({ series: s }: { series: Series }) {
 /** "Mine" for a series: status, rating, progress, up next, the added date and removal; or "Add" when not in the list. */
 export function SeriesMine({ series: s }: { series: Series }) {
   const { t } = useTranslation()
-  const locale = useLocale()
-  const add = useAddSeries(locale)
-  const toast = useToast()
+  const adding = useAddSeriesEntry(s)
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5" aria-labelledby="series-mine">
       <h2 id="series-mine" className="text-fluid-lg font-bold">
@@ -120,20 +119,14 @@ export function SeriesMine({ series: s }: { series: Series }) {
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted">{t('series.notInList')}</p>
-          <FormError>{add.error ? seriesErrorMessage(t, add.error) : null}</FormError>
-          <Button
-            variant="secondary"
-            disabled={add.isPending}
-            onClick={() =>
-              add.mutate(
-                { id: s.id, status: 'planning' },
-                { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },
-              )
-            }
-          >
-            <Plus aria-hidden="true" strokeWidth={2} className="size-4.5" />
-            {t('addToList.addToList')}
-          </Button>
+          <FormError>{adding.error}</FormError>
+          {adding.pending ? (
+            <p role="status" className="text-sm font-semibold text-muted">
+              {t('addToList.adding')}
+            </p>
+          ) : (
+            <AddToListButton menuBelow statuses={SERIES_STATUSES} onAdd={adding.add} />
+          )}
         </div>
       )}
       {(s.entry || s.progress.watched > 0) && <ProgressBar series={s} />}
@@ -285,7 +278,7 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
       aria-label={t('series.mySeries')}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
-      {s.entry ? <BarStatus series={s} entry={s.entry} /> : <span className="min-w-0 flex-1 truncate text-sm text-muted">{t('series.notInListShort')}</span>}
+      {s.entry ? <BarStatus series={s} entry={s.entry} /> : <BarAdd series={s} />}
       {n && (
         <Button disabled={next.pending} onClick={() => next.mark(n)} className="min-h-11 shrink-0 gap-1.5">
           <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />
@@ -299,6 +292,24 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
       )}
     </div>,
     document.body,
+  )
+}
+
+function BarAdd({ series: s }: { series: Series }) {
+  const { t } = useTranslation()
+  const adding = useAddSeriesEntry(s)
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <FormError>{adding.error}</FormError>
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-sm text-muted">{t('series.notInListShort')}</span>
+        {adding.pending ? (
+          <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
+        ) : (
+          <AddToListButton statuses={SERIES_STATUSES} onAdd={adding.add} />
+        )}
+      </div>
+    </div>
   )
 }
 

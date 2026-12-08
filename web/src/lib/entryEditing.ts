@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
 import { useAddToList, useUpdateEntry, type Entry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
-import { errorMessage, movieErrorMessage } from './errors'
+import { useAddSeries, type Series } from '../api/series'
+import { errorMessage, movieErrorMessage, seriesErrorMessage } from './errors'
 import { STATUS_TEXT } from './status'
 import { useToast } from './toast'
 import { useLocale } from './useLocale'
@@ -49,6 +50,23 @@ export function useAddMovie(movie: Movie) {
     add: (status: MovieStatus) =>
       add.mutate(
         { id: movie.id, status },
+        { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },
+      ),
+  }
+}
+
+/** Adding a series that is not in my list yet, with the toast. */
+export function useAddSeriesEntry(series: Series) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const add = useAddSeries(locale)
+  const toast = useToast()
+  return {
+    pending: add.isPending,
+    error: add.error ? seriesErrorMessage(t, add.error) : null,
+    add: (status: Status) =>
+      add.mutate(
+        { id: series.id, status },
         { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },
       ),
   }
