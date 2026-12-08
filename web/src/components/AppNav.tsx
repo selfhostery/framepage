@@ -261,7 +261,7 @@ export function Rail({ user }: { user: User }) {
                 </li>
               </ul>
             </div>
-            <ul className="mt-0.5">
+            <ul className="mt-3 border-t border-line pt-3">
               <li>
                 <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
                   {t('nav.usersShort')}
