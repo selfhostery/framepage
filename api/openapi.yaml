@@ -3025,7 +3025,7 @@ paths:
               example: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403":
-          description: "Registration is closed (`registration_closed`), or the request looks cross-site (`cross_site`)."
+          description: "Registration is closed (`registration_closed`), the new account was blocked before its first session (`account_blocked`, a race of milliseconds; the account exists), or the request looks cross-site (`cross_site`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

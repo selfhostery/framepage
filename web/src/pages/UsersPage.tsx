@@ -22,6 +22,8 @@ export function UsersPage({ me }: { me: User }) {
   const [resetFor, setResetFor] = useState<AdminUser | null>(null)
   const [deleting, setDeleting] = useState<AdminUser | null>(null)
   const [blocking, setBlocking] = useState<AdminUser | null>(null)
+  // One block, unblock or delete at a time: a second call on the same hook would drop the first one's toast or error.
+  const busy = block.isPending || remove.isPending
   const items = users.data?.pages.flatMap((p) => p.users) ?? []
   const total = users.data?.pages[0]?.total
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
@@ -101,7 +103,7 @@ export function UsersPage({ me }: { me: User }) {
                         variant="ghost"
                         size="sm"
                         aria-label={t('users.unblockLabel', { name })}
-                        disabled={block.isPending && block.variables?.id === u.id}
+                        disabled={busy}
                         onClick={() => {
                           remove.reset()
                           block.mutate({ id: u.id, block: false }, { onSuccess: () => toast.show(t('users.unblockedDone', { name })) })
@@ -110,7 +112,7 @@ export function UsersPage({ me }: { me: User }) {
                         {t('users.unblock')}
                       </Button>
                     ) : (
-                      <Button variant="ghost" size="sm" aria-label={t('users.blockLabel', { name })} onClick={() => setBlocking(u)}>
+                      <Button variant="ghost" size="sm" aria-label={t('users.blockLabel', { name })} disabled={busy} onClick={() => setBlocking(u)}>
                         {t('users.block')}
                       </Button>
                     ))}
@@ -118,7 +120,7 @@ export function UsersPage({ me }: { me: User }) {
                     variant="ghost"
                     size="sm"
                     aria-label={t('users.deleteLabel', { name })}
-                    disabled={self || (remove.isPending && remove.variables === u.id)}
+                    disabled={self || busy}
                     title={self ? t('users.selfNote') : undefined}
                     onClick={() => setDeleting(u)}
                   >
