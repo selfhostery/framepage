@@ -8,8 +8,8 @@ import (
 )
 
 // Statuses in a list. Which type may use which is decided by the catalog
-// (catalog.StatusesFor): a movie has planning, completed and dropped; a
-// series also watching and paused.
+// (catalog.StatusesFor): a movie has planning, watching, completed and dropped; a
+// series also paused.
 const (
 	StatusPlanning  = "planning"
 	StatusWatching  = "watching"

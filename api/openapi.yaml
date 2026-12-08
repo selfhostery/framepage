@@ -2328,8 +2328,8 @@ paths:
                       documentary: { type: integer, minimum: 0 }
                   counts:
                     type: object
-                    description: Entries per status of the type over the titles of the chosen kind (the whole list when none is chosen), and `all` for their total; `watching` and `paused` only for series.
-                    required: [all, planning, completed, dropped]
+                    description: Entries per status of the type over the titles of the chosen kind (the whole list when none is chosen), and `all` for their total; `watching` for movies and series, `paused` only for series.
+                    required: [all, planning, watching, completed, dropped]
                     additionalProperties: false
                     properties:
                       all: { type: integer, minimum: 0 }
@@ -2341,7 +2341,7 @@ paths:
               example:
                 items:
                   - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, kinds: [live_action], entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
-                counts: { all: 1, planning: 1, completed: 0, dropped: 0 }
+                counts: { all: 1, planning: 1, watching: 0, completed: 0, dropped: 0 }
                 kindCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
@@ -2361,7 +2361,7 @@ paths:
       summary: Add a movie or a series to the user's list
       description: |
         Takes a movie's or a series' id; `status` must be one of the title's
-        type (a movie can't be `watching`). A series is imported like
+        type (a movie can't be `paused`). A series is imported like
         `getSeries` when the catalog lacks it. A movie that is already in the catalog is added without TMDB, so adding
         works without a TMDB key. A new one is fetched from TMDB in every
         language and saved to the catalog first. A movie that is already in the
@@ -2962,17 +2962,17 @@ components:
 
     MovieStatus:
       type: string
-      enum: [planning, completed, dropped]
+      enum: [planning, watching, completed, dropped]
       description: |
         Where a movie stands in a user's list: `planning` (plan to watch),
-        `completed` (watched), `dropped`.
+        `watching` (set by hand), `completed` (watched), `dropped`.
 
     Status:
       type: string
       enum: [planning, watching, paused, completed, dropped]
       description: |
-        A status in a user's list. A movie has `planning`, `completed` and
-        `dropped` (`MovieStatus`); a series also `watching` and `paused`. A
+        A status in a user's list. A movie has `planning`, `watching`, `completed`
+        and `dropped` (`MovieStatus`); a series also `paused`. A
         status the title's type doesn't have is refused (`invalid`).
 
     Kind:

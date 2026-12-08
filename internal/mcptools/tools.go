@@ -110,7 +110,7 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 
 // entryOut is the user's entry for a movie.
 type entryOut struct {
-	Status  string   `json:"status" jsonschema:"planning, completed or dropped"`
+	Status  string   `json:"status" jsonschema:"planning, watching, completed or dropped"`
 	Rating  *float64 `json:"rating" jsonschema:"0.5 to 10, null if not rated"`
 	AddedAt string   `json:"added_at" jsonschema:"when it was added to the list, RFC 3339"`
 }
@@ -411,7 +411,7 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 // ---- list_my_movies ----
 
 type listIn struct {
-	Status string `json:"status,omitempty" jsonschema:"all (default), planning, completed or dropped"`
+	Status string `json:"status,omitempty" jsonschema:"all (default), planning, watching, completed or dropped"`
 	Sort   string `json:"sort,omitempty" jsonschema:"added (default, newest first), title, year or rating (highest first)"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"how many movies, 1 to 100 (default 50)"`
 	Offset int    `json:"offset,omitempty" jsonschema:"how many movies to skip, for the next page"`
@@ -438,7 +438,7 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lis
 		status = catalog.StatusAll
 	}
 	if status != catalog.StatusAll && !slices.Contains(catalog.MovieStatuses, status) {
-		return fail("status must be all, planning, completed or dropped.", listOut{Items: []listItem{}, Counts: map[string]int{}})
+		return fail("status must be all, planning, watching, completed or dropped.", listOut{Items: []listItem{}, Counts: map[string]int{}})
 	}
 	if in.Sort != "" && !slices.Contains(catalog.Sorts, in.Sort) {
 		return fail("sort must be added, title, year or rating.", listOut{Items: []listItem{}, Counts: map[string]int{}})
@@ -485,7 +485,7 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lis
 
 type addIn struct {
 	ID     string `json:"id" jsonschema:"the movie's id from search_movies"`
-	Status string `json:"status,omitempty" jsonschema:"planning (default), completed or dropped"`
+	Status string `json:"status,omitempty" jsonschema:"planning (default), watching, completed or dropped"`
 }
 
 type addOut struct {
@@ -499,7 +499,7 @@ func (t *tools) addToMyList(ctx context.Context, _ *mcp.CallToolRequest, in addI
 		status = store.StatusPlanning
 	}
 	if !slices.Contains(catalog.MovieStatuses, status) {
-		return fail("status must be planning, completed or dropped.", addOut{})
+		return fail("status must be planning, watching, completed or dropped.", addOut{})
 	}
 	p, msg, err := t.resolve(ctx, in.ID)
 	if err != nil {
@@ -545,7 +545,7 @@ func (o *OptionalRating) UnmarshalJSON(b []byte) error {
 
 type updateIn struct {
 	ID     string         `json:"id" jsonschema:"the movie's id"`
-	Status string         `json:"status,omitempty" jsonschema:"planning, completed or dropped"`
+	Status string         `json:"status,omitempty" jsonschema:"planning, watching, completed or dropped"`
 	Rating OptionalRating `json:"rating,omitempty"`
 }
 
@@ -553,7 +553,7 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	var patch store.EntryPatch
 	if in.Status != "" {
 		if !slices.Contains(catalog.MovieStatuses, in.Status) {
-			return fail("status must be planning, completed or dropped.", entryResult{})
+			return fail("status must be planning, watching, completed or dropped.", entryResult{})
 		}
 		patch.Status = &in.Status
 	}

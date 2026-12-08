@@ -87,7 +87,6 @@ func TestUpdateEntryValidation(t *testing.T) {
 		{`{"rating":7.4}`, "rating"},
 		{`{"rating":-1}`, "rating"},
 		{`{"rating":"9"}`, "rating"},
-		{`{"status":"watching"}`, "status"},
 		{`{"status":"paused"}`, "status"},
 		{`{"status":"in_progress"}`, "status"},
 		{`{"status":null}`, "status"},
@@ -180,7 +179,6 @@ func TestPutEntryValidation(t *testing.T) {
 	_, _, user := movieEnv(t)
 	m := addToList(t, user, 157336, "planning", http.StatusCreated)
 	for _, body := range []map[string]any{
-		{"status": "watching"},
 		{"status": "paused"},
 		{"status": "completed", "rating": 12},
 		{"status": "completed", "rating": 6.25},

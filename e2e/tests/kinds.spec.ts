@@ -36,7 +36,7 @@ test('My list filters by kind, and the status counts follow the kind', async ({ 
   await kindFilter(page).getByRole('button', { name: /^Animation/ }).click()
   await expect(page).toHaveURL(/\/\?kind=animation$/)
   await expect(cards(page)).toHaveText([/^Waltz with Bashir/, /^Aladdin/])
-  await expect(statusFilter(page).getByRole('button')).toHaveText(['All2', 'Plan to watch1', 'Watched1', 'Dropped0'])
+  await expect(statusFilter(page).getByRole('button')).toHaveText(['All2', 'Plan to watch1', 'Watching0', 'Watched1', 'Dropped0'])
   // The kind counts stay those of the whole list.
   await expect(kindFilter(page).getByRole('button')).toHaveText(['All5', 'Live action1', 'Animation2', 'Anime1', 'Documentary2'])
 

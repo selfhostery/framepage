@@ -470,7 +470,7 @@ func TestMCPListMyMovies(t *testing.T) {
 	if past := list(map[string]any{"offset": 10}); past.Total != 3 || len(past.Items) != 0 {
 		t.Fatalf("past the end: %+v", past)
 	}
-	mustFail(t, call(t, s, "list_my_movies", map[string]any{"status": "watching"}, nil), "status")
+	mustFail(t, call(t, s, "list_my_movies", map[string]any{"status": "paused"}, nil), "status")
 	mustFail(t, call(t, s, "list_my_movies", map[string]any{"sort": "mood"}, nil), "sort")
 	mustFail(t, call(t, s, "list_my_movies", map[string]any{"limit": 101}, nil), "limit")
 }
@@ -491,8 +491,20 @@ func TestMCPAddUpdateRemove(t *testing.T) {
 	if again.Entry.Status != "planning" {
 		t.Fatalf("an existing entry is left as it is: %+v", again.Entry)
 	}
-	mustFail(t, call(t, rw, "add_to_my_list", map[string]any{"id": id, "status": "watching"}, nil), "status")
-	// Statuses series will use are not a movie's.
+	// A movie can be watching (added so, changed to it, filtered by it) but is never paused.
+	var set mcpEntryResult
+	if res := call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "watching"}, &set); res.IsError || set.Entry.Status != "watching" {
+		t.Fatalf("watching: %s %+v", resultText(res), set)
+	}
+	var watching struct {
+		Items  []struct{ Title, Status string }
+		Counts map[string]int
+	}
+	if res := call(t, rw, "list_my_movies", map[string]any{"status": "watching"}, &watching); res.IsError || len(watching.Items) != 1 || watching.Counts["watching"] != 1 {
+		t.Fatalf("list watching: %s %+v", resultText(res), watching)
+	}
+	call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "planning"}, &set)
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "paused"}, nil), "status")
 	mustFail(t, call(t, rw, "add_to_my_list", map[string]any{"id": id, "status": "paused"}, nil), "status")
 	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "in_progress"}, nil), "status")
 

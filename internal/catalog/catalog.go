@@ -37,7 +37,7 @@ var (
 var Languages = []string{"ru", "en"}
 
 // MovieStatuses are the statuses a movie can have in a list.
-var MovieStatuses = []string{store.StatusPlanning, store.StatusCompleted, store.StatusDropped}
+var MovieStatuses = []string{store.StatusPlanning, store.StatusWatching, store.StatusCompleted, store.StatusDropped}
 
 // Store is what the service needs from the database (*store.Store).
 type Store interface {

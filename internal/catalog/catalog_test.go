@@ -107,7 +107,7 @@ func TestSearchTMDBMarksWhatIsInTheCatalog(t *testing.T) {
 
 func TestAddRefusesUnknownStatusBeforeAnythingElse(t *testing.T) {
 	e := newEnv(t, false) // not even a key: the status is checked first
-	for _, status := range []string{"", "watching", "PLANNING"} {
+	for _, status := range []string{"", "paused", "PLANNING"} {
 		if _, _, _, err := e.svc.Add(context.Background(), e.user.ID, pid(157336), status); !errors.Is(err, catalog.ErrBadStatus) {
 			t.Errorf("%q: err = %v, want ErrBadStatus", status, err)
 		}

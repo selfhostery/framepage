@@ -83,12 +83,12 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 ### `list_my_movies`
 
-- **Input:** `status` (`all` (default), `planning`, `completed`, `dropped`), `sort` (`added` (default, newest first), `title`, `year`, `rating`), `limit` (1–100, default 50), `offset`.
+- **Input:** `status` (`all` (default), `planning`, `watching`, `completed`, `dropped`), `sort` (`added` (default, newest first), `title`, `year`, `rating`), `limit` (1–100, default 50), `offset`.
 - **Output:** `items` (`id`, `title`, `year`, `status`, `rating`, `added_at`), `total` (matching the filter) and `counts` per status over the whole list — so "how many movies have I watched?" needs no paging.
 
 ### `add_to_my_list`
 
-- **Input:** `id`, `status` (`planning` (default), `completed`, `dropped`).
+- **Input:** `id`, `status` (`planning` (default), `watching`, `completed`, `dropped`).
 - **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the movie was already on the list — it is left as it is, as in the web app).
 
 ### `update_my_movie`
@@ -105,7 +105,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### Language, statuses, errors
 
 - **Language:** titles, genres and overviews come in the language of the user's account (**Settings → Language**), English when none is chosen.
-- **Statuses** are the API's: `planning` (*Plan to watch*), `completed` (*Watched*), `dropped` (*Dropped*). Series and books will get their own sets when they come.
+- **Statuses** are the API's: `planning` (*Plan to watch*), `watching` (*Watching*), `completed` (*Watched*), `dropped` (*Dropped*); a movie is never `paused`. Series and books will get their own sets when they come.
 - **Errors a model can act on** — an unknown id, a movie not on the list, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. So do arguments that don't fit a tool's schema (a number for `query`, say): the SDK answers them the same way. An unknown tool or invalid protocol parameters are JSON-RPC errors, from the SDK. A request the transport refuses before MCP starts gets the server's usual JSON error with its HTTP status: no or a bad token (`unauthenticated`, `forbidden`), a wrong method (`method_not_allowed`), a body that isn't JSON (`unsupported_media_type`), and a malformed body or an `Accept` without both `application/json` and `text/event-stream` (`bad_request`).
 
 No resources or prompts for now: the tools cover what an assistant needs, and every client supports tools.

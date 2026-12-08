@@ -83,7 +83,7 @@ func TestListSortsAndFilters(t *testing.T) {
 			t.Errorf("%s (%s): got %v, want %v", c.name, c.query, got.titles(), c.want)
 		}
 		// Counts always describe the whole list.
-		want := map[string]int{"all": 5, "planning": 2, "completed": 2, "dropped": 1}
+		want := map[string]int{"all": 5, "planning": 2, "watching": 0, "completed": 2, "dropped": 1}
 		if len(got.Counts) != len(want) {
 			t.Errorf("%s: counts %v", c.name, got.Counts)
 		}
@@ -105,10 +105,34 @@ func TestListItemsKeepRating(t *testing.T) {
 	}
 }
 
+func TestMovieWatchingStatus(t *testing.T) {
+	env, _, user := movieEnv(t)
+	seedList(t, env, user)
+	// A movie can be set to watching and back (even with a rating); paused is a series' status.
+	e := patchEntry(t, user, pidOf(157336), map[string]any{"status": "watching", "rating": 8}, http.StatusOK)
+	if e.Status != "watching" || e.Rating == nil || *e.Rating != 8 {
+		t.Fatalf("set watching: %+v", e)
+	}
+	got := getList(t, user, "lang=en&status=watching")
+	if !slices.Equal(got.titles(), []string{"Interstellar"}) {
+		t.Fatalf("watching filter: %v", got.titles())
+	}
+	if got.Counts["watching"] != 1 || got.Counts["completed"] != 1 || got.Counts["all"] != 5 {
+		t.Fatalf("counts: %v", got.Counts)
+	}
+	expectError(t, user.do(t, http.MethodGet, "/api/list?lang=en&status=paused", nil), http.StatusUnprocessableEntity, "validation_failed")
+	expectError(t, user.do(t, http.MethodPatch, "/api/list/"+pidOf(157336), map[string]any{"status": "paused"}), http.StatusUnprocessableEntity, "validation_failed")
+	expectError(t, user.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": pidOf(1), "status": "paused"}), http.StatusUnprocessableEntity, "validation_failed")
+	patchEntry(t, user, pidOf(157336), map[string]any{"status": "completed"}, http.StatusOK)
+	if got := getList(t, user, "lang=en&status=watching"); len(got.Items) != 0 || got.Counts["watching"] != 0 {
+		t.Fatalf("taken off watching: %+v", got)
+	}
+}
+
 func TestEmptyListHasZeroCounts(t *testing.T) {
 	_, _, user := movieEnv(t)
 	l := getList(t, user, "lang=en&status=completed&sort=year")
-	if len(l.Items) != 0 || l.Counts["all"] != 0 || len(l.Counts) != 4 {
+	if len(l.Items) != 0 || l.Counts["all"] != 0 || len(l.Counts) != 5 {
 		t.Fatalf("empty: %+v", l)
 	}
 }
