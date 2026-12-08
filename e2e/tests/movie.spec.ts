@@ -34,7 +34,7 @@ async function saved(page: Page, action: () => Promise<void>) {
   await done
 }
 
-const previewRequest = (r: Response) => r.request().method() === 'GET' && /\/api\/movies\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname)
+const movieRequest = (r: Response) => r.request().method() === 'GET' && /\/api\/movies\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname)
 
 /** Clicks the half of a star that gives this rating (7.5 → the left half of star 8). */
 async function rate(page: Page, name: string) {
@@ -162,7 +162,7 @@ test('a change the server refuses is taken back, with a message', async ({ page 
       : route.continue(),
   )
   // After taking the change back, the page asks the server what is really there.
-  const refetched = page.waitForResponse(previewRequest)
+  const refetched = page.waitForResponse(movieRequest)
   await rate(page, '8')
   await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
   await refetched

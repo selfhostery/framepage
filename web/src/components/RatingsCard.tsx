@@ -46,7 +46,7 @@ export function RatingsCard({ movie: m }: { movie: Movie }) {
       {/* The TMDB line is itself the link to TMDB; without it the text link stays. */}
       {m.voteAverage === null && (
         <a href={tmdbMovieUrl(m.tmdbId, locale === 'ru' ? 'ru' : 'en')} target="_blank" rel="noopener noreferrer" className="w-fit text-sm font-bold text-accent-text hover:underline">
-          {t('preview.openTmdb')}
+          {t('movie.openTmdb')}
         </a>
       )}
     </div>

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import type { User } from '../api/auth'
 import { useAddToList, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
-import { SEARCH_INPUT_ID, usePreview } from '../lib/preview'
+import { SEARCH_INPUT_ID } from '../lib/search'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
@@ -19,7 +19,7 @@ import { Search } from 'lucide-react'
  * titles found elsewhere a moment later, added below so nothing already shown
  * moves. Above them, All · Movies · Series narrows the search to one type
  * (kept while the app is open). People don't see where a title comes from;
- * opening one in its preview puts it in the catalog. Without a TMDB key only the catalog is searched (the administrator is told).
+ * opening one's page puts it in the catalog. A result opens its page (a click or Enter). Without a TMDB key only the catalog is searched (the administrator is told).
  */
 export function SearchBox({ user }: { user: User }) {
   const { t } = useTranslation()
@@ -30,7 +30,7 @@ export function SearchBox({ user }: { user: User }) {
   const [type, setType] = useState<SearchType>('all')
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const preview = usePreview()
+  const navigate = useNavigate()
   const location = useLocation()
 
   // The catalog answers at once, so it follows the typing closely; TMDB is
@@ -70,7 +70,7 @@ export function SearchBox({ user }: { user: User }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  // Going to another page (the preview's page link, say) closes the list.
+  // Going to another page closes the list.
   const [page, setPage] = useState(location.key)
   if (page !== location.key) {
     setPage(location.key)
@@ -78,9 +78,12 @@ export function SearchBox({ user }: { user: User }) {
     setActive(-1)
   }
 
-  const openPreview = (m: SearchItem) => {
+  // The title's page; a title not in the catalog yet is imported by the page itself.
+  // The field lets go of the focus so the page is not covered by the list again.
+  const openPage = (m: SearchItem) => {
     setOpen(false)
-    preview.open(m.id, m.type)
+    inputRef.current?.blur()
+    void navigate(m.type === 'series' ? `/series/${m.id}` : `/movies/${m.id}`)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -96,7 +99,7 @@ export function SearchBox({ user }: { user: User }) {
       setActive(Math.max(activeIndex - 1, 0))
     } else if (e.key === 'Enter' && activeRow) {
       e.preventDefault()
-      openPreview(activeRow)
+      openPage(activeRow)
     }
   }
 
@@ -163,7 +166,7 @@ export function SearchBox({ user }: { user: User }) {
           />
           <div id="search-results" role="listbox" aria-label={t('search.results')}>
             {rows.map((m, i) => (
-              <ResultRow key={m.id} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPreview(m)} />
+              <ResultRow key={m.id} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={() => openPage(m)} />
             ))}
             {searching ? (
               <Note>{t('search.searching')}</Note>

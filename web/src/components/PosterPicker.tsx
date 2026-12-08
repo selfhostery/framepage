@@ -113,7 +113,7 @@ export function PosterViewer({
       <div ref={innerRef} className="relative flex max-w-[calc(100vw-2rem)] flex-col items-center gap-3.5">
         <button
           type="button"
-          aria-label={t('preview.close')}
+          aria-label={t('picker.close')}
           onClick={onClose}
           className="absolute -top-1.5 -right-1.5 z-10 grid size-9 place-items-center rounded-full bg-white/20 text-lg text-white hover:bg-white/30"
         >
@@ -216,7 +216,7 @@ export function PosterPicker({
             <button
               type="button"
               data-close
-              aria-label={t('preview.close')}
+              aria-label={t('picker.close')}
               onClick={onClose}
               className="ml-auto grid size-9 shrink-0 place-items-center rounded-xl bg-line/60 text-lg"
             >
@@ -275,7 +275,7 @@ export function PosterPicker({
                           <small className="flex min-h-[18px] items-center text-xs">
                             {p.path === data.defaultPath && (
                               <span className="rounded-md bg-status-plan/15 px-1.5 py-px text-[10px] font-extrabold text-status-plan">
-                                {t('preview.default')}
+                                {t('addToList.default')}
                               </span>
                             )}
                           </small>

@@ -39,7 +39,7 @@ export async function signInAs(page: Page, key: AccountKey): Promise<{ email: st
 
 /**
  * Opens a movie's page. Only movies in the shared catalog have one, so the movie
- * is opened through the API first, as a preview does (it imports a new movie).
+ * is opened through the API first, as its page does (it imports a new movie).
  */
 export async function gotoMovie(page: Page, tmdbId: number) {
   const res = await page.request.get(`/api/movies/${movieId(tmdbId)}?lang=en`)

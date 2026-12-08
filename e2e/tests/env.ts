@@ -70,7 +70,6 @@ export const ACCOUNT_KEYS = [
   'catalogReader',
   'searchRu',
   'localized',
-  'previewFocus',
   // movie.spec.ts: the movie page. Each test adds, rates or removes movies in its own list.
   'movieDetails',
   'movieStatus',
@@ -199,8 +198,8 @@ export const ACCOUNT_KEYS = [
   'seriesList',
   'seriesPhone',
   'seriesSearch',
-  'seriesPreview',
-  'seriesPreviewNew',
+  'seriesOpen',
+  'seriesOpenNew',
   // kinds.spec.ts
   'kindsList',
   'kindsSeries',

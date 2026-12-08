@@ -110,7 +110,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
 - **medium:** an icon rail (~76 px) with short labels; a label too long for its item wraps inside it (hyphenated, or at a soft hyphen in the text), never past the highlight.
 - **compact:** a bottom bar (Movies · Series · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only.
-- **Search, every size:** the results open under the field with **All · Movies · Series** above them (a segmented control); every row has a small label with its type ("Movie", "Series").
+- **Search, every size:** the results open under the field with **All · Movies · Series** above them (a segmented control); every row has a small label with its type ("Movie", "Series"); a click or Enter on a row opens the title's page, there is no preview.
 
 - **Account (top bar, right corner, all sizes):** a round avatar button (36 px, 44 px touch target, `raised` ground, initials of the name, else of the e-mail); from 1024 px the short name beside it, below that the avatar alone. It opens a dropdown (`overlay`, right-aligned): name, e-mail and role small and muted, then **Settings**, **Server settings** (administrators only, with the Server icon) and, after a separator, **Sign out**. The top bar keeps the search; on a phone the brand is on the left.
 

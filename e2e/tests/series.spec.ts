@@ -182,19 +182,22 @@ test('the search finds series next to movies, and All · Movies · Series narrow
   await types.getByRole('button', { name: 'All' }).click()
   await expect(results.getByRole('option', { name: /Interstellar/ }).first()).toContainText('Movie')
 
-  // A series opens in its preview, as a movie does.
+  // A click on a series opens its page.
   await search.fill('severance')
   await results.getByRole('option', { name: /Severance/ }).click()
-  await expect(page.getByRole('dialog', { name: 'Severance' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${seriesPath(SEVERANCE)}$`))
+  await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
+  await expect(results).toHaveCount(0)
+  await expect(search).not.toBeFocused()
 })
 
-test('the series preview: seasons and episodes, the series statuses, and a link to its page', async ({ page }) => {
-  await signInAs(page, 'seriesPreview')
+test('Enter on a series result opens its page, where it is added', async ({ page }) => {
+  await signInAs(page, 'seriesOpen')
   await page.goto('/')
   const search = page.getByRole('combobox', { name: 'Search movies and series' })
   await expect(search).toBeVisible()
 
-  // The keyboard opens it too: ↓ picks the row, Enter opens the preview.
+  // ↓ picks the row, Enter opens the page.
   await search.fill('severance')
   const row = page.getByRole('listbox', { name: 'Search results' }).getByRole('option', { name: /Severance/ })
   await expect(row).toBeVisible()
@@ -202,53 +205,26 @@ test('the series preview: seasons and episodes, the series statuses, and a link 
   await expect(row).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
 
-  const dialog = page.getByRole('dialog', { name: 'Severance' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('2022– · 2 seasons · 5 episodes · Dan Erickson')).toBeVisible()
-  await expect(dialog).toContainText('Drama')
-  await expect(dialog).toContainText('★ 8.4')
-  await expect(dialog).toContainText('Office workers whose memories are split.')
-  await expect(dialog.getByRole('link', { name: 'Open on TMDB ↗' })).toHaveAttribute('href', 'https://www.themoviedb.org/tv/95396')
-
-  // ▾ offers the series' own statuses; Escape closes the menu first, not the dialog.
-  const more = dialog.getByRole('button', { name: 'Add with another status' })
-  await more.click()
-  const menu = dialog.getByRole('menu', { name: 'Add with another status' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['Plan to watchdefault', 'Watching', 'Paused', 'Watched', 'Dropped'])
-  await page.keyboard.press('Escape')
-  await expect(menu).toHaveCount(0)
-  await expect(dialog).toBeVisible()
-
-  await more.click()
-  await menu.getByRole('menuitem', { name: 'Watching' }).click()
-  await expect(dialog.getByText('In your list:')).toContainText('Watching')
-  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your list: Watching')
-
-  // A press on the backdrop closes it.
-  await page.mouse.click(5, 5)
-  await expect(dialog).toHaveCount(0)
-
-  // The preview links to the series page, and closes itself on the way.
-  await search.fill('severance')
-  await row.click()
-  await dialog.getByRole('link', { name: 'Open the series page →' }).click()
   await expect(page).toHaveURL(new RegExp(`${seriesPath(SEVERANCE)}$`))
-  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
-  await expect(mine(page).getByRole('button', { name: /^Status Watching/ })).toBeVisible()
+  await expect(page.getByRole('listbox', { name: 'Search results' })).toHaveCount(0)
+  await expect(search).not.toBeFocused()
+
+  // Adding is on the page: Plan to watch.
+  await mine(page).getByRole('button', { name: 'Add to my list' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your list: Plan to watch')
+  await expect(mine(page).getByRole('button', { name: /^Status Plan to watch/ })).toBeVisible()
 })
 
-test('a series new to the catalog is imported when its preview opens, and nobody gets it in a list', async ({ page, playwright, baseURL }) => {
-  await signInAs(page, 'seriesPreviewNew')
+test('a series new to the catalog is imported when its page opens, and nobody gets it in a list', async ({ page, playwright, baseURL }) => {
+  await signInAs(page, 'seriesOpenNew')
   await page.goto('/')
   await page.getByRole('combobox', { name: 'Search movies and series' }).fill('attack on titan')
   await page.getByRole('listbox', { name: 'Search results' }).getByRole('option', { name: /Attack on Titan/ }).click()
 
-  const dialog = page.getByRole('dialog', { name: 'Attack on Titan' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('進撃の巨人')
-  await expect(dialog.getByText('2013 · 1 season · 1 episode')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Add to my list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
+  await expect(page.getByText('進撃の巨人')).toBeVisible()
+  await expect(mine(page).getByRole('button', { name: 'Add to my list' })).toBeVisible()
 
   // Someone else now finds it in the shared catalog, not in anyone's list.
   const other = account('catalogReader')
@@ -261,6 +237,4 @@ test('a series new to the catalog is imported when its preview opens, and nobody
   } finally {
     await api.dispose()
   }
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
 })

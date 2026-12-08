@@ -21,7 +21,7 @@ test('the administrator finds the catalog in the menu, with how it fills up', as
 })
 
 test('a movie someone opened is in the catalog, and the catalog can be searched', async ({ page }) => {
-  // Opening a movie (as its preview or page does) imports it.
+  // Opening a movie (as its page does) imports it.
   const opened = await page.request.get(`/api/movies/${movieId(329865)}?lang=en`)
   expect(opened.status(), await opened.text()).toBe(200)
 
@@ -42,7 +42,7 @@ test('a movie someone opened is in the catalog, and the catalog can be searched'
 })
 
 test('a series someone opened is on the TV Series tab, with its years and size, and opens its page', async ({ page }) => {
-  // Opening a series (as its preview or page does) imports it.
+  // Opening a series (as its page does) imports it.
   const opened = await page.request.get(`/api/series/${seriesPath(1429).split('/').pop()}?lang=en`)
   expect(opened.status(), await opened.text()).toBe(200)
 

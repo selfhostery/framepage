@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react'
  * in the nearest part of the page that is still there.
  */
 
-// With tabindex="-1": a text that took a control's place (the preview's "In your list") can hold the focus.
+// With tabindex="-1": a text that took a control's place can hold the focus.
 const FOCUSABLE = 'button, [href], input, select, textarea, summary, [tabindex]'
 /** How long a closed dialog keeps looking after the focus it gave back. */
 const WATCH_MS = 10_000

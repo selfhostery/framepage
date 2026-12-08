@@ -42,7 +42,7 @@ export const meKey = ['auth', 'me'] as const
 
 /**
  * Forgets everything cached for the previous account (lists, searches,
- * previews, settings). Used whenever another account takes over the browser:
+ * settings). Used whenever another account takes over the browser:
  * sign-out, sign-in, first-run setup and registration. The setup status and the
  * current user (the app is subscribed to them) stay.
  */

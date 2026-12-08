@@ -76,7 +76,7 @@ function AddControls({ movie: m }: { movie: Movie }) {
       <div className="flex items-center justify-between gap-3">
         <span className="min-w-0 truncate text-sm text-muted">{t('movie.notInList')}</span>
         {adding.pending ? (
-          <span className="text-sm font-semibold text-muted">{t('preview.adding')}</span>
+          <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
         ) : (
           <AddToListButton onAdd={adding.add} />
         )}

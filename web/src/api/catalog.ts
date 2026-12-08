@@ -211,8 +211,7 @@ export function useTMDBSearch(q: string, lang: Language, type: SearchType = 'all
 export const isMovieId = (s: string) => /^[0-9a-hjkmnp-tv-z]{10}$/.test(s)
 
 /**
- * A movie by its public id, for the preview card and the movie page (one query
- * for both). The server imports it into the catalog the first time anyone opens it.
+ * A movie by its public id, for the movie page. The server imports it into the catalog the first time anyone opens it.
  */
 export function useMovie(id: string | null, lang: Language) {
   return useQuery({
@@ -221,7 +220,7 @@ export function useMovie(id: string | null, lang: Language) {
     enabled: id !== null,
     retry: false,
     // Changes invalidate it explicitly; this keeps a movie that was just
-    // loaded (the preview, then its page) from being asked for again right away.
+    // loaded from being asked for again right away.
     staleTime: 30_000,
   })
 }
