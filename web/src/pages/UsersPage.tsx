@@ -102,9 +102,10 @@ export function UsersPage({ me }: { me: User }) {
                         size="sm"
                         aria-label={t('users.unblockLabel', { name })}
                         disabled={block.isPending && block.variables?.id === u.id}
-                        onClick={() =>
+                        onClick={() => {
+                          remove.reset()
                           block.mutate({ id: u.id, block: false }, { onSuccess: () => toast.show(t('users.unblockedDone', { name })) })
-                        }
+                        }}
                       >
                         {t('users.unblock')}
                       </Button>
@@ -145,6 +146,7 @@ export function UsersPage({ me }: { me: User }) {
           onCancel={() => setBlocking(null)}
           onConfirm={() => {
             const u = blocking
+            remove.reset()
             block.mutate({ id: u.id, block: true }, { onSuccess: () => toast.show(t('users.blockedDone', { name: shownName(u) })) })
             setBlocking(null)
           }}
@@ -158,6 +160,7 @@ export function UsersPage({ me }: { me: User }) {
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
             const u = deleting
+            block.reset()
             remove.mutate(u.id, { onSuccess: () => toast.show(t('users.deleted', { name: shownName(u) })) })
             setDeleting(null)
           }}
