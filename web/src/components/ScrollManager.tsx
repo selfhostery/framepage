@@ -41,15 +41,20 @@ export function ScrollManager() {
     const onScroll = () => {
       current.current.y = window.scrollY
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        positions.current[current.current.key] = current.current.y
-        save(positions.current)
-      }, 150)
+      timer = window.setTimeout(flush, 150)
+    }
+    // A reload or a closing tab right after scrolling must not lose the last position.
+    function flush() {
+      window.clearTimeout(timer)
+      positions.current[current.current.key] = current.current.y
+      save(positions.current)
     }
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pagehide', flush)
     return () => {
       window.clearTimeout(timer)
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', flush)
       history.scrollRestoration = previous
     }
   }, [])

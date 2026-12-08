@@ -16,7 +16,7 @@ test('a link opens the page at the top; Back restores the position', async ({ pa
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   await gotoMovie(page, INCEPTION)
 
-  const link = page.getByTestId('franchise-strip').getByRole('link', { name: /Interstellar/ }).first()
+  const link = page.getByRole('region', { name: 'Stargazers Collection' }).getByRole('link', { name: /Interstellar/ }).first()
   await link.scrollIntoViewIfNeeded()
   await expect.poll(() => scrollY(page)).toBeGreaterThan(100)
   const before = await scrollY(page)
@@ -58,7 +58,7 @@ test('on a slow connection the position is held while the data arrives', async (
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   await gotoMovie(page, INCEPTION)
 
-  const link = page.getByTestId('franchise-strip').getByRole('link', { name: /Interstellar/ }).first()
+  const link = page.getByRole('region', { name: 'Stargazers Collection' }).getByRole('link', { name: /Interstellar/ }).first()
   await link.scrollIntoViewIfNeeded()
   await expect.poll(() => scrollY(page)).toBeGreaterThan(100)
   const before = await scrollY(page)
@@ -70,7 +70,7 @@ test('on a slow connection the position is held while the data arrives', async (
     await route.continue()
   })
   await page.reload()
-  await expect(page.getByTestId('franchise-strip')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Stargazers Collection' })).toBeVisible()
   // Wait past the growth of the page: the position must not slide when the data lands.
   await page.waitForTimeout(1500)
   expect(Math.abs((await scrollY(page)) - before)).toBeLessThanOrEqual(5)
@@ -82,7 +82,7 @@ test('scrolling by hand (a key) while the position is being restored cancels the
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   await gotoMovie(page, INCEPTION)
 
-  const link = page.getByTestId('franchise-strip').getByRole('link', { name: /Interstellar/ }).first()
+  const link = page.getByRole('region', { name: 'Stargazers Collection' }).getByRole('link', { name: /Interstellar/ }).first()
   await link.scrollIntoViewIfNeeded()
   await expect.poll(() => scrollY(page)).toBeGreaterThan(100)
   await page.waitForTimeout(300)
@@ -95,7 +95,7 @@ test('scrolling by hand (a key) while the position is being restored cancels the
   // The page is still waiting for its data and the restore is waiting with it: a key takes over.
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
   await page.keyboard.press('Home')
-  await expect(page.getByTestId('franchise-strip')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Stargazers Collection' })).toBeVisible()
   await page.waitForTimeout(1000)
   expect(await scrollY(page)).toBe(0)
 })
