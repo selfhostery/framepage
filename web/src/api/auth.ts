@@ -76,8 +76,6 @@ export function signOutLostSession(qc: QueryClient, error: unknown) {
 export interface SetupStatus {
   /** True until the administrator exists (first run). */
   needsSetup: boolean
-  /** Whether the administrator has added a TMDB key: the footer then shows TMDB's attribution. */
-  tmdb: boolean
   /** The server build, for a signed-in user only. */
   version: string | null
 }

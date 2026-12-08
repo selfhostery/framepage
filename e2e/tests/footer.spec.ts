@@ -3,9 +3,9 @@ import { SIGNED_OUT, seriesPath } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
 // The footer (DESIGN.md, Footer): "Powered by Framepage" with the server's
-// version, and TMDB's attribution while the server has a TMDB key. Here the key
-// is set (global.setup.ts); the footer without a key, and how it follows the
-// administrator adding and deleting one, are in tmdb-key.spec.ts.
+// version, and TMDB's attribution, always (their data stays in the catalog even
+// without a key). Here the key is set (global.setup.ts); the footer without a
+// key and after deleting it are in tmdb-key.spec.ts.
 
 const INTERSTELLAR = 157336
 const SEVERANCE = 95396
