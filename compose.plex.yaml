@@ -1,0 +1,64 @@
+# A throwaway Plex Media Server for working on the media server integration.
+# It is never part of the app or of the test stand: it is only for trying
+# Plex's API by hand (docs/media-servers.md).
+#
+#   docker compose -p fp-plex -f compose.plex.yaml up -d plex
+#   docker compose -p fp-plex -f compose.plex.yaml run --rm seed   # test media + libraries
+#   docker compose -p fp-plex -f compose.plex.yaml down -v         # stop and delete everything
+#
+# The server is not claimed (no plex.tv account). Requests from Docker networks
+# are let in without a token (ALLOWED_NETWORKS), and the port listens on
+# 127.0.0.1 only, so nothing outside this computer can reach it. Details:
+# docs/development.md.
+name: fp-plex
+
+services:
+  plex:
+    image: plexinc/pms-docker:1.43.5.11079-b3b13e506
+    hostname: framepage-test-plex
+    environment:
+      TZ: UTC
+      # No token needed from these: the host reaches the published port through
+      # the gateway of a Docker bridge (172.16.0.0/12 or 192.168.0.0/16).
+      ALLOWED_NETWORKS: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+      ADVERTISE_IP: http://127.0.0.1:32400/
+    # Plex's metadata agents call plex.tv's metadata servers; some resolvers
+    # answer them (and TMDB) badly from containers.
+    dns:
+      - 1.1.1.1
+    ports:
+      - "127.0.0.1:32400:32400/tcp"
+    volumes:
+      - config:/config
+      - transcode:/transcode
+      - media:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:32400/identity"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  # Makes short test videos named the way Plex expects and creates the
+  # libraries. Run it once after `up`; running it again changes nothing.
+  seed:
+    profiles: ["tools"]
+    image: alpine:3.22
+    depends_on:
+      plex:
+        condition: service_healthy
+    # Plex's network namespace: its requests come from 127.0.0.1, which an
+    # unclaimed server trusts. (Other containers in ALLOWED_NETWORKS get 401
+    # on an unclaimed server; only the bridge's gateway, i.e. the host through
+    # the published port, is let in.)
+    network_mode: service:plex
+    environment:
+      PLEX_URL: http://127.0.0.1:32400
+    volumes:
+      - media:/data
+      - ./scripts/plex-test-media.sh:/plex-test-media.sh:ro
+    command: ["sh", "/plex-test-media.sh"]
+
+volumes:
+  config:
+  transcode:
+  media:

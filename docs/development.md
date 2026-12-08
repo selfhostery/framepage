@@ -47,6 +47,21 @@ What's where: `compose.yaml` (both services, ports, mounted source, data volume,
 
 This setup is for development only. Running Framepage on a server: [Self-hosting](self-hosting.md) and [The self-hosting image](#the-self-hosting-image) below.
 
+### A test Plex server
+
+For work on the media server integration ([media-servers.md](media-servers.md)) there is a throwaway Plex Media Server in Docker: `compose.plex.yaml`, its own Compose project `fp-plex` with its own volumes. It has nothing to do with the app, the development services or the test stand, and the tests never use it (they use a fake).
+
+```sh
+docker compose -p fp-plex -f compose.plex.yaml up -d plex        # official image plexinc/pms-docker, http://127.0.0.1:32400
+docker compose -p fp-plex -f compose.plex.yaml run --rm seed      # test videos and the libraries
+docker compose -p fp-plex -f compose.plex.yaml down -v            # stop and delete everything (videos included)
+```
+
+- **Not claimed:** no plex.tv account is involved. Requests from Docker networks (`ALLOWED_NETWORKS`) need no token, and the port listens on `127.0.0.1` only. From the host: `curl -H 'Accept: application/json' http://127.0.0.1:32400/library/sections`. Inside other containers an unclaimed server answers 401 even from an allowed network; only the bridge's gateway (the host, through the published port) and the server's own `127.0.0.1` are let in, so the `seed` service runs in the Plex container's network.
+- **`seed`** (`scripts/plex-test-media.sh`, in an `alpine` container with `ffmpeg`) makes one two-minute test clip and writes it under every name, each copy slightly different (Plex takes a deleted file and an identical new one for a move), into the `media` volume, then creates the libraries **Movies** (Inception, Interstellar, Arrival, Total Recall 1990 and 2012, Dune with `{tmdb-438631}` in its name, Solaris without a year, a home video no catalog knows), **Family Movies** (Spirited Away, Paddington) and **TV Shows** (Breaking Bad with two seasons, Severance). Running it again adds what is missing and asks Plex to scan. Plex matches the titles with its own agents (internet access through DNS `1.1.1.1`) in a minute or two.
+- **Playing something by hand:** a player reports progress with `/:/timeline?ratingKey=<key>&key=/library/metadata/<key>&identifier=com.plexapp.plugins.library&state=playing&time=<ms>&playbackTime=<ms>&duration=120000` and the `X-Plex-Client-Identifier` header; past 90 % Plex counts the play. More in [media-servers.md](media-servers.md#checked-on-the-test-server).
+- The volumes hold Plex's database and the videos; `down -v` deletes them, `seed` makes them again.
+
 ## With Go on your computer (alternative)
 
 If you prefer not to use Docker, you need **Go 1.27+** and, for the web app, **Node.js 26+**. There is no automatic restart here: stop and start the server yourself after changes.
