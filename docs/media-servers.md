@@ -79,7 +79,7 @@ New tables (all `STRICT`; private ones cascade with the user). The names are for
 
 | Table | One row per | Key columns |
 |---|---|---|
-| `media_accounts` | an account on a media service (a plex.tv account) | `kind`, `external_id` (plex.tv user id) — unique together; `name`; `user_id` → `users` (nullable, **unique**: one account, one user); `link` (`self` \| `admin`); `linked_at`; `token_sealed` (the plex.tv token of a self link, encrypted like the TMDB key; `NULL` for an admin link); `declined_at` (the user turned an admin link off); `error` (`token_invalid`…) |
+| `media_accounts` | an account on a media service (a plex.tv account) | `kind`, `server_id` (only for kinds whose accounts live on one server, like Jellyfin; `NULL` for Plex), `external_id` (plex.tv user id) — unique together, so **one account belongs to one user**; `name`; `user_id` → `users` (nullable; a user may have several accounts: Plex and Jellyfin, two Jellyfin servers); `link` (`self` \| `admin`); `linked_at`; `token_sealed` (the plex.tv token of a self link, encrypted like the TMDB key; `NULL` for an admin link); `declined_at` (the user turned an admin link off); `error` (`token_invalid`…) |
 | `media_servers` | a server (shared, never personal) | `kind`, `machine_id` — unique together; `name` (the latest; history keeps its own copy); `owner_account_id` → `media_accounts` when the owner is linked; `last_seen_at`, `error` |
 | `media_server_access` | an account on a server | `server_id`, `account_id` — primary key; `token_sealed` (that server's `accessToken`; `NULL` for an admin link); `connection` (the address that answered); `local_account_id` (the id in the server's history); sync cursors (`state_cursor`, `history_cursor`); `last_sync_at`, `error` |
 | `media_libraries` | a library of a server | `server_id`, `key`; `uuid`, `title`, `type` (`movie` \| `show`), `scanned_at` |
@@ -124,7 +124,7 @@ An episode is found by its TMDB episode id in our `episodes`, else by season and
 - from the **account's own state**: when `viewCount` of an item grows by N, N plays are added, the newest at `lastViewedAt`;
 - the **server owner** also reads the history, which gives each play its own time (also older ones on the first import): those times are used for the plays counted from the state, so nothing is added twice;
 - an **administrator's link** (no token of the user) reads the owner's history filtered by `accountID`: plays only, no progress or manual marks (unless the friend's server token from plex.tv works — to be checked);
-- marking unwatched and again in Plex counts one more play (`viewCount` grows again). Accepted.
+- marking unwatched and then watched again in Plex is not a new play: `viewCount` goes back to where it was and the key `rk:<ratingKey>:<viewCount>` is one already stored. Only a real play (owner: a history row) counts again. Accepted.
 
 On screen: "Watched 12 March 2025 on Living Room Plex · 3 times". The server's name is copied into the row, so it stays after the item or the server is gone.
 
@@ -138,7 +138,7 @@ One loop (`mediaserver.SyncLoop`, started in `cmd/framepage` like the ratings jo
 
 | When | What | Requests |
 |---|---|---|
-| every minute | for each account with a token on each server: `GET /library/all?type=1&lastViewedAt>=<cursor>` and `type=4`; for each owned server: `/status/sessions/history/all?viewedAt>=<cursor>` (all accounts) | 2 per account and server, +1 per owned server |
+| every minute | for each account with a token on each server: `GET /library/all?type=1&lastViewedAt>=<cursor>` and `type=4` (plays, progress, marks), `type=1&lastRatedAt>=<cursor>` and `type=2` (ratings, also of titles not watched in Plex, applied to entries already in the list); for each owned server: `/status/sessions/history/all?viewedAt>=<cursor>` (all accounts) | 4 per account and server, +1 per owned server |
 | every hour, and "Sync now" | libraries and access (`/library/sections` per token; plex.tv `resources` for names, tokens and addresses), then every library in pages of 500 with `includeGuids=1`: new items in, changed ones updated, missing ones deleted (`seen_at` older than this scan); then matching of new items | a few per library |
 | once a day | full check of watch state: every watched or started item of every account, to catch what the minute poll missed (a server that was down, a changed cursor) | like the hourly scan |
 

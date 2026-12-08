@@ -12,16 +12,23 @@ apk add --no-cache --quiet ffmpeg curl >/dev/null
 # folder names, not by content, but it does recognise identical files: if one
 # disappears and an identical one appears in the same scan, it takes that for
 # a move and carries the watch state over. So no two files are the same.
+# Every file is written under a temporary name and renamed when ffmpeg is done,
+# so a run that was stopped halfway leaves no broken video behind.
+find /data -name '*.part.mp4' -delete
 clip=/data/.clip.mp4
 if [ ! -f "$clip" ]; then
   ffmpeg -loglevel error -f lavfi -i testsrc=size=320x180:rate=15 \
     -f lavfi -i anullsrc=r=22050:cl=mono -t 120 \
-    -c:v libx264 -preset ultrafast -crf 40 -c:a aac -b:a 16k -shortest "$clip"
+    -c:v libx264 -preset ultrafast -crf 40 -c:a aac -b:a 16k -shortest "$clip.part.mp4"
+  mv "$clip.part.mp4" "$clip"
 fi
 
 put() { # put <path under /data>
-  mkdir -p "/data/$(dirname "$1")"
-  [ -f "/data/$1" ] || ffmpeg -loglevel error -i "$clip" -c copy -metadata comment="$1" "/data/$1"
+  f="/data/$1"
+  [ -f "$f" ] && return
+  mkdir -p "$(dirname "$f")"
+  ffmpeg -loglevel error -i "$clip" -c copy -metadata comment="$1" "${f%.mp4}.part.mp4"
+  mv "${f%.mp4}.part.mp4" "$f"
 }
 
 # Movies: well-known ones, remakes that share a title (with and without a
