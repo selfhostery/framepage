@@ -78,11 +78,11 @@ type pin struct {
 func New() *Fake {
 	f := &Fake{servers: map[string]*server{}, pins: map[int]*pin{}, nextPIN: 7001, pinToken: OwnerToken, Now: time.Now}
 	libs, items := homeLibrary()
-	f.servers[Home] = newServer("Living Room", HomeMachineID, OwnerID, libs, items,
+	f.servers[Home] = newServer("Example Home", HomeMachineID, OwnerID, libs, items,
 		map[string]string{OwnerToken: "1", FriendHomeToken: strconv.Itoa(FriendID)},
 		map[string][]string{strconv.Itoa(FriendID): {LibMovies, LibTV}})
 	libs, items = otherLibrary()
-	f.servers[Other] = newServer("Friend's Plex", OtherMachineID, FriendID, libs, items,
+	f.servers[Other] = newServer("Example Friend", OtherMachineID, FriendID, libs, items,
 		map[string]string{FriendToken: "1", OwnerOtherToken: strconv.Itoa(OwnerID)},
 		map[string][]string{strconv.Itoa(OwnerID): {"1"}})
 	return f

@@ -72,7 +72,12 @@ func (s *Store) UsersPage(ctx context.Context, query string, offset, limit int) 
 // each other at the same time can't leave the server without one.
 // ErrNotFound when there is no such account, ErrLastAdmin for the last administrator.
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
 		DELETE FROM users
 		WHERE id = ? AND (role <> 'admin' OR (SELECT COUNT(*) FROM users WHERE role = 'admin') > 1)`, id)
 	if err != nil {
@@ -85,8 +90,12 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	if n > 0 {
 		// The user's media links went with them; forget the servers and
 		// libraries no one else can open.
-		return deleteUnusedMedia(ctx, s.db)
+		if err := deleteUnusedMedia(ctx, tx); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
+	tx.Rollback()
 	if _, err := s.UserByID(ctx, id); err != nil {
 		return err // ErrNotFound
 	}

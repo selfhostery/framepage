@@ -195,11 +195,11 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	// By name: the friend's server (shared with the owner: one library),
 	// then the owner's own.
 	friend, home := a.Servers[0], a.Servers[1]
-	if friend.Name != "Friend's Plex" || friend.Owned || friend.Error != nil || friend.Connection == nil ||
+	if friend.Name != "Example Friend" || friend.Owned || friend.Error != nil || friend.Connection == nil ||
 		friend.Connection.Secure || friend.Connection.Type != "local" || libraryTitles(friend) != "Movies/movie" {
 		t.Fatalf("friend's server: %+v", friend)
 	}
-	if home.Name != "Living Room" || !home.Owned || home.Error != nil || home.Connection == nil ||
+	if home.Name != "Example Home" || !home.Owned || home.Error != nil || home.Connection == nil ||
 		libraryTitles(home) != "Family Movies/movie, Movies/movie, TV Shows/show" {
 		t.Fatalf("home server: %+v", home)
 	}
@@ -268,11 +268,11 @@ func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 		t.Fatalf("account: %+v", a)
 	}
 	own, shared := a.Servers[0], a.Servers[1]
-	if own.Name != "Friend's Plex" || !own.Owned || libraryTitles(own) != "Movies/movie" {
+	if own.Name != "Example Friend" || !own.Owned || libraryTitles(own) != "Movies/movie" {
 		t.Fatalf("own server: %+v", own)
 	}
 	// The owner's server is shared with the friend without Family Movies.
-	if shared.Name != "Living Room" || shared.Owned || libraryTitles(shared) != "Movies/movie, TV Shows/show" {
+	if shared.Name != "Example Home" || shared.Owned || libraryTitles(shared) != "Movies/movie, TV Shows/show" {
 		t.Fatalf("shared server: %+v", shared)
 	}
 
@@ -417,7 +417,7 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 	})
 	expectStatus(t, anna.do(t, http.MethodPost, path, nil), http.StatusOK)
 	a := myMedia(t, anna)[0]
-	if len(a.Servers) != 1 || a.Servers[0].Name != "Living Room" {
+	if len(a.Servers) != 1 || a.Servers[0].Name != "Example Home" {
 		t.Fatalf("after unsharing: %+v", a.Servers)
 	}
 	var n int

@@ -5,7 +5,7 @@ import type { AccountKey } from './env'
 // Settings → Media servers: connecting Plex. The stand's plex.tv and Plex
 // servers are the fake Plex (FRAMEPAGE_PLEX_TV_URL in compose.test.yaml): it
 // allows a sign-in on the first check, for its owner account, who owns
-// "Living Room" (three libraries) and opens "Friend's Plex" (one library).
+// "Example Home" (three libraries) and opens "Example Friend" (one library).
 // Only one test connects it (a Plex account belongs to one Framepage user);
 // the others draw answers the test makes up.
 
@@ -45,16 +45,16 @@ test.describe('media servers', () => {
     const check = async () => {
       await expect(s.getByRole('heading', { name: 'Plex account owner' })).toBeVisible()
       const servers = s.getByRole('list', { name: 'Servers and libraries you can open' })
-      const home = servers.getByRole('listitem', { name: 'Living Room' })
+      const home = servers.getByRole('listitem', { name: 'Example Home' })
       await expect(home.getByText('Your server')).toBeVisible()
       await expect(home.getByText('http · local address')).toBeVisible()
-      await expect(home.getByRole('list', { name: 'Libraries you can open on Living Room' }).getByRole('listitem')).toHaveText([
+      await expect(home.getByRole('list', { name: 'Libraries you can open on Example Home' }).getByRole('listitem')).toHaveText([
         'Family Moviesmovies',
         'Moviesmovies',
         'TV Showsseries',
       ])
       // Shared with the owner: only the library the friend shares.
-      const friend = servers.getByRole('listitem', { name: "Friend's Plex" })
+      const friend = servers.getByRole('listitem', { name: "Example Friend" })
       await expect(friend.getByText('Shared with you')).toBeVisible()
       await expect(friend.getByRole('list', { name: /Libraries you can open/ }).getByRole('listitem')).toHaveText(['Moviesmovies'])
       await expect(s.getByRole('button', { name: 'Connect Plex' })).toHaveCount(0)
@@ -95,7 +95,7 @@ test.describe('media servers', () => {
         linkedAt: NOW,
         checkedAt: NOW,
         error: null,
-        servers: [server(11, 'Anna’s Plex', null), server(12, 'Cabin Plex', 'address_not_allowed'), server(13, 'Garage NAS', 'unreachable', true)],
+        servers: [server(11, 'Example Remote', null), server(12, 'Example Cabin', 'address_not_allowed'), server(13, 'Example Garage', 'unreachable', true)],
       },
       { id: 2, kind: 'plex', name: 'old_login', link: 'self', state: 'accepted', linkedAt: NOW, checkedAt: NOW, error: 'token_invalid', servers: [] },
     ]
@@ -104,12 +104,12 @@ test.describe('media servers', () => {
     const s = section(page)
 
     const servers = s.getByRole('list', { name: 'Servers and libraries you can open' }).first()
-    await expect(servers.getByRole('listitem', { name: 'Anna’s Plex' }).getByText('https · remote address')).toBeVisible()
-    const cabin = servers.getByRole('listitem', { name: 'Cabin Plex' })
+    await expect(servers.getByRole('listitem', { name: 'Example Remote' }).getByText('https · remote address')).toBeVisible()
+    const cabin = servers.getByRole('listitem', { name: 'Example Cabin' })
     await expect(cabin.getByText('Can’t connect')).toBeVisible()
     await expect(cabin.getByText('This server answers only over plain http on a public address')).toBeVisible()
     await expect(cabin.getByText(/never over the internet/)).toBeVisible()
-    await expect(servers.getByRole('listitem', { name: 'Garage NAS' }).getByText('The server doesn’t answer')).toBeVisible()
+    await expect(servers.getByRole('listitem', { name: 'Example Garage' }).getByText('The server doesn’t answer')).toBeVisible()
     await expect(s.getByRole('button', { name: 'Check again' })).toBeVisible()
 
     await expect(s.getByText('Plex sign-in expired')).toBeVisible()

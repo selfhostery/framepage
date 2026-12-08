@@ -44,8 +44,8 @@ type Store interface {
 	PlexClientID(ctx context.Context) (string, error)
 	SaveMediaLink(ctx context.Context, l store.MediaLink) (int64, error)
 	MediaAccountToken(ctx context.Context, userID, accountID int64) (string, error)
-	SetMediaAccountError(ctx context.Context, accountID int64, code string) error
-	SaveMediaServers(ctx context.Context, accountID int64, servers []store.MediaServerSeen, now time.Time) error
+	SetMediaAccountError(ctx context.Context, accountID int64, tokenSealed, code string) error
+	SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []store.MediaServerSeen, now time.Time) error
 	DeleteMediaAccount(ctx context.Context, userID, accountID int64) error
 	MediaAccounts(ctx context.Context, userID int64) ([]store.MediaAccount, error)
 }
@@ -222,7 +222,7 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (int64,
 		return 0, err
 	}
 	done = true
-	return accountID, s.readServers(ctx, tv, info, accountID, token)
+	return accountID, s.readServers(ctx, tv, info, accountID, token, sealed)
 }
 
 // Refresh reads the servers and libraries of the user's own link again.
@@ -242,7 +242,7 @@ func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
 	if err != nil {
 		return err
 	}
-	return s.readServers(ctx, tv, info, accountID, token)
+	return s.readServers(ctx, tv, info, accountID, token, sealed)
 }
 
 // Disconnect removes the user's own link with its tokens. Nothing is asked
@@ -262,11 +262,12 @@ func (s *Service) Accounts(ctx context.Context, userID int64) ([]store.MediaAcco
 }
 
 // readServers asks plex.tv for the account's servers, checks each one at its
-// addresses and stores what the account sees.
-func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, accountID int64, token string) error {
+// addresses and stores what the account sees. sealed is the stored form of
+// token: what is found is kept only while the account still has it.
+func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, accountID int64, token, sealed string) error {
 	servers, err := tv.Resources(ctx, token)
 	if errors.Is(err, plextv.ErrUnauthorized) {
-		if err := s.Store.SetMediaAccountError(ctx, accountID, "token_invalid"); err != nil {
+		if err := s.Store.SetMediaAccountError(ctx, accountID, sealed, "token_invalid"); err != nil {
 			return err
 		}
 		return ErrTokenInvalid
@@ -288,7 +289,7 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	return s.Store.SaveMediaServers(ctx, accountID, seen, s.now())
+	return s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now())
 }
 
 // inspect finds the address of a server that answers as that server (its
@@ -349,8 +350,9 @@ func (s *Service) inspect(ctx context.Context, info plex.ClientInfo, sv plextv.S
 		libs, err := cl.Libraries(lctx)
 		cancel()
 		if errors.Is(err, mediaserver.ErrUnauthorized) || errors.Is(err, mediaserver.ErrForbidden) {
+			// Another address may be a proxy that lets it through.
 			worse("token_refused")
-			break
+			continue
 		}
 		if err != nil {
 			if ctx.Err() != nil {

@@ -191,15 +191,12 @@ No design yet: prototypes come first, then the code.
 
 ## API and MCP
 
-Sketch; the real shapes go into `api/openapi.yaml` with each pull request.
+Sketch of what is still to come; what is built is described in [`api/openapi.yaml`](../api/openapi.yaml) (tag `media`), not here.
 
 | Endpoint | What |
 |---|---|
-| `POST /api/me/media/plex/pin` | starts a plex.tv PIN; answers the address to open and the PIN's id (never a token) |
-| `GET /api/me/media/plex/pin/{id}` | asks plex.tv once whether the PIN was allowed (an explicit action while the dialog is open); when it was, stores the link and starts a sync |
-| `GET /api/me/media` | the user's links (with their state), servers, libraries, last sync and errors |
+| `GET /api/me/media` | grows: the last sync and its progress |
 | `POST /api/me/media/accounts/{id}/accept`, `…/decline` | answer an administrator's offer, or turn an accepted administrator's link off (and back on) |
-| `DELETE /api/me/media/accounts/{id}` | disconnect a self link |
 | `POST /api/me/media/sync` | "Sync now" |
 | `GET /api/me/media/unmatched` | items of the user's libraries that are not matched |
 | `GET /api/me/notifications` | the bell: the count and the items (suggestions summed up, notifications) |
@@ -225,7 +222,7 @@ Small steps, each useful on its own:
 
 1. **Movies get *Watching*** (set by hand; filter, MCP, docs). Independent of Plex.
 2. **The fake Plex and the clients** (`internal/plextv`, `internal/mediaserver/plex`) with their tests and the rule for `http` addresses; no tables yet. *Done.*
-3. **Connect your own Plex:** the PIN, the tables for accounts, servers, access and libraries, the settings section, encrypted tokens. *Done:* `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` ([database.md](database.md); the sync cursors, `local_account_id`, the offer columns and Jellyfin's `server_id` come with the steps that use them); `GET /api/me/media`, `POST /api/me/media/plex/pin` and `…/pin/{id}` (a POST: it links the account), `POST /api/me/media/accounts/{id}/refresh` (*Check again*, until "Sync now" comes) and `DELETE /api/me/media/accounts/{id}`.
+3. **Connect your own Plex:** the PIN, the tables for accounts, servers, access and libraries, the settings section, encrypted tokens. *Done:* `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` ([database.md](database.md); the sync cursors, `local_account_id`, the offer columns and Jellyfin's `server_id` come with the steps that use them); the endpoints of the sign-in, the list, *Check again* and *Disconnect* are in [`api/openapi.yaml`](../api/openapi.yaml) (tag `media`).
 4. **Library scan and matching:** `media_items`, the hourly scan, "Sync now", matching, the not-matched list.
 5. **"On your server"** on the movie and series pages, and the list filter on my server / not on my server.
 6. **What you did in Plex, as information:** the minute poll, `media_item_states`, Plex's rating and progress on the pages, `watch_events` and the history line.

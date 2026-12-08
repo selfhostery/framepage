@@ -87,9 +87,12 @@ func (s *Store) MediaAccountToken(ctx context.Context, userID, accountID int64) 
 	return tok.String, err
 }
 
-// SetMediaAccountError marks an account (error "" clears the mark).
-func (s *Store) SetMediaAccountError(ctx context.Context, accountID int64, code string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE media_accounts SET error = NULLIF(?, '') WHERE id = ?`, code, accountID)
+// SetMediaAccountError marks an account (error "" clears the mark), but only
+// while it still has the token that was used (tokenSealed): a check with an
+// old token that ends after a new sign-in must not mark the new one.
+func (s *Store) SetMediaAccountError(ctx context.Context, accountID int64, tokenSealed, code string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media_accounts SET error = NULLIF(?, '') WHERE id = ? AND token_sealed = ?`,
+		code, accountID, tokenSealed)
 	return err
 }
 
@@ -119,7 +122,9 @@ type MediaServerSeen struct {
 // libraries it no longer sees lose its access; a server or a library that no
 // account can open any more is deleted. A server that didn't answer keeps
 // the libraries the account could open before. The account's error is cleared.
-func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, servers []MediaServerSeen, now time.Time) error {
+// Nothing is stored when the account no longer has the token that was used
+// (tokenSealed): a newer sign-in has read its servers, or will.
+func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []MediaServerSeen, now time.Time) error {
 	at := formatTime(now)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -127,7 +132,12 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, servers [
 	}
 	defer tx.Rollback()
 	// Write first, so the write lock is taken at once.
-	if _, err := tx.ExecContext(ctx, `UPDATE media_accounts SET checked_at = ?, error = NULL WHERE id = ?`, at, accountID); err != nil {
+	res, err := tx.ExecContext(ctx, `UPDATE media_accounts SET checked_at = ?, error = NULL WHERE id = ? AND token_sealed = ?`,
+		at, accountID, tokenSealed)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return err
 	}
 	keep := make([]any, 0, len(servers))
@@ -206,9 +216,7 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, servers [
 }
 
 // deleteUnusedMedia deletes the libraries and servers no account can open.
-func deleteUnusedMedia(ctx context.Context, tx interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}) error {
+func deleteUnusedMedia(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM media_libraries WHERE NOT EXISTS (
 		SELECT 1 FROM media_library_access a WHERE a.server_id = media_libraries.server_id AND a.library_key = media_libraries.key)`); err != nil {
 		return err

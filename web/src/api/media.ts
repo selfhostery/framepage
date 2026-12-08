@@ -79,10 +79,9 @@ export function useRefreshMediaAccount() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<{ accounts: MediaAccount[] }>(`/me/media/accounts/${id}/refresh`, post()),
-    onSuccess: async (b) => {
-      await qc.cancelQueries({ queryKey: mediaKey })
-      qc.setQueryData(mediaKey, b.accounts)
-    },
+    // Refetch rather than write the answer: it may be older than a disconnect
+    // made meanwhile, or belong to an account that has signed out since.
+    onSuccess: () => qc.invalidateQueries({ queryKey: mediaKey }),
   })
 }
 

@@ -907,7 +907,7 @@ Example row:
 
 | id | kind | external_id | name | user_id | link | link_state | decided_at | token_sealed | checked_at | error | created_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `plex` | `31337001` | `vika_films` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` |
+| 1 | `plex` | `1001` | `example_user` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` |
 
 ### `media_servers` — media servers
 
@@ -926,7 +926,7 @@ Example row:
 
 | id | kind | machine_id | name | owner_account_id | last_seen_at |
 |---|---|---|---|---|---|
-| 3 | `plex` | `ce4f17…` (40 hex) | `Living Room` | 1 | `2026-12-08T09:00:02.000Z` |
+| 3 | `plex` | `<machine id>` (40 hex) | `Example Home` | 1 | `2026-12-08T09:00:02.000Z` |
 
 ### `media_server_access` — an account on a server
 
@@ -948,7 +948,7 @@ Example row:
 
 | server_id | account_id | token_sealed | connection | connection_type | checked_at | error |
 |---|---|---|---|---|---|---|
-| 3 | 1 | `<encrypted, base64>` | `https://192-168-1-5.ce4f17….plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` |
+| 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` |
 
 ### `media_libraries` — libraries of a server
 

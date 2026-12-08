@@ -422,17 +422,17 @@ paths:
                 accounts:
                   - id: 1
                     kind: plex
-                    name: vika_films
+                    name: example_user
                     link: self
                     state: accepted
                     linkedAt: "2026-12-08T09:00:00.000Z"
                     checkedAt: "2026-12-08T09:00:02.000Z"
                     error: null
                     servers:
-                      - { id: 4, kind: plex, name: "Anna's Plex", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", error: unreachable, libraries: [] }
+                      - { id: 4, kind: plex, name: "Example Remote", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", error: unreachable, libraries: [] }
                       - id: 3
                         kind: plex
-                        name: Living Room
+                        name: Example Home
                         owned: true
                         connection: { secure: true, type: local }
                         checkedAt: "2026-12-08T09:00:02.000Z"
