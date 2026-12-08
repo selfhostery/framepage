@@ -78,8 +78,14 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n > 0 {
+	n, err := res.RowsAffected()
+	if err != nil {
 		return err
+	}
+	if n > 0 {
+		// The user's media links went with them; forget the servers and
+		// libraries no one else can open.
+		return deleteUnusedMedia(ctx, s.db)
 	}
 	if _, err := s.UserByID(ctx, id); err != nil {
 		return err // ErrNotFound

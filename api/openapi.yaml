@@ -50,6 +50,8 @@ tags:
     description: The user's personal access tokens, for assistants (MCP) and other apps.
   - name: users
     description: The administrator's management of accounts.
+  - name: media
+    description: The user's media servers (Plex) — linking an account, its servers and libraries. Tokens never appear in an answer.
 
 paths:
   /api/health:
@@ -394,6 +396,187 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: token_not_found, message: no such access token } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media:
+    get:
+      tags: [media]
+      operationId: getMyMedia
+      summary: The user's media accounts with their servers and libraries
+      description: |
+        Every Plex account linked to the signed-in user, with the servers it can
+        open and, on each, the libraries of movies and shows it can open. Read
+        from the database only (nothing asks Plex while the page opens). Accounts
+        in the order they were linked; servers and libraries by name. No token,
+        address or Plex user id in it.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The accounts (empty when none is linked).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              example:
+                accounts:
+                  - id: 1
+                    kind: plex
+                    name: vika_films
+                    link: self
+                    state: accepted
+                    linkedAt: "2026-12-08T09:00:00.000Z"
+                    checkedAt: "2026-12-08T09:00:02.000Z"
+                    error: null
+                    servers:
+                      - { id: 4, kind: plex, name: "Anna's Plex", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", error: unreachable, libraries: [] }
+                      - id: 3
+                        kind: plex
+                        name: Living Room
+                        owned: true
+                        connection: { secure: true, type: local }
+                        checkedAt: "2026-12-08T09:00:02.000Z"
+                        error: null
+                        libraries:
+                          - { key: "1", title: Movies, type: movie }
+                          - { key: "3", title: TV Shows, type: show }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media/plex/pin:
+    post:
+      tags: [media]
+      operationId: startPlexSignIn
+      summary: Start a sign-in to Plex
+      description: |
+        Asks plex.tv for a PIN and answers where the user signs in: the web app
+        opens `authUrl` (plex.tv) in a new tab, the user signs in there and
+        allows Framepage, and the web app checks the sign-in by its `id`
+        (`POST /api/me/media/plex/pin/{id}`) until it is linked. The `id` is
+        Framepage's own, valid only for this user; no token is in the answer.
+        No body, but `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "201":
+          description: The sign-in, waiting for the user on plex.tv.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlexSignIn" }
+              example: { id: 9f2c4e1a7b3d5f60a1b2c3d4e5f60718, authUrl: "https://app.plex.tv/auth#?clientID=framepage-0a1b&code=<code>&context%5Bdevice%5D%5Bproduct%5D=Framepage", expiresAt: "2026-12-08T09:15:00Z" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/PlexUnavailable" }
+
+  /api/me/media/plex/pin/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+        description: The sign-in's `id` from `POST /api/me/media/plex/pin`.
+    post:
+      tags: [media]
+      operationId: checkPlexSignIn
+      summary: Check a sign-in to Plex
+      description: |
+        Asks plex.tv once whether the user allowed Framepage (the web app asks
+        every few seconds while its dialog is open). Until then `state` is
+        `waiting`. Once allowed, the Plex account is linked to the user (a
+        Plex account belongs to one Framepage user; signing in again renews
+        the link), its servers are read from plex.tv, each is checked at its
+        addresses (https; plain http only inside the user's own networks; the
+        server must answer with its own identity before the token is sent) and
+        the libraries the account can open are stored; `state` is `linked`.
+        A server that can't be read is stored with its problem (see
+        `MediaServer.error`); when plex.tv itself fails while the servers are
+        read, the link stays and the settings offer to check again. After
+        `linked` the sign-in is finished and its `id` is unknown.
+        No body, but `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Waiting, or linked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlexSignInState" }
+              example: { state: linked, accountId: 1 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "No such sign-in for this user: unknown, someone else's, or finished (`pin_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: pin_not_found, message: "no such Plex sign-in" } }
+        "409":
+          description: "This Plex account is linked to another Framepage user (`plex_account_taken`). The sign-in is finished."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: plex_account_taken, message: "this Plex account is linked to another user" } }
+        "410":
+          description: "The sign-in took too long (`pin_expired`); start a new one."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: pin_expired, message: "the Plex sign-in expired; start again" } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/PlexUnavailable" }
+
+  /api/me/media/accounts/{id}/refresh:
+    parameters:
+      - $ref: "#/components/parameters/MediaAccountId"
+    post:
+      tags: [media]
+      operationId: refreshMediaAccount
+      summary: Read a linked account's servers and libraries again
+      description: |
+        Asks plex.tv for the account's servers and checks each one again, as
+        after the sign-in; servers and libraries the account can no longer open
+        are dropped. When plex.tv refuses the account's sign-in, the account
+        gets `error: token_invalid` (sign in again) and the answer is the same
+        list. Only the user's own links. No body, but `Content-Type` must still
+        be `application/json`.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The user's accounts, as `GET /api/me/media` answers them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              example: { accounts: [] }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/MediaAccountNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/PlexUnavailable" }
+
+  /api/me/media/accounts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MediaAccountId"
+    delete:
+      tags: [media]
+      operationId: disconnectMediaAccount
+      summary: Disconnect a linked Plex account
+      description: |
+        Removes the user's own link with its tokens and its access to servers
+        and libraries; servers no one else can open are forgotten. The list,
+        ratings and plays stay. Nothing is sent to plex.tv. No body, but
+        `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "204": { description: Disconnected. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/MediaAccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -3928,6 +4111,94 @@ components:
           enum: [30, 90, 365, null]
           description: "Days until the token expires; `null` never. Left out: 90."
 
+    MediaAccounts:
+      type: object
+      required: [accounts]
+      additionalProperties: false
+      properties:
+        accounts:
+          type: array
+          items: { $ref: "#/components/schemas/MediaAccount" }
+
+    MediaAccount:
+      description: A media account (a plex.tv account) linked to the user.
+      type: object
+      required: [id, kind, name, link, state, linkedAt, checkedAt, error, servers]
+      additionalProperties: false
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [plex] }
+        name: { type: string, description: "The account's Plex user name (or its shown name when it has none)." }
+        link: { type: string, enum: [self, admin], description: "`self`: the user signed in themselves." }
+        state: { type: string, enum: [offered, accepted, declined], description: "A self link is always `accepted`." }
+        linkedAt: { type: [string, "null"], format: date-time, description: "When the link was made (the first sign-in)." }
+        checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
+        error:
+          type: [string, "null"]
+          enum: [token_invalid, null]
+          description: "`token_invalid`: plex.tv refused the sign-in; the user signs in again."
+        servers:
+          type: array
+          items: { $ref: "#/components/schemas/MediaServer" }
+
+    MediaServer:
+      description: A server the account can open.
+      type: object
+      required: [id, kind, name, owned, connection, checkedAt, error, libraries]
+      additionalProperties: false
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [plex] }
+        name: { type: string }
+        owned: { type: boolean, description: "The account owns the server (false: shared with it)." }
+        connection:
+          description: "How the server answered: over https or plain http, at a local, remote or relay address. `null` while it can't be reached."
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [secure, type]
+              additionalProperties: false
+              properties:
+                secure: { type: boolean }
+                type: { type: string, enum: [local, remote, relay] }
+        checkedAt: { type: string, format: date-time }
+        error:
+          type: [string, "null"]
+          enum: [unreachable, address_not_allowed, wrong_server, token_refused, null]
+          description: |
+            Why the server can't be read: `unreachable` (no address answered),
+            `address_not_allowed` (it offers only plain http at addresses outside
+            the user's own networks), `wrong_server` (another server answered at
+            its address), `token_refused` (the server refused the account).
+            The libraries read before stay listed.
+        libraries:
+          type: array
+          items:
+            type: object
+            required: [key, title, type]
+            additionalProperties: false
+            properties:
+              key: { type: string, description: "The server's id of the library." }
+              title: { type: string }
+              type: { type: string, enum: [movie, show] }
+
+    PlexSignIn:
+      type: object
+      required: [id, authUrl, expiresAt]
+      additionalProperties: false
+      properties:
+        id: { type: string, description: "Framepage's id of the sign-in (not plex.tv's)." }
+        authUrl: { type: string, format: uri, description: "The plex.tv page where the user signs in and allows Framepage." }
+        expiresAt: { type: string, format: date-time }
+
+    PlexSignInState:
+      type: object
+      required: [state, accountId]
+      additionalProperties: false
+      properties:
+        state: { type: string, enum: [waiting, linked] }
+        accountId: { type: [integer, "null"], format: int64, description: "The linked account; `null` while waiting." }
+
     ProfileUpdate:
       type: object
       minProperties: 1
@@ -4023,6 +4294,12 @@ components:
       schema: { type: integer, format: int64, minimum: 1 }
       description: The account's id (`id` in the list of users).
 
+    MediaAccountId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+      description: "The account's `id` from `GET /api/me/media`."
   responses:
     BadRequest:
       description: "The body isn't one valid JSON object, is empty, has an unknown field, or is over 1 MiB (`bad_request`)."
@@ -4082,6 +4359,18 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: internal, message: internal server error } }
+    PlexUnavailable:
+      description: "plex.tv can't be reached or answers with an error (`plex_unavailable`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: plex_unavailable, message: "plex.tv is not reachable right now" } }
+    MediaAccountNotFound:
+      description: "No such media account among the user's own links (`media_account_not_found`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: media_account_not_found, message: "no such media account" } }
     NotInList:
       description: "The movie is not in the user's list, or the address is not a movie id (`not_in_list`)."
       content:

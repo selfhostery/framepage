@@ -10,6 +10,13 @@ erDiagram
     users ||--o{ access_tokens : "creates"
     users ||--o| password_resets : "may reset with"
     users ||--o{ list_entries : "keeps in a list"
+    users ||--o{ media_accounts : "links"
+    media_accounts ||--o{ media_server_access : "opens"
+    media_servers ||--o{ media_server_access : "is opened by"
+    media_accounts |o--o{ media_servers : "owns"
+    media_servers ||--o{ media_libraries : "has"
+    media_server_access ||--o{ media_library_access : "with"
+    media_libraries ||--o{ media_library_access : "opened through"
     users ||--o{ poster_choices : "picks posters"
     users ||--o{ episode_watches : "watched"
     episodes ||--o{ episode_watches : "is watched in"
@@ -257,6 +264,50 @@ erDiagram
         TEXT window_start
         TEXT locked_until "NULL = not locked"
     }
+    media_accounts {
+        INTEGER id PK
+        TEXT kind "plex"
+        TEXT external_id "plex.tv user id"
+        TEXT name
+        INTEGER user_id FK "NULL = not linked"
+        TEXT link "self | admin"
+        TEXT link_state "offered | accepted | declined"
+        TEXT decided_at
+        TEXT token_sealed "encrypted; NULL for an admin link"
+        TEXT checked_at
+        TEXT error "NULL | token_invalid"
+        TEXT created_at
+    }
+    media_servers {
+        INTEGER id PK
+        TEXT kind "plex"
+        TEXT machine_id "unique with kind"
+        TEXT name
+        INTEGER owner_account_id FK "NULL = owner not linked"
+        TEXT last_seen_at
+    }
+    media_server_access {
+        INTEGER server_id PK, FK
+        INTEGER account_id PK, FK
+        TEXT token_sealed "encrypted"
+        TEXT connection "the address that answered"
+        TEXT connection_type "local | remote | relay"
+        TEXT checked_at
+        TEXT error "NULL | unreachable | address_not_allowed | wrong_server | token_refused"
+    }
+    media_libraries {
+        INTEGER server_id PK, FK
+        TEXT key PK
+        TEXT uuid
+        TEXT title
+        TEXT type "movie | show"
+        TEXT scanned_at
+    }
+    media_library_access {
+        INTEGER server_id PK, FK
+        TEXT library_key PK, FK
+        INTEGER account_id PK, FK
+    }
     app_settings {
         TEXT key PK
         TEXT value
@@ -270,7 +321,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -831,6 +882,111 @@ Example rows (the limit for an e-mail is 5):
 | `email:anna@example.com` | 5 | `2026-11-29T16:02:10.114Z` | `2026-11-29T16:17:44.902Z` |
 | `ip:127.0.0.1` | 6 | `2026-11-29T16:02:10.114Z` | `NULL` |
 
+### `media_accounts` — linked media server accounts
+
+Added in `0022_media_servers.sql`. An account on a media service — a plex.tv account — and the Framepage user it belongs to ([media-servers.md](media-servers.md)). One account belongs to one user: a user who signs in to a Plex account someone else already linked by signing in is refused.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | the account's id in the API; never given again, so a late "disconnect" can't hit a newer link |
+| `kind` | TEXT | not null, `plex` | the kind of service (`jellyfin` later) |
+| `external_id` | TEXT | not null, unique with `kind` | the service's id of the account: the plex.tv user id |
+| `name` | TEXT | not null | the Plex user name (its shown name when it has none) |
+| `user_id` | INTEGER | → `users.id`, `ON DELETE CASCADE` | whose account it is; deleting the user deletes the link with its tokens |
+| `link` | TEXT | not null, `self` \| `admin` | `self`: the user signed in to Plex themselves; `admin`: an administrator offered it (later) |
+| `link_state` | TEXT | not null, `offered` \| `accepted` \| `declined` | a self link is `accepted` at once |
+| `decided_at` | TEXT | | when the link was accepted (for a self link: the first sign-in) |
+| `token_sealed` | TEXT | | the account's plex.tv token, **encrypted** with `secret.key` like the TMDB key; `NULL` for an administrator's link |
+| `checked_at` | TEXT | | when its servers and libraries were last read; `NULL` = not yet |
+| `error` | TEXT | `NULL` \| `token_invalid` | `token_invalid`: plex.tv refused the token, the user signs in again (cleared by that sign-in) |
+| `created_at` | TEXT | not null | when the row was made |
+
+Indexes: `media_accounts_external` (unique) on `kind, external_id`; `media_accounts_user` on `user_id`.
+
+Example row:
+
+| id | kind | external_id | name | user_id | link | link_state | decided_at | token_sealed | checked_at | error | created_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `plex` | `31337001` | `vika_films` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` |
+
+### `media_servers` — media servers
+
+Added in `0022_media_servers.sql`. A server any linked account can open; shared, never personal. A server no account can open any more is deleted.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | the server's id in the API |
+| `kind` | TEXT | not null, `plex` | |
+| `machine_id` | TEXT | not null, unique with `kind` | Plex's `machineIdentifier`, the server's stable id |
+| `name` | TEXT | not null | its latest name |
+| `owner_account_id` | INTEGER | → `media_accounts.id`, `ON DELETE SET NULL` | the linked account that owns it; `NULL` while its owner isn't linked |
+| `last_seen_at` | TEXT | | when any account last reached it |
+
+Example row:
+
+| id | kind | machine_id | name | owner_account_id | last_seen_at |
+|---|---|---|---|---|---|
+| 3 | `plex` | `ce4f17…` (40 hex) | `Living Room` | 1 | `2026-12-08T09:00:02.000Z` |
+
+### `media_server_access` — an account on a server
+
+Added in `0022_media_servers.sql`. Which account can open which server, with that server's token for the account and the address that answered. Written when the account's servers are read (after the sign-in, and on "Check again"); a server the account no longer sees loses its row.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `server_id` | INTEGER | primary key with `account_id`, → `media_servers.id`, `ON DELETE CASCADE` | |
+| `account_id` | INTEGER | → `media_accounts.id`, `ON DELETE CASCADE` | |
+| `token_sealed` | TEXT | | the server's `accessToken` for the account (for a shared server it is not the account's own), **encrypted** like the account's |
+| `connection` | TEXT | | the address that answered with the server's own identity; `NULL` while none did. Never shown in the API |
+| `connection_type` | TEXT | `local` \| `remote` \| `relay` | where that address is |
+| `checked_at` | TEXT | not null | when it was last checked |
+| `error` | TEXT | `NULL` \| `unreachable` \| `address_not_allowed` \| `wrong_server` \| `token_refused` | why it can't be read: no address answered; only plain http outside the user's own networks; another server answered; the server refused the token |
+
+Index `media_server_access_account` on `account_id`.
+
+Example row:
+
+| server_id | account_id | token_sealed | connection | connection_type | checked_at | error |
+|---|---|---|---|---|---|---|
+| 3 | 1 | `<encrypted, base64>` | `https://192-168-1-5.ce4f17….plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` |
+
+### `media_libraries` — libraries of a server
+
+Added in `0022_media_servers.sql`. The libraries of movies and shows on a server (Framepage reads no other kind) that some account can open; one no account can open is deleted.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `server_id` | INTEGER | primary key with `key`, → `media_servers.id`, `ON DELETE CASCADE` | |
+| `key` | TEXT | not null | the server's id of the library (`1`) |
+| `uuid` | TEXT | not null | its stable id |
+| `title` | TEXT | not null | `Movies` |
+| `type` | TEXT | not null, `movie` \| `show` | |
+| `scanned_at` | TEXT | | when the server last scanned it |
+
+Example row:
+
+| server_id | key | uuid | title | type | scanned_at |
+|---|---|---|---|---|---|
+| 3 | `1` | `f1c1a0de-0001-4000-8000-000000000001` | `Movies` | `movie` | `2026-12-08T08:30:00.000Z` |
+
+### `media_library_access` — a library an account can open
+
+Added in `0022_media_servers.sql`. Written only from an exact source: the libraries the server lists for the account's own token. No row, no access. When a server doesn't answer, the rows from its last answer stay.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `server_id` | INTEGER | primary key with `library_key` and `account_id` | |
+| `library_key` | TEXT | (`server_id`, `library_key`) → `media_libraries`, `ON DELETE CASCADE` | |
+| `account_id` | INTEGER | (`server_id`, `account_id`) → `media_server_access`, `ON DELETE CASCADE` | |
+
+Index `media_library_access_account` on `account_id`.
+
+Example row:
+
+| server_id | library_key | account_id |
+|---|---|---|
+| 3 | `1` | 1 |
+
 ### `app_settings` — server-wide settings
 
 Added in `0001_init.sql`. Key/value pairs for settings of the whole server. A key that has never been set simply has no row, and the server then uses its default.
@@ -848,6 +1004,7 @@ Known keys:
 | `registration_open` | `1` = anyone may sign up, `0` = closed; any other value counts as closed | closed | whether `POST /api/register` accepts new accounts; changed by an administrator with `PUT /api/admin/registration` |
 | `tmdb_key` | a JSON object: `sealed` (the key **encrypted** with AES-256-GCM, base64), `format` (`token` or `api_key`), `last4` (last 4 characters, to recognise it), `checkedAt` (when TMDB accepted it) | no key | the server's TMDB key; set by an administrator with `PUT /api/admin/tmdb`, removed with `DELETE`. The key itself is never stored in plain text: the encryption key is the file `secret.key` in the data folder (back it up with the database, never commit it) |
 | `mdblist_key` | a JSON object: `sealed` (the key **encrypted** like the TMDB key), `last4`, `checkedAt` (when MDBList accepted it); no `format`, MDBList has one kind of key | no key | the server's MDBList key, for the ratings job; set with `PUT /api/admin/mdblist`, removed with `DELETE`. Sealed with the same `secret.key` as the TMDB key |
+| `plex_client_id` | `framepage-` and 32 hex characters | made on first use | this Framepage server's client identifier for Plex (`X-Plex-Client-Identifier`); kept, since plex.tv lists every identifier as a device of the account |
 | `login_max_attempts` | a whole number from 3 to 20; anything else counts as the default | `5` | failed sign-ins for one e-mail before it is locked (one client address gets 4 times as many); changed by an administrator with `PUT /api/admin/security` |
 
 Example rows:
@@ -906,3 +1063,4 @@ Example rows on a fresh database:
 | `0019_title_kinds.sql` | `title_kinds` (live action, animation, anime, documentary) and `titles.kinds_set_at`; fills the kinds of the titles already in the catalog by the rule, from their English genres and original language |
 | `0020_user_management.sql` | `users.last_sign_in_at`; `password_resets` (the administrator's one-time links to set a new password) |
 | `0021_catalog_refresh.sql` | `titles.refresh_due_at` (when the catalog refresh fetches a title again; every title already saved is due once), `titles.refresh_error` and `titles.refresh_failed_at` (why and when its last refresh failed) |
+| `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (linking a Plex account and what it can open) |
