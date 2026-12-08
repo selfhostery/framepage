@@ -261,7 +261,7 @@ function EpisodeSheet({
           <div className="relative">
             <div className="aspect-video bg-line">{still && <img src={still} alt="" className="size-full object-cover" />}</div>
             <Dialog.Close asChild>
-              <button type="button" aria-label={t('series.close')} className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-brand/70 text-white">
+              <button type="button" aria-label={t('series.close')} className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-brand/70 text-white focus-visible:shadow-[0_0_0_6px_var(--brand)] [--focus:var(--amber)]">
                 <X aria-hidden="true" strokeWidth={2} className="size-5" />
               </button>
             </Dialog.Close>
