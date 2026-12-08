@@ -175,6 +175,9 @@ export const ACCOUNT_KEYS = [
   'franchiseRussian',
   'franchiseErrors',
   'franchiseNarrow',
+  // scroll.spec.ts: the scroll position on navigation; the list's statuses are the account's own.
+  'scrollPages',
+  'scrollFilter',
   // ratings.spec.ts: the ratings tiles. The Russian one changes its own language.
   'ratingsRussian',
   // movie-facts.spec.ts: the Russian one changes its own language.
