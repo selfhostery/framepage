@@ -21,6 +21,7 @@ import (
 	"framepage/internal/images"
 	"framepage/internal/mdblist"
 	"framepage/internal/mdblist/mdblistfake"
+	"framepage/internal/mediaserver/plex/plexfake"
 	"framepage/internal/secret"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -61,6 +62,11 @@ type testEnv struct {
 	movies *catalog.Service
 	// mdblist is the fake MDBList the server's key check talks to.
 	mdblist *httptest.Server
+	// plex is the fake Plex (plex.tv and two servers) at plexSrv; plexHook,
+	// when set, answers a request to it first (true: answered).
+	plex     *plexfake.Fake
+	plexSrv  *httptest.Server
+	plexHook func(w http.ResponseWriter, r *http.Request) bool
 	// dataDir is the server's data folder in the test (key file, downloaded posters).
 	dataDir string
 
@@ -97,10 +103,23 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	e.mdblist = httptest.NewServer(mdblistfake.Handler())
 	t.Cleanup(func() { e.mdblist.Close() })
 	mdbClient := mdblist.New(e.mdblist.URL)
+	e.plex = plexfake.New()
+	plexHandler := e.plex.Handler()
+	e.plexSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		hook := e.plexHook
+		e.mu.Unlock()
+		if hook != nil && hook(w, r) {
+			return
+		}
+		plexHandler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(e.plexSrv.Close)
 	ds := wrap(st)
 	e.movies = &catalog.Service{Store: ds, TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, Now: e.now, MDBList: mdbClient}
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
-		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p"}, Store: ds, Now: e.now,
+		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p", PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp"},
+		Store:  ds, Now: e.now,
 		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, MDBList: mdbClient, Movies: e.movies,
 		Images:      images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
 		VideoThumbs: images.NewThumbs(filepath.Join(dataDir, "video-thumbs"), e.tmdb.URL+"/yt/vi"),

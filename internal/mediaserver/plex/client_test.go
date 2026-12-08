@@ -347,7 +347,7 @@ func TestErrors(t *testing.T) {
 	gone := httptest.NewServer(http.NotFoundHandler())
 	addr := gone.URL
 	gone.Close()
-	c, err := plex.New(addr, plexfake.OwnerToken, plex.Options{Info: info})
+	c, err := plex.New(addr, plexfake.OwnerToken, plex.Options{Info: info, MachineID: "m1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,5 +393,75 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// On a home network an address can pass to another device. Every new plain
+// http connection asks /identity first, without the token; when another
+// machine answers, nothing more goes over that connection, and the token
+// never reaches it.
+func TestNewConnectionIsCheckedBeforeTheToken(t *testing.T) {
+	const machine = "expected-machine"
+	token := "tok-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	var (
+		mu       sync.Mutex
+		conns    = map[string]bool{} // remote addresses seen
+		leaked   bool
+		impostor bool
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		conns[r.RemoteAddr] = true
+		id := machine
+		if impostor {
+			id = "another-device"
+			if r.Header.Get("X-Plex-Token") != "" {
+				leaked = true
+			}
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/identity" {
+			_, _ = w.Write([]byte(`{"MediaContainer":{"machineIdentifier":"` + id + `"}}`))
+			return
+		}
+		if r.Header.Get("X-Plex-Token") != token {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies","uuid":"u1"}]}}`))
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+
+	if _, err := plex.New(srv.URL, token, plex.Options{Info: info}); !errors.Is(err, mediaserver.ErrAddressNotAllowed) {
+		t.Errorf("plain http with a token and no machine id: %v", err)
+	}
+	c, err := plex.New(srv.URL, token, plex.Options{Info: info, MachineID: machine})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if libs, err := c.Libraries(ctx); err != nil || len(libs) != 1 {
+		t.Fatalf("the right server: %+v, %v", libs, err)
+	}
+
+	// Another device takes the address; the client has to connect again.
+	mu.Lock()
+	impostor = true
+	mu.Unlock()
+	srv.CloseClientConnections()
+	if _, err := c.Libraries(ctx); !errors.Is(err, mediaserver.ErrWrongServer) {
+		t.Errorf("another device at the address: %v", err)
+	}
+	if _, err := c.Identity(ctx); !errors.Is(err, mediaserver.ErrWrongServer) {
+		t.Errorf("identity from another device: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if leaked {
+		t.Error("the token went to another device")
+	}
+	if len(conns) < 2 {
+		t.Errorf("no new connection was made: %d", len(conns))
 	}
 }

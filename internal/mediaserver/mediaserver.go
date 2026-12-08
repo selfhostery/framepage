@@ -48,6 +48,9 @@ var (
 	// ErrAddressNotAllowed: the address is plain http outside the user's own
 	// networks (see AllowedAddr).
 	ErrAddressNotAllowed = errors.New("mediaserver: plain http only to addresses of your own networks")
+	// ErrWrongServer: another server, or another device, answers at the
+	// address; no token was sent to it.
+	ErrWrongServer = errors.New("mediaserver: another server answers at this address")
 	// ErrNoHistory: this kind of server keeps no history of plays.
 	ErrNoHistory = errors.New("mediaserver: no watch history on this server")
 )

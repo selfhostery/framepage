@@ -36,6 +36,19 @@ const DefaultYouTubeThumbURL = "https://i.ytimg.com/vi"
 // FRAMEPAGE_MDBLIST_API_URL is empty.
 const DefaultMDBListAPIURL = "https://api.mdblist.com"
 
+// DefaultPlexTVURL is plex.tv (sign-in, an account's servers), used when
+// FRAMEPAGE_PLEX_TV_URL is empty.
+const DefaultPlexTVURL = "https://plex.tv"
+
+// DefaultPlexAppURL is Plex's web app (the sign-in page, links to items),
+// used when FRAMEPAGE_PLEX_APP_URL is empty.
+const DefaultPlexAppURL = "https://app.plex.tv"
+
+// ErrPlexNotHTTPS: like TMDB's, the plex.tv addresses must use HTTPS (Plex
+// tokens travel there); plain HTTP only for the fake Plex in tests, with
+// FRAMEPAGE_TMDB_ALLOW_HTTP=1.
+var ErrPlexNotHTTPS = errors.New("config: FRAMEPAGE_PLEX_TV_URL and FRAMEPAGE_PLEX_APP_URL must be https:// addresses (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
+
 // ErrTMDBNotHTTPS: the TMDB addresses must use HTTPS: the TMDB key
 // travels with every API request, and posters should not be swappable on the way. Plain HTTP is only for the fake TMDB in tests,
 // and only with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
@@ -69,6 +82,10 @@ type Config struct {
 	// YouTubeThumbURL is where video thumbnails are downloaded from, once
 	// (FRAMEPAGE_YOUTUBE_THUMB_URL). Only tests point it elsewhere, at the fake.
 	YouTubeThumbURL string
+	// PlexTVURL is plex.tv (FRAMEPAGE_PLEX_TV_URL) and PlexAppURL Plex's web
+	// app (FRAMEPAGE_PLEX_APP_URL). Only tests point them elsewhere, at the
+	// fake Plex.
+	PlexTVURL, PlexAppURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -91,6 +108,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		MDBListAPIURL: valueOr(getenv("FRAMEPAGE_MDBLIST_API_URL"), DefaultMDBListAPIURL),
 
 		YouTubeThumbURL: valueOr(getenv("FRAMEPAGE_YOUTUBE_THUMB_URL"), DefaultYouTubeThumbURL),
+
+		PlexTVURL:  valueOr(getenv("FRAMEPAGE_PLEX_TV_URL"), DefaultPlexTVURL),
+		PlexAppURL: valueOr(getenv("FRAMEPAGE_PLEX_APP_URL"), DefaultPlexAppURL),
 	}
 	allowHTTP := strings.TrimSpace(getenv("FRAMEPAGE_TMDB_ALLOW_HTTP")) == "1"
 	for _, raw := range []string{cfg.TMDBAPIURL, cfg.TMDBImageURL} {
@@ -104,6 +124,11 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	if u, err := url.Parse(cfg.YouTubeThumbURL); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
 		return Config{}, ErrYouTubeThumbNotHTTPS
+	}
+	for _, raw := range []string{cfg.PlexTVURL, cfg.PlexAppURL} {
+		if u, err := url.Parse(raw); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
+			return Config{}, ErrPlexNotHTTPS
+		}
 	}
 	return cfg, nil
 }

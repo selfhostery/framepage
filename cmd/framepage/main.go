@@ -18,6 +18,7 @@ import (
 	"framepage/internal/config"
 	"framepage/internal/images"
 	"framepage/internal/mdblist"
+	"framepage/internal/media"
 	"framepage/internal/secret"
 	"framepage/internal/server"
 	"framepage/internal/store"
@@ -199,6 +200,8 @@ func run() error {
 			TMDB: tmdbClient, Secrets: box, MDBList: mdblistClient, Movies: svc,
 			Images:      posters,
 			VideoThumbs: videoThumbs,
+			Media: &media.Service{Store: st, Secrets: box, PlexTVURL: cfg.PlexTVURL, PlexAppURL: cfg.PlexAppURL,
+				Now: time.Now},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,

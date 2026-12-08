@@ -226,6 +226,11 @@ export const ACCOUNT_KEYS = [
   'usersDelete',
   // footer.spec.ts: a regular user sees the footer too.
   'footerUser',
+  // media-servers.spec.ts: connects the fake Plex; the others only see answers the test makes up.
+  'plexConnect',
+  'plexProblems',
+  'plexDialog',
+  'plexFailed',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
