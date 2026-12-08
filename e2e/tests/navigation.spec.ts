@@ -195,7 +195,9 @@ test.describe('medium', () => {
 
     test('no short label of the rail breaks in the middle of a word', async ({ page }) => {
       await page.goto('/users')
-      const labels = page.getByRole('navigation', { name: 'Основная навигация' }).locator('a > span:last-child')
+      const nav = page.getByRole('navigation', { name: 'Основная навигация' })
+      await expect(nav).toBeVisible()
+      const labels = nav.locator('a > span:last-child')
       expect(await labels.count()).toBeGreaterThan(5)
       for (const label of await labels.all()) {
         // One word, one line: a label that wrapped is taller than a line.
