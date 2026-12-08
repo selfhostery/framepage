@@ -45,7 +45,7 @@ Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is cl
 
 ```
 cmd/framepage/      server entry point: settings, HTTP server, clean shutdown; `framepage healthcheck` for the image's HEALTHCHECK
-cmd/tmdbfake/       runs the fake TMDB, and under `/mdblist` the fake MDBList, as a server (the UI test stand starts it)
+cmd/tmdbfake/       runs the fake TMDB, under `/mdblist` the fake MDBList and under `/plextv`, `/plex`, `/fake/plex` the fake Plex, as a server (the UI test stand starts it)
 internal/config/    settings from environment variables
 internal/auth/      password hashing (argon2id), session tokens and personal access tokens
 internal/server/    HTTP: routes, the MCP endpoint `/mcp` (token check, scopes, Origin check), JSON responses and errors, middleware, sessions, accounts, registration, the user's own profile and preferences, personal access tokens, sign-in protection, the server's TMDB and MDBList keys, movie search, opening a movie, the administrator's view of the catalog and of its refresh, the administrator's user management (the list of accounts, password reset links, deleting an account), my list (add, change, remove, restore, filter and sort), posters and the user's own poster choice, a series and its seasons
@@ -55,6 +55,8 @@ internal/images/    local copies of TMDB posters and people's photos and of YouT
 internal/publicid/  the public ids of movies, people, franchises and series (/movies/n8q90q3jgz), the one id of a movie or a person in the API and in addresses: a reversible encoding of the source, the type and the source's own id, so an id can be turned back into the TMDB id
 internal/secret/    AES-256-GCM encryption of secrets at rest (key file `secret.key` in the data folder)
 internal/mdblist/   MDBList API client (key check, the ratings of movies by TMDB id; `mdblistfake/` is the fake MDBList tests use, served under `/mdblist` by `cmd/tmdbfake`)
+internal/mediaserver/ what Framepage needs from a media server (the Source interface and its types: libraries, items with external ids, an account's watch state, plays) and the rule for addresses (https, plain http only to the user's own networks; its HTTP client); `plex/` is the Plex Media Server client (guids, the choice of connections, app.plex.tv links), `plex/plexfake/` the fake Plex (plex.tv and two servers) tests use; docs/media-servers.md
+internal/plextv/    plex.tv client: PIN sign-in, the account, its servers with tokens and connections, the owner's sharing, Plex Home
 internal/tmdb/      TMDB API client (key format detection and check, movie search, details and posters, a series with all its seasons); `tmdbfake/` is the fake TMDB all tests use (API and posters)
 internal/store/     SQLite: open, migrations (migrations/NNNN_name.sql, run by goose), accounts (with the administrator's list, deleting and password reset links), personal access tokens, settings, the shared catalog with its search index, its refresh queue and the kinds of titles (live action, animation, anime, documentary: the rule and the administrator's choice), people and credits (a person's filmography snapshot), franchises (a collection's movies snapshot), series with their seasons and episodes, users' lists and their own poster choices
 internal/version/   build version
