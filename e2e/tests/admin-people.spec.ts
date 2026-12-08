@@ -19,27 +19,29 @@ async function open(page: Page, ...tmdbIds: number[]) {
   }
 }
 
-test('the catalog has two tabs, with the numbers, that keep the address', async ({ page }) => {
+test('the catalog sections are in the menu, with the numbers, and keep the address', async ({ page }) => {
   await open(page, INTERSTELLAR)
   await page.goto('/catalog')
-  const tabs = page.getByRole('navigation', { name: 'Catalog sections' })
-  await expect(tabs.getByRole('link', { name: /^Movies \d+$/ })).toHaveAttribute('aria-current', 'page')
-  await expect(tabs.getByRole('link', { name: /^People \d+$/ })).not.toHaveAttribute('aria-current', 'page')
+  const admin = page.getByRole('group', { name: 'Administration' })
+  await expect(page.getByRole('navigation', { name: 'Catalog sections' })).toHaveCount(0)
+  await expect(admin.getByRole('link', { name: /^Movies \d+$/ })).toHaveAttribute('aria-current', 'page')
+  await expect(admin.getByRole('link', { name: /^People \d+$/ })).not.toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { level: 1, name: 'Catalog · Movies' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Catalog' })).toBeVisible()
 
-  await tabs.getByRole('link', { name: /^People/ }).click()
+  await admin.getByRole('link', { name: /^People/ }).click()
   await expect(page).toHaveURL(/\/catalog\/people$/)
-  await expect(tabs.getByRole('link', { name: /^People/ })).toHaveAttribute('aria-current', 'page')
-  await expect(tabs.getByRole('link', { name: /^Movies/ })).not.toHaveAttribute('aria-current', 'page')
+  await expect(admin.getByRole('link', { name: /^People/ })).toHaveAttribute('aria-current', 'page')
+  await expect(admin.getByRole('link', { name: /^Movies/ })).not.toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('list', { name: 'People' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1, name: 'Catalog' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Catalog · People' })).toBeVisible()
   // The explanation stays, and now tells about people too.
   await expect(page.getByRole('region', { name: 'How the catalog fills up' })).toContainText('A person’s own page')
 
-  // A reload and the back button stay on the tab the address names.
+  // A reload and the back button stay on the section the address names.
   await page.reload()
   await expect(page.getByRole('list', { name: 'People' })).toBeVisible()
-  await tabs.getByRole('link', { name: /^Movies/ }).click()
+  await admin.getByRole('link', { name: /^Movies/ }).click()
   await expect(page).toHaveURL(/\/catalog$/)
   await page.goBack()
   await expect(page.getByRole('list', { name: 'People' })).toBeVisible()
@@ -117,10 +119,11 @@ test('on a phone the numbers go under the name', async ({ page }) => {
 test.describe('in Russian', () => {
   test.use({ locale: 'ru-RU' })
 
-  test('the tab, the names and the chips are in Russian', async ({ page }) => {
+  test('the section, the names and the chips are in Russian', async ({ page }) => {
     await open(page, INTERSTELLAR)
     await page.goto('/catalog/people')
-    await expect(page.getByRole('navigation', { name: 'Разделы каталога' }).getByRole('link', { name: /^Люди \d/ })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { level: 1, name: 'Каталог · Люди' })).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Администрирование' }).getByRole('link', { name: /^Люди \d/ })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText(/^[\d\s  ]+ (человек|человека) · страницы загружены у [\d\s  ]+$/)).toBeVisible()
     const search = page.getByRole('searchbox', { name: 'Поиск по людям' })
     await expect(search).toHaveAttribute('placeholder', 'Имя на любом языке')

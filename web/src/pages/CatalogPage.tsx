@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { RefreshCw } from 'lucide-react'
-import { useAdminCatalog, useCatalogTotals, useRefreshTitle, type CatalogItem, type CatalogSeriesItem, type CatalogType } from '../api/admin-catalog'
+import { useAdminCatalog, useRefreshTitle, type CatalogItem, type CatalogSeriesItem, type CatalogType } from '../api/admin-catalog'
 import { seriesYears } from '../api/series'
 import { KindFilterControl, KindLabels } from '../components/KindBits'
 import { Poster } from '../components/Poster'
@@ -18,20 +18,14 @@ import { PeopleTab } from './CatalogPeopleTab'
 
 type Tab = 'movies' | 'people' | 'series'
 
-/** Administrator only: everything in the shared catalog, and how it fills up. Three tabs: movies, people and series, at /catalog, /catalog/people and /catalog/series. */
+/** Administrator only: everything in the shared catalog, and how it fills up. Three sections (chosen in the navigation, not on the page): movies, people and series, at /catalog, /catalog/people and /catalog/series. */
 export function CatalogPage({ tab }: { tab: Tab }) {
-  const { t, i18n } = useTranslation()
-  const totals = useCatalogTotals()
-  const number = new Intl.NumberFormat(i18n.resolvedLanguage)
-  const tabs: { key: Tab; to: string; label: string; total: number | undefined }[] = [
-    { key: 'movies', to: '/catalog', label: t('catalog.tabMovies'), total: totals.movies },
-    { key: 'people', to: '/catalog/people', label: t('catalog.tabPeople'), total: totals.people },
-    { key: 'series', to: '/catalog/series', label: t('catalog.tabSeries'), total: totals.series },
-  ]
+  const { t } = useTranslation()
+  const section = t(tab === 'series' ? 'nav.series' : tab === 'people' ? 'nav.people' : 'nav.movies')
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <h1 className="text-3xl font-extrabold tracking-tight">{t('catalog.title')}</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">{t('catalog.titleIn', { section })}</h1>
 
       <section className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 text-sm leading-relaxed" aria-labelledby="catalog-how">
         <h2 id="catalog-how" className="text-base font-bold">
@@ -49,20 +43,6 @@ export function CatalogPage({ tab }: { tab: Tab }) {
       </section>
 
       <RefreshPanel />
-
-      <nav aria-label={t('catalog.tabs')} className="flex flex-wrap gap-2">
-        {tabs.map((x) => (
-          <Link
-            key={x.key}
-            to={x.to}
-            aria-current={tab === x.key ? 'page' : undefined}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 py-1.5 font-bold ${tab === x.key ? 'border-primary bg-primary text-primary-fg' : 'border-line text-muted hover:text-text'}`}
-          >
-            {x.label}
-            {x.total !== undefined && <span className="font-semibold tabular-nums opacity-80">{number.format(x.total)}</span>}
-          </Link>
-        ))}
-      </nav>
 
       {tab === 'people' ? <PeopleTab /> : <TitlesTab key={tab} type={tab === 'series' ? 'series' : 'movie'} />}
     </div>

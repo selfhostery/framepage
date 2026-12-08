@@ -10,14 +10,14 @@ test('the administrator finds the catalog in the menu, with how it fills up', as
   await page.goto('/')
   await page.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^Movies/ }).click()
   await expect(page).toHaveURL(/\/catalog$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Catalog' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Catalog · Movies' })).toBeVisible()
   const how = page.getByRole('region', { name: 'How the catalog fills up' })
   await expect(how).toContainText('the first time someone opens it')
   await how.getByRole('link', { name: 'TMDB key →' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
   // And back from the TMDB key section.
   await page.getByRole('link', { name: 'How the catalog fills up →' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Catalog' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Catalog · Movies' })).toBeVisible()
 })
 
 test('a movie someone opened is in the catalog, and the catalog can be searched', async ({ page }) => {
@@ -41,7 +41,7 @@ test('a movie someone opened is in the catalog, and the catalog can be searched'
   await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
 })
 
-test('a series someone opened is on the TV Series tab, with its years and size, and opens its page', async ({ page }) => {
+test('a series someone opened is in the TV Series section, with its years and size, and opens its page', async ({ page }) => {
   // Opening a series (as its page does) imports it.
   const opened = await page.request.get(`/api/series/${seriesPath(1429).split('/').pop()}?lang=en`)
   expect(opened.status(), await opened.text()).toBe(200)
@@ -49,9 +49,9 @@ test('a series someone opened is on the TV Series tab, with its years and size, 
   await page.goto('/')
   await page.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^TV Series/ }).click()
   await expect(page).toHaveURL(/\/catalog\/series$/)
-  const tabs = page.getByRole('navigation', { name: 'Catalog sections' })
-  await expect(tabs.getByRole('link', { name: /^TV Series \d+$/ })).toHaveAttribute('aria-current', 'page')
-  await expect(tabs.getByRole('link', { name: /^Movies \d+$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Catalog · TV Series' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Catalog sections' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^TV Series \d+$/ })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText(/^Series: \d+$/)).toBeVisible()
 
   const list = page.getByRole('list', { name: 'Catalog' })
