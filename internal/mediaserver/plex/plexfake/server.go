@@ -44,7 +44,11 @@ func (f *Fake) serverRoutes(mux *http.ServeMux, name string) {
 			http.NotFound(w, r)
 			return
 		}
-		typ := typeName(r.URL.Query().Get("type"))
+		// Without a type, a library lists what it holds (movies or shows).
+		typ := s.libraryType(lib)
+		if t := r.URL.Query().Get("type"); t != "" {
+			typ = typeName(t)
+		}
 		var list []*item
 		for _, k := range sortedKeys(s.items) {
 			if it := s.items[k]; it.lib == lib && it.typ == typ {
@@ -162,12 +166,16 @@ func typeName(n string) string {
 }
 
 func (s *server) hasLibrary(key string) bool {
+	return s.libraryType(key) != ""
+}
+
+func (s *server) libraryType(key string) string {
 	for _, l := range s.libs {
 		if l.key == key {
-			return true
+			return l.typ
 		}
 	}
-	return false
+	return ""
 }
 
 func (s *server) canOpen(account, lib string) bool {

@@ -2,6 +2,7 @@ package plexfake
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,7 +44,17 @@ func TestControlsOverHTTP(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			// A refusal says why, in the project's error shape.
+			var e struct {
+				Error struct{ Code, Message string } `json:"error"`
+			}
+			if resp.Header.Get("Content-Type") != "application/json" ||
+				json.NewDecoder(resp.Body).Decode(&e) != nil || e.Error.Code == "" || e.Error.Message == "" {
+				t.Errorf("POST %s %s: the error is not JSON with a code", path, body)
+			}
+		}
 		return resp.StatusCode
 	}
 	cases := []struct {
@@ -72,6 +83,25 @@ func TestControlsOverHTTP(t *testing.T) {
 	s := f.servers[Home]
 	if st := s.state("1", KeyInterstellar); st.viewCount != 1 || st.viewOffset != 48000 || len(s.history) != 1 {
 		t.Errorf("Interstellar: %+v, %d history rows", st, len(s.history))
+	}
+}
+
+func TestLibraryWithoutType(t *testing.T) {
+	srv := httptest.NewServer(New().Handler())
+	defer srv.Close()
+	for lib, want := range map[string]string{LibMovies: `"title":"Arrival"`, LibTV: `"title":"Breaking Bad"`} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/plex/home/library/sections/"+lib+"/all?includeGuids=1", nil)
+		req.Header.Set("X-Plex-Token", OwnerToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body strings.Builder
+		_, _ = io.Copy(&body, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body.String(), want) || strings.Contains(body.String(), `"type":"episode"`) {
+			t.Errorf("library %s without a type: %d %.200s", lib, resp.StatusCode, body.String())
+		}
 	}
 }
 

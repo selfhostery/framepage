@@ -65,8 +65,6 @@ type Options struct {
 	MachineID string
 	// AppURL is Plex's web app; DefaultAppURL when empty.
 	AppURL string
-	// HTTP is the client to use; mediaserver.NewHTTPClient(30s) when nil.
-	HTTP *http.Client
 }
 
 // Client asks one Plex server with one account's token.
@@ -90,15 +88,19 @@ func New(baseURL, token string, opt Options) (*Client, error) {
 	if opt.AppURL == "" {
 		opt.AppURL = DefaultAppURL
 	}
-	hc := opt.HTTP
-	if hc == nil {
-		hc = mediaserver.NewHTTPClient(30 * time.Second)
-	}
+	// Always the media server client: it keeps the address rule when it
+	// connects and follows no redirects.
+	hc := mediaserver.NewHTTPClient(30 * time.Second)
 	return &Client{base: strings.TrimRight(baseURL, "/"), token: token, opt: opt, http: hc}, nil
 }
 
-// get asks path with query and decodes the MediaContainer of the answer.
+// get asks path with query, with the token, and decodes the MediaContainer
+// of the answer.
 func (c *Client) get(ctx context.Context, path string, query url.Values, out *container) error {
+	return c.request(ctx, path, query, c.token, out)
+}
+
+func (c *Client) request(ctx context.Context, path string, query url.Values, token string, out *container) error {
 	u := c.base + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -109,8 +111,8 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out *co
 	}
 	req.Header.Set("Accept", "application/json")
 	c.opt.Info.SetHeaders(req.Header)
-	if c.token != "" {
-		req.Header.Set("X-Plex-Token", c.token)
+	if token != "" {
+		req.Header.Set("X-Plex-Token", token)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -278,10 +280,12 @@ type Identity struct {
 	Claimed   bool
 }
 
-// Identity asks the server who it is.
+// Identity asks the server who it is. It goes without the token (Plex
+// answers /identity to anyone), so an address can be checked against the
+// expected machine id before the token is sent there.
 func (c *Client) Identity(ctx context.Context) (Identity, error) {
 	var mc container
-	if err := c.get(ctx, "/identity", nil, &mc); err != nil {
+	if err := c.request(ctx, "/identity", nil, "", &mc); err != nil {
 		return Identity{}, err
 	}
 	if mc.MachineID == "" {

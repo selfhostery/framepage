@@ -33,11 +33,11 @@ func (f *Fake) controls(mux *http.ServeMux) {
 			var c Control
 			body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
 			if err := json.Unmarshal(body, &c); err != nil {
-				http.Error(w, "bad JSON", http.StatusBadRequest)
+				controlError(w, "bad_json", "the body is not JSON")
 				return
 			}
 			if err := apply(f, c); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				controlError(w, "invalid", err.Error())
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -46,6 +46,11 @@ func (f *Fake) controls(mux *http.ServeMux) {
 	control("play", (*Fake).Play)
 	control("rate", (*Fake).Rate)
 	control("delete", (*Fake).Delete)
+}
+
+// controlError answers a refused control in the project's error shape.
+func controlError(w http.ResponseWriter, code, message string) {
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": code, "message": message}})
 }
 
 // target finds the server, the item and the server's id of the account.

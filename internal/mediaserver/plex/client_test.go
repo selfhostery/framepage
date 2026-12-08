@@ -75,7 +75,13 @@ func TestIdentityAndHeaders(t *testing.T) {
 		if strings.Contains(r.URL.String(), plexfake.OwnerToken) {
 			t.Errorf("token in the address: %s", r.URL.Path)
 		}
-		if r.Header.Get("X-Plex-Token") != plexfake.OwnerToken || r.Header.Get("Accept") != "application/json" ||
+		// /identity goes without the token: an address is checked before
+		// the token is sent there.
+		wantToken := plexfake.OwnerToken
+		if strings.HasSuffix(r.URL.Path, "/identity") {
+			wantToken = ""
+		}
+		if r.Header.Get("X-Plex-Token") != wantToken || r.Header.Get("Accept") != "application/json" ||
 			r.Header.Get("X-Plex-Client-Identifier") != info.ID || r.Header.Get("X-Plex-Product") != info.Product ||
 			r.Header.Get("X-Plex-Device-Name") != info.Device || r.Header.Get("X-Plex-Version") != info.Version {
 			t.Errorf("headers of %s: %v", r.URL.Path, r.Header)
