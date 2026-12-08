@@ -28,7 +28,9 @@
   --brand: #071a33;
   --amber: #ffb91f;
   /* The keyboard focus ring: navy on the light grounds (about 17:1), amber on the dark ones. */
-  --focus: #071a33;
+  --focus-theme: #071a33;
+  --focus-inverse: #ffb91f;
+  --focus: var(--focus-theme);
   color-scheme: light;
 }
 
@@ -51,7 +53,9 @@
     --status-watch: #5fd3dc;
     --status-pause: #c3b2f0;
     --danger: #ff8a98;
-    --focus: #ffb91f;
+    --focus-theme: #ffb91f;
+    --focus-inverse: #071a33;
+    --focus: var(--focus-theme);
     color-scheme: dark;
   }
 }
@@ -74,7 +78,9 @@
   --status-watch: #5fd3dc;
   --status-pause: #c3b2f0;
   --danger: #ff8a98;
-  --focus: #ffb91f;
+  --focus-theme: #ffb91f;
+  --focus-inverse: #071a33;
+  --focus: var(--focus-theme);
   color-scheme: dark;
 }
 
@@ -155,6 +161,11 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
+  /* A native dialog sits inside the block that opens it (the movie hero is navy in both
+     themes and makes the ring amber), but is drawn on the page's own ground. */
+  dialog {
+    --focus: var(--focus-theme);
+  }
 }
 
 /* The video player (Video.js's default skin, components/VideoJsFrame.tsx) in our colours and font. */
@@ -163,6 +174,7 @@
   --media-accent-text-color: var(--brand);
   --media-font-family: inherit;
   --media-border-radius: 0;
+  --focus: var(--amber);
 }
 /* The skin tells captions on from off by the icon only; on, the button is amber. */
 .framepage-player .media-captions-button[data-active] {

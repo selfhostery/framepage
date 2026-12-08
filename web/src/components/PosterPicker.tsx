@@ -108,7 +108,7 @@ export function PosterViewer({
     <Modal
       aria-label={t('poster.viewer')}
       onClose={onClose}
-      className="m-auto max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-white backdrop:bg-black/85"
+      className="m-auto max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-white backdrop:bg-black/85 [--focus:var(--amber)]"
     >
       <div ref={innerRef} className="relative flex max-w-[calc(100vw-2rem)] flex-col items-center gap-3.5">
         <button

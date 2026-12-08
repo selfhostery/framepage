@@ -230,7 +230,7 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: SearchItem; active
       role="option"
       aria-selected={active}
       onClick={onOpen}
-      className={`flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 ${active ? 'bg-bg' : 'hover:bg-bg'}`}
+      className={`flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 ${active ? 'bg-bg ring-2 ring-focus ring-inset' : 'hover:bg-bg'}`}
     >
       <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">
