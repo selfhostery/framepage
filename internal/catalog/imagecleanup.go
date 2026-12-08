@@ -51,17 +51,19 @@ func CleanImageCache(ctx context.Context, st ImageRefs, posters, thumbs *images.
 	}
 }
 
-// ImageCleanupLoop cleans the image caches every interval (the first time
-// after one interval, not at start) until ctx ends.
-func ImageCleanupLoop(ctx context.Context, st ImageRefs, posters, thumbs *images.Cache, interval time.Duration, log *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
+// ImageCleanupLoop cleans the image caches first after startDelay (not at
+// start, and short enough for a server that is restarted often) and then every
+// interval, until ctx ends.
+func ImageCleanupLoop(ctx context.Context, st ImageRefs, posters, thumbs *images.Cache, startDelay, interval time.Duration, log *slog.Logger) {
+	timer := time.NewTimer(startDelay)
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-timer.C:
 			CleanImageCache(ctx, st, posters, thumbs, time.Now(), log)
+			timer.Reset(interval)
 		}
 	}
 }

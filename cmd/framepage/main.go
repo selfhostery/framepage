@@ -54,8 +54,11 @@ const ratingsInterval = 10 * time.Minute
 const cleanupInterval = time.Hour
 
 // imageCleanupInterval is how often files that nothing refers to any more are
-// removed from the image caches (the first time a day after start).
-const imageCleanupInterval = 24 * time.Hour
+// removed from the image caches, and when the first time comes after start.
+const (
+	imageCleanupInterval = 24 * time.Hour
+	imageCleanupDelay    = 10 * time.Minute
+)
 
 // cleanupLoop deletes expired sessions and expired sign-in attempt rows once
 // at start and then every interval, until ctx ends. It logs (INFO) only when
@@ -182,7 +185,7 @@ func run() error {
 	imgCleanDone := make(chan struct{})
 	go func() {
 		defer close(imgCleanDone)
-		catalog.ImageCleanupLoop(imgCleanCtx, st, posters, videoThumbs, imageCleanupInterval, log)
+		catalog.ImageCleanupLoop(imgCleanCtx, st, posters, videoThumbs, imageCleanupDelay, imageCleanupInterval, log)
 	}()
 	defer func() {
 		stopImgClean()
