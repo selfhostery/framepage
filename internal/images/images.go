@@ -23,6 +23,9 @@ var Sizes = []string{"w92", "w185", "w342", "w500", "w780", "w1280", "h632"}
 
 var videoKey = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
+// thumbFile is the one name Thumb makes: a YouTube key and .jpg.
+var thumbFile = regexp.MustCompile(`^[A-Za-z0-9_-]{11}\.jpg$`)
+
 var fileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$`)
 
 // ValidFileName reports whether file is a name the cache accepts (and so a
@@ -43,11 +46,16 @@ type Cache struct {
 	dir     string
 	baseURL string
 	http    *http.Client
+	flat    bool // files straight in dir (thumbnails), not in a folder per size
 }
 
 // NewThumbs makes a cache of video thumbnails in dir that downloads from
 // baseURL (e.g. https://i.ytimg.com/vi); only Thumb works on it.
-func NewThumbs(dir, baseURL string) *Cache { return New(dir, baseURL) }
+func NewThumbs(dir, baseURL string) *Cache {
+	c := New(dir, baseURL)
+	c.flat = true
+	return c
+}
 
 // New makes a cache in dir that downloads from baseURL (e.g. https://image.tmdb.org/t/p).
 func New(dir, baseURL string) *Cache {
@@ -134,4 +142,65 @@ func (c *Cache) fetch(ctx context.Context, local, url string) (string, error) {
 		return "", err
 	}
 	return local, nil
+}
+
+// PruneResult is what Prune removed.
+type PruneResult struct {
+	Files int
+	Bytes int64
+}
+
+// Prune deletes the cached files that are not in keep (file names, e.g.
+// "abc.jpg"; for a thumbnail cache, "<key>.jpg") and were last written before
+// olderThan, so a file that is being downloaded or has just arrived is never
+// touched. It looks only at the files that Path or Thumb could have made:
+// regular files with a name it makes (any valid image name in a folder of a
+// known size; for thumbnails only a YouTube key and .jpg, straight in the folder). Anything else in the folder is left alone. It stops when ctx
+// ends; the result counts what was removed by then.
+func (c *Cache) Prune(ctx context.Context, keep map[string]struct{}, olderThan time.Time) (PruneResult, error) {
+	var res PruneResult
+	dirs := []string{c.dir}
+	if !c.flat {
+		dirs = dirs[:0]
+		for _, size := range Sizes {
+			dirs = append(dirs, filepath.Join(c.dir, size))
+		}
+	}
+	var firstErr error
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) && firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		for _, e := range entries {
+			if ctx.Err() != nil {
+				return res, ctx.Err()
+			}
+			if !e.Type().IsRegular() {
+				continue
+			}
+			if c.flat && !thumbFile.MatchString(e.Name()) || !c.flat && !fileName.MatchString(e.Name()) {
+				continue
+			}
+			if _, ok := keep[e.Name()]; ok {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil || !info.ModTime().Before(olderThan) {
+				continue
+			}
+			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+				if !errors.Is(err, os.ErrNotExist) && firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			res.Files++
+			res.Bytes += info.Size()
+		}
+	}
+	return res, firstErr
 }

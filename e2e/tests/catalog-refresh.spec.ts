@@ -117,8 +117,11 @@ async function openRow(page: Page) {
   const opened = await page.request.get(`/api/movies/${movieId(329865)}?lang=en`)
   expect(opened.status(), await opened.text()).toBe(200)
   await page.goto('/catalog')
+  // The filtered answer must be in before the row is used: it would replace a later mock.
+  const filtered = page.waitForResponse((r) => r.url().includes('/api/admin/catalog?') && r.url().includes('q=arrival'))
   await page.getByRole('searchbox', { name: 'Search the catalog' }).fill('arrival')
-  const row = page.getByRole('list', { name: 'Catalog' }).getByRole('listitem').filter({ hasText: 'Arrival' })
+  await filtered
+  const row =page.getByRole('list', { name: 'Catalog' }).getByRole('listitem').filter({ hasText: 'Arrival' })
   await expect(row).toHaveCount(1)
   return row
 }
@@ -145,6 +148,21 @@ test('a title TMDB no longer has shows the error in its row', async ({ page }) =
   await expect(row).toContainText('⚠ Not found on TMDB (')
   await expect(row).toContainText('Next: due now')
   await expect(row).not.toContainText('Updated')
+})
+
+test('the refresh button keeps its place when the row carries an error', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const row = await openRow(page)
+  const button = row.getByRole('button', { name: 'Refresh from TMDB now' })
+  const before = await button.boundingBox()
+  const rows = await page.request.get('/api/admin/catalog?lang=en&q=arrival&offset=0&limit=1')
+  const first = (await rows.json()).items[0]
+  const failed = { ...first, refreshError: { code: 'not_found', at: '2026-12-05T10:00:00Z' }, nextRefreshAt: '2020-01-01T00:00:00Z' }
+  await page.route('**/api/admin/catalog/*/refresh?*', (route) => route.fulfill({ json: failed }))
+  await button.click()
+  await expect(row).toContainText('⚠ Not found on TMDB (')
+  const after = await button.boundingBox()
+  expect(after?.x).toBe(before?.x)
 })
 
 test('trouble with TMDB is a message and the row stays as it was', async ({ page }) => {

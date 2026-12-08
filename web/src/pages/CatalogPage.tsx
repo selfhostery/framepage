@@ -163,7 +163,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="shrink-0"
+                className="shrink-0 sm:order-last"
                 aria-label={t('catalog.refreshNow')}
                 title={t('catalog.refreshNow')}
                 disabled={refresh.isPending}
