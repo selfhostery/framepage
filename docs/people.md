@@ -43,7 +43,7 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 
 ### For the administrator (built)
 
-The administrator's **Catalog** page has a **People** tab (`/catalog/people`, `GET /api/admin/people`): every person in the catalog, newest first, with a search by name in any language, how many catalog movies they are credited in, and whether their own page has been opened (**page loaded**) or they are known only from movies' credits. A row opens the person's page. It never shows who opened what.
+The administrator's **Catalog** page has a **People** section (`/catalog/people`, chosen in the navigation: sidebar, rail or drawer; the page has no tabs and is titled *Catalog · People*; `GET /api/admin/people`): every person in the catalog, newest first, with a search by name in any language, how many catalog movies they are credited in, and whether their own page has been opened (**page loaded**) or they are known only from movies' credits. A row opens the person's page. It never shows who opened what.
 
 ## Storage
 
@@ -95,7 +95,7 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 2. **People and credits, API** (done): the migration, import of credits, the backfill task, `cast`/`makers` in a movie's answer, `GET /api/movies/{id}/credits`, profile sizes in `/api/images`, `directors` replaced; tests; `api/openapi.yaml`, `docs/database.md`.
 3. **The movie page and the full list** (done): the two rows and `/movies/:id/credits`, with UI tests.
 4. **A person's page** (done): `GET /api/people/{id}` with its import (`catalog.Service.Person`, one import of a person at a time), `/people/:id`, the links from the cards and rows, with API and UI tests.
-5. **The administrator's people list** (done): the People tab of the Catalog page and `GET /api/admin/people`, with API, store and UI tests.
+5. **The administrator's people list** (done): the People section of the Catalog page and `GET /api/admin/people`, with API, store and UI tests.
 
 ## Later
 

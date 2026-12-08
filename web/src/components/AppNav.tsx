@@ -237,18 +237,38 @@ export function Rail({ user }: { user: User }) {
           ))}
         </ul>
         {user.role === 'admin' && (
-          <ul className="mt-3 space-y-0.5 border-t border-line pt-3">
-            <li>
-              <RailItem to="/catalog" icon={LayoutGrid} active={path.startsWith('/catalog')} label={t('nav.catalog')}>
+          <div className="mt-3 border-t border-line pt-3">
+            <div role="group" aria-labelledby="rail-admin">
+              <div id="rail-admin" className="flex flex-col items-center gap-0.5 pb-1 text-[10px] font-bold tracking-wider text-muted uppercase">
+                <LayoutGrid strokeWidth={1.75} aria-hidden="true" className="size-4" />
                 {t('nav.catalog')}
-              </RailItem>
-            </li>
-            <li>
-              <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
-                {t('nav.usersShort')}
-              </RailItem>
-            </li>
-          </ul>
+              </div>
+              <ul className="space-y-0.5">
+                <li>
+                  <RailItem to="/catalog" icon={Clapperboard} active={path === '/catalog'} label={`${t('nav.catalog')}: ${t('nav.movies')}`}>
+                    {t('nav.movies')}
+                  </RailItem>
+                </li>
+                <li>
+                  <RailItem to="/catalog/people" icon={Users} active={path === '/catalog/people'} label={`${t('nav.catalog')}: ${t('nav.people')}`}>
+                    {t('nav.people')}
+                  </RailItem>
+                </li>
+                <li>
+                  <RailItem to="/catalog/series" icon={Tv} active={path === '/catalog/series'} label={`${t('nav.catalog')}: ${t('nav.series')}`}>
+                    {t('nav.seriesShort')}
+                  </RailItem>
+                </li>
+              </ul>
+            </div>
+            <ul className="mt-3 border-t border-line pt-3">
+              <li>
+                <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
+                  {t('nav.usersShort')}
+                </RailItem>
+              </li>
+            </ul>
+          </div>
         )}
       </nav>
     </aside>

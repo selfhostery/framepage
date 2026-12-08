@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { movieId } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
@@ -87,6 +87,50 @@ test.describe('expanded', () => {
   })
 })
 
+/** From the menu of the given width every catalog section is reachable, the current one is marked and the page has no tabs. */
+async function walkCatalog(page: Page, open: () => Promise<Locator>, link: (menu: Locator, section: string) => Locator) {
+  for (const [section, path, title] of [
+    ['Movies', '/catalog', 'Catalog · Movies'],
+    ['People', '/catalog/people', 'Catalog · People'],
+    ['TV Series', '/catalog/series', 'Catalog · TV Series'],
+  ]) {
+    const menu = await open()
+    await link(menu, section).click()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Catalog sections' })).toHaveCount(0)
+    const current = await open()
+    await expect(link(current, section)).toHaveAttribute('aria-current', 'page')
+    await expect(current.locator('[aria-current="page"]')).toHaveCount(1)
+    if (await page.getByRole('dialog', { name: 'Menu' }).count()) await page.keyboard.press('Escape')
+  }
+}
+
+test('wide: every catalog section is in the sidebar and the current one is marked', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await walkCatalog(page, async () => page.getByRole('group', { name: 'Administration' }), (m, s) => m.getByRole('link', { name: new RegExp(`^${s} \\d+$`) }))
+})
+
+test('medium: every catalog section is in the rail and the current one is marked', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 })
+  await page.goto('/')
+  await walkCatalog(page, async () => page.getByRole('navigation', { name: 'Main navigation' }).getByRole('group', { name: 'Catalog' }), (m, s) => m.getByRole('link', { name: `Catalog: ${s}` }))
+})
+
+test('compact: every catalog section is in the drawer and the current one is marked', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/')
+  await walkCatalog(
+    page,
+    async () => {
+      if (!(await page.getByRole('dialog', { name: 'Menu' }).count())) await page.getByRole('navigation', { name: 'Quick navigation' }).getByRole('button', { name: 'Menu' }).click()
+      return page.getByRole('dialog', { name: 'Menu' }).getByRole('group', { name: 'Administration' })
+    },
+    (m, s) => m.getByRole('link', { name: new RegExp(`^${s} \\d+$`) }),
+  )
+})
+
 test.describe('medium', () => {
   test.use({ viewport: { width: 800, height: 800 } })
 
@@ -100,11 +144,13 @@ test.describe('medium', () => {
     await expect(series).toHaveText('Series')
     await expect(nav.getByRole('link', { name: 'Users', exact: true })).toHaveAttribute('href', '/users')
     for (const name of SOON) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
-    await expect(nav.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/catalog')
     await expect(nav.getByRole('link', { name: 'Server' })).toHaveCount(0)
-    // No sub-items, no group titles, no totals.
-    await expect(page.getByRole('group', { name: 'Administration' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: /^People/ })).toHaveCount(0)
+    // The catalog's sections are separate items, as in the sidebar.
+    const catalog = nav.getByRole('group', { name: 'Catalog' })
+    await expect(catalog.getByRole('link')).toHaveCount(3)
+    await expect(catalog.getByRole('link', { name: 'Catalog: Movies' })).toHaveAttribute('href', '/catalog')
+    await expect(catalog.getByRole('link', { name: 'Catalog: People' })).toHaveAttribute('href', '/catalog/people')
+    await expect(catalog.getByRole('link', { name: 'Catalog: TV Series' })).toHaveAttribute('href', '/catalog/series')
     const box = (await page.getByRole('complementary').boundingBox())!
     expect(box.width).toBeGreaterThan(70)
     expect(box.width).toBeLessThan(82)
@@ -120,7 +166,7 @@ test.describe('medium', () => {
       const nav = page.getByRole('navigation', { name: 'Основная навигация' })
       // The short label may break with a soft hyphen; the link's name is the full label without it.
       await expect(nav.getByRole('link', { name: 'Пользователи', exact: true })).toHaveAttribute('aria-current', 'page')
-      for (const name of ['Фильмы', 'Сериалы', 'Манга', 'Книги', 'Каталог']) {
+      for (const name of ['Фильмы', 'Сериалы', 'Манга', 'Книги', 'Каталог: Фильмы', 'Каталог: Люди', 'Каталог: Сериалы']) {
         await expect(nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))).toBeVisible()
       }
       // Every item's label fits its item: nothing sticks out of the highlight.
