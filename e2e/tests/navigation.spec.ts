@@ -63,17 +63,21 @@ test.describe('expanded', () => {
     await expect(series).toHaveAttribute('href', '/catalog/series')
     await expect(series).not.toHaveAttribute('aria-current', 'page')
     for (const name of SOON) await expect(admin.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled()
-    // Server settings moved to the account menu.
-    await expect(admin.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
+    const server = admin.getByRole('link', { name: 'Server settings' })
+    await expect(server).toHaveAttribute('href', '/server')
+    await expect(server).not.toHaveAttribute('aria-current', 'page')
 
     await people.click()
     await expect(page).toHaveURL(/\/catalog\/people$/)
     await expect(people).toHaveAttribute('aria-current', 'page')
-    await page.getByRole('button', { name: 'Account menu' }).click()
-    await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Server settings', 'Sign out'])
-    await page.getByRole('menuitem', { name: 'Server settings' }).click()
+    await server.click()
     await expect(page).toHaveURL(/\/server$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
+    await expect(server).toHaveAttribute('aria-current', 'page')
+    await expect(people).not.toHaveAttribute('aria-current', 'page')
+    // Not in the account menu any more.
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
   })
 
   test('a regular user does not see Administration', async ({ page }) => {
@@ -84,6 +88,12 @@ test.describe('expanded', () => {
     await expect(page.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Account menu' }).click()
     await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
+  })
+
+  test('/server leads a regular user back to the start page', async ({ page }) => {
+    await signInAs(page, 'searcher')
+    await page.goto('/server')
+    await expect(page).toHaveURL(/\/$/)
   })
 })
 
@@ -144,7 +154,9 @@ test.describe('medium', () => {
     await expect(series).toHaveText('Series')
     await expect(nav.getByRole('link', { name: 'Users', exact: true })).toHaveAttribute('href', '/users')
     for (const name of SOON) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
-    await expect(nav.getByRole('link', { name: 'Server' })).toHaveCount(0)
+    const server = nav.getByRole('link', { name: 'Server settings' })
+    await expect(server).toHaveAttribute('href', '/server')
+    await expect(server).toHaveText('Server')
     // The catalog's sections are separate items, as in the sidebar.
     const catalog = nav.getByRole('group', { name: 'Catalog' })
     await expect(catalog.getByRole('link')).toHaveCount(3)
@@ -164,7 +176,7 @@ test.describe('medium', () => {
     test('long labels stay inside their rail items', async ({ page }) => {
       await page.goto('/users')
       const nav = page.getByRole('navigation', { name: 'Основная навигация' })
-      // The short label may break with a soft hyphen; the link's name is the full label without it.
+      // The link's name is the full label, whatever the short one on screen.
       await expect(nav.getByRole('link', { name: 'Пользователи', exact: true })).toHaveAttribute('aria-current', 'page')
       for (const name of ['Фильмы', 'Сериалы', 'Манга', 'Книги', 'Каталог: Фильмы', 'Каталог: Люди', 'Каталог: Сериалы']) {
         await expect(nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))).toBeVisible()
@@ -180,6 +192,31 @@ test.describe('medium', () => {
         expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       }
     })
+
+    test('no short label of the rail breaks in the middle of a word', async ({ page }) => {
+      await page.goto('/users')
+      const nav = page.getByRole('navigation', { name: 'Основная навигация' })
+      await expect(nav).toBeVisible()
+      const labels = nav.locator('a > span:last-child')
+      expect(await labels.count()).toBeGreaterThan(5)
+      for (const label of await labels.all()) {
+        // One word, one line: a label that wrapped is taller than a line.
+        const [text, h, lh] = await label.evaluate((el) => [el.textContent, el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).lineHeight)])
+        expect(h, String(text)).toBeLessThanOrEqual(Number(lh) * 1.5)
+      }
+      // The short labels outside the Catalog group differ, and so do the names of all links.
+      const own = await nav.locator('li > a > span:last-child').evaluateAll((els) => els.filter((el) => !el.closest('[role=group]')).map((el) => el.textContent))
+      expect(new Set(own).size).toBe(own.length)
+      const names = await nav.getByRole('link').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+      expect(new Set(names).size).toBe(names.length)
+    })
+  })
+
+  test('the rail has Server settings for the administrator, marked on its page', async ({ page }) => {
+    await page.goto('/server')
+    const link = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Server settings' })
+    await expect(link).toHaveAttribute('href', '/server')
+    await expect(link).toHaveAttribute('aria-current', 'page')
   })
 
   test('a regular user has no Catalog or Server in the rail', async ({ page }) => {
@@ -226,7 +263,8 @@ test.describe('compact', () => {
     await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('button', { name: /^Manga/ })).toBeDisabled()
     await expect(drawer.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^People \d+$/ })).toBeVisible()
-    await expect(drawer.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
+    const server = drawer.getByRole('group', { name: 'Administration' }).getByRole('link', { name: 'Server settings' })
+    await expect(server).toHaveAttribute('href', '/server')
     // The account lives in the top bar, not in the drawer.
     await expect(drawer.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
@@ -264,6 +302,7 @@ test.describe('compact', () => {
     const drawer = page.getByRole('dialog', { name: 'Menu' })
     await expect(drawer.getByRole('group', { name: 'Library' })).toBeVisible()
     await expect(drawer.getByRole('group', { name: 'Administration' })).toHaveCount(0)
+    await expect(drawer.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
   })
 
   test('the bottom bar never covers the end of the page', async ({ page }) => {
@@ -301,9 +340,9 @@ test.describe('in Russian', () => {
     await expect(admin.getByText('Каталог', { exact: true })).toBeVisible()
     await expect(admin.getByRole('link', { name: /^Фильмы \d+$/ })).toHaveAttribute('aria-current', 'page')
     await expect(admin.getByRole('link', { name: /^Люди \d+$/ })).toBeVisible()
-    await expect(admin.getByRole('link', { name: 'Настройки сервера' })).toHaveCount(0)
+    await expect(admin.getByRole('link', { name: 'Настройки сервера' })).toHaveAttribute('href', '/server')
     await page.getByRole('button', { name: 'Меню аккаунта' }).click()
-    await expect(page.getByRole('menuitem', { name: 'Настройки сервера' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Настройки сервера' })).toHaveCount(0)
   })
 
   test('the drawer and the bottom bar on a phone', async ({ page }) => {

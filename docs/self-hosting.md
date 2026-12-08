@@ -45,7 +45,7 @@ Framepage is now on port 4080 of that computer: `http://<server>:4080`. `docker 
 Plain `http://` is fine on your home network, but it is not encrypted: any device on that network could read your administrator password and TMDB key, so use it only on a network you trust. Over the internet, put Framepage behind a reverse proxy with HTTPS first ([below](#behind-a-reverse-proxy)): your password and the TMDB key travel in the requests.
 
 1. Open `http://<server>:4080`. The first visit asks you to **create the administrator**: the account that manages the server.
-2. In **Server settings**, add your **TMDB key**. Until then only the server's own catalog can be searched, and it starts empty.
+2. In **Server settings** (in the menu, under **Administration**; **Server** in the narrow icon rail), add your **TMDB key**. Until then only the server's own catalog can be searched, and it starts empty.
 3. Optional: in the same place, decide whether other people may register, and add an MDBList key for IMDb, Rotten Tomatoes and Metacritic ratings.
 
 ## Your data

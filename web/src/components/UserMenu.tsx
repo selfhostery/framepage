@@ -16,7 +16,7 @@ function initials(user: User): string {
 /**
  * The account in the top bar's right corner: a round avatar (with the short
  * name beside it from 1024 px) that opens a menu with who is signed in,
- * Settings, Server settings (administrators) and Sign out.
+ * Settings and Sign out.
  */
 export function UserMenu({ user }: { user: User }) {
   const { t } = useTranslation()
@@ -50,11 +50,6 @@ export function UserMenu({ user }: { user: User }) {
           <DropdownMenu.Item asChild className={`${item} mt-1`}>
             <Link to="/settings">{t('menu.settings')}</Link>
           </DropdownMenu.Item>
-          {user.role === 'admin' && (
-            <DropdownMenu.Item asChild className={`${item} mt-1`}>
-              <Link to="/server">{t('nav.server')}</Link>
-            </DropdownMenu.Item>
-          )}
           <DropdownMenu.Separator className="mx-1 mt-1.5 h-px bg-line" />
           <DropdownMenu.Item
             disabled={logout.isPending}
