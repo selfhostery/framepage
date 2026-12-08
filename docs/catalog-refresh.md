@@ -58,7 +58,7 @@ TMDB's change lists (`/movie/changes`, `/tv/changes`: the ids changed in the las
 
 The API (`api/openapi.yaml`): `GET /api/admin/refresh` gives the panel (`RefreshStatus`), `POST /api/admin/refresh/run` is **Run now**, `POST /api/admin/catalog/{id}/refresh` is a row's **Refresh now**, and every row of `GET /api/admin/catalog` carries `nextRefreshAt` and `refreshError`.
 
-In **Catalog** (administrators only), above the Movies and Series tabs (the People tab too: the panel is about the whole catalog), a **TMDB refresh** panel:
+In **Catalog** (administrators only), above the list of every section (Movies, People and Series: the panel is about the whole catalog), a **TMDB refresh** panel:
 
 ```
 TMDB refresh                                              [Run now]
