@@ -19,7 +19,7 @@ const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies
 const results = (page: Page) => page.getByRole('listbox', { name: 'Search results' })
 const row = (page: Page, title: string) => results(page).getByRole('option').filter({ hasText: title })
 const myList = (page: Page, name = 'My list') => page.getByRole('list', { name })
-const toast = (page: Page) => page.getByRole('status')
+const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'added to your list' })
 
 test('typing shows results right under the field, in one list', async ({ page }) => {
   await signInAs(page, 'searcher')
@@ -212,7 +212,7 @@ test('says so when adding fails, and the button works again', async ({ page }) =
   await search(page).fill('arrival')
   const add = row(page, 'Arrival').getByRole('button', { name: '+ Add' })
   await add.click()
-  await expect(toast(page)).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
+  await expect(page.getByRole('status').filter({ hasText: 'Movie data' })).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
   await expect(add).toBeEnabled()
   await expect(myList(page)).toHaveCount(0)
 })
