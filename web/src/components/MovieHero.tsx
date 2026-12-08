@@ -15,7 +15,7 @@ import { Genres, MovieMeta } from './MovieBits'
  * the page's top padding. Always dark under its text, in both themes.
  */
 const HERO =
-  'relative isolate -mt-10 ml-[calc(50%-50cqw)] w-[100cqw] overflow-hidden bg-brand text-white'
+  'relative isolate -mt-10 ml-[calc(50%-50cqw)] w-[100cqw] overflow-hidden bg-brand text-white [--focus:var(--amber)]'
 
 /** What the hero's ground is: the backdrop, else the blurred poster, else a calm brand ground. */
 type Ground = 'backdrop' | 'poster' | 'plain'

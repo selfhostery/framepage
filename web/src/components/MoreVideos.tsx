@@ -37,7 +37,7 @@ export function MoreVideos({ movie: m, onPlay }: { movie: Movie; onPlay: (video:
         </Link>
       </div>
       {/* Focusable, so the keyboard can scroll the row (the arrow keys scroll it). */}
-      <ul aria-label={t('videos.section')} tabIndex={0} className="flex gap-4 overflow-x-auto pb-3">
+      <ul aria-label={t('videos.section')} tabIndex={0} className="-m-1.5 flex gap-4 overflow-x-auto p-1.5 pb-4.5">
         {cards.map((v) => (
           <li key={v.key} className="w-56 shrink-0">
             <VideoCard video={v} onSelect={() => onPlay(v)} />

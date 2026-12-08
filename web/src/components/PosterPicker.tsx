@@ -108,14 +108,14 @@ export function PosterViewer({
     <Modal
       aria-label={t('poster.viewer')}
       onClose={onClose}
-      className="m-auto max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-white backdrop:bg-black/85"
+      className="m-auto max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-white backdrop:bg-black/85 [--focus:var(--amber)]"
     >
       <div ref={innerRef} className="relative flex max-w-[calc(100vw-2rem)] flex-col items-center gap-3.5">
         <button
           type="button"
           aria-label={t('preview.close')}
           onClick={onClose}
-          className="absolute -top-1.5 -right-1.5 z-10 grid size-9 place-items-center rounded-full bg-white/20 text-lg text-white hover:bg-white/30"
+          className="absolute -top-1.5 -right-1.5 z-10 grid size-9 place-items-center rounded-full bg-white/20 text-lg text-white hover:bg-white/30 focus-visible:shadow-[0_0_0_6px_var(--brand)]"
         >
           ×
         </button>
@@ -284,7 +284,7 @@ export function PosterPicker({
                           type="button"
                           aria-label={t('poster.zoom')}
                           onClick={() => setViewing(i)}
-                          className="absolute top-1.5 left-1.5 grid size-[30px] cursor-zoom-in place-items-center rounded-lg bg-black/70 text-white hover:bg-black/90"
+                          className="absolute top-1.5 left-1.5 grid size-[30px] cursor-zoom-in place-items-center rounded-lg bg-black/70 text-white hover:bg-black/90 focus-visible:shadow-[0_0_0_6px_var(--focus-halo)]"
                         >
                           <ZoomIcon />
                         </button>

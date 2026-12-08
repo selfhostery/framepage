@@ -80,7 +80,7 @@ export function StarRating({ value, onChange, labelId, saving = false }: { value
           aria-valuetext={current ? t('movie.ratingValue', { n: formatRating(locale, current) }) : t('movie.noRating')}
           onKeyDown={onKey}
           onMouseLeave={() => setHover(null)}
-          className="flex w-full max-w-84 touch-manipulation gap-0.5 rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-amber"
+          className="flex w-full max-w-84 touch-manipulation gap-0.5 rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {Array.from({ length: 10 }, (_, i) => {
             const fill = Math.max(0, Math.min(1, (shown ?? 0) - i))

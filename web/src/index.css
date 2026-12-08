@@ -27,6 +27,11 @@
   /* Brand colours: the same in both themes (logo, focus ring). */
   --brand: #071a33;
   --amber: #ffb91f;
+  /* The keyboard focus ring: navy on the light grounds (about 17:1), amber on the dark ones. */
+  --focus-theme: #071a33;
+  --focus-inverse: #ffb91f;
+  --focus: var(--focus-theme);
+  --focus-halo: #ffffff;
   color-scheme: light;
 }
 
@@ -49,6 +54,10 @@
     --status-watch: #5fd3dc;
     --status-pause: #c3b2f0;
     --danger: #ff8a98;
+    --focus-theme: #ffb91f;
+    --focus-inverse: #071a33;
+    --focus: var(--focus-theme);
+    --focus-halo: #071a33;
     color-scheme: dark;
   }
 }
@@ -71,6 +80,10 @@
   --status-watch: #5fd3dc;
   --status-pause: #c3b2f0;
   --danger: #ff8a98;
+  --focus-theme: #ffb91f;
+  --focus-inverse: #071a33;
+  --focus: var(--focus-theme);
+  --focus-halo: #071a33;
   color-scheme: dark;
 }
 
@@ -119,7 +132,8 @@
   --color-destructive: var(--danger);
   --color-border: var(--line);
   --color-input: var(--line);
-  --color-ring: var(--amber);
+  --color-ring: var(--focus);
+  --color-focus: var(--focus);
   /* Tailwind's own radius scale (rounded-md, rounded-xl…) is kept as it is:
      DESIGN.md's radii (6 / 10 / 16 px, full) map onto it, and changing it
      here would change every existing screen. */
@@ -147,8 +161,13 @@
     @apply bg-bg font-sans text-text antialiased;
   }
   :focus-visible {
-    outline: 2px solid var(--color-amber);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+  /* A native dialog sits inside the block that opens it (the movie hero is navy in both
+     themes and makes the ring amber), but is drawn on the page's own ground. */
+  dialog {
+    --focus: var(--focus-theme);
   }
 }
 
@@ -158,6 +177,11 @@
   --media-accent-text-color: var(--brand);
   --media-font-family: inherit;
   --media-border-radius: 0;
+  --focus: var(--amber);
+}
+/* The skin's own keyboard ring is white by default; ours is amber (doubled class: it beats the skin's own rule). */
+.framepage-player.framepage-player {
+  --media-ring: var(--amber);
 }
 /* The skin tells captions on from off by the icon only; on, the button is amber. */
 .framepage-player .media-captions-button[data-active] {

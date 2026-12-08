@@ -49,7 +49,7 @@ export function FranchiseStrip({ franchise, currentId }: { franchise: MovieFranc
         </Link>
       </div>
       {/* Focusable, so the keyboard can scroll the row when it is wider than the card. */}
-      <ul aria-label={t('franchise.partsLabel')} tabIndex={0} className="flex gap-3 overflow-x-auto p-1 pb-2">
+      <ul aria-label={t('franchise.partsLabel')} tabIndex={0} className="flex gap-3 overflow-x-auto p-1.5 pb-2.5 -m-0.5">
         {shown.map((p) => {
           const current = p.id === currentId
           const body = (

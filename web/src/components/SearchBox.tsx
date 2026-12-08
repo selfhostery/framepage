@@ -140,7 +140,7 @@ export function SearchBox({ user }: { user: User }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-amber/60 focus:bg-surface focus:ring-3 focus:ring-amber/20 [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-focus focus:bg-surface focus:ring-3 focus:ring-focus/50 [&::-webkit-search-cancel-button]:hidden"
       />
       {!q && (
         <kbd
@@ -230,7 +230,7 @@ function ResultRow({ movie: m, active, id, onOpen }: { movie: SearchItem; active
       role="option"
       aria-selected={active}
       onClick={onOpen}
-      className={`flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 ${active ? 'bg-bg' : 'hover:bg-bg'}`}
+      className={`flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 ${active ? 'bg-bg ring-2 ring-focus ring-inset' : 'hover:bg-bg'}`}
     >
       <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">

@@ -92,7 +92,7 @@ export function ResetLinkDialog({ user, onClose }: { user: AdminUser; onClose: (
               data-link
               tabIndex={-1}
               aria-label={t('users.linkLabel')}
-              className="min-w-0 flex-1 rounded-lg bg-bg px-3 py-2 font-mono text-sm break-all outline-none select-all focus-visible:ring-3 focus-visible:ring-amber/25"
+              className="min-w-0 flex-1 rounded-lg bg-bg px-3 py-2 font-mono text-sm break-all outline-none select-all focus-visible:ring-3 focus-visible:ring-focus/50"
             >
               {link}
             </code>

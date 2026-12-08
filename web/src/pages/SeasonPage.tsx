@@ -104,7 +104,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
             to={`/series/${s.id}/seasons/${se.number}`}
             aria-current={se.number === season.number ? 'page' : undefined}
             className={cn(
-              'relative inline-flex min-h-11 shrink-0 items-center px-3.5 text-sm font-semibold whitespace-nowrap',
+              'relative inline-flex min-h-11 shrink-0 items-center px-3.5 focus-visible:-outline-offset-2 text-sm font-semibold whitespace-nowrap',
               se.number === season.number ? 'text-text after:absolute after:inset-x-2.5 after:-bottom-px after:h-[3px] after:rounded-t after:bg-amber' : 'text-muted hover:text-text',
             )}
           >
@@ -205,12 +205,12 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
                 }}
                 className="z-50 min-w-52 rounded-xl border border-line bg-overlay p-1.5 text-text shadow-xl"
               >
-                <DropdownMenu.Item onSelect={onOpen} className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised">
+                <DropdownMenu.Item onSelect={onOpen} className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset">
                   {t('series.episodeDetails')}
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   onSelect={() => onMark({ kind: 'upTo', season: season.number, episode: e.number }, true)}
-                  className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised"
+                  className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset"
                 >
                   {t('series.watchedUpTo')}
                 </DropdownMenu.Item>
@@ -261,7 +261,7 @@ function EpisodeSheet({
           <div className="relative">
             <div className="aspect-video bg-line">{still && <img src={still} alt="" className="size-full object-cover" />}</div>
             <Dialog.Close asChild>
-              <button type="button" aria-label={t('series.close')} className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-brand/70 text-white">
+              <button type="button" aria-label={t('series.close')} className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-brand/70 text-white focus-visible:shadow-[0_0_0_6px_var(--brand)] [--focus:var(--amber)]">
                 <X aria-hidden="true" strokeWidth={2} className="size-5" />
               </button>
             </Dialog.Close>
