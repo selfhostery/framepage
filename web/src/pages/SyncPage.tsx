@@ -66,7 +66,7 @@ export function SyncPage() {
   const [filters, setFilters] = useState<SyncFilters>(NO_FILTERS)
   const [query, setQuery] = useState('')
   const q = useDebounced(query, 250)
-  const asOf = useRef<string | null>(null)
+  const [asOf, setAsOf] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState(0)
   const [picked, setPicked] = useState<Map<number, Picked>>(() => new Map())
   const [askingAll, setAskingAll] = useState(false)
@@ -82,10 +82,9 @@ export function SyncPage() {
   const answers = useSyncAnswers()
   const head = screen.data?.pages[0]
   // The moment the list is read as of: kept for the other filters (a list
-  // from the cache brings its own); a new one after an answer.
-  useEffect(() => {
-    if (head && !screen.isPlaceholderData) asOf.current ??= head.asOf
-  }, [head, screen.isPlaceholderData])
+  // from the cache brings its own); a new one after an answer. Not while
+  // Plex is still read: the suggestions come after.
+  if (asOf === null && head && !head.reading && !screen.isPlaceholderData) setAsOf(head.asOf)
   const rows = useMemo(() => screen.data?.pages.flatMap((p) => p.items) ?? [], [screen.data])
   const complete = screen.data !== undefined && !hasNextPage
 
@@ -128,7 +127,7 @@ export function SyncPage() {
 
   /** After an answer: a new list, as of now, with nothing ticked. */
   const reread = () => {
-    asOf.current = null
+    setAsOf(null)
     setPicked(new Map())
     setSnapshot((n) => n + 1)
   }

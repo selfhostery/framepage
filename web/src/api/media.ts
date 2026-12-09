@@ -295,22 +295,21 @@ const SYNC_PAGE = 500
  * it until the user answers (`snapshot` changes then), so the list doesn't
  * fill up while the user looks at it. From Framepage's database only.
  */
-export function useSyncScreen(lang: Language, filters: SyncFilters, snapshot: number, asOf: { current: string | null }) {
+export function useSyncScreen(lang: Language, filters: SyncFilters, snapshot: number, asOf: string | null) {
   return useInfiniteQuery({
     queryKey: [...syncKey, lang, snapshot, filters],
-    initialPageParam: 0,
+    // The first page reads as of asOf (null: now); the next ones as of the first.
+    initialPageParam: { offset: 0, asOf },
     queryFn: async ({ pageParam }) => {
-      const p = new URLSearchParams({ lang, limit: String(SYNC_PAGE), offset: String(pageParam) })
-      if (asOf.current) p.set('asOf', asOf.current)
+      const p = new URLSearchParams({ lang, limit: String(SYNC_PAGE), offset: String(pageParam.offset) })
+      if (pageParam.asOf) p.set('asOf', pageParam.asOf)
       if (filters.type) p.set('type', filters.type)
       if (filters.server !== null) p.set('server', String(filters.server))
       if (filters.server !== null && filters.library !== null) p.set('library', filters.library)
       if (filters.q.trim()) p.set('q', filters.q.trim())
-      const page = await api<SuggestionsPage>(`/me/media/suggestions?${p}`)
-      asOf.current ??= page.asOf
-      return page
+      return api<SuggestionsPage>(`/me/media/suggestions?${p}`)
     },
-    getNextPageParam: (last) => last.next ?? undefined,
+    getNextPageParam: (last) => (last.next === null ? undefined : { offset: last.next, asOf: last.asOf }),
     // A new filter shows the old rows until its own come (no flash of "Loading…").
     placeholderData: keepPreviousData,
   })

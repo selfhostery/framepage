@@ -289,7 +289,8 @@ func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID in
 			}
 		}
 		if err != nil {
-			complete = false
+			// TMDB lacking the title is no reason to wait: it would every time.
+			complete = complete && titleOnly(err)
 			if ctx.Err() == nil {
 				log.Warn("suggestions: a title can't be read or imported; tried again next time", "type", k.Type, "tmdb_id", k.TMDBID, "err", err)
 			}

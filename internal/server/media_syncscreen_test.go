@@ -489,6 +489,19 @@ func TestAFirstReadWaitsWhilePlexTVFailsAndHoldsItsSuggestions(t *testing.T) {
 	}
 }
 
+func TestATitleTMDBLacksDoesNotHoldTheFirstRead(t *testing.T) {
+	env, anna, _ := firstConnection(t)
+	// Dune is not in the fake TMDB: its import fails every time.
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyDune, 0, time.Date(2026, 3, 2, 20, 0, 0, 0, time.UTC))
+	env.sync(t)
+	if fr, _ := firstReadOf(t, anna); fr != nil {
+		t.Fatalf("the first read waits for a title TMDB lacks: %+v", fr)
+	}
+	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
+		t.Fatalf("notifications: %v", n)
+	}
+}
+
 func TestAnOlderScreenDoesNotAnswerANewerFirstRead(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 5, 1, 20, 0, 0, 0, time.UTC))
