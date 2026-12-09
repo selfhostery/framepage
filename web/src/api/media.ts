@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import type { Language } from '../i18n'
 import { meKey, type User } from './auth'
 import type { Status } from './catalog'
-import { api, post } from './client'
+import { ApiError, api, post } from './client'
 
 /** A library a linked account can open on a server. */
 export interface MediaLibrary {
@@ -267,6 +267,7 @@ export interface SuggestionRow extends Suggestion {
 export interface SuggestionsPage {
   asOf: string
   first: boolean
+  reading: boolean
   total: number
   titles: number
   matching: number
@@ -322,12 +323,17 @@ const ANSWERS_PER_REQUEST = 2000
  * The sync screen's answers: Sync accepts the ticked rows, Decline declines
  * them; `declineRest` (with the list's `asOf`) declines everything else the
  * screen showed — Decline all, and Sync on the first connection. Many
- * answers go in several requests, the rest with the last one.
+ * answers go in several requests, in the order given (the list's changes
+ * before the ratings: a rating may need its title in the list), the rest
+ * with the last one.
  */
 export function useSyncAnswers() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (a: { accept?: SuggestionRef[]; decline?: SuggestionRef[]; declineRest?: boolean; asOf?: string }) => {
+      // The requests go one after another: if the account signed out meanwhile
+      // (or another one signed in), the rest must not go with someone else's cookie.
+      const userId = qc.getQueryData<User | null>(meKey)?.id
       const all = [...(a.accept ?? []).map((r) => ['accept', r] as const), ...(a.decline ?? []).map((r) => ['decline', r] as const)]
       const sum: SuggestionsApplied = { added: 0, changed: 0, rated: 0, declined: 0, skipped: [] }
       let i = 0
@@ -339,6 +345,9 @@ export function useSyncAnswers() {
           accept: chunk.filter(([k]) => k === 'accept').map(([, r]) => r),
           decline: chunk.filter(([k]) => k === 'decline').map(([, r]) => r),
           ...(last && a.declineRest ? { declineRest: true, asOf: a.asOf } : {}),
+        }
+        if (qc.getQueryData<User | null>(meKey)?.id !== userId) {
+          throw new ApiError(401, 'account_changed', 'the account that gave these answers is no longer signed in')
         }
         const r = await api<SuggestionsApplied>('/me/media/suggestions/apply', post(body))
         sum.added += r.added

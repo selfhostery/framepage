@@ -33,6 +33,7 @@ type syncRowBody struct {
 type syncPageBody struct {
 	AsOf     string         `json:"asOf"`
 	First    bool           `json:"first"`
+	Reading  bool           `json:"reading"`
 	Total    int            `json:"total"`
 	Titles   int            `json:"titles"`
 	Matching int            `json:"matching"`
@@ -452,5 +453,70 @@ func TestAFirstReadThatBringsNothingNewSaysNothing(t *testing.T) {
 	}
 	if p := syncPage(t, anna, nil); p.Total != 1 || p.First {
 		t.Fatalf("the open suggestion stays, not as a first connection: %+v", p)
+	}
+}
+
+func TestAFirstReadWaitsWhilePlexTVFailsAndHoldsItsSuggestions(t *testing.T) {
+	env, anna, _ := firstConnection(t)
+	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/plextv/api/v2/resources" {
+			return false
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return true
+	})
+	env.sync(t)
+	// Nothing was read: the first read waits for the next sync, and holds what there is.
+	if fr, _ := firstReadOf(t, anna); fr == nil {
+		t.Fatal("the first read ended without reading the servers")
+	}
+	if p := syncPage(t, anna, nil); !p.Reading || p.Total != 0 || len(p.Items) != 0 {
+		t.Fatalf("while reading: %+v", p)
+	}
+	if b := bell(t, anna); b.Count != 0 || b.Suggestions.Titles != 0 {
+		t.Fatalf("the bell while reading: %+v", b)
+	}
+	env.setPlexHook(nil)
+	env.sync(t)
+	if fr, _ := firstReadOf(t, anna); fr != nil {
+		t.Fatalf("the first read: %+v", fr)
+	}
+	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
+		t.Fatalf("notifications: %v", n)
+	}
+	if p := syncPage(t, anna, nil); p.Reading || !p.First || p.Total == 0 {
+		t.Fatalf("after the first read: %+v", p)
+	}
+}
+
+func TestAnOlderScreenDoesNotAnswerANewerFirstRead(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 5, 1, 20, 0, 0, 0, time.UTC))
+	env.syncNow(t, anna)
+	old := syncPage(t, anna, nil)
+	if old.Total != 1 || old.First {
+		t.Fatalf("a later suggestion: %+v", old)
+	}
+	// Connected again, with something new in Plex: a first read with its notice.
+	resp := anna.do(t, http.MethodDelete, "/api/me/media/accounts/"+strconv.FormatInt(myMedia(t, anna)[0].ID, 10), nil)
+	expectStatus(t, resp, http.StatusNoContent)
+	resp.Body.Close()
+	env.advance(time.Minute)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, time.Date(2026, 5, 2, 20, 0, 0, 0, time.UTC))
+	env.plex.SignInAs("owner")
+	connectPlex(t, anna)
+	env.sync(t)
+	if n := bellNotifications(t, anna); len(n) != 1 {
+		t.Fatalf("notifications: %v", n)
+	}
+	// Decline all from the screen opened before: what it showed goes; the new notice stays.
+	if got := applyAnswers(t, anna, map[string]any{"declineRest": true, "asOf": old.AsOf}); got.Declined != 1 {
+		t.Fatalf("declined %d, want 1", got.Declined)
+	}
+	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
+		t.Fatalf("notifications after an older screen's Decline all: %v", n)
+	}
+	if p := syncPage(t, anna, nil); !p.First || p.Total != 1 {
+		t.Fatalf("the first read's screen: %+v", p)
 	}
 }

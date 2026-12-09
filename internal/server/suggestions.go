@@ -241,6 +241,9 @@ type suggestionsPageJSON struct {
 	// First: the first connection's suggestions wait (the bell said they are
 	// ready); Sync declines the rows left unticked.
 	First bool `json:"first"`
+	// Reading: an account is read for the first time; its suggestions come
+	// all together when it is done (the bell says so), no rows until then.
+	Reading bool `json:"reading"`
 	// Total and Titles count every open suggestion and their titles;
 	// Matching the ones the filters match, Groups those by group (without
 	// the group filter).
@@ -322,7 +325,7 @@ func (s *server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := langOf(r)
-	out := suggestionsPageJSON{AsOf: asOf, First: page.First, Total: page.Total, Titles: page.Titles, Matching: page.Matching,
+	out := suggestionsPageJSON{AsOf: asOf, First: page.First, Reading: page.Reading, Total: page.Total, Titles: page.Titles, Matching: page.Matching,
 		Groups: suggestionGroupsJSON{Add: page.Groups[store.GroupAdd], Status: page.Groups[store.GroupStatus],
 			Episodes: page.Groups[store.GroupEpisodes], Rating: page.Groups[store.GroupRating]},
 		Items: make([]suggestionRowJSON, 0, len(page.Rows))}

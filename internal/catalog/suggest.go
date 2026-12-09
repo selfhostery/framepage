@@ -166,7 +166,7 @@ func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID i
 	if s.firstReading(ctx, log, userID) {
 		return // the first read makes them all at its end (SuggestFirst)
 	}
-	if s.suggestTitles(ctx, log, userID, false, nil) {
+	if missing, _ := s.suggestTitles(ctx, log, userID, false, nil); missing {
 		s.suggestMu.Lock()
 		if s.suggestUsers == nil {
 			s.suggestUsers = map[int64]bool{}
@@ -232,9 +232,14 @@ func (s *Service) firstReading(ctx context.Context, log *slog.Logger, userID int
 // SuggestFirst is the end of an account's first read: it imports the titles
 // the user's media servers have something new for and makes all their
 // suggestions at once, telling progress how many titles are done of how
-// many. The media sync calls it before it ends the first read.
-func (s *Service) SuggestFirst(ctx context.Context, log *slog.Logger, userID int64, progress func(done, total int)) {
-	s.suggestTitles(ctx, log, userID, true, progress)
+// many. The media sync calls it before it ends the first read, and only
+// when it answers true: a title that failed for a while (TMDB down, the
+// database) keeps the first read open until the next sync, so the first
+// connection's suggestions come all together. Without a TMDB key the titles
+// the catalog lacks wait for it, as in every later sync.
+func (s *Service) SuggestFirst(ctx context.Context, log *slog.Logger, userID int64, progress func(done, total int)) bool {
+	_, complete := s.suggestTitles(ctx, log, userID, true, progress)
+	return complete && ctx.Err() == nil
 }
 
 // suggestTitles makes the suggestions of the user's titles with something
@@ -243,19 +248,22 @@ func (s *Service) SuggestFirst(ctx context.Context, log *slog.Logger, userID int
 // time, and after an import that fails for every title (no TMDB key, TMDB
 // down) the round imports nothing more. Without, such titles are skipped
 // and the answer says whether there were any. progress, when not nil, is
-// told how many titles are done of how many.
-func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID int64, imports bool, progress func(done, total int)) (missing bool) {
+// told how many titles are done of how many. complete says that no title
+// failed for a reason that may pass (a missing TMDB key doesn't).
+func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID int64, imports bool, progress func(done, total int)) (missing, complete bool) {
 	keys, err := s.Store.PendingSuggestTitles(ctx, userID)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Error("suggestions: the titles", "user_id", userID, "err", err)
 		}
-		return false
+		return false, false
 	}
+	complete = true
 	importing := imports
+	noKey := false // the imports stopped for the missing key, not for trouble
 	for i, k := range keys {
 		if ctx.Err() != nil {
-			return missing
+			return missing, false
 		}
 		if progress != nil {
 			progress(i, len(keys))
@@ -264,6 +272,7 @@ func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID in
 		if errors.Is(err, store.ErrNotFound) {
 			if !importing {
 				missing = true
+				complete = complete && noKey
 				continue
 			}
 			if k.Type == store.TitleTypeSeries {
@@ -275,23 +284,28 @@ func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID in
 				importing = titleOnly(err) // another title may import; the key or TMDB in trouble: not now
 			}
 			if errors.Is(err, ErrNoKey) {
+				noKey = true
 				continue
 			}
 		}
 		if err != nil {
+			complete = false
 			if ctx.Err() == nil {
 				log.Warn("suggestions: a title can't be read or imported; tried again next time", "type", k.Type, "tmdb_id", k.TMDBID, "err", err)
 			}
 			continue
 		}
-		if err := s.suggest(ctx, userID, t); err != nil && ctx.Err() == nil {
-			log.Error("suggestions", "user_id", userID, "title_id", t.ID, "err", err)
+		if err := s.suggest(ctx, userID, t); err != nil {
+			complete = false
+			if ctx.Err() == nil {
+				log.Error("suggestions", "user_id", userID, "title_id", t.ID, "err", err)
+			}
 		}
 	}
 	if progress != nil {
 		progress(len(keys), len(keys))
 	}
-	return missing
+	return missing, complete
 }
 
 // resuggest brings the user's suggestions for a title in line with a change
@@ -495,15 +509,20 @@ func (s *Service) SuggestionsPage(ctx context.Context, userID int64, f store.Sug
 	if err != nil || len(p.Rows) == 0 {
 		return p, err
 	}
-	titles := make([]store.Title, len(p.Rows))
-	for i, r := range p.Rows {
-		titles[i] = r.Title
+	// Each title once (a title may have a row for its status and one for its rating).
+	at := map[int64]int{}
+	var titles []store.Title
+	for _, r := range p.Rows {
+		if _, ok := at[r.TitleID]; !ok {
+			at[r.TitleID] = len(titles)
+			titles = append(titles, r.Title)
+		}
 	}
 	if err := s.Store.ApplyPosterChoices(ctx, userID, titles); err != nil {
 		return p, err
 	}
 	for i := range p.Rows {
-		p.Rows[i].Title = titles[i]
+		p.Rows[i].Title = titles[at[p.Rows[i].TitleID]]
 	}
 	return p, nil
 }

@@ -676,6 +676,7 @@ paths:
               example:
                 asOf: "2026-12-09T10:00:00.000Z"
                 first: true
+                reading: false
                 total: 2
                 titles: 1
                 matching: 2
@@ -3878,11 +3879,12 @@ components:
 
     SuggestionsPage:
       type: object
-      required: [asOf, first, total, titles, matching, groups, items, next]
+      required: [asOf, first, reading, total, titles, matching, groups, items, next]
       additionalProperties: false
       properties:
         asOf: { type: string, format: date-time, description: The moment the list is read as of; send it back with the next pages and with `declineRest`. }
         first: { type: boolean, description: "The first connection's suggestions wait: *Sync* declines the rows left unticked." }
+        reading: { type: boolean, description: "An account is read for the first time: its suggestions come all together when it is done (the bell says so); no rows until then." }
         total: { type: integer, description: Every open suggestion of the list. }
         titles: { type: integer, description: Their titles. }
         matching: { type: integer, description: The ones the filters match. }

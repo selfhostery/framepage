@@ -84,7 +84,16 @@ type SuggestionPage struct {
 	// sync_ready notification is not done): the rows left unticked are
 	// declined by Sync.
 	First bool
+	// Reading: an account of the user is read for the first time; its
+	// suggestions come all together when it is done, and the page is empty
+	// until then.
+	Reading bool
 }
+
+// firstReadingSQL tells whether one of the user's accounts (the ?) is being
+// read for the first time; see MediaFirstReading.
+const firstReadingSQL = `EXISTS (SELECT 1 FROM media_accounts
+	WHERE user_id = ? AND first_read = 1 AND token_sealed IS NOT NULL AND error IS NULL)`
 
 // SuggestionsPage reads one page of the user's open suggestions for the
 // sync screen: the groups in their order, the newest events first.
@@ -97,6 +106,12 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 		return p, err
 	}
 	defer tx.Rollback()
+	if err := tx.QueryRowContext(ctx, `SELECT `+firstReadingSQL, userID).Scan(&p.Reading); err != nil {
+		return p, err
+	}
+	if p.Reading {
+		return p, tx.Commit()
+	}
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(DISTINCT title_id) FROM media_suggestions
 		WHERE user_id = ? AND state = 'open' AND created_at <= ?`, userID, asOf).Scan(&p.Total, &p.Titles); err != nil {
 		return p, fmt.Errorf("suggestions count: %w", err)
@@ -119,7 +134,9 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 		args = append(args, f.ServerID)
 		if f.LibraryKey != "" {
 			from += ` AND EXISTS (SELECT 1 FROM media_items mi WHERE mi.server_id = g.server_id AND mi.library_key = ?
-				AND mi.tmdb_id = t.tmdb_id AND mi.type = CASE t.type WHEN 'series' THEN 'show' ELSE 'movie' END)`
+				AND mi.tmdb_id = t.tmdb_id AND mi.type = CASE t.type WHEN 'series' THEN 'show' ELSE 'movie' END
+				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_accounts ma ON ma.id = la.account_id
+					WHERE la.server_id = mi.server_id AND la.library_key = mi.library_key AND ma.user_id = g.user_id))`
 			args = append(args, f.LibraryKey)
 		}
 	}
@@ -160,6 +177,8 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 		COALESCE((SELECT l.title FROM media_items mi JOIN media_libraries l ON l.server_id = mi.server_id AND l.key = mi.library_key
 			WHERE mi.server_id = g.server_id AND mi.tmdb_id = t.tmdb_id
 				AND mi.type = CASE t.type WHEN 'series' THEN 'show' ELSE 'movie' END
+				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_accounts ma ON ma.id = la.account_id
+					WHERE la.server_id = mi.server_id AND la.library_key = mi.library_key AND ma.user_id = g.user_id)
 			ORDER BY l.title LIMIT 1), ''),
 		(SELECT removed_at FROM list_removals r WHERE r.user_id = g.user_id AND r.title_id = g.title_id)
 		FROM media_suggestions g LEFT JOIN media_servers sv ON sv.id = g.server_id`+strings.TrimPrefix(where, ` FROM media_suggestions g`)+`
@@ -224,6 +243,18 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 	if err := trows.Err(); err != nil {
 		return p, err
 	}
+	// The episodes in the same snapshot, so they are the rows' versions.
+	sids := make([]int64, 0, len(p.Rows))
+	for i := range p.Rows {
+		if len(p.Rows[i].Episodes) > 0 {
+			sids = append(sids, p.Rows[i].ID)
+		}
+	}
+	if len(sids) > 0 {
+		if err := episodeNumbers(ctx, tx, p.Rows, sids); err != nil {
+			return p, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return p, err
 	}
@@ -234,38 +265,37 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 	for _, t := range titles {
 		byID[t.ID] = t
 	}
-	sids := make([]int64, 0, len(p.Rows))
 	for i := range p.Rows {
 		p.Rows[i].Title = byID[p.Rows[i].TitleID]
-		if len(p.Rows[i].Episodes) > 0 {
-			sids = append(sids, p.Rows[i].ID)
-		}
 	}
-	if len(sids) == 0 {
-		return p, nil
-	}
+	return p, nil
+}
+
+// episodeNumbers fills the rows' EpisodeNumbers: the episodes of the
+// suggestions sids by season and number.
+func episodeNumbers(ctx context.Context, tx *sql.Tx, rows []SuggestionRow, sids []int64) error {
 	sargs, smarks := idArgs(sids)
-	erows, err := s.db.QueryContext(ctx, `SELECT g.id, e.season_number, e.number
+	erows, err := tx.QueryContext(ctx, `SELECT g.id, e.season_number, e.number
 		FROM media_suggestions g, json_each(g.proposal, '$.episodes') j JOIN episodes e ON e.id = j.value AND e.title_id = g.title_id
 		WHERE g.id IN (`+smarks+`) ORDER BY g.id, e.season_number, e.number`, sargs...)
 	if err != nil {
-		return p, fmt.Errorf("suggestion episodes: %w", err)
+		return fmt.Errorf("suggestion episodes: %w", err)
 	}
 	defer erows.Close()
 	at := map[int64]int{}
-	for i, r := range p.Rows {
+	for i, r := range rows {
 		at[r.ID] = i
 	}
 	for erows.Next() {
 		var id int64
 		var season, number int
 		if err := erows.Scan(&id, &season, &number); err != nil {
-			return p, err
+			return err
 		}
 		i := at[id]
-		p.Rows[i].EpisodeNumbers = append(p.Rows[i].EpisodeNumbers, [2]int{season, number})
+		rows[i].EpisodeNumbers = append(rows[i].EpisodeNumbers, [2]int{season, number})
 	}
-	return p, erows.Err()
+	return erows.Err()
 }
 
 // declineRest declines, in the transaction of ApplySuggestions, the user's
@@ -306,21 +336,25 @@ func declineRest(ctx context.Context, tx *sql.Tx, userID int64, asOf time.Time, 
 }
 
 // finishSyncReady marks the first connection's notification done when the
-// user decided all it brought: Sync or Decline all on the screen in its
-// first mode (all), or nothing open is left.
-func finishSyncReady(ctx context.Context, tx *sql.Tx, userID int64, all bool, now time.Time) error {
-	if !all {
-		var open bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE user_id = ? AND state = 'open')`,
-			userID).Scan(&open); err != nil {
-			return err
-		}
-		if open {
-			return nil
-		}
+// user decided all it brought: Sync or Decline all on a screen read as of
+// asOf (all: only a notice the screen knew, written by then), or nothing
+// open is left (every notice).
+func finishSyncReady(ctx context.Context, tx *sql.Tx, userID int64, all bool, asOf, now time.Time) error {
+	var open bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE user_id = ? AND state = 'open')`,
+		userID).Scan(&open); err != nil {
+		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE notifications SET done_at = ? WHERE user_id = ? AND kind = 'sync_ready' AND done_at IS NULL`,
-		formatTime(now), userID)
+	if open && !all {
+		return nil
+	}
+	q := `UPDATE notifications SET done_at = ? WHERE user_id = ? AND kind = 'sync_ready' AND done_at IS NULL`
+	args := []any{formatTime(now), userID}
+	if open {
+		q += ` AND created_at <= ?`
+		args = append(args, formatTime(asOf))
+	}
+	_, err := tx.ExecContext(ctx, q, args...)
 	return err
 }
 
@@ -329,8 +363,7 @@ func finishSyncReady(ctx context.Context, tx *sql.Tx, userID int64, all bool, no
 // that can't be read (no token, refused) doesn't hold them.
 func (s *Store) MediaFirstReading(ctx context.Context, userID int64) (bool, error) {
 	var b bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_accounts
-		WHERE user_id = ? AND first_read = 1 AND token_sealed IS NOT NULL AND error IS NULL)`, userID).Scan(&b)
+	err := s.db.QueryRowContext(ctx, `SELECT `+firstReadingSQL, userID).Scan(&b)
 	return b, err
 }
 

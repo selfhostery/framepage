@@ -718,8 +718,8 @@ test.describe('media servers', () => {
     expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 180 })).status()).toBe(204) // Interstellar
     expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 240 })).status()).toBe(204) // Severance 1×1
 
-    // Connected: the settings show the first read while it runs (the fake answers slowly meanwhile).
-    expect((await fake('slow', { delay: 400 })).status()).toBe(204)
+    // Connected: the settings show the first read while it runs (the fake answers slowly meanwhile, so the read lasts long enough to be seen).
+    expect((await fake('slow', { delay: 1500 })).status()).toBe(204)
     try {
       const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
       const { id } = (await pin.json()) as { id: string }

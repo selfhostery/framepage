@@ -690,7 +690,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			touched[id] = true
 		}
 	}
-	if err := finishSyncReady(ctx, tx, userID, a.DeclineRest, now); err != nil {
+	if err := finishSyncReady(ctx, tx, userID, a.DeclineRest, a.AsOf, now); err != nil {
 		return res, err
 	}
 	for id := range touched {
@@ -766,8 +766,10 @@ type Bell struct {
 func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, error) {
 	var b Bell
 	// The count and the newest titles in one statement: one snapshot.
+	// An account read for the first time holds them: they come all together.
 	rows, err := s.db.QueryContext(ctx, `SELECT title_id, COUNT(*) OVER () FROM media_suggestions WHERE user_id = ? AND state = 'open'
-		GROUP BY title_id ORDER BY MAX(updated_at) DESC, title_id DESC LIMIT ?`, userID, limit)
+		AND NOT `+firstReadingSQL+`
+		GROUP BY title_id ORDER BY MAX(updated_at) DESC, title_id DESC LIMIT ?`, userID, userID, limit)
 	if err != nil {
 		return b, err
 	}

@@ -37,7 +37,7 @@ type Suggester interface {
 	// SuggestFirst makes all the user's suggestions at the end of an
 	// account's first read, importing the titles they need, and tells
 	// progress how many titles are done of how many.
-	SuggestFirst(ctx context.Context, log *slog.Logger, userID int64, progress func(done, total int))
+	SuggestFirst(ctx context.Context, log *slog.Logger, userID int64, progress func(done, total int)) bool
 }
 
 // The steps of an account's first read, as the settings show them.
@@ -236,6 +236,10 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		return
 	case err != nil && ctx.Err() != nil:
 		return
+	case err != nil && a.FirstRead:
+		// Nothing is stored yet to read instead: the first read waits for the next sync.
+		log.Warn("media sync: reading a new account's servers failed; tried again next sync", "account_id", a.ID, "err", err)
+		return
 	case err != nil:
 		// The servers are read as they were last stored.
 		log.Warn("media sync: reading the account's servers failed", "account_id", a.ID, "err", err)
@@ -422,11 +426,15 @@ func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store
 	if s.Suggester != nil {
 		p := &FirstReadProgress{Step: FirstReadSuggestions}
 		s.setFirstRead(a.ID, p)
-		s.Suggester.SuggestFirst(ctx, log, a.UserID, func(done, total int) {
+		complete := s.Suggester.SuggestFirst(ctx, log, a.UserID, func(done, total int) {
 			p.Done, p.Total = done, total
 			s.setFirstRead(a.ID, p)
 		})
 		if ctx.Err() != nil {
+			return
+		}
+		if !complete {
+			log.Warn("media sync: some titles failed; the first read goes on at the next sync", "account_id", a.ID)
 			return
 		}
 	}

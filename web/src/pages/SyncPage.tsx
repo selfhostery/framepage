@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import type { TFunction } from 'i18next'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { RefreshCw, Search } from 'lucide-react'
@@ -71,14 +72,20 @@ export function SyncPage() {
   const [askingAll, setAskingAll] = useState(false)
 
   const screen = useSyncScreen(lang, { ...filters, q }, snapshot, asOf)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = screen
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = screen
   // Every page of what matches: the ticks of a group and "Select all" act on all of it.
+  // After a page failed, only Retry asks again.
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
 
   const answers = useSyncAnswers()
   const head = screen.data?.pages[0]
+  // The moment the list is read as of: kept for the other filters (a list
+  // from the cache brings its own); a new one after an answer.
+  useEffect(() => {
+    if (head && !screen.isPlaceholderData) asOf.current ??= head.asOf
+  }, [head, screen.isPlaceholderData])
   const rows = useMemo(() => screen.data?.pages.flatMap((p) => p.items) ?? [], [screen.data])
   const complete = screen.data !== undefined && !hasNextPage
 
@@ -115,7 +122,9 @@ export function SyncPage() {
   const first = head?.first ?? false
   const totals = selectedTotals(picked)
   const total = head?.total ?? 0
-  const refs = (): SuggestionRef[] => [...picked].map(([id, p]) => ({ id, version: p.version }))
+  // The list's changes before the ratings: a rating may need its title in the list.
+  const refs = (): SuggestionRef[] =>
+    [...picked].sort(([, a], [, b]) => Number(a.group === 'rating') - Number(b.group === 'rating')).map(([id, p]) => ({ id, version: p.version }))
 
   /** After an answer: a new list, as of now, with nothing ticked. */
   const reread = () => {
@@ -126,8 +135,7 @@ export function SyncPage() {
   const skippedNote = (n: number) => (n > 0 ? ` ${t('sync.skipped', { count: n, n: number.format(n) })}` : '')
 
   const sync = () => {
-    const at = asOf.current
-    answers.mutate(first ? { accept: refs(), declineRest: true, asOf: at ?? undefined } : { accept: refs() }, {
+    answers.mutate(first ? { accept: refs(), declineRest: true, asOf: head?.asOf } : { accept: refs() }, {
       onSuccess: (r) => {
         const parts = [
           r.added > 0 && t('sync.done.added', { n: number.format(r.added) }),
@@ -158,7 +166,7 @@ export function SyncPage() {
   const declineAll = () => {
     setAskingAll(false)
     answers.mutate(
-      { declineRest: true, asOf: asOf.current ?? undefined },
+      { declineRest: true, asOf: head?.asOf },
       {
         onSuccess: () => {
           toast.show(t('sync.allDeclined'))
@@ -169,13 +177,17 @@ export function SyncPage() {
   }
 
   const filtered = filters.type !== null || filters.server !== null || q.trim() !== ''
-  const empty = head !== undefined && total === 0
+  const reading = head?.reading ?? false
+  const empty = head !== undefined && !reading && total === 0
+  const listed = head !== undefined && !reading && !empty
+  // A filter the server refused (a search too long) stays there to be changed.
+  const showFilters = listed || (screen.isError && !screen.data && filtered)
 
   return (
     <div className="mx-auto flex w-full max-w-[60rem] flex-col gap-5">
       <div className="flex flex-col gap-1.5">
         <h1 className="text-3xl font-extrabold tracking-tight">{t('sync.title')}</h1>
-        {head && !empty && (
+        {listed && (
           <p className="max-w-[68ch] text-muted">
             {first ? (
               <>
@@ -202,6 +214,21 @@ export function SyncPage() {
         </div>
       )}
 
+      {showFilters && <Filters filters={filters} onFilters={setFilters} query={query} onQuery={setQuery} servers={servers} />}
+
+      {reading && (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-6 py-14 text-center">
+          <h2 className="text-lg font-bold">{t('sync.readingTitle')}</h2>
+          <p className="max-w-[44ch] text-muted">{t('sync.readingText')}</p>
+          <Link
+            to="/settings"
+            className="mt-1 font-semibold text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {t('sync.readingLink')}
+          </Link>
+        </div>
+      )}
+
       {empty && (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-6 py-14 text-center">
           <h2 className="text-lg font-bold">{t('sync.emptyTitle')}</h2>
@@ -209,9 +236,8 @@ export function SyncPage() {
         </div>
       )}
 
-      {head && !empty && (
+      {listed && (
         <>
-          <Filters filters={filters} onFilters={setFilters} query={query} onQuery={setQuery} servers={servers} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted tabular-nums" role="status">
               {t('sync.shown', {
@@ -238,6 +264,14 @@ export function SyncPage() {
             <p className="py-8 text-center text-muted">{t('sync.noMatch')}</p>
           ) : (
             <Rows lines={lines} picked={picked} complete={complete} onToggle={toggle} onToggleRow={toggleRow} />
+          )}
+          {isFetchNextPageError && (
+            <div className="flex flex-wrap items-center gap-3">
+              <FormError>{errorMessage(t, screen.error)}</FormError>
+              <Button variant="ghost" className="px-3 py-1.5" onClick={() => void fetchNextPage()}>
+                {t('splash.retry')}
+              </Button>
+            </div>
           )}
           <FormError>{answers.error ? errorMessage(t, answers.error) : null}</FormError>
           <SumBar>
@@ -418,6 +452,7 @@ function Filters({
         <input
           id="sync-q"
           type="search"
+          maxLength={200}
           autoComplete="off"
           placeholder={t('sync.search')}
           value={query}
