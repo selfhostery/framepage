@@ -151,7 +151,7 @@ export function AddToListButton<S extends Status>({
               role="menuitem"
               tabIndex={-1}
               onClick={() => add(s)}
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-text/10 active:bg-text/20"
+              className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-text/5 active:bg-text/[0.07]"
             >
               {t(STATUS_TEXT[s as Status])}
               {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('addToList.default')}</span>}
