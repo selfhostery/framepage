@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/Button'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -30,9 +31,9 @@ export function PersonPage() {
     return (
       <div className="flex flex-col items-start gap-3">
         <FormError>{personErrorMessage(t, person.error)}</FormError>
-        <button type="button" onClick={() => void person.refetch()} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90">
+        <Button onClick={() => void person.refetch()}>
           {t('movie.retry')}
-        </button>
+        </Button>
       </div>
     )
   }

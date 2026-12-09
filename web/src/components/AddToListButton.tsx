@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { MOVIE_STATUSES, type Status } from '../api/catalog'
 import { returnFocus } from '../lib/focusReturn'
 import { STATUS_TEXT } from '../lib/status'
+import { Button } from './ui/Button'
 
 /**
  * Split button "Add to my list ▾": the main part adds with the default status
@@ -114,14 +115,10 @@ export function AddToListButton<S extends Status>({
 
   return (
     <div ref={ref} className="relative inline-flex">
-      <button
-        type="button"
-        onClick={() => add(statuses[0]!)}
-        className="rounded-l-xl bg-primary px-4 py-2.5 text-sm font-bold whitespace-nowrap text-primary-fg hover:opacity-90"
-      >
+      <Button type="button" onClick={() => add(statuses[0]!)} className="rounded-r-none">
         {t('addToList.addToList')}
-      </button>
-      <button
+      </Button>
+      <Button
         ref={toggle}
         type="button"
         aria-label={t('addToList.chooseStatus')}
@@ -134,10 +131,10 @@ export function AddToListButton<S extends Status>({
           if (!open && e.detail === 0) focusOnOpen.current = 'first'
           setOpen(!open)
         }}
-        className="rounded-r-xl border-l border-primary-fg/25 bg-primary px-2.5 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90"
+        className="rounded-l-none border-l border-primary-fg/25 px-2.5"
       >
         ▾
-      </button>
+      </Button>
       {open && (
         <div
           ref={menu}
@@ -154,7 +151,7 @@ export function AddToListButton<S extends Status>({
               role="menuitem"
               tabIndex={-1}
               onClick={() => add(s)}
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-bg"
+              className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-text/10 active:bg-text/20"
             >
               {t(STATUS_TEXT[s as Status])}
               {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('addToList.default')}</span>}

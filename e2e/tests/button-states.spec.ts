@@ -12,12 +12,16 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.goto('/')
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Users' }).click()
     await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(a.email)
+    await expect(page.getByText('1 user', { exact: true })).toBeVisible()
+    await page.waitForLoadState('networkidle')
     const card = page.getByRole('list', { name: 'Users' }).getByRole('listitem').filter({ hasText: a.email })
     const button = card.getByRole('button', { name: `Block ${a.email}` })
     await expect(button).toBeVisible()
 
     const ground = (el: typeof button) => el.evaluate((n) => getComputedStyle(n).backgroundColor)
     const cardGround = await ground(card)
+    await page.mouse.move(0, 0)
+    await expect.poll(() => ground(button)).toBe('rgba(0, 0, 0, 0)')
     const rest = await ground(button)
     expect(await button.evaluate((n) => getComputedStyle(n).cursor)).toBe('pointer')
 
@@ -27,8 +31,12 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(hover).not.toBe(cardGround)
 
     await page.mouse.down()
-    await expect.poll(() => ground(button)).not.toBe(hover)
-    expect(await ground(button)).not.toBe(cardGround)
-    await page.mouse.up()
+    try {
+      await expect.poll(() => ground(button)).not.toBe(hover)
+      expect(await ground(button)).not.toBe(cardGround)
+      expect(await ground(button)).not.toBe(rest)
+    } finally {
+      await page.mouse.up()
+    }
   })
 }

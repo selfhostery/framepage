@@ -120,7 +120,7 @@ export function MediaServersSection() {
           </p>
           <Link
             to="/settings/media/unmatched"
-            className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-text/10 active:bg-text/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('media.unmatchedView')}
           </Link>

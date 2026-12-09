@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/Button'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -60,9 +61,9 @@ function Problem({ message, onRetry }: { message: string; onRetry: () => void })
   return (
     <div className="flex flex-col items-start gap-3">
       <FormError>{message}</FormError>
-      <button type="button" onClick={onRetry} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90">
+      <Button onClick={onRetry}>
         {t('movie.retry')}
-      </button>
+      </Button>
     </div>
   )
 }
