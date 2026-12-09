@@ -19,7 +19,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(button).toBeVisible()
 
     const ground = (el: typeof button) => el.evaluate((n) => getComputedStyle(n).backgroundColor)
-    const cardGround = await ground(card)
+    const cardGround = await ground(page.getByRole('list', { name: 'Users' })) // the list paints the card ground; the li is transparent
     await page.mouse.move(0, 0)
     await expect.poll(() => ground(button)).toBe('rgba(0, 0, 0, 0)')
     const rest = await ground(button)
