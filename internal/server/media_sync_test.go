@@ -465,7 +465,8 @@ func TestMediaSyncAccountFreshFromOthersReads(t *testing.T) {
 		t.Fatalf("account synced at %v: want the time its libraries were read", got)
 	}
 	for _, sv := range st.Accounts[0].Servers {
-		if sv.Error == nil && (sv.SyncedAt == nil || *got > *sv.SyncedAt) {
+		// As times: the strings drop trailing zeros of the fraction (".5Z" vs ".55Z").
+		if sv.Error == nil && (sv.SyncedAt == nil || mustTime(t, *got).After(mustTime(t, *sv.SyncedAt))) {
 			t.Fatalf("account synced at %s, after its server %s (%v)", *got, sv.Name, sv.SyncedAt)
 		}
 	}
@@ -477,6 +478,15 @@ func TestMediaSyncAccountFreshFromOthersReads(t *testing.T) {
 	if got := mediaStatus(t, anna).Accounts[0].SyncedAt; got == nil || !sameTime(t, *got, own) {
 		t.Fatalf("with a library never read: %v, want %s", got, own)
 	}
+}
+
+func mustTime(t *testing.T, s string) time.Time {
+	t.Helper()
+	v, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }
 
 func sameTime(t *testing.T, a, b string) bool {
