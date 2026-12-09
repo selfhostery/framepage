@@ -52,6 +52,10 @@ func (s *Service) syncInit() {
 func (s *Service) SyncNow(userID int64) {
 	s.syncInit()
 	s.mu.Lock()
+	if s.running[userID] {
+		s.mu.Unlock()
+		return
+	}
 	s.asked[userID] = true
 	s.mu.Unlock()
 	select {
@@ -229,16 +233,25 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 		return "address_not_allowed", nil
 	}
 	start := s.now()
+	// A library that changes while it is read shifts its pages, so an item
+	// may be missed: then nothing is deleted, and the next scan sees it.
+	stable := true
 	types := []mediaserver.ItemType{mediaserver.TypeMovie}
 	if t.LibraryType == string(mediaserver.TypeShow) {
 		// Shows first: an episode is stored with its show.
 		types = []mediaserver.ItemType{mediaserver.TypeShow, mediaserver.TypeEpisode}
 	}
 	for _, typ := range types {
+		first := -1
 		for offset := 0; ; {
 			items, total, err := cl.LibraryItems(ctx, t.LibraryKey, typ, mediaserver.Page{Start: offset, Size: scanPageSize})
 			if err != nil {
 				return serverProblem(err), nil
+			}
+			if first < 0 {
+				first = total
+			} else if total != first {
+				stable = false
 			}
 			seen := make([]store.MediaItemSeen, 0, len(items))
 			for _, it := range items {
@@ -259,6 +272,10 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 				break
 			}
 		}
+	}
+	if !stable {
+		log.Info("media sync: a library changed while it was read; nothing deleted this time", "server_id", t.ServerID, "library", t.LibraryKey)
+		return "", nil
 	}
 	deleted, err := s.Store.FinishMediaLibraryScan(ctx, t.ServerID, t.LibraryKey, start, s.now())
 	if err != nil {
@@ -419,7 +436,7 @@ func sameTitle(list []catalog.MatchCandidate, title string) []catalog.MatchCandi
 func foldTitle(s string) string {
 	var b strings.Builder
 	space := false
-	for _, r := range strings.ToLower(strings.ReplaceAll(s, "ё", "е")) {
+	for _, r := range strings.ReplaceAll(strings.ToLower(s), "ё", "е") {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			if space && b.Len() > 0 {
 				b.WriteByte(' ')

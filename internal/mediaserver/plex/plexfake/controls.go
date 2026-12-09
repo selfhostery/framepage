@@ -198,15 +198,15 @@ func (f *Fake) Match(c Control) error {
 	if it.typ == "episode" {
 		return errors.New("match a movie or a show, not an episode")
 	}
+	if c.Year != nil && *c.Year < 0 {
+		return errors.New("year is 0 or more")
+	}
 	it.guid = c.GUID
 	if it.guid == "" {
 		it.guid = "local://" + it.key
 	}
 	it.guids = append([]string(nil), c.GUIDs...)
 	if c.Year != nil {
-		if *c.Year < 0 {
-			return errors.New("year is 0 or more")
-		}
 		it.year = *c.Year
 	}
 	return nil

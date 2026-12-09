@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Info, Server } from 'lucide-react'
-import { useUnmatchedMedia, type UnmatchedItem } from '../api/media'
+import { useMedia, useUnmatchedMedia, type UnmatchedItem } from '../api/media'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
 import { errorMessage } from '../lib/errors'
@@ -25,6 +25,8 @@ const withYear = (title: string, year: number | null) => (year ? `${title} (${ye
 export function UnmatchedMediaPage() {
   const { t } = useTranslation()
   const list = useUnmatchedMedia()
+  // Follows a sync that is still running, and reloads the list when it ends.
+  useMedia()
   const locale = useLocale()
 
   const groups = new Map<string, { server: string; library: string; items: UnmatchedItem[] }>()
@@ -63,7 +65,7 @@ export function UnmatchedMediaPage() {
         </div>
       )}
       {list.data && list.data.pending > 0 && <p className="text-sm text-muted">{t('unmatched.pending', { count: list.data.pending, n: new Intl.NumberFormat(locale).format(list.data.pending) })}</p>}
-      {list.data && groups.size === 0 && (
+      {list.data && groups.size === 0 && list.data.pending === 0 && (
         <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">{t('unmatched.empty')}</p>
       )}
 

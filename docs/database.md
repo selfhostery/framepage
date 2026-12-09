@@ -1022,7 +1022,7 @@ Example row:
 
 ### `media_items` — what is on the servers
 
-Added in `0024_media_items.sql`. Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show). The catalog is not touched: an item keeps its TMDB id.
+Added in `0024_media_items.sql`. Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show), unless the library changed while it was read (its total moved between pages: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1036,7 +1036,9 @@ Added in `0024_media_items.sql`. Every movie, show and episode of the libraries 
 | `imdb_id`, `tvdb_id` | TEXT, INTEGER | | the server's other ids |
 | `title`, `year` | TEXT, INTEGER | `title` not null | as the server gives them; `year` `NULL` when unknown |
 | `file` | TEXT | | a movie's file on the server (shown when it is not matched) |
-| `show_item_id` | INTEGER | → `media_items.id`, `ON DELETE CASCADE` | an episode's show; with `season` and `number` |
+| `show_item_id` | INTEGER | → `media_items.id`, `ON DELETE CASCADE` | an episode's show; `NULL` for a movie or a show |
+| `season` | INTEGER | | an episode's season; `NULL` for a movie or a show |
+| `number` | INTEGER | | an episode's number in its season; `NULL` for a movie or a show |
 | `match` | TEXT | `NULL` \| `ids` \| `found` \| `search` \| `none` | how a movie or show was matched: the server's TMDB id; its IMDb or TVDB id through TMDB's `find`; a TMDB search by title and type, linked only when exactly one title fits its year (±1); not matched. `NULL`: not tried yet (no TMDB key, TMDB down), and always for an episode |
 | `match_reason` | TEXT | `NULL` \| `no_ids` \| `unknown_id` \| `no_year` \| `several` | why it is not matched: no ids and nothing by its title; TMDB doesn't know its ids; no year (nothing is linked without one); several titles fit |
 | `match_hint` | TEXT | | TMDB's candidates, JSON (`[{"title": "Solaris", "year": 1972}, …]`, up to 5) |
@@ -1134,3 +1136,4 @@ Example rows on a fresh database:
 | `0021_catalog_refresh.sql` | `titles.refresh_due_at` (when the catalog refresh fetches a title again; every title already saved is due once), `titles.refresh_error` and `titles.refresh_failed_at` (why and when its last refresh failed) |
 | `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (linking a Plex account and what it can open) |
 | `0023_block_users.sql` | `users.blocked_at` (the administrator blocks and unblocks accounts) |
+| `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |

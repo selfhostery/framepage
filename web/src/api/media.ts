@@ -116,7 +116,9 @@ export function useSyncMedia() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api<MediaState>('/me/media/sync', post()),
-    onSuccess: () => qc.invalidateQueries({ queryKey: mediaKey, exact: true }),
+    // The list of what is not matched too: a short sync may be over before
+    // the settings read it again.
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: mediaKey, exact: true }), qc.invalidateQueries({ queryKey: unmatchedKey })]),
   })
 }
 

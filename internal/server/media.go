@@ -89,6 +89,9 @@ func (s *server) writeMediaAccounts(w http.ResponseWriter, r *http.Request, user
 }
 
 func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request, userID int64, status int) {
+	// Asked before the data is read: a sync that ends meanwhile still says
+	// "syncing" here, so the web app reads once more and gets its result.
+	syncing := s.media.Syncing(userID)
 	accounts, err := s.media.Accounts(r.Context(), userID)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -100,7 +103,7 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, status, map[string]any{"accounts": toMediaAccountsJSON(accounts),
-		"syncing": s.media.Syncing(userID), "unmatched": unmatched})
+		"syncing": syncing, "unmatched": unmatched})
 }
 
 // GET /api/me/media → {accounts: [...], syncing, unmatched}: the user's links
