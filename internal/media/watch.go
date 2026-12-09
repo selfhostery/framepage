@@ -146,15 +146,19 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 			func(at time.Time) store.MediaPollCursors { return store.MediaPollCursors{Rating: at} }},
 	}
 	for _, g := range groups {
-		newest := g.since
+		newest, hold := g.since, time.Time{}
 		for _, typ := range g.types {
-			at, err := s.readChanged(ctx, cl, t, g.change, typ, g.since)
+			at, held, err := s.readChanged(ctx, cl, t, g.change, typ, g.since)
 			if err != nil {
 				return pollProblem(err)
 			}
 			if at.After(newest) {
 				newest = at
 			}
+			hold = earliest(hold, held)
+		}
+		if !hold.IsZero() && hold.Before(newest) {
+			newest = hold // read again from there next time
 		}
 		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, g.reach(newest), time.Time{}); err != nil {
 			return "", err
@@ -216,30 +220,47 @@ func (k *keyset) next(times []time.Time) {
 	}
 }
 
+// earliest is the earlier of two times; zero is none.
+func earliest(a, b time.Time) time.Time {
+	if a.IsZero() || (!b.IsZero() && b.Before(a)) {
+		return b
+	}
+	return a
+}
+
 // readChanged reads and stores the items of one type the account changed
-// (viewed or rated) at or after since; it answers the newest time read.
-func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, change mediaserver.Change, typ mediaserver.ItemType, since time.Time) (time.Time, error) {
+// (viewed or rated) at or after since; it answers the newest time read and
+// the earliest time of an item that could not be stored (its library isn't
+// stored yet: the next poll reads it again from there), zero when none.
+func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, change mediaserver.Change, typ mediaserver.ItemType, since time.Time) (time.Time, time.Time, error) {
+	changedAt := func(it mediaserver.Item) time.Time {
+		if change == mediaserver.ChangeRated {
+			return it.State.LastRatedAt
+		}
+		return it.State.LastViewedAt
+	}
 	k := keyset{since: since}
+	var hold time.Time
 	for {
 		items, total, err := cl.ChangedSince(ctx, change, typ, k.since, mediaserver.Page{Start: k.skip, Size: scanPageSize})
 		if err != nil {
-			return time.Time{}, err
+			return time.Time{}, time.Time{}, err
 		}
-		if err := s.saveStates(ctx, cl, t, items); err != nil {
-			return time.Time{}, err
+		missed, err := s.saveStates(ctx, cl, t, items)
+		if err != nil {
+			return time.Time{}, time.Time{}, err
+		}
+		for _, it := range missed {
+			hold = earliest(hold, changedAt(it))
 		}
 		read := k.skip + len(items)
 		times := make([]time.Time, 0, len(items))
 		for _, it := range items {
-			at := it.State.LastViewedAt
-			if change == mediaserver.ChangeRated {
-				at = it.State.LastRatedAt
-			}
-			times = append(times, at)
+			times = append(times, changedAt(it))
 		}
 		k.next(times)
 		if len(items) == 0 || read >= total {
-			return k.since, nil
+			return k.since, hold, nil
 		}
 	}
 }
@@ -249,6 +270,7 @@ func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.Medi
 // users page by page; the cursor moves on with every page.
 func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.MediaPollTarget) error {
 	k := keyset{since: t.HistoryCursor}
+	var hold time.Time // the earliest play whose item could not be stored
 	for {
 		plays, total, err := cl.PlaysSince(ctx, k.since, "", mediaserver.Page{Start: k.skip, Size: scanPageSize})
 		if err != nil {
@@ -263,12 +285,20 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 			}
 			seen = append(seen, store.MediaPlaySeen{ID: p.ID, ItemKey: p.ItemKey, ViewedAt: p.ViewedAt, AccountID: p.AccountID})
 		}
-		if err := s.savePlays(ctx, cl, t, seen); err != nil {
+		missed, err := s.savePlays(ctx, cl, t, seen)
+		if err != nil {
 			return err
+		}
+		for _, p := range missed {
+			hold = earliest(hold, p.ViewedAt)
 		}
 		read := k.skip + len(plays)
 		k.next(times)
-		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{History: k.since}, time.Time{}); err != nil {
+		cursor := k.since
+		if !hold.IsZero() && hold.Before(cursor) {
+			cursor = hold // read again from there next time
+		}
+		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{History: cursor}, time.Time{}); err != nil {
 			return storeError{err}
 		}
 		if len(plays) == 0 || read >= total {
@@ -278,21 +308,23 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 }
 
 // savePlays stores a page of the history. Plays of items the library scan
-// hasn't seen yet (added since) are stored once their items are.
-func (s *Service) savePlays(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, plays []store.MediaPlaySeen) error {
+// hasn't seen yet (added since) are stored once their items are; it answers
+// the plays whose items could not be stored (a library that isn't stored
+// yet).
+func (s *Service) savePlays(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, plays []store.MediaPlaySeen) ([]store.MediaPlaySeen, error) {
 	unknown, err := s.Store.SaveMediaPlays(ctx, t, plays)
 	if err != nil {
-		return storeError{err}
+		return nil, storeError{err}
 	}
 	if len(unknown) == 0 {
-		return nil
+		return nil, nil
 	}
 	items, err := cl.ItemsByKey(ctx, unknown)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.storeItems(ctx, cl, t.ServerID, items); err != nil {
-		return err
+		return nil, err
 	}
 	wanted := map[string]bool{}
 	for _, k := range unknown {
@@ -304,18 +336,35 @@ func (s *Service) savePlays(ctx context.Context, cl *plex.Client, t store.MediaP
 			again = append(again, p)
 		}
 	}
-	if _, err := s.Store.SaveMediaPlays(ctx, t, again); err != nil {
-		return storeError{err}
+	stillUnknown, err := s.Store.SaveMediaPlays(ctx, t, again)
+	if err != nil {
+		return nil, storeError{err}
 	}
-	return nil
+	// An item that is gone (deleted since) is not waited for.
+	there := map[string]bool{}
+	for _, it := range items {
+		there[it.Key] = true
+	}
+	missing := map[string]bool{}
+	for _, k := range stillUnknown {
+		missing[k] = there[k]
+	}
+	var missed []store.MediaPlaySeen
+	for _, p := range again {
+		if missing[p.ItemKey] {
+			missed = append(missed, p)
+		}
+	}
+	return missed, nil
 }
 
 // saveStates stores the states of a page of items. The states of items the
 // library scan hasn't seen yet (added since) are stored once their items
-// are.
-func (s *Service) saveStates(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, items []mediaserver.Item) error {
+// are; it answers the items that could not be stored (a library that isn't
+// stored yet).
+func (s *Service) saveStates(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, items []mediaserver.Item) ([]mediaserver.Item, error) {
 	if len(items) == 0 {
-		return nil
+		return nil, nil
 	}
 	states := make([]store.MediaStateSeen, 0, len(items))
 	byKey := map[string]mediaserver.Item{}
@@ -325,10 +374,10 @@ func (s *Service) saveStates(ctx context.Context, cl *plex.Client, t store.Media
 	}
 	unknown, err := s.Store.SaveMediaStates(ctx, t, states, s.now())
 	if err != nil {
-		return storeError{err}
+		return nil, storeError{err}
 	}
 	if len(unknown) == 0 {
-		return nil
+		return nil, nil
 	}
 	newItems := make([]mediaserver.Item, 0, len(unknown))
 	again := make([]store.MediaStateSeen, 0, len(unknown))
@@ -337,12 +386,17 @@ func (s *Service) saveStates(ctx context.Context, cl *plex.Client, t store.Media
 		again = append(again, stateOf(byKey[k]))
 	}
 	if err := s.storeItems(ctx, cl, t.ServerID, newItems); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := s.Store.SaveMediaStates(ctx, t, again, s.now()); err != nil {
-		return storeError{err}
+	stillUnknown, err := s.Store.SaveMediaStates(ctx, t, again, s.now())
+	if err != nil {
+		return nil, storeError{err}
 	}
-	return nil
+	missed := make([]mediaserver.Item, 0, len(stillUnknown))
+	for _, k := range stillUnknown {
+		missed = append(missed, byKey[k])
+	}
+	return missed, nil
 }
 
 // storeItems stores items the library scan hasn't seen yet, with the shows
@@ -411,7 +465,7 @@ func (s *Service) checkGone(ctx context.Context, cl *plex.Client, t store.MediaP
 	if err != nil {
 		return err
 	}
-	if err := s.saveStates(ctx, cl, t, items); err != nil {
+	if _, err := s.saveStates(ctx, cl, t, items); err != nil {
 		return err
 	}
 	found := map[string]bool{}

@@ -583,3 +583,26 @@ func TestPlexPlaysStayAfterDisconnecting(t *testing.T) {
 		}
 	}
 }
+
+// A rating on an item of a library Framepage hasn't stored yet (it was added
+// on the server since the last sync) is read again once the library is: the
+// cursor doesn't move past it.
+func TestPlexPollWaitsForALibraryNotStoredYet(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	if _, err := env.db.Exec(`DELETE FROM media_libraries WHERE title = 'Movies'
+		AND server_id = (SELECT id FROM media_servers WHERE name = 'Example Home')`); err != nil {
+		t.Fatal(err)
+	}
+	at := env.now().Add(-2 * time.Hour).Truncate(time.Second)
+	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyArrival, f64(8), at)
+	// A later rating in a library that is stored moves the read on.
+	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyPaddington, f64(6), at.Add(time.Hour))
+	env.poll(t)
+	if b := movieInfo(t, anna, arrivalID); b.ServerRating != nil {
+		t.Fatalf("a rating without its library: %+v", b.ServerRating)
+	}
+	env.syncNow(t, anna) // the library is read again, then the poll
+	if b := movieInfo(t, anna, arrivalID); b.ServerRating == nil || b.ServerRating.Value != 8 {
+		t.Fatalf("after the library is stored: %+v", b.ServerRating)
+	}
+}
