@@ -185,3 +185,32 @@ test('blocking asks first, signs the user out, and the sign-in says so only with
   await expect(devicePage.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
   await device.close()
 })
+
+test.describe('on a phone, in Russian', () => {
+  test.use({ locale: 'ru-RU' })
+
+  test('no horizontal scrolling at 390 px on the users page, the row buttons wrap and the dialog fits', async ({ page }) => {
+    const a = account('usersList')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/users')
+    await expect(page.getByRole('heading', { level: 1, name: 'Пользователи' })).toBeVisible()
+    await page.getByRole('searchbox', { name: 'Поиск по e-mail или имени' }).fill(a.email)
+    const r = page.getByRole('list', { name: 'Пользователи' }).getByRole('listitem').filter({ hasText: a.email })
+    await expect(r.getByRole('button', { name: `Удалить ${a.email}` })).toBeVisible()
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    expect(await fits()).toBe(true)
+    // Every button stays inside its card.
+    const card = (await r.boundingBox())!
+    for (const b of await r.getByRole('button').all()) {
+      const box = (await b.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width + 0.5)
+    }
+    await r.getByRole('button', { name: `Заблокировать ${a.email}` }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    expect(await fits()).toBe(true)
+    const d = (await dialog.boundingBox())!
+    expect(d.x).toBeGreaterThanOrEqual(0)
+    expect(d.x + d.width).toBeLessThanOrEqual(390)
+  })
+})

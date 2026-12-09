@@ -93,7 +93,7 @@ export function UsersPage({ me }: { me: User }) {
                   <span className="text-xs text-muted">{meta(u)}</span>
                   {self && <span className="text-xs text-muted">{t('users.selfNote')}</span>}
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <div className="flex min-w-0 max-w-full flex-wrap gap-2">
                   <Button variant="ghost" size="sm" aria-label={t('users.resetLabel', { name })} onClick={() => setResetFor(u)}>
                     {t('users.resetPassword')}
                   </Button>
