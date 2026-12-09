@@ -109,7 +109,7 @@ export function StatusSelect({
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         aria-labelledby={`${labelId} ${currentId}`}
         onClick={toggle}
-        className={`flex w-full items-center rounded-2xl border-[1.5px] text-left font-extrabold hover:shadow-[inset_0_0_0_999px_color-mix(in_srgb,var(--text)_8%,transparent)] active:shadow-[inset_0_0_0_999px_color-mix(in_srgb,var(--text)_16%,transparent)] ${compact ? 'min-h-11 gap-2 px-3 py-2 text-sm' : 'gap-3 px-3.5 py-3 text-base'} ${LOOK[value]}`}
+        className={`flex w-full items-center rounded-2xl border-[1.5px] text-left font-extrabold transition-[border-color,transform] duration-150 hover:border-current active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 ${compact ? 'min-h-11 gap-2 px-3 py-2 text-sm' : 'gap-3 px-3.5 py-3 text-base'} ${LOOK[value]}`}
       >
         <StatusIcon status={value} className={compact ? 'size-5' : undefined} />
         <span id={currentId}>

@@ -9,6 +9,7 @@ import { KIND_FILTERS, KIND_HINT, KIND_TEXT, KINDS, labelledKinds, type Kind, ty
 import { useToast } from '../lib/toast'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/Button'
+import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 
 /**
@@ -183,7 +184,7 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
           {save.isError && <FormError>{errorMessage(t, save.error)}</FormError>}
           <div className="flex flex-wrap items-center gap-2">
             {kindsManual && (
-              <Button variant="ghost" className="px-3 py-2 text-accent-text ring-0" disabled={save.isPending} onClick={() => submit(null)}>
+              <Button variant="ghost" className={`px-3 py-2 text-accent-text ring-0 ${SOFT_TINT}`} disabled={save.isPending} onClick={() => submit(null)}>
                 {t('kind.reset')}
               </Button>
             )}
