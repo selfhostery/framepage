@@ -5,6 +5,8 @@ import type { SuggestionGroup } from '../api/media'
 export interface Picked {
   version: number
   group: SuggestionGroup
+  /** The title's name, to say which rows weren't applied even when a filter hides them. */
+  title: string
 }
 
 /** What the ticked rows do: titles added, statuses or episodes changed, ratings. */

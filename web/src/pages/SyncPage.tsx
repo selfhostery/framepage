@@ -113,7 +113,7 @@ export function SyncPage() {
     setPicked((prev) => {
       const next = new Map(prev)
       for (const r of rs) {
-        if (on) next.set(r.id, { version: r.version, group: r.group })
+        if (on) next.set(r.id, { version: r.version, group: r.group, title: r.title.title })
         else next.delete(r.id)
       }
       return next
@@ -138,7 +138,7 @@ export function SyncPage() {
   const keepSkipped = (skipped: { id: number }[]) => {
     if (skipped.length === 0) return setStale(null)
     const ids = new Set(skipped.map((s) => s.id))
-    const names = [...new Set(rows.filter((r) => ids.has(r.id)).map((r) => r.title.title))]
+    const names = [...new Set([...ids].flatMap((id) => picked.get(id)?.title ?? []))]
     setStale({ ids, names })
   }
 

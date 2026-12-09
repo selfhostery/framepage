@@ -306,7 +306,9 @@ export function useSyncScreen(lang: Language, filters: SyncFilters, snapshot: nu
     initialPageParam: { offset: 0, asOf },
     queryFn: async ({ pageParam }) => {
       const p = new URLSearchParams({ lang, limit: String(SYNC_PAGE), offset: String(pageParam.offset) })
-      if (pageParam.asOf) p.set('asOf', pageParam.asOf)
+      // A refetch of the first page (after a sync) keeps the cutoff the screen settled on.
+      const at = pageParam.offset === 0 ? (asOf ?? pageParam.asOf) : pageParam.asOf
+      if (at) p.set('asOf', at)
       if (filters.type) p.set('type', filters.type)
       if (filters.server !== null) p.set('server', String(filters.server))
       if (filters.server !== null && filters.library !== null) p.set('library', filters.library)
