@@ -101,6 +101,8 @@ type Item struct {
 	GUID       string // the server's own id of what the item is ("plex://movie/…", "local://3")
 	IDs        IDs
 	Duration   time.Duration // 0 when unknown
+	// File is a movie's (first) file on the server, "" when not listed.
+	File string
 	// For an episode: its show's key, season and number.
 	ShowKey        string
 	Season, Number int

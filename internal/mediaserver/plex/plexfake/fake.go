@@ -8,7 +8,7 @@
 //	/plextv/…        plex.tv (api/v2/pins, user, ping, resources; api/servers/…/shared_servers, api/home/users)
 //	/plex/home/…     the owner's server: Movies, Family Movies (not shared with the friend), TV Shows
 //	/plex/other/…    the friend's server, shared with the owner
-//	/fake/plex/…     test controls: POST play, rate, delete; GET tokens
+//	/fake/plex/…     test controls: POST play, rate, delete, match; GET tokens
 //
 // The state (plays, ratings, deleted items) lives in the Fake and changes
 // only through the controls.

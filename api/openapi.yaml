@@ -418,10 +418,13 @@ paths:
       summary: The user's media accounts with their servers and libraries
       description: |
         Every Plex account linked to the signed-in user, with the servers it can
-        open and, on each, the libraries of movies and shows it can open. Read
-        from the database only (nothing asks Plex while the page opens). Accounts
-        in the order they were linked; servers and libraries by name. No token,
-        address or Plex user id in it.
+        open and, on each, the libraries of movies and shows it can open, with
+        when they were last synced and how many movies or shows each has; whether
+        a sync the user asked for ("Sync now") waits or runs; and how many items
+        of the user's libraries are not matched to TMDB. Read from the database
+        only (nothing asks Plex while the page opens). Accounts in the order they
+        were linked; servers and libraries by name. No token, address or Plex
+        user id in it.
       security:
         - session: []
       responses:
@@ -439,19 +442,23 @@ paths:
                     state: accepted
                     linkedAt: "2026-12-08T09:00:00.000Z"
                     checkedAt: "2026-12-08T09:00:02.000Z"
+                    syncedAt: "2026-12-08T09:00:09.000Z"
                     error: null
                     servers:
-                      - { id: 4, kind: plex, name: "Example Remote", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", error: unreachable, libraries: [] }
+                      - { id: 4, kind: plex, name: "Example Remote", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", syncedAt: null, error: unreachable, libraries: [] }
                       - id: 3
                         kind: plex
                         name: Example Home
                         owned: true
                         connection: { secure: true, type: local }
                         checkedAt: "2026-12-08T09:00:02.000Z"
+                        syncedAt: "2026-12-08T09:00:08.000Z"
                         error: null
                         libraries:
-                          - { key: "1", title: Movies, type: movie }
-                          - { key: "3", title: TV Shows, type: show }
+                          - { key: "1", title: Movies, type: movie, items: 412, syncedAt: "2026-12-08T09:00:05.000Z" }
+                          - { key: "3", title: TV Shows, type: show, items: 58, syncedAt: "2026-12-08T09:00:08.000Z" }
+                syncing: false
+                unmatched: 3
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -540,6 +547,87 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/PlexUnavailable" }
 
+  /api/me/media/sync:
+    post:
+      tags: [media]
+      operationId: syncMyMedia
+      summary: Sync now
+      description: |
+        Asks the background sync to read the user's servers and libraries again
+        (plex.tv, then every library in pages) and to match the new movies and
+        shows to TMDB, as it does by itself every hour. It does not wait: the
+        answer is `GET /api/me/media`'s with `syncing: true`, and the web app
+        reads that until `syncing` is `false`. Asking while the sync waits or
+        runs changes nothing. Accounts whose sign-in plex.tv refused, and
+        servers that refused the account, are not read. No body, but
+        `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "202":
+          description: The sync is asked for; the user's accounts as `GET /api/me/media` answers them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              example: { accounts: [], syncing: true, unmatched: 0 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media/unmatched:
+    get:
+      tags: [media]
+      operationId: getMyUnmatchedMedia
+      summary: Items of the user's libraries that are not matched
+      description: |
+        The movies and shows of the libraries the user can open now that the
+        sync couldn't match to a TMDB title, by server, library and title, with
+        the reason and the titles TMDB offered. Matching tries, in order: the
+        item's TMDB id; its IMDb or TVDB id through TMDB; a search by title and
+        type that links it only when exactly one title fits its year (±1). An
+        item that is not matched is tried again when the server says something
+        new about it (another match in Plex, a year). `pending` is how many
+        movies and shows still wait to be matched (TMDB had no key or didn't
+        answer; the next sync goes on). Libraries on a server that has a
+        problem with the user's account are left out. Read from the database
+        only.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The items that are not matched.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnmatchedMedia" }
+              example:
+                items:
+                  - id: 31
+                    server: { id: 3, name: Example Home }
+                    library: { key: "1", title: Movies }
+                    type: movie
+                    title: Example Home Video
+                    year: 2019
+                    file: "/media/movies/Example Home Video (2019)/Example Home Video.mkv"
+                    imdbId: null
+                    tvdbId: null
+                    reason: no_ids
+                    candidates: []
+                  - id: 32
+                    server: { id: 3, name: Example Home }
+                    library: { key: "1", title: Movies }
+                    type: movie
+                    title: Solaris
+                    year: null
+                    file: "/media/movies/Solaris/Solaris.mkv"
+                    imdbId: null
+                    tvdbId: null
+                    reason: no_year
+                    candidates: [{ title: Solaris, year: 1972 }, { title: Solaris, year: 2002 }]
+                pending: 0
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/me/media/accounts/{id}/refresh:
     parameters:
       - $ref: "#/components/parameters/MediaAccountId"
@@ -562,7 +650,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MediaAccounts" }
-              example: { accounts: [] }
+              example: { accounts: [], syncing: false, unmatched: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/MediaAccountNotFound" }
@@ -4186,17 +4274,73 @@ components:
 
     MediaAccounts:
       type: object
-      required: [accounts]
+      required: [accounts, syncing, unmatched]
       additionalProperties: false
       properties:
         accounts:
           type: array
           items: { $ref: "#/components/schemas/MediaAccount" }
+        syncing: { type: boolean, description: 'A sync the user asked for ("Sync now", or the first one after connecting) waits or runs.' }
+        unmatched: { type: integer, minimum: 0, description: "How many movies and shows of the user's libraries are not matched to TMDB (`GET /api/me/media/unmatched`)." }
+
+    UnmatchedMedia:
+      type: object
+      required: [items, pending]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, server, library, type, title, year, file, imdbId, tvdbId, reason, candidates]
+            additionalProperties: false
+            properties:
+              id: { type: integer, format: int64 }
+              server:
+                type: object
+                required: [id, name]
+                additionalProperties: false
+                properties:
+                  id: { type: integer, format: int64 }
+                  name: { type: string }
+              library:
+                type: object
+                required: [key, title]
+                additionalProperties: false
+                properties:
+                  key: { type: string }
+                  title: { type: string }
+              type: { type: string, enum: [movie, show] }
+              title: { type: string, description: "The title the server gives it." }
+              year: { type: [integer, "null"], description: "`null`: the server knows no year." }
+              file: { type: [string, "null"], description: "A movie's file on the server; `null` for a show." }
+              imdbId: { type: [string, "null"], description: "The IMDb id the server gave it (TMDB doesn't know it when `reason` is `unknown_id`)." }
+              tvdbId: { type: [integer, "null"] }
+              reason:
+                type: string
+                enum: [no_ids, unknown_id, no_year, several]
+                description: |
+                  `no_ids`: the server has no ids for it and TMDB found nothing by
+                  its title; `unknown_id`: TMDB doesn't know its ids and found
+                  nothing fitting by its title; `no_year`: without a year nothing
+                  is linked (the candidates are TMDB's titles with that name);
+                  `several`: more than one title fits its title and year.
+              candidates:
+                type: array
+                maxItems: 5
+                items:
+                  type: object
+                  required: [title, year]
+                  additionalProperties: false
+                  properties:
+                    title: { type: string }
+                    year: { type: [integer, "null"] }
+        pending: { type: integer, minimum: 0, description: "Movies and shows that still wait to be matched." }
 
     MediaAccount:
       description: A media account (a plex.tv account) linked to the user.
       type: object
-      required: [id, kind, name, link, state, linkedAt, checkedAt, error, servers]
+      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, error, servers]
       additionalProperties: false
       properties:
         id: { type: integer, format: int64 }
@@ -4206,6 +4350,7 @@ components:
         state: { type: string, enum: [offered, accepted, declined], description: "A self link is always `accepted`." }
         linkedAt: { type: [string, "null"], format: date-time, description: "When the link was made (the first sign-in)." }
         checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
+        syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching); `null`: never." }
         error:
           type: [string, "null"]
           enum: [token_invalid, null]
@@ -4217,7 +4362,7 @@ components:
     MediaServer:
       description: A server the account can open.
       type: object
-      required: [id, kind, name, owned, connection, checkedAt, error, libraries]
+      required: [id, kind, name, owned, connection, checkedAt, syncedAt, error, libraries]
       additionalProperties: false
       properties:
         id: { type: integer, format: int64 }
@@ -4235,6 +4380,7 @@ components:
                 secure: { type: boolean }
                 type: { type: string, enum: [local, remote, relay] }
         checkedAt: { type: string, format: date-time }
+        syncedAt: { type: [string, "null"], format: date-time, description: "When every library listed was last read (the oldest of them); `null` when one never was." }
         error:
           type: [string, "null"]
           enum: [unreachable, address_not_allowed, wrong_server, token_refused, null]
@@ -4243,17 +4389,21 @@ components:
             `address_not_allowed` (it offers only plain http at addresses outside
             the user's own networks), `wrong_server` (another server answered at
             its address), `token_refused` (the server refused the account).
-            The libraries read before stay listed.
+            While there is a problem no library is listed or read: what the
+            account may open there is not known (after `token_refused` its
+            access is forgotten).
         libraries:
           type: array
           items:
             type: object
-            required: [key, title, type]
+            required: [key, title, type, items, syncedAt]
             additionalProperties: false
             properties:
               key: { type: string, description: "The server's id of the library." }
               title: { type: string }
               type: { type: string, enum: [movie, show] }
+              items: { type: integer, minimum: 0, description: "Its movies or shows, as last read." }
+              syncedAt: { type: [string, "null"], format: date-time, description: "When its items were last read; `null`: not yet." }
 
     PlexSignIn:
       type: object

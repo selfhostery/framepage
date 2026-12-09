@@ -19,6 +19,7 @@ import { SeriesPage } from './pages/SeriesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SetupPage } from './pages/SetupPage'
 import { UsersPage } from './pages/UsersPage'
+import { UnmatchedMediaPage } from './pages/UnmatchedMediaPage'
 import { Splash } from './pages/Splash'
 
 /**
@@ -66,6 +67,7 @@ export function App() {
         <Route path="series/:id" element={<SeriesPage />} />
         <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
         {user && <Route path="settings" element={<SettingsPage user={user} />} />}
+        {user && <Route path="settings/media/unmatched" element={<UnmatchedMediaPage />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
         {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
         {user?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}

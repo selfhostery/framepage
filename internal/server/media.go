@@ -17,9 +17,11 @@ import (
 // Tokens never appear in an answer; GET reads only the database.
 
 type mediaLibraryJSON struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
-	Type  string `json:"type"`
+	Key      string     `json:"key"`
+	Title    string     `json:"title"`
+	Type     string     `json:"type"`
+	Items    int        `json:"items"`
+	SyncedAt *time.Time `json:"syncedAt"`
 }
 
 type mediaConnectionJSON struct {
@@ -34,6 +36,7 @@ type mediaServerJSON struct {
 	Owned      bool                 `json:"owned"`
 	Connection *mediaConnectionJSON `json:"connection"`
 	CheckedAt  time.Time            `json:"checkedAt"`
+	SyncedAt   *time.Time           `json:"syncedAt"`
 	Error      *string              `json:"error"`
 	Libraries  []mediaLibraryJSON   `json:"libraries"`
 }
@@ -46,6 +49,7 @@ type mediaAccountJSON struct {
 	State     string            `json:"state"`
 	LinkedAt  *time.Time        `json:"linkedAt"`
 	CheckedAt *time.Time        `json:"checkedAt"`
+	SyncedAt  *time.Time        `json:"syncedAt"`
 	Error     *string           `json:"error"`
 	Servers   []mediaServerJSON `json:"servers"`
 }
@@ -61,17 +65,17 @@ func toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccountJSON {
 	out := make([]mediaAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
 		j := mediaAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, Link: a.Link, State: a.State,
-			LinkedAt: a.DecidedAt, CheckedAt: a.CheckedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
+			LinkedAt: a.DecidedAt, CheckedAt: a.CheckedAt, SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
 		for _, sv := range a.Servers {
 			sj := mediaServerJSON{ID: sv.ID, Kind: sv.Kind, Name: sv.Name, Owned: sv.Owned, CheckedAt: sv.CheckedAt,
-				Error: nullString(sv.Error), Libraries: []mediaLibraryJSON{}}
+				SyncedAt: sv.SyncedAt, Error: nullString(sv.Error), Libraries: []mediaLibraryJSON{}}
 			if sv.Connection != "" {
 				// Only whether it is https and where it is: the address itself stays on the server.
 				u, _ := url.Parse(sv.Connection)
 				sj.Connection = &mediaConnectionJSON{Secure: u != nil && u.Scheme == "https", Type: sv.ConnectionType}
 			}
 			for _, l := range sv.Libraries {
-				sj.Libraries = append(sj.Libraries, mediaLibraryJSON{Key: l.Key, Title: l.Title, Type: l.Type})
+				sj.Libraries = append(sj.Libraries, mediaLibraryJSON{Key: l.Key, Title: l.Title, Type: l.Type, Items: l.Items, SyncedAt: l.SyncedAt})
 			}
 			j.Servers = append(j.Servers, sj)
 		}
@@ -81,16 +85,28 @@ func toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccountJSON {
 }
 
 func (s *server) writeMediaAccounts(w http.ResponseWriter, r *http.Request, userID int64) {
+	s.writeMediaAccountsStatus(w, r, userID, http.StatusOK)
+}
+
+func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request, userID int64, status int) {
 	accounts, err := s.media.Accounts(r.Context(), userID)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"accounts": toMediaAccountsJSON(accounts)})
+	unmatched, err := s.media.UnmatchedCount(r.Context(), userID)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, status, map[string]any{"accounts": toMediaAccountsJSON(accounts),
+		"syncing": s.media.Syncing(userID), "unmatched": unmatched})
 }
 
-// GET /api/me/media → {accounts: [...]}: the user's links with the servers and
-// libraries each can open, from the database only.
+// GET /api/me/media → {accounts: [...], syncing, unmatched}: the user's links
+// with the servers and libraries each can open, whether a sync the user asked
+// for waits or runs, and how many items of their libraries are not matched;
+// from the database only.
 func (s *server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	s.writeMediaAccounts(w, r, u.ID)
@@ -192,4 +208,76 @@ func (s *server) handleDeleteMediaAccount(w http.ResponseWriter, r *http.Request
 	}
 	s.Logger.Info("media account disconnected", "user_id", u.ID, "account_id", id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/me/media/sync → 202 {accounts, syncing, unmatched}: "Sync now".
+// It only nudges the background sync, which reads the user's servers and
+// libraries again and matches what is new; asking while it waits or runs
+// changes nothing. The web app reads GET /api/me/media until syncing is false.
+func (s *server) handleSyncMedia(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	s.media.SyncNow(u.ID)
+	s.writeMediaAccountsStatus(w, r, u.ID, http.StatusAccepted)
+}
+
+type mediaCandidateJSON struct {
+	Title string `json:"title"`
+	Year  *int   `json:"year"`
+}
+
+type unmatchedServerJSON struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type unmatchedLibraryJSON struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+}
+
+type unmatchedItemJSON struct {
+	ID         int64                `json:"id"`
+	Server     unmatchedServerJSON  `json:"server"`
+	Library    unmatchedLibraryJSON `json:"library"`
+	Type       string               `json:"type"`
+	Title      string               `json:"title"`
+	Year       *int                 `json:"year"`
+	File       *string              `json:"file"`
+	IMDbID     *string              `json:"imdbId"`
+	TVDBID     *int                 `json:"tvdbId"`
+	Reason     string               `json:"reason"`
+	Candidates []mediaCandidateJSON `json:"candidates"`
+}
+
+func nullInt(n int) *int {
+	if n == 0 {
+		return nil
+	}
+	return &n
+}
+
+// GET /api/me/media/unmatched → {items, pending}: the movies and shows of the
+// libraries the user can open that are not matched to TMDB, with the reason
+// and TMDB's candidates, by server, library and title; pending is how many
+// still wait to be matched. From the database only.
+func (s *server) handleUnmatchedMedia(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	list, pending, err := s.media.Unmatched(r.Context(), u.ID)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	items := make([]unmatchedItemJSON, 0, len(list))
+	for _, it := range list {
+		j := unmatchedItemJSON{ID: it.ID,
+			Server:  unmatchedServerJSON{ID: it.ServerID, Name: it.ServerName},
+			Library: unmatchedLibraryJSON{Key: it.LibraryKey, Title: it.LibraryTitle},
+			Type:    it.Type, Title: it.Title, Year: nullInt(it.Year), File: nullString(it.File),
+			IMDbID: nullString(it.IMDb), TVDBID: nullInt(it.TVDB), Reason: it.Reason, Candidates: []mediaCandidateJSON{}}
+		for _, c := range it.Candidates {
+			j.Candidates = append(j.Candidates, mediaCandidateJSON{Title: c.Title, Year: nullInt(c.Year)})
+		}
+		items = append(items, j)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "pending": pending})
 }

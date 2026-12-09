@@ -1,6 +1,6 @@
 # Media servers — the plan
 
-Framepage learns from your media server what you have and what you watched: Plex first, Jellyfin and others later. This page is the plan: what Plex offers (checked on a test server, or taken from documentation where an account on plex.tv is needed), the data model, the sync rules and suggestions, the background jobs, the screens, the API and the order of the pull requests. Built so far: movies have *Watching*; the clients for Plex and plex.tv with a fake Plex for tests (`internal/mediaserver`, `internal/plextv`); connecting your own Plex in Settings → Media servers (the PIN sign-in, the servers and libraries the account can open, disconnecting; `internal/media`). The test Plex used for this research is described in [development.md](development.md#a-test-plex-server).
+Framepage learns from your media server what you have and what you watched: Plex first, Jellyfin and others later. This page is the plan: what Plex offers (checked on a test server, or taken from documentation where an account on plex.tv is needed), the data model, the sync rules and suggestions, the background jobs, the screens, the API and the order of the pull requests. Built so far: movies have *Watching*; the clients for Plex and plex.tv with a fake Plex for tests (`internal/mediaserver`, `internal/plextv`); connecting your own Plex in Settings → Media servers (the PIN sign-in, the servers and libraries the account can open, disconnecting; `internal/media`); the library sync with the matching to TMDB, "Sync now" and the user's not-matched list (`internal/media/sync.go`, `media_items`). The test Plex used for this research is described in [development.md](development.md#a-test-plex-server).
 
 ## What we want
 
@@ -122,6 +122,8 @@ Changes to existing tables:
 
 An episode is found by its TMDB episode id in our `episodes`, else by season and number in its show. Matching asks TMDB in the background only, and caches the answer on the item.
 
+*Built* (`media.Service.matchItem`): step 2 links when TMDB's `find` gives exactly one title of the item's type (IMDb first, then TVDB); step 3 searches TMDB's movies or series by the server's title and keeps the results within a year of the item's; when several fit, the one with exactly that title (ignoring case and punctuation) still wins, otherwise nothing is linked. Without a year nothing is linked by search. A not-matched item keeps its reason (`no_ids`, `unknown_id`, `no_year`, `several`) and up to five candidates; it is tried again only when the server says something new about it (another guid, ids, title or year: "Fix Match" in Plex). Items wait unmatched (`match` `NULL`, counted as pending) while the server has no TMDB key or TMDB doesn't answer. Nothing is imported into the catalog by the sync: items keep their TMDB ids. Episodes are stored with their show, season, number and TMDB episode id; linking them to the catalog's `episodes` comes with the step that uses it.
+
 **Information, updated by itself:**
 
 - **On your server:** from the hourly library scan and the access of each account.
@@ -178,6 +180,8 @@ One loop (`mediaserver.SyncLoop`, started in `cmd/framepage` like the ratings jo
 - A server that doesn't answer is marked (`error`, shown in the settings) and tried again next time; a plex.tv token that is refused marks the link as needing a new sign-in.
 - "Sync now" (the user's own servers) and the administrator's "Sync now" (a server) only nudge the loop.
 
+*Built so far:* the hourly library scan and "Sync now". The loop is `media.Service.SyncLoop` (started in `cmd/framepage`): every five minutes it syncs the accounts whose last sync (`media_accounts.synced_at`) is an hour old, and "Sync now" or a new link wakes it for that user at once (asking again while it waits or runs changes nothing). An account's sync reads its servers again (plex.tv `resources` and each server, as *Check again* does), then every library it can open on a server that answered it, in pages of 500 (shows first, then their episodes), one transaction per page; a library several accounts open is read once per round. A server that refuses the token while it is read gets `token_refused` and the account's access to its libraries is forgotten; one that stops answering gets `unreachable`, and its libraries are not read or used until it answers again. Then the new movies and shows are matched, in batches of 50 answers per transaction. Accounts of blocked users, accounts plex.tv refused (`token_invalid`) and administrators' links are skipped. Tokens are opened only to ask; the loop works with ids.
+
 ## Screens
 
 No design yet: prototypes come first, then the code.
@@ -188,7 +192,7 @@ No design yet: prototypes come first, then the code.
 - **My list and My series:** the *Watching* filter for movies; a filter **on my server / not on my server**.
 - **Settings → Media servers** (every user): "Connect Plex" (opens plex.tv's sign-in in a new tab, then shows the linked account and opens the sync screen), the servers and libraries Framepage sees for the user, the last sync and problems, "Sync now", "Disconnect"; an administrator's link with its state (*Accepted* with *Turn off*, *Declined* with *Accept*).
 - **Administration → Media servers** (administrators who linked a Plex account that owns a server): the server's Plex accounts with their Framepage user (offer a link, withdraw an offer; *Offered*, *Accepted*, *Declined* shown, a declined or self-linked account can't be offered), the libraries, the last sync and errors, "Sync now".
-- **Not matched:** a list per server and library with the reasons and hints (in the user's settings for their libraries, under the administrator's media servers for all). Linking by hand comes later.
+- **Not matched:** a list per server and library with the reasons and hints (in the user's settings for their libraries, under the administrator's media servers for all). Linking by hand comes later. *Built for the user:* Settings → Media servers shows each account's last sync with "Sync now", each server's last sync, each library's count of movies or series, and "N items aren't matched" with a link to `/settings/media/unmatched` (by server and library: the title and year, the reason with TMDB's candidates, what to do in Plex, a movie's file). The administrator's list for all libraries comes with Administration → Media servers (step 9).
 
 ## API and MCP
 
@@ -196,10 +200,8 @@ Sketch of what is still to come; what is built is described in [`api/openapi.yam
 
 | Endpoint | What |
 |---|---|
-| `GET /api/me/media` | grows: the last sync and its progress |
+| `GET /api/me/media` | grows: the progress of the first sync (the last sync, `syncing` and `unmatched` are built) |
 | `POST /api/me/media/accounts/{id}/accept`, `…/decline` | answer an administrator's offer, or turn an accepted administrator's link off (and back on) |
-| `POST /api/me/media/sync` | "Sync now" |
-| `GET /api/me/media/unmatched` | items of the user's libraries that are not matched |
 | `GET /api/me/notifications` | the bell: the count and the items (suggestions summed up, notifications) |
 | `GET /api/me/media/suggestions` | the sync screen: open suggestions with the current and the suggested values, filtered by `type`, `server`, `library`, `group`, `q`; paged |
 | `POST /api/me/media/suggestions/apply` | `{accept: [{id, version}], decline: [{id, version}]}` in one transaction; a row that changed since the user saw it (another `version`) is left open and listed in the answer, so nothing is applied that the user didn't see; answers how many titles were added, changed and rated. The title page's *Accept* / *No thanks* use it too |
@@ -224,12 +226,12 @@ Small steps, each useful on its own:
 1. **Movies get *Watching*** (set by hand; filter, MCP, docs). Independent of Plex.
 2. **The fake Plex and the clients** (`internal/plextv`, `internal/mediaserver/plex`) with their tests and the rule for `http` addresses; no tables yet. *Done.*
 3. **Connect your own Plex:** the PIN, the tables for accounts, servers, access and libraries, the settings section, encrypted tokens. *Done:* `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` ([database.md](database.md); the sync cursors, `local_account_id`, the offer columns and Jellyfin's `server_id` come with the steps that use them); the endpoints of the sign-in, the list, *Check again* and *Disconnect* are in [`api/openapi.yaml`](../api/openapi.yaml) (tag `media`).
-4. **Library scan and matching:** `media_items`, the hourly scan, "Sync now", matching, the not-matched list.
+4. **Library scan and matching:** `media_items`, the hourly scan, "Sync now", matching, the not-matched list. *Done:* `media_items` with `media_accounts.synced_at` and `media_libraries.synced_at` ([database.md](database.md)); `POST /api/me/media/sync` and `GET /api/me/media/unmatched` are in [`api/openapi.yaml`](../api/openapi.yaml); the administrator's not-matched list moves to step 9 with its screen.
 5. **"On your server"** on the movie and series pages, and the list filter on my server / not on my server.
 6. **What you did in Plex, as information:** the minute poll, `media_item_states`, Plex's rating and progress on the pages, `watch_events` and the history line.
 7. **Suggestions and the bell:** `media_suggestions`, `notifications`, the bell in the navigation, a suggestion on a title's page with *Accept* / *No thanks*, removals and "declined until something new".
 8. **The sync screen:** the preview with groups, filters and ticks, *Decline* and *Decline all*, used for the first connection (with its progress and the bell's "ready") and from the bell.
-9. **The administrator's offers:** offering links to accounts on their server, *Accept* / *Decline* in the bell, the states in both settings.
+9. **The administrator's offers:** offering links to accounts on their server, *Accept* / *Decline* in the bell, the states in both settings; Administration → Media servers with its "Sync now" and the not-matched list of every library.
 10. **The daily check** and the last loose ends; the roadmap and README updated.
 
 Jellyfin comes after, with its own client behind the same interface.

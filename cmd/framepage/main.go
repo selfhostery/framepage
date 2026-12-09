@@ -51,6 +51,14 @@ const refreshInterval = 10 * time.Minute
 // are missing or stale (it also runs when a movie is imported or a key saved).
 const ratingsInterval = 10 * time.Minute
 
+// The media server sync (docs/media-servers.md, "Background jobs"): every
+// account is synced when its last sync is an hour old, looked for every few
+// minutes; "Sync now" wakes it at once.
+const (
+	mediaSyncInterval = time.Hour
+	mediaSyncCheck    = 5 * time.Minute
+)
+
 // cleanupInterval is how often expired sessions and sign-in counters are deleted.
 const cleanupInterval = time.Hour
 
@@ -193,6 +201,22 @@ func run() error {
 		<-imgCleanDone
 	}()
 
+	// Reads the users' media servers and libraries and matches what is on
+	// them to TMDB, in the background (one account and one server at a time).
+	// Stopped, and waited for, before the database closes.
+	mediaSvc := &media.Service{Store: st, Secrets: box, PlexTVURL: cfg.PlexTVURL, PlexAppURL: cfg.PlexAppURL,
+		Now: time.Now, Matcher: svc}
+	syncCtx, stopSync := context.WithCancel(ctx)
+	syncDone := make(chan struct{})
+	go func() {
+		defer close(syncDone)
+		mediaSvc.SyncLoop(syncCtx, log, mediaSyncCheck, mediaSyncInterval)
+	}()
+	defer func() {
+		stopSync()
+		<-syncDone
+	}()
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
@@ -200,8 +224,7 @@ func run() error {
 			TMDB: tmdbClient, Secrets: box, MDBList: mdblistClient, Movies: svc,
 			Images:      posters,
 			VideoThumbs: videoThumbs,
-			Media: &media.Service{Store: st, Secrets: box, PlexTVURL: cfg.PlexTVURL, PlexAppURL: cfg.PlexAppURL,
-				Now: time.Now},
+			Media:       mediaSvc,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,

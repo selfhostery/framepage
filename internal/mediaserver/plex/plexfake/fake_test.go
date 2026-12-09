@@ -72,6 +72,9 @@ func TestControlsOverHTTP(t *testing.T) {
 		{"rate", `{"server":"other","account":"owner","key":"1","rating":8}`, http.StatusNoContent},
 		{"rate", `{"server":"other","account":"owner","key":"1","rating":11}`, http.StatusBadRequest},
 		{"rate", `{"server":"other","account":"owner","key":"1","rating":null}`, http.StatusNoContent},
+		{"match", `{"server":"home","key":"7","guids":[],"year":0}`, http.StatusNoContent},
+		{"match", `{"server":"home","key":"12"}`, http.StatusBadRequest}, // an episode
+		{"match", `{"server":"home","key":"7","year":-1}`, http.StatusBadRequest},
 		{"delete", `{"server":"home","key":"17"}`, http.StatusNoContent},
 		{"delete", `{"server":"home","key":"18"}`, http.StatusBadRequest}, // went with its show
 	}

@@ -21,6 +21,7 @@ import (
 	"framepage/internal/images"
 	"framepage/internal/mdblist"
 	"framepage/internal/mdblist/mdblistfake"
+	"framepage/internal/media"
 	"framepage/internal/mediaserver/plex/plexfake"
 	"framepage/internal/secret"
 	"framepage/internal/store"
@@ -67,6 +68,9 @@ type testEnv struct {
 	plex     *plexfake.Fake
 	plexSrv  *httptest.Server
 	plexHook func(w http.ResponseWriter, r *http.Request) bool
+	// media is the media service the server uses; tests run its sync
+	// (SyncDue) themselves.
+	media *media.Service
 	// dataDir is the server's data folder in the test (key file, downloaded posters).
 	dataDir string
 
@@ -117,10 +121,12 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	t.Cleanup(e.plexSrv.Close)
 	ds := wrap(st)
 	e.movies = &catalog.Service{Store: ds, TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, Now: e.now, MDBList: mdbClient}
+	e.media = &media.Service{Store: ds, Secrets: box, PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp",
+		Now: e.now, Matcher: e.movies}
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
 		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p", PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp"},
 		Store:  ds, Now: e.now,
-		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, MDBList: mdbClient, Movies: e.movies,
+		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, MDBList: mdbClient, Movies: e.movies, Media: e.media,
 		Images:      images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
 		VideoThumbs: images.NewThumbs(filepath.Join(dataDir, "video-thumbs"), e.tmdb.URL+"/yt/vi"),
 	})))

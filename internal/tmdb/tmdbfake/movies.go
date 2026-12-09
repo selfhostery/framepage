@@ -108,6 +108,25 @@ var Movies = []Movie{
 			"/bashir-ru.jpg", ""},
 		EN: text{"Waltz with Bashir", "A director pieces together his memories of a war.", []string{"Animation", "Documentary", "War"},
 			"/bashir.jpg", ""}},
+	// Remakes with the same title, for matching a media server's items by
+	// title and year (docs/media-servers.md, "Sync rules"): two Total Recalls
+	// 22 years apart, two Solarises 30 years apart.
+	{ID: 861, IMDbID: "tt0100802", OriginalTitle: "Total Recall", OriginalLanguage: "en", ReleaseDate: "1990-06-01", Runtime: 113,
+		VoteAverage: 7.3, VoteCount: 8000, Countries: []string{"US"},
+		RU: text{"Вспомнить всё", "Строитель узнаёт, что его память стёрли.", []string{"боевик", "фантастика"}, "/total-recall-ru.jpg", ""},
+		EN: text{"Total Recall", "A construction worker learns his memory was erased.", []string{"Action", "Science Fiction"}, "/total-recall.jpg", ""}},
+	{ID: 64635, IMDbID: "tt1386703", OriginalTitle: "Total Recall", OriginalLanguage: "en", ReleaseDate: "2012-08-02", Runtime: 118,
+		VoteAverage: 5.9, VoteCount: 7000, Countries: []string{"US", "CA"},
+		RU: text{"Вспомнить всё", "Рабочий завода подозревает, что он шпион.", []string{"боевик", "фантастика"}, "/total-recall-2012-ru.jpg", ""},
+		EN: text{"Total Recall", "A factory worker suspects he is a spy.", []string{"Action", "Science Fiction"}, "/total-recall-2012.jpg", ""}},
+	{ID: 593, IMDbID: "tt0069293", OriginalTitle: "Солярис", OriginalLanguage: "ru", ReleaseDate: "1972-03-20", Runtime: 167,
+		VoteAverage: 7.9, VoteCount: 1700, Countries: []string{"SU"},
+		RU: text{"Солярис", "Психолог летит на станцию над океаном Соляриса.", []string{"драма", "фантастика"}, "/solaris-ru.jpg", ""},
+		EN: text{"Solaris", "A psychologist flies to a station above the ocean of Solaris.", []string{"Drama", "Science Fiction"}, "/solaris.jpg", ""}},
+	{ID: 2103, IMDbID: "tt0307479", OriginalTitle: "Solaris", OriginalLanguage: "en", ReleaseDate: "2002-11-27", Runtime: 99,
+		VoteAverage: 6.2, VoteCount: 1500, Countries: []string{"US"},
+		RU: text{"Солярис", "Психолог встречает на станции свою умершую жену.", []string{"драма", "фантастика"}, "/solaris-2002-ru.jpg", ""},
+		EN: text{"Solaris", "A psychologist meets his late wife on a station.", []string{"Drama", "Science Fiction"}, "/solaris-2002.jpg", ""}},
 }
 
 // extraPosters are more posters (file, language; "" = textless) a movie has

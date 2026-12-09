@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link2, RefreshCw, Server, TriangleAlert } from 'lucide-react'
+import { Link } from 'react-router'
+import { CircleSlash, Link2, RefreshCw, Server, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../api/client'
 import {
   useCheckPlexSignIn,
@@ -8,6 +9,7 @@ import {
   useMedia,
   useRefreshMediaAccount,
   useStartPlexSignIn,
+  useSyncMedia,
   type MediaAccount,
   type MediaServer,
   type PlexSignIn,
@@ -37,7 +39,7 @@ const CONNECTION_TYPES = {
   relay: 'media.connection.relay',
 } as const satisfies Record<NonNullable<MediaServer['connection']>['type'], string>
 
-const LIBRARY_TYPES = { movie: 'media.library.movie', show: 'media.library.show' } as const
+const LIBRARY_COUNTS = { movie: 'media.library.movies', show: 'media.library.shows' } as const
 
 function PlexMark() {
   return (
@@ -50,8 +52,9 @@ function PlexMark() {
 /**
  * Settings → Media servers: connecting a Plex account (sign-in on plex.tv in a
  * new tab, a dialog that waits for it), the servers and libraries it can open
- * with their problems, and disconnecting. Everything shown comes from
- * Framepage's database; only the buttons ask Plex.
+ * with their problems and their last sync, "Sync now", the items that are
+ * not matched, and disconnecting. Everything shown comes from Framepage's
+ * database; only the buttons ask Plex.
  */
 export function MediaServersSection() {
   const { t } = useTranslation()
@@ -64,7 +67,9 @@ export function MediaServersSection() {
     tab.current = window.open('', '_blank')
     setSigningIn(true)
   }
-  const own = media.data?.filter((a) => a.link === 'self') ?? []
+  const own = media.data?.accounts.filter((a) => a.link === 'self') ?? []
+  const unmatched = media.data?.unmatched ?? 0
+  const number = new Intl.NumberFormat(useLocale())
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-media">
@@ -104,19 +109,36 @@ export function MediaServersSection() {
       )}
 
       {own.map((a) => (
-        <AccountBlock key={a.id} account={a} onSignInAgain={signIn} />
+        <AccountBlock key={a.id} account={a} syncing={media.data?.syncing ?? false} onSignInAgain={signIn} />
       ))}
+
+      {unmatched > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/50 px-4 py-3">
+          <p className="flex items-center gap-2 text-sm">
+            <CircleSlash aria-hidden="true" className="size-4 shrink-0 text-muted" />
+            <span>{t('media.unmatchedCount', { count: unmatched, n: number.format(unmatched) })}</span>
+          </p>
+          <Link
+            to="/settings/media/unmatched"
+            className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {t('media.unmatchedView')}
+          </Link>
+        </div>
+      )}
 
       {signingIn && <SignInDialog tabRef={tab} onClose={() => setSigningIn(false)} />}
     </section>
   )
 }
 
-function AccountBlock({ account, onSignInAgain }: { account: MediaAccount; onSignInAgain: () => void }) {
+function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccount; syncing: boolean; onSignInAgain: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
   const refresh = useRefreshMediaAccount()
+  const sync = useSyncMedia()
+  const busy = syncing || sync.isPending
   const disconnect = useDisconnectMediaAccount()
   const [asking, setAsking] = useState(false)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
@@ -133,10 +155,24 @@ function AccountBlock({ account, onSignInAgain }: { account: MediaAccount; onSig
           <h3 className="font-bold break-words">{t('media.account', { name: account.name })}</h3>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
             {account.linkedAt && <span>{t('media.signedIn', { date: date.format(new Date(account.linkedAt)) })}</span>}
-            {account.checkedAt && <span>{t('media.checked', { date: dateTime.format(new Date(account.checkedAt)) })}</span>}
+            {account.error === null && (
+              <span role="status">
+                {busy
+                  ? t('media.syncing')
+                  : account.syncedAt
+                    ? t('media.lastSync', { date: dateTime.format(new Date(account.syncedAt)) })
+                    : t('media.neverSynced')}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {account.error === null && (
+            <Button variant="secondary" onClick={() => sync.mutate()} disabled={busy}>
+              <RefreshCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : undefined} />
+              {busy ? t('media.syncingButton') : t('media.syncNow')}
+            </Button>
+          )}
           {troubled && account.error === null && (
             <Button variant="secondary" onClick={checkAgain} disabled={refresh.isPending}>
               <RefreshCw aria-hidden="true" className={refresh.isPending ? 'motion-safe:animate-spin' : undefined} />
@@ -150,7 +186,13 @@ function AccountBlock({ account, onSignInAgain }: { account: MediaAccount; onSig
       </div>
 
       <FormError>
-        {refresh.error ? errorMessage(t, refresh.error) : disconnect.error ? errorMessage(t, disconnect.error) : null}
+        {refresh.error
+          ? errorMessage(t, refresh.error)
+          : sync.error
+            ? errorMessage(t, sync.error)
+            : disconnect.error
+              ? errorMessage(t, disconnect.error)
+              : null}
       </FormError>
 
       {account.error === 'token_invalid' && (
@@ -170,7 +212,7 @@ function AccountBlock({ account, onSignInAgain }: { account: MediaAccount; onSig
           ) : (
             <ul aria-label={t('media.servers')} className="flex flex-col gap-3">
               {account.servers.map((s) => (
-                <ServerCard key={s.id} server={s} />
+                <ServerCard key={s.id} server={s} format={dateTime} />
               ))}
             </ul>
           )}
@@ -193,8 +235,9 @@ function AccountBlock({ account, onSignInAgain }: { account: MediaAccount; onSig
   )
 }
 
-function ServerCard({ server }: { server: MediaServer }) {
+function ServerCard({ server, format }: { server: MediaServer; format: Intl.DateTimeFormat }) {
   const { t } = useTranslation()
+  const number = new Intl.NumberFormat(useLocale())
   const headingId = `media-server-${server.id}`
   const problem = server.error ? SERVER_PROBLEMS[server.error] : null
   return (
@@ -211,9 +254,14 @@ function ServerCard({ server }: { server: MediaServer }) {
         </span>
         {problem && <span className="rounded-full bg-danger/12 px-2.5 py-0.5 text-xs font-semibold text-danger">{t('media.cantConnect')}</span>}
       </div>
-      {server.connection && (
-        <p className="text-sm text-muted">
-          {server.connection.secure ? 'https' : 'http'} · {t(CONNECTION_TYPES[server.connection.type])}
+      {(server.connection || (!problem && server.syncedAt)) && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+          {server.connection && (
+            <span>
+              {server.connection.secure ? 'https' : 'http'} · {t(CONNECTION_TYPES[server.connection.type])}
+            </span>
+          )}
+          {!problem && server.syncedAt && <span>{t('media.lastSync', { date: format.format(new Date(server.syncedAt)) })}</span>}
         </p>
       )}
       {server.libraries.length > 0 ? (
@@ -221,7 +269,9 @@ function ServerCard({ server }: { server: MediaServer }) {
           {server.libraries.map((l) => (
             <li key={l.key} className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-2.5 py-1 text-sm font-semibold">
               {l.title}
-              <span className="font-normal text-muted">{t(LIBRARY_TYPES[l.type])}</span>
+              <span className="font-normal text-muted">
+                {l.syncedAt ? t(LIBRARY_COUNTS[l.type], { count: l.items, n: number.format(l.items) }) : t('media.library.notRead')}
+              </span>
             </li>
           ))}
         </ul>

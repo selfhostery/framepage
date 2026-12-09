@@ -232,6 +232,14 @@ func (s *server) itemJSON(account string, it *item, guids, withLibrary bool) map
 	if it.duration != 0 {
 		m["duration"] = it.duration
 	}
+	if it.typ == "movie" {
+		// The file, as Plex lists it under Media → Part.
+		folder := it.title
+		if it.year != 0 {
+			folder += " (" + strconv.Itoa(it.year) + ")"
+		}
+		m["Media"] = []map[string]any{{"Part": []map[string]any{{"file": "/media/movies/" + folder + "/" + it.title + ".mkv"}}}}
+	}
 	if withLibrary {
 		m["librarySectionID"] = mustAtoi(it.lib)
 	}

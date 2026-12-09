@@ -268,6 +268,14 @@ type meta struct {
 	HistoryKey           string   `json:"historyKey"`
 	ViewedAt             int64    `json:"viewedAt"`
 	AccountID            flexStr  `json:"accountID"`
+	Media                []media  `json:"Media"`
+}
+
+// media is one version of a movie with its files.
+type media struct {
+	Part []struct {
+		File string `json:"file"`
+	} `json:"Part"`
 }
 
 type guidJS struct {
@@ -552,6 +560,9 @@ func items(mc container, libraryKey string) []mediaserver.Item {
 				Rating:     m.UserRating, LastRatedAt: unix(m.LastRatedAt),
 				Leaves: m.LeafCount, ViewedLeaves: m.ViewedLeafCount,
 			},
+		}
+		if t == mediaserver.TypeMovie && len(m.Media) > 0 && len(m.Media[0].Part) > 0 {
+			it.File = m.Media[0].Part[0].File
 		}
 		if t == mediaserver.TypeEpisode {
 			it.ShowKey, it.Season, it.Number = string(m.GrandparentRatingKey), m.ParentIndex, m.Index
