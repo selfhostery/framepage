@@ -230,7 +230,9 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
           disabled={remove.isPending}
           onClick={(e) => {
             // The button goes away with the entry: the focus moves to "Add to my list" in its place.
-            returnFocus(e.currentTarget)
+            // (not to the first control of the card: that may be the "On your server" link.)
+            const card = e.currentTarget.closest('section')
+            returnFocus(e.currentTarget, () => Array.from(card?.querySelectorAll('button') ?? []).find((b) => b.textContent === t('addToList.addToList')) ?? null)
             remove
               .mutateAsync()
               .then((removed) => toast.show(t('toast.removed', { title: s.title }), { label: t('toast.undo'), onClick: () => undo(removed) }))

@@ -308,6 +308,14 @@ test.describe('media servers', () => {
     await page.reload()
     await expect(mineOf(page).getByRole('link', { name: /^On your server/ })).toBeVisible()
     await expect(mineOf(page).getByRole('button', { name: /Plan to watch/ })).toBeVisible()
+    // Removing it from the list: the focus goes to "Add to my list", not to the label above it.
+    const remove = mineOf(page).getByRole('button', { name: 'Remove from my list' })
+    await remove.focus()
+    await page.keyboard.press('Enter')
+    await expect(remove).toHaveCount(0)
+    await expect(mineOf(page).getByRole('button', { name: 'Add to my list', exact: true })).toBeFocused()
+    await addToList(page, ARRIVAL, 'planning')
+    await page.reload()
 
     // A movie that is on none of the user's servers has no label.
     await gotoMovie(page, ALADDIN)
@@ -493,6 +501,7 @@ test.describe('media servers', () => {
       await freshAccount(page, 'plexBadge')
       await connectPlex(page)
       await addToList(page, ARRIVAL, 'planning')
+      await addToList(page, SEVERANCE, 'watching', true)
       await gotoMovie(page, ARRIVAL)
       await expect(page.getByRole('link', { name: /^Есть у вас/ })).toBeVisible()
       await page.setViewportSize({ width: 390, height: 844 })

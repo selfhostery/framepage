@@ -1864,7 +1864,7 @@ paths:
                   parts:
                     - { id: n8q90q3jgz, title: Example movie, year: 2014, posterPath: /example.jpg, entry: null }
                 onServers:
-                  - { name: Living Room, kind: plex, url: "https://app.plex.tv/desktop/#!/server/0123456789abcdef/details?key=%2Flibrary%2Fmetadata%2F42" }
+                  - { name: Example Server, kind: plex, url: "https://app.plex.tv/desktop/#!/server/abcdef0123456789/details?key=%2Flibrary%2Fmetadata%2F42" }
                 entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":

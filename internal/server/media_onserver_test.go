@@ -101,6 +101,11 @@ func TestOnServersOnTheMovieAndSeriesPages(t *testing.T) {
 
 	// The pages read only the database: no TMDB request, and the fake
 	// Plex hears nothing more either.
+	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+		t.Errorf("a page read asked Plex: %s %s", r.Method, r.URL.Path)
+		return false
+	})
+	defer env.setPlexHook(nil)
 	before := tmdbfake.Requests.Load()
 	movieServers(t, anna, arrivalID)
 	onServers(t, anna, "/api/series/"+seriesPid(severanceID))
