@@ -31,8 +31,8 @@ export function SeriesListPage() {
   const items = list.data?.items ?? []
   const counts = list.data?.counts
   const kindCounts = list.data?.kindCounts
-  // The whole list, whatever the filters: an empty kind is not an empty list.
-  const total = kindCounts?.all ?? 0
+  // The whole list, whatever the filters: an empty filter is not an empty list.
+  const total = list.data?.total ?? 0
 
   // React Router hands every update the URL of the last render, so a second
   // quick choice (a filter, then a sort, before the first is drawn) would

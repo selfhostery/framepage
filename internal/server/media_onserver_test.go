@@ -240,6 +240,7 @@ type listAnswer struct {
 	Counts     map[string]int `json:"counts"`
 	KindCounts map[string]int `json:"kindCounts"`
 	HasServers bool           `json:"hasServers"`
+	Total      int            `json:"total"`
 }
 
 func (a listAnswer) ids() string {
@@ -306,9 +307,16 @@ func TestListFiltersByOnServer(t *testing.T) {
 	if a := listOf(t, anna, "onServer=any"); a.ids() != listOf(t, anna, "").ids() || len(a.Items) != 4 {
 		t.Fatalf("any: %+v", a)
 	}
-	// The kinds count the whole list, whatever the server filter.
-	if yes.KindCounts["all"] != 4 {
-		t.Errorf("kindCounts follow the filter: %+v", yes.KindCounts)
+	// The kind counts follow the server filter (what the chips say is what the list shows);
+	// the total is still the whole list. Aladdin is animation, Free Solo a documentary.
+	if yes.KindCounts["all"] != 2 || yes.KindCounts["animation"] != 0 || yes.KindCounts["documentary"] != 0 || yes.Total != 4 {
+		t.Errorf("on my server: kindCounts %+v, total %d", yes.KindCounts, yes.Total)
+	}
+	if no.KindCounts["all"] != 2 || no.KindCounts["animation"] != 1 || no.KindCounts["documentary"] != 1 || no.Total != 4 {
+		t.Errorf("not on my server: kindCounts %+v, total %d", no.KindCounts, no.Total)
+	}
+	if all.KindCounts["all"] != 4 || all.Total != 4 {
+		t.Errorf("any server: kindCounts %+v, total %d", all.KindCounts, all.Total)
 	}
 
 	// Another user's servers are not mine: Anna's Inception is on the home

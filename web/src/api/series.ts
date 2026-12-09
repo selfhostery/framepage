@@ -112,11 +112,12 @@ export interface SeriesListItem extends MovieSummary {
   onServer: boolean
 }
 
-/** counts (per status) cover the chosen kind and server filter; kindCounts (per kind) the whole list. */
+/** counts (per status) cover the chosen kind and server filter; kindCounts (per kind) the list narrowed by the server filter. */
 export interface MySeriesList {
   items: SeriesListItem[]
   counts: Partial<Record<'all' | Status, number>>
   kindCounts: Record<KindFilter, number>
+  total: number
   hasServers: boolean
 }
 

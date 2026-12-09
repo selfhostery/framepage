@@ -402,6 +402,10 @@ test.describe('media servers', () => {
     await expect(pills.getByRole('button', { name: /^All\s*3$/ })).toBeVisible()
     await expect(pills.getByRole('button', { name: /^Dropped\s*1$/ })).toBeVisible()
     await expect(pills.getByRole('button', { name: /^Plan to watch\s*1$/ })).toBeVisible()
+    // The kinds count what the filter leaves too (Aladdin, an animation, is off the servers).
+    const kinds = page.getByRole('group', { name: 'Filter by kind' })
+    await expect(kinds.getByRole('button', { name: /^All\s*3$/ })).toBeVisible()
+    await expect(kinds.getByRole('button', { name: /^Animation\s*0$/ })).toBeVisible()
 
     // With a status too.
     await pills.getByRole('button', { name: /^Watched/ }).click()
@@ -444,6 +448,33 @@ test.describe('media servers', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
+  /** The server filter fits a 390 px phone: the group and every button inside the screen. */
+  async function expectFilterFits(page: Page, groupName: string) {
+    const group = page.getByRole('group', { name: groupName })
+    await expect(group).toBeVisible()
+    const boxes = await Promise.all([group, ...(await group.getByRole('button').all())].map((l) => l.boundingBox()))
+    for (const b of boxes) {
+      expect(b).not.toBeNull()
+      expect(b!.x).toBeGreaterThanOrEqual(0)
+      expect(b!.x + b!.width).toBeLessThanOrEqual(390)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+
+  test('on a 390 px phone the server filter fits in My list and My series', async ({ page }) => {
+    await freshAccount(page, 'plexBadge')
+    await connectPlex(page)
+    await addToList(page, ARRIVAL, 'planning')
+    await addToList(page, SEVERANCE, 'watching', true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const path of ['/', '/series']) {
+      await page.goto(path)
+      await expectFilterFits(page, 'On your servers')
+      await page.getByRole('group', { name: 'On your servers' }).getByRole('button', { name: 'Not on my server' }).click()
+      await expectFilterFits(page, 'On your servers')
+    }
+  })
+
   test('without a server there is no filter and no label', async ({ page }) => {
     await freshAccount(page, 'plexBadgeNone')
     await addToList(page, ARRIVAL, 'planning')
@@ -464,6 +495,11 @@ test.describe('media servers', () => {
       await addToList(page, ARRIVAL, 'planning')
       await gotoMovie(page, ARRIVAL)
       await expect(page.getByRole('link', { name: /^Есть у вас/ })).toBeVisible()
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/')
+      await expectFilterFits(page, 'Есть у вас')
+      await page.goto('/series')
+      await expectFilterFits(page, 'Есть у вас')
       await page.goto('/')
       const filter = page.getByRole('group', { name: 'Есть у вас' })
       await expect(filter.getByRole('button', { name: 'Любой сервер' })).toBeVisible()

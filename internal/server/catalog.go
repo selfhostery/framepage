@@ -512,9 +512,9 @@ type listItemJSON struct {
 }
 
 // GET /api/list?lang=…&type=movie|series&kind=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
-// {"items": [...], "counts": {"all": N, "planning": n, …}, "kindCounts": {"all": N, "anime": n, …}, "hasServers": bool}.
-// Counts cover the chosen kind and server filter, kindCounts the whole list,
-// both whatever the status filter. Defaults: every kind and status, newest added first.
+// {"items": [...], "counts": {"all": N, "planning": n, …}, "kindCounts": {"all": N, "anime": n, …}, "total": N, "hasServers": bool}.
+// Counts cover the chosen kind and server filter, kindCounts the server filter
+// only, both whatever the status filter; total is the whole list. Defaults: every kind and status, newest added first.
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := r.URL.Query()
@@ -563,7 +563,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts, "kindCounts": res.KindCounts, "hasServers": res.HasServers})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts, "kindCounts": res.KindCounts, "total": res.Total, "hasServers": res.HasServers})
 }
 
 // GET /api/images/{size}/{file} → a TMDB poster/backdrop served from our disk

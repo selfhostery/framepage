@@ -2609,8 +2609,8 @@ paths:
         `kind` and `status` and ordered by `sort`; by default everything, the most
         recently added first. A series item also carries the user's `progress`. Titles and posters follow
         `lang`. `counts` covers the titles of the chosen kind and server filter
-        (the whole list when none is chosen) and `kindCounts` the whole list,
-        both whatever the status filter, so a client can show the number next to every filter. Sorting by title uses
+        (the whole list when none is chosen) and `kindCounts` the list narrowed by
+        the server filter, both whatever the status filter (`kindCounts` also whatever the kind), so a client can show the number next to every filter. Sorting by title uses
         the collation of `lang`; sorting by year or rating puts movies without
         one last; ties go to the most recently added. Lists are private. Every
         item's `entry` is the user's own data for it.
@@ -2651,7 +2651,7 @@ paths:
             `yes`: only titles that are on a media server the user can open;
             `no`: only titles that are on none of them (also when access can't be
             known for sure); `any` or missing: everything. It narrows `counts`
-            too, and not `kindCounts`.
+            and `kindCounts` too; `total` stays the whole list.
           schema: { type: string, enum: [any, "yes", "no"] }
       responses:
         "200":
@@ -2660,9 +2660,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, counts, kindCounts, hasServers]
+                required: [items, counts, kindCounts, total, hasServers]
                 additionalProperties: false
                 properties:
+                  total:
+                    type: integer
+                    minimum: 0
+                    description: The type's whole list, whatever the filters (0 is an empty list, whatever the server filter says).
                   hasServers:
                     type: boolean
                     description: The user can open at least one media server library, so the server filter makes sense.
@@ -2674,7 +2678,7 @@ paths:
                         - $ref: "#/components/schemas/SeriesListItem"
                   kindCounts:
                     type: object
-                    description: Entries per kind over the type's whole list, whatever the filters, and `all` for the total. A title of two kinds counts in both.
+                    description: Entries per kind over the type's list narrowed by `onServer`, whatever the kind and status filters, and `all` for their total. A title of two kinds counts in both.
                     required: [all, live_action, animation, anime, documentary]
                     additionalProperties: false
                     properties:
@@ -2698,6 +2702,7 @@ paths:
               example:
                 items:
                   - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, kinds: [live_action], onServer: false, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
+                total: 1
                 hasServers: false
                 counts: { all: 1, planning: 1, watching: 0, completed: 0, dropped: 0 }
                 kindCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }

@@ -247,14 +247,16 @@ export type MyListItem = ListedMovie & { kinds: Kind[]; onServer: boolean }
 
 /**
  * The user's list. counts (per status) cover the chosen kind and server filter,
- * whatever the status filter; kindCounts (per kind) cover the whole list, whatever
- * the filters. hasServers: the user can open a media server's library, so the
+ * whatever the status filter; kindCounts (per kind) cover the list narrowed by the server filter, whatever
+ * the kind and status filters. hasServers: the user can open a media server's library, so the
  * server filter is worth showing.
  */
 export interface MyList {
   items: MyListItem[]
   counts: Record<ListStatusFilter, number>
   kindCounts: Record<KindFilter, number>
+  /** The whole list, whatever the filters (an empty list is not an empty filter). */
+  total: number
   hasServers: boolean
 }
 

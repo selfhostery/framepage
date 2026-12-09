@@ -90,9 +90,9 @@ const SERVER_TEXT = {
 export function ServerFilterControl({ value, onChange }: { value: ServerFilter; onChange: (v: ServerFilter) => void }) {
   const { t } = useTranslation()
   return (
-    // Scrolls sideways inside itself on a narrow phone, like the kinds.
-    <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
-      <div role="group" aria-label={t('server.filter')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
+    // On a phone: the full width, three equal parts, a long text wraps. Wider: one row.
+    <div className="w-full sm:w-auto">
+      <div role="group" aria-label={t('server.filter')} className="grid w-full grid-cols-3 gap-0.5 rounded-xl bg-raised p-1 sm:inline-flex sm:w-auto">
         {SERVER_FILTERS.map((v) => (
           <button
             key={v}
@@ -100,11 +100,11 @@ export function ServerFilterControl({ value, onChange }: { value: ServerFilter; 
             aria-pressed={value === v}
             onClick={() => onChange(v)}
             className={cn(
-              'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold whitespace-nowrap [@media(pointer:coarse)]:min-h-11',
+              'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-center text-sm leading-tight font-semibold sm:px-3 sm:whitespace-nowrap [@media(pointer:coarse)]:min-h-11',
               value === v ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text',
             )}
           >
-            {v === 'yes' && <Server aria-hidden="true" strokeWidth={2} className="size-4" />}
+            {v === 'yes' && <Server aria-hidden="true" strokeWidth={2} className="hidden size-4 sm:block" />}
             {t(SERVER_TEXT[v])}
           </button>
         ))}
@@ -117,7 +117,7 @@ export function ServerFilterControl({ value, onChange }: { value: ServerFilter; 
 export function OnServerMark() {
   const { t } = useTranslation()
   return (
-    <span className="absolute top-2 right-2 grid size-7 place-items-center rounded-lg bg-black/80 text-[#6bd68f]">
+    <span className="absolute top-2 right-2 grid size-7 place-items-center rounded-lg bg-surface/90 text-status-done shadow-sm">
       <Server aria-hidden="true" strokeWidth={2} className="size-4" />
       <span className="sr-only">{t('server.on')}</span>
     </span>

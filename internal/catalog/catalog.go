@@ -695,9 +695,12 @@ type ListResult struct {
 	// Counts are "all" and every status of the type, over the titles of the
 	// chosen kind (the whole list when no kind is chosen), whatever the status filter.
 	Counts map[string]int
-	// KindCounts are "all" and every kind, over the type's whole list,
-	// whatever the filters. A title of two kinds counts in both.
+	// KindCounts are "all" and every kind, over the type's list narrowed by
+	// the server filter, whatever the kind and status filters. A title of two
+	// kinds counts in both.
 	KindCounts map[string]int
+	// Total is the type's whole list, whatever the filters.
+	Total int
 	// Progress is each series' progress, by title id (series lists only).
 	Progress map[int64]Progress
 	// UpNext are the episodes of the progress' UpNext, with their texts, by id.
@@ -743,7 +746,7 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 		return ListResult{}, err
 	}
 	all = slices.DeleteFunc(all, func(it store.ListItem) bool { return typeOf(it.Title) != o.Type })
-	res := ListResult{Counts: map[string]int{StatusAll: 0}, KindCounts: map[string]int{StatusAll: len(all)},
+	res := ListResult{Counts: map[string]int{StatusAll: 0}, KindCounts: map[string]int{StatusAll: 0}, Total: len(all),
 		OnServer: onServer, HasServers: hasServers}
 	for _, st := range statuses {
 		res.Counts[st] = 0
@@ -753,15 +756,16 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 	}
 	items := make([]store.ListItem, 0, len(all))
 	for _, it := range all {
+		// The server filter narrows every count, so a chip's number is what
+		// the list would show.
+		if (o.OnServer == OnServerYes && !onServer[it.TitleID]) || (o.OnServer == OnServerNo && onServer[it.TitleID]) {
+			continue
+		}
+		res.KindCounts[StatusAll]++
 		for _, k := range it.Title.Kinds {
 			res.KindCounts[k]++
 		}
 		if o.Kind != "" && !slices.Contains(it.Title.Kinds, o.Kind) {
-			continue
-		}
-		// The server filter narrows the status counts too, so a chip's number
-		// is what the list would show.
-		if (o.OnServer == OnServerYes && !onServer[it.TitleID]) || (o.OnServer == OnServerNo && onServer[it.TitleID]) {
 			continue
 		}
 		res.Counts[StatusAll]++

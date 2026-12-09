@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, post } from './client'
 
 /** A library a linked account can open on a server. */
@@ -147,13 +147,18 @@ export function useCheckPlexSignIn() {
 }
 
 /** Reads an account's servers and libraries again (asks plex.tv and the servers). */
+/** The media state and what depends on it: "On your server" on the title pages and in the lists. */
+function invalidateMedia(qc: QueryClient) {
+  return Promise.all([mediaKey, ['movie'], ['series'], ['list']].map((queryKey) => qc.invalidateQueries({ queryKey })))
+}
+
 export function useRefreshMediaAccount() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<MediaState>(`/me/media/accounts/${id}/refresh`, post()),
     // Refetch rather than write the answer: it may be older than a disconnect
     // made meanwhile, or belong to an account that has signed out since.
-    onSuccess: () => qc.invalidateQueries({ queryKey: mediaKey }),
+    onSuccess: () => invalidateMedia(qc),
   })
 }
 
@@ -162,6 +167,6 @@ export function useDisconnectMediaAccount() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/me/media/accounts/${id}`, { method: 'DELETE' }),
-    onSettled: () => qc.invalidateQueries({ queryKey: mediaKey }),
+    onSettled: () => invalidateMedia(qc),
   })
 }
