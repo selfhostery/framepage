@@ -35,16 +35,31 @@ type MediaPollTarget struct {
 	// Owner: the account owns the server, so it reads the server's history
 	// of every account.
 	Owner bool
-	// The cursors; zero when never read.
-	StateCursor, RatingCursor, HistoryCursor time.Time
+	// The cursors, by name (Cursor…); a missing one was never read.
+	Cursors MediaPollCursors
 }
+
+// The poll's cursors: the newest time each read got to, by its column in
+// media_server_access.
+const (
+	CursorMovieViewed   = "movie_viewed_cursor"   // movies started, finished or marked (lastViewedAt)
+	CursorEpisodeViewed = "episode_viewed_cursor" // episodes, the same
+	CursorMovieRated    = "movie_rated_cursor"    // movies rated (lastRatedAt)
+	CursorShowRated     = "show_rated_cursor"     // shows rated
+	CursorHistory       = "history_cursor"        // the server's history (viewedAt; the owner's access)
+)
+
+var pollCursors = []string{CursorMovieViewed, CursorEpisodeViewed, CursorMovieRated, CursorShowRated, CursorHistory}
 
 // MediaPollTargets lists the servers the account can read now (they
 // answered it with its token) that were not polled since polledBefore.
 func (s *Store) MediaPollTargets(ctx context.Context, accountID int64, polledBefore time.Time) ([]MediaPollTarget, error) {
+	cols := ""
+	for _, c := range pollCursors {
+		cols += ", COALESCE(x." + c + ", '')"
+	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.user_id, sv.id, sv.machine_id, sv.name, x.connection, x.token_sealed, sv.owner_account_id IS a.id,
-			COALESCE(x.state_cursor, ''), COALESCE(x.rating_cursor, ''), COALESCE(x.history_cursor, '')
+		SELECT a.id, a.user_id, sv.id, sv.machine_id, sv.name, x.connection, x.token_sealed, sv.owner_account_id IS a.id`+cols+`
 		FROM media_server_access x
 		JOIN media_servers sv ON sv.id = x.server_id
 		JOIN media_accounts a ON a.id = x.account_id JOIN users u ON u.id = a.user_id
@@ -57,30 +72,33 @@ func (s *Store) MediaPollTargets(ctx context.Context, accountID int64, polledBef
 	defer rows.Close()
 	var out []MediaPollTarget
 	for rows.Next() {
-		var t MediaPollTarget
-		var cursors [3]string
-		if err := rows.Scan(&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.Connection, &t.TokenSealed,
-			&t.Owner, &cursors[0], &cursors[1], &cursors[2]); err != nil {
+		t := MediaPollTarget{Cursors: MediaPollCursors{}}
+		cursors := make([]string, len(pollCursors))
+		dst := []any{&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.Connection, &t.TokenSealed, &t.Owner}
+		for i := range cursors {
+			dst = append(dst, &cursors[i])
+		}
+		if err := rows.Scan(dst...); err != nil {
 			return nil, err
 		}
-		for i, dst := range []*time.Time{&t.StateCursor, &t.RatingCursor, &t.HistoryCursor} {
-			if cursors[i] == "" {
+		for i, c := range cursors {
+			if c == "" {
 				continue
 			}
-			if *dst, err = parseTime(cursors[i]); err != nil {
+			at, err := parseTime(c)
+			if err != nil {
 				return nil, fmt.Errorf("media poll cursor: %w", err)
 			}
+			t.Cursors[pollCursors[i]] = at
 		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
 }
 
-// MediaPollCursors are the cursors a poll reached; zero ones are left as
-// they are, and a cursor never moves back.
-type MediaPollCursors struct {
-	State, Rating, History time.Time
-}
+// MediaPollCursors are the cursors a poll reached, by name (Cursor…); the
+// others are left as they are, and a cursor never moves back.
+type MediaPollCursors map[string]time.Time
 
 // MediaPolled records how far a poll of the account on the server got (see
 // pollWriteOK): the cursors move on, and when at is not zero the poll ended
@@ -94,13 +112,14 @@ func (s *Store) MediaPolled(ctx context.Context, serverID, accountID int64, toke
 	}
 	// max() of two texts keeps the later time (the format sorts), and the
 	// other one when either is NULL.
-	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET polled_at = COALESCE(?, polled_at),
-			state_cursor = COALESCE(max(state_cursor, ?), state_cursor, ?),
-			rating_cursor = COALESCE(max(rating_cursor, ?), rating_cursor, ?),
-			history_cursor = COALESCE(max(history_cursor, ?), history_cursor, ?)
-		WHERE `+pollWriteOK,
-		opt(at), opt(c.State), opt(c.State), opt(c.Rating), opt(c.Rating), opt(c.History), opt(c.History),
-		serverID, accountID, tokenSealed)
+	set := "polled_at = COALESCE(?, polled_at)"
+	args := []any{opt(at)}
+	for _, name := range pollCursors {
+		set += ", " + name + " = COALESCE(max(" + name + ", ?), " + name + ", ?)"
+		args = append(args, opt(c[name]), opt(c[name]))
+	}
+	args = append(args, serverID, accountID, tokenSealed)
+	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET `+set+` WHERE `+pollWriteOK, args...)
 	return err
 }
 
@@ -356,7 +375,7 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 			// Framepage user that can open this server.
 			err = tx.QueryRowContext(ctx, `
 				SELECT a.user_id FROM media_accounts a JOIN users u ON u.id = a.user_id
-				JOIN media_server_access x ON x.account_id = a.id AND x.server_id = ?
+				JOIN media_server_access x ON x.account_id = a.id AND x.server_id = ? AND x.error IS NULL
 				WHERE a.kind = 'plex' AND a.external_id = ? AND `+mediaAccountUsable, t.ServerID, account).Scan(&id)
 			if errors.Is(err, sql.ErrNoRows) {
 				err = nil

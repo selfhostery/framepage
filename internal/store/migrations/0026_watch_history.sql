@@ -4,12 +4,15 @@
 -- last said (Plex's rating and progress), and the watch history, one row per
 -- play. Nothing here changes a user's list: suggestions come later.
 
--- The poll (every five minutes) asks each server again from these cursors:
--- the newest lastViewedAt and lastRatedAt the account's state had, and, on
+-- The poll (every five minutes) asks each server again from these cursors,
+-- one per read: the newest lastViewedAt of the account's movies and of its
+-- episodes, the newest lastRatedAt of its movies and of its shows, and, on
 -- the owner's access, the newest viewedAt of the server's history. NULL:
 -- never read, so everything is read (the whole history on the first poll).
-ALTER TABLE media_server_access ADD COLUMN state_cursor TEXT;
-ALTER TABLE media_server_access ADD COLUMN rating_cursor TEXT;
+ALTER TABLE media_server_access ADD COLUMN movie_viewed_cursor TEXT;
+ALTER TABLE media_server_access ADD COLUMN episode_viewed_cursor TEXT;
+ALTER TABLE media_server_access ADD COLUMN movie_rated_cursor TEXT;
+ALTER TABLE media_server_access ADD COLUMN show_rated_cursor TEXT;
 ALTER TABLE media_server_access ADD COLUMN history_cursor TEXT;
 -- When the poll last read the server with this account.
 ALTER TABLE media_server_access ADD COLUMN polled_at TEXT;
@@ -70,5 +73,5 @@ CREATE TABLE watch_events (
 ) STRICT;
 
 CREATE INDEX watch_events_title ON watch_events(user_id, title_type, tmdb_id, watched_at);
-CREATE INDEX watch_events_item ON watch_events(user_id, server_machine_id, item_key);
-CREATE INDEX watch_events_unmatched ON watch_events(server_id, item_key) WHERE tmdb_id IS NULL;
+CREATE INDEX watch_events_item ON watch_events(user_id, server_machine_id, item_key, play_number);
+CREATE INDEX watch_events_unmatched ON watch_events(server_machine_id, item_key) WHERE tmdb_id IS NULL;

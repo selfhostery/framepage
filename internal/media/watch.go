@@ -125,7 +125,6 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 	if err != nil {
 		return "address_not_allowed", nil
 	}
-	start := s.now()
 	// The history first: a play it brings is then known when the state
 	// counts it.
 	if t.Owner {
@@ -134,33 +133,27 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 			return pollProblem(err)
 		}
 	}
-	groups := []struct {
+	// Each read has a cursor of its own: one read's newest time says
+	// nothing of what another missed while it ran.
+	reads := []struct {
 		change mediaserver.Change
-		types  []mediaserver.ItemType
-		since  time.Time
-		reach  func(time.Time) store.MediaPollCursors
+		typ    mediaserver.ItemType
+		cursor string
 	}{
-		{mediaserver.ChangeViewed, []mediaserver.ItemType{mediaserver.TypeMovie, mediaserver.TypeEpisode}, t.StateCursor,
-			func(at time.Time) store.MediaPollCursors { return store.MediaPollCursors{State: at} }},
-		{mediaserver.ChangeRated, []mediaserver.ItemType{mediaserver.TypeMovie, mediaserver.TypeShow}, t.RatingCursor,
-			func(at time.Time) store.MediaPollCursors { return store.MediaPollCursors{Rating: at} }},
+		{mediaserver.ChangeViewed, mediaserver.TypeMovie, store.CursorMovieViewed},
+		{mediaserver.ChangeViewed, mediaserver.TypeEpisode, store.CursorEpisodeViewed},
+		{mediaserver.ChangeRated, mediaserver.TypeMovie, store.CursorMovieRated},
+		{mediaserver.ChangeRated, mediaserver.TypeShow, store.CursorShowRated},
 	}
-	for _, g := range groups {
-		newest, hold := g.since, time.Time{}
-		for _, typ := range g.types {
-			at, held, err := s.readChanged(ctx, cl, t, g.change, typ, g.since)
-			if err != nil {
-				return pollProblem(err)
-			}
-			if at.After(newest) {
-				newest = at
-			}
-			hold = earliest(hold, held)
+	for _, r := range reads {
+		newest, hold, err := s.readChanged(ctx, cl, t, r.change, r.typ, t.Cursors[r.cursor])
+		if err != nil {
+			return pollProblem(err)
 		}
 		if !hold.IsZero() && hold.Before(newest) {
 			newest = hold // read again from there next time
 		}
-		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, g.reach(newest), time.Time{}); err != nil {
+		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{r.cursor: newest}, time.Time{}); err != nil {
 			return "", err
 		}
 	}
@@ -169,7 +162,7 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 			return pollProblem(err)
 		}
 	}
-	return "", s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{}, start)
+	return "", s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, nil, s.now())
 }
 
 // errStore marks a database error among the server's.
@@ -193,31 +186,44 @@ func pollProblem(err error) (string, error) {
 // keyset follows a read that is sorted by a time, oldest first, page by page
 // from the newest time read, not by an offset: the items change while they
 // are read (a rating removed moves the others up), and an offset would skip
-// one. skip is how many items of exactly that time were read already.
+// one. Each page starts at that time (inclusive) and leaves out the keys of
+// that time already read; only when a whole page brought nothing new (more
+// items of one second than a page holds) does it page past them.
 type keyset struct {
 	since time.Time
-	skip  int
+	seen  map[string]bool // the keys of exactly that time read already
+	stuck bool
 }
 
-// next moves on past a page; times are the page's, in its order.
-func (k *keyset) next(times []time.Time) {
+func newKeyset(since time.Time) *keyset { return &keyset{since: since, seen: map[string]bool{}} }
+
+// start is the offset of the next page.
+func (k *keyset) start() int {
+	if k.stuck {
+		return len(k.seen)
+	}
+	return 0
+}
+
+// next moves on past a page: its keys and times, in its order.
+func (k *keyset) next(keys []string, times []time.Time) {
 	newest := k.since
 	for _, at := range times {
 		if at.After(newest) {
 			newest = at
 		}
 	}
-	same := 0
-	for _, at := range times {
-		if at.Equal(newest) {
-			same++
+	moved := !newest.Equal(k.since)
+	if moved {
+		k.since, k.seen = newest, map[string]bool{}
+	}
+	fresh := false
+	for i, at := range times {
+		if at.Equal(newest) && !k.seen[keys[i]] {
+			k.seen[keys[i]], fresh = true, true
 		}
 	}
-	if newest.Equal(k.since) {
-		k.skip += same
-	} else {
-		k.since, k.skip = newest, same
-	}
+	k.stuck = !moved && !fresh
 }
 
 // earliest is the earlier of two times; zero is none.
@@ -239,10 +245,11 @@ func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.Medi
 		}
 		return it.State.LastViewedAt
 	}
-	k := keyset{since: since}
+	k := newKeyset(since)
 	var hold time.Time
 	for {
-		items, total, err := cl.ChangedSince(ctx, change, typ, k.since, mediaserver.Page{Start: k.skip, Size: scanPageSize})
+		start := k.start()
+		items, total, err := cl.ChangedSince(ctx, change, typ, k.since, mediaserver.Page{Start: start, Size: scanPageSize})
 		if err != nil {
 			return time.Time{}, time.Time{}, err
 		}
@@ -253,13 +260,12 @@ func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.Medi
 		for _, it := range missed {
 			hold = earliest(hold, changedAt(it))
 		}
-		read := k.skip + len(items)
-		times := make([]time.Time, 0, len(items))
+		keys, times := make([]string, 0, len(items)), make([]time.Time, 0, len(items))
 		for _, it := range items {
-			times = append(times, changedAt(it))
+			keys, times = append(keys, it.Key), append(times, changedAt(it))
 		}
-		k.next(times)
-		if len(items) == 0 || read >= total {
+		k.next(keys, times)
+		if len(items) == 0 || start+len(items) >= total {
 			return k.since, hold, nil
 		}
 	}
@@ -269,17 +275,18 @@ func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.Medi
 // the token is the owner's), oldest first, and stores the plays of linked
 // users page by page; the cursor moves on with every page.
 func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.MediaPollTarget) error {
-	k := keyset{since: t.HistoryCursor}
+	k := newKeyset(t.Cursors[store.CursorHistory])
 	var hold time.Time // the earliest play whose item could not be stored
 	for {
-		plays, total, err := cl.PlaysSince(ctx, k.since, "", mediaserver.Page{Start: k.skip, Size: scanPageSize})
+		start := k.start()
+		plays, total, err := cl.PlaysSince(ctx, k.since, "", mediaserver.Page{Start: start, Size: scanPageSize})
 		if err != nil {
 			return err
 		}
 		seen := make([]store.MediaPlaySeen, 0, len(plays))
-		times := make([]time.Time, 0, len(plays))
+		keys, times := make([]string, 0, len(plays)), make([]time.Time, 0, len(plays))
 		for _, p := range plays {
-			times = append(times, p.ViewedAt)
+			keys, times = append(keys, p.ID), append(times, p.ViewedAt)
 			if p.Type != mediaserver.TypeMovie && p.Type != mediaserver.TypeEpisode {
 				continue
 			}
@@ -292,16 +299,15 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 		for _, p := range missed {
 			hold = earliest(hold, p.ViewedAt)
 		}
-		read := k.skip + len(plays)
-		k.next(times)
+		k.next(keys, times)
 		cursor := k.since
 		if !hold.IsZero() && hold.Before(cursor) {
 			cursor = hold // read again from there next time
 		}
-		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{History: cursor}, time.Time{}); err != nil {
+		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{store.CursorHistory: cursor}, time.Time{}); err != nil {
 			return storeError{err}
 		}
-		if len(plays) == 0 || read >= total {
+		if len(plays) == 0 || start+len(plays) >= total {
 			return nil
 		}
 	}

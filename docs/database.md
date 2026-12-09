@@ -302,8 +302,10 @@ erDiagram
         TEXT connection_type "local | remote | relay"
         TEXT checked_at
         TEXT error "NULL | unreachable | address_not_allowed | wrong_server | token_refused"
-        TEXT state_cursor "newest lastViewedAt read"
-        TEXT rating_cursor "newest lastRatedAt read"
+        TEXT movie_viewed_cursor "newest lastViewedAt read"
+        TEXT episode_viewed_cursor
+        TEXT movie_rated_cursor "newest lastRatedAt read"
+        TEXT show_rated_cursor
         TEXT history_cursor "newest viewedAt read (owner)"
         TEXT polled_at
     }
@@ -1009,20 +1011,20 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | `connection_type` | TEXT | `local` \| `remote` \| `relay` | where that address is |
 | `checked_at` | TEXT | not null | when it was last checked |
 | `error` | TEXT | `NULL` \| `unreachable` \| `address_not_allowed` \| `wrong_server` \| `token_refused` | why it can't be read: no address answered; only plain http outside the user's own networks; another server answered; the server refused the token |
-| `state_cursor` | TEXT | | the poll's cursor of what the account started, finished or marked watched: the newest `lastViewedAt` it read, asked again inclusively (`lastViewedAt>=`); `NULL` = never read, so everything is read. Added in `0026_watch_history.sql` |
-| `rating_cursor` | TEXT | | the same for ratings (`lastRatedAt>=`). Added in `0026_watch_history.sql` |
+| `movie_viewed_cursor`, `episode_viewed_cursor` | TEXT | | the poll's cursors of the movies and of the episodes the account started, finished or marked watched: the newest `lastViewedAt` each read got to, asked again inclusively (`lastViewedAt>=`); `NULL` = never read, so everything is read. Added in `0026_watch_history.sql` |
+| `movie_rated_cursor`, `show_rated_cursor` | TEXT | | the same for the movies and the shows it rated (`lastRatedAt>=`). Added in `0026_watch_history.sql` |
 | `history_cursor` | TEXT | | only on the server owner's row: the newest `viewedAt` of the server's history read with the owner's token (every account's plays); `NULL` = the whole history is read. Added in `0026_watch_history.sql` |
 | `polled_at` | TEXT | | when the poll last read the server with this account (it starts every five minutes, and with every sync). Added in `0026_watch_history.sql` |
 
-Each read is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the list while it is read would make an offset skip another). `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; `state_cursor` and `rating_cursor` once all of their reads are done. A read that fails leaves its cursor (the history's at the last page stored; the state's or the rating's where it was, while one that finished before has moved on), and the next poll reads it again from there (what was stored is recognised). A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
+Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the list while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
 Index `media_server_access_account` on `account_id`.
 
 Example row:
 
-| server_id | account_id | token_sealed | connection | connection_type | checked_at | error | state_cursor | rating_cursor | history_cursor | polled_at |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T20:41:00.000Z` | `2026-03-02T21:40:00.000Z` | `2026-12-08T20:41:00.000Z` | `2026-12-08T21:00:00.000Z` |
+| server_id | account_id | token_sealed | connection | connection_type | checked_at | error | movie_viewed_cursor | episode_viewed_cursor | movie_rated_cursor | show_rated_cursor | history_cursor | polled_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-05T22:10:00.000Z` | `2026-12-08T20:41:00.000Z` | `2026-03-02T21:40:00.000Z` | `NULL` | `2026-12-08T20:41:00.000Z` | `2026-12-08T21:00:00.000Z` |
 
 ### `media_libraries` — libraries of a server
 
@@ -1156,7 +1158,7 @@ How plays are found ([media-servers.md](media-servers.md#sync-rules)), so that o
 | `play_number` | INTEGER | | counted from the state: the `viewCount` this play reached; `NULL` for a play read only from the history |
 | `external_key` | TEXT | not null, unique with `user_id` and `server_machine_id` | `h:<history row id>` or `rk:<ratingKey>:<viewCount>` |
 
-Indexes: `watch_events_title` on `user_id, title_type, tmdb_id, watched_at` (a title's page); `watch_events_item` on `user_id, server_machine_id, item_key`; `watch_events_unmatched` on `server_id, item_key` where `tmdb_id` is `NULL`.
+Indexes: `watch_events_title` on `user_id, title_type, tmdb_id, watched_at` (a title's page); `watch_events_item` on `user_id, server_machine_id, item_key, play_number`; `watch_events_unmatched` on `server_machine_id, item_key` where `tmdb_id` is `NULL`.
 
 Example rows:
 
