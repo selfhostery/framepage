@@ -17,7 +17,7 @@ function Brand({ onNavigate, iconOnly, narrowIcon }: { onNavigate?: () => void; 
   return (
     <Link to="/" onClick={onNavigate} aria-label={iconOnly || narrowIcon ? 'Framepage' : undefined} className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-lg font-extrabold tracking-tight">
       <Logo size={30} />
-      {!iconOnly && <span className={narrowIcon ? 'max-[419px]:hidden' : undefined}>Framepage</span>}
+      {!iconOnly && <span className={narrowIcon ? 'max-[420px]:hidden' : undefined}>Framepage</span>}
     </Link>
   )
 }

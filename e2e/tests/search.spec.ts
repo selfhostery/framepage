@@ -21,6 +21,31 @@ const row = (page: Page, title: string) => results(page).getByRole('option').fil
 const myList = (page: Page, name = 'My list') => page.getByRole('list', { name })
 const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'added to your list' })
 
+// The edges are the same everywhere: under 600 px the hint is short, the "/" is gone and the padding is tight;
+// under 420 px the logo has no name. At exactly 600 and 420 px the other side applies.
+test.describe('the edges of the phone layout', () => {
+  const edges = [
+    { width: 599, phone: true, name: true },
+    { width: 600, phone: false, name: true },
+    { width: 419, phone: true, name: false },
+    { width: 420, phone: true, name: true },
+  ]
+  for (const { width, phone, name } of edges) {
+    test(`at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await signInAs(page, 'searcher')
+      await page.goto('/')
+      const input = page.getByRole('combobox')
+      await expect(input).toBeVisible()
+      const hint = await input.getAttribute('placeholder')
+      expect(hint === 'Search').toBe(phone)
+      expect(await input.evaluate((el) => getComputedStyle(el).paddingRight)).toBe(phone ? '8px' : '40px')
+      await expect(page.locator('header kbd')).toBeVisible({ visible: !phone })
+      await expect(page.locator('header').getByText('Framepage')).toBeVisible({ visible: name && width < 600 })
+    })
+  }
+})
+
 // On a phone the hint of the field is short, so that it fits whole beside the logo and the avatar.
 for (const locale of ['ru-RU', 'en-US']) {
   test.describe(`the hint of the field on a phone, ${locale}`, () => {

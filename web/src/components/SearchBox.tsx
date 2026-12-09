@@ -32,7 +32,7 @@ export function SearchBox({ user }: { user: User }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // On a phone the field is narrow (the logo and the avatar share the bar): a short hint fits whole.
-  const phone = useMediaQuery('(max-width: 599px)')
+  const phone = useMediaQuery('(width < 600px)')
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -126,7 +126,7 @@ export function SearchBox({ user }: { user: User }) {
 
   return (
     // On a phone the list is as wide as the top bar (its nearest positioned ancestor), not as the field beside the logo and the avatar.
-    <div ref={boxRef} className="group/search relative w-full min-w-0 max-[599px]:static">
+    <div ref={boxRef} className="group/search relative w-full min-w-0 max-[600px]:static">
       <div className="relative">
       <Search aria-hidden="true" strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-muted" />
       <input
@@ -148,19 +148,19 @@ export function SearchBox({ user }: { user: User }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 max-[599px]:pr-2 max-[599px]:pl-9 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-focus focus:bg-surface focus:ring-3 focus:ring-focus/50 [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 max-[600px]:pr-2 max-[600px]:pl-9 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-focus focus:bg-surface focus:ring-3 focus:ring-focus/50 [&::-webkit-search-cancel-button]:hidden"
       />
       {!q && (
         <kbd
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-3 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-md border border-line px-1.5 font-sans text-xs font-semibold text-muted group-focus-within/search:hidden max-[599px]:hidden"
+          className="pointer-events-none absolute top-1/2 right-3 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-md border border-line px-1.5 font-sans text-xs font-semibold text-muted group-focus-within/search:hidden max-[600px]:hidden"
         >
           /
         </kbd>
       )}
       </div>
       {open && q.trim() && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] max-[599px]:inset-x-2 overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl">
+        <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] max-[600px]:inset-x-2 overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl">
           {/* Beside the listbox, not in it: a listbox holds only options. */}
           <TypeSwitch
             value={type}
