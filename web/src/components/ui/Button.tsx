@@ -13,7 +13,7 @@ const buttonVariants = cva(
       variant: {
         primary: 'bg-primary text-primary-fg hover:brightness-110 active:brightness-90',
         secondary: 'bg-raised text-text hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--raised))] active:bg-[color-mix(in_srgb,var(--text)_22%,var(--raised))]',
-        ghost: 'bg-transparent text-text ring-1 ring-line ring-inset hover:bg-text/10 active:bg-text/20',
+        ghost: 'bg-transparent text-text ring-1 ring-line ring-inset hover:bg-text/5 hover:ring-text/30 active:bg-text/[0.07] active:ring-text/40 active:scale-[0.98] motion-reduce:active:scale-100',
         danger: 'bg-danger text-bg hover:brightness-110 active:brightness-90',
       },
       size: {

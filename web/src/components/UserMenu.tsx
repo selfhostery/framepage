@@ -26,7 +26,7 @@ export function UserMenu({ user }: { user: User }) {
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         aria-label={t('menu.open')}
-        className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-full text-sm font-semibold cursor-pointer hover:bg-text/10 active:bg-text/20 data-[state=open]:bg-text/10 min-[1024px]:pr-3"
+        className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-full text-sm font-semibold cursor-pointer hover:bg-text/10 active:bg-text/20 data-[state=open]:bg-text/10 data-[state=open]:active:bg-text/20 min-[1024px]:pr-3"
       >
         <span className="grid size-11 place-items-center">
           <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-raised text-sm font-bold text-text">
