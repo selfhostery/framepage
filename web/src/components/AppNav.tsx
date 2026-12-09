@@ -12,11 +12,12 @@ type Icon = ComponentType<LucideProps>
 
 const activeClass = 'bg-[color-mix(in_oklab,var(--amber)_14%,transparent)] text-accent-text hover:bg-[color-mix(in_oklab,var(--amber)_14%,transparent)]'
 
-function Brand({ onNavigate, iconOnly }: { onNavigate?: () => void; iconOnly?: boolean }) {
+// narrowIcon: on a very narrow phone only the logo, so the search beside it keeps room for its hint.
+function Brand({ onNavigate, iconOnly, narrowIcon }: { onNavigate?: () => void; iconOnly?: boolean; narrowIcon?: boolean }) {
   return (
-    <Link to="/" onClick={onNavigate} aria-label={iconOnly ? 'Framepage' : undefined} className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-lg font-extrabold tracking-tight">
+    <Link to="/" onClick={onNavigate} aria-label={iconOnly || narrowIcon ? 'Framepage' : undefined} className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-lg font-extrabold tracking-tight">
       <Logo size={30} />
-      {!iconOnly && <span>Framepage</span>}
+      {!iconOnly && <span className={narrowIcon ? 'max-[419px]:hidden' : undefined}>Framepage</span>}
     </Link>
   )
 }

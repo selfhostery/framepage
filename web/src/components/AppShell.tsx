@@ -28,7 +28,7 @@ export function AppShell({ user }: { user: User }) {
             {/* The search is a pill in the middle of the bar, as in most media apps; the account sits in the right corner. */}
             <div className="flex items-center gap-3 px-4 py-2 min-[600px]:grid min-[600px]:grid-cols-[1fr_minmax(0,34rem)_1fr] min-[600px]:px-6">
               <div className="min-[600px]:hidden">
-                <Brand />
+                <Brand narrowIcon />
               </div>
               <div className="hidden min-[600px]:block" />
               <div className="min-w-0 flex-1">

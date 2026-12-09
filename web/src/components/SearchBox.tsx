@@ -9,6 +9,7 @@ import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { Poster } from './Poster'
 import { StatusChip } from './StatusChip'
 import { Search } from 'lucide-react'
@@ -30,6 +31,8 @@ export function SearchBox({ user }: { user: User }) {
   const [type, setType] = useState<SearchType>('all')
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // On a phone the field is narrow (the logo and the avatar share the bar): a short hint fits whole.
+  const phone = useMediaQuery('(max-width: 599px)')
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -135,7 +138,7 @@ export function SearchBox({ user }: { user: User }) {
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
         aria-label={t('search.label')}
-        placeholder={t('search.placeholder')}
+        placeholder={t(phone ? 'search.placeholderShort' : 'search.placeholder')}
         autoComplete="off"
         value={q}
         onChange={(e) => {
@@ -145,7 +148,7 @@ export function SearchBox({ user }: { user: User }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-focus focus:bg-surface focus:ring-3 focus:ring-focus/50 [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-full border border-transparent bg-text/[0.07] pr-10 pl-10 max-[599px]:pr-2 max-[599px]:pl-9 text-[15px] text-text outline-none placeholder:text-muted hover:bg-text/10 focus:border-focus focus:bg-surface focus:ring-3 focus:ring-focus/50 [&::-webkit-search-cancel-button]:hidden"
       />
       {!q && (
         <kbd
