@@ -73,7 +73,8 @@ func (s *Service) Syncing(userID int64) bool {
 }
 
 // SyncLoop syncs, until ctx ends, the accounts whose last sync is older than
-// interval (checked at start and every check) and the users who asked.
+// interval (checked at start and every check) and the users who asked, and
+// polls every account (PollEvery should be check).
 func (s *Service) SyncLoop(ctx context.Context, log *slog.Logger, check, interval time.Duration) {
 	s.syncInit()
 	tick := time.NewTicker(check)
@@ -90,7 +91,8 @@ func (s *Service) SyncLoop(ctx context.Context, log *slog.Logger, check, interva
 }
 
 // SyncDue runs one round: first the users who asked, then every account
-// whose last sync is older than interval. Tests call it directly.
+// whose last sync is older than interval, then the poll of the accounts not
+// polled for a while (PollDue). Tests call it directly.
 func (s *Service) SyncDue(ctx context.Context, log *slog.Logger, interval time.Duration) {
 	s.syncInit()
 	r := &round{scanned: map[libraryRef]bool{}}
@@ -109,6 +111,8 @@ func (s *Service) SyncDue(ctx context.Context, log *slog.Logger, interval time.D
 		s.syncAccount(ctx, log, r, a)
 		s.syncAsked(ctx, log, r)
 	}
+	// Then the poll of everyone not read just now.
+	s.PollDue(ctx, log)
 }
 
 // syncAsked syncs the users who pressed "Sync now", one after another.
@@ -218,6 +222,12 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		r.scanned[ref] = true
 	}
 	s.matchPending(ctx, log)
+	if ctx.Err() != nil {
+		return
+	}
+	// What the account did, with the items just read; and the hourly check
+	// of what still has a rating or a progress.
+	s.pollAccount(ctx, log, a, s.now().Add(time.Hour), true)
 	if ctx.Err() != nil {
 		return
 	}

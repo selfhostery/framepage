@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Kind, KindFilter } from '../lib/kinds'
-import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type Status, type Video } from './catalog'
+import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches } from './catalog'
 import { ApiError, api, post } from './client'
 
 /** One season in a series' answer. */
@@ -77,6 +77,12 @@ export interface Series extends MovieSummary {
   videoCount: number
   /** The media servers the user can open where the whole series is; empty when none, and when access can't be known for sure. */
   onServers: OnServer[]
+  /** The user's own rating of the series in Plex; null when none. */
+  serverRating: ServerRating | null
+  /** The newest episode in progress in Plex; null when none. */
+  serverProgress: ServerProgress | null
+  /** The plays of its episodes their media servers reported. */
+  watches: Watches
   /** In number order: Specials (0) first. */
   seasons: SeasonSummary[]
   progress: Progress
@@ -95,6 +101,8 @@ export interface Episode {
   kind: string | null
   /** When the user marked it; null when not watched. */
   watchedAt: string | null
+  /** A play of it in progress in Plex; null when none. */
+  serverProgress: ServerProgress | null
 }
 
 /** One season with its episodes (`GET /series/{id}/seasons/{n}`). */

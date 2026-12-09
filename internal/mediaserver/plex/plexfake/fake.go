@@ -50,6 +50,8 @@ type server struct {
 	shared  map[string][]string
 	states  map[string]map[string]*state // account → item key → state
 	history []historyRow
+	// lastHistory is the id of the newest history row, kept when the history is cleared.
+	lastHistory int
 }
 
 type state struct {

@@ -100,6 +100,11 @@ type seriesJSON struct {
 	Progress         *progressJSON       `json:"progress"`
 	// OnServers: see movieJSON; for a series, the whole series.
 	OnServers []onServerJSON `json:"onServers"`
+	// See movieJSON: the series' rating there; the newest episode in
+	// progress; the plays of its episodes.
+	ServerRating   *serverRatingJSON   `json:"serverRating"`
+	ServerProgress *serverProgressJSON `json:"serverProgress"`
+	Watches        watchesJSON         `json:"watches"`
 }
 
 // episodeJSON is one episode of a season.
@@ -115,6 +120,9 @@ type episodeJSON struct {
 	Kind        *string  `json:"kind"` // standard, finale, mid_season
 	// WatchedAt is when the user marked it watched; null when they haven't.
 	WatchedAt *time.Time `json:"watchedAt"`
+	// ServerProgress is a play of it in progress on the user's media
+	// servers; null when none.
+	ServerProgress *serverProgressJSON `json:"serverProgress"`
 }
 
 // seasonJSON is GET /api/series/{id}/seasons/{number}.
@@ -170,11 +178,13 @@ func toSeriesJSON(p catalog.SeriesPreview, lang string) seriesJSON {
 		VoteAverage: t.VoteAverage, VoteCount: t.VoteCount, IMDbID: t.IMDbID,
 		PosterCustom: t.PosterChoices[lang] != "",
 		Cast:         toSeriesCastJSON(sum.Cast), Makers: toMakersJSON(sum.Makers), CastCount: sum.CastCount, CrewCount: sum.CrewCount,
-		Trailer:    toTrailerJSON(catalog.MainTrailer(p.Videos, lang, t.OriginalLanguage)),
-		VideoCount: len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
-		Seasons:    make([]seasonSummaryJSON, 0, len(p.Seasons)),
-		Progress:   toProgressJSON(p.Progress, p.UpNext, lang),
-		OnServers:  toOnServersJSON(p.OnServers),
+		Trailer:      toTrailerJSON(catalog.MainTrailer(p.Videos, lang, t.OriginalLanguage)),
+		VideoCount:   len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
+		Seasons:      make([]seasonSummaryJSON, 0, len(p.Seasons)),
+		Progress:     toProgressJSON(p.Progress, p.UpNext, lang),
+		OnServers:    toOnServersJSON(p.OnServers),
+		ServerRating: toServerRatingJSON(p.Server.Rating), ServerProgress: toServerProgressJSON(p.Server.Progress),
+		Watches: toWatchesJSON(p.Server),
 	}
 	for _, se := range p.Seasons {
 		sj := toSeasonSummaryJSON(se, lang)
@@ -246,6 +256,9 @@ func (s *server) handleSeason(w http.ResponseWriter, r *http.Request) {
 		if at, ok := v.Watched[e.ID]; ok {
 			ej.WatchedAt = &at
 			out.WatchedCount++
+		}
+		if p, ok := v.ServerProgress[e.Number]; ok {
+			ej.ServerProgress = toServerProgressJSON(&p)
 		}
 		out.Episodes = append(out.Episodes, ej)
 	}

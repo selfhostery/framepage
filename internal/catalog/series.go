@@ -28,6 +28,9 @@ type SeriesPreview struct {
 	Videos  []store.Video     // MainTrailer and VideosIn pick from them
 	// OnServers are the servers the user can open where the whole series is.
 	OnServers []ServerLink
+	// Server is what the user did with it on their media servers (see
+	// Preview); the progress is of an episode.
+	Server store.TitleServerInfo
 	// Progress is the user's, with the up next episode's texts in UpNext;
 	// SeasonWatched counts their watched episodes per season number.
 	Progress      Progress
@@ -41,6 +44,9 @@ type SeasonView struct {
 	Season   store.Season
 	Episodes []store.Episode
 	Watched  map[int64]time.Time // by episode id
+	// ServerProgress is the user's plays in progress on their media
+	// servers, by episode number.
+	ServerProgress map[int]store.ServerProgress
 }
 
 // Series returns a series by its public id for the series page. A series the
@@ -74,6 +80,9 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 		return SeriesPreview{}, err
 	}
 	if p.OnServers, err = s.onServers(ctx, userID, t); err != nil {
+		return SeriesPreview{}, err
+	}
+	if p.Server, err = s.Store.TitleServerInfo(ctx, userID, store.TitleTypeSeries, t.TMDBID); err != nil {
 		return SeriesPreview{}, err
 	}
 	p.Entry, p.Progress = w.Entry, w.Progress
@@ -121,7 +130,11 @@ func (s *Service) Season(ctx context.Context, userID int64, publicID string, num
 	if err != nil {
 		return SeasonView{}, err
 	}
-	return SeasonView{Title: t, Season: seasons[i], Episodes: eps, Watched: w[t.ID]}, nil
+	progress, err := s.Store.EpisodeServerProgress(ctx, userID, t.TMDBID, number)
+	if err != nil {
+		return SeasonView{}, err
+	}
+	return SeasonView{Title: t, Season: seasons[i], Episodes: eps, Watched: w[t.ID], ServerProgress: progress}, nil
 }
 
 // SeriesCredits returns the full credits of a series in the catalog. It never

@@ -86,6 +86,50 @@ export interface Movie extends MovieSummary {
   videoCount: number
   /** The media servers the user can open where it is; empty when none, and when access can't be known for sure. */
   onServers: OnServer[]
+  /** The user's own rating in Plex (never copied into theirs here); null when none. */
+  serverRating: ServerRating | null
+  /** A play in progress in Plex; null when none. */
+  serverProgress: ServerProgress | null
+  /** The plays their media servers reported. */
+  watches: Watches
+}
+
+/** The user's rating on a media server: 0 to 10, halves kept; with several servers, the one rated last. */
+export interface ServerRating {
+  value: number
+  server: string
+  ratedAt: string | null
+}
+
+/** A play started on a media server and not finished. For a series: its newest episode in progress (season and episode set). */
+export interface ServerProgress {
+  percent: number
+  /** Seconds. */
+  position: number
+  /** Seconds. */
+  duration: number
+  server: string
+  at: string | null
+  season: number | null
+  episode: number | null
+  /** It was watched before. */
+  rewatch: boolean
+}
+
+/** The plays of a title the user's media servers reported: how many, the newest, and the newest 20 plays, newest first. */
+export interface Watches {
+  count: number
+  lastAt: string | null
+  lastServer: string | null
+  plays: WatchPlay[]
+}
+
+export interface WatchPlay {
+  at: string
+  server: string
+  /** An episode's season and number; null for a movie. */
+  season: number | null
+  episode: number | null
 }
 
 /** A media server that has a title: its name, its kind and the address that opens the title there. */

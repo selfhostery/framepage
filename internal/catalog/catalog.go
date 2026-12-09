@@ -84,6 +84,8 @@ type Store interface {
 	// What is on the media servers the user can open (docs/media-servers.md).
 	MediaOnServers(ctx context.Context, userID int64, titleType string, tmdbID int) ([]store.MediaOnServer, error)
 	MediaOnServerTitles(ctx context.Context, userID int64, titleType string) (map[int64]bool, bool, error)
+	TitleServerInfo(ctx context.Context, userID int64, titleType string, tmdbID int) (store.TitleServerInfo, error)
+	EpisodeServerProgress(ctx context.Context, userID int64, seriesTMDBID, season int) (map[int]store.ServerProgress, error)
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
@@ -339,6 +341,9 @@ type Preview struct {
 	FranchiseKnown map[int]store.KnownTMDB
 	// OnServers are the servers the user can open where the movie is.
 	OnServers []ServerLink
+	// Server is what the user did with it on their media servers: Plex's
+	// rating and progress, and the plays (from the local database only).
+	Server store.TitleServerInfo
 }
 
 // ServerLink is a media server where a title is, with the address that opens
@@ -473,6 +478,9 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 		}
 	}
 	if p.OnServers, err = s.onServers(ctx, userID, t); err != nil {
+		return Preview{}, err
+	}
+	if p.Server, err = s.Store.TitleServerInfo(ctx, userID, store.TitleTypeMovie, t.TMDBID); err != nil {
 		return Preview{}, err
 	}
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)

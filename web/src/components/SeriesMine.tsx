@@ -17,6 +17,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { OnYourServer } from './ServerBits'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
+import { PlexProgress, PlexRating, WatchHistory } from './WatchBits'
 import { Button } from './ui/Button'
 import { FormError } from './ui/FormError'
 
@@ -121,6 +122,13 @@ export function SeriesMine({ series: s }: { series: Series }) {
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted">{t('series.notInList')}</p>
+          <PlexRating rating={s.serverRating} />
+          <div className="w-full empty:hidden">
+            <PlexProgress progress={s.serverProgress} />
+          </div>
+          <div className="w-full empty:hidden">
+            <WatchHistory watches={s.watches} series />
+          </div>
           <FormError>{adding.error}</FormError>
           {adding.pending ? (
             <p role="status" className="text-sm font-semibold text-muted">
@@ -213,6 +221,7 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
         </span>
         <StatusSelect value={entry.status} options={SERIES_STATUSES} labelId="mine-status" onChange={editing.changeStatus} />
       </div>
+      <PlexProgress progress={s.serverProgress} />
       <div className="flex flex-col gap-2">
         <span id="mine-rating" className="text-sm font-semibold">
           {t('movie.myRating')}
@@ -220,9 +229,18 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
         {entry.status === 'planning' ? (
           <p className="text-sm text-muted">{t('movie.rateAfterWatching')}</p>
         ) : (
-          <StarRating value={entry.rating} labelId="mine-rating" saving={editing.saving} onChange={(v) => editing.patch({ rating: v })} />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <StarRating value={entry.rating} labelId="mine-rating" saving={editing.saving} onChange={(v) => editing.patch({ rating: v })} />
+            <PlexRating rating={s.serverRating} />
+          </div>
+        )}
+        {entry.status === 'planning' && (
+          <div className="empty:hidden">
+            <PlexRating rating={s.serverRating} />
+          </div>
         )}
       </div>
+      <WatchHistory watches={s.watches} series />
       <div className="flex flex-col items-start gap-2 border-t border-line pt-4 text-[13px]">
         <span className="text-muted">{t('movie.addedOn', { date: new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(entry.addedAt)) })}</span>
         <button

@@ -1865,6 +1865,15 @@ paths:
                     - { id: n8q90q3jgz, title: Example movie, year: 2014, posterPath: /example.jpg, entry: null }
                 onServers:
                   - { name: Example Server, kind: plex, url: "https://app.plex.tv/desktop/#!/server/abcdef0123456789/details?key=%2Flibrary%2Fmetadata%2F42" }
+                serverRating: { value: 9, server: Example Server, ratedAt: "2026-03-02T21:40:00.000Z" }
+                serverProgress: { percent: 42, position: 4260, duration: 10140, server: Example Server, at: "2026-12-05T22:10:00.000Z", season: null, episode: null, rewatch: true }
+                watches:
+                  count: 2
+                  lastAt: "2025-03-12T20:15:00.000Z"
+                  lastServer: Example Server
+                  plays:
+                    - { at: "2025-03-12T20:15:00.000Z", server: Example Server, season: null, episode: null }
+                    - { at: "2023-01-04T19:00:00.000Z", server: Example Server, season: null, episode: null }
                 entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
@@ -2056,6 +2065,14 @@ paths:
                   total: 19
                   upNext: { season: 1, episode: 5, name: Example episode, airDate: "2022-03-11", stillPath: /example-still.jpg }
                 onServers: []
+                serverRating: null
+                serverProgress: { percent: 18, position: 540, duration: 3000, server: Example Server, at: "2026-12-03T21:00:00.000Z", season: 1, episode: 5, rewatch: false }
+                watches:
+                  count: 1
+                  lastAt: "2026-12-02T20:15:00.000Z"
+                  lastServer: Example Server
+                  plays:
+                    - { at: "2026-12-02T20:15:00.000Z", server: Example Server, season: 1, episode: 4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`)."
@@ -2110,7 +2127,7 @@ paths:
                 watchedCount: 1
                 overview: The first season.
                 episodes:
-                  - { number: 1, name: Example episode, overview: A short example., airDate: "2022-02-18", runtime: 57, stillPath: /example-still.jpg, voteAverage: 8.1, voteCount: 120, kind: standard, watchedAt: "2026-12-02T20:15:00.000Z" }
+                  - { number: 1, name: Example episode, overview: A short example., airDate: "2022-02-18", runtime: 57, stillPath: /example-still.jpg, voteAverage: 8.1, voteCount: 120, kind: standard, watchedAt: "2026-12-02T20:15:00.000Z", serverProgress: null }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`), or the series has no such season (`season_not_found`)."
@@ -3442,7 +3459,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, kinds, kindsManual, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount, onServers]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, kinds, kindsManual, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount, onServers, serverRating, serverProgress, watches]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -3538,6 +3555,9 @@ components:
         castCount: { type: integer, description: "How many different people are in the cast (an actor with two roles counts once, though the full list shows both roles)." }
         crewCount: { type: integer, description: How many different people are in the crew. }
         onServers: { $ref: "#/components/schemas/OnServers" }
+        serverRating: { $ref: "#/components/schemas/ServerRating" }
+        serverProgress: { $ref: "#/components/schemas/ServerProgress" }
+        watches: { $ref: "#/components/schemas/Watches" }
         franchise:
           description: |
             The franchise (TMDB's "collection") the movie belongs to, with all its
@@ -3567,6 +3587,73 @@ components:
           name: { type: string, description: The server's name. }
           kind: { type: string, enum: [plex], description: The kind of the media server. }
           url: { type: string, format: uri }
+
+    ServerRating:
+      description: |
+        The user's own rating on their media server (Plex), shown beside their
+        Framepage rating and never copied into it: 0 to 10, halves kept. With
+        several servers, the one rated last. It mirrors the server: changed or
+        removed there, changed or gone here (a removal is seen within an hour).
+        `null` when none. Read from the database, never from a server.
+      oneOf:
+        - type: "null"
+        - type: object
+          required: [value, server, ratedAt]
+          additionalProperties: false
+          properties:
+            value: { type: number, minimum: 0, maximum: 10 }
+            server: { type: string, description: The server's name. }
+            ratedAt: { type: [string, "null"], format: date-time }
+
+    ServerProgress:
+      description: |
+        A play in progress on the user's media server, started and not
+        finished: how far it got (`percent`, and `position` of `duration` in
+        seconds), on which server and when. For a series, the newest episode in
+        progress (`season`, `episode`); for a movie or an episode those are
+        `null`. `rewatch`: it was watched before. `null` when nothing is in
+        progress; gone when it is finished or marked unwatched there. Read from
+        the database, never from a server.
+      oneOf:
+        - type: "null"
+        - type: object
+          required: [percent, position, duration, server, at, season, episode, rewatch]
+          additionalProperties: false
+          properties:
+            percent: { type: integer, minimum: 0, maximum: 100 }
+            position: { type: integer, description: Seconds. }
+            duration: { type: integer, description: Seconds. }
+            server: { type: string }
+            at: { type: [string, "null"], format: date-time }
+            season: { type: [integer, "null"] }
+            episode: { type: [integer, "null"] }
+            rewatch: { type: boolean }
+
+    Watches:
+      type: object
+      description: |
+        The user's plays of the title that their media servers reported (for a
+        series, of its episodes), from every server together, each play once:
+        how many, the newest, and the newest 20 plays, newest first. A play
+        counts as the server counts it (Plex's own threshold). The server's name
+        is the one it had then. Read from the database, never from a server.
+      required: [count, lastAt, lastServer, plays]
+      additionalProperties: false
+      properties:
+        count: { type: integer }
+        lastAt: { type: [string, "null"], format: date-time }
+        lastServer: { type: [string, "null"] }
+        plays:
+          type: array
+          items:
+            type: object
+            required: [at, server, season, episode]
+            additionalProperties: false
+            properties:
+              at: { type: string, format: date-time }
+              server: { type: string }
+              season: { type: [integer, "null"], description: "An episode's season; `null` for a movie." }
+              episode: { type: [integer, "null"] }
 
     OnServerFlag:
       type: boolean
@@ -3941,7 +4028,7 @@ components:
 
     Episode:
       type: object
-      required: [number, name, overview, airDate, runtime, stillPath, voteAverage, voteCount, kind, watchedAt]
+      required: [number, name, overview, airDate, runtime, stillPath, voteAverage, voteCount, kind, watchedAt, serverProgress]
       additionalProperties: false
       properties:
         number: { type: integer }
@@ -3954,13 +4041,15 @@ components:
         voteCount: { type: [integer, "null"] }
         kind: { type: [string, "null"], description: "TMDB's episode type: standard, finale or mid_season." }
         watchedAt: { type: [string, "null"], format: date-time, description: "When the user marked it watched; `null` when they haven't." }
+        serverProgress: { $ref: "#/components/schemas/ServerProgress" }
 
     Series:
       type: object
       additionalProperties: false
       required: [id, title, originalTitle, year, posterPath, entry, tmdbId, firstAirDate, lastAirDate, nextAirDate, status, kind,
         seasonCount, episodeCount, episodeRuntime, genres, kinds, kindsManual, countries, originalLanguage, networks, companies, ageRating, overview,
-        backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons, progress, onServers]
+        backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons, progress, onServers,
+        serverRating, serverProgress, watches]
       description: A series with its details, in one language. Every field is always there; what is not known is `null` (or `[]`).
       properties:
         id: { $ref: "#/components/schemas/SeriesId" }
@@ -4019,6 +4108,9 @@ components:
             - type: "null"
         videoCount: { type: integer }
         onServers: { $ref: "#/components/schemas/OnServers" }
+        serverRating: { $ref: "#/components/schemas/ServerRating" }
+        serverProgress: { $ref: "#/components/schemas/ServerProgress" }
+        watches: { $ref: "#/components/schemas/Watches" }
         seasons: { type: array, items: { $ref: "#/components/schemas/SeasonSummary" } }
         progress: { $ref: "#/components/schemas/Progress" }
 

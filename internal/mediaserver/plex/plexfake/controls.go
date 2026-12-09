@@ -9,7 +9,7 @@ import (
 )
 
 // Control is the body of the test controls (POST /fake/plex/play, /rate,
-// /delete, /match, as JSON).
+// /unwatch, /delete, /match, /clear-history, as JSON).
 type Control struct {
 	Server  string `json:"server"`  // "home" or "other"
 	Account string `json:"account"` // "owner" or "friend" (plex.tv accounts); not for delete
@@ -51,6 +51,8 @@ func (f *Fake) controls(mux *http.ServeMux) {
 	}
 	control("play", (*Fake).Play)
 	control("rate", (*Fake).Rate)
+	control("unwatch", (*Fake).Unwatch)
+	control("clear-history", (*Fake).ClearHistory)
 	control("delete", (*Fake).Delete)
 	control("match", (*Fake).Match)
 }
@@ -125,7 +127,8 @@ func (f *Fake) Play(c Control) error {
 	st.viewCount++
 	st.viewOffset = 0
 	if !c.Manual {
-		row := historyRow{id: len(s.history) + 1, itemKey: it.key, it: *it, viewedAt: at, accountID: acct}
+		s.lastHistory++ // grows, also after the history is cleared
+		row := historyRow{id: s.lastHistory, itemKey: it.key, it: *it, viewedAt: at, accountID: acct}
 		if sh := s.items[it.show]; sh != nil {
 			row.showTitle = sh.title
 		}
@@ -152,6 +155,34 @@ func (f *Fake) Rate(c Control) error {
 	}
 	v := *c.Rating
 	st.rating, st.lastRatedAt = &v, f.at(c)
+	return nil
+}
+
+// Unwatch marks an item unwatched for the account, as Plex's unscrobble:
+// its view count, last view and progress go; the history keeps its rows.
+func (f *Fake) Unwatch(c Control) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, it, acct, err := f.target(c, true)
+	if err != nil {
+		return err
+	}
+	st := s.setState(acct, it.key)
+	st.viewCount, st.lastViewedAt, st.viewOffset = 0, 0, 0
+	return nil
+}
+
+// ClearHistory empties a server's watch history, as deleting it in Plex
+// does; the accounts' states (view counts, last views) stay. Only Server is
+// read.
+func (f *Fake) ClearHistory(c Control) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s := f.servers[c.Server]
+	if s == nil {
+		return errors.New("unknown server")
+	}
+	s.history = nil
 	return nil
 }
 
