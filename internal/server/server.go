@@ -140,7 +140,8 @@ func New(d Deps) http.Handler {
 	}
 	ms := d.Media
 	if ms == nil {
-		ms = &media.Service{Store: d.Store, Secrets: d.Secrets, PlexTVURL: d.Config.PlexTVURL, PlexAppURL: d.Config.PlexAppURL, Now: d.Now}
+		ms = &media.Service{Store: d.Store, Secrets: d.Secrets, PlexTVURL: d.Config.PlexTVURL, PlexAppURL: d.Config.PlexAppURL, Now: d.Now,
+			Matcher: movies}
 	}
 	s := &server{Deps: d, movies: movies, media: ms}
 
@@ -160,6 +161,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/me/media", s.requireUser(http.HandlerFunc(s.handleMedia)))
 	mux.Handle("POST /api/me/media/plex/pin", s.requireUser(http.HandlerFunc(s.handleStartPlexPIN)))
 	mux.Handle("POST /api/me/media/plex/pin/{id}", s.requireUser(http.HandlerFunc(s.handleCheckPlexPIN)))
+	mux.Handle("POST /api/me/media/sync", s.requireUser(http.HandlerFunc(s.handleSyncMedia)))
+	mux.Handle("GET /api/me/media/unmatched", s.requireUser(http.HandlerFunc(s.handleUnmatchedMedia)))
 	mux.Handle("POST /api/me/media/accounts/{id}/refresh", s.requireUser(http.HandlerFunc(s.handleRefreshMediaAccount)))
 	mux.Handle("DELETE /api/me/media/accounts/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteMediaAccount)))
 

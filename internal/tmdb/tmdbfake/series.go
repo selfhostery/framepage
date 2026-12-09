@@ -57,6 +57,7 @@ type FakeCrew struct {
 type FakeSeries struct {
 	ID                                int
 	IMDbID                            string
+	TVDBID                            int // 0 = unknown
 	OriginalName, OriginalLanguage    string
 	FirstAirDate, LastAirDate, Status string
 	Type                              string
@@ -105,7 +106,7 @@ func longSeasons(n int) []FakeSeason {
 // one request holds); Attack on Titan is Japanese with a Japanese trailer
 // TMDB gives only when that language is asked for.
 var SeriesList = []FakeSeries{
-	{ID: 95396, IMDbID: "tt11280740", OriginalName: "Severance", OriginalLanguage: "en",
+	{ID: 95396, IMDbID: "tt11280740", TVDBID: 371980, OriginalName: "Severance", OriginalLanguage: "en",
 		FirstAirDate: "2022-02-18", LastAirDate: "2025-03-21", Status: "Returning Series", Type: "Scripted",
 		Vote: 8.4, Votes: 2900, Countries: []string{"US"}, Companies: []string{"Red Hour Productions", "Fifth Season"},
 		Networks: []string{"Apple TV+"}, Ratings: map[string]string{"US": "TV-MA", "RU": "18+"},
@@ -290,17 +291,22 @@ func seriesSearchJSON(query, lang string) []map[string]any {
 	q := foldForSearch(query)
 	results := []map[string]any{}
 	for _, s := range SeriesList {
-		tx := s.text(lang)
 		if q == "" || !strings.Contains(foldForSearch(s.OriginalName+" "+s.RU.Name+" "+s.EN.Name), q) {
 			continue
 		}
-		results = append(results, map[string]any{
-			"id": s.ID, "name": tx.Name, "original_name": s.OriginalName, "original_language": s.OriginalLanguage,
-			"first_air_date": s.FirstAirDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
-			"overview": tx.Overview, "vote_average": s.Vote, "vote_count": s.Votes, "origin_country": s.Countries, "genre_ids": []int{},
-		})
+		results = append(results, seriesResultJSON(s, lang))
 	}
 	return results
+}
+
+// seriesResultJSON is a series as search and find list it.
+func seriesResultJSON(s FakeSeries, lang string) map[string]any {
+	tx := s.text(lang)
+	return map[string]any{
+		"id": s.ID, "name": tx.Name, "original_name": s.OriginalName, "original_language": s.OriginalLanguage,
+		"first_air_date": s.FirstAirDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
+		"overview": tx.Overview, "vote_average": s.Vote, "vote_count": s.Votes, "origin_country": s.Countries, "genre_ids": []int{},
+	}
 }
 
 func registerSeries(mux *http.ServeMux) {

@@ -649,3 +649,17 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		}
 	})
 }
+
+func (f *flakyStore) MediaUnmatchedCount(ctx context.Context, userID int64) (int, error) {
+	if f.failing("MediaUnmatchedCount") {
+		return 0, errDiskOnFire
+	}
+	return f.DataStore.MediaUnmatchedCount(ctx, userID)
+}
+
+func (f *flakyStore) UnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error) {
+	if f.failing("UnmatchedMediaItems") {
+		return nil, 0, errDiskOnFire
+	}
+	return f.DataStore.UnmatchedMediaItems(ctx, userID)
+}

@@ -9,7 +9,7 @@ import (
 )
 
 // Control is the body of the test controls (POST /fake/plex/play, /rate,
-// /delete, as JSON).
+// /delete, /match, as JSON).
 type Control struct {
 	Server  string `json:"server"`  // "home" or "other"
 	Account string `json:"account"` // "owner" or "friend" (plex.tv accounts); not for delete
@@ -22,6 +22,12 @@ type Control struct {
 	Rating *float64 `json:"rating"`
 	// At is the Unix time of the play or the rating; 0 for now.
 	At int64 `json:"at"`
+	// Match: the item's new guid ("" for "local://<key>", as Plex has for an
+	// item it couldn't match), its Guid list (empty: none) and, when given,
+	// its year (0: none).
+	GUID  string   `json:"guid"`
+	GUIDs []string `json:"guids"`
+	Year  *int     `json:"year"`
 }
 
 func (f *Fake) controls(mux *http.ServeMux) {
@@ -46,6 +52,7 @@ func (f *Fake) controls(mux *http.ServeMux) {
 	control("play", (*Fake).Play)
 	control("rate", (*Fake).Rate)
 	control("delete", (*Fake).Delete)
+	control("match", (*Fake).Match)
 }
 
 // controlError answers a refused control in the project's error shape.
@@ -173,6 +180,34 @@ func (f *Fake) Delete(c Control) error {
 		if gone[s.history[i].itemKey] {
 			s.history[i].itemKey = ""
 		}
+	}
+	return nil
+}
+
+// Match changes what Plex says an item is, as "Fix Match" or "Unmatch" in
+// Plex would (or an old agent, whose guid names one id and which has no Guid
+// list): its guid, its outside ids and, when given, its year. A movie or a
+// show only.
+func (f *Fake) Match(c Control) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, it, _, err := f.target(c, false)
+	if err != nil {
+		return err
+	}
+	if it.typ == "episode" {
+		return errors.New("match a movie or a show, not an episode")
+	}
+	if c.Year != nil && *c.Year < 0 {
+		return errors.New("year is 0 or more")
+	}
+	it.guid = c.GUID
+	if it.guid == "" {
+		it.guid = "local://" + it.key
+	}
+	it.guids = append([]string(nil), c.GUIDs...)
+	if c.Year != nil {
+		it.year = *c.Year
 	}
 	return nil
 }

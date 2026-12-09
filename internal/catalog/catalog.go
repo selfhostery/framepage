@@ -174,6 +174,7 @@ type TMDB interface {
 	Collection(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Collection, error)
 	Series(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Series, error)
 	SeriesVideos(ctx context.Context, key tmdb.Key, id int, langs ...string) ([]tmdb.Video, error)
+	Find(ctx context.Context, key tmdb.Key, source, id, lang string) (tmdb.Found, error)
 }
 
 // Opener decrypts the stored TMDB key (*secret.Box).

@@ -17,6 +17,8 @@ erDiagram
     media_servers ||--o{ media_libraries : "has"
     media_server_access ||--o{ media_library_access : "with"
     media_libraries ||--o{ media_library_access : "opened through"
+    media_libraries ||--o{ media_items : "holds"
+    media_items |o--o{ media_items : "show of"
     users ||--o{ poster_choices : "picks posters"
     users ||--o{ episode_watches : "watched"
     episodes ||--o{ episode_watches : "is watched in"
@@ -278,6 +280,7 @@ erDiagram
         TEXT checked_at
         TEXT error "NULL | token_invalid"
         TEXT created_at
+        TEXT synced_at
     }
     media_servers {
         INTEGER id PK
@@ -303,11 +306,35 @@ erDiagram
         TEXT title
         TEXT type "movie | show"
         TEXT scanned_at
+        TEXT synced_at "items last read"
     }
     media_library_access {
         INTEGER server_id PK, FK
         TEXT library_key PK, FK
         INTEGER account_id PK, FK
+    }
+    media_items {
+        INTEGER id PK
+        INTEGER server_id FK "unique with external_key"
+        TEXT library_key FK
+        TEXT external_key "Plex ratingKey"
+        TEXT type "movie | show | episode"
+        TEXT guid
+        INTEGER tmdb_id
+        TEXT imdb_id
+        INTEGER tvdb_id
+        TEXT title
+        INTEGER year
+        TEXT file
+        INTEGER show_item_id FK "an episode's show"
+        INTEGER season
+        INTEGER number
+        TEXT match "NULL | ids | found | search | none"
+        TEXT match_reason "NULL | no_ids | unknown_id | no_year | several"
+        TEXT match_hint "JSON candidates"
+        TEXT matched_at
+        TEXT added_at
+        TEXT seen_at
     }
     app_settings {
         TEXT key PK
@@ -322,7 +349,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -902,14 +929,17 @@ Added in `0022_media_servers.sql`. An account on a media service — a plex.tv a
 | `checked_at` | TEXT | | when its servers and libraries were last read; `NULL` = not yet |
 | `error` | TEXT | `NULL` \| `token_invalid` | `token_invalid`: plex.tv refused the token, the user signs in again (cleared by that sign-in) |
 | `created_at` | TEXT | not null | when the row was made |
+| `synced_at` | TEXT | | when its last sync ended (servers, libraries, matching; hourly and "Sync now"); `NULL` = never. Added in `0024_media_items.sql` |
 
 Indexes: `media_accounts_external` (unique) on `kind, external_id`; `media_accounts_user` on `user_id`.
 
+The sync reads only accounts that are the user's own link, accepted, with a token and no `error`, of a user who is not blocked (`users.blocked_at`).
+
 Example row:
 
-| id | kind | external_id | name | user_id | link | link_state | decided_at | token_sealed | checked_at | error | created_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `plex` | `1001` | `example_user` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` |
+| id | kind | external_id | name | user_id | link | link_state | decided_at | token_sealed | checked_at | error | created_at | synced_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `plex` | `1001` | `example_user` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` |
 
 ### `media_servers` — media servers
 
@@ -932,7 +962,7 @@ Example row:
 
 ### `media_server_access` — an account on a server
 
-Added in `0022_media_servers.sql`. Which account can open which server, with that server's token for the account and the address that answered. Written when the account's servers are read (after the sign-in, and on "Check again"); a server the account no longer sees loses its row.
+Added in `0022_media_servers.sql`. Which account can open which server, with that server's token for the account and the address that answered. Written when the account's servers are read (after the sign-in, on "Check again" and by every sync); a server the account no longer sees loses its row. A sync that is refused while it reads a library marks `error` too. While `error` is set, the account's libraries there are neither shown nor read nor used.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -964,16 +994,17 @@ Added in `0022_media_servers.sql`. The libraries of movies and shows on a server
 | `title` | TEXT | not null | `Movies` |
 | `type` | TEXT | not null, `movie` \| `show` | |
 | `scanned_at` | TEXT | | when the server last scanned it |
+| `synced_at` | TEXT | | when Framepage last read all its items; `NULL` = not yet. Added in `0024_media_items.sql` |
 
 Example row:
 
-| server_id | key | uuid | title | type | scanned_at |
-|---|---|---|---|---|---|
-| 3 | `1` | `f1c1a0de-0001-4000-8000-000000000001` | `Movies` | `movie` | `2026-12-08T08:30:00.000Z` |
+| server_id | key | uuid | title | type | scanned_at | synced_at |
+|---|---|---|---|---|---|---|
+| 3 | `1` | `f1c1a0de-0001-4000-8000-000000000001` | `Movies` | `movie` | `2026-12-08T08:30:00.000Z` | `2026-12-08T09:00:05.000Z` |
 
 ### `media_library_access` — a library an account can open
 
-Added in `0022_media_servers.sql`. Written only from an exact source: the libraries the server lists for the account's own token. No row, no access. When a server doesn't answer, the rows from its last answer stay.
+Added in `0022_media_servers.sql`. Written only from an exact source: the libraries the server lists for the account's own token. No row, no access. When a server doesn't answer, the rows from its last answer stay (unused while the server has a problem); when it refuses the token, they are deleted.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -988,6 +1019,44 @@ Example row:
 | server_id | library_key | account_id |
 |---|---|---|
 | 3 | `1` | 1 |
+
+### `media_items` — what is on the servers
+
+Added in `0024_media_items.sql`. Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show), unless the library changed while it was read (its total moved between pages, or the pages ended before it: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | the item's id in the API |
+| `server_id` | INTEGER | not null, unique with `external_key`; (`server_id`, `library_key`) → `media_libraries`, `ON DELETE CASCADE` | |
+| `library_key` | TEXT | not null | the library it is in |
+| `external_key` | TEXT | not null | the server's id of the item (Plex `ratingKey`); a new one when the item is removed and added again |
+| `type` | TEXT | not null, `movie` \| `show` \| `episode` | |
+| `guid` | TEXT | not null | the server's own id of what it is (`plex://movie/…`, `local://3` when Plex couldn't match it) |
+| `tmdb_id` | INTEGER | | TMDB's id: the server's (`match` = `ids`) or the one matching found; for an episode, TMDB's id of the episode as the server gave it |
+| `imdb_id`, `tvdb_id` | TEXT, INTEGER | | the server's other ids |
+| `title`, `year` | TEXT, INTEGER | `title` not null | as the server gives them; `year` `NULL` when unknown |
+| `file` | TEXT | | a movie's file on the server (shown when it is not matched) |
+| `show_item_id` | INTEGER | → `media_items.id`, `ON DELETE CASCADE` | an episode's show; `NULL` for a movie or a show |
+| `season` | INTEGER | | an episode's season; `NULL` for a movie or a show |
+| `number` | INTEGER | | an episode's number in its season; `NULL` for a movie or a show |
+| `match` | TEXT | `NULL` \| `ids` \| `found` \| `search` \| `none` | how a movie or show was matched: the server's TMDB id; its IMDb or TVDB id through TMDB's `find`; a TMDB search by title and type, linked only when exactly one title fits its year (±1); not matched. `NULL`: not tried yet (no TMDB key, TMDB down), and always for an episode |
+| `match_reason` | TEXT | `NULL` \| `no_ids` \| `unknown_id` \| `no_year` \| `several` | why it is not matched: no ids and nothing by its title; TMDB doesn't know its ids; no year (nothing is linked without one); several titles fit |
+| `match_hint` | TEXT | | TMDB's candidates, JSON (`[{"title": "Solaris", "year": 1972}, …]`, up to 5) |
+| `matched_at` | TEXT | | when it was matched |
+| `added_at` | TEXT | | when it was added on the server |
+| `seen_at` | TEXT | not null | the start of the last scan that saw it |
+
+When the server says something new about an item (its guid, ids, title or year), its match is dropped and done again; otherwise an item is matched once and TMDB is not asked again.
+
+Indexes: `media_items_library` on `server_id, library_key`; `media_items_show` on `show_item_id` (episodes only); `media_items_to_match` on `id` where `match` is `NULL` and the item is not an episode.
+
+Example rows:
+
+| id | server_id | library_key | external_key | type | guid | tmdb_id | imdb_id | tvdb_id | title | year | file | show_item_id | season | number | match | match_reason | match_hint | matched_at | added_at | seen_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 7 | 3 | `1` | `7` | `movie` | `local://7` | 861 | `NULL` | `NULL` | `Total Recall` | 1990 | `/media/movies/Total Recall (1990)/Total Recall.mkv` | `NULL` | `NULL` | `NULL` | `search` | `NULL` | `NULL` | `2026-12-08T09:00:06.000Z` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:03.000Z` |
+| 6 | 3 | `1` | `6` | `movie` | `local://6` | `NULL` | `NULL` | `NULL` | `Solaris` | `NULL` | `/media/movies/Solaris/Solaris.mkv` | `NULL` | `NULL` | `NULL` | `none` | `no_year` | `[{"title":"Solaris","year":1972},{"title":"Solaris","year":2002}]` | `2026-12-08T09:00:06.000Z` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:03.000Z` |
+| 12 | 3 | `3` | `12` | `episode` | `plex://episode/…` | 62085 | `NULL` | 349232 | `Pilot` | `NULL` | `NULL` | 11 | 1 | 1 | `NULL` | `NULL` | `NULL` | `NULL` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:04.000Z` |
 
 ### `app_settings` — server-wide settings
 
@@ -1067,3 +1136,4 @@ Example rows on a fresh database:
 | `0021_catalog_refresh.sql` | `titles.refresh_due_at` (when the catalog refresh fetches a title again; every title already saved is due once), `titles.refresh_error` and `titles.refresh_failed_at` (why and when its last refresh failed) |
 | `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (linking a Plex account and what it can open) |
 | `0023_block_users.sql` | `users.blocked_at` (the administrator blocks and unblocks accounts) |
+| `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |

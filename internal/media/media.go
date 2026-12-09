@@ -48,6 +48,19 @@ type Store interface {
 	SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []store.MediaServerSeen, now time.Time) error
 	DeleteMediaAccount(ctx context.Context, userID, accountID int64) error
 	MediaAccounts(ctx context.Context, userID int64) ([]store.MediaAccount, error)
+	MediaAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error)
+	MediaUnmatchedCount(ctx context.Context, userID int64) (int, error)
+	UnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error)
+
+	// The sync (sync.go).
+	MediaAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
+	MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error
+	MediaScanTargets(ctx context.Context, accountID int64) ([]store.MediaScanTarget, error)
+	SetMediaAccessError(ctx context.Context, serverID, accountID int64, tokenSealed, code string, at time.Time) error
+	SaveMediaItems(ctx context.Context, serverID int64, libraryKey string, items []store.MediaItemSeen, seenAt time.Time) error
+	FinishMediaLibraryScan(ctx context.Context, serverID int64, libraryKey string, scanStart, at time.Time) (int64, error)
+	MediaItemsToMatch(ctx context.Context, limit int) ([]store.MediaItemToMatch, error)
+	SaveMediaMatches(ctx context.Context, matches []store.MediaMatch, at time.Time) error
 }
 
 // Sealer encrypts tokens before they are stored (*secret.Box).
@@ -74,9 +87,19 @@ type Service struct {
 	// Plex's web app (plextv.DefaultAppURL); tests point them at the fake.
 	PlexTVURL, PlexAppURL string
 	Now                   func() time.Time
+	// Matcher asks TMDB for the sync's matching; nil leaves new items
+	// without a TMDB id unmatched until there is one.
+	Matcher Matcher
 
 	mu   sync.Mutex
 	pins map[string]*pending
+
+	// The sync (sync.go): wake nudges the loop, asked are the users who
+	// pressed "Sync now", running the one being synced for that.
+	syncOnce sync.Once
+	wake     chan struct{}
+	asked    map[int64]bool
+	running  map[int64]bool
 }
 
 type pending struct {
@@ -222,7 +245,10 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (int64,
 		return 0, err
 	}
 	done = true
-	return accountID, s.readServers(ctx, tv, info, accountID, token, sealed)
+	err = s.readServers(ctx, tv, info, accountID, token, sealed)
+	// The first sync reads the libraries right away.
+	s.SyncNow(userID)
+	return accountID, err
 }
 
 // Refresh reads the servers and libraries of the user's own link again.
@@ -259,6 +285,18 @@ func (s *Service) Disconnect(ctx context.Context, userID, accountID int64) error
 // the database only.
 func (s *Service) Accounts(ctx context.Context, userID int64) ([]store.MediaAccount, error) {
 	return s.Store.MediaAccounts(ctx, userID)
+}
+
+// UnmatchedCount is how many movies and shows of the user's libraries are
+// not matched, from the database only.
+func (s *Service) UnmatchedCount(ctx context.Context, userID int64) (int, error) {
+	return s.Store.MediaUnmatchedCount(ctx, userID)
+}
+
+// Unmatched lists the movies and shows of the user's libraries that are
+// not matched, and how many still wait to be matched, from the database only.
+func (s *Service) Unmatched(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error) {
+	return s.Store.UnmatchedMediaItems(ctx, userID)
 }
 
 // readServers asks plex.tv for the account's servers, checks each one at its

@@ -141,7 +141,8 @@ func TestLibraryItemsPaged(t *testing.T) {
 	dune := byKey[plexfake.KeyDune]
 	if dune.Title != "Dune" || dune.Year != 2021 || dune.LibraryKey != plexfake.LibMovies || dune.Type != mediaserver.TypeMovie ||
 		dune.IDs != (mediaserver.IDs{TMDB: 438631, IMDb: "tt1160419", TVDB: 6187}) || !strings.HasPrefix(dune.GUID, "plex://movie/") ||
-		dune.Duration != 2*time.Minute || dune.AddedAt.IsZero() || dune.UpdatedAt.IsZero() {
+		dune.Duration != 2*time.Minute || dune.AddedAt.IsZero() || dune.UpdatedAt.IsZero() ||
+		dune.File != "/media/movies/Dune (2021)/Dune.mkv" {
 		t.Errorf("Dune: %+v", dune)
 	}
 	if home := byKey[plexfake.KeyHomeVideo]; !home.IDs.Empty() || home.GUID != "local://"+plexfake.KeyHomeVideo {

@@ -1,0 +1,470 @@
+package media
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"framepage/internal/catalog"
+	"framepage/internal/mediaserver"
+	"framepage/internal/mediaserver/plex"
+	"framepage/internal/store"
+	"framepage/internal/tmdb"
+)
+
+// The sync (docs/media-servers.md, "Background jobs"): every hour, and when
+// a user presses "Sync now", each account's servers and libraries are read
+// again (plex.tv and the servers, as Refresh does), then every library it
+// can open is read in pages, and the new movies and shows are matched to
+// TMDB. One loop does it all, one account and one server at a time, so the
+// same server is never read twice at once. Tokens stay in the database: the
+// loop takes account ids and opens the tokens only to ask.
+
+// Matcher asks TMDB what an item is (*catalog.Service).
+type Matcher interface {
+	FindForMatch(ctx context.Context, series bool, source, id string) ([]catalog.MatchCandidate, error)
+	SearchForMatch(ctx context.Context, series bool, title string) ([]catalog.MatchCandidate, error)
+}
+
+const (
+	// scanPageSize is how many items one request reads (Plex's pages).
+	scanPageSize = 500
+	// matchBatch is how many answers of matching are stored in one transaction.
+	matchBatch = 50
+	// maxCandidates is how many of TMDB's titles an unmatched item keeps.
+	maxCandidates = 5
+)
+
+func (s *Service) syncInit() {
+	s.syncOnce.Do(func() {
+		s.wake = make(chan struct{}, 1)
+		s.asked = map[int64]bool{}
+		s.running = map[int64]bool{}
+	})
+}
+
+// SyncNow asks the loop to sync the user's accounts as soon as it can. A
+// user whose sync is waiting or running already is not queued again.
+func (s *Service) SyncNow(userID int64) {
+	s.syncInit()
+	s.mu.Lock()
+	if s.running[userID] {
+		s.mu.Unlock()
+		return
+	}
+	s.asked[userID] = true
+	s.mu.Unlock()
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Syncing tells whether the user's sync is waiting or running.
+func (s *Service) Syncing(userID int64) bool {
+	s.syncInit()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.asked[userID] || s.running[userID]
+}
+
+// SyncLoop syncs, until ctx ends, the accounts whose last sync is older than
+// interval (checked at start and every check) and the users who asked.
+func (s *Service) SyncLoop(ctx context.Context, log *slog.Logger, check, interval time.Duration) {
+	s.syncInit()
+	tick := time.NewTicker(check)
+	defer tick.Stop()
+	for {
+		s.SyncDue(ctx, log, interval)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-s.wake:
+		}
+	}
+}
+
+// SyncDue runs one round: first the users who asked, then every account
+// whose last sync is older than interval. Tests call it directly.
+func (s *Service) SyncDue(ctx context.Context, log *slog.Logger, interval time.Duration) {
+	s.syncInit()
+	r := &round{scanned: map[libraryRef]bool{}}
+	s.syncAsked(ctx, log, r)
+	due, err := s.Store.MediaAccountsToSync(ctx, 0, s.now().Add(-interval))
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Error("media sync: the accounts due", "err", err)
+		}
+		return
+	}
+	for _, a := range due {
+		if ctx.Err() != nil {
+			return
+		}
+		s.syncAccount(ctx, log, r, a)
+		s.syncAsked(ctx, log, r)
+	}
+}
+
+// syncAsked syncs the users who pressed "Sync now", one after another.
+func (s *Service) syncAsked(ctx context.Context, log *slog.Logger, r *round) {
+	for ctx.Err() == nil {
+		s.mu.Lock()
+		var userID int64
+		for id := range s.asked {
+			userID = id
+			break
+		}
+		if userID != 0 {
+			delete(s.asked, userID)
+			s.running[userID] = true
+		}
+		s.mu.Unlock()
+		if userID == 0 {
+			return
+		}
+		// The user asked for fresh data: even a library read earlier in this
+		// round is read again for them.
+		r.scanned = map[libraryRef]bool{}
+		accounts, err := s.Store.MediaAccountsToSync(ctx, userID, s.now().Add(time.Hour))
+		if err != nil && ctx.Err() == nil {
+			log.Error("media sync: the user's accounts", "user_id", userID, "err", err)
+		}
+		for _, a := range accounts {
+			s.syncAccount(ctx, log, r, a)
+		}
+		s.mu.Lock()
+		delete(s.running, userID)
+		s.mu.Unlock()
+	}
+}
+
+type libraryRef struct {
+	server int64
+	key    string
+}
+
+// round is one pass of the loop: a library several accounts can open is
+// read once in it.
+type round struct {
+	scanned map[libraryRef]bool
+}
+
+// syncAccount reads the account's servers and libraries again, then the
+// items of every library it can open, then matches what is new.
+func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a store.MediaSyncAccount) {
+	switch ok, err := s.Store.MediaAccountSyncable(ctx, a.ID, a.TokenSealed); {
+	case err != nil:
+		log.Error("media sync", "err", err)
+		return
+	case !ok:
+		return // blocked or disconnected since the round began
+	}
+	token, err := s.Secrets.Open(a.TokenSealed)
+	if err != nil {
+		log.Warn("media sync: a stored Plex token can't be read (was data/secret.key replaced?)", "account_id", a.ID)
+		return
+	}
+	tv, info, err := s.plexTV(ctx)
+	if err != nil {
+		log.Error("media sync", "err", err)
+		return
+	}
+	switch err := s.readServers(ctx, tv, info, a.ID, token, a.TokenSealed); {
+	case errors.Is(err, ErrTokenInvalid):
+		log.Info("media sync: plex.tv refused an account's sign-in", "account_id", a.ID)
+		return
+	case err != nil && ctx.Err() != nil:
+		return
+	case err != nil:
+		// The servers are read as they were last stored.
+		log.Warn("media sync: reading the account's servers failed", "account_id", a.ID, "err", err)
+	}
+	targets, err := s.Store.MediaScanTargets(ctx, a.ID)
+	if err != nil {
+		log.Error("media sync: the libraries to read", "account_id", a.ID, "err", err)
+		return
+	}
+	failed := map[int64]bool{}
+	for _, t := range targets {
+		ref := libraryRef{t.ServerID, t.LibraryKey}
+		if ctx.Err() != nil {
+			return
+		}
+		if failed[t.ServerID] || r.scanned[ref] {
+			continue
+		}
+		code, err := s.scanLibrary(ctx, log, info, t)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			log.Error("media sync: storing a library", "server_id", t.ServerID, "library", t.LibraryKey, "err", err)
+			continue
+		}
+		if code != "" {
+			failed[t.ServerID] = true
+			log.Info("media sync: a server can't be read", "server_id", t.ServerID, "account_id", a.ID, "problem", code)
+			if err := s.Store.SetMediaAccessError(ctx, t.ServerID, a.ID, t.TokenSealed, code, s.now()); err != nil && ctx.Err() == nil {
+				log.Error("media sync: marking a server", "server_id", t.ServerID, "err", err)
+			}
+			continue
+		}
+		r.scanned[ref] = true
+	}
+	s.matchPending(ctx, log)
+	if ctx.Err() != nil {
+		return
+	}
+	if err := s.Store.MediaSyncedAccount(ctx, a.ID, a.TokenSealed, s.now()); err != nil && ctx.Err() == nil {
+		log.Error("media sync: marking the account synced", "account_id", a.ID, "err", err)
+	}
+}
+
+// scanLibrary reads every item of a library in pages and stores each page
+// in one transaction; when the whole library was read, what it didn't see
+// is deleted. A problem of the server comes back as its code
+// (token_refused, unreachable, …); err is for the database.
+func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.ClientInfo, t store.MediaScanTarget) (string, error) {
+	token, err := s.Secrets.Open(t.TokenSealed)
+	if err != nil {
+		return "", err
+	}
+	cl, err := plex.New(t.Connection, token, plex.Options{Info: info, MachineID: t.MachineID, AppURL: s.PlexAppURL})
+	if err != nil {
+		return "address_not_allowed", nil
+	}
+	start := s.now()
+	// A library that changes while it is read shifts its pages, so an item
+	// may be missed: then nothing is deleted, and the next scan sees it.
+	stable := true
+	types := []mediaserver.ItemType{mediaserver.TypeMovie}
+	if t.LibraryType == string(mediaserver.TypeShow) {
+		// Shows first: an episode is stored with its show.
+		types = []mediaserver.ItemType{mediaserver.TypeShow, mediaserver.TypeEpisode}
+	}
+	for _, typ := range types {
+		first := -1
+		for offset := 0; ; {
+			items, total, err := cl.LibraryItems(ctx, t.LibraryKey, typ, mediaserver.Page{Start: offset, Size: scanPageSize})
+			if err != nil {
+				return serverProblem(err), nil
+			}
+			if first < 0 {
+				first = total
+			} else if total != first {
+				stable = false
+			}
+			seen := make([]store.MediaItemSeen, 0, len(items))
+			for _, it := range items {
+				if it.Type != typ {
+					continue
+				}
+				seen = append(seen, store.MediaItemSeen{
+					Key: it.Key, Type: string(it.Type), GUID: it.GUID, TMDB: it.IDs.TMDB, IMDb: it.IDs.IMDb, TVDB: it.IDs.TVDB,
+					Title: it.Title, Year: it.Year, File: it.File, ShowKey: it.ShowKey, Season: it.Season, Number: it.Number,
+					AddedAt: it.AddedAt,
+				})
+			}
+			if err := s.Store.SaveMediaItems(ctx, t.ServerID, t.LibraryKey, seen, start); err != nil {
+				return "", err
+			}
+			offset += len(items)
+			if offset >= total {
+				break
+			}
+			if len(items) == 0 {
+				stable = false // the pages ended before the total: not all was read
+				break
+			}
+		}
+	}
+	if !stable {
+		log.Info("media sync: a library changed while it was read; nothing deleted this time", "server_id", t.ServerID, "library", t.LibraryKey)
+		return "", nil
+	}
+	deleted, err := s.Store.FinishMediaLibraryScan(ctx, t.ServerID, t.LibraryKey, start, s.now())
+	if err != nil {
+		return "", err
+	}
+	if deleted > 0 {
+		log.Info("media sync: items gone from a library", "server_id", t.ServerID, "library", t.LibraryKey, "deleted", deleted)
+	}
+	return "", nil
+}
+
+// serverProblem names what went wrong with a server, as stored on the
+// account's access to it.
+func serverProblem(err error) string {
+	switch {
+	case errors.Is(err, mediaserver.ErrUnauthorized), errors.Is(err, mediaserver.ErrForbidden):
+		return "token_refused"
+	case errors.Is(err, mediaserver.ErrWrongServer):
+		return "wrong_server"
+	case errors.Is(err, mediaserver.ErrAddressNotAllowed):
+		return "address_not_allowed"
+	}
+	return "unreachable"
+}
+
+// matchPending matches the movies and shows that wait, in batches, until
+// none is left or TMDB can't be asked (no key, down, rate limited: the next
+// sync goes on).
+func (s *Service) matchPending(ctx context.Context, log *slog.Logger) {
+	if s.Matcher == nil {
+		return
+	}
+	for ctx.Err() == nil {
+		items, err := s.Store.MediaItemsToMatch(ctx, matchBatch)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Error("media sync: the items to match", "err", err)
+			}
+			return
+		}
+		if len(items) == 0 {
+			return
+		}
+		done := make([]store.MediaMatch, 0, len(items))
+		var stop error
+		for _, it := range items {
+			m, err := s.matchItem(ctx, it)
+			if err != nil {
+				stop = err
+				break
+			}
+			done = append(done, m)
+		}
+		if err := s.Store.SaveMediaMatches(ctx, done, s.now()); err != nil {
+			if ctx.Err() == nil {
+				log.Error("media sync: storing matches", "err", err)
+			}
+			return
+		}
+		if stop != nil {
+			if !errors.Is(stop, catalog.ErrNoKey) && ctx.Err() == nil {
+				log.Warn("media sync: matching stopped; it goes on with the next sync", "err", stop)
+			}
+			return
+		}
+	}
+}
+
+// matchItem matches one movie or show (docs/media-servers.md, "Sync
+// rules"): its IMDb or TVDB id through TMDB, else a search by its title that
+// links it only when exactly one title of its type fits its year (±1); else
+// it is not matched, with the reason and TMDB's candidates. (An item with
+// TMDB's own id was matched when it was stored.)
+func (s *Service) matchItem(ctx context.Context, it store.MediaItemToMatch) (store.MediaMatch, error) {
+	series := it.Type == string(mediaserver.TypeShow)
+	m := store.MediaMatch{ItemID: it.ID}
+	ids := [][2]string{}
+	if it.IMDb != "" {
+		ids = append(ids, [2]string{tmdb.SourceIMDb, it.IMDb})
+	}
+	if it.TVDB != 0 {
+		ids = append(ids, [2]string{tmdb.SourceTVDB, strconv.Itoa(it.TVDB)})
+	}
+	for _, id := range ids {
+		found, err := s.Matcher.FindForMatch(ctx, series, id[0], id[1])
+		if err != nil && !errors.Is(err, tmdb.ErrNotFound) {
+			return m, err
+		}
+		if len(found) == 1 {
+			m.TMDB, m.Match = found[0].TMDBID, "found"
+			return m, nil
+		}
+	}
+	var results []catalog.MatchCandidate
+	if strings.TrimSpace(it.Title) != "" {
+		var err error
+		results, err = s.Matcher.SearchForMatch(ctx, series, it.Title)
+		if err != nil && !errors.Is(err, tmdb.ErrNotFound) {
+			return m, err
+		}
+	}
+	m.Match = "none"
+	noneFound := "no_ids"
+	if len(ids) > 0 {
+		noneFound = "unknown_id"
+	}
+	if it.Year == 0 {
+		// Without a year nothing is linked; the titles named like it help
+		// the user fix it in Plex.
+		cands := sameTitle(results, it.Title)
+		if len(cands) == 0 {
+			cands = results
+		}
+		if len(cands) == 0 {
+			m.Reason = noneFound
+			return m, nil
+		}
+		m.Reason, m.Candidates = "no_year", candidates(cands)
+		return m, nil
+	}
+	var fit []catalog.MatchCandidate
+	for _, c := range results {
+		if c.Year != 0 && c.Year >= it.Year-1 && c.Year <= it.Year+1 {
+			fit = append(fit, c)
+		}
+	}
+	if len(fit) > 1 {
+		// Several of about that year: one with exactly that title is still
+		// the one.
+		if same := sameTitle(fit, it.Title); len(same) == 1 {
+			fit = same
+		}
+	}
+	switch len(fit) {
+	case 0:
+		m.Reason = noneFound
+	case 1:
+		m.TMDB, m.Match = fit[0].TMDBID, "search"
+	default:
+		m.Reason, m.Candidates = "several", candidates(fit)
+	}
+	return m, nil
+}
+
+// sameTitle keeps the candidates whose title or original title is the
+// item's, ignoring case, accents of ё and punctuation.
+func sameTitle(list []catalog.MatchCandidate, title string) []catalog.MatchCandidate {
+	want := foldTitle(title)
+	var out []catalog.MatchCandidate
+	for _, c := range list {
+		if foldTitle(c.Title) == want || foldTitle(c.OriginalTitle) == want {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func foldTitle(s string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range strings.ReplaceAll(strings.ToLower(s), "ё", "е") {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if space && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			b.WriteRune(r)
+			space = false
+		} else {
+			space = true
+		}
+	}
+	return b.String()
+}
+
+func candidates(list []catalog.MatchCandidate) []store.MediaCandidate {
+	out := make([]store.MediaCandidate, 0, min(len(list), maxCandidates))
+	for _, c := range list[:min(len(list), maxCandidates)] {
+		out = append(out, store.MediaCandidate{Title: c.Title, Year: c.Year})
+	}
+	return out
+}

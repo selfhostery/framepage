@@ -101,6 +101,10 @@ type MediaLibrary struct {
 	Key, UUID, Title string
 	Type             string // "movie" or "show"
 	ScannedAt        time.Time
+	// Read back only: when its items were last read (nil: never), and how
+	// many movies or shows it has.
+	SyncedAt *time.Time
+	Items    int
 }
 
 // MediaServerSeen is a server as an account sees it now.
@@ -121,7 +125,8 @@ type MediaServerSeen struct {
 // address that answered and the libraries it can open. Servers and
 // libraries it no longer sees lose its access; a server or a library that no
 // account can open any more is deleted. A server that didn't answer keeps
-// the libraries the account could open before. The account's error is cleared.
+// the libraries the account could open before (neither shown nor used until
+// it answers again); one that refused the token loses them. The account's error is cleared.
 // Nothing is stored when the account no longer has the token that was used
 // (tokenSealed): a newer sign-in has read its servers, or will.
 func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []MediaServerSeen, now time.Time) error {
@@ -171,11 +176,16 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSeal
 			serverID, accountID, sv.TokenSealed, sv.Connection, sv.ConnectionType, at, sv.Error); err != nil {
 			return fmt.Errorf("media server access: %w", err)
 		}
+		// A refused token: what the account may open there is not known any
+		// more, so its access goes. A server that didn't answer keeps it
+		// (it is neither shown nor used while the server has a problem).
+		if sv.Error == "" || sv.Error == "token_refused" {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_access WHERE server_id = ? AND account_id = ?`, serverID, accountID); err != nil {
+				return err
+			}
+		}
 		if sv.Error != "" {
 			continue
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_access WHERE server_id = ? AND account_id = ?`, serverID, accountID); err != nil {
-			return err
 		}
 		for _, l := range sv.Libraries {
 			var scanned any
@@ -258,6 +268,7 @@ type MediaAccount struct {
 	State      string // "offered", "accepted", "declined"
 	DecidedAt  *time.Time
 	CheckedAt  *time.Time
+	SyncedAt   *time.Time // the end of the last sync; nil: never
 	Error      string
 	Servers    []MediaServer
 	ExternalID string
@@ -273,7 +284,10 @@ type MediaServer struct {
 	ConnectionType string
 	CheckedAt      time.Time
 	Error          string
-	Libraries      []MediaLibrary
+	// SyncedAt is when every library listed was last read (the oldest of
+	// them); nil when one never was or none is listed.
+	SyncedAt  *time.Time
+	Libraries []MediaLibrary
 }
 
 // MediaAccounts lists the user's links, each with the servers and libraries
@@ -281,7 +295,7 @@ type MediaServer struct {
 // by name). Nothing secret comes out.
 func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, kind, external_id, name, link, link_state, decided_at, checked_at, COALESCE(error, '')
+		SELECT id, kind, external_id, name, link, link_state, decided_at, checked_at, synced_at, COALESCE(error, '')
 		FROM media_accounts WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
@@ -289,8 +303,8 @@ func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount
 	var out []MediaAccount
 	for rows.Next() {
 		var a MediaAccount
-		var decided, checked sql.NullString
-		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &a.Link, &a.State, &decided, &checked, &a.Error); err != nil {
+		var decided, checked, synced sql.NullString
+		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &a.Link, &a.State, &decided, &checked, &synced, &a.Error); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -299,6 +313,10 @@ func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount
 			return nil, err
 		}
 		if a.CheckedAt, err = parseNullTime(checked); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if a.SyncedAt, err = parseNullTime(synced); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -311,6 +329,11 @@ func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount
 	for i := range out {
 		if out[i].Servers, err = s.mediaServersOf(ctx, out[i].ID); err != nil {
 			return nil, err
+		}
+		// Another user's sync may have read all of this account's libraries
+		// since its own sync: then its items are as fresh as those reads.
+		if t := librariesSyncedAt(out[i].Servers); t != nil && (out[i].SyncedAt == nil || t.After(*out[i].SyncedAt)) {
+			out[i].SyncedAt = t
 		}
 	}
 	return out, nil
@@ -344,17 +367,23 @@ func (s *Store) mediaServersOf(ctx context.Context, accountID int64) ([]MediaSer
 		return nil, err
 	}
 	for i := range out {
+		if out[i].Error != "" {
+			// What the account may open there can't be known now.
+			continue
+		}
 		lrows, err := s.db.QueryContext(ctx, `
-			SELECT l.key, l.uuid, l.title, l.type, l.scanned_at
+			SELECT l.key, l.uuid, l.title, l.type, l.scanned_at, l.synced_at,
+				(SELECT COUNT(*) FROM media_items i WHERE i.server_id = l.server_id AND i.library_key = l.key AND i.type <> 'episode')
 			FROM media_library_access la JOIN media_libraries l ON l.server_id = la.server_id AND l.key = la.library_key
 			WHERE la.server_id = ? AND la.account_id = ? ORDER BY l.title COLLATE NOCASE, l.key`, out[i].ID, accountID)
 		if err != nil {
 			return nil, err
 		}
+		allSynced := true
 		for lrows.Next() {
 			var l MediaLibrary
-			var scanned sql.NullString
-			if err := lrows.Scan(&l.Key, &l.UUID, &l.Title, &l.Type, &scanned); err != nil {
+			var scanned, synced sql.NullString
+			if err := lrows.Scan(&l.Key, &l.UUID, &l.Title, &l.Type, &scanned, &synced, &l.Items); err != nil {
 				lrows.Close()
 				return nil, err
 			}
@@ -364,14 +393,45 @@ func (s *Store) mediaServersOf(ctx context.Context, accountID int64) ([]MediaSer
 			} else if t != nil {
 				l.ScannedAt = *t
 			}
+			if l.SyncedAt, err = parseNullTime(synced); err != nil {
+				lrows.Close()
+				return nil, err
+			}
+			switch {
+			case l.SyncedAt == nil:
+				allSynced = false
+			case out[i].SyncedAt == nil || l.SyncedAt.Before(*out[i].SyncedAt):
+				out[i].SyncedAt = l.SyncedAt
+			}
 			out[i].Libraries = append(out[i].Libraries, l)
 		}
 		lrows.Close()
 		if err := lrows.Err(); err != nil {
 			return nil, err
 		}
+		if !allSynced {
+			out[i].SyncedAt = nil
+		}
 	}
 	return out, nil
+}
+
+// librariesSyncedAt is when every library the account can read was last
+// read (the oldest of them), nil when it has none or one was never read.
+func librariesSyncedAt(servers []MediaServer) *time.Time {
+	var oldest *time.Time
+	for _, sv := range servers {
+		if sv.Error != "" || len(sv.Libraries) == 0 {
+			continue
+		}
+		if sv.SyncedAt == nil {
+			return nil
+		}
+		if oldest == nil || sv.SyncedAt.Before(*oldest) {
+			oldest = sv.SyncedAt
+		}
+	}
+	return oldest
 }
 
 // placeholders is "?, ?, …" for n values.

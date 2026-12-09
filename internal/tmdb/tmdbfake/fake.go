@@ -141,6 +141,7 @@ func Handler() http.Handler {
 	})
 	registerVideos(mux)
 	registerSeries(mux)
+	registerFind(mux)
 	mux.HandleFunc("GET /3/collection/{id}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
 		if !authorize(w, r) {
@@ -303,15 +304,20 @@ func movieSearchJSON(query, lang string) []map[string]any {
 	q := foldForSearch(query)
 	results := []map[string]any{}
 	for _, m := range Movies {
-		tx := m.text(lang)
 		if q == "" || !strings.Contains(foldForSearch(m.OriginalTitle+" "+m.RU.Title+" "+m.EN.Title), q) {
 			continue
 		}
-		results = append(results, map[string]any{
-			"id": m.ID, "title": tx.Title, "original_title": m.OriginalTitle, "original_language": m.OriginalLanguage,
-			"release_date": m.ReleaseDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
-			"overview": tx.Overview, "vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genre_ids": []int{},
-		})
+		results = append(results, movieResultJSON(m, lang))
 	}
 	return results
+}
+
+// movieResultJSON is a movie as search and find list it.
+func movieResultJSON(m Movie, lang string) map[string]any {
+	tx := m.text(lang)
+	return map[string]any{
+		"id": m.ID, "title": tx.Title, "original_title": m.OriginalTitle, "original_language": m.OriginalLanguage,
+		"release_date": m.ReleaseDate, "poster_path": nullable(tx.Poster), "backdrop_path": nullable(tx.Backdrop),
+		"overview": tx.Overview, "vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genre_ids": []int{},
+	}
 }
