@@ -11,6 +11,7 @@ import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { AddToListButton } from './AddToListButton'
 import { ConfirmDialog } from './ConfirmDialog'
+import { OnYourServer } from './ServerBits'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
 import { FormError } from './ui/FormError'
@@ -42,6 +43,7 @@ export function MineCard({ movie: m }: { movie: Movie }) {
       <h2 id="movie-mine" className="text-fluid-lg font-bold">
         {t('movie.mine')}
       </h2>
+      <OnYourServer servers={m.onServers} />
       {entry ? (
         <EntryEditor key={m.id} entry={entry} movie={m} />
       ) : (
@@ -128,7 +130,9 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
           disabled={remove.isPending}
           onClick={(e) => {
             // The button goes away with the entry: the focus moves to "Add to my list" in its place.
-            returnFocus(e.currentTarget)
+            // (not to the first control of the card: that may be the "On your server" link.)
+            const card = e.currentTarget.closest('section')
+            returnFocus(e.currentTarget, () => Array.from(card?.querySelectorAll('button') ?? []).find((b) => b.textContent === t('addToList.addToList')) ?? null)
             // mutateAsync, not per-call callbacks: those don't run once the user has left the page,
             // and the Undo toast must appear anyway (a failure is shown by remove.error while the page is open).
             remove

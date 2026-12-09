@@ -98,6 +98,8 @@ type seriesJSON struct {
 	VideoCount       int                 `json:"videoCount"`
 	Seasons          []seasonSummaryJSON `json:"seasons"`
 	Progress         *progressJSON       `json:"progress"`
+	// OnServers: see movieJSON; for a series, the whole series.
+	OnServers []onServerJSON `json:"onServers"`
 }
 
 // episodeJSON is one episode of a season.
@@ -172,6 +174,7 @@ func toSeriesJSON(p catalog.SeriesPreview, lang string) seriesJSON {
 		VideoCount: len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
 		Seasons:    make([]seasonSummaryJSON, 0, len(p.Seasons)),
 		Progress:   toProgressJSON(p.Progress, p.UpNext, lang),
+		OnServers:  toOnServersJSON(p.OnServers),
 	}
 	for _, se := range p.Seasons {
 		sj := toSeasonSummaryJSON(se, lang)

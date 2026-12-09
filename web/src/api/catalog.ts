@@ -84,7 +84,20 @@ export interface Movie extends MovieSummary {
   trailer: Video | null
   /** The videos in the answer's language and the original one, the trailer included. */
   videoCount: number
+  /** The media servers the user can open where it is; empty when none, and when access can't be known for sure. */
+  onServers: OnServer[]
 }
+
+/** A media server that has a title: its name, its kind and the address that opens the title there. */
+export interface OnServer {
+  name: string
+  kind: 'plex'
+  url: string
+}
+
+/** The list's server filter: everything, only what is on a server the user can open, or only what is not. */
+export type ServerFilter = 'any' | 'yes' | 'no'
+export const SERVER_FILTERS: ServerFilter[] = ['any', 'yes', 'no']
 
 /** One YouTube video of a movie. */
 export interface Video {
@@ -230,23 +243,28 @@ export type ListSort = 'added' | 'title' | 'year' | 'rating'
 export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
 /** A movie in the user's list, with its kinds. */
-export type MyListItem = ListedMovie & { kinds: Kind[] }
+export type MyListItem = ListedMovie & { kinds: Kind[]; onServer: boolean }
 
 /**
- * The user's list. counts (per status) cover the chosen kind, whatever the
- * status filter; kindCounts (per kind) cover the whole list, whatever the filters.
+ * The user's list. counts (per status) cover the chosen kind and server filter,
+ * whatever the status filter; kindCounts (per kind) cover the list narrowed by the server filter, whatever
+ * the kind and status filters. hasServers: the user can open a media server's library, so the
+ * server filter is worth showing.
  */
 export interface MyList {
   items: MyListItem[]
   counts: Record<ListStatusFilter, number>
   kindCounts: Record<KindFilter, number>
+  /** The whole list, whatever the filters (an empty list is not an empty filter). */
+  total: number
+  hasServers: boolean
 }
 
-/** The user's list filtered by kind and status and sorted (the server does all of it). */
-export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListSort = 'added', kind: KindFilter = 'all') {
+/** The user's list filtered by kind, server and status and sorted (the server does all of it). */
+export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListSort = 'added', kind: KindFilter = 'all', server: ServerFilter = 'any') {
   return useQuery({
-    queryKey: ['list', lang, status, sort, kind],
-    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&kind=${kind}`),
+    queryKey: ['list', lang, status, sort, kind, server],
+    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&kind=${kind}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })
 }

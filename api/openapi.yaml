@@ -1863,6 +1863,8 @@ paths:
                   partsCount: 1
                   parts:
                     - { id: n8q90q3jgz, title: Example movie, year: 2014, posterPath: /example.jpg, entry: null }
+                onServers:
+                  - { name: Example Server, kind: plex, url: "https://app.plex.tv/desktop/#!/server/abcdef0123456789/details?key=%2Flibrary%2Fmetadata%2F42" }
                 entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
@@ -2053,6 +2055,7 @@ paths:
                   aired: 19
                   total: 19
                   upNext: { season: 1, episode: 5, name: Example episode, airDate: "2022-03-11", stillPath: /example-still.jpg }
+                onServers: []
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`)."
@@ -2605,9 +2608,9 @@ paths:
         The user's list of one type (`type`: movies when missing), filtered by
         `kind` and `status` and ordered by `sort`; by default everything, the most
         recently added first. A series item also carries the user's `progress`. Titles and posters follow
-        `lang`. `counts` covers the titles of the chosen kind (the whole list
-        when no kind is chosen) and `kindCounts` the whole list, both whatever
-        the status filter, so a client can show the number next to every filter. Sorting by title uses
+        `lang`. `counts` covers the titles of the chosen kind and server filter
+        (the whole list when none is chosen) and `kindCounts` the list narrowed by
+        the server filter, both whatever the status filter (`kindCounts` also whatever the kind), so a client can show the number next to every filter. Sorting by title uses
         the collation of `lang`; sorting by year or rating puts movies without
         one last; ties go to the most recently added. Lists are private. Every
         item's `entry` is the user's own data for it.
@@ -2642,6 +2645,14 @@ paths:
           schema:
             type: string
             enum: [added, title, year, rating]
+        - name: onServer
+          in: query
+          description: |
+            `yes`: only titles that are on a media server the user can open;
+            `no`: only titles that are on none of them (also when access can't be
+            known for sure); `any` or missing: everything. It narrows `counts`
+            and `kindCounts` too; `total` stays the whole list.
+          schema: { type: string, enum: [any, "yes", "no"] }
       responses:
         "200":
           description: The list; empty for a new user.
@@ -2649,9 +2660,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, counts, kindCounts]
+                required: [items, counts, kindCounts, total, hasServers]
                 additionalProperties: false
                 properties:
+                  total:
+                    type: integer
+                    minimum: 0
+                    description: The type's whole list, whatever the filters (0 is an empty list, whatever the server filter says).
+                  hasServers:
+                    type: boolean
+                    description: The user can open at least one media server library, so the server filter makes sense.
                   items:
                     type: array
                     items:
@@ -2660,7 +2678,7 @@ paths:
                         - $ref: "#/components/schemas/SeriesListItem"
                   kindCounts:
                     type: object
-                    description: Entries per kind over the type's whole list, whatever the filters, and `all` for the total. A title of two kinds counts in both.
+                    description: Entries per kind over the type's list narrowed by `onServer`, whatever the kind and status filters, and `all` for their total. A title of two kinds counts in both.
                     required: [all, live_action, animation, anime, documentary]
                     additionalProperties: false
                     properties:
@@ -2683,12 +2701,14 @@ paths:
                       dropped: { type: integer, minimum: 0 }
               example:
                 items:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, kinds: [live_action], entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, kinds: [live_action], onServer: false, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
+                total: 1
+                hasServers: false
                 counts: { all: 1, planning: 1, watching: 0, completed: 0, dropped: 0 }
                 kindCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `movie` or `series`, `kind` is not `all` or a kind, `status` is not `all` or a status of the type, or `sort` is not a known order (`invalid`) (`validation_failed`)."
+          description: "`type` is not `movie` or `series`, `kind` is not `all` or a kind, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3342,10 +3362,11 @@ components:
 
     MovieListItem:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, kinds]
+      required: [id, title, originalTitle, year, posterPath, entry, kinds, onServer]
       additionalProperties: false
       description: A movie in the user's list (`getMyList`).
       properties:
+        onServer: { $ref: "#/components/schemas/OnServerFlag" }
         id: { $ref: "#/components/schemas/MovieId" }
         title: { type: string }
         originalTitle: { type: string }
@@ -3421,7 +3442,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, kinds, kindsManual, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, kinds, kindsManual, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount, onServers]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -3516,6 +3537,7 @@ components:
             are the makers with the job `Director`.
         castCount: { type: integer, description: "How many different people are in the cast (an actor with two roles counts once, though the full list shows both roles)." }
         crewCount: { type: integer, description: How many different people are in the crew. }
+        onServers: { $ref: "#/components/schemas/OnServers" }
         franchise:
           description: |
             The franchise (TMDB's "collection") the movie belongs to, with all its
@@ -3526,6 +3548,29 @@ components:
           oneOf:
             - $ref: "#/components/schemas/MovieFranchise"
             - type: "null"
+
+    OnServers:
+      type: array
+      description: |
+        The media servers (Plex) where the title is, by name, one entry for each,
+        only servers and libraries the user can open; for a series, the whole
+        series. `[]` when it is on none, and also when access can't be known for
+        sure (the server didn't answer, its token was refused, it was not read
+        yet): then the title is not shown as being on a server. Read from the
+        database, never from a server. Each `url` opens the title on that server
+        in the server's web app.
+      items:
+        type: object
+        required: [name, kind, url]
+        additionalProperties: false
+        properties:
+          name: { type: string, description: The server's name. }
+          kind: { type: string, enum: [plex], description: The kind of the media server. }
+          url: { type: string, format: uri }
+
+    OnServerFlag:
+      type: boolean
+      description: The title is on a media server the user can open (see `OnServers`).
 
     MovieFranchise:
       type: object
@@ -3852,10 +3897,11 @@ components:
 
     SeriesListItem:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, kinds, progress]
+      required: [id, title, originalTitle, year, posterPath, entry, kinds, progress, onServer]
       additionalProperties: false
       description: A series in the user's list (`getMyList` with `type=series`).
       properties:
+        onServer: { $ref: "#/components/schemas/OnServerFlag" }
         id: { $ref: "#/components/schemas/SeriesId" }
         title: { type: string }
         originalTitle: { type: string }
@@ -3914,7 +3960,7 @@ components:
       additionalProperties: false
       required: [id, title, originalTitle, year, posterPath, entry, tmdbId, firstAirDate, lastAirDate, nextAirDate, status, kind,
         seasonCount, episodeCount, episodeRuntime, genres, kinds, kindsManual, countries, originalLanguage, networks, companies, ageRating, overview,
-        backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons, progress]
+        backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons, progress, onServers]
       description: A series with its details, in one language. Every field is always there; what is not known is `null` (or `[]`).
       properties:
         id: { $ref: "#/components/schemas/SeriesId" }
@@ -3972,6 +4018,7 @@ components:
             - $ref: "#/components/schemas/Video"
             - type: "null"
         videoCount: { type: integer }
+        onServers: { $ref: "#/components/schemas/OnServers" }
         seasons: { type: array, items: { $ref: "#/components/schemas/SeasonSummary" } }
         progress: { $ref: "#/components/schemas/Progress" }
 

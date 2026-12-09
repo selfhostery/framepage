@@ -318,21 +318,29 @@ type idIn struct {
 }
 
 type movieOut struct {
-	ID             string     `json:"id"`
-	Title          string     `json:"title"`
-	OriginalTitle  string     `json:"original_title"`
-	Year           *int       `json:"year"`
-	ReleaseDate    string     `json:"release_date" jsonschema:"YYYY-MM-DD, empty if unknown"`
-	RuntimeMinutes *int       `json:"runtime_minutes"`
-	Directors      []string   `json:"directors"`
-	Genres         []string   `json:"genres"`
-	Overview       string     `json:"overview"`
-	TMDBRating     *float64   `json:"tmdb_rating" jsonschema:"TMDB's average vote, 0 to 10"`
-	TMDBVotes      *int       `json:"tmdb_votes"`
-	IMDbID         *string    `json:"imdb_id" jsonschema:"IMDb id (tt...), null if unknown"`
-	Ratings        ratingsOut `json:"ratings" jsonschema:"ratings from other sources; every one is null until the server has fetched it or when the source has none"`
-	PageURL        string     `json:"page_url" jsonschema:"the movie's page in the Framepage web app"`
-	MyEntry        *entryOut  `json:"my_entry" jsonschema:"the user's entry, null if the movie is not on their list"`
+	ID             string      `json:"id"`
+	Title          string      `json:"title"`
+	OriginalTitle  string      `json:"original_title"`
+	Year           *int        `json:"year"`
+	ReleaseDate    string      `json:"release_date" jsonschema:"YYYY-MM-DD, empty if unknown"`
+	RuntimeMinutes *int        `json:"runtime_minutes"`
+	Directors      []string    `json:"directors"`
+	Genres         []string    `json:"genres"`
+	Overview       string      `json:"overview"`
+	TMDBRating     *float64    `json:"tmdb_rating" jsonschema:"TMDB's average vote, 0 to 10"`
+	TMDBVotes      *int        `json:"tmdb_votes"`
+	IMDbID         *string     `json:"imdb_id" jsonschema:"IMDb id (tt...), null if unknown"`
+	Ratings        ratingsOut  `json:"ratings" jsonschema:"ratings from other sources; every one is null until the server has fetched it or when the source has none"`
+	PageURL        string      `json:"page_url" jsonschema:"the movie's page in the Framepage web app"`
+	MyEntry        *entryOut   `json:"my_entry" jsonschema:"the user's entry, null if the movie is not on their list"`
+	OnMyServers    []serverOut `json:"on_my_servers" jsonschema:"the user's media servers (Plex) that have this movie, only ones the user can open; empty when none or when that isn't known"`
+}
+
+// serverOut is a media server where a title is.
+type serverOut struct {
+	Name string `json:"name"`
+	Kind string `json:"kind" jsonschema:"plex"`
+	URL  string `json:"url" jsonschema:"opens the movie on that server in the server's web app"`
 }
 
 // ratingOut is one source's rating; votes is null when unknown.
@@ -372,7 +380,7 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 		return nil, movieOut{}, internal(err)
 	}
 	if msg != "" {
-		return fail(msg, movieOut{Directors: []string{}, Genres: []string{}})
+		return fail(msg, movieOut{Directors: []string{}, Genres: []string{}, OnMyServers: []serverOut{}})
 	}
 	tx := p.Title.Text(t.lang)
 	out := movieOut{
@@ -380,7 +388,11 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 		ReleaseDate: p.Title.ReleaseDate, RuntimeMinutes: p.Title.Runtime, Directors: nonNil(catalog.Directors(p.Credits, t.lang)), Genres: nonNil(tx.Genres),
 		Overview: tx.Overview, TMDBRating: p.Title.VoteAverage, TMDBVotes: p.Title.VoteCount,
 		IMDbID: p.Title.IMDbID, Ratings: ratingsFrom(p.Ratings),
-		PageURL: t.baseURL + "/movies/" + p.Title.PublicID,
+		PageURL:     t.baseURL + "/movies/" + p.Title.PublicID,
+		OnMyServers: make([]serverOut, 0, len(p.OnServers)),
+	}
+	for _, l := range p.OnServers {
+		out.OnMyServers = append(out.OnMyServers, serverOut{Name: l.Name, Kind: l.Kind, URL: l.URL})
 	}
 	if p.Entry != nil {
 		e := entryFrom(*p.Entry)
@@ -403,6 +415,13 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 			fmt.Fprintf(&b, ", rated %g", *out.MyEntry.Rating)
 		}
 		b.WriteString(".")
+	}
+	if len(out.OnMyServers) > 0 {
+		names := make([]string, len(out.OnMyServers))
+		for i, s := range out.OnMyServers {
+			names[i] = s.Name
+		}
+		b.WriteString(" On the user's server: " + strings.Join(names, ", ") + ".")
 	}
 	b.WriteString(" " + out.PageURL)
 	return ok(b.String(), out)

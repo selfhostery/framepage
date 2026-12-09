@@ -233,6 +233,9 @@ export const ACCOUNT_KEYS = [
   'plexUnmatchedKinds',
   'plexDialog',
   'plexFailed',
+  // media-servers.spec.ts, "On your server": one connects the fake Plex, the other has no server.
+  'plexBadge',
+  'plexBadgeNone',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

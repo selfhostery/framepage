@@ -1048,7 +1048,9 @@ Added in `0024_media_items.sql`. Every movie, show and episode of the libraries 
 
 When the server says something new about an item (its guid, ids, title or year), its match is dropped and done again; otherwise an item is matched once and TMDB is not asked again.
 
-Indexes: `media_items_library` on `server_id, library_key`; `media_items_show` on `show_item_id` (episodes only); `media_items_to_match` on `id` where `match` is `NULL` and the item is not an episode.
+Indexes: `media_items_library` on `server_id, library_key`; `media_items_show` on `show_item_id` (episodes only); `media_items_to_match` on `id` where `match` is `NULL` and the item is not an episode; `media_items_tmdb` on `type, tmdb_id` where `tmdb_id` is not `NULL` (added in `0025_media_items_tmdb.sql`).
+
+**"On your server"** is read from this table and nothing else: a title is on a server for a user when a movie or show item with its TMDB id (`titles.tmdb_id`; a series is a `show` item) and `match` `ids`, `found` or `search` sits in a library the user can open now. That is a library with a `media_library_access` row for a usable account of the user (an accepted self link, no `token_invalid`, a user who isn't blocked) on a server whose `media_server_access.error` is `NULL`. A server that didn't answer, refused the token (`token_refused` also forgets the access rows), or was never read gives no label; so does an item that is not matched. The same title twice on one server counts once; the link opens the lowest `media_items.id`.
 
 Example rows:
 
@@ -1137,3 +1139,4 @@ Example rows on a fresh database:
 | `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (linking a Plex account and what it can open) |
 | `0023_block_users.sql` | `users.blocked_at` (the administrator blocks and unblocks accounts) |
 | `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |
+| `0025_media_items_tmdb.sql` | `media_items_tmdb` (the index "On your server" looks titles up by) |

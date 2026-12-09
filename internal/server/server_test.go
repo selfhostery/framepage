@@ -120,7 +120,8 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	}))
 	t.Cleanup(e.plexSrv.Close)
 	ds := wrap(st)
-	e.movies = &catalog.Service{Store: ds, TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, Now: e.now, MDBList: mdbClient}
+	e.movies = &catalog.Service{Store: ds, TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, Now: e.now, MDBList: mdbClient,
+		PlexAppURL: e.plexSrv.URL + "/plexapp"}
 	e.media = &media.Service{Store: ds, Secrets: box, PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp",
 		Now: e.now, Matcher: e.movies}
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{

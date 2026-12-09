@@ -33,6 +33,16 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'list.sort.year': 'По году',
   'list.sort.rating': 'По моей оценке',
   'list.nothing': 'Здесь пока ничего нет',
+  // «Есть у вас»: нейтрально, подойдёт любому медиасерверу.
+  'server.on': 'Есть у вас',
+  'server.opensIn': '(открывает «{{name}}» в веб-приложении {{app}}, в новой вкладке)',
+  'server.pick': 'Серверы, где это есть',
+  'server.app.plex': 'Plex',
+  'server.filter': 'Есть у вас',
+  'server.filterAny': 'Любой сервер',
+  'server.filterOn': 'На моём сервере',
+  'server.filterOff': 'Нет на моём сервере',
+  'server.nothing': 'Ничего нет по этому фильтру сервера',
 
   'status.planning': 'Хочу посмотреть',
   'status.completed': 'Просмотрено',

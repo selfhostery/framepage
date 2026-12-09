@@ -111,6 +111,25 @@ type movieJSON struct {
 	CrewCount int `json:"crewCount"`
 	// Franchise is the movie's franchise with its movies, null when it has none.
 	Franchise *movieFranchiseJSON `json:"franchise"`
+	// OnServers are the media servers the user can open where the movie is,
+	// by name; [] when none, or when access can't be known for sure.
+	OnServers []onServerJSON `json:"onServers"`
+}
+
+// onServerJSON is a media server where a title is: its name, its kind
+// ("plex") and the address that opens the title there.
+type onServerJSON struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
+}
+
+func toOnServersJSON(in []catalog.ServerLink) []onServerJSON {
+	out := make([]onServerJSON, 0, len(in))
+	for _, l := range in {
+		out = append(out, onServerJSON{Name: l.Name, Kind: l.Kind, URL: l.URL})
+	}
+	return out
 }
 
 type releaseJSON struct {
@@ -293,6 +312,7 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 		Companies: nonNil(t.Companies), Release: toReleaseJSON(t, lang),
 		Trailer:    toTrailerJSON(catalog.MainTrailer(p.Videos, lang, t.OriginalLanguage)),
 		VideoCount: len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
+		OnServers:  toOnServersJSON(p.OnServers),
 	}
 }
 
@@ -487,20 +507,26 @@ type listItemJSON struct {
 	movieSummaryJSON
 	Kinds    []string      `json:"kinds"`
 	Progress *progressJSON `json:"progress,omitempty"`
+	// OnServer: the title is on a media server the user can open.
+	OnServer bool `json:"onServer"`
 }
 
-// GET /api/list?lang=…&type=movie|series&kind=all|anime|…&status=all|planning|…&sort=added|title|year|rating →
-// {"items": [...], "counts": {"all": N, "planning": n, …}, "kindCounts": {"all": N, "anime": n, …}}.
-// Counts cover the chosen kind, kindCounts the whole list, both whatever the
-// status filter. Defaults: every kind and status, newest added first.
+// GET /api/list?lang=…&type=movie|series&kind=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
+// {"items": [...], "counts": {"all": N, "planning": n, …}, "kindCounts": {"all": N, "anime": n, …}, "total": N, "hasServers": bool}.
+// Counts cover the chosen kind and server filter, kindCounts the server filter
+// only, both whatever the status filter; total is the whole list. Defaults: every kind and status, newest added first.
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := r.URL.Query()
-	opts := catalog.ListOptions{Type: q.Get("type"), Kind: q.Get("kind"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r)}
+	opts := catalog.ListOptions{Type: q.Get("type"), Kind: q.Get("kind"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r),
+		OnServer: q.Get("onServer")}
 	if opts.Type == "" {
 		opts.Type = store.TitleTypeMovie
 	}
 	p := problems{}
+	if opts.OnServer != "" && !slices.Contains(catalog.OnServerFilters, opts.OnServer) {
+		p.add("onServer", problemInvalid)
+	}
 	if opts.Type != store.TitleTypeMovie && opts.Type != store.TitleTypeSeries {
 		p.add("type", problemInvalid)
 	} else if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.StatusesFor(opts.Type), opts.Status) {
@@ -524,7 +550,8 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	out := make([]listItemJSON, 0, len(res.Items))
 	for _, it := range res.Items {
 		e := it.Entry
-		item := listItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e), Kinds: nonNil(it.Title.Kinds)}
+		item := listItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e), Kinds: nonNil(it.Title.Kinds),
+			OnServer: res.OnServer[it.TitleID]}
 		if p, ok := res.Progress[it.TitleID]; ok {
 			var next *store.Episode
 			if p.UpNext != nil {
@@ -536,7 +563,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts, "kindCounts": res.KindCounts})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "counts": res.Counts, "kindCounts": res.KindCounts, "total": res.Total, "hasServers": res.HasServers})
 }
 
 // GET /api/images/{size}/{file} → a TMDB poster/backdrop served from our disk

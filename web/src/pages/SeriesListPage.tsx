@@ -2,13 +2,15 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
-import { LIST_SORTS, SERIES_STATUSES, type ListSort, type Status } from '../api/catalog'
+import { LIST_SORTS, SERIES_STATUSES, type ListSort, type ServerFilter, type Status } from '../api/catalog'
 import { useMySeries, useWatch, type SeriesListItem } from '../api/series'
 import { KindFilterControl } from '../components/KindBits'
 import { Poster } from '../components/Poster'
+import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
 import { kindFilterOf, type KindFilter } from '../lib/kinds'
+import { serverFilterOf } from '../lib/serverFilter'
 import { useToast } from '../lib/toast'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
@@ -24,12 +26,13 @@ export function SeriesListPage() {
   const status = FILTERS.find((f) => f === params.get('status')) ?? 'all'
   const sort = LIST_SORTS.find((s) => s === params.get('sort')) ?? 'added'
   const kind = kindFilterOf(params.get('kind'))
-  const list = useMySeries(locale, status, sort, kind)
+  const server = serverFilterOf(params.get('server'))
+  const list = useMySeries(locale, status, sort, kind, server)
   const items = list.data?.items ?? []
   const counts = list.data?.counts
   const kindCounts = list.data?.kindCounts
-  // The whole list, whatever the filters: an empty kind is not an empty list.
-  const total = kindCounts?.all ?? 0
+  // The whole list, whatever the filters: an empty filter is not an empty list.
+  const total = list.data?.total ?? 0
 
   // React Router hands every update the URL of the last render, so a second
   // quick choice (a filter, then a sort, before the first is drawn) would
@@ -42,13 +45,15 @@ export function SeriesListPage() {
   useEffect(() => {
     if (pending.current && (navigation === 'POP' || pending.current.toString() === params.toString())) pending.current = null
   }, [params, location.key, navigation])
-  function update(next: { status?: Filter; sort?: ListSort; kind?: KindFilter }) {
+  function update(next: { status?: Filter; sort?: ListSort; kind?: KindFilter; server?: ServerFilter }) {
     const prev = pending.current ?? params
     const k = next.kind ?? kindFilterOf(prev.get('kind'))
+    const v = next.server ?? serverFilterOf(prev.get('server'))
     const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
     const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
     const q = new URLSearchParams()
     if (k !== 'all') q.set('kind', k)
+    if (v !== 'any') q.set('server', v)
     if (s !== 'all') q.set('status', s)
     if (o !== 'added') q.set('sort', o)
     pending.current = q
@@ -92,6 +97,8 @@ export function SeriesListPage() {
                 </button>
               ))}
             </div>
+            {/* Only for someone who can open a server's library (or while a server filter is set, so it can be switched off). */}
+            {(list.data?.hasServers || server !== 'any') && <ServerFilterControl value={server} onChange={(v) => update({ server: v })} />}
             <div className="flex items-center gap-2">
               <label htmlFor="series-sort" className="text-sm text-muted">
                 {t('list.sort')}
@@ -113,7 +120,9 @@ export function SeriesListPage() {
           {list.isPlaceholderData ? (
             <p className="py-10 text-center text-muted">{t('common.loading')}</p>
           ) : items.length === 0 ? (
-            <p className="py-10 text-center text-muted">{t(kind !== 'all' && counts?.all === 0 ? 'list.kindEmpty' : 'list.nothing')}</p>
+            <p className="py-10 text-center text-muted">
+              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : kind !== 'all' && counts?.all === 0 ? 'list.kindEmpty' : 'list.nothing')}
+            </p>
           ) : (
             <ul aria-label={t('series.myList')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
               {items.map((s) => (
@@ -141,7 +150,9 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
   return (
     <div className="flex flex-col gap-2">
       <Link to={`/series/${s.id}`} className="group flex flex-col gap-2">
-        <Poster path={s.posterPath} title={s.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
+        <Poster path={s.posterPath} title={s.title} className="transition group-hover:ring-3 group-hover:ring-amber/60">
+          {s.onServer && <OnServerMark />}
+        </Poster>
         <span className="line-clamp-2 font-bold leading-snug">{s.title}</span>
       </Link>
       <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
