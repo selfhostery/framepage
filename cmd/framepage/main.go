@@ -156,7 +156,7 @@ func run() error {
 	mdblistClient := mdblist.New(cfg.MDBListAPIURL)
 	// One movie service for the web server and the background jobs, so a movie
 	// imported or a key saved while serving a request can wake the ratings job.
-	svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now, MDBList: mdblistClient}
+	svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now, MDBList: mdblistClient, PlexAppURL: cfg.PlexAppURL}
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshDone := make(chan struct{})
 	go func() {

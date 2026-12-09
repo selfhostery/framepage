@@ -136,7 +136,7 @@ func New(d Deps) http.Handler {
 	}
 	movies := d.Movies
 	if movies == nil {
-		movies = &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now}
+		movies = &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now, PlexAppURL: d.Config.PlexAppURL}
 	}
 	ms := d.Media
 	if ms == nil {

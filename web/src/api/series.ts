@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Kind, KindFilter } from '../lib/kinds'
-import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type Status, type Video } from './catalog'
+import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type Status, type Video } from './catalog'
 import { ApiError, api, post } from './client'
 
 /** One season in a series' answer. */
@@ -75,6 +75,8 @@ export interface Series extends MovieSummary {
   crewCount: number
   trailer: Video | null
   videoCount: number
+  /** The media servers the user can open where the whole series is; empty when none, and when access can't be known for sure. */
+  onServers: OnServer[]
   /** In number order: Specials (0) first. */
   seasons: SeasonSummary[]
   progress: Progress
@@ -107,13 +109,15 @@ export interface SeriesListItem extends MovieSummary {
   entry: Entry
   kinds: Kind[]
   progress: Progress
+  onServer: boolean
 }
 
-/** counts (per status) cover the chosen kind; kindCounts (per kind) the whole list. */
+/** counts (per status) cover the chosen kind and server filter; kindCounts (per kind) the whole list. */
 export interface MySeriesList {
   items: SeriesListItem[]
   counts: Partial<Record<'all' | Status, number>>
   kindCounts: Record<KindFilter, number>
+  hasServers: boolean
 }
 
 /** What marking episodes answers: the entry (maybe new, maybe a new status) and the progress. */
@@ -184,10 +188,10 @@ export function useSeason(id: string | null, season: number, lang: Language) {
 }
 
 /** The user's series with their progress, filtered by status and sorted by the server. */
-export function useMySeries(lang: Language, status: 'all' | Status, sort: string, kind: KindFilter = 'all') {
+export function useMySeries(lang: Language, status: 'all' | Status, sort: string, kind: KindFilter = 'all', server: ServerFilter = 'any') {
   return useQuery({
-    queryKey: ['list', 'series', lang, status, sort, kind],
-    queryFn: () => api<MySeriesList>(`/list?type=series&lang=${lang}&status=${status}&sort=${sort}&kind=${kind}`),
+    queryKey: ['list', 'series', lang, status, sort, kind, server],
+    queryFn: () => api<MySeriesList>(`/list?type=series&lang=${lang}&status=${status}&sort=${sort}&kind=${kind}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })
 }

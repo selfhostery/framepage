@@ -677,6 +677,16 @@ export const en = {
   'kind.resetDone': 'Kinds are set automatically again',
   'kind.byHand': 'Kinds set by hand',
   'list.kindEmpty': 'Nothing of this kind in your list yet',
+  // "On your server": neutral, it must read right for any kind of media server.
+  'server.on': 'On your server',
+  'server.opensIn': '(opens “{{name}}” in the {{app}} web app, in a new tab)',
+  'server.pick': 'Servers that have it',
+  'server.app.plex': 'Plex',
+  'server.filter': 'On your servers',
+  'server.filterAny': 'Any server',
+  'server.filterOn': 'On my server',
+  'server.filterOff': 'Not on my server',
+  'server.nothing': 'Nothing here for this server filter',
   'catalog.kindEmpty': 'Nothing of this kind in the catalog.',
   'nav.users': 'Users',
   // In the narrow icon rail: put a soft hyphen (\u00AD) where a long word may break.

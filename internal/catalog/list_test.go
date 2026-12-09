@@ -18,6 +18,11 @@ func (l listStore) ListEntries(context.Context, int64, string) ([]store.ListItem
 	return append([]store.ListItem(nil), l.items...), nil
 }
 
+// Nothing is on a media server here.
+func (l listStore) MediaOnServerTitles(context.Context, int64, string) (map[int64]bool, bool, error) {
+	return map[int64]bool{}, false, nil
+}
+
 func intp(n int) *int { return &n }
 
 // item builds a list item; ids grow with "added" time, items are given newest first.

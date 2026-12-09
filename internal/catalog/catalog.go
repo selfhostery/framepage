@@ -18,6 +18,7 @@ import (
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
+	"framepage/internal/mediaserver/plex"
 	"framepage/internal/publicid"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
@@ -25,12 +26,13 @@ import (
 
 // Errors callers can check with errors.Is.
 var (
-	ErrNoKey     = errors.New("catalog: no TMDB key configured")
-	ErrBadStatus = errors.New("catalog: unknown status")
-	ErrBadSort   = errors.New("catalog: unknown sort")
-	ErrBadType   = errors.New("catalog: unknown type")
-	ErrBadKind   = errors.New("catalog: unknown kind")
-	ErrNotFound  = errors.New("catalog: movie, series or person not found")
+	ErrNoKey       = errors.New("catalog: no TMDB key configured")
+	ErrBadStatus   = errors.New("catalog: unknown status")
+	ErrBadSort     = errors.New("catalog: unknown sort")
+	ErrBadType     = errors.New("catalog: unknown type")
+	ErrBadKind     = errors.New("catalog: unknown kind")
+	ErrBadOnServer = errors.New("catalog: unknown server filter")
+	ErrNotFound    = errors.New("catalog: movie, series or person not found")
 )
 
 // Languages the catalog keeps texts in.
@@ -79,6 +81,9 @@ type Store interface {
 	SeasonsOf(ctx context.Context, titleID int64) ([]store.Season, error)
 	EpisodesOf(ctx context.Context, titleID int64, season int) ([]store.Episode, error)
 	EpisodeRefsOf(ctx context.Context, titleIDs []int64) (map[int64][]store.EpisodeRef, error)
+	// What is on the media servers the user can open (docs/media-servers.md).
+	MediaOnServers(ctx context.Context, userID int64, titleType string, tmdbID int) ([]store.MediaOnServer, error)
+	MediaOnServerTitles(ctx context.Context, userID int64, titleType string) (map[int64]bool, bool, error)
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
@@ -190,6 +195,9 @@ type Service struct {
 	Now     func() time.Time
 	// MDBList gives the ratings; nil switches the ratings job off.
 	MDBList MDBList
+	// PlexAppURL is Plex's web app, where "On your server" links open
+	// (plex.DefaultAppURL when empty).
+	PlexAppURL string
 
 	imports       singleflight.Group // imports of movies by TMDB id ("tv/" and the id for series), see fetchAndSave
 	personImports singleflight.Group // imports of people by TMDB id, see personOrImport
@@ -329,6 +337,34 @@ type Preview struct {
 	// FranchiseIn puts them in one language.
 	Franchise      *store.Franchise
 	FranchiseKnown map[int]store.KnownTMDB
+	// OnServers are the servers the user can open where the movie is.
+	OnServers []ServerLink
+}
+
+// ServerLink is a media server where a title is, with the address that opens
+// it there (Plex's web app for kind "plex").
+type ServerLink struct {
+	Name string
+	Kind string
+	URL  string
+}
+
+// onServers lists where the title is on the user's media servers, read from
+// the local database only.
+func (s *Service) onServers(ctx context.Context, userID int64, t store.Title) ([]ServerLink, error) {
+	found, err := s.Store.MediaOnServers(ctx, userID, typeOf(t), t.TMDBID)
+	if err != nil {
+		return nil, err
+	}
+	app := s.PlexAppURL
+	if app == "" {
+		app = plex.DefaultAppURL
+	}
+	out := make([]ServerLink, 0, len(found))
+	for _, f := range found {
+		out = append(out, ServerLink{Name: f.Name, Kind: f.Kind, URL: plex.WebURL(app, f.MachineID, f.ItemKey)})
+	}
+	return out, nil
 }
 
 // Movie returns a movie by its public id, for the preview and the movie page.
@@ -435,6 +471,9 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 		if p.FranchiseKnown, err = s.franchiseKnown(ctx, userID, *p.Franchise); err != nil {
 			return Preview{}, err
 		}
+	}
+	if p.OnServers, err = s.onServers(ctx, userID, t); err != nil {
+		return Preview{}, err
 	}
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)
 	switch {
@@ -635,7 +674,20 @@ type ListOptions struct {
 	Kind   string // "", "all" or one of store.Kinds
 	Sort   string // "" or one of Sorts
 	Lang   string // language of titles for the title sort
+	// OnServer: "" or "any" (no filter), "yes" (on a server the user can
+	// open) or "no" (on none of them).
+	OnServer string
 }
+
+// The values of ListOptions.OnServer.
+const (
+	OnServerAny = "any"
+	OnServerYes = "yes"
+	OnServerNo  = "no"
+)
+
+// OnServerFilters are the accepted values of ListOptions.OnServer.
+var OnServerFilters = []string{OnServerAny, OnServerYes, OnServerNo}
 
 // ListResult is the filtered, sorted list plus counts over the whole list.
 type ListResult struct {
@@ -650,6 +702,10 @@ type ListResult struct {
 	Progress map[int64]Progress
 	// UpNext are the episodes of the progress' UpNext, with their texts, by id.
 	UpNext map[int64]store.Episode
+	// OnServer is the ids of the type's titles that are on a server the user
+	// can open; HasServers tells whether they can open any library at all.
+	OnServer   map[int64]bool
+	HasServers bool
 }
 
 // List returns the user's list filtered by kind and status and sorted. Counts
@@ -675,12 +731,20 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 	if o.Kind != "" && !slices.Contains(store.Kinds, o.Kind) {
 		return ListResult{}, ErrBadKind
 	}
+	if o.OnServer != "" && !slices.Contains(OnServerFilters, o.OnServer) {
+		return ListResult{}, ErrBadOnServer
+	}
+	onServer, hasServers, err := s.Store.MediaOnServerTitles(ctx, userID, o.Type)
+	if err != nil {
+		return ListResult{}, err
+	}
 	all, err := s.Store.ListEntries(ctx, userID, o.Type) // newest first
 	if err != nil {
 		return ListResult{}, err
 	}
 	all = slices.DeleteFunc(all, func(it store.ListItem) bool { return typeOf(it.Title) != o.Type })
-	res := ListResult{Counts: map[string]int{StatusAll: 0}, KindCounts: map[string]int{StatusAll: len(all)}}
+	res := ListResult{Counts: map[string]int{StatusAll: 0}, KindCounts: map[string]int{StatusAll: len(all)},
+		OnServer: onServer, HasServers: hasServers}
 	for _, st := range statuses {
 		res.Counts[st] = 0
 	}
@@ -693,6 +757,11 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 			res.KindCounts[k]++
 		}
 		if o.Kind != "" && !slices.Contains(it.Title.Kinds, o.Kind) {
+			continue
+		}
+		// The server filter narrows the status counts too, so a chip's number
+		// is what the list would show.
+		if (o.OnServer == OnServerYes && !onServer[it.TitleID]) || (o.OnServer == OnServerNo && onServer[it.TitleID]) {
 			continue
 		}
 		res.Counts[StatusAll]++

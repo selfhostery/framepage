@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { imageUrl, tmdbImageUrl } from '../api/catalog'
 
 const SIZES = { xs: 'w92', sm: 'w185', md: 'w342' } as const
@@ -14,12 +14,15 @@ export function Poster({
   size = 'md',
   className = '',
   tmdbBase,
+  children,
 }: {
   path: string | undefined | null
   title: string
   size?: keyof typeof SIZES
   className?: string
   tmdbBase?: string
+  /** Laid over the poster (a mark in a corner). */
+  children?: ReactNode
 }) {
   // The source that failed, not a flag: a new path gets its own try.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -42,6 +45,7 @@ export function Poster({
           {size !== 'xs' && <span className="line-clamp-3 text-xs font-bold text-white/90">{title}</span>}
         </div>
       )}
+      {children}
     </div>
   )
 }

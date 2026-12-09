@@ -44,7 +44,7 @@ var (
 	summaryKeys = []string{"id", "title", "originalTitle", "year", "posterPath", "entry"}
 	detailKeys  = append([]string{"tmdbId", "releaseDate", "runtime", "genres", "kinds", "kindsManual", "countries", "overview",
 		"backdropPath", "voteAverage", "voteCount", "imdbId", "ratings", "posterCustom", "cast", "makers", "castCount", "crewCount", "franchise",
-		"originalLanguage", "budget", "revenue", "companies", "release", "trailer", "videoCount"}, summaryKeys...)
+		"originalLanguage", "budget", "revenue", "companies", "release", "trailer", "videoCount", "onServers"}, summaryKeys...)
 )
 
 // checkEntryField checks the "entry" of a movie object: null, or exactly the
@@ -211,7 +211,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 			t.Fatalf("list: %v", items)
 		}
 		for _, it := range items {
-			wantKeys(t, "list item", it.(map[string]any), append(slices.Clone(summaryKeys), "kinds")...)
+			wantKeys(t, "list item", it.(map[string]any), append(slices.Clone(summaryKeys), "kinds", "onServer")...)
 			checkEntryField(t, "list item", it.(map[string]any), true)
 		}
 	}

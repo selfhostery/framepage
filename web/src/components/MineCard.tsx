@@ -11,6 +11,7 @@ import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { AddToListButton } from './AddToListButton'
 import { ConfirmDialog } from './ConfirmDialog'
+import { OnYourServer } from './ServerBits'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
 import { FormError } from './ui/FormError'
@@ -42,6 +43,7 @@ export function MineCard({ movie: m }: { movie: Movie }) {
       <h2 id="movie-mine" className="text-fluid-lg font-bold">
         {t('movie.mine')}
       </h2>
+      <OnYourServer servers={m.onServers} />
       {entry ? (
         <EntryEditor key={m.id} entry={entry} movie={m} />
       ) : (

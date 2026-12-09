@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { signInAs } from './fixtures'
-import { TMDB_FAKE_URL, type AccountKey } from './env'
+import { gotoMovie, signInAs } from './fixtures'
+import { TMDB_FAKE_URL, movieId, seriesPath, type AccountKey } from './env'
 
 // Settings → Media servers: connecting Plex, the library sync and what is not
 // matched. The stand's plex.tv and Plex servers are the fake Plex
@@ -28,6 +28,9 @@ const section = (page: Page) => page.getByRole('region', { name: 'Media servers'
 const NOW = '2026-12-08T09:00:00.000Z'
 
 test.describe('media servers', () => {
+  // The tests that connect the fake Plex share one Plex account, so none runs beside another.
+  test.describe.configure({ mode: 'serial' })
+
   test('connect Plex, see the servers and libraries you can open, sync them, see what is not matched, disconnect', async ({ page }) => {
     await freshAccount(page, 'plexConnect')
     // Solaris loses its year and ids in Plex, so the sync can't tell which
@@ -238,5 +241,238 @@ test.describe('media servers', () => {
     await dialog.getByRole('button', { name: 'I’ve allowed it' }).click()
     await expect(dialog.getByRole('button', { name: 'Start again' })).toBeVisible()
     await expect(again).toBeHidden()
+  })
+
+  // "On your server" (the Mine card and My list). These connect the fake Plex too, so they
+  // never run beside the test above: the tests of this file run one after another.
+  const ARRIVAL = 329865 // on Example Home
+  const INCEPTION = 27205 // on Example Home
+  const ALADDIN = 812 // on no server
+  const PARASITE = 496243 // on Example Friend
+  const SEVERANCE = 95396 // a series on Example Home
+
+  /** Signs the account in to the fake Plex (it allows the PIN on the first check) and waits for the first sync. */
+  async function connectPlex(page: Page) {
+    const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
+    expect(pin.status()).toBe(201)
+    const { id } = (await pin.json()) as { id: string }
+    const linked = await page.request.post(`/api/me/media/plex/pin/${id}`, { headers: JSON_HEADERS })
+    expect(((await linked.json()) as { state: string }).state).toBe('linked')
+    await untilSynced(page)
+  }
+
+  async function untilSynced(page: Page) {
+    await expect
+      .poll(
+        async () => {
+          const body = (await (await page.request.get('/api/me/media')).json()) as { syncing: boolean; accounts: { syncedAt: string | null }[] }
+          return !body.syncing && body.accounts[0]?.syncedAt != null
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true)
+  }
+
+  async function syncAgain(page: Page) {
+    const asked = await page.request.post('/api/me/media/sync', { headers: JSON_HEADERS })
+    expect(asked.status()).toBe(202)
+    await untilSynced(page)
+  }
+
+  async function addToList(page: Page, tmdbId: number, status: string, series = false) {
+    const id = series ? seriesPath(tmdbId).replace('/series/', '') : movieId(tmdbId)
+    const res = await page.request.post('/api/list?lang=en', { data: { id, status }, headers: JSON_HEADERS })
+    expect([200, 201, 409]).toContain(res.status())
+  }
+
+  const mineOf = (page: Page) => page.getByRole('region', { name: 'Mine' })
+
+  test('a title on your server says so, opens in Plex, and a title elsewhere or an unknown one does not', async ({ page, context }) => {
+    await freshAccount(page, 'plexBadge')
+    await connectPlex(page)
+
+    await gotoMovie(page, ARRIVAL)
+    const link = mineOf(page).getByRole('link', { name: /^On your server/ })
+    await expect(link).toBeVisible()
+    // The address opens the item on the owner's server in Plex's web app, in a new tab.
+    await expect(link).toHaveAttribute('href', /\/plexapp\/desktop\/#!\/server\/[0-9a-f]+\/details\?key=%2Flibrary%2Fmetadata%2F1$/)
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAccessibleName('On your server (opens “Example Home” in the Plex web app, in a new tab)')
+    const opened = context.waitForEvent('page')
+    await link.click()
+    await expect(await opened).toHaveURL(/\/plexapp\/desktop\/#!\/server\//)
+
+    // Not in the list yet or in it: the label is there either way, above the status.
+    await expect(mineOf(page).getByText('This movie isn’t in your list.')).toBeVisible()
+    await addToList(page, ARRIVAL, 'planning')
+    await page.reload()
+    await expect(mineOf(page).getByRole('link', { name: /^On your server/ })).toBeVisible()
+    await expect(mineOf(page).getByRole('button', { name: /Plan to watch/ })).toBeVisible()
+
+    // A movie that is on none of the user's servers has no label.
+    await gotoMovie(page, ALADDIN)
+    await expect(mineOf(page).getByText('This movie isn’t in your list.')).toBeVisible()
+    await expect(mineOf(page).getByText('On your server')).toHaveCount(0)
+
+    // A series is on a server as a whole.
+    await page.goto(seriesPath(SEVERANCE))
+    await expect(mineOf(page).getByRole('link', { name: /^On your server/ })).toHaveAttribute('href', /\/details\?key=%2Flibrary%2Fmetadata%2F17$/)
+
+    // The phone: the label fits the card, and the page doesn't scroll sideways.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await gotoMovie(page, ARRIVAL)
+    await expect(mineOf(page).getByRole('link', { name: /^On your server/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    // The dark theme.
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(mineOf(page).getByRole('link', { name: /^On your server/ })).toBeVisible()
+  })
+
+  test('with several servers the label opens a short list of their names, by keyboard too', async ({ page }) => {
+    await freshAccount(page, 'plexBadge')
+    // The friend's server has Arrival too (its one movie, Parasite, is Arrival there for now).
+    const said = (guid: string, guids: string[]) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/match`, { data: { server: 'other', key: '1', guid, guids } })
+    expect((await said('plex://movie/5d776b83fb0d55001f56a04b', ['tmdb://329865'])).status()).toBe(204)
+    try {
+      await connectPlex(page)
+      await gotoMovie(page, ARRIVAL)
+      const mine = mineOf(page)
+      // One button, not a link: it opens a list.
+      await expect(mine.getByRole('link', { name: /^On your server/ })).toHaveCount(0)
+      const button = mine.getByRole('button', { name: 'On your server' })
+      await expect(button).toHaveAttribute('aria-expanded', 'false')
+      await button.focus()
+      await page.keyboard.press('Enter')
+      await expect(button).toHaveAttribute('aria-expanded', 'true')
+      const servers = mine.getByRole('list', { name: 'Servers that have it' })
+      await expect(servers.getByRole('listitem')).toHaveCount(2)
+      const names = servers.getByRole('link')
+      await expect(names.nth(0)).toContainText('Example Friend')
+      await expect(names.nth(1)).toContainText('Example Home')
+      await expect(names.nth(0)).toHaveAttribute('href', /\/plexapp\/desktop\/#!\/server\/[0-9a-f]+\/details\?key=/)
+      expect(await names.nth(0).getAttribute('href')).not.toBe(await names.nth(1).getAttribute('href'))
+      await expect(names.nth(1)).toHaveAttribute('target', '_blank')
+      // Tab goes through the names; Escape closes the list and the focus is back on the button.
+      await page.keyboard.press('Tab')
+      await expect(names.nth(0)).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(servers).toHaveCount(0)
+      await expect(button).toBeFocused()
+      await expect(button).toHaveAttribute('aria-expanded', 'false')
+      // A click opens it again.
+      await button.click()
+      await expect(servers).toBeVisible()
+      // The phone (the page lays out again, and the list starts closed).
+      await page.setViewportSize({ width: 375, height: 812 })
+      await mine.getByRole('button', { name: 'On your server' }).click()
+      await expect(servers).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    } finally {
+      await said('plex://movie/5d776ae2594b2b001e6dbc45', ['imdb://tt6751668', 'tmdb://496243', 'tvdb://4390'])
+    }
+  })
+
+  test('My list and My series filter by on my server, with the status counts following', async ({ page }) => {
+    await freshAccount(page, 'plexBadge')
+    await connectPlex(page)
+    await addToList(page, ARRIVAL, 'planning')
+    await addToList(page, INCEPTION, 'completed')
+    await addToList(page, ALADDIN, 'planning')
+    await addToList(page, PARASITE, 'dropped')
+    await addToList(page, SEVERANCE, 'watching', true)
+
+    await page.goto('/')
+    const filter = page.getByRole('group', { name: 'On your servers' })
+    const list = page.getByRole('list', { name: 'My list' })
+    const pills = page.getByRole('group', { name: 'Filter by status' })
+    await expect(filter.getByRole('button', { name: 'Any server', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(list.getByRole('listitem')).toHaveCount(4)
+    // The mark on the posters of what is on a server (the words are for screen readers).
+    await expect(list.getByRole('listitem').filter({ hasText: 'Arrival' }).getByText('On your server')).toHaveCount(1)
+    await expect(list.getByRole('listitem').filter({ hasText: 'Aladdin' }).getByText('On your server')).toHaveCount(0)
+
+    // By keyboard: focus the button, press Space.
+    await filter.getByRole('button', { name: 'On my server', exact: true }).focus()
+    await page.keyboard.press('Space')
+    await expect(page).toHaveURL(/[?&]server=yes\b/)
+    await expect(filter.getByRole('button', { name: 'On my server', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    // Arrival, Inception and Parasite (the friend's server is shared with the owner).
+    await expect(list.getByRole('listitem')).toHaveCount(3)
+    await expect(list.getByRole('listitem').filter({ hasText: 'Aladdin' })).toHaveCount(0)
+    await expect(pills.getByRole('button', { name: /^All\s*3$/ })).toBeVisible()
+    await expect(pills.getByRole('button', { name: /^Dropped\s*1$/ })).toBeVisible()
+    await expect(pills.getByRole('button', { name: /^Plan to watch\s*1$/ })).toBeVisible()
+
+    // With a status too.
+    await pills.getByRole('button', { name: /^Watched/ }).click()
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(list.getByRole('listitem')).toContainText('Inception')
+
+    // The other way round: the status stays, nothing watched is off the servers; the counts follow the filter.
+    await filter.getByRole('button', { name: 'Not on my server' }).click()
+    await expect(page).toHaveURL(/[?&]server=no&status=completed\b|[?&]status=completed&server=no\b/)
+    await expect(page.getByText('Nothing here yet')).toBeVisible()
+    await pills.getByRole('button', { name: /^All/ }).click()
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(list.getByRole('listitem')).toContainText('Aladdin')
+    await expect(pills.getByRole('button', { name: /^All\s*1$/ })).toBeVisible()
+    await expect(pills.getByRole('button', { name: /^Watched\s*0$/ })).toBeVisible()
+
+    // The choice is in the address: a reload keeps it; "Any server" brings everything back.
+    await page.reload()
+    await expect(filter.getByRole('button', { name: 'Not on my server' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await filter.getByRole('button', { name: 'Any server', exact: true }).click()
+    await expect(page).not.toHaveURL(/server=/)
+    await expect(list.getByRole('listitem')).toHaveCount(4)
+
+    // The series list has it too.
+    await page.goto('/series')
+    const seriesFilter = page.getByRole('group', { name: 'On your servers' })
+    await seriesFilter.getByRole('button', { name: 'On my server', exact: true }).click()
+    await expect(page).toHaveURL(/[?&]server=yes\b/)
+    const series = page.getByRole('list', { name: 'My series' })
+    await expect(series.getByRole('listitem')).toHaveCount(1)
+    await expect(series.getByText('On your server')).toHaveCount(1)
+    await seriesFilter.getByRole('button', { name: 'Not on my server' }).click()
+    await expect(page.getByText('Nothing here for this server filter')).toBeVisible()
+
+    // The phone: the filters wrap, nothing scrolls sideways.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto('/')
+    await expect(filter.getByRole('button', { name: 'On my server', exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  test('without a server there is no filter and no label', async ({ page }) => {
+    await freshAccount(page, 'plexBadgeNone')
+    await addToList(page, ARRIVAL, 'planning')
+    await page.goto('/')
+    await expect(page.getByRole('list', { name: 'My list' }).getByRole('listitem')).toHaveCount(1)
+    await expect(page.getByRole('group', { name: 'On your servers' })).toHaveCount(0)
+    await expect(page.getByText('On your server')).toHaveCount(0)
+    await gotoMovie(page, ARRIVAL)
+    await expect(mineOf(page).getByText('On your server')).toHaveCount(0)
+  })
+
+  test.describe('in Russian', () => {
+    test.use({ locale: 'ru-RU' })
+
+    test('the label and the filter read in Russian', async ({ page }) => {
+      await freshAccount(page, 'plexBadge')
+      await connectPlex(page)
+      await addToList(page, ARRIVAL, 'planning')
+      await gotoMovie(page, ARRIVAL)
+      await expect(page.getByRole('link', { name: /^Есть у вас/ })).toBeVisible()
+      await page.goto('/')
+      const filter = page.getByRole('group', { name: 'Есть у вас' })
+      await expect(filter.getByRole('button', { name: 'Любой сервер' })).toBeVisible()
+      await filter.getByRole('button', { name: 'Нет на моём сервере' }).click()
+      await expect(filter.getByRole('button', { name: 'Нет на моём сервере' })).toHaveAttribute('aria-pressed', 'true')
+      await expect(page).toHaveURL(/[?&]server=no\b/)
+      await filter.getByRole('button', { name: 'На моём сервере', exact: true }).click()
+      await expect(page).toHaveURL(/[?&]server=yes\b/)
+      await expect(page.getByRole('list', { name: 'Мой список' }).getByText('Есть у вас').first()).toBeAttached()
+    })
   })
 })

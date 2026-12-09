@@ -26,6 +26,8 @@ type SeriesPreview struct {
 	Entry   *store.Entry      // the user's entry, nil if not in their list
 	Credits []store.CreditRow // SummarizeSeries turns them into an answer's fields
 	Videos  []store.Video     // MainTrailer and VideosIn pick from them
+	// OnServers are the servers the user can open where the whole series is.
+	OnServers []ServerLink
 	// Progress is the user's, with the up next episode's texts in UpNext;
 	// SeasonWatched counts their watched episodes per season number.
 	Progress      Progress
@@ -69,6 +71,9 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 	}
 	w, err := s.SeriesProgress(ctx, userID, t.ID)
 	if err != nil {
+		return SeriesPreview{}, err
+	}
+	if p.OnServers, err = s.onServers(ctx, userID, t); err != nil {
 		return SeriesPreview{}, err
 	}
 	p.Entry, p.Progress = w.Entry, w.Progress

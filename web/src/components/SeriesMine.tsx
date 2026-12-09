@@ -14,6 +14,7 @@ import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { AddToListButton } from './AddToListButton'
 import { ConfirmDialog } from './ConfirmDialog'
+import { OnYourServer } from './ServerBits'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
 import { Button } from './ui/Button'
@@ -114,6 +115,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
       <h2 id="series-mine" className="text-fluid-lg font-bold">
         {t('movie.mine')}
       </h2>
+      <OnYourServer servers={s.onServers} />
       {s.entry ? (
         <EntryEditor key={s.id} series={s} entry={s.entry} />
       ) : (
