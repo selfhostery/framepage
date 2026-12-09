@@ -66,7 +66,7 @@ type Store interface {
 	MediaPollTargets(ctx context.Context, accountID int64, polledBefore time.Time) ([]store.MediaPollTarget, error)
 	MediaPolled(ctx context.Context, serverID, accountID int64, tokenSealed string, c store.MediaPollCursors, at time.Time) error
 	SaveMediaStates(ctx context.Context, t store.MediaPollTarget, states []store.MediaStateSeen, now time.Time) ([]string, error)
-	SaveMediaPlays(ctx context.Context, t store.MediaPollTarget, plays []store.MediaPlaySeen) error
+	SaveMediaPlays(ctx context.Context, t store.MediaPollTarget, plays []store.MediaPlaySeen) ([]string, error)
 	MediaStateKeysToCheck(ctx context.Context, serverID, accountID int64) ([]string, error)
 	ClearMediaStates(ctx context.Context, t store.MediaPollTarget, keys []string, now time.Time) error
 }

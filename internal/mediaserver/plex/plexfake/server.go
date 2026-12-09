@@ -76,6 +76,17 @@ func (f *Fake) serverRoutes(mux *http.ServeMux, name string) {
 			}
 			list = append(list, it)
 		}
+		// Sorted by the time asked about, oldest first, as Plex does.
+		switch r.URL.Query().Get("sort") {
+		case "lastViewedAt:asc":
+			slices.SortStableFunc(list, func(a, b *item) int {
+				return cmp.Compare(s.state(account, a.key).lastViewedAt, s.state(account, b.key).lastViewedAt)
+			})
+		case "lastRatedAt:asc":
+			slices.SortStableFunc(list, func(a, b *item) int {
+				return cmp.Compare(s.state(account, a.key).lastRatedAt, s.state(account, b.key).lastRatedAt)
+			})
+		}
 		s.writeItems(w, r, account, list, map[string]any{}, true)
 	})
 	handle("/library/metadata/{keys}", func(w http.ResponseWriter, r *http.Request, s *server, account string) {

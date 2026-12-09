@@ -432,7 +432,8 @@ func (c *Client) ItemsByKey(ctx context.Context, keys []string) ([]mediaserver.I
 
 // ChangedSince lists a page of the items (over every library) this account
 // started, finished or marked watched (ChangeViewed), or rated (ChangeRated),
-// at or after since. A show is never "viewed" itself: its episodes are.
+// at or after since, oldest first (by that time). A show is never "viewed"
+// itself: its episodes are.
 func (c *Client) ChangedSince(ctx context.Context, change mediaserver.Change, typ mediaserver.ItemType, since time.Time, page mediaserver.Page) ([]mediaserver.Item, int, error) {
 	n, err := typeNumber(typ)
 	if err != nil {
@@ -449,7 +450,8 @@ func (c *Client) ChangedSince(ctx context.Context, change mediaserver.Change, ty
 	}
 	// "field>=value" is the key "field>" with the value; it includes the
 	// value, and leaves out items where the field is unset.
-	q := url.Values{"type": {n}, "includeGuids": {"1"}, field + ">": {strconv.FormatInt(max(since.Unix(), 0), 10)}}
+	q := url.Values{"type": {n}, "includeGuids": {"1"}, field + ">": {strconv.FormatInt(max(since.Unix(), 0), 10)},
+		"sort": {field + ":asc"}}
 	pageQuery(q, page)
 	var mc container
 	if err := c.get(ctx, "/library/all", q, &mc); err != nil {

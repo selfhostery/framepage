@@ -229,16 +229,11 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
         {entry.status === 'planning' ? (
           <p className="text-sm text-muted">{t('movie.rateAfterWatching')}</p>
         ) : (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <StarRating value={entry.rating} labelId="mine-rating" saving={editing.saving} onChange={(v) => editing.patch({ rating: v })} />
-            <PlexRating rating={s.serverRating} />
-          </div>
+          <StarRating value={entry.rating} labelId="mine-rating" saving={editing.saving} onChange={(v) => editing.patch({ rating: v })} />
         )}
-        {entry.status === 'planning' && (
-          <div className="empty:hidden">
-            <PlexRating rating={s.serverRating} />
-          </div>
-        )}
+        <div className="empty:hidden">
+          <PlexRating rating={s.serverRating} />
+        </div>
       </div>
       <WatchHistory watches={s.watches} series />
       <div className="flex flex-col items-start gap-2 border-t border-line pt-4 text-[13px]">

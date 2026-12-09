@@ -438,10 +438,71 @@ func TestPlexPlaysOfAnItemMatchedLater(t *testing.T) {
 	if err := env.db.QueryRow(`SELECT COUNT(*) FROM watch_events WHERE tmdb_id IS NULL`).Scan(&unmatchedPlays); err != nil || unmatchedPlays != 1 {
 		t.Fatalf("plays waiting for a match: %d (%v)", unmatchedPlays, err)
 	}
+	// Disconnected and connected again before the match: the play is the
+	// same one, and it still gets its title (by the server's machine id).
+	for _, acc := range myMedia(t, anna) {
+		resp := anna.do(t, http.MethodDelete, "/api/me/media/accounts/"+itoa(acc.ID), nil)
+		expectStatus(t, resp, http.StatusNoContent)
+		resp.Body.Close()
+	}
+	env.plex.SignInAs("owner")
+	connectPlex(t, anna)
 	withMovieKey(t, admin)
 	env.syncNow(t, anna)
 	if b := movieInfo(t, anna, arrivalID); b.Watches.Count != 1 {
 		t.Fatalf("after the match: %+v", b.Watches)
+	}
+}
+
+// Something played or marked between two library scans is on an item the
+// scan hasn't stored yet: the poll stores the item (an episode with its
+// show) and keeps the play with its own time.
+func TestPlexPollStoresItemsAddedSinceTheScan(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	// As if Arrival and Severance had been added after the last scan.
+	if _, err := env.db.Exec(`DELETE FROM media_items WHERE external_key IN (?, ?) AND type IN ('movie', 'show')
+		AND server_id = (SELECT id FROM media_servers WHERE name = 'Example Home')`, plexfake.KeyArrival, plexfake.KeySeverance); err != nil {
+		t.Fatal(err)
+	}
+	at := env.now().Add(-time.Hour).Truncate(time.Second)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)
+	// Marked by hand: no history row, only the state tells it.
+	if err := env.plex.Play(plexfake.Control{Server: plexfake.Home, Account: "owner", Key: plexfake.KeySev101, Manual: true, At: at.Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	env.poll(t)
+	if got := env.eventsOf(t, "anna@example.com"); strings.Join(got, ",") != "h@"+at.UTC().Format(time.DateTime)+",rk@"+at.UTC().Format(time.DateTime) {
+		t.Fatalf("plays: %v", got)
+	}
+	if b := movieInfo(t, anna, arrivalID); b.Watches.Count != 1 {
+		t.Fatalf("Arrival: %+v", b.Watches)
+	}
+	if b := serverInfo(t, anna, "/api/series/"+seriesPid(severanceID)); b.Watches.Count != 1 {
+		t.Fatalf("Severance: %+v", b.Watches)
+	}
+}
+
+// Plex's rating and progress are shown only while the account can read the
+// server; the plays stay.
+func TestPlexRatingAndProgressGoWhenTheServerRefusesTheToken(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	at := env.now().Add(-time.Hour).Truncate(time.Second)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0.5, at.Add(time.Minute))
+	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyArrival, f64(8), at)
+	env.poll(t)
+	if b := movieInfo(t, anna, arrivalID); b.ServerRating == nil || b.ServerProgress == nil {
+		t.Fatalf("before: %+v %+v", b.ServerRating, b.ServerProgress)
+	}
+	if _, err := env.db.Exec(`UPDATE media_server_access SET error = 'token_refused'`); err != nil {
+		t.Fatal(err)
+	}
+	b := movieInfo(t, anna, arrivalID)
+	if b.ServerRating != nil || b.ServerProgress != nil {
+		t.Fatalf("a server that refused the token still shows: %+v %+v", b.ServerRating, b.ServerProgress)
+	}
+	if b.Watches.Count != 1 {
+		t.Fatalf("plays: %+v", b.Watches)
 	}
 }
 

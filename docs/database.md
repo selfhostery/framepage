@@ -1014,7 +1014,7 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | `history_cursor` | TEXT | | only on the server owner's row: the newest `viewedAt` of the server's history read with the owner's token (every account's plays); `NULL` = the whole history is read. Added in `0026_watch_history.sql` |
 | `polled_at` | TEXT | | when the poll last read the server with this account (it starts every five minutes, and with every sync). Added in `0026_watch_history.sql` |
 
-The cursors move on only when everything since them was read; a poll that fails leaves them, and the next one reads it again (what was stored is recognised).
+Each read is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the list while it is read would make an offset skip another). `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; `state_cursor` and `rating_cursor` once all of their reads are done. A poll that fails leaves them, and the next one reads it again (what was stored is recognised). A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
 Index `media_server_access_account` on `account_id`.
 
@@ -1104,7 +1104,7 @@ Example rows:
 
 ### `media_item_states` — what an account did with an item
 
-Added in `0026_watch_history.sql`. One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the list. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches, one transaction per page. An item the poll meets before the library scan saw it is stored in `media_items` first. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
+Added in `0026_watch_history.sql`. One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the list. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches, one transaction per page. An item the poll meets before the library scan saw it (in the state or in the history) is stored in `media_items` first, an episode with its show. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1118,7 +1118,7 @@ Added in `0026_watch_history.sql`. One account's state of one item, as the serve
 | `rated_at` | TEXT | | when it was rated |
 | `checked_at` | TEXT | not null | when the server last said it |
 
-**Plex's rating** of a title for a user is the rating of a matched movie or show item (by `type` and `tmdb_id`, as "On your server") over all the user's accounts and servers, the one rated last. **Plex's progress** is the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a show (`show_item_id`); for a season's episodes, the newest per episode number.
+**Plex's rating** of a title for a user is the rating of a matched movie or show item (by `type` and `tmdb_id`, as "On your server") over the user's usable accounts that can open its library now (a server that refused the token shows nothing), the one rated last. **Plex's progress** is, under the same condition, the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a show (`show_item_id`); for a season's episodes, the newest per episode number.
 
 Indexes: `media_item_states_item` on `item_id`; `media_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check).
 
