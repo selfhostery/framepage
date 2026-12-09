@@ -1233,7 +1233,7 @@ Added in `0027_media_suggestions.sql`. One change a media server suggests for on
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `id` | INTEGER | primary key | |
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | used in the API; never given again, so a late answer to a suggestion that went can't reach a newer one |
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
 | `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | |
 | `kind` | TEXT | not null, `list` \| `rating` | |

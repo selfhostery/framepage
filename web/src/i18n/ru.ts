@@ -98,6 +98,8 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'bell.openWaiting_other': 'Уведомления: ждут {{count}}',
   'bell.title': 'Ждёт вашего решения',
   'bell.none': 'Ничего',
+  'bell.failed': 'Не удалось загрузить уведомления. Колокольчик попробует снова через минуту.',
+  'bell.loading': 'Загрузка…',
   'bell.empty': 'Ничего не ждёт вашего решения.',
   'bell.plex_one': 'Plex: предложения для {{count}} тайтла',
   'bell.plex_few': 'Plex: предложения для {{count}} тайтлов',

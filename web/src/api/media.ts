@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type { Language } from '../i18n'
+import { meKey, type User } from './auth'
 import type { Status } from './catalog'
 import { api, post } from './client'
 
@@ -116,11 +118,15 @@ export function useMedia() {
 /** "Sync now": nudges the background sync; useMedia follows it. */
 export function useSyncMedia() {
   const qc = useQueryClient()
+  const account = () => qc.getQueryData<User | null>(meKey)?.id ?? null
   return useMutation({
     mutationFn: () => api<MediaState>('/me/media/sync', post()),
+    onMutate: () => ({ account: account() }),
     // The answer says the sync runs, so useMedia sees it end however short it
     // is; the not-matched list and the bell too, for a sync that was over at once.
-    onSuccess: (state) => {
+    // Not when another account signed in meanwhile: the answer isn't theirs.
+    onSuccess: (state, _v, ctx) => {
+      if (ctx.account !== account()) return
       qc.setQueryData(mediaKey, state)
       return Promise.all([qc.invalidateQueries({ queryKey: mediaKey, exact: true }), qc.invalidateQueries({ queryKey: unmatchedKey }), qc.invalidateQueries({ queryKey: bellKey })])
     },
@@ -210,9 +216,9 @@ export const bellKey = ['me', 'notifications'] as const
 /** How often the bell asks again while a page is open (it reads Framepage's database only). */
 const BELL_POLL_MS = 60_000
 
-/** The bell's count and list. */
-export function useBell() {
-  return useQuery({ queryKey: bellKey, queryFn: () => api<Bell>('/me/notifications'), refetchInterval: BELL_POLL_MS })
+/** The bell's count and list, the titles in the interface's language. */
+export function useBell(lang: Language) {
+  return useQuery({ queryKey: [...bellKey, lang], queryFn: () => api<Bell>(`/me/notifications?lang=${lang}`), refetchInterval: BELL_POLL_MS })
 }
 
 export type SuggestionRef = { id: number; version: number }

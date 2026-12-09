@@ -33,7 +33,9 @@ CREATE TABLE list_removals (
 
 -- One change Plex suggests for one title.
 CREATE TABLE media_suggestions (
-    id         INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: an id is never used again, so an answer to a deleted
+    -- suggestion ({id, version}) can never reach a new one.
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title_id   INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
     -- list: add the title, add it again or change its status, with the

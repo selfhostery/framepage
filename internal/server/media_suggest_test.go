@@ -371,6 +371,21 @@ func TestARatingWaitsForAStatusThatAllowsIt(t *testing.T) {
 		t.Fatalf("after accepting both: %+v", b.Entry)
 	}
 	noSuggestions(t, b, "both accepted")
+
+	// The list suggestion declined: the rating it allowed goes, and waits
+	// for a status that allows one.
+	addToList(t, anna, arrivalID, "planning", http.StatusCreated)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)
+	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyArrival, f64(8), at.Add(time.Minute))
+	env.syncNow(t, anna)
+	b = movieSuggestions(t, anna, arrivalID)
+	only(t, b, "rating")
+	apply(t, anna, nil, []ref{refOf(only(t, b, "list"))})
+	noSuggestions(t, movieSuggestions(t, anna, arrivalID), "the list declined")
+	patchEntry(t, anna, pidOf(arrivalID), map[string]any{"status": "watching"}, http.StatusOK)
+	if s := only(t, movieSuggestions(t, anna, arrivalID), "rating"); string(s.Rating) != "8" {
+		t.Fatalf("the rating that waited: %+v", s)
+	}
 }
 
 func TestOlderPlaysDontBringARemovedTitleBack(t *testing.T) {

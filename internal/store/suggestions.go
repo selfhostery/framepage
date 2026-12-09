@@ -505,6 +505,17 @@ func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.
 		if w.Allow != nil && !w.Allow(lastDecided) {
 			return false, nil
 		}
+		// A removal saved while the proposal was made: only a newer event brings the title back.
+		if w.Kind == SuggestList {
+			var newer bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM list_removals WHERE user_id = ? AND title_id = ? AND removed_at >= ?)`,
+				w.UserID, w.TitleID, formatTime(w.EventAt)).Scan(&newer); err != nil {
+				return false, err
+			}
+			if newer {
+				return false, nil
+			}
+		}
 		p := *w.Proposal
 		p.Kind = w.Kind
 		proposal, err := p.proposalJSON()
@@ -720,11 +731,8 @@ type Bell struct {
 // BellOf reads what waits for the user, with up to limit titles.
 func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, error) {
 	var b Bell
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT title_id) FROM media_suggestions WHERE user_id = ? AND state = 'open'`,
-		userID).Scan(&b.SuggestionTitles); err != nil {
-		return b, err
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT title_id FROM media_suggestions WHERE user_id = ? AND state = 'open'
+	// The count and the newest titles in one statement: one snapshot.
+	rows, err := s.db.QueryContext(ctx, `SELECT title_id, COUNT(*) OVER () FROM media_suggestions WHERE user_id = ? AND state = 'open'
 		GROUP BY title_id ORDER BY MAX(updated_at) DESC, title_id DESC LIMIT ?`, userID, limit)
 	if err != nil {
 		return b, err
@@ -732,7 +740,7 @@ func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, erro
 	var ids []int64
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		if err := rows.Scan(&id, &b.SuggestionTitles); err != nil {
 			rows.Close()
 			return b, err
 		}

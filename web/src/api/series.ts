@@ -4,7 +4,7 @@ import type { Language } from '../i18n'
 import type { Kind, KindFilter } from '../lib/kinds'
 import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches } from './catalog'
 import { ApiError, api, post } from './client'
-import type { Suggestion } from './media'
+import { bellKey, type Suggestion } from './media'
 
 /** One season in a series' answer. */
 export interface SeasonSummary {
@@ -209,6 +209,8 @@ export function useMySeries(lang: Language, status: 'all' | Status, sort: string
 }
 
 function invalidateSeries(qc: ReturnType<typeof useQueryClient>) {
+  // A tick may take a suggestion from Plex away: the bell too.
+  void qc.invalidateQueries({ queryKey: bellKey })
   void qc.invalidateQueries({ queryKey: ['series'] })
   void qc.invalidateQueries({ queryKey: ['season'] })
   void qc.invalidateQueries({ queryKey: ['list'] })
@@ -311,7 +313,11 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
       if (ctx.account !== accountOf(qc)) return
       await qc.cancelQueries({ queryKey: key })
       const cur = qc.getQueryData<Series>(key)
-      if (cur?.entry && qc.isMutating({ mutationKey }) <= 1) qc.setQueryData<Series>(key, { ...cur, entry })
+      const last = qc.isMutating({ mutationKey }) <= 1
+      if (cur?.entry && last) qc.setQueryData<Series>(key, { ...cur, entry })
+      // A change by hand may have changed the suggestions from Plex.
+      if (last) void qc.invalidateQueries({ queryKey: key })
+      void qc.invalidateQueries({ queryKey: bellKey })
       void qc.invalidateQueries({ queryKey: ['list'] })
     },
   })

@@ -96,6 +96,18 @@ func TestProposeSeries(t *testing.T) {
 			t.Errorf("%s: got %+v, want %q %v", tc.name, got, tc.status, tc.ids)
 		}
 	}
+
+	// An episode the catalog doesn't know as aired is not ticked (ticking it
+	// by hand is refused too); it moves the series to Watching all the same.
+	unaired := append(slices.Clone(eps), store.EpisodeRef{ID: 23, SeasonNumber: 2, Number: 3})
+	if got := proposeSeries(plex([2]int{2, 3}), entryWith(store.StatusPlanning), time.Time{}, unaired, nil, false, now); got == nil ||
+		got.Status != store.StatusWatching || len(got.Episodes) != 0 {
+		t.Errorf("not aired: got %+v, want Watching with nothing ticked", got)
+	}
+	if got := proposeSeries(plex([2]int{1, 1}, [2]int{2, 3}), entryWith(store.StatusWatching), time.Time{}, unaired, nil, false, now); got == nil ||
+		!slices.Equal(got.Episodes, []int64{11}) {
+		t.Errorf("aired and not aired: got %+v, want episode 11 only", got)
+	}
 }
 
 func TestHalves(t *testing.T) {

@@ -731,6 +731,8 @@ export const en = {
   'bell.openWaiting_other': 'Notifications, {{count}} waiting',
   'bell.title': 'Waiting for you',
   'bell.none': 'None',
+  'bell.failed': 'Couldn’t load the notifications. The bell tries again in a minute.',
+  'bell.loading': 'Loading…',
   'bell.empty': 'Nothing is waiting for you.',
   'bell.plex_one': 'Plex: {{count}} title with suggestions',
   'bell.plex_other': 'Plex: {{count}} titles with suggestions',

@@ -4,7 +4,7 @@ import type { Kind, KindFilter } from '../lib/kinds'
 import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 import type { MovieFranchise } from './franchises'
-import type { Suggestion } from './media'
+import { bellKey, type Suggestion } from './media'
 
 export type MovieStatus = 'planning' | 'watching' | 'completed' | 'dropped'
 
@@ -396,8 +396,10 @@ export function useUpdateEntry(id: string, lang: Language) {
       const last = qc.isMutating({ mutationKey }) <= 1
       if (cur?.entry && last) qc.setQueryData<Movie>(key, { ...cur, entry })
       // Saved, but the page shows no entry (it was removed and added back
-      // elsewhere meanwhile): ask the server what is really there.
-      else if (!cur?.entry && last) void qc.invalidateQueries({ queryKey: key })
+      // elsewhere meanwhile), or a change by hand may have changed the
+      // suggestions from Plex: ask the server what is really there.
+      if (last) void qc.invalidateQueries({ queryKey: key })
+      void qc.invalidateQueries({ queryKey: bellKey })
       // Movies of the same franchise show this one's status in their franchise row.
       qc.setQueriesData<Movie>({ queryKey: ['movie'] }, (m) =>
         m?.franchise?.parts.some((p) => p.id === id)

@@ -80,7 +80,9 @@ func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Ti
 	}
 	byTMDB := map[int64]int64{}
 	byNumber := map[EpisodeNumber]int64{}
+	airedIDs := map[int64]bool{}
 	for _, e := range eps {
+		airedIDs[e.ID] = aired(e, now)
 		if e.TMDBID != 0 {
 			byTMDB[e.TMDBID] = e.ID
 		}
@@ -97,10 +99,12 @@ func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Ti
 	for _, p := range f.Episodes {
 		id := find(p)
 		_, done := ticked[id]
+		// An episode the catalog doesn't know as aired can't be ticked (as by
+		// hand); watched in Plex, it still moves the series to Watching.
 		switch {
-		case p.Watched && id != 0 && !done:
+		case p.Watched && id != 0 && !done && airedIDs[id]:
 			tick[id] = true
-		case p.Started && !done:
+		case (p.Started || (p.Watched && id != 0)) && !done:
 			started = true
 		}
 	}
@@ -151,8 +155,9 @@ func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Ti
 // SuggestPending makes the suggestions of the titles the user's media
 // servers have something new for, importing a title the catalog lacks
 // first (the background is the place for TMDB). A title that can't be
-// imported now is tried again next time; without a TMDB key nothing is
-// done.
+// imported now is tried again next time; after the first import that fails
+// (no TMDB key, TMDB down) the pass imports nothing more, so it never holds
+// up the poll, and makes the suggestions of the titles in the catalog only.
 func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID int64) {
 	keys, err := s.Store.PendingSuggestTitles(ctx, userID)
 	if err != nil {
@@ -161,19 +166,26 @@ func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID i
 		}
 		return
 	}
+	importing := true
 	for _, k := range keys {
 		if ctx.Err() != nil {
 			return
 		}
 		t, err := s.Store.TitleByTMDB(ctx, k.Type, k.TMDBID)
 		if errors.Is(err, store.ErrNotFound) {
+			if !importing {
+				continue
+			}
 			if k.Type == store.TitleTypeSeries {
 				t, err = s.fetchAndSaveSeries(ctx, k.TMDBID)
 			} else {
 				t, err = s.fetchAndSave(ctx, k.TMDBID)
 			}
+			if err != nil {
+				importing = false
+			}
 			if errors.Is(err, ErrNoKey) {
-				return
+				continue
 			}
 		}
 		if err != nil {
@@ -192,8 +204,10 @@ func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID i
 // of their list: one that is done or would go backwards now goes away, one
 // that changed gets a new version, a rating that waited for a status that
 // allows it comes. Nothing is opened without something new from Plex. A
-// failure is logged: the list's change is saved already.
+// failure is logged: the list's change is saved already. It runs to the end
+// even when the request that made the change is gone.
 func (s *Service) resuggest(ctx context.Context, userID, titleID int64) {
+	ctx = context.WithoutCancel(ctx)
 	t, err := s.Store.TitleByID(ctx, titleID)
 	if err == nil {
 		err = s.suggest(ctx, userID, t)
@@ -282,8 +296,10 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 	}
 	same := (target == nil) == (mine == nil) && (target == nil || *target == *mine)
 	// A rating needs a status that allows one: the user's, or the one the
-	// open list suggestion brings. Until then it waits.
-	allowed := entry != nil && store.RatingAllowed(entry.Status)
+	// open list suggestion brings. Until then it waits; it waits on while
+	// only the list suggestion allows it (declined, that one goes).
+	own := entry != nil && store.RatingAllowed(entry.Status)
+	allowed := own
 	if !allowed {
 		now, err := s.Store.OpenSuggestions(ctx, userID, t.ID)
 		if err != nil {
@@ -317,7 +333,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 		return err
 	}
 	// What was new is done, except a rating that waits for a status.
-	return s.Store.ClearSuggestEvents(ctx, f, true, same || allowed)
+	return s.Store.ClearSuggestEvents(ctx, f, true, same || own)
 }
 
 // TitleSuggestions are the user's open suggestions for a title in the

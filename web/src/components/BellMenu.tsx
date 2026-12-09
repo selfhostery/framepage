@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Popover } from 'radix-ui'
 import { Bell as BellIcon, Link2, Sparkles } from 'lucide-react'
 import { useBell, type Bell } from '../api/media'
+import { useLocale } from '../lib/useLocale'
 
 /** The biggest number the badge spells out. */
 const BADGE_MAX = 99
@@ -17,7 +18,7 @@ const BADGE_MAX = 99
  */
 export function BellMenu() {
   const { t } = useTranslation()
-  const bell = useBell()
+  const bell = useBell(useLocale())
   const [open, setOpen] = useState(false)
   const count = bell.data?.count ?? 0
   return (
@@ -46,9 +47,16 @@ export function BellMenu() {
         >
           <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 pt-3.5 pb-2.5">
             <h2 className="text-[15px] font-bold">{t('bell.title')}</h2>
-            <span className="text-sm text-muted tabular-nums">{count > 0 ? count : t('bell.none')}</span>
+            {bell.data && <span className="text-sm text-muted tabular-nums">{count > 0 ? count : t('bell.none')}</span>}
           </div>
-          {bell.data && <BellItems bell={bell.data} onPick={() => setOpen(false)} />}
+          {bell.data ? (
+            <BellItems bell={bell.data} onPick={() => setOpen(false)} />
+          ) : (
+            // Nothing read yet: on its way, or it failed (the query tries again by itself).
+            <p role="status" className="px-4 py-7 text-center text-sm text-muted">
+              {bell.isError ? t('bell.failed') : t('bell.loading')}
+            </p>
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
