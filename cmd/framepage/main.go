@@ -206,7 +206,7 @@ func run() error {
 	// them to TMDB, in the background (one account and one server at a time).
 	// Stopped, and waited for, before the database closes.
 	mediaSvc := &media.Service{Store: st, Secrets: box, PlexTVURL: cfg.PlexTVURL, PlexAppURL: cfg.PlexAppURL,
-		Now: time.Now, Matcher: svc, PollEvery: mediaSyncCheck}
+		Now: time.Now, Matcher: svc, Suggester: svc, PollEvery: mediaSyncCheck}
 	syncCtx, stopSync := context.WithCancel(ctx)
 	syncDone := make(chan struct{})
 	go func() {
@@ -216,6 +216,19 @@ func run() error {
 	defer func() {
 		stopSync()
 		<-syncDone
+	}()
+	// Imports the titles the media servers have something new for and the
+	// catalog lacks, then makes their suggestions, so the poll never waits
+	// for TMDB. Stopped, and waited for, before the database closes.
+	importCtx, stopImports := context.WithCancel(ctx)
+	importsDone := make(chan struct{})
+	go func() {
+		defer close(importsDone)
+		svc.SuggestImportLoop(importCtx, log)
+	}()
+	defer func() {
+		stopImports()
+		<-importsDone
 	}()
 
 	srv := &http.Server{

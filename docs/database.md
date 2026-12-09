@@ -23,6 +23,12 @@ erDiagram
     media_items ||--o{ media_item_states : "done with"
     users ||--o{ watch_events : "watched"
     media_servers |o--o{ watch_events : "played on"
+    users ||--o{ list_removals : "removed"
+    titles ||--o{ list_removals : "was removed"
+    users ||--o{ media_suggestions : "decides"
+    titles ||--o{ media_suggestions : "is suggested"
+    media_servers |o--o{ media_suggestions : "suggested from"
+    users ||--o{ notifications : "is told"
     users ||--o{ poster_choices : "picks posters"
     users ||--o{ episode_watches : "watched"
     episodes ||--o{ episode_watches : "is watched in"
@@ -356,6 +362,35 @@ erDiagram
         REAL rating "0-10, NULL = none"
         TEXT rated_at
         TEXT checked_at
+        TEXT list_event_at "NULL = nothing new"
+        TEXT rating_event_at "NULL = nothing new"
+    }
+    list_removals {
+        INTEGER user_id PK, FK
+        INTEGER title_id PK, FK
+        TEXT removed_at
+    }
+    media_suggestions {
+        INTEGER id PK
+        INTEGER user_id FK
+        INTEGER title_id FK
+        TEXT kind "list | rating"
+        TEXT proposal "JSON"
+        INTEGER server_id FK "NULL = unknown or gone"
+        TEXT event_at
+        INTEGER version
+        TEXT state "open | accepted | declined"
+        TEXT created_at
+        TEXT updated_at
+        TEXT decided_at
+    }
+    notifications {
+        INTEGER id PK
+        INTEGER user_id FK
+        TEXT kind "link_offer | sync_ready"
+        INTEGER ref_id
+        TEXT created_at
+        TEXT done_at "NULL = waiting"
     }
     watch_events {
         INTEGER id PK
@@ -387,7 +422,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's list waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the list (`list_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -1119,17 +1154,21 @@ Added in `0026_watch_history.sql`. One account's state of one item, as the serve
 | `rating` | REAL | | the account's rating, 0 to 10, halves kept; `NULL` when none |
 | `rated_at` | TEXT | | when it was rated |
 | `checked_at` | TEXT | not null | when the server last said it |
+| `list_event_at` | TEXT | | something new for the suggestions of the list (added in `0027_media_suggestions.sql`): a play, a start or a mark (`last_viewed_at` moved on, `view_count` grew, a progress began) of a movie or an episode, at its time; `NULL` when nothing waits. Marking unwatched is no event |
+| `rating_event_at` | TEXT | | something new for the rating suggestions: a movie's or a show's rating set, changed (at `rated_at`) or removed (when Framepage saw it: a removal has no time of its own); `NULL` when nothing waits |
+
+The two event columns are set by the poll in the same writes (a newer event keeps the later time) and cleared, each only if it is still the value read, once `catalog.Service` made the title's suggestions. They stay while the item (an episode: its show) is not matched, while the title can't be imported into the catalog yet (no TMDB key, TMDB down), and, for a rating, while the user's status allows none (it waits for one). When the migration ran, the states read before got them (their `last_viewed_at` and `rated_at`).
 
 **Plex's rating** of a title for a user is the rating of a matched movie or show item (by `type` and `tmdb_id`, as "On your server") over the user's usable accounts that can open its library now (a server that refused the token shows nothing), the one rated last. **Plex's progress** is, under the same condition, the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a show (`show_item_id`); for a season's episodes, the newest per episode number.
 
-Indexes: `media_item_states_item` on `item_id`; `media_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check).
+Indexes: `media_item_states_item` on `item_id`; `media_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check); `media_item_states_events` on `account_id` where an event column is not `NULL` (the suggestions to make).
 
 Example rows:
 
-| account_id | item_id | view_count | last_viewed_at | view_offset | duration | rating | rated_at | checked_at |
-|---|---|---|---|---|---|---|---|---|
-| 1 | 5 | 3 | `2026-12-05T22:10:00.000Z` | 4260000 | 10140000 | 9 | `2026-03-02T21:40:00.000Z` | `2026-12-08T21:00:01.000Z` |
-| 1 | 12 | 1 | `2026-12-02T20:15:00.000Z` | 0 | 3480000 | `NULL` | `NULL` | `2026-12-08T21:00:01.000Z` |
+| account_id | item_id | view_count | last_viewed_at | view_offset | duration | rating | rated_at | checked_at | list_event_at | rating_event_at |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 5 | 3 | `2026-12-05T22:10:00.000Z` | 4260000 | 10140000 | 9 | `2026-03-02T21:40:00.000Z` | `2026-12-08T21:00:01.000Z` | `NULL` | `NULL` |
+| 1 | 12 | 1 | `2026-12-02T20:15:00.000Z` | 0 | 3480000 | `NULL` | `NULL` | `2026-12-08T21:00:01.000Z` | `2026-12-02T20:15:00.000Z` | `NULL` |
 
 ### `watch_events` — the watch history
 
@@ -1166,6 +1205,75 @@ Example rows:
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 1 | `movie` | 157336 | `NULL` | `NULL` | `NULL` | `2025-03-12T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `5` | 2 | `h:41` |
 | 2 | 1 | `series` | 1396 | 62085 | 1 | 1 | `2026-12-02T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `12` | 1 | `rk:12:1` |
+
+### `list_removals` — titles a user removed from their list
+
+Added in `0027_media_suggestions.sql`. One row per user and title they removed from their list, with when (the newest removal). **Private.** A play in Plex newer than the removal suggests adding the title again; older plays never bring it back ([media-servers.md](media-servers.md#sync-rules)). Written with the removal in one transaction; deleted by Undo, by adding the title again (also by ticking an episode, which adds a series, and by accepting a suggestion that adds it). Goes with the user and the title.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | |
+| `title_id` | INTEGER | → `titles.id`, `ON DELETE CASCADE` | |
+| `removed_at` | TEXT | not null | when it was removed |
+
+Example row:
+
+| user_id | title_id | removed_at |
+|---|---|---|
+| 1 | 7 | `2026-12-01T18:00:00.000Z` |
+
+### `media_suggestions` — what Plex would change
+
+Added in `0027_media_suggestions.sql`. One change a media server suggests for one title in the catalog: Plex never changes a list by itself, the user accepts or declines ([media-servers.md](media-servers.md#sync-rules)). **Private.** `catalog.Service` makes them from what the poll found new (`media_item_states.list_event_at`, `rating_event_at`), importing a title the catalog lacks first, in the background:
+
+- **`list`:** a movie started → *Watching*, finished (Plex's own threshold, `view_count` > 0 or a play in `watch_events`) → *Watched*; a series' episodes watched → tick them, with the status the series' rules give (ticking moves *Plan to watch*, *Paused* and *Dropped* to *Watching*; an ended series with every aired regular episode ticked becomes *Watched*); an episode only started → *Watching*, nothing ticked. A title not in the list is added; one removed is added again only for a play newer than the removal. **Never backwards:** nothing goes from *Watched* to *Watching*, nothing is unticked. A user's other value (*Dropped*, *Paused*) is not hidden: the suggestion shows both.
+- **`rating`:** the Plex rating shown (the newest over all servers) when it differs from the user's: copy, change or remove (`null`). It needs a status that allows a rating — the user's, or the one the open `list` suggestion brings; until then it waits (its event stays in `media_item_states`).
+
+**At most one open row per user, title and kind:** a new event updates it (the episodes of a *Dropped* series are one row) and raises `version` when the proposal changes; a proposal that is done or would go backwards now (the user changed the list by hand, removed the title) deletes the open row. **Declined stays declined:** a new row opens only for an event newer than the newest decided row's `event_at` (for a rating, not for the same value rated no later). Accepting applies the proposal in one transaction (`Store.ApplySuggestions`: ticks, the status — a finished title never goes back to *Watching* — or the rating, list rows first) and marks the row `accepted`; an answer to another `version` is not applied. Suggestions don't expire. Goes with the user and the title; the server is kept as `NULL` when it is gone.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key, `AUTOINCREMENT` | used in the API; never given again, so a late answer to a suggestion that went can't reach a newer one |
+| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
+| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | |
+| `kind` | TEXT | not null, `list` \| `rating` | |
+| `proposal` | TEXT | not null, valid JSON | `list`: `{"status": "watching", "episodes": [episode ids]}`; `rating`: `{"rating": 14}` (half points, 1 to 20) or `{"rating": null}` (remove) |
+| `server_id` | INTEGER | → `media_servers.id`, `ON DELETE SET NULL` | where the newest event behind it happened |
+| `event_at` | TEXT | not null | the newest event behind it (a play, a mark, a rating; a removal: when it was seen) |
+| `version` | INTEGER | not null, default 1 | grows when the proposal changes |
+| `state` | TEXT | not null, default `open`: `open` \| `accepted` \| `declined` | |
+| `created_at`, `updated_at` | TEXT | not null | |
+| `decided_at` | TEXT | | when the user accepted or declined it |
+
+Indexes: `media_suggestions_open` unique on (`user_id`, `title_id`, `kind`) where `state` is `open`; `media_suggestions_decided` on (`user_id`, `title_id`, `kind`, `event_at`) where `state` is not `open`.
+
+Example rows:
+
+| id | user_id | title_id | kind | proposal | server_id | event_at | version | state | created_at | updated_at | decided_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 7 | `list` | `{"status":"watching","episodes":[41,42,43]}` | 3 | `2026-12-03T21:00:00.000Z` | 3 | `open` | `2026-12-01T21:00:04.000Z` | `2026-12-03T21:05:02.000Z` | `NULL` |
+| 2 | 1 | 2 | `rating` | `{"rating":18}` | 3 | `2026-03-02T21:40:00.000Z` | 1 | `declined` | `2026-12-01T21:00:04.000Z` | `2026-12-02T08:10:00.000Z` | `2026-12-02T08:10:00.000Z` |
+
+### `notifications` — other things waiting in the bell
+
+Added in `0027_media_suggestions.sql`. Something other than a suggestion that waits for the user in the bell: an administrator's offer to link a Plex account (`link_offer`, `ref_id` the `media_accounts` row), "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account). **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. Nothing writes them yet: the first connection's notice comes with the sync screen, the offers with the administrator's media servers ([media-servers.md](media-servers.md#pull-requests), steps 8 and 9). Goes with the user.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | |
+| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
+| `kind` | TEXT | not null, `link_offer` \| `sync_ready` | |
+| `ref_id` | INTEGER | | what it is about (see above) |
+| `created_at` | TEXT | not null | |
+| `done_at` | TEXT | | when it was answered or seen; `NULL` while it waits |
+
+Index `notifications_waiting` on (`user_id`, `created_at`) where `done_at` is `NULL`.
+
+Example row:
+
+| id | user_id | kind | ref_id | created_at | done_at |
+|---|---|---|---|---|---|
+| 1 | 1 | `sync_ready` | 1 | `2026-12-01T21:10:00.000Z` | `NULL` |
 
 ### `app_settings` — server-wide settings
 
@@ -1248,3 +1356,4 @@ Example rows on a fresh database:
 | `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |
 | `0025_media_items_tmdb.sql` | `media_items_tmdb` (the index "On your server" looks titles up by) |
 | `0026_watch_history.sql` | `media_item_states` (what an account did with an item: Plex's rating and progress), `watch_events` (the watch history), the poll's cursors and `polled_at` on `media_server_access` |
+| `0027_media_suggestions.sql` | `media_suggestions` (what Plex would change, waiting for the user), `list_removals`, `notifications` (the bell); `media_item_states.list_event_at` and `rating_event_at` (what is new for the suggestions; set for the states read before) |

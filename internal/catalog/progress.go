@@ -140,6 +140,7 @@ func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string,
 		if err := s.Store.SetWatched(ctx, userID, ids, false, now); err != nil {
 			return WatchResult{}, err
 		}
+		s.resuggest(ctx, userID, titleID)
 		return s.SeriesProgress(ctx, userID, titleID)
 	}
 	// A series that is over, with every regular episode aired, is completed
@@ -164,6 +165,7 @@ func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string,
 	if _, err := s.Store.MarkWatched(ctx, userID, titleID, ids, complete, now); err != nil {
 		return WatchResult{}, err
 	}
+	s.resuggest(ctx, userID, titleID)
 	return s.SeriesProgress(ctx, userID, titleID)
 }
 

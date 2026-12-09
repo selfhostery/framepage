@@ -87,7 +87,12 @@ const entryColumns = `e.user_id, e.title_id, e.status, e.rating, e.added_at, e.u
 // AddEntry puts a work into the user's list. If it is already there, the
 // existing entry is returned unchanged and created is false.
 func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (e Entry, created bool, err error) {
-	res, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Entry{}, false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`,
 		userID, titleID, status, formatTime(now), formatTime(now))
@@ -95,8 +100,22 @@ func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status stri
 		return Entry{}, false, err
 	}
 	n, _ := res.RowsAffected()
-	e, err = s.EntryFor(ctx, userID, titleID)
-	return e, n == 1, err
+	if err := forgetRemoval(ctx, tx, userID, titleID); err != nil {
+		return Entry{}, false, err
+	}
+	e, err = scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	if err != nil {
+		return Entry{}, false, err
+	}
+	return e, n == 1, tx.Commit()
+}
+
+// forgetRemoval deletes the record that the user removed the title from
+// their list: it is in the list again (docs/media-servers.md, "Sync rules":
+// a play newer than a removal suggests adding the title again).
+func forgetRemoval(ctx context.Context, tx *sql.Tx, userID, titleID int64) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM list_removals WHERE user_id = ? AND title_id = ?`, userID, titleID)
+	return err
 }
 
 // EntryFor returns the user's entry for a work.
@@ -144,12 +163,26 @@ func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryP
 // DeleteEntry removes a work from the user's list and returns what was
 // removed (so it can be put back). ErrNotFound if it wasn't there.
 // The work stays in the shared catalog.
-func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64) (Entry, error) {
+func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (Entry, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer tx.Rollback()
 	// One statement: what comes back is exactly the row that was deleted, even
 	// if another request changes the entry at the same moment.
-	return scanEntry(s.db.QueryRowContext(ctx, `
+	e, err := scanEntry(tx.QueryRowContext(ctx, `
 		DELETE FROM list_entries WHERE user_id = ? AND title_id = ?
 		RETURNING user_id, title_id, status, rating, added_at, updated_at`, userID, titleID))
+	if err != nil {
+		return Entry{}, err
+	}
+	// Remembered, so older plays in Plex don't suggest adding it again.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO list_removals (user_id, title_id, removed_at) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, title_id) DO UPDATE SET removed_at = excluded.removed_at`, userID, titleID, formatTime(now)); err != nil {
+		return Entry{}, err
+	}
+	return e, tx.Commit()
 }
 
 // PutEntry inserts a whole entry, e.g. to undo a removal. It never replaces:
@@ -159,7 +192,12 @@ func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
 	if e.Rating != nil && !RatingAllowed(e.Status) {
 		return Entry{}, ErrRatingNotAllowed
 	}
-	res, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO list_entries (user_id, title_id, status, rating, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`,
 		e.UserID, e.TitleID, e.Status, e.Rating, formatTime(e.AddedAt), formatTime(e.UpdatedAt))
@@ -171,7 +209,14 @@ func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
 	} else if n == 0 {
 		return Entry{}, ErrEntryExists
 	}
-	return s.EntryFor(ctx, e.UserID, e.TitleID)
+	if err := forgetRemoval(ctx, tx, e.UserID, e.TitleID); err != nil {
+		return Entry{}, err
+	}
+	saved, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, e.UserID, e.TitleID))
+	if err != nil {
+		return Entry{}, err
+	}
+	return saved, tx.Commit()
 }
 
 // ListItem is an entry with its work.

@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router'
 import { useShownPreferences, type User } from '../api/auth'
 import { AppFooter } from './AppFooter'
+import { BellMenu } from './BellMenu'
 import { Brand, Rail, Sidebar } from './AppNav'
 import { BottomBar } from './MobileNav'
 import { PreferencesSync } from './PreferencesSync'
@@ -11,7 +12,7 @@ import { UserMenu } from './UserMenu'
 /**
  * Layout for signed-in pages (DESIGN.md, Navigation): a sidebar on a wide
  * screen, an icon rail on a medium one and a bottom bar with a drawer on a
- * phone; the search sits in a slim bar over the page, with the account's avatar menu in its right corner.
+ * phone; the search sits in a slim bar over the page, with the bell and the account's avatar menu in its right corner.
  */
 export function AppShell({ user }: { user: User }) {
   const preferences = useShownPreferences(user)
@@ -26,7 +27,7 @@ export function AppShell({ user }: { user: User }) {
         <div className="flex min-w-0 flex-1 flex-col [container-type:inline-size]">
           <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
             {/* The search is a pill in the middle of the bar, as in most media apps; the account sits in the right corner. */}
-            <div className="flex items-center gap-3 px-4 py-2 min-[600px]:grid min-[600px]:grid-cols-[1fr_minmax(0,34rem)_1fr] min-[600px]:px-6">
+            <div className="flex items-center gap-2 px-4 py-2 min-[600px]:grid min-[600px]:gap-3 min-[600px]:grid-cols-[1fr_minmax(0,34rem)_1fr] min-[600px]:px-6">
               <div className="min-[600px]:hidden">
                 <Brand narrowIcon />
               </div>
@@ -34,7 +35,8 @@ export function AppShell({ user }: { user: User }) {
               <div className="min-w-0 flex-1">
                 <SearchBox user={user} />
               </div>
-              <div className="flex justify-end">
+              <div className="flex items-center justify-end min-[600px]:gap-1">
+                <BellMenu />
                 <UserMenu user={user} />
               </div>
             </div>

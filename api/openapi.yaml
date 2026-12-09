@@ -628,6 +628,85 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/me/media/suggestions/apply:
+    post:
+      tags: [media]
+      operationId: applyMediaSuggestions
+      summary: Accept or decline suggestions from the media servers
+      description: |
+        Plex never changes the user's list by itself: what it would change
+        comes as suggestions (`suggestions` of `GET /api/movies/{id}` and
+        `GET /api/series/{id}`), and the user answers them here, in one
+        transaction. An accepted suggestion changes the list exactly as it
+        proposes, through the list's usual rules: the title is added with the
+        status, or gets it (a finished title never goes back to *Watching*),
+        the episodes are ticked, the rating is set or removed. List
+        suggestions are applied before ratings, so a rating can come with the
+        status that allows one. A declined suggestion is closed and comes back
+        only when something new happens on the server for that title.
+
+        Each answer names the suggestion and the `version` the user saw. A
+        suggestion that changed since (another version), is no longer open or
+        isn't the user's is left as it is and listed in `skipped` with
+        `changed`; so is a rating the list doesn't allow now (the title is not
+        in the list or is *Plan to watch*) with `not_allowed`.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SuggestionAnswers" }
+            example: { accept: [{ id: 12, version: 2 }], decline: [{ id: 13, version: 1 }] }
+      responses:
+        "200":
+          description: What was done.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuggestionsApplied" }
+              example: { added: 1, changed: 0, rated: 0, declined: 1, skipped: [] }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "No answer (`accept`: `required`), more than 1000 (`accept`: `too_long`), or an id or version that is not a positive number or an id given twice (`invalid` on the list it is in)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { accept: required } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/notifications:
+    get:
+      tags: [media]
+      operationId: getMyNotifications
+      summary: The bell
+      description: |
+        What waits for the user's decision: the titles with open suggestions
+        from their media servers (counted per title, the newest five named)
+        and the notifications (`link_offer`: an administrator offers to link a
+        Plex account; `sync_ready`: the first sync's suggestions are ready).
+        `count` is both together. Read from the database only.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bell" }
+              example:
+                count: 2
+                suggestions:
+                  titles: 2
+                  recent:
+                    - { id: n8q90q3jgz, type: movie, title: Example movie, year: 2014, posterPath: /example.jpg }
+                    - { id: s3w8k1d0pa, type: series, title: Example series, year: 2017, posterPath: "" }
+                notifications: []
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/me/media/accounts/{id}/refresh:
     parameters:
       - $ref: "#/components/parameters/MediaAccountId"
@@ -1874,6 +1953,9 @@ paths:
                   plays:
                     - { at: "2025-03-12T20:15:00.000Z", server: Example Server, season: null, episode: null }
                     - { at: "2023-01-04T19:00:00.000Z", server: Example Server, season: null, episode: null }
+                suggestions:
+                  - { id: 12, version: 1, kind: list, status: completed, episodes: [], server: Example Server, eventAt: "2025-03-12T20:15:00.000Z" }
+                  - { id: 13, version: 1, kind: rating, rating: 9, server: Example Server, eventAt: "2026-03-02T21:40:00.000Z" }
                 entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
@@ -2073,6 +2155,8 @@ paths:
                   lastServer: Example Server
                   plays:
                     - { at: "2026-12-02T20:15:00.000Z", server: Example Server, season: 1, episode: 4 }
+                suggestions:
+                  - { id: 14, version: 2, kind: list, status: watching, episodes: [{ season: 1, number: 5 }, { season: 1, number: 6 }], server: Example Server, eventAt: "2026-12-03T21:00:00.000Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`)."
@@ -3459,7 +3543,7 @@ components:
 
     Movie:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, kinds, kindsManual, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount, onServers, serverRating, serverProgress, watches]
+      required: [id, title, originalTitle, year, posterPath, entry, tmdbId, releaseDate, runtime, genres, kinds, kindsManual, countries, overview, backdropPath, voteAverage, voteCount, imdbId, ratings, posterCustom, cast, makers, castCount, crewCount, franchise, originalLanguage, budget, revenue, companies, release, trailer, videoCount, onServers, serverRating, serverProgress, watches, suggestions]
       additionalProperties: false
       description: |
         A movie with its details, in one language. Every field is always there;
@@ -3558,6 +3642,7 @@ components:
         serverRating: { $ref: "#/components/schemas/ServerRating" }
         serverProgress: { $ref: "#/components/schemas/ServerProgress" }
         watches: { $ref: "#/components/schemas/Watches" }
+        suggestions: { $ref: "#/components/schemas/Suggestions" }
         franchise:
           description: |
             The franchise (TMDB's "collection") the movie belongs to, with all its
@@ -3654,6 +3739,118 @@ components:
               server: { type: string }
               season: { type: [integer, "null"], description: "An episode's season; `null` for a movie." }
               episode: { type: [integer, "null"] }
+
+    Suggestions:
+      type: array
+      description: |
+        The user's open suggestions from their media servers for the title: at
+        most one `list` and one `rating`. Plex never changes the list by
+        itself; the user answers with `POST /api/me/media/suggestions/apply`.
+        Read from the database, never from a server.
+      items: { $ref: "#/components/schemas/Suggestion" }
+
+    Suggestion:
+      type: object
+      required: [id, version, kind, server, eventAt]
+      additionalProperties: false
+      description: |
+        A change the media server suggests. `list`: the title gets `status`
+        (added to the list when it is not there, or again after a removal
+        when the play is newer) and the `episodes` are ticked (`[]` for a
+        movie or when only the status changes); the user's current values are
+        the title's `entry` and `progress`. `rating`: the user's rating
+        becomes `rating`, `null` to remove it. `version` grows when the
+        suggestion changes (a new play adds episodes); answers name it.
+        `server` is where the newest event behind it happened (`null` when
+        unknown), `eventAt` when.
+      properties:
+        id: { type: integer }
+        version: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [list, rating] }
+        status: { $ref: "#/components/schemas/Status" }
+        episodes:
+          type: array
+          items:
+            type: object
+            required: [season, number]
+            additionalProperties: false
+            properties:
+              season: { type: integer }
+              number: { type: integer }
+        rating: { $ref: "#/components/schemas/Rating" }
+        server: { type: [string, "null"] }
+        eventAt: { type: string, format: date-time }
+
+    SuggestionAnswers:
+      type: object
+      additionalProperties: false
+      properties:
+        accept: { type: array, items: { $ref: "#/components/schemas/SuggestionRef" } }
+        decline: { type: array, items: { $ref: "#/components/schemas/SuggestionRef" } }
+
+    SuggestionRef:
+      type: object
+      required: [id, version]
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        version: { type: integer, description: The version the user saw. }
+
+    SuggestionsApplied:
+      type: object
+      required: [added, changed, rated, declined, skipped]
+      additionalProperties: false
+      properties:
+        added: { type: integer, description: Titles added to the list. }
+        changed: { type: integer, description: Titles whose status or ticked episodes changed. }
+        rated: { type: integer, description: Ratings set or removed. }
+        declined: { type: integer }
+        skipped:
+          type: array
+          description: The answers that were not applied; those suggestions are left as they are.
+          items:
+            type: object
+            required: [id, reason]
+            additionalProperties: false
+            properties:
+              id: { type: integer }
+              reason: { type: string, enum: [changed, not_allowed] }
+
+    Bell:
+      type: object
+      required: [count, suggestions, notifications]
+      additionalProperties: false
+      properties:
+        count: { type: integer, description: "What waits: the titles with suggestions and the notifications." }
+        suggestions:
+          type: object
+          required: [titles, recent]
+          additionalProperties: false
+          properties:
+            titles: { type: integer, description: Titles with open suggestions. }
+            recent:
+              type: array
+              description: "The titles whose suggestions are newest; five at most."
+              items:
+                type: object
+                required: [id, type, title, year, posterPath]
+                additionalProperties: false
+                properties:
+                  id: { type: string }
+                  type: { type: string, enum: [movie, series] }
+                  title: { type: string }
+                  year: { type: [integer, "null"] }
+                  posterPath: { type: string }
+        notifications:
+          type: array
+          items:
+            type: object
+            required: [id, kind, createdAt]
+            additionalProperties: false
+            properties:
+              id: { type: integer }
+              kind: { type: string, enum: [link_offer, sync_ready] }
+              createdAt: { type: string, format: date-time }
 
     OnServerFlag:
       type: boolean
@@ -4049,7 +4246,7 @@ components:
       required: [id, title, originalTitle, year, posterPath, entry, tmdbId, firstAirDate, lastAirDate, nextAirDate, status, kind,
         seasonCount, episodeCount, episodeRuntime, genres, kinds, kindsManual, countries, originalLanguage, networks, companies, ageRating, overview,
         backdropPath, voteAverage, voteCount, imdbId, posterCustom, cast, makers, castCount, crewCount, trailer, videoCount, seasons, progress, onServers,
-        serverRating, serverProgress, watches]
+        serverRating, serverProgress, watches, suggestions]
       description: A series with its details, in one language. Every field is always there; what is not known is `null` (or `[]`).
       properties:
         id: { $ref: "#/components/schemas/SeriesId" }
@@ -4111,6 +4308,7 @@ components:
         serverRating: { $ref: "#/components/schemas/ServerRating" }
         serverProgress: { $ref: "#/components/schemas/ServerProgress" }
         watches: { $ref: "#/components/schemas/Watches" }
+        suggestions: { $ref: "#/components/schemas/Suggestions" }
         seasons: { type: array, items: { $ref: "#/components/schemas/SeasonSummary" } }
         progress: { $ref: "#/components/schemas/Progress" }
 

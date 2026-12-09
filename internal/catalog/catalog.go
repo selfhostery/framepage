@@ -61,7 +61,7 @@ type Store interface {
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
 	ListEntries(ctx context.Context, userID int64, typ string) ([]store.ListItem, error)
 	UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error)
-	DeleteEntry(ctx context.Context, userID, titleID int64) (store.Entry, error)
+	DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.Entry, error)
 	PutEntry(ctx context.Context, e store.Entry) (store.Entry, error)
 	TitleByID(ctx context.Context, id int64) (store.Title, error)
 	SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error)
@@ -94,6 +94,15 @@ type Store interface {
 	RecordRefreshFailure(ctx context.Context, titleID int64, code string, at, nextDue time.Time) error
 	RefreshCountsAt(ctx context.Context, now time.Time) (store.RefreshCounts, error)
 	SetRefreshDue(ctx context.Context, titleID int64, at time.Time) error
+	// Suggestions from the media servers (suggest.go).
+	PendingSuggestTitles(ctx context.Context, userID int64) ([]store.TitleKey, error)
+	PlexTitleFacts(ctx context.Context, userID int64, titleType string, tmdbID int) (store.PlexTitleFacts, error)
+	ClearSuggestEvents(ctx context.Context, f store.PlexTitleFacts, list, rating bool) error
+	OpenSuggestions(ctx context.Context, userID, titleID int64) ([]store.Suggestion, error)
+	SaveSuggestion(ctx context.Context, w store.SuggestionWrite, now time.Time) (bool, error)
+	ApplySuggestions(ctx context.Context, userID int64, accept, decline []store.SuggestionRef, now time.Time) (store.ApplyResult, error)
+	ListRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error)
+	BellOf(ctx context.Context, userID int64, limit int) (store.Bell, error)
 }
 
 // ErrNotInList means the movie isn't in the user's list.
@@ -126,15 +135,21 @@ func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p stor
 	if errors.Is(err, store.ErrRatingNotAllowed) {
 		return store.Entry{}, ErrRatingNotAllowed
 	}
+	if err == nil {
+		s.resuggest(ctx, userID, titleID)
+	}
 	return e, err
 }
 
 // Remove takes a movie out of the user's list and returns the removed entry,
 // so the client can offer "Undo". The movie stays in the shared catalog.
 func (s *Service) Remove(ctx context.Context, userID, titleID int64) (store.Entry, error) {
-	e, err := s.Store.DeleteEntry(ctx, userID, titleID)
+	e, err := s.Store.DeleteEntry(ctx, userID, titleID, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
 		return store.Entry{}, ErrNotInList
+	}
+	if err == nil {
+		s.resuggest(ctx, userID, titleID)
 	}
 	return e, err
 }
@@ -165,6 +180,9 @@ func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, erro
 	saved, err := s.Store.PutEntry(ctx, e)
 	if errors.Is(err, store.ErrEntryExists) {
 		return store.Entry{}, ErrAlreadyInList
+	}
+	if err == nil {
+		s.resuggest(ctx, e.UserID, e.TitleID)
 	}
 	return saved, err
 }
@@ -209,6 +227,11 @@ type Service struct {
 
 	nudgeOnce sync.Once
 	nudge     chan struct{} // see RatingsNudge
+
+	suggestMu    sync.Mutex
+	suggestUsers map[int64]bool // users with titles for the import job, see SuggestPending
+	suggestOnce  sync.Once
+	suggestNudge chan struct{}
 }
 
 // errWrongAnswer marks a TMDB answer about another movie than the one asked
@@ -344,6 +367,8 @@ type Preview struct {
 	// Server is what the user did with it on their media servers: Plex's
 	// rating and progress, and the plays (from the local database only).
 	Server store.TitleServerInfo
+	// Suggestions are the user's open suggestions from the media servers.
+	Suggestions []SuggestionView
 }
 
 // ServerLink is a media server where a title is, with the address that opens
@@ -483,6 +508,9 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	if p.Server, err = s.Store.TitleServerInfo(ctx, userID, store.TitleTypeMovie, t.TMDBID); err != nil {
 		return Preview{}, err
 	}
+	if p.Suggestions, err = s.TitleSuggestions(ctx, userID, t.ID); err != nil {
+		return Preview{}, err
+	}
 	e, err := s.Store.EntryFor(ctx, userID, t.ID)
 	switch {
 	case err == nil:
@@ -565,6 +593,9 @@ func (s *Service) Add(ctx context.Context, userID int64, publicID, status string
 	e, created, err := s.Store.AddEntry(ctx, userID, t.ID, status, s.Now())
 	if err != nil {
 		return store.Entry{}, store.Title{}, false, err
+	}
+	if created {
+		s.resuggest(ctx, userID, t.ID)
 	}
 	// A poster chosen before the movie was removed comes back with it. The
 	// entry is already saved, so a failure here must not report a failed add:

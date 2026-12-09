@@ -98,6 +98,9 @@ type Service struct {
 	// Matcher asks TMDB for the sync's matching; nil leaves new items
 	// without a TMDB id unmatched until there is one.
 	Matcher Matcher
+	// Suggester makes the suggestions from what the poll found new; nil
+	// makes none.
+	Suggester Suggester
 	// PollEvery is how often each account's watch state is polled
 	// (DefaultPollEvery when 0).
 	PollEvery time.Duration

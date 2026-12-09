@@ -120,6 +120,9 @@ type movieJSON struct {
 	ServerRating   *serverRatingJSON   `json:"serverRating"`
 	ServerProgress *serverProgressJSON `json:"serverProgress"`
 	Watches        watchesJSON         `json:"watches"`
+	// Suggestions are the user's open suggestions from their media servers
+	// for the movie.
+	Suggestions []suggestionJSON `json:"suggestions"`
 }
 
 // serverRatingJSON is the user's rating on a media server: 0 to 10, halves
@@ -400,7 +403,7 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 		VideoCount:   len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
 		OnServers:    toOnServersJSON(p.OnServers),
 		ServerRating: toServerRatingJSON(p.Server.Rating), ServerProgress: toServerProgressJSON(p.Server.Progress),
-		Watches: toWatchesJSON(p.Server),
+		Watches: toWatchesJSON(p.Server), Suggestions: toSuggestionsJSON(p.Suggestions),
 	}
 }
 

@@ -105,6 +105,8 @@ type seriesJSON struct {
 	ServerRating   *serverRatingJSON   `json:"serverRating"`
 	ServerProgress *serverProgressJSON `json:"serverProgress"`
 	Watches        watchesJSON         `json:"watches"`
+	// Suggestions: see movieJSON.
+	Suggestions []suggestionJSON `json:"suggestions"`
 }
 
 // episodeJSON is one episode of a season.
@@ -184,7 +186,7 @@ func toSeriesJSON(p catalog.SeriesPreview, lang string) seriesJSON {
 		Progress:     toProgressJSON(p.Progress, p.UpNext, lang),
 		OnServers:    toOnServersJSON(p.OnServers),
 		ServerRating: toServerRatingJSON(p.Server.Rating), ServerProgress: toServerProgressJSON(p.Server.Progress),
-		Watches: toWatchesJSON(p.Server),
+		Watches: toWatchesJSON(p.Server), Suggestions: toSuggestionsJSON(p.Suggestions),
 	}
 	for _, se := range p.Seasons {
 		sj := toSeasonSummaryJSON(se, lang)

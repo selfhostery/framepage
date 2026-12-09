@@ -31,6 +31,8 @@ type SeriesPreview struct {
 	// Server is what the user did with it on their media servers (see
 	// Preview); the progress is of an episode.
 	Server store.TitleServerInfo
+	// Suggestions are the user's open suggestions from the media servers.
+	Suggestions []SuggestionView
 	// Progress is the user's, with the up next episode's texts in UpNext;
 	// SeasonWatched counts their watched episodes per season number.
 	Progress      Progress
@@ -83,6 +85,9 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 		return SeriesPreview{}, err
 	}
 	if p.Server, err = s.Store.TitleServerInfo(ctx, userID, store.TitleTypeSeries, t.TMDBID); err != nil {
+		return SeriesPreview{}, err
+	}
+	if p.Suggestions, err = s.TitleSuggestions(ctx, userID, t.ID); err != nil {
 		return SeriesPreview{}, err
 	}
 	p.Entry, p.Progress = w.Entry, w.Progress

@@ -4,6 +4,7 @@ import type { Kind, KindFilter } from '../lib/kinds'
 import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 import type { MovieFranchise } from './franchises'
+import { bellKey, type Suggestion } from './media'
 
 export type MovieStatus = 'planning' | 'watching' | 'completed' | 'dropped'
 
@@ -92,6 +93,8 @@ export interface Movie extends MovieSummary {
   serverProgress: ServerProgress | null
   /** The plays their media servers reported. */
   watches: Watches
+  /** Open suggestions from the user's media servers for it. */
+  suggestions: Suggestion[]
 }
 
 /** The user's rating on a media server: 0 to 10, halves kept; with several servers, the one rated last. */
@@ -321,6 +324,7 @@ export function useAddToList(lang: Language) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
+      void qc.invalidateQueries({ queryKey: bellKey })
       void qc.invalidateQueries({ queryKey: ['movie'] })
       void qc.invalidateQueries({ queryKey: ['series'] })
     },
@@ -393,8 +397,10 @@ export function useUpdateEntry(id: string, lang: Language) {
       const last = qc.isMutating({ mutationKey }) <= 1
       if (cur?.entry && last) qc.setQueryData<Movie>(key, { ...cur, entry })
       // Saved, but the page shows no entry (it was removed and added back
-      // elsewhere meanwhile): ask the server what is really there.
-      else if (!cur?.entry && last) void qc.invalidateQueries({ queryKey: key })
+      // elsewhere meanwhile), or a change by hand may have changed the
+      // suggestions from Plex: ask the server what is really there.
+      if (last) void qc.invalidateQueries({ queryKey: key })
+      void qc.invalidateQueries({ queryKey: bellKey })
       // Movies of the same franchise show this one's status in their franchise row.
       qc.setQueriesData<Movie>({ queryKey: ['movie'] }, (m) =>
         m?.franchise?.parts.some((p) => p.id === id)
@@ -415,6 +421,8 @@ function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['season'] })
   void qc.invalidateQueries({ queryKey: ['list'] })
   void qc.invalidateQueries({ queryKey: ['search'] })
+  // Adding, removing or restoring may change the suggestions from Plex.
+  void qc.invalidateQueries({ queryKey: bellKey })
 }
 
 /** Removes a movie from the list; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */

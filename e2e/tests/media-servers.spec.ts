@@ -573,4 +573,130 @@ test.describe('media servers', () => {
       await expect(page.getByRole('list', { name: 'Мой список' }).getByText('Есть у вас').first()).toBeAttached()
     })
   })
+
+  const TOTAL_RECALL = 861 // Example Home's key 7; no other test plays it
+
+  test('a play and ratings in Plex come as suggestions in the bell and on the movie page; only Accept changes the list', async ({ page }) => {
+    await freshAccount(page, 'plexBadge')
+    await connectPlex(page)
+    const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
+    const waiting = async () => ((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count
+    const suggestionsOf = async () => ((await (await page.request.get(`/api/movies/${movieId(TOTAL_RECALL)}`)).json()) as { suggestions: unknown[] }).suggestions
+    const entry = async () => ((await (await page.request.get(`/api/movies/${movieId(TOTAL_RECALL)}`)).json()) as { entry: { status: string; rating: number | null } | null }).entry
+    const syncNow = async () => {
+      await page.goto('/settings')
+      const s = section(page)
+      await s.getByRole('button', { name: 'Sync now' }).click()
+      await expect(s.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 })
+      await untilSynced(page)
+    }
+    // Total Recall played to the end in Plex.
+    const at = Date.UTC(2026, 5, 1, 20, 0) / 1000
+    expect((await fake('play', { server: 'home', account: 'owner', key: '7', at })).status()).toBe(204)
+    await syncNow()
+
+    // The bell in the top bar counts it (with what earlier tests left in Plex), and its list opens the movie.
+    const bellNamed = (count: number) => page.getByRole('banner').getByRole('button', { name: count === 0 ? 'Notifications' : `Notifications, ${count} waiting`, exact: true })
+    // The import job brings Total Recall into the catalog right after the sync.
+    await expect.poll(async () => (await suggestionsOf()).length, { timeout: 15_000 }).toBeGreaterThan(0)
+    const count = await waiting()
+    await page.reload()
+    const bell = bellNamed(count)
+    await expect(bell).toBeVisible()
+    await bell.click()
+    const list = page.getByRole('dialog', { name: 'Waiting for you' })
+    await expect(list.getByText(/^Plex: \d+ titles? with suggestions$/)).toBeVisible()
+    await list.getByRole('link', { name: /^Total Recall/ }).click()
+    await expect(page).toHaveURL(new RegExp(`/movies/${movieId(TOTAL_RECALL)}$`))
+    await expect(list).toBeHidden()
+
+    // Nothing changed by itself: the suggestion waits in Mine.
+    expect(await entry()).toBeNull()
+    const mine = mineOf(page)
+    const suggestion = mine.getByRole('group', { name: 'Suggestion from Plex' })
+    await expect(suggestion).toContainText('You watched it on Example Home. Add it as Watched?')
+    await suggestion.getByRole('button', { name: 'Accept' }).click()
+    await expect(page.getByText('Accepted.')).toBeVisible()
+    await expect(suggestion).toHaveCount(0)
+    await expect.poll(entry).toMatchObject({ status: 'completed', rating: null })
+    const left = await waiting()
+    expect(left).toBeLessThan(count)
+    await expect(bellNamed(left)).toBeVisible()
+
+    // Rated 8 in Plex: "Copy?". No thanks, and a new sync doesn't bring it back.
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '7', rating: 8, at: at + 60 })).status()).toBe(204)
+    await syncNow()
+    await gotoMovie(page, TOTAL_RECALL)
+    await expect(suggestion).toContainText('In Plex you rated it 8. Copy?')
+    await suggestion.getByRole('button', { name: 'No thanks' }).click()
+    await expect(page.getByText('Declined. It comes back only if something new happens in Plex.')).toBeVisible()
+    await expect(suggestion).toHaveCount(0)
+    await syncNow()
+    await gotoMovie(page, TOTAL_RECALL)
+    await expect(mine.getByText(/^Plex ★ 8$/)).toBeVisible()
+    await expect(suggestion).toHaveCount(0)
+    expect((await entry())?.rating).toBeNull()
+
+    // Something new in Plex (rated 9): it comes back, and Accept copies it, by keyboard too.
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '7', rating: 9, at: at + 120 })).status()).toBe(204)
+    await syncNow()
+    await gotoMovie(page, TOTAL_RECALL)
+    await expect(suggestion).toContainText('In Plex you rated it 9. Copy?')
+    await suggestion.getByRole('button', { name: 'Accept' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(suggestion).toHaveCount(0)
+    await expect.poll(entry).toMatchObject({ status: 'completed', rating: 9 })
+    // The focus stays in the card.
+    expect(await page.evaluate(() => document.activeElement?.closest('section')?.getAttribute('aria-labelledby'))).toBe('movie-mine')
+
+    // The phone in the dark theme: the bell is in the top bar, the suggestion in Mine; nothing scrolls sideways.
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '7', rating: 7, at: at + 180 })).status()).toBe(204)
+    await syncNow()
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await gotoMovie(page, TOTAL_RECALL)
+    await expect(suggestion).toContainText('In Plex you rated it 7, here 9. Update yours?')
+    await suggestion.scrollIntoViewIfNeeded()
+    await expect(suggestion.getByRole('button', { name: 'No thanks' })).toBeInViewport()
+    const phoneBell = page.getByRole('banner').getByRole('button', { name: /^Notifications, \d+ waiting$/ })
+    await expect(phoneBell).toBeVisible()
+    await phoneBell.click()
+    const box = await page.getByRole('dialog', { name: 'Waiting for you' }).boundingBox()
+    expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(phoneBell).toBeFocused()
+  })
+
+  test('episodes watched in Plex come as one suggestion on the series page; Accept ticks them', async ({ page }) => {
+    await freshAccount(page, 'plexBadge')
+    await connectPlex(page)
+    const id = seriesPath(SEVERANCE).replace('/series/', '')
+    await addToList(page, SEVERANCE, 'planning', true)
+    const planned = await page.request.patch(`/api/list/${id}`, { data: { status: 'planning' }, headers: JSON_HEADERS })
+    expect(planned.status()).toBe(200)
+    type SeriesBody = { entry: { status: string } | null; progress: { watched: number } | null; suggestions: unknown[] }
+    const series = async () => (await (await page.request.get(`/api/series/${id}`)).json()) as SeriesBody
+
+    // Episode 1 of season 1 played to the end in Plex.
+    const at = Date.UTC(2026, 5, 2, 20, 0) / 1000
+    expect((await page.request.post(`${TMDB_FAKE_URL}/fake/plex/play`, { data: { server: 'home', account: 'owner', key: '18', at } })).status()).toBe(204)
+    await syncAgain(page)
+    await expect.poll(async () => (await series()).suggestions.length, { timeout: 15_000 }).toBeGreaterThan(0)
+
+    // Nothing changed by itself.
+    const before = await series()
+    expect(before.entry?.status).toBe('planning')
+    expect(before.progress?.watched ?? 0).toBe(0)
+    await page.goto(seriesPath(SEVERANCE))
+    const suggestion = mineOf(page).getByRole('group', { name: 'Suggestion from Plex' })
+    await expect(suggestion).toContainText('Plan to watch → Watching, tick episode 1 of season 1?')
+    await suggestion.getByRole('button', { name: 'Accept' }).click()
+    await expect(page.getByText('Accepted.')).toBeVisible()
+    await expect(suggestion).toHaveCount(0)
+    await expect.poll(async () => {
+      const s = await series()
+      return `${s.entry?.status} ${s.progress?.watched}`
+    }).toBe('watching 1')
+  })
 })

@@ -291,6 +291,7 @@ const MOVIE_IDS: Record<number, string> = {
   157336: 'xcj9jr33w0', // Interstellar
   27205: '2cdmka5azc', // Inception
   329865: 'b50xmhwfa9', // Arrival
+  861: '5a3ffx4twm', // Total Recall (1990)
   129: 'qxs1ta3ak5', // Spirited Away
   496243: '3bn3kfpfsq', // Parasite
   812: '2degjzvsrp', // Aladdin: animation

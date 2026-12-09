@@ -257,11 +257,11 @@ func (f *flakyStore) UpdateEntry(ctx context.Context, userID, titleID int64, p s
 	return f.DataStore.UpdateEntry(ctx, userID, titleID, p, now)
 }
 
-func (f *flakyStore) DeleteEntry(ctx context.Context, userID, titleID int64) (store.Entry, error) {
+func (f *flakyStore) DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.Entry, error) {
 	if f.failing("DeleteEntry") {
 		return store.Entry{}, errDiskOnFire
 	}
-	return f.DataStore.DeleteEntry(ctx, userID, titleID)
+	return f.DataStore.DeleteEntry(ctx, userID, titleID, now)
 }
 
 func (f *flakyStore) PutEntry(ctx context.Context, e store.Entry) (store.Entry, error) {
