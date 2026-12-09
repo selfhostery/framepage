@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -66,6 +67,10 @@ type suggestionRefJSON struct {
 type applySuggestionsRequest struct {
 	Accept  []suggestionRefJSON `json:"accept"`
 	Decline []suggestionRefJSON `json:"decline"`
+	// DeclineRest declines every other suggestion the sync screen showed
+	// (read as of AsOf): its "Decline all", and Sync on the first connection.
+	DeclineRest bool       `json:"declineRest"`
+	AsOf        *time.Time `json:"asOf"`
 }
 
 type skippedSuggestionJSON struct {
@@ -81,8 +86,9 @@ type applySuggestionsJSON struct {
 	Skipped  []skippedSuggestionJSON `json:"skipped"`
 }
 
-// maxSuggestionAnswers bounds one request's answers.
-const maxSuggestionAnswers = 1000
+// maxSuggestionAnswers bounds one request's answers (the web app sends
+// more in several requests).
+const maxSuggestionAnswers = 5000
 
 // handleApplySuggestions accepts and declines the user's suggestions in one
 // transaction. A suggestion that changed since the user saw it (another
@@ -94,7 +100,11 @@ func (s *server) handleApplySuggestions(w http.ResponseWriter, r *http.Request) 
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if len(req.Accept)+len(req.Decline) == 0 {
+	if req.DeclineRest && req.AsOf == nil {
+		writeValidation(w, map[string]string{"asOf": "required"})
+		return
+	}
+	if len(req.Accept)+len(req.Decline) == 0 && !req.DeclineRest {
 		writeValidation(w, map[string]string{"accept": "required"})
 		return
 	}
@@ -123,7 +133,11 @@ func (s *server) handleApplySuggestions(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	res, err := s.movies.ApplySuggestions(r.Context(), u.ID, accept, decline)
+	answers := store.SuggestionAnswers{Accept: accept, Decline: decline, DeclineRest: req.DeclineRest}
+	if req.AsOf != nil {
+		answers.AsOf = *req.AsOf
+	}
+	res, err := s.movies.ApplySuggestions(r.Context(), u.ID, answers)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -187,6 +201,149 @@ func (s *server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, n := range b.Notifications {
 		out.Notifications = append(out.Notifications, notificationJSON{ID: n.ID, Kind: n.Kind, CreatedAt: n.CreatedAt})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// The sync screen (docs/media-servers.md, "Screens").
+
+// suggestionRowJSON is an open suggestion as the sync screen shows it.
+type suggestionRowJSON struct {
+	suggestionJSON
+	Group   string            `json:"group"`
+	Title   bellTitleJSON     `json:"title"`
+	Current suggestionNowJSON `json:"current"`
+	// Library is the title's library on the server; null when unknown.
+	Library *string `json:"library"`
+	// RemovedAt: when the user removed the title from the list (a newer play
+	// suggests adding it again); null when not.
+	RemovedAt *time.Time `json:"removedAt"`
+}
+
+// suggestionNowJSON is what the user has now: the status (null when the
+// title is not in the list) and the rating.
+type suggestionNowJSON struct {
+	Status *string  `json:"status"`
+	Rating *float64 `json:"rating"`
+}
+
+type suggestionGroupsJSON struct {
+	Add      int `json:"add"`
+	Status   int `json:"status"`
+	Episodes int `json:"episodes"`
+	Rating   int `json:"rating"`
+}
+
+type suggestionsPageJSON struct {
+	// AsOf is the moment the list is read as of: the next pages and the
+	// answers that decline the rest send it back.
+	AsOf time.Time `json:"asOf"`
+	// First: the first connection's suggestions wait (the bell said they are
+	// ready); Sync declines the rows left unticked.
+	First bool `json:"first"`
+	// Total and Titles count every open suggestion and their titles;
+	// Matching the ones the filters match, Groups those by group (without
+	// the group filter).
+	Total    int                  `json:"total"`
+	Titles   int                  `json:"titles"`
+	Matching int                  `json:"matching"`
+	Groups   suggestionGroupsJSON `json:"groups"`
+	Items    []suggestionRowJSON  `json:"items"`
+	// Next is the offset of the next page; null after the last.
+	Next *int `json:"next"`
+}
+
+const (
+	suggestionPageSize    = 200
+	maxSuggestionPageSize = 500
+	maxSuggestionQuery    = 200
+)
+
+// handleSuggestions is the sync screen: one page of the user's open
+// suggestions, from the database only. Filters: type (movie, series),
+// server and library, group, q (a part of the title); offset and limit;
+// asOf, given back by the first page, keeps the list stable while the user
+// looks at it.
+func (s *server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	q := r.URL.Query()
+	p := problems{}
+	f := store.SuggestionFilter{Limit: suggestionPageSize, Type: q.Get("type"), Group: q.Get("group"),
+		Query: q.Get("q"), LibraryKey: q.Get("library")}
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			p.add("offset", problemInvalid)
+		}
+		f.Offset = n
+	}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxSuggestionPageSize {
+			p.add("limit", problemInvalid)
+		}
+		f.Limit = n
+	}
+	if f.Type != "" && f.Type != store.TitleTypeMovie && f.Type != store.TitleTypeSeries {
+		p.add("type", problemInvalid)
+	}
+	if f.Group != "" && !slices.Contains(store.SuggestionGroups, f.Group) {
+		p.add("group", problemInvalid)
+	}
+	if v := q.Get("server"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			p.add("server", problemInvalid)
+		}
+		f.ServerID = n
+	}
+	if f.LibraryKey != "" && f.ServerID == 0 {
+		p.add("server", "required")
+	}
+	if len([]rune(f.Query)) > maxSuggestionQuery {
+		p.add("q", "too_long")
+	}
+	asOf := s.movies.Now().UTC().Truncate(time.Millisecond)
+	if v := q.Get("asOf"); v != "" {
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			p.add("asOf", problemInvalid)
+		}
+		asOf = t.UTC()
+	}
+	if len(p) > 0 {
+		writeValidation(w, p)
+		return
+	}
+	f.AsOf = asOf
+	page, err := s.movies.SuggestionsPage(r.Context(), u.ID, f)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	lang := langOf(r)
+	out := suggestionsPageJSON{AsOf: asOf, First: page.First, Total: page.Total, Titles: page.Titles, Matching: page.Matching,
+		Groups: suggestionGroupsJSON{Add: page.Groups[store.GroupAdd], Status: page.Groups[store.GroupStatus],
+			Episodes: page.Groups[store.GroupEpisodes], Rating: page.Groups[store.GroupRating]},
+		Items: make([]suggestionRowJSON, 0, len(page.Rows))}
+	for _, row := range page.Rows {
+		v := catalog.SuggestionView{Suggestion: row.Suggestion}
+		for _, e := range row.EpisodeNumbers {
+			v.EpisodeNumbers = append(v.EpisodeNumbers, catalog.EpisodeNumber{Season: e[0], Number: e[1]})
+		}
+		tx := row.Title.Text(lang)
+		j := suggestionRowJSON{suggestionJSON: toSuggestionsJSON([]catalog.SuggestionView{v})[0], Group: row.Group,
+			Title:   bellTitleJSON{ID: row.Title.PublicID, Type: row.Title.Type, Title: tx.Title, Year: row.Title.Year, PosterPath: tx.PosterPath},
+			Current: suggestionNowJSON{Status: nullString(row.EntryStatus), Rating: ratingFromHalves(row.EntryRating)},
+			Library: nullString(row.Library)}
+		if !row.RemovedAt.IsZero() {
+			at := row.RemovedAt
+			j.RemovedAt = &at
+		}
+		out.Items = append(out.Items, j)
+	}
+	if next := f.Offset + len(page.Rows); len(page.Rows) == f.Limit && next < page.Matching {
+		out.Next = &next
 	}
 	writeJSON(w, http.StatusOK, out)
 }

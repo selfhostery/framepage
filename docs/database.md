@@ -291,6 +291,7 @@ erDiagram
         TEXT error "NULL | token_invalid"
         TEXT created_at
         TEXT synced_at
+        INTEGER first_read "0 | 1"
     }
     media_servers {
         INTEGER id PK
@@ -1003,6 +1004,7 @@ Added in `0022_media_servers.sql`. An account on a media service — a plex.tv a
 | `error` | TEXT | `NULL` \| `token_invalid` | `token_invalid`: plex.tv refused the token, the user signs in again (cleared by that sign-in) |
 | `created_at` | TEXT | not null | when the row was made |
 | `synced_at` | TEXT | | when its last sync ended (servers, libraries, matching; hourly and "Sync now"); `NULL` = never. Added in `0024_media_items.sql` |
+| `first_read` | INTEGER | not null, `0` \| `1`, default `0` | `1` from the sign-in (a new link, or another user's account taken over) until the end of its first sync: meanwhile no suggestions are made for the user, then all of them at once and the bell says they are ready (`notifications.kind` `sync_ready`). Signing in again to the same account keeps it. Added in `0028_first_read.sql` |
 
 Indexes: `media_accounts_external` (unique) on `kind, external_id`; `media_accounts_user` on `user_id`.
 
@@ -1010,9 +1012,9 @@ The sync reads only accounts that are the user's own link, accepted, with a toke
 
 Example row:
 
-| id | kind | external_id | name | user_id | link | link_state | decided_at | token_sealed | checked_at | error | created_at | synced_at |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `plex` | `1001` | `example_user` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` |
+| id | kind | external_id | name | user_id | link | link_state | decided_at | token_sealed | checked_at | error | created_at | synced_at | first_read |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `plex` | `1001` | `example_user` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` | 0 |
 
 ### `media_servers` — media servers
 
@@ -1256,7 +1258,7 @@ Example rows:
 
 ### `notifications` — other things waiting in the bell
 
-Added in `0027_media_suggestions.sql`. Something other than a suggestion that waits for the user in the bell: an administrator's offer to link a Plex account (`link_offer`, `ref_id` the `media_accounts` row), "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account). **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. Nothing writes them yet: the first connection's notice comes with the sync screen, the offers with the administrator's media servers ([media-servers.md](media-servers.md#pull-requests), steps 8 and 9). Goes with the user.
+Added in `0027_media_suggestions.sql`. Something other than a suggestion that waits for the user in the bell: an administrator's offer to link a Plex account (`link_offer`, `ref_id` the `media_accounts` row), "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account). **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. `sync_ready` is written once, when an account's first read ends with suggestions it brought (at most one waits per user), and done when the user answers the sync screen with *Sync* or *Decline all*, or when nothing open is left. The offers come with the administrator's media servers ([media-servers.md](media-servers.md#pull-requests), step 9). Goes with the user.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1356,4 +1358,5 @@ Example rows on a fresh database:
 | `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |
 | `0025_media_items_tmdb.sql` | `media_items_tmdb` (the index "On your server" looks titles up by) |
 | `0026_watch_history.sql` | `media_item_states` (what an account did with an item: Plex's rating and progress), `watch_events` (the watch history), the poll's cursors and `polled_at` on `media_server_access` |
+| `0028_first_read.sql` | `media_accounts.first_read` (the account's first sync is not over: no suggestions yet) |
 | `0027_media_suggestions.sql` | `media_suggestions` (what Plex would change, waiting for the user), `list_removals`, `notifications` (the bell); `media_item_states.list_event_at` and `rating_event_at` (what is new for the suggestions; set for the states read before) |

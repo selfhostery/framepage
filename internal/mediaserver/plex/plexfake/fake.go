@@ -35,6 +35,9 @@ type Fake struct {
 	pinToken string
 	// Now is the clock of plays and ratings without a time of their own.
 	Now func() time.Time
+
+	// delay is how long the servers wait before they answer (Slow).
+	delay time.Duration
 }
 
 type server struct {

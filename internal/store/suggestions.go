@@ -358,12 +358,14 @@ const suggestionColumns = `g.id, g.user_id, g.title_id, g.kind, g.proposal, COAL
 
 const suggestionFrom = `media_suggestions g LEFT JOIN media_servers sv ON sv.id = g.server_id`
 
-func scanSuggestion(row interface{ Scan(...any) error }) (Suggestion, error) {
+// scanSuggestion reads suggestionColumns, then into extra the columns after them.
+func scanSuggestion(row interface{ Scan(...any) error }, extra ...any) (Suggestion, error) {
 	var sg Suggestion
 	var proposal, eventAt string
 	var decided sql.NullString
-	if err := row.Scan(&sg.ID, &sg.UserID, &sg.TitleID, &sg.Kind, &proposal, &sg.ServerID, &sg.ServerName,
-		&eventAt, &sg.Version, &sg.State, &decided); err != nil {
+	dest := append([]any{&sg.ID, &sg.UserID, &sg.TitleID, &sg.Kind, &proposal, &sg.ServerID, &sg.ServerName,
+		&eventAt, &sg.Version, &sg.State, &decided}, extra...)
+	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return sg, ErrNotFound
 		}
@@ -559,14 +561,27 @@ type ApplyResult struct {
 	Titles []int64
 }
 
+// SuggestionAnswers are the user's answers to suggestions.
+type SuggestionAnswers struct {
+	Accept, Decline []SuggestionRef
+	// DeclineRest declines every other open suggestion the user was shown:
+	// opened at or before AsOf and not changed since (the sync screen's
+	// "Decline all", and Sync on the first connection).
+	DeclineRest bool
+	AsOf        time.Time
+}
+
 // ApplySuggestions applies the user's answers in one transaction: the
 // accepted suggestions change the list exactly as they propose (the list's
 // first, then the ratings, so a rating can come with the status that
 // allows it), the declined ones are closed. A suggestion that is not the
 // user's own, not open, or of another version than the one the user saw is
 // left as it is and listed (SkipChanged); so is a rating the list doesn't
-// allow (SkipNotAllowed).
-func (s *Store) ApplySuggestions(ctx context.Context, userID int64, accept, decline []SuggestionRef, now time.Time) (ApplyResult, error) {
+// allow (SkipNotAllowed). With DeclineRest the rest the user saw is
+// declined too, and the first connection's notification is done; it is
+// done as well when nothing open is left.
+func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a SuggestionAnswers, now time.Time) (ApplyResult, error) {
+	accept, decline := a.Accept, a.Decline
 	var res ApplyResult
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -660,6 +675,23 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, accept, decl
 			return res, err
 		}
 		touched[sg.TitleID] = true
+	}
+	if a.DeclineRest {
+		keep := make(map[int64]bool, len(accept))
+		for _, ref := range accept {
+			keep[ref.ID] = true
+		}
+		n, titles, err := declineRest(ctx, tx, userID, a.AsOf, keep, now)
+		if err != nil {
+			return res, err
+		}
+		res.Declined += n
+		for _, id := range titles {
+			touched[id] = true
+		}
+	}
+	if err := finishSyncReady(ctx, tx, userID, a.DeclineRest, now); err != nil {
+		return res, err
 	}
 	for id := range touched {
 		res.Titles = append(res.Titles, id)

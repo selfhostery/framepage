@@ -236,6 +236,8 @@ export const ACCOUNT_KEYS = [
   // media-servers.spec.ts, "On your server": one connects the fake Plex, the other has no server.
   'plexBadge',
   'plexBadgeNone',
+  // media-servers.spec.ts, the sync screen: connects the fake Plex for the first time.
+  'plexSync',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

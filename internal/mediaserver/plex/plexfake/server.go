@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 )
 
 // serverRoutes serves one fake Plex Media Server under /plex/{name}.
@@ -12,6 +13,16 @@ func (f *Fake) serverRoutes(mux *http.ServeMux, name string) {
 	p := "/plex/" + name
 	handle := func(pattern string, h func(w http.ResponseWriter, r *http.Request, s *server, account string)) {
 		mux.HandleFunc("GET "+p+pattern, func(w http.ResponseWriter, r *http.Request) {
+			f.mu.Lock()
+			delay := f.delay
+			f.mu.Unlock()
+			if delay > 0 {
+				select {
+				case <-time.After(delay):
+				case <-r.Context().Done():
+					return
+				}
+			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			s := f.servers[name]

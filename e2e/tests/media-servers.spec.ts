@@ -164,10 +164,11 @@ test.describe('media servers', () => {
         linkedAt: NOW,
         checkedAt: NOW,
         syncedAt: NOW,
+        firstRead: null,
         error: null,
         servers: [server(11, 'Example Remote', null), server(12, 'Example Cabin', 'address_not_allowed'), server(13, 'Example Garage', 'unreachable', true)],
       },
-      { id: 2, kind: 'plex', name: 'old_login', link: 'self', state: 'accepted', linkedAt: NOW, checkedAt: NOW, syncedAt: null, error: 'token_invalid', servers: [] },
+      { id: 2, kind: 'plex', name: 'old_login', link: 'self', state: 'accepted', linkedAt: NOW, checkedAt: NOW, syncedAt: null, firstRead: null, error: 'token_invalid', servers: [] },
     ]
     await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts, syncing: false, unmatched: 0 } }))
     await page.goto('/settings')
@@ -253,6 +254,8 @@ test.describe('media servers', () => {
 
   /** Signs the account in to the fake Plex (it allows the PIN on the first check) and waits for the first sync. */
   async function connectPlex(page: Page) {
+    // A Plex nobody used: what earlier tests played would come as the first connection's suggestions.
+    expect((await page.request.post(`${TMDB_FAKE_URL}/fake/plex/forget`, { data: {} })).status()).toBe(204)
     const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
     expect(pin.status()).toBe(201)
     const { id } = (await pin.json()) as { id: string }
@@ -698,5 +701,159 @@ test.describe('media servers', () => {
       const s = await series()
       return `${s.entry?.status} ${s.progress?.watched}`
     }).toBe('watching 1')
+  })
+
+  test('the first connection: its progress, the bell says it is ready, the sync screen applies the ticked rows and declines the rest', async ({ page }) => {
+    test.setTimeout(120_000)
+    // The tests before connect the same Plex account as another user: free it.
+    await freshAccount(page, 'plexBadge')
+    await freshAccount(page, 'plexSync')
+    const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
+    expect((await fake('forget', {})).status()).toBe(204)
+    // What the account did in Plex before it was connected.
+    const at = Date.UTC(2026, 6, 1, 20, 0) / 1000
+    expect((await fake('play', { server: 'home', account: 'owner', key: '1', at })).status()).toBe(204) // Arrival, watched
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '1', rating: 8, at: at + 60 })).status()).toBe(204)
+    expect((await fake('play', { server: 'home', account: 'owner', key: '4', progress: 0.4, at: at + 120 })).status()).toBe(204) // Inception, started
+    expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 180 })).status()).toBe(204) // Interstellar
+    expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 240 })).status()).toBe(204) // Severance 1×1
+
+    // Connected: the settings show the first read while it runs (the fake answers slowly meanwhile).
+    expect((await fake('slow', { delay: 400 })).status()).toBe(204)
+    try {
+      const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
+      const { id } = (await pin.json()) as { id: string }
+      const linked = await page.request.post(`/api/me/media/plex/pin/${id}`, { headers: JSON_HEADERS })
+      expect(linked.status(), await linked.text()).toBe(200)
+      await page.goto('/settings')
+      const reading = section(page).getByRole('group', { name: 'First read' })
+      await expect(reading).toBeVisible({ timeout: 10_000 })
+      await expect(reading.getByRole('progressbar')).toBeVisible()
+      await expect(reading).toContainText('the bell tells you when the suggestions are ready')
+      await expect(reading.getByText(/^(Reading Plex(: [\d,]+ of [\d,]+|…)|Matching to the catalog…|Reading what you watched and rated…|Preparing suggestions: \d+ of \d+ titles)$/)).toBeVisible()
+    } finally {
+      expect((await fake('slow', { delay: 0 })).status()).toBe(204)
+    }
+    await expect(section(page).getByRole('group', { name: 'First read' })).toBeHidden({ timeout: 60_000 })
+    await expect(section(page).getByText('4 titles have suggestions from Plex.')).toBeVisible()
+
+    // The bell says it is ready and opens the sync screen.
+    const bell = page.getByRole('banner').getByRole('button', { name: /^Notifications, \d+ waiting$/ })
+    await bell.click()
+    const list = page.getByRole('dialog', { name: 'Waiting for you' })
+    await expect(list.getByText('4 titles have suggestions from your first sync. Review them.')).toBeVisible()
+    await expect(list.getByText(/^Plex: \d+ titles? with suggestions$/)).toHaveCount(0)
+    await list.getByRole('link', { name: /^Your Plex is read/ }).click()
+    await expect(page).toHaveURL(/\/media\/sync$/)
+    await expect(page.getByRole('heading', { name: 'Sync with Plex', level: 1 })).toBeVisible()
+    await expect(page.getByText('Rows you leave unticked are declined')).toBeVisible()
+    await expect(page.getByText('5 of 5 suggestions shown · 4 titles')).toBeVisible()
+
+    // One row per suggestion, in groups; nothing ticked.
+    const row = (name: RegExp) => page.getByRole('checkbox', { name })
+    const arrival = row(/^Arrival \(2016\) Not in your list Watched /)
+    const arrivalRating = row(/^Arrival \(2016\) Rating: none 8 /)
+    const inception = row(/^Inception \(2010\) Not in your list Watching /)
+    const severance = row(/^Severance \(2022\) Series Not in your list Watching , tick episode 1 of season 1 /)
+    for (const r of [arrival, arrivalRating, inception, severance, row(/^Interstellar/)]) await expect(r).not.toBeChecked()
+    await expect(page.getByRole('heading', { name: /^Add to your list/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Ratings/ })).toBeVisible()
+    await expect(page.getByText('Comes with adding it to your list.')).toBeVisible()
+    const bar = page.getByText('Nothing selected')
+    await expect(bar).toBeVisible()
+    await expect(page.getByText('5 unticked will be declined')).toBeVisible()
+
+    // Filters: series, a search, a library.
+    await page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Series' }).click()
+    await expect(severance).toBeVisible()
+    await expect(arrival).toHaveCount(0)
+    await expect(page.getByText('1 of 5 suggestions shown · 4 titles')).toBeVisible()
+    await page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'All' }).click()
+    await page.getByLabel('Search titles').fill('incep')
+    await expect(inception).toBeVisible()
+    await expect(arrival).toHaveCount(0)
+    await page.getByLabel('Search titles').fill('')
+    await page.getByRole('combobox', { name: 'Library' }).selectOption({ label: 'Example Home · TV Shows' })
+    await expect(severance).toBeVisible()
+    await expect(inception).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Library' }).selectOption({ label: 'All libraries' })
+    await expect(arrival).toBeVisible()
+
+    // The group's tick, Select all and Clear all.
+    const ratings = page.getByRole('checkbox', { name: /^Ratings/ })
+    await ratings.check()
+    await expect(arrivalRating).toBeChecked()
+    await expect(page.getByText('Ratings 1', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Select all' }).click()
+    for (const r of [arrival, arrivalRating, inception, severance]) await expect(r).toBeChecked()
+    await expect(page.getByText('Add 4, ratings 1', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Clear all' }).click()
+    await expect(arrival).not.toBeChecked()
+    await expect(bar).toBeVisible()
+
+    // By keyboard: Space ticks a row, Tab moves to the next one (Arrival is the group's last; Inception is above).
+    await arrival.focus()
+    await page.keyboard.press('Space')
+    await expect(arrival).toBeChecked()
+    await page.keyboard.press('Shift+Tab')
+    await expect(inception).toBeFocused()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('checkbox', { name: /^Ratings/ })).toBeFocused()
+    await arrivalRating.click()
+    await expect(page.getByText('Add 1, ratings 1', { exact: true })).toBeVisible()
+    await expect(page.getByText('3 unticked will be declined')).toBeVisible()
+
+    // Sync: the ticked rows go to the list, the others are declined.
+    await page.getByRole('button', { name: 'Sync', exact: true }).click()
+    await expect(page.getByText('Synced: added 1, rated 1, 3 declined.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Nothing is waiting' })).toBeVisible()
+    const movie = async (tmdb: number) =>
+      (await (await page.request.get(`/api/movies/${movieId(tmdb)}`)).json()) as { entry: { status: string; rating: number | null } | null; suggestions: unknown[] }
+    expect((await movie(ARRIVAL)).entry).toMatchObject({ status: 'completed', rating: 8 })
+    expect(await movie(INCEPTION)).toMatchObject({ entry: null, suggestions: [] })
+    expect(((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count).toBe(0)
+
+    // Later: from the bell; what is left unticked stays. Interstellar comes back with a new play.
+    expect((await fake('play', { server: 'home', account: 'owner', key: '7', at: at + 3600 })).status()).toBe(204) // Total Recall
+    expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 3660 })).status()).toBe(204)
+    await syncAgain(page)
+    await expect.poll(async () => ((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count, { timeout: 15_000 }).toBe(2)
+    await page.goto('/')
+    await bell.click()
+    await list.getByRole('link', { name: /^Plex: 2 titles with suggestions/ }).click()
+    await expect(page).toHaveURL(/\/media\/sync$/)
+    await expect(page.getByText('rows you leave unticked stay here until you decide')).toBeVisible()
+    await expect(page.getByText('Unticked rows stay open')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeDisabled()
+    await row(/^Total Recall/).check()
+    await page.getByRole('button', { name: 'Sync', exact: true }).click()
+    await expect(page.getByText('Synced: added 1.')).toBeVisible()
+    await expect(row(/^Interstellar/)).toBeVisible()
+    await expect(row(/^Total Recall/)).toHaveCount(0)
+
+    // Decline (the ticked rows) and Decline all (after a question).
+    await page.getByRole('button', { name: 'Decline all' }).click()
+    const ask = page.getByRole('alertdialog', { name: 'Decline 1 suggestion?' }).or(page.getByRole('dialog', { name: 'Decline 1 suggestion?' }))
+    await expect(ask).toBeVisible()
+    await ask.getByRole('button', { name: 'Decline all' }).click()
+    await expect(page.getByText('All suggestions declined.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Nothing is waiting' })).toBeVisible()
+
+    // A phone in the dark theme: the rows and the bottom line fit, nothing scrolls sideways.
+    expect((await fake('play', { server: 'home', account: 'owner', key: '4', at: at + 7200 })).status()).toBe(204) // Inception, finished
+    await syncAgain(page)
+    await expect.poll(async () => ((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count, { timeout: 15_000 }).toBe(1)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto('/media/sync')
+    await expect(row(/^Inception/)).toBeVisible()
+    await row(/^Inception/).check()
+    await expect(page.getByRole('button', { name: 'Decline', exact: true })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.getByRole('button', { name: 'Decline', exact: true }).click()
+    await expect(page.getByText('Declined 1. It comes back only if something new happens in Plex.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Nothing is waiting' })).toBeVisible()
   })
 })

@@ -59,9 +59,13 @@ func (s *Store) SaveMediaLink(ctx context.Context, l MediaLink) (int64, error) {
 	// another user's own link as it is (no row comes back then).
 	var id int64
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO media_accounts (kind, external_id, name, user_id, link, link_state, decided_at, token_sealed, error, created_at)
-		VALUES (?, ?, ?, ?, 'self', 'accepted', ?, ?, NULL, ?)
+		INSERT INTO media_accounts (kind, external_id, name, user_id, link, link_state, decided_at, token_sealed, error, created_at, first_read)
+		VALUES (?, ?, ?, ?, 'self', 'accepted', ?, ?, NULL, ?, 1)
 		ON CONFLICT (kind, external_id) DO UPDATE SET
+			-- A new sign-in of the same user's link keeps what was read; a
+			-- link that becomes this user's starts with a first read.
+			first_read = CASE WHEN media_accounts.user_id IS excluded.user_id AND media_accounts.link = 'self'
+				THEN media_accounts.first_read ELSE 1 END,
 			name = excluded.name, user_id = excluded.user_id, link = 'self', link_state = 'accepted',
 			decided_at = CASE WHEN media_accounts.user_id = excluded.user_id AND media_accounts.link = 'self'
 				THEN media_accounts.decided_at ELSE excluded.decided_at END,
@@ -261,14 +265,17 @@ func (s *Store) DeleteMediaAccount(ctx context.Context, userID, accountID int64)
 
 // MediaAccount is a user's link to a media account, with what it sees.
 type MediaAccount struct {
-	ID         int64
-	Kind       string
-	Name       string
-	Link       string // "self" or "admin"
-	State      string // "offered", "accepted", "declined"
-	DecidedAt  *time.Time
-	CheckedAt  *time.Time
-	SyncedAt   *time.Time // the end of the last sync; nil: never
+	ID        int64
+	Kind      string
+	Name      string
+	Link      string // "self" or "admin"
+	State     string // "offered", "accepted", "declined"
+	DecidedAt *time.Time
+	CheckedAt *time.Time
+	SyncedAt  *time.Time // the end of the last sync; nil: never
+	// FirstRead: the account is being read for the first time (its
+	// suggestions wait until it is done; MediaFirstReading).
+	FirstRead  bool
 	Error      string
 	Servers    []MediaServer
 	ExternalID string
@@ -295,7 +302,7 @@ type MediaServer struct {
 // by name). Nothing secret comes out.
 func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, kind, external_id, name, link, link_state, decided_at, checked_at, synced_at, COALESCE(error, '')
+		SELECT id, kind, external_id, name, link, link_state, decided_at, checked_at, synced_at, first_read = 1, COALESCE(error, '')
 		FROM media_accounts WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
@@ -304,7 +311,7 @@ func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount
 	for rows.Next() {
 		var a MediaAccount
 		var decided, checked, synced sql.NullString
-		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &a.Link, &a.State, &decided, &checked, &synced, &a.Error); err != nil {
+		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &a.Link, &a.State, &decided, &checked, &synced, &a.FirstRead, &a.Error); err != nil {
 			rows.Close()
 			return nil, err
 		}

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import { meKey, type User } from './auth'
 import type { Status } from './catalog'
@@ -46,9 +46,22 @@ export interface MediaAccount {
   checkedAt: string | null
   /** When its last sync ended; null: never. */
   syncedAt: string | null
+  /** How far its first read got; null when it was read already. */
+  firstRead: FirstRead | null
   /** token_invalid: plex.tv refused the sign-in; sign in again. */
   error: 'token_invalid' | null
   servers: MediaServer[]
+}
+
+/**
+ * How far an account's first read got (docs/media-servers.md, "the first
+ * connection"): `done` of `total` items (`libraries`) or titles
+ * (`suggestions`); 0 of 0 for the other steps.
+ */
+export interface FirstRead {
+  step: 'waiting' | 'libraries' | 'matching' | 'watched' | 'suggestions'
+  done: number
+  total: number
 }
 
 export interface PlexSignIn {
@@ -108,7 +121,7 @@ export function useMedia() {
       const before = qc.getQueryData<MediaState>(mediaKey)
       const now = await api<MediaState>('/me/media')
       // A sync that ended may have brought suggestions.
-      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, ['movie'], ['series']]) void qc.invalidateQueries({ queryKey })
+      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, syncKey, ['movie'], ['series']]) void qc.invalidateQueries({ queryKey })
       return now
     },
     refetchInterval: (q) => (q.state.data?.syncing ? SYNC_POLL_MS : false),
@@ -228,7 +241,115 @@ export function useApplySuggestions() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (answers: { accept?: SuggestionRef[]; decline?: SuggestionRef[] }) => api<SuggestionsApplied>('/me/media/suggestions/apply', post(answers)),
-    onSettled: () => Promise.all([bellKey, ['movie'], ['series'], ['season'], ['list'], ['search']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+    onSettled: () => invalidateAnswered(qc),
+  })
+}
+
+/** What depends on the answers to suggestions: the title pages, the lists, the bell and the sync screen. */
+function invalidateAnswered(qc: QueryClient) {
+  return Promise.all([bellKey, syncKey, ['movie'], ['series'], ['season'], ['list'], ['search']].map((queryKey) => qc.invalidateQueries({ queryKey })))
+}
+
+/** The group of a row on the sync screen, in the screen's order. */
+export const SUGGESTION_GROUPS = ['add', 'status', 'episodes', 'rating'] as const
+export type SuggestionGroup = (typeof SUGGESTION_GROUPS)[number]
+
+/** A suggestion as the sync screen shows it: with its title and what the user has now. */
+export interface SuggestionRow extends Suggestion {
+  group: SuggestionGroup
+  title: { id: string; type: 'movie' | 'series'; title: string; year: number | null; posterPath: string }
+  current: { status: Status | null; rating: number | null }
+  library: string | null
+  removedAt: string | null
+}
+
+/** One page of the sync screen. */
+export interface SuggestionsPage {
+  asOf: string
+  first: boolean
+  total: number
+  titles: number
+  matching: number
+  groups: Record<SuggestionGroup, number>
+  items: SuggestionRow[]
+  next: number | null
+}
+
+/** The sync screen's filters (empty: all). */
+export interface SyncFilters {
+  type: 'movie' | 'series' | null
+  server: number | null
+  library: string | null
+  q: string
+}
+
+export const syncKey = ['me', 'media', 'suggestions'] as const
+
+/** How many rows one request of the sync screen reads (the most the API gives). */
+const SYNC_PAGE = 500
+
+/**
+ * The sync screen's rows that match the filters, every page of them, read
+ * as of one moment (`asOf`): the first answer gives it, and the screen keeps
+ * it until the user answers (`snapshot` changes then), so the list doesn't
+ * fill up while the user looks at it. From Framepage's database only.
+ */
+export function useSyncScreen(lang: Language, filters: SyncFilters, snapshot: number, asOf: { current: string | null }) {
+  return useInfiniteQuery({
+    queryKey: [...syncKey, lang, snapshot, filters],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const p = new URLSearchParams({ lang, limit: String(SYNC_PAGE), offset: String(pageParam) })
+      if (asOf.current) p.set('asOf', asOf.current)
+      if (filters.type) p.set('type', filters.type)
+      if (filters.server !== null) p.set('server', String(filters.server))
+      if (filters.server !== null && filters.library !== null) p.set('library', filters.library)
+      if (filters.q.trim()) p.set('q', filters.q.trim())
+      const page = await api<SuggestionsPage>(`/me/media/suggestions?${p}`)
+      asOf.current ??= page.asOf
+      return page
+    },
+    getNextPageParam: (last) => last.next ?? undefined,
+    // A new filter shows the old rows until its own come (no flash of "Loading…").
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** The most answers one request carries (the API takes 5000). */
+const ANSWERS_PER_REQUEST = 2000
+
+/**
+ * The sync screen's answers: Sync accepts the ticked rows, Decline declines
+ * them; `declineRest` (with the list's `asOf`) declines everything else the
+ * screen showed — Decline all, and Sync on the first connection. Many
+ * answers go in several requests, the rest with the last one.
+ */
+export function useSyncAnswers() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (a: { accept?: SuggestionRef[]; decline?: SuggestionRef[]; declineRest?: boolean; asOf?: string }) => {
+      const all = [...(a.accept ?? []).map((r) => ['accept', r] as const), ...(a.decline ?? []).map((r) => ['decline', r] as const)]
+      const sum: SuggestionsApplied = { added: 0, changed: 0, rated: 0, declined: 0, skipped: [] }
+      let i = 0
+      do {
+        const chunk = all.slice(i, i + ANSWERS_PER_REQUEST)
+        i += ANSWERS_PER_REQUEST
+        const last = i >= all.length
+        const body = {
+          accept: chunk.filter(([k]) => k === 'accept').map(([, r]) => r),
+          decline: chunk.filter(([k]) => k === 'decline').map(([, r]) => r),
+          ...(last && a.declineRest ? { declineRest: true, asOf: a.asOf } : {}),
+        }
+        const r = await api<SuggestionsApplied>('/me/media/suggestions/apply', post(body))
+        sum.added += r.added
+        sum.changed += r.changed
+        sum.rated += r.rated
+        sum.declined += r.declined
+        sum.skipped.push(...r.skipped)
+      } while (i < all.length)
+      return sum
+    },
+    onSettled: () => invalidateAnswered(qc),
   })
 }
 
