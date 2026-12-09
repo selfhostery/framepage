@@ -1022,7 +1022,7 @@ Example row:
 
 ### `media_items` — what is on the servers
 
-Added in `0024_media_items.sql`. Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show), unless the library changed while it was read (its total moved between pages: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
+Added in `0024_media_items.sql`. Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show), unless the library changed while it was read (its total moved between pages, or the pages ended before it: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|

@@ -48,6 +48,7 @@ type Store interface {
 	SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []store.MediaServerSeen, now time.Time) error
 	DeleteMediaAccount(ctx context.Context, userID, accountID int64) error
 	MediaAccounts(ctx context.Context, userID int64) ([]store.MediaAccount, error)
+	MediaAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error)
 	MediaUnmatchedCount(ctx context.Context, userID int64) (int, error)
 	UnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error)
 

@@ -158,6 +158,13 @@ type round struct {
 // syncAccount reads the account's servers and libraries again, then the
 // items of every library it can open, then matches what is new.
 func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a store.MediaSyncAccount) {
+	switch ok, err := s.Store.MediaAccountSyncable(ctx, a.ID, a.TokenSealed); {
+	case err != nil:
+		log.Error("media sync", "err", err)
+		return
+	case !ok:
+		return // blocked or disconnected since the round began
+	}
 	token, err := s.Secrets.Open(a.TokenSealed)
 	if err != nil {
 		log.Warn("media sync: a stored Plex token can't be read (was data/secret.key replaced?)", "account_id", a.ID)
@@ -268,7 +275,11 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 				return "", err
 			}
 			offset += len(items)
-			if len(items) == 0 || offset >= total {
+			if offset >= total {
+				break
+			}
+			if len(items) == 0 {
+				stable = false // the pages ended before the total: not all was read
 				break
 			}
 		}

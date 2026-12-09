@@ -427,3 +427,22 @@ func TestMediaSyncNowNeedsASession(t *testing.T) {
 		t.Fatalf("unmatched: %+v", u)
 	}
 }
+
+// A database that fails while the sync state or the not-matched list is
+// read answers 500, without details.
+func TestMediaSyncDatabaseErrors(t *testing.T) {
+	for _, tc := range []struct{ method, verb, path string }{
+		{"MediaUnmatchedCount", http.MethodGet, "/api/me/media"},
+		{"MediaUnmatchedCount", http.MethodPost, "/api/me/media/sync"},
+		{"UnmatchedMediaItems", http.MethodGet, "/api/me/media/unmatched"},
+	} {
+		t.Run(tc.method+" "+tc.verb+" "+tc.path, func(t *testing.T) {
+			env, fs := newFlakyEnv(t)
+			admin := env.setupAdmin(t)
+			fs.set(tc.method, true)
+			expectInternal(t, admin.do(t, tc.verb, tc.path, nil))
+			fs.set(tc.method, false)
+			expectStatus(t, admin.do(t, tc.verb, tc.path, nil), map[string]int{http.MethodGet: http.StatusOK, http.MethodPost: http.StatusAccepted}[tc.verb])
+		})
+	}
+}

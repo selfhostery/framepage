@@ -51,6 +51,17 @@ func (s *Store) MediaAccountsToSync(ctx context.Context, userID int64, syncedBef
 	return out, rows.Err()
 }
 
+// MediaAccountSyncable tells whether the account may still be synced with
+// this token: checked again when its turn comes, as its user may have been
+// blocked (or it disconnected) since the round began.
+func (s *Store) MediaAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT count(*) FROM media_accounts a JOIN users u ON u.id = a.user_id
+		WHERE a.id = ? AND a.token_sealed = ? AND `+mediaAccountUsable, accountID, tokenSealed).Scan(&n)
+	return n > 0, err
+}
+
 // MediaSyncedAccount marks the end of an account's sync, while it still has
 // the token the sync used.
 func (s *Store) MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error {
