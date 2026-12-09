@@ -162,6 +162,13 @@ paths:
         A password longer than the longest one that can be set (256 characters)
         is not hashed: it is counted and answered exactly like a wrong password.
 
+        **A blocked account** (the administrator blocked it, `POST
+        /api/admin/users/{id}/block`) is told so only after the right password:
+        403 `account_blocked`, no session. A wrong password gets the usual 401
+        `invalid_credentials`, so the answer never shows whether an account
+        exists or is blocked. The right password counts as a successful sign-in
+        for the failure counters.
+
         **A new session replaces the old one.** If the request carries a session
         cookie (also of another user), that session is deleted once the new one
         exists; if creating the new one fails, the old one keeps working.
@@ -188,7 +195,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: invalid_credentials, message: wrong e-mail or password } }
-        "403": { $ref: "#/components/responses/CrossSite" }
+        "403":
+          description: "The account is blocked (`account_blocked`; only after the right password), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: account_blocked, message: "this account is blocked; contact the administrator" } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "429":
           description: "Too many failed attempts for this e-mail or from this client address (`too_many_attempts`). `error.retryAfter` and the `Retry-After` header say how many seconds to wait."
@@ -1354,7 +1366,7 @@ paths:
               example:
                 total: 1
                 users:
-                  - { id: 2, email: anna@example.com, displayName: Anna, role: user, createdAt: "2026-12-01T10:00:00.000Z", lastSignInAt: "2026-12-04T19:30:00.000Z", titles: 42 }
+                  - { id: 2, email: anna@example.com, displayName: Anna, role: user, createdAt: "2026-12-01T10:00:00.000Z", lastSignInAt: "2026-12-04T19:30:00.000Z", titles: 42, blockedAt: null }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422":
@@ -1401,6 +1413,66 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: cannot_delete_self, message: "you can't delete your own account" } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/users/{id}/block:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      tags: [users]
+      operationId: blockUser
+      summary: Block an account
+      description: |
+        Administrators only. The account can't sign in until it is unblocked:
+        every session of it is deleted at once (the user is sent to the sign-in
+        page at the next action), a sign-in with the right password is
+        refused (`account_blocked`, see `POST /api/auth/login`), and its access
+        tokens are refused by the MCP endpoint (they are not deleted). The
+        account's data (list, ratings, history) stays, and no reason is kept.
+        Blocking an account that is already blocked changes nothing (the
+        original date stays). Administrators, the caller included, can't be
+        blocked (`cannot_block_admin`); the check is part of the same database
+        statement as the block. No body, but `Content-Type` must still be
+        `application/json`.
+      security:
+        - session: []
+      responses:
+        "204": { description: The account is blocked. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), the target is an administrator (`cannot_block_admin`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: cannot_block_admin, message: "administrators can't be blocked" } }
+        "404": { $ref: "#/components/responses/UserNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/users/{id}/unblock:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      tags: [users]
+      operationId: unblockUser
+      summary: Unblock an account
+      description: |
+        Administrators only. The account can sign in again and its access
+        tokens work again. Unblocking an account that isn't blocked changes
+        nothing. No body, but `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "204": { description: The account is not blocked. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404": { $ref: "#/components/responses/UserNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/admin/users/{id}/password-reset:
@@ -2953,7 +3025,7 @@ paths:
               example: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403":
-          description: "Registration is closed (`registration_closed`), or the request looks cross-site (`cross_site`)."
+          description: "Registration is closed (`registration_closed`), the new account was blocked before its first session (`account_blocked`, a race of milliseconds; the account exists), or the request looks cross-site (`cross_site`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -3965,7 +4037,7 @@ components:
 
     AdminUser:
       type: object
-      required: [id, email, displayName, role, createdAt, lastSignInAt, titles]
+      required: [id, email, displayName, role, createdAt, lastSignInAt, titles, blockedAt]
       additionalProperties: false
       description: An account as the administrator's list of users shows it.
       properties:
@@ -3976,6 +4048,7 @@ components:
         createdAt: { type: string, format: date-time }
         lastSignInAt: { type: [string, "null"], format: date-time, description: "The last sign-in (also setup and sign-up); `null` when there was none since the server started recording it." }
         titles: { type: integer, minimum: 0, description: How many titles are on the user's list. }
+        blockedAt: { type: [string, "null"], format: date-time, description: "When the administrator blocked the account; `null` = not blocked. No reason is kept." }
 
     Rating:
       type: [number, "null"]

@@ -39,6 +39,12 @@ func (s *server) mcpHandler() http.Handler {
 	})
 	verify := func(r *http.Request, token string) (*auth.TokenInfo, error) {
 		u, t, err := s.userByAccessToken(r.Context(), token)
+		if errors.Is(err, store.ErrBlocked) {
+			if f, ok := r.Context().Value(blockedKey{}).(*bool); ok {
+				*f = true // challengeWriter says why
+			}
+			return nil, auth.ErrInvalidToken
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, auth.ErrInvalidToken
 		}
@@ -97,12 +103,19 @@ func (s *server) sameOriginOnly(next http.Handler) http.Handler {
 // protocol's JSON-RPC ones included, pass through untouched.
 func challenge(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(&challengeWriter{ResponseWriter: w}, r)
+		blocked := new(bool)
+		r = r.WithContext(context.WithValue(r.Context(), blockedKey{}, blocked))
+		next.ServeHTTP(&challengeWriter{ResponseWriter: w, blocked: blocked}, r)
 	})
 }
 
+// blockedKey carries the flag the token check raises for a token of a blocked
+// account: the SDK only knows "invalid token", so the answer is chosen here.
+type blockedKey struct{}
+
 type challengeWriter struct {
 	http.ResponseWriter
+	blocked  *bool
 	replaced bool // the SDK's body is dropped: ours was written instead
 }
 
@@ -127,6 +140,11 @@ func (c *challengeWriter) WriteHeader(code int) {
 	}
 	e, ok := transportErrors[code]
 	switch {
+	case code == http.StatusUnauthorized && *c.blocked:
+		// The token is right, the account is blocked: say so (403, not a
+		// reason to look for a new token).
+		code, e = http.StatusForbidden, [2]string{"account_blocked", "this account is blocked; contact the administrator"}
+		c.Header().Del("WWW-Authenticate") // no other token would help
 	case ok:
 	case code >= 500:
 		e = [2]string{"internal", "something went wrong on the server"}

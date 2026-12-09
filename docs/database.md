@@ -50,6 +50,7 @@ erDiagram
         TEXT theme "system | light | dark"
         TEXT created_at
         TEXT last_sign_in_at "NULL = none recorded"
+        TEXT blocked_at "NULL = not blocked"
     }
     password_resets {
         INTEGER user_id PK,FK
@@ -337,7 +338,7 @@ These apply to Framepage's own tables. `goose_db_version` belongs to goose and f
 
 ### `users` — accounts
 
-Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`. The first account, created by `POST /api/setup`, is the administrator.
+Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`, `blocked_at` with `0023_block_users.sql`. The first account, created by `POST /api/setup`, is the administrator.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -350,15 +351,16 @@ Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferen
 | `theme` | TEXT | not null, default `system`, `system`, `light` or `dark` | the interface theme; `system` follows the device's light or dark setting |
 | `created_at` | TEXT | not null, default now | when the account was created |
 | `last_sign_in_at` | TEXT | | when the account last signed in (setup and sign-up count), written with the new session; `NULL` = none recorded (also for sign-ins before `0020`) |
+| `blocked_at` | TEXT | | when the administrator blocked the account; `NULL` = not blocked. No reason is stored. A blocked account can't sign in, has no sessions (blocking deletes them) and its access tokens are refused; all its data stays |
 
-`display_name`, `locale` and `theme` are changed by `PATCH /api/me`. Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced only through a reset link (`password_resets`). Deleting an account (the administrator, `DELETE /api/admin/users/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
+`display_name`, `locale` and `theme` are changed by `PATCH /api/me`. Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced only through a reset link (`password_resets`). Blocking and unblocking (the administrator, `POST /api/admin/users/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/users/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
 
 Example rows:
 
-| id | email | display_name | password_hash | role | locale | theme | created_at | last_sign_in_at |
-|---|---|---|---|---|---|---|---|---|
-| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` |
-| 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` | `NULL` |
+| id | email | display_name | password_hash | role | locale | theme | created_at | last_sign_in_at | blocked_at |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` | `NULL` |
+| 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` | `NULL` | `2026-12-08T18:20:11.502Z` |
 
 ### `sessions` — signed-in browsers
 
@@ -1064,3 +1066,4 @@ Example rows on a fresh database:
 | `0020_user_management.sql` | `users.last_sign_in_at`; `password_resets` (the administrator's one-time links to set a new password) |
 | `0021_catalog_refresh.sql` | `titles.refresh_due_at` (when the catalog refresh fetches a title again; every title already saved is due once), `titles.refresh_error` and `titles.refresh_failed_at` (why and when its last refresh failed) |
 | `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (linking a Plex account and what it can open) |
+| `0023_block_users.sql` | `users.blocked_at` (the administrator blocks and unblocks accounts) |

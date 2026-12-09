@@ -19,6 +19,9 @@ var (
 	ErrPasswordChanged = errors.New("store: the password changed during sign-in")
 	// ErrRatingNotAllowed: a planned work can't have a rating (see RatingAllowed).
 	ErrRatingNotAllowed = errors.New("store: a planned work has no rating")
+	// ErrBlocked: the account is blocked, so it gets no session (and its access
+	// tokens are not accepted).
+	ErrBlocked = errors.New("store: the account is blocked")
 )
 
 // Role of an account.
@@ -43,6 +46,8 @@ type User struct {
 	// Theme is "system", "light" or "dark".
 	Theme     string
 	CreatedAt time.Time
+	// BlockedAt is when the administrator blocked the account; nil = not blocked.
+	BlockedAt *time.Time
 }
 
 const timeFormat = "2006-01-02T15:04:05.000Z07:00"
@@ -53,12 +58,13 @@ func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
 func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
 
-const userColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.locale, u.theme, u.created_at`
+const userColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.locale, u.theme, u.created_at, u.blocked_at`
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var created string
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Locale, &u.Theme, &created); err != nil {
+	var blocked sql.NullString
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Locale, &u.Theme, &created, &blocked); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return User{}, ErrNotFound
 		}
@@ -69,6 +75,13 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 		return User{}, fmt.Errorf("user %d created_at: %w", u.ID, err)
 	}
 	u.CreatedAt = t
+	if blocked.Valid {
+		b, err := parseTime(blocked.String)
+		if err != nil {
+			return User{}, fmt.Errorf("user %d blocked_at: %w", u.ID, err)
+		}
+		u.BlockedAt = &b
+	}
 	return u, nil
 }
 
@@ -196,7 +209,8 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p Profile) (Use
 // session is created only while the account's password is still passwordHash,
 // the one the sign-in was checked against: a sign-in that checked the old
 // password while a reset replaced it gets ErrPasswordChanged instead of a
-// session that would outlive the reset.
+// session that would outlive the reset. A blocked account gets ErrBlocked,
+// also when it was blocked while the sign-in was under way.
 func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -205,7 +219,7 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int6
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO sessions (id, user_id, created_at, expires_at)
-		SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ?`,
+		SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ? AND blocked_at IS NULL`,
 		tokenHash, formatTime(now), formatTime(expires), userID, passwordHash)
 	if err != nil {
 		return err
@@ -213,6 +227,10 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int6
 	if n, err := res.RowsAffected(); err != nil {
 		return err
 	} else if n == 0 {
+		var blocked bool
+		if err := tx.QueryRowContext(ctx, `SELECT blocked_at IS NOT NULL FROM users WHERE id = ?`, userID).Scan(&blocked); err == nil && blocked {
+			return ErrBlocked
+		}
 		return ErrPasswordChanged
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET last_sign_in_at = ? WHERE id = ?`, formatTime(now), userID); err != nil {
@@ -223,12 +241,13 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int6
 
 // UserBySession returns the account of a live session, or ErrNotFound when
 // the session does not exist or has expired. The account is read fresh, so
-// a changed role applies at once.
+// a changed role applies at once. A blocked account has no session (blocking
+// deletes them), and one that somehow remained is not accepted.
 func (s *Store) UserBySession(ctx context.Context, tokenHash string, now time.Time) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `
 		SELECT `+userColumns+`
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.id = ? AND s.expires_at > ?`, tokenHash, formatTime(now)))
+		WHERE s.id = ? AND s.expires_at > ? AND u.blocked_at IS NULL`, tokenHash, formatTime(now)))
 }
 
 // DeleteSession signs a session out. Deleting a missing session is not an error.

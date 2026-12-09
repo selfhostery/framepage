@@ -27,6 +27,8 @@ type adminUserJSON struct {
 	LastSignInAt *time.Time `json:"lastSignInAt"`
 	// Titles is how many titles are on the user's list.
 	Titles int `json:"titles"`
+	// BlockedAt is when the account was blocked; null = not blocked.
+	BlockedAt *time.Time `json:"blockedAt"`
 }
 
 // GET /api/admin/users?q=…&offset=0&limit=50 → {"total": N, "users": [...]}:
@@ -47,7 +49,7 @@ func (s *server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	for _, u := range users {
 		out = append(out, adminUserJSON{
 			ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, Role: string(u.Role),
-			CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt, Titles: u.Titles,
+			CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt, Titles: u.Titles, BlockedAt: u.BlockedAt,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "users": out})
@@ -85,6 +87,54 @@ func (s *server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "user_not_found", "no such user")
 	case errors.Is(err, store.ErrLastAdmin):
 		writeError(w, http.StatusUnprocessableEntity, "last_admin", "the only administrator can't be deleted")
+	default:
+		s.internalError(w, r, err)
+	}
+}
+
+// POST /api/admin/users/{id}/block → 204: the account can't sign in and its
+// access tokens are refused until it is unblocked; every session of the
+// account is deleted at once. Its data stays. Blocking a blocked account
+// changes nothing. 403 cannot_block_admin for an administrator (the
+// administrator's own account included), 404 user_not_found.
+func (s *server) handleBlockUser(w http.ResponseWriter, r *http.Request) {
+	me, _ := currentUser(r)
+	id, ok := userIDParam(w, r)
+	if !ok {
+		return
+	}
+	if id == me.ID {
+		writeError(w, http.StatusForbidden, "cannot_block_admin", "administrators can't be blocked")
+		return
+	}
+	switch err := s.Store.BlockUser(r.Context(), id, s.Now()); {
+	case err == nil:
+		s.Logger.Info("user blocked", "user_id", id, "by", me.ID)
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found", "no such user")
+	case errors.Is(err, store.ErrAdminProtected):
+		writeError(w, http.StatusForbidden, "cannot_block_admin", "administrators can't be blocked")
+	default:
+		s.internalError(w, r, err)
+	}
+}
+
+// POST /api/admin/users/{id}/unblock → 204: the account can sign in again and
+// its access tokens work again. Unblocking an account that isn't blocked
+// changes nothing. 404 user_not_found.
+func (s *server) handleUnblockUser(w http.ResponseWriter, r *http.Request) {
+	me, _ := currentUser(r)
+	id, ok := userIDParam(w, r)
+	if !ok {
+		return
+	}
+	switch err := s.Store.UnblockUser(r.Context(), id); {
+	case err == nil:
+		s.Logger.Info("user unblocked", "user_id", id, "by", me.ID)
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found", "no such user")
 	default:
 		s.internalError(w, r, err)
 	}

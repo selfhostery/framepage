@@ -95,6 +95,10 @@ func (s *server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.startSession(w, r, u); err != nil {
+		if errors.Is(err, store.ErrBlocked) {
+			writeAccountBlocked(w) // blocked between the sign-up and its first session
+			return
+		}
 		s.internalError(w, r, err)
 		return
 	}

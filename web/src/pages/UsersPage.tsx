@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAdminUsers, useDeleteUser, type AdminUser } from '../api/admin-users'
+import { useAdminUsers, useBlockUser, useDeleteUser, type AdminUser } from '../api/admin-users'
 import { shownName, type User } from '../api/auth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ResetLinkDialog } from '../components/ResetLinkDialog'
@@ -18,8 +18,12 @@ export function UsersPage({ me }: { me: User }) {
   const query = useDebounced(q.trim(), 250)
   const users = useAdminUsers(query)
   const remove = useDeleteUser()
+  const block = useBlockUser()
   const [resetFor, setResetFor] = useState<AdminUser | null>(null)
   const [deleting, setDeleting] = useState<AdminUser | null>(null)
+  const [blocking, setBlocking] = useState<AdminUser | null>(null)
+  // One block, unblock or delete at a time: a second call on the same hook would drop the first one's toast or error.
+  const busy = block.isPending || remove.isPending
   const items = users.data?.pages.flatMap((p) => p.users) ?? []
   const total = users.data?.pages[0]?.total
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
@@ -29,6 +33,7 @@ export function UsersPage({ me }: { me: User }) {
       t('users.joined', { date: date.format(new Date(u.createdAt)) }),
       u.lastSignInAt ? t('users.lastSignIn', { date: date.format(new Date(u.lastSignInAt)) }) : t('users.neverSignedIn'),
       t('users.titles', { count: u.titles }),
+      ...(u.blockedAt ? [t('users.blockedSince', { date: date.format(new Date(u.blockedAt)) })] : []),
     ].join(' · ')
 
   return (
@@ -51,7 +56,7 @@ export function UsersPage({ me }: { me: User }) {
         {total !== undefined && <span className="text-sm text-muted">{t('users.count', { count: total })}</span>}
       </div>
 
-      <FormError>{remove.error ? errorMessage(t, remove.error) : null}</FormError>
+      <FormError>{remove.error ? errorMessage(t, remove.error) : block.error ? errorMessage(t, block.error) : null}</FormError>
 
       {users.isError && !users.data ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -79,21 +84,43 @@ export function UsersPage({ me }: { me: User }) {
                     {u.role === 'admin' && (
                       <span className="rounded-full bg-amber/15 px-2 py-0.5 text-xs font-bold text-accent-text">{t('users.admin')}</span>
                     )}
+                    {u.blockedAt && (
+                      <span className="rounded-full bg-status-drop/15 px-2 py-0.5 text-xs font-bold text-status-drop">{t('users.blocked')}</span>
+                    )}
                     {self && <span className="rounded-full px-2 py-0.5 text-xs font-bold text-muted ring-1 ring-line ring-inset">{t('users.you')}</span>}
                   </div>
                   {u.displayName && <span className="truncate text-sm text-muted">{u.email}</span>}
                   <span className="text-xs text-muted">{meta(u)}</span>
                   {self && <span className="text-xs text-muted">{t('users.selfNote')}</span>}
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <div className="flex min-w-0 max-w-full flex-wrap gap-2">
                   <Button variant="ghost" size="sm" aria-label={t('users.resetLabel', { name })} onClick={() => setResetFor(u)}>
                     {t('users.resetPassword')}
                   </Button>
+                  {u.role !== 'admin' &&
+                    (u.blockedAt ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={t('users.unblockLabel', { name })}
+                        disabled={busy}
+                        onClick={() => {
+                          remove.reset()
+                          block.mutate({ id: u.id, block: false }, { onSuccess: () => toast.show(t('users.unblockedDone', { name })) })
+                        }}
+                      >
+                        {t('users.unblock')}
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="sm" aria-label={t('users.blockLabel', { name })} disabled={busy} onClick={() => setBlocking(u)}>
+                        {t('users.block')}
+                      </Button>
+                    ))}
                   <Button
                     variant="ghost"
                     size="sm"
                     aria-label={t('users.deleteLabel', { name })}
-                    disabled={self || (remove.isPending && remove.variables === u.id)}
+                    disabled={self || busy}
                     title={self ? t('users.selfNote') : undefined}
                     onClick={() => setDeleting(u)}
                   >
@@ -113,6 +140,20 @@ export function UsersPage({ me }: { me: User }) {
       )}
 
       {resetFor && <ResetLinkDialog user={resetFor} onClose={() => setResetFor(null)} />}
+      {blocking && (
+        <ConfirmDialog
+          title={t('users.blockTitle', { name: shownName(blocking) })}
+          text={t('users.blockText')}
+          confirmLabel={t('users.blockYes')}
+          onCancel={() => setBlocking(null)}
+          onConfirm={() => {
+            const u = blocking
+            remove.reset()
+            block.mutate({ id: u.id, block: true }, { onSuccess: () => toast.show(t('users.blockedDone', { name: shownName(u) })) })
+            setBlocking(null)
+          }}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title={t('users.confirmTitle', { name: shownName(deleting) })}
@@ -121,6 +162,7 @@ export function UsersPage({ me }: { me: User }) {
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
             const u = deleting
+            block.reset()
             remove.mutate(u.id, { onSuccess: () => toast.show(t('users.deleted', { name: shownName(u) })) })
             setDeleting(null)
           }}

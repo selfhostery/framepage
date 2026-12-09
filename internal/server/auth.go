@@ -207,6 +207,9 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
 		return
 	}
+	// The password was right, so now (and only now) the account may say it is
+	// blocked: a wrong password gets the usual answer and reveals nothing about
+	// the account. The attempt counts as a success, like a sign-in.
 	// Signed in: the e-mail counter starts over, and this attempt is given back
 	// to the address (its other failures stay: someone else may be guessing
 	// from the same place).
@@ -218,7 +221,15 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	if u.BlockedAt != nil {
+		writeAccountBlocked(w)
+		return
+	}
 	if err := s.startSession(w, r, u); err != nil {
+		if errors.Is(err, store.ErrBlocked) {
+			writeAccountBlocked(w) // blocked while this sign-in was under way
+			return
+		}
 		if errors.Is(err, store.ErrPasswordChanged) {
 			// The password was reset while this one was being checked.
 			writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
@@ -228,6 +239,10 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
+func writeAccountBlocked(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "account_blocked", "this account is blocked; contact the administrator")
 }
 
 // POST /api/auth/logout → 204. Always succeeds, signed in or not. Ends only

@@ -48,6 +48,8 @@ Endpoints (built; in `api/openapi.yaml`), all for the signed-in user only:
 
 A request to `/mcp` without a token, or with an unknown, expired or deleted one, gets **401** with `WWW-Authenticate: Bearer` and the server's usual JSON error, code `unauthenticated`. A token's scopes decide which tools exist: a `read`-only token is never shown the write tools (`add_to_my_list`, `update_my_movie`, `remove_from_my_list`), so there is nothing to refuse. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
 
+**A blocked account's tokens don't work.** While the administrator has the account blocked, every request with its tokens gets **403** with the server's JSON error, code `account_blocked` ("this account is blocked; contact the administrator"), and no `WWW-Authenticate`: a new token wouldn't help. The tokens are not deleted: after the administrator unblocks the account the same tokens work again. The user's list and everything else stay as they were.
+
 ## Tools
 
 Six tools (three for a `read`-only token). Their names are verbs about *my list*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
