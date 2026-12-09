@@ -473,9 +473,11 @@ func TestEpisodesOfASeriesAreOneSuggestion(t *testing.T) {
 func TestATitleTheCatalogCantImportWaits(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
 	// Breaking Bad is not in the fake TMDB: no suggestion, and nothing breaks.
+	// Severance, read after it, is imported all the same.
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyBB101, 0, time.Date(2026, 9, 1, 20, 0, 0, 0, time.UTC))
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeySev101, 0, time.Date(2026, 9, 1, 21, 0, 0, 0, time.UTC))
 	env.syncNow(t, anna)
-	if g := bell(t, anna); g.Count != 0 {
+	if g := bell(t, anna); g.Count != 1 || len(g.Suggestions.Recent) != 1 || g.Suggestions.Recent[0].ID != seriesPid(severanceID) {
 		t.Fatalf("the bell: %+v", g)
 	}
 	var waiting int

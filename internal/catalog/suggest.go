@@ -182,7 +182,7 @@ func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID i
 				t, err = s.fetchAndSave(ctx, k.TMDBID)
 			}
 			if err != nil {
-				importing = false
+				importing = titleOnly(err) // another title may import; the key or TMDB in trouble: not now
 			}
 			if errors.Is(err, ErrNoKey) {
 				continue
