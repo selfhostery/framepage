@@ -494,6 +494,59 @@ test.describe('media servers', () => {
     await expect(mineOf(page).getByText('On your server')).toHaveCount(0)
   })
 
+  // What you did in Plex, as information: Plex's rating beside yours, the progress and the history line.
+  const INTERSTELLAR = 157336 // Example Home's key 5
+
+  test('a play and a rating in Plex show on the movie page after "Sync now", and your own rating stays', async ({ page }) => {
+    await freshAccount(page, 'plexBadge')
+    await connectPlex(page)
+    await addToList(page, INTERSTELLAR, 'completed')
+    const rated = await page.request.patch(`/api/list/${movieId(INTERSTELLAR)}`, { data: { rating: 6 }, headers: JSON_HEADERS })
+    expect(rated.status()).toBe(200)
+
+    // In Plex: Interstellar played to the end on 12 March 2025 and rated 8; Inception stopped at 40 %.
+    const played = Date.UTC(2025, 2, 12, 12, 0) / 1000
+    const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
+    expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: played })).status()).toBe(204)
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '5', rating: 8, at: played + 60 })).status()).toBe(204)
+    expect((await fake('play', { server: 'home', account: 'owner', key: '4', progress: 0.4, at: played + 3600 })).status()).toBe(204)
+
+    // "Sync now" in the settings reads it at once.
+    await page.goto('/settings')
+    const s = section(page)
+    await s.getByRole('button', { name: 'Sync now' }).click()
+    await expect(s.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 })
+    await untilSynced(page)
+
+    await gotoMovie(page, INTERSTELLAR)
+    const mine = mineOf(page)
+    await expect(mine.getByText('Your rating in Plex: 8 (Example Home)')).toBeAttached()
+    await expect(mine.getByText(/^Plex ★ 8$/)).toBeVisible()
+    const history = mine.getByRole('button', { name: /^Watched March 12, 2025 on Example Home/ })
+    await expect(history).toHaveAttribute('aria-expanded', 'false')
+    // The plays unfold, by keyboard too.
+    await history.focus()
+    await page.keyboard.press('Enter')
+    await expect(history).toHaveAttribute('aria-expanded', 'true')
+    await expect(mine.getByRole('list', { name: 'Watch history' }).getByRole('listitem').first()).toHaveText('March 12, 2025 · Example Home')
+    // Framepage's own rating and status did not change.
+    const movie = (await (await page.request.get(`/api/movies/${movieId(INTERSTELLAR)}`)).json()) as { entry: { status: string; rating: number | null } }
+    expect(movie.entry).toMatchObject({ status: 'completed', rating: 6 })
+
+    // A movie in progress: the percentage and where it stopped.
+    await gotoMovie(page, INCEPTION)
+    await expect(mineOf(page).getByText('In Plex: 40% · stopped at 0:48 of 2:00')).toBeVisible()
+    await expect(mineOf(page).getByRole('progressbar', { name: 'Progress in Plex' })).toHaveAttribute('aria-valuenow', '40')
+
+    // The phone and the dark theme: it fits, nothing scrolls sideways.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await gotoMovie(page, INTERSTELLAR)
+    await expect(mineOf(page).getByText(/^Plex ★ 8$/)).toBeVisible()
+    await expect(mineOf(page).getByRole('button', { name: /^Watched March 12, 2025 on Example Home/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
   test.describe('in Russian', () => {
     test.use({ locale: 'ru-RU' })
 

@@ -44,7 +44,7 @@ var (
 	summaryKeys = []string{"id", "title", "originalTitle", "year", "posterPath", "entry"}
 	detailKeys  = append([]string{"tmdbId", "releaseDate", "runtime", "genres", "kinds", "kindsManual", "countries", "overview",
 		"backdropPath", "voteAverage", "voteCount", "imdbId", "ratings", "posterCustom", "cast", "makers", "castCount", "crewCount", "franchise",
-		"originalLanguage", "budget", "revenue", "companies", "release", "trailer", "videoCount", "onServers"}, summaryKeys...)
+		"originalLanguage", "budget", "revenue", "companies", "release", "trailer", "videoCount", "onServers", "serverRating", "serverProgress", "watches"}, summaryKeys...)
 )
 
 // checkEntryField checks the "entry" of a movie object: null, or exactly the
@@ -277,7 +277,7 @@ func TestMovieDetailsHaveEveryFieldAndNullWhenUnknown(t *testing.T) {
 	expectStatus(t, resp, http.StatusOK)
 	d := rawJSON(t, resp)
 	wantKeys(t, "bare detail", d, detailKeys...)
-	for _, k := range []string{"year", "releaseDate", "runtime", "overview", "backdropPath", "voteAverage", "voteCount", "imdbId", "entry"} {
+	for _, k := range []string{"year", "releaseDate", "runtime", "overview", "backdropPath", "voteAverage", "voteCount", "imdbId", "entry", "serverRating", "serverProgress"} {
 		if v, ok := d[k]; !ok || v != nil {
 			t.Fatalf("%s = %v (present %v), want null", k, v, ok)
 		}

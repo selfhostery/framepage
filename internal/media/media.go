@@ -61,6 +61,14 @@ type Store interface {
 	FinishMediaLibraryScan(ctx context.Context, serverID int64, libraryKey string, scanStart, at time.Time) (int64, error)
 	MediaItemsToMatch(ctx context.Context, limit int) ([]store.MediaItemToMatch, error)
 	SaveMediaMatches(ctx context.Context, matches []store.MediaMatch, at time.Time) error
+
+	// The poll (watch.go).
+	MediaPollTargets(ctx context.Context, accountID int64, polledBefore time.Time) ([]store.MediaPollTarget, error)
+	MediaPolled(ctx context.Context, serverID, accountID int64, tokenSealed string, c store.MediaPollCursors, at time.Time) error
+	SaveMediaStates(ctx context.Context, t store.MediaPollTarget, states []store.MediaStateSeen, now time.Time) ([]string, error)
+	SaveMediaPlays(ctx context.Context, t store.MediaPollTarget, plays []store.MediaPlaySeen) ([]string, error)
+	MediaStateKeysToCheck(ctx context.Context, serverID, accountID int64) ([]string, error)
+	ClearMediaStates(ctx context.Context, t store.MediaPollTarget, keys []string, now time.Time) error
 }
 
 // Sealer encrypts tokens before they are stored (*secret.Box).
@@ -90,6 +98,9 @@ type Service struct {
 	// Matcher asks TMDB for the sync's matching; nil leaves new items
 	// without a TMDB id unmatched until there is one.
 	Matcher Matcher
+	// PollEvery is how often each account's watch state is polled
+	// (DefaultPollEvery when 0).
+	PollEvery time.Duration
 
 	mu   sync.Mutex
 	pins map[string]*pending

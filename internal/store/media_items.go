@@ -283,6 +283,10 @@ func (s *Store) SaveMediaItems(ctx context.Context, serverID int64, libraryKey s
 			delete(shows, it.Key)
 		}
 	}
+	// Matched by the server's TMDB id now: its plays read before get it.
+	if err := fillWatchTitles(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -382,6 +386,9 @@ func (s *Store) SaveMediaMatches(ctx context.Context, matches []MediaMatch, at t
 			m.TMDB, m.Match, m.Reason, hint, formatTime(at), m.ItemID); err != nil {
 			return err
 		}
+	}
+	if err := fillWatchTitles(ctx, tx); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

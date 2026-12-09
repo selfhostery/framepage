@@ -114,6 +114,92 @@ type movieJSON struct {
 	// OnServers are the media servers the user can open where the movie is,
 	// by name; [] when none, or when access can't be known for sure.
 	OnServers []onServerJSON `json:"onServers"`
+	// What the user did with it on their media servers, read from the local
+	// database: their rating there (null when none), a play in progress
+	// (null when none) and the plays.
+	ServerRating   *serverRatingJSON   `json:"serverRating"`
+	ServerProgress *serverProgressJSON `json:"serverProgress"`
+	Watches        watchesJSON         `json:"watches"`
+}
+
+// serverRatingJSON is the user's rating on a media server: 0 to 10, halves
+// kept; the newest over their servers.
+type serverRatingJSON struct {
+	Value   float64    `json:"value"`
+	Server  string     `json:"server"`
+	RatedAt *time.Time `json:"ratedAt"`
+}
+
+// serverProgressJSON is a play in progress on a media server: how far it
+// got (whole percent, and seconds), where and when. For a series, the
+// episode; rewatch when that movie or episode was watched before.
+type serverProgressJSON struct {
+	Percent  int        `json:"percent"`
+	Position int        `json:"position"`
+	Duration int        `json:"duration"`
+	Server   string     `json:"server"`
+	At       *time.Time `json:"at"`
+	Season   *int       `json:"season"`
+	Episode  *int       `json:"episode"`
+	Rewatch  bool       `json:"rewatch"`
+}
+
+// watchesJSON is the user's plays of a title on their media servers: how
+// many, the newest one, and the newest plays (at most 20), newest first.
+type watchesJSON struct {
+	Count      int             `json:"count"`
+	LastAt     *time.Time      `json:"lastAt"`
+	LastServer *string         `json:"lastServer"`
+	Plays      []watchPlayJSON `json:"plays"`
+}
+
+type watchPlayJSON struct {
+	At      time.Time `json:"at"`
+	Server  string    `json:"server"`
+	Season  *int      `json:"season"`
+	Episode *int      `json:"episode"`
+}
+
+func toServerRatingJSON(r *store.ServerRating) *serverRatingJSON {
+	if r == nil {
+		return nil
+	}
+	return &serverRatingJSON{Value: r.Value, Server: r.Server, RatedAt: optTime(r.RatedAt)}
+}
+
+func toServerProgressJSON(p *store.ServerProgress) *serverProgressJSON {
+	if p == nil || p.Duration <= 0 {
+		return nil
+	}
+	pct := int(p.Offset * 100 / p.Duration)
+	out := &serverProgressJSON{Percent: min(max(pct, 0), 100), Position: int(p.Offset / time.Second),
+		Duration: int(p.Duration / time.Second), Server: p.Server, At: optTime(p.At), Rewatch: p.Rewatch}
+	if p.Number > 0 {
+		out.Season, out.Episode = &p.Season, &p.Number
+	}
+	return out
+}
+
+func toWatchesJSON(in store.TitleServerInfo) watchesJSON {
+	out := watchesJSON{Count: in.Watches, Plays: make([]watchPlayJSON, 0, len(in.Plays))}
+	for _, p := range in.Plays {
+		w := watchPlayJSON{At: p.At, Server: p.Server}
+		if p.Number > 0 {
+			w.Season, w.Episode = &p.Season, &p.Number
+		}
+		out.Plays = append(out.Plays, w)
+	}
+	if len(in.Plays) > 0 {
+		out.LastAt, out.LastServer = &in.Plays[0].At, &in.Plays[0].Server
+	}
+	return out
+}
+
+func optTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 // onServerJSON is a media server where a title is: its name, its kind
@@ -310,9 +396,11 @@ func toMovieJSON(p catalog.Preview, lang string) movieJSON {
 		Franchise:        toMovieFranchiseJSON(p.FranchiseIn(lang)),
 		OriginalLanguage: strPtr(t.OriginalLanguage), Budget: t.Budget, Revenue: t.Revenue,
 		Companies: nonNil(t.Companies), Release: toReleaseJSON(t, lang),
-		Trailer:    toTrailerJSON(catalog.MainTrailer(p.Videos, lang, t.OriginalLanguage)),
-		VideoCount: len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
-		OnServers:  toOnServersJSON(p.OnServers),
+		Trailer:      toTrailerJSON(catalog.MainTrailer(p.Videos, lang, t.OriginalLanguage)),
+		VideoCount:   len(catalog.VideosIn(p.Videos, lang, t.OriginalLanguage)),
+		OnServers:    toOnServersJSON(p.OnServers),
+		ServerRating: toServerRatingJSON(p.Server.Rating), ServerProgress: toServerProgressJSON(p.Server.Progress),
+		Watches: toWatchesJSON(p.Server),
 	}
 }
 

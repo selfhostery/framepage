@@ -14,6 +14,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { OnYourServer } from './ServerBits'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
+import { PlexProgress, PlexRating, WatchHistory } from './WatchBits'
 import { FormError } from './ui/FormError'
 
 /** The "Planning moves a rated movie back" question, shared by the Mine card and the phone's action bar. */
@@ -49,6 +50,13 @@ export function MineCard({ movie: m }: { movie: Movie }) {
       ) : (
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted">{t('movie.notInList')}</p>
+          <PlexRating rating={m.serverRating} />
+          <div className="w-full empty:hidden">
+            <PlexProgress progress={m.serverProgress} />
+          </div>
+          <div className="w-full empty:hidden">
+            <WatchHistory watches={m.watches} />
+          </div>
           <FormError>{adding.error}</FormError>
           {adding.pending ? (
             <p role="status" className="text-sm font-semibold text-muted">
@@ -109,6 +117,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
         </span>
         <StatusSelect value={entry.status} options={MOVIE_STATUSES} labelId="mine-status" onChange={editing.changeStatus} />
       </div>
+      <PlexProgress progress={m.serverProgress} />
 
       <div className="flex flex-col gap-2">
         <span id="mine-rating" className="text-sm font-semibold">
@@ -119,7 +128,11 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
         ) : (
           <StarRating value={entry.rating} labelId="mine-rating" saving={editing.saving} onChange={(v) => editing.patch({ rating: v })} />
         )}
+        <div className="empty:hidden">
+          <PlexRating rating={m.serverRating} />
+        </div>
       </div>
+      <WatchHistory watches={m.watches} />
 
       <div className="flex flex-col items-start gap-2 border-t border-line pt-4 text-[13px]">
         <span className="text-muted">

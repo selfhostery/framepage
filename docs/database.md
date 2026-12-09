@@ -19,6 +19,10 @@ erDiagram
     media_libraries ||--o{ media_library_access : "opened through"
     media_libraries ||--o{ media_items : "holds"
     media_items |o--o{ media_items : "show of"
+    media_accounts ||--o{ media_item_states : "did"
+    media_items ||--o{ media_item_states : "done with"
+    users ||--o{ watch_events : "watched"
+    media_servers |o--o{ watch_events : "played on"
     users ||--o{ poster_choices : "picks posters"
     users ||--o{ episode_watches : "watched"
     episodes ||--o{ episode_watches : "is watched in"
@@ -298,6 +302,12 @@ erDiagram
         TEXT connection_type "local | remote | relay"
         TEXT checked_at
         TEXT error "NULL | unreachable | address_not_allowed | wrong_server | token_refused"
+        TEXT movie_viewed_cursor "newest lastViewedAt read"
+        TEXT episode_viewed_cursor
+        TEXT movie_rated_cursor "newest lastRatedAt read"
+        TEXT show_rated_cursor
+        TEXT history_cursor "newest viewedAt read (owner)"
+        TEXT polled_at
     }
     media_libraries {
         INTEGER server_id PK, FK
@@ -336,6 +346,34 @@ erDiagram
         TEXT added_at
         TEXT seen_at
     }
+    media_item_states {
+        INTEGER account_id PK, FK
+        INTEGER item_id PK, FK
+        INTEGER view_count
+        TEXT last_viewed_at
+        INTEGER view_offset "ms, 0 = none"
+        INTEGER duration "ms"
+        REAL rating "0-10, NULL = none"
+        TEXT rated_at
+        TEXT checked_at
+    }
+    watch_events {
+        INTEGER id PK
+        INTEGER user_id FK
+        TEXT title_type "movie | series"
+        INTEGER tmdb_id "NULL = not matched yet"
+        INTEGER episode_tmdb_id
+        INTEGER season
+        INTEGER number
+        TEXT watched_at
+        TEXT source "plex"
+        INTEGER server_id FK "NULL = server gone"
+        TEXT server_machine_id
+        TEXT server_name
+        TEXT item_key
+        INTEGER play_number
+        TEXT external_key "unique with user_id, server_machine_id"
+    }
     app_settings {
         TEXT key PK
         TEXT value
@@ -349,7 +387,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -973,14 +1011,20 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | `connection_type` | TEXT | `local` \| `remote` \| `relay` | where that address is |
 | `checked_at` | TEXT | not null | when it was last checked |
 | `error` | TEXT | `NULL` \| `unreachable` \| `address_not_allowed` \| `wrong_server` \| `token_refused` | why it can't be read: no address answered; only plain http outside the user's own networks; another server answered; the server refused the token |
+| `movie_viewed_cursor`, `episode_viewed_cursor` | TEXT | | the poll's cursors of the movies and of the episodes the account started, finished or marked watched: the newest `lastViewedAt` each read got to, asked again inclusively (`lastViewedAt>=`); `NULL` = never read, so everything is read. Added in `0026_watch_history.sql` |
+| `movie_rated_cursor`, `show_rated_cursor` | TEXT | | the same for the movies and the shows it rated (`lastRatedAt>=`). Added in `0026_watch_history.sql` |
+| `history_cursor` | TEXT | | only on the server owner's row: the newest `viewedAt` of the server's history read with the owner's token (every account's plays); `NULL` = the whole history is read. Added in `0026_watch_history.sql` |
+| `polled_at` | TEXT | | when the poll last read the server with this account (it starts every five minutes, and with every sync). Added in `0026_watch_history.sql` |
+
+Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the list while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
 Index `media_server_access_account` on `account_id`.
 
 Example row:
 
-| server_id | account_id | token_sealed | connection | connection_type | checked_at | error |
-|---|---|---|---|---|---|---|
-| 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` |
+| server_id | account_id | token_sealed | connection | connection_type | checked_at | error | movie_viewed_cursor | episode_viewed_cursor | movie_rated_cursor | show_rated_cursor | history_cursor | polled_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-05T22:10:00.000Z` | `2026-12-08T20:41:00.000Z` | `2026-03-02T21:40:00.000Z` | `NULL` | `2026-12-08T20:41:00.000Z` | `2026-12-08T21:00:00.000Z` |
 
 ### `media_libraries` — libraries of a server
 
@@ -1059,6 +1103,69 @@ Example rows:
 | 7 | 3 | `1` | `7` | `movie` | `local://7` | 861 | `NULL` | `NULL` | `Total Recall` | 1990 | `/media/movies/Total Recall (1990)/Total Recall.mkv` | `NULL` | `NULL` | `NULL` | `search` | `NULL` | `NULL` | `2026-12-08T09:00:06.000Z` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:03.000Z` |
 | 6 | 3 | `1` | `6` | `movie` | `local://6` | `NULL` | `NULL` | `NULL` | `Solaris` | `NULL` | `/media/movies/Solaris/Solaris.mkv` | `NULL` | `NULL` | `NULL` | `none` | `no_year` | `[{"title":"Solaris","year":1972},{"title":"Solaris","year":2002}]` | `2026-12-08T09:00:06.000Z` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:03.000Z` |
 | 12 | 3 | `3` | `12` | `episode` | `plex://episode/…` | 62085 | `NULL` | 349232 | `Pilot` | `NULL` | `NULL` | 11 | 1 | 1 | `NULL` | `NULL` | `NULL` | `NULL` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:04.000Z` |
+
+### `media_item_states` — what an account did with an item
+
+Added in `0026_watch_history.sql`. One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the list. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches of a page: the states of the stored items in one transaction; an item the poll meets before the library scan saw it (in the state or in the history) is then stored in `media_items` (an episode with its show), and its state in another transaction. An item whose library isn't stored yet waits: the cursor stays at its time, so the next poll reads it again from there. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `account_id` | INTEGER | primary key with `item_id`, → `media_accounts.id`, `ON DELETE CASCADE` | |
+| `item_id` | INTEGER | → `media_items.id`, `ON DELETE CASCADE` | a movie, an episode, or a show (only its rating) |
+| `view_count` | INTEGER | not null, default 0 | how many times it counts as watched (Plex's own threshold); back to 0 when marked unwatched |
+| `last_viewed_at` | TEXT | | the last play, finished or not, or mark |
+| `view_offset` | INTEGER | not null, default 0 | where a play in progress stopped, in ms; 0 when none |
+| `duration` | INTEGER | | the item's length in ms, `NULL` when the server didn't say |
+| `rating` | REAL | | the account's rating, 0 to 10, halves kept; `NULL` when none |
+| `rated_at` | TEXT | | when it was rated |
+| `checked_at` | TEXT | not null | when the server last said it |
+
+**Plex's rating** of a title for a user is the rating of a matched movie or show item (by `type` and `tmdb_id`, as "On your server") over the user's usable accounts that can open its library now (a server that refused the token shows nothing), the one rated last. **Plex's progress** is, under the same condition, the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a show (`show_item_id`); for a season's episodes, the newest per episode number.
+
+Indexes: `media_item_states_item` on `item_id`; `media_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check).
+
+Example rows:
+
+| account_id | item_id | view_count | last_viewed_at | view_offset | duration | rating | rated_at | checked_at |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 5 | 3 | `2026-12-05T22:10:00.000Z` | 4260000 | 10140000 | 9 | `2026-03-02T21:40:00.000Z` | `2026-12-08T21:00:01.000Z` |
+| 1 | 12 | 1 | `2026-12-02T20:15:00.000Z` | 0 | 3480000 | `NULL` | `NULL` | `2026-12-08T21:00:01.000Z` |
+
+### `watch_events` — the watch history
+
+Added in `0026_watch_history.sql`. One row per play a media server reported, from every server together; a title's counter is the number of its rows. Written by the poll; never by hand yet (`source` is `plex`). A title is kept by its TMDB id, not as a catalog row: a title watched in Plex need not be in the catalog, and the poll never asks TMDB; a title's page finds its plays by its own `tmdb_id`. The server's name is copied, so the row stays readable after the item or the server is gone, and it stays when the user disconnects (the user's rows go only with the user).
+
+How plays are found ([media-servers.md](media-servers.md#sync-rules)), so that one play is one row whatever reads it, and however often:
+
+- **from the history:** the server owner's token reads the server's history (`/status/sessions/history/all`, every account; the first time all of it). A row belongs to the user whose usable account it names (`accountID` `1` is the owner, the others are plex.tv ids = `media_accounts.external_id`); other accounts, blocked users and rows whose item is gone are left out. Its key is `h:<history row id>`. A row that was already counted from that account's state (an `rk:` row of the same item at or after it, the oldest first; a minute's slack) becomes this row: it takes the key and the time.
+- **from the state:** when an item's `view_count` grows, the plays it counts are added at `last_viewed_at` with the key `rk:<ratingKey>:<viewCount>` and that number in `play_number` — except the ones the history already brought since the state was last read (`h:` rows of the item after the stored `last_viewed_at`, a minute's slack). That leaves manual marks (the history doesn't list them) and accounts without the owner's history. A `play_number` that is already stored (marked unwatched and watched again) is not added again.
+- **a history cleared on the server:** only the count and the last date are known, so that many plays are stored, all at that date.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `id` | INTEGER | primary key | |
+| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
+| `title_type` | TEXT | not null, `movie` \| `series` | |
+| `tmdb_id` | INTEGER | | the movie's or the series' TMDB id; `NULL` while the item (an episode: its show) is not matched — filled when it is |
+| `episode_tmdb_id` | INTEGER | | an episode's TMDB id, when the server gave one |
+| `season`, `number` | INTEGER | | an episode's season and number; `NULL` for a movie |
+| `watched_at` | TEXT | not null | when it was played |
+| `source` | TEXT | not null, `plex` | |
+| `server_id` | INTEGER | → `media_servers.id`, `ON DELETE SET NULL` | |
+| `server_machine_id` | TEXT | not null | the server's machine id, so a server that is read again under a new id (the user disconnected and connected again) doesn't count its plays twice |
+| `server_name` | TEXT | not null | the server's name then |
+| `item_key` | TEXT | | the item's key on the server when it was read |
+| `play_number` | INTEGER | | counted from the state: the `viewCount` this play reached; `NULL` for a play read only from the history |
+| `external_key` | TEXT | not null, unique with `user_id` and `server_machine_id` | `h:<history row id>` or `rk:<ratingKey>:<viewCount>` |
+
+Indexes: `watch_events_title` on `user_id, title_type, tmdb_id, watched_at` (a title's page); `watch_events_item` on `user_id, server_machine_id, item_key, play_number`; `watch_events_unmatched` on `server_machine_id, item_key` where `tmdb_id` is `NULL`.
+
+Example rows:
+
+| id | user_id | title_type | tmdb_id | episode_tmdb_id | season | number | watched_at | source | server_id | server_machine_id | server_name | item_key | play_number | external_key |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | `movie` | 157336 | `NULL` | `NULL` | `NULL` | `2025-03-12T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `5` | 2 | `h:41` |
+| 2 | 1 | `series` | 1396 | 62085 | 1 | 1 | `2026-12-02T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `12` | 1 | `rk:12:1` |
 
 ### `app_settings` — server-wide settings
 
@@ -1140,3 +1247,4 @@ Example rows on a fresh database:
 | `0023_block_users.sql` | `users.blocked_at` (the administrator blocks and unblocks accounts) |
 | `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |
 | `0025_media_items_tmdb.sql` | `media_items_tmdb` (the index "On your server" looks titles up by) |
+| `0026_watch_history.sql` | `media_item_states` (what an account did with an item: Plex's rating and progress), `watch_events` (the watch history), the poll's cursors and `polled_at` on `media_server_access` |

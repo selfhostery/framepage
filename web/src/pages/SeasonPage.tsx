@@ -8,6 +8,7 @@ import { ApiError } from '../api/client'
 import { browseOrder, hasAired, seasonLabel, useSeason, useSeries, useWatch, type Episode, type Season, type Series, type WatchTarget } from '../api/series'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
+import { EpisodePlexProgress } from '../components/WatchBits'
 import { FormError } from '../components/ui/FormError'
 import { cn } from '@/lib/utils'
 import { seriesErrorMessage } from '../lib/errors'
@@ -171,6 +172,7 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
         <span className={cn('mt-0.5 font-semibold leading-snug', !x.aired && 'opacity-60')}>{x.name}</span>
         <span className="mt-1 text-xs text-muted tabular-nums">{[x.when, e.runtime ? t('series.minutes', { n: e.runtime }) : null].filter(Boolean).join(' · ')}</span>
         {e.overview && <span className="mt-1.5 line-clamp-2 hidden max-w-prose text-[13px] text-muted min-[600px]:block">{e.overview}</span>}
+        <EpisodePlexProgress progress={e.serverProgress} />
       </button>
       <div className="flex flex-col items-center gap-0.5">
         <button

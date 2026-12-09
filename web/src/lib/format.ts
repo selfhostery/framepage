@@ -24,3 +24,16 @@ export function languageName(locale: string, code: string): string {
 export function longDate(locale: string, date: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(date + 'T12:00:00'))
 }
+
+/** A position or a length in seconds as a clock: "1:10" (hours and minutes) when long, else "47:05" (minutes and seconds). */
+export function clockTime(seconds: number, long: boolean): string {
+  const s = Math.max(0, Math.floor(seconds))
+  const two = (n: number) => String(n).padStart(2, '0')
+  if (long) return `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}`
+  return `${Math.floor(s / 60)}:${two(s % 60)}`
+}
+
+/** An instant (an RFC 3339 time) as a long date in the interface language, in the browser's time zone. */
+export function longDay(locale: string, at: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(at))
+}

@@ -334,6 +334,9 @@ type movieOut struct {
 	PageURL        string      `json:"page_url" jsonschema:"the movie's page in the Framepage web app"`
 	MyEntry        *entryOut   `json:"my_entry" jsonschema:"the user's entry, null if the movie is not on their list"`
 	OnMyServers    []serverOut `json:"on_my_servers" jsonschema:"the user's media servers (Plex) that have this movie, only ones the user can open; empty when none or when that isn't known"`
+	ServerRating   *float64    `json:"server_rating" jsonschema:"the user's own rating in Plex, 0 to 10 (the one set last over their servers; separate from my_entry's rating), null when none"`
+	TimesWatched   int         `json:"times_watched" jsonschema:"how many plays of the movie the user's media servers reported"`
+	LastWatchedAt  *string     `json:"last_watched_at" jsonschema:"when the newest of those plays was (RFC 3339), null when none"`
 }
 
 // serverOut is a media server where a title is.
@@ -394,6 +397,15 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 	for _, l := range p.OnServers {
 		out.OnMyServers = append(out.OnMyServers, serverOut{Name: l.Name, Kind: l.Kind, URL: l.URL})
 	}
+	if r := p.Server.Rating; r != nil {
+		v := r.Value
+		out.ServerRating = &v
+	}
+	out.TimesWatched = p.Server.Watches
+	if len(p.Server.Plays) > 0 {
+		at := p.Server.Plays[0].At.UTC().Format(time.RFC3339)
+		out.LastWatchedAt = &at
+	}
 	if p.Entry != nil {
 		e := entryFrom(*p.Entry)
 		out.MyEntry = &e
@@ -422,6 +434,12 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 			names[i] = s.Name
 		}
 		b.WriteString(" On the user's server: " + strings.Join(names, ", ") + ".")
+	}
+	if out.ServerRating != nil {
+		fmt.Fprintf(&b, " Rated %g in Plex.", *out.ServerRating)
+	}
+	if out.TimesWatched > 0 {
+		fmt.Fprintf(&b, " Watched %d time(s) per the user's media servers, last on %s.", out.TimesWatched, (*out.LastWatchedAt)[:10])
 	}
 	b.WriteString(" " + out.PageURL)
 	return ok(b.String(), out)
