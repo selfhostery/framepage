@@ -19,6 +19,19 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(button).toBeVisible()
 
     const ground = (el: typeof button) => el.evaluate((n) => getComputedStyle(n).backgroundColor)
+    // The colour once the 150 ms transition is over: the same value twice, 250 ms apart.
+    const settled = async (el: typeof button) => {
+      let last = ''
+      await expect
+        .poll(async () => {
+          const now = await ground(el)
+          const same = now === last
+          last = now
+          return same
+        }, { intervals: [250] })
+        .toBe(true)
+      return last
+    }
     const cardGround = await ground(page.getByRole('list', { name: 'Users' })) // the list paints the card ground; the li is transparent
     await page.mouse.move(0, 0)
     await expect.poll(() => ground(button)).toBe('rgba(0, 0, 0, 0)')
@@ -26,15 +39,16 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await button.evaluate((n) => getComputedStyle(n).cursor)).toBe('pointer')
 
     await button.hover()
-    await expect.poll(() => ground(button)).not.toBe(rest)
-    const hover = await ground(button)
+    const hover = await settled(button)
+    expect(hover).not.toBe(rest)
     expect(hover).not.toBe(cardGround)
 
     await page.mouse.down()
     try {
-      await expect.poll(() => ground(button)).not.toBe(hover)
-      expect(await ground(button)).not.toBe(cardGround)
-      expect(await ground(button)).not.toBe(rest)
+      const pressed = await settled(button)
+      expect(pressed).not.toBe(hover)
+      expect(pressed).not.toBe(cardGround)
+      expect(pressed).not.toBe(rest)
     } finally {
       await page.mouse.up()
     }
