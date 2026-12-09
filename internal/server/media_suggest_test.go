@@ -1,10 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -530,4 +532,46 @@ func TestNoSuggestionsForABlockedUser(t *testing.T) {
 	if n := count(); n != 1 {
 		t.Fatalf("unblocked: %d suggestions, want 1", n)
 	}
+}
+
+func TestNoPlexTokenInTheSuggestionsOrTheirLog(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	var userID int64
+	if err := env.db.QueryRow(`SELECT id FROM users WHERE email = 'anna@example.com'`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	// A title that is imported, and one the catalog can't import (logged).
+	at := time.Date(2026, 9, 1, 20, 0, 0, 0, time.UTC)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyBB101, 0, at)
+	env.syncNow(t, anna)
+	var logged bytes.Buffer
+	env.movies.SuggestPending(context.Background(), slog.New(slog.NewTextHandler(&logged, nil)), userID)
+	if logged.Len() == 0 {
+		t.Fatal("the title that can't be imported was not logged")
+	}
+	var stored strings.Builder
+	rows, err := env.db.Query(`SELECT proposal || event_at || COALESCE(server_id, '') FROM media_suggestions`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		stored.WriteString(s)
+	}
+	if stored.Len() == 0 {
+		t.Fatal("no suggestion was stored")
+	}
+	for _, s := range plexSecrets() {
+		if strings.Contains(logged.String(), s) || strings.Contains(stored.String(), s) {
+			t.Fatalf("a Plex token is in the log or a suggestion:\n%s\n%s", logged.String(), stored.String())
+		}
+	}
+	// The answers: every helper reads them with readMediaBody, which fails on a token.
+	only(t, movieSuggestions(t, anna, arrivalID), "list")
+	bell(t, anna)
 }
