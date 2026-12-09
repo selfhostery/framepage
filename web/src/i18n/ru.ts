@@ -43,6 +43,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
 
   'search.label': 'Поиск фильмов и сериалов',
   'search.placeholder': 'Найти фильм или сериал…',
+  'search.placeholderShort': 'Поиск',
   'search.results': 'Результаты поиска',
   'search.nothing': 'Ничего не найдено.',
   'search.searching': 'Ищем…',

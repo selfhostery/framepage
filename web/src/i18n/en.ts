@@ -41,6 +41,7 @@ export const en = {
 
   'search.label': 'Search movies and series',
   'search.placeholder': 'Find a movie or series…',
+  'search.placeholderShort': 'Search',
   'search.results': 'Search results',
   'search.nothing': 'Nothing found.',
   'search.searching': 'Searching…',

@@ -21,6 +21,60 @@ const row = (page: Page, title: string) => results(page).getByRole('option').fil
 const myList = (page: Page, name = 'My list') => page.getByRole('list', { name })
 const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'added to your list' })
 
+// The edges are the same everywhere: under 600 px the hint is short, the "/" is gone and the padding is tight;
+// under 420 px the logo has no name. At exactly 600 and 420 px the other side applies.
+test.describe('the edges of the phone layout', () => {
+  const edges = [
+    { width: 599, phone: true, name: true },
+    { width: 600, phone: false, name: true },
+    { width: 419, phone: true, name: false },
+    { width: 420, phone: true, name: true },
+  ]
+  for (const { width, phone, name } of edges) {
+    test(`at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await signInAs(page, 'searcher')
+      await page.goto('/')
+      const input = page.getByRole('combobox')
+      await expect(input).toBeVisible()
+      const hint = await input.getAttribute('placeholder')
+      expect(hint === 'Search').toBe(phone)
+      expect(await input.evaluate((el) => getComputedStyle(el).paddingRight)).toBe(phone ? '8px' : '40px')
+      await expect(page.locator('header kbd')).toBeVisible({ visible: !phone })
+      await expect(page.locator('header').getByText('Framepage')).toBeVisible({ visible: name && width < 600 })
+    })
+  }
+})
+
+// On a phone the hint of the field is short, so that it fits whole beside the logo and the avatar.
+for (const locale of ['ru-RU', 'en-US']) {
+  test.describe(`the hint of the field on a phone, ${locale}`, () => {
+    test.use({ locale })
+    for (const width of [360, 390, 430]) {
+      for (const scheme of ['light', 'dark'] as const) {
+        test(`fits whole at ${width}px, ${scheme}`, async ({ page }) => {
+          await page.setViewportSize({ width, height: 844 })
+          await page.emulateMedia({ colorScheme: scheme })
+          await signInAs(page, 'searcher')
+          await page.goto('/')
+          const input = page.getByRole('combobox')
+          await expect(input).toBeVisible()
+          // The hint measured in the field's own font against the room the field has for it.
+          const { need, room, hint } = await input.evaluate((el: HTMLInputElement) => {
+            const cs = getComputedStyle(el)
+            const ctx = document.createElement('canvas').getContext('2d')!
+            ctx.font = cs.font
+            const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+            return { need: ctx.measureText(el.placeholder).width, room, hint: el.placeholder }
+          })
+          expect(hint.length, 'the phone has a short hint').toBeLessThan(20)
+          expect(need, `"${hint}" needs ${need}px, the field has ${room}px`).toBeLessThanOrEqual(room)
+        })
+      }
+    }
+  })
+}
+
 test('typing shows results right under the field, in one list', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.goto('/')
