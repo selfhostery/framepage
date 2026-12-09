@@ -81,6 +81,13 @@ func (s *Service) pollAccount(ctx context.Context, log *slog.Logger, a store.Med
 		log.Error("media poll", "err", err)
 		return
 	}
+	// Whatever was read, what is new becomes suggestions; also what waited
+	// for its title to be matched or imported.
+	defer func() {
+		if s.Suggester != nil && ctx.Err() == nil {
+			s.Suggester.SuggestPending(ctx, log, a.UserID)
+		}
+	}()
 	for _, t := range targets {
 		if ctx.Err() != nil {
 			return

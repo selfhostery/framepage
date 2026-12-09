@@ -4,6 +4,7 @@ import type { Language } from '../i18n'
 import type { Kind, KindFilter } from '../lib/kinds'
 import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches } from './catalog'
 import { ApiError, api, post } from './client'
+import type { Suggestion } from './media'
 
 /** One season in a series' answer. */
 export interface SeasonSummary {
@@ -83,6 +84,8 @@ export interface Series extends MovieSummary {
   serverProgress: ServerProgress | null
   /** The plays of its episodes their media servers reported. */
   watches: Watches
+  /** Open suggestions from the user's media servers for it. */
+  suggestions: Suggestion[]
   /** In number order: Specials (0) first. */
   seasons: SeasonSummary[]
   progress: Progress

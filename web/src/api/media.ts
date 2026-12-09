@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type { Status } from './catalog'
 import { api, post } from './client'
 
 /** A library a linked account can open on a server. */
@@ -104,7 +105,8 @@ export function useMedia() {
     queryFn: async () => {
       const before = qc.getQueryData<MediaState>(mediaKey)
       const now = await api<MediaState>('/me/media')
-      if (before?.syncing && !now.syncing) void qc.invalidateQueries({ queryKey: unmatchedKey })
+      // A sync that ended may have brought suggestions.
+      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, ['movie'], ['series']]) void qc.invalidateQueries({ queryKey })
       return now
     },
     refetchInterval: (q) => (q.state.data?.syncing ? SYNC_POLL_MS : false),
@@ -116,9 +118,12 @@ export function useSyncMedia() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api<MediaState>('/me/media/sync', post()),
-    // The list of what is not matched too: a short sync may be over before
-    // the settings read it again.
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: mediaKey, exact: true }), qc.invalidateQueries({ queryKey: unmatchedKey })]),
+    // The answer says the sync runs, so useMedia sees it end however short it
+    // is; the not-matched list and the bell too, for a sync that was over at once.
+    onSuccess: (state) => {
+      qc.setQueryData(mediaKey, state)
+      return Promise.all([qc.invalidateQueries({ queryKey: mediaKey, exact: true }), qc.invalidateQueries({ queryKey: unmatchedKey }), qc.invalidateQueries({ queryKey: bellKey })])
+    },
   })
 }
 
@@ -159,6 +164,65 @@ export function useRefreshMediaAccount() {
     // Refetch rather than write the answer: it may be older than a disconnect
     // made meanwhile, or belong to an account that has signed out since.
     onSuccess: () => invalidateMedia(qc),
+  })
+}
+
+/**
+ * A change Plex suggests for a title (docs/media-servers.md): `list` gives
+ * the title `status` (adding it when it is not in the list) and ticks the
+ * `episodes`; `rating` sets the rating, or removes it when null. Nothing
+ * changes until the user accepts it.
+ */
+export interface Suggestion {
+  id: number
+  version: number
+  kind: 'list' | 'rating'
+  status?: Status
+  episodes?: { season: number; number: number }[]
+  rating?: number | null
+  /** Where the newest event behind it happened; null when unknown. */
+  server: string | null
+  eventAt: string
+}
+
+/** What the user's answers did. */
+export interface SuggestionsApplied {
+  added: number
+  changed: number
+  rated: number
+  declined: number
+  /** Answers that were not applied: the suggestion changed since (`changed`), or the list doesn't allow the rating now. */
+  skipped: { id: number; reason: 'changed' | 'not_allowed' }[]
+}
+
+/** What waits for the user: the titles with suggestions and the notifications. */
+export interface Bell {
+  count: number
+  suggestions: {
+    titles: number
+    recent: { id: string; type: 'movie' | 'series'; title: string; year: number | null; posterPath: string }[]
+  }
+  notifications: { id: number; kind: 'link_offer' | 'sync_ready'; createdAt: string }[]
+}
+
+export const bellKey = ['me', 'notifications'] as const
+
+/** How often the bell asks again while a page is open (it reads Framepage's database only). */
+const BELL_POLL_MS = 60_000
+
+/** The bell's count and list. */
+export function useBell() {
+  return useQuery({ queryKey: bellKey, queryFn: () => api<Bell>('/me/notifications'), refetchInterval: BELL_POLL_MS })
+}
+
+export type SuggestionRef = { id: number; version: number }
+
+/** Accepts or declines suggestions; the title pages, the lists and the bell follow. */
+export function useApplySuggestions() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (answers: { accept?: SuggestionRef[]; decline?: SuggestionRef[] }) => api<SuggestionsApplied>('/me/media/suggestions/apply', post(answers)),
+    onSettled: () => Promise.all([bellKey, ['movie'], ['series'], ['season'], ['list']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
   })
 }
 

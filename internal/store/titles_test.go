@@ -233,7 +233,7 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 		t.Fatalf("not in list: %v", err)
 	}
 
-	removed, err := s.DeleteEntry(ctx, u.ID, id)
+	removed, err := s.DeleteEntry(ctx, u.ID, id, time.Now())
 	if err != nil || removed.UserID != u.ID || removed.TitleID != id || removed.Status != done ||
 		removed.Rating != nil || !removed.AddedAt.Equal(t0) || !removed.UpdatedAt.Equal(t0) {
 		t.Fatalf("delete must return the removed row as it was: %+v %v", removed, err)
@@ -244,7 +244,7 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	if _, err := s.TitleByID(ctx, id); err != nil {
 		t.Fatal("the movie must stay in the catalog")
 	}
-	if _, err := s.DeleteEntry(ctx, u.ID, id); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeleteEntry(ctx, u.ID, id, time.Now()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 

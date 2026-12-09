@@ -30,6 +30,12 @@ type Matcher interface {
 	SearchForMatch(ctx context.Context, series bool, title string) ([]catalog.MatchCandidate, error)
 }
 
+// Suggester turns what the poll found new into suggestions for a user
+// (*catalog.Service; docs/media-servers.md, "Sync rules").
+type Suggester interface {
+	SuggestPending(ctx context.Context, log *slog.Logger, userID int64)
+}
+
 const (
 	// scanPageSize is how many items one request reads (Plex's pages).
 	scanPageSize = 500

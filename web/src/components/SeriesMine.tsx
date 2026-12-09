@@ -15,6 +15,7 @@ import { useLocale } from '../lib/useLocale'
 import { AddToListButton } from './AddToListButton'
 import { ConfirmDialog } from './ConfirmDialog'
 import { OnYourServer } from './ServerBits'
+import { PlexSuggestions } from './SuggestionBits'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
 import { PlexProgress, PlexRating, WatchHistory } from './WatchBits'
@@ -116,6 +117,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
       <h2 id="series-mine" className="text-fluid-lg font-bold">
         {t('movie.mine')}
       </h2>
+      <PlexSuggestions suggestions={s.suggestions} entry={s.entry} />
       <OnYourServer servers={s.onServers} />
       {s.entry ? (
         <EntryEditor key={s.id} series={s} entry={s.entry} />

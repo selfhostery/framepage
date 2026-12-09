@@ -223,12 +223,15 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 			continue
 		}
 		var oldCount int
-		var oldViewed sql.NullString
-		err = tx.QueryRowContext(ctx, `SELECT view_count, last_viewed_at FROM media_item_states WHERE account_id = ? AND item_id = ?`,
-			t.AccountID, ref.id).Scan(&oldCount, &oldViewed)
+		var oldOffset int64
+		var oldViewed, oldRatedAt sql.NullString
+		var oldRating sql.NullFloat64
+		err = tx.QueryRowContext(ctx, `SELECT view_count, last_viewed_at, view_offset, rating, rated_at FROM media_item_states WHERE account_id = ? AND item_id = ?`,
+			t.AccountID, ref.id).Scan(&oldCount, &oldViewed, &oldOffset, &oldRating, &oldRatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+		listEvent, ratingEvent := stateEvents(ref, st, oldCount, oldViewed, oldOffset, oldRating, oldRatedAt, now)
 		var duration any
 		if st.Duration > 0 {
 			duration = st.Duration.Milliseconds()
@@ -241,14 +244,17 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO media_item_states (account_id, item_id, view_count, last_viewed_at, view_offset, duration, rating, rated_at, checked_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO media_item_states (account_id, item_id, view_count, last_viewed_at, view_offset, duration, rating, rated_at, checked_at,
+				list_event_at, rating_event_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (account_id, item_id) DO UPDATE SET view_count = excluded.view_count,
 				last_viewed_at = excluded.last_viewed_at, view_offset = excluded.view_offset,
 				duration = COALESCE(excluded.duration, media_item_states.duration), rating = excluded.rating,
-				rated_at = excluded.rated_at, checked_at = excluded.checked_at`,
+				rated_at = excluded.rated_at, checked_at = excluded.checked_at,
+				list_event_at = COALESCE(max(media_item_states.list_event_at, excluded.list_event_at), media_item_states.list_event_at, excluded.list_event_at),
+				rating_event_at = COALESCE(max(media_item_states.rating_event_at, excluded.rating_event_at), media_item_states.rating_event_at, excluded.rating_event_at)`,
 			t.AccountID, ref.id, st.ViewCount, optTime(st.LastViewedAt), max(st.ViewOffset.Milliseconds(), 0), duration,
-			rating, ratedAt, formatTime(now)); err != nil {
+			rating, ratedAt, formatTime(now), optTime(listEvent), optTime(ratingEvent)); err != nil {
 			return nil, fmt.Errorf("media item state: %w", err)
 		}
 		if st.ViewCount <= oldCount || ref.show {
@@ -259,6 +265,48 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 		}
 	}
 	return unknown, tx.Commit()
+}
+
+// stateEvents tells what in a state just read is new for the suggestions
+// (docs/media-servers.md, "Sync rules"): a play, a start or a mark of a movie
+// or an episode (its lastViewedAt moved on, or its viewCount grew), and a
+// rating of a movie or a show that is new, changed or removed. It answers
+// their times, zero for none; a removal has no time of its own, so it is
+// now. Marking unwatched is no event: nothing goes backwards.
+func stateEvents(ref mediaItemRef, st MediaStateSeen, oldCount int, oldViewed sql.NullString, oldOffset int64, oldRating sql.NullFloat64, oldRatedAt sql.NullString, now time.Time) (list, rating time.Time) {
+	if !ref.show {
+		viewedNewer := false
+		if !st.LastViewedAt.IsZero() {
+			prev, err := parseTime(oldViewed.String)
+			viewedNewer = !oldViewed.Valid || err != nil || st.LastViewedAt.After(prev)
+		}
+		started := st.ViewOffset > 0 && oldOffset == 0
+		if viewedNewer || st.ViewCount > oldCount || started {
+			list = st.LastViewedAt
+			if list.IsZero() {
+				list = now
+			}
+		}
+	}
+	if ref.titleType == TitleTypeMovie || ref.show {
+		switch {
+		case st.Rating == nil && oldRating.Valid:
+			rating = now
+		case st.Rating != nil && (!oldRating.Valid || oldRating.Float64 != *st.Rating || optTimeString(st.RatedAt) != oldRatedAt.String):
+			rating = st.RatedAt
+			if rating.IsZero() {
+				rating = now
+			}
+		}
+	}
+	return list, rating
+}
+
+func optTimeString(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return formatTime(t)
 }
 
 // addCountedPlays adds the plays a grown viewCount counts (oldCount+1 up to
@@ -473,7 +521,12 @@ func (s *Store) ClearMediaStates(ctx context.Context, t MediaPollTarget, keys []
 		args = append(args, k)
 	}
 	args = append(args, t.ServerID, t.AccountID, t.TokenSealed)
-	_, err := s.db.ExecContext(ctx, `UPDATE media_item_states SET rating = NULL, rated_at = NULL, view_offset = 0, checked_at = ?
+	// A rating that is gone is an event for the suggestions (its time is
+	// now); a progress that is gone is not.
+	args = append([]any{formatTime(now)}, args...)
+	_, err := s.db.ExecContext(ctx, `UPDATE media_item_states SET
+			rating_event_at = CASE WHEN rating IS NOT NULL AND (SELECT type FROM media_items WHERE id = media_item_states.item_id) <> 'episode' THEN ? ELSE rating_event_at END,
+			rating = NULL, rated_at = NULL, view_offset = 0, checked_at = ?
 		WHERE account_id = ? AND item_id IN (SELECT id FROM media_items WHERE server_id = ? AND external_key IN (`+placeholders(len(keys))+`))
 			AND EXISTS (SELECT 1 FROM media_server_access WHERE `+pollWriteOK+`)`, args...)
 	return err
@@ -544,30 +597,42 @@ const stateReadable = mediaAccountUsable + ` AND EXISTS (SELECT 1 FROM media_lib
 		JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
 		WHERE la.server_id = i.server_id AND la.library_key = i.library_key AND la.account_id = st.account_id AND x.error IS NULL)`
 
+// shownServerRating is the user's rating of a title on their media servers
+// that is shown: the one rated last over all their accounts and servers; nil
+// when none. It answers the server's id too.
+func (s *Store) shownServerRating(ctx context.Context, userID int64, titleType string, tmdbID int) (*ServerRating, int64, error) {
+	var r ServerRating
+	var server int64
+	var ratedAt sql.NullString
+	err := s.db.QueryRowContext(ctx, `
+		SELECT st.rating, st.rated_at, sv.name, sv.id FROM media_item_states st
+		JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		JOIN media_items i ON i.id = st.item_id JOIN media_servers sv ON sv.id = i.server_id
+		WHERE a.user_id = ? AND i.type = ? AND i.tmdb_id = ? AND `+matchedItem+` AND st.rating IS NOT NULL AND `+stateReadable+`
+		ORDER BY st.rated_at IS NULL, st.rated_at DESC, st.item_id LIMIT 1`, userID, mediaItemType(titleType), tmdbID).
+		Scan(&r.Value, &ratedAt, &r.Server, &server)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	if ratedAt.Valid {
+		if r.RatedAt, err = parseTime(ratedAt.String); err != nil {
+			return nil, 0, err
+		}
+	}
+	return &r, server, nil
+}
+
 // TitleServerInfo reads what the user did with a title (its type and TMDB
 // id) on their media servers, from the local database only. The rating
 // shown is the one rated last over all the user's accounts and servers; the
 // progress is the newest play in progress (for a series, of an episode).
 func (s *Store) TitleServerInfo(ctx context.Context, userID int64, titleType string, tmdbID int) (TitleServerInfo, error) {
 	var out TitleServerInfo
-	var r ServerRating
-	var ratedAt sql.NullString
-	err := s.db.QueryRowContext(ctx, `
-		SELECT st.rating, st.rated_at, sv.name FROM media_item_states st
-		JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
-		JOIN media_items i ON i.id = st.item_id JOIN media_servers sv ON sv.id = i.server_id
-		WHERE a.user_id = ? AND i.type = ? AND i.tmdb_id = ? AND `+matchedItem+` AND st.rating IS NOT NULL AND `+stateReadable+`
-		ORDER BY st.rated_at IS NULL, st.rated_at DESC, st.item_id LIMIT 1`, userID, mediaItemType(titleType), tmdbID).
-		Scan(&r.Value, &ratedAt, &r.Server)
-	switch {
-	case err == nil:
-		if ratedAt.Valid {
-			if r.RatedAt, err = parseTime(ratedAt.String); err != nil {
-				return out, err
-			}
-		}
-		out.Rating = &r
-	case !errors.Is(err, sql.ErrNoRows):
+	var err error
+	if out.Rating, _, err = s.shownServerRating(ctx, userID, titleType, tmdbID); err != nil {
 		return out, err
 	}
 

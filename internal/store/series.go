@@ -324,6 +324,7 @@ type EpisodeRef struct {
 	SeasonNumber int
 	Number       int
 	AirDate      string // "" = not known yet
+	TMDBID       int64  // TMDB's id of the episode
 }
 
 // EpisodeRefsOf returns the episodes of the given series, each series' in
@@ -335,7 +336,7 @@ func (s *Store) EpisodeRefsOf(ctx context.Context, titleIDs []int64) (map[int64]
 	}
 	args, marks := idArgs(titleIDs)
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT title_id, id, season_number, number, air_date FROM episodes
+		SELECT title_id, id, season_number, number, air_date, tmdb_id FROM episodes
 		WHERE title_id IN (`+marks+`) ORDER BY title_id, season_number, number`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("episode refs: %w", err)
@@ -344,7 +345,7 @@ func (s *Store) EpisodeRefsOf(ctx context.Context, titleIDs []int64) (map[int64]
 	for rows.Next() {
 		var titleID int64
 		var e EpisodeRef
-		if err := rows.Scan(&titleID, &e.ID, &e.SeasonNumber, &e.Number, &e.AirDate); err != nil {
+		if err := rows.Scan(&titleID, &e.ID, &e.SeasonNumber, &e.Number, &e.AirDate, &e.TMDBID); err != nil {
 			return nil, err
 		}
 		out[titleID] = append(out[titleID], e)
@@ -462,6 +463,9 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 		INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, titleID, StatusWatching, formatTime(now), formatTime(now)); err != nil {
 		return Entry{}, fmt.Errorf("add watching: %w", err)
+	}
+	if err := forgetRemoval(ctx, tx, userID, titleID); err != nil {
+		return Entry{}, err
 	}
 	var status string
 	if err := tx.QueryRowContext(ctx, `SELECT status FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&status); err != nil {

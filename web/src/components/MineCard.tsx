@@ -14,6 +14,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { OnYourServer } from './ServerBits'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
+import { PlexSuggestions } from './SuggestionBits'
 import { PlexProgress, PlexRating, WatchHistory } from './WatchBits'
 import { FormError } from './ui/FormError'
 
@@ -44,6 +45,7 @@ export function MineCard({ movie: m }: { movie: Movie }) {
       <h2 id="movie-mine" className="text-fluid-lg font-bold">
         {t('movie.mine')}
       </h2>
+      <PlexSuggestions suggestions={m.suggestions} entry={entry} />
       <OnYourServer servers={m.onServers} />
       {entry ? (
         <EntryEditor key={m.id} entry={entry} movie={m} />

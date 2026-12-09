@@ -4,6 +4,7 @@ import type { Kind, KindFilter } from '../lib/kinds'
 import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 import type { MovieFranchise } from './franchises'
+import type { Suggestion } from './media'
 
 export type MovieStatus = 'planning' | 'watching' | 'completed' | 'dropped'
 
@@ -92,6 +93,8 @@ export interface Movie extends MovieSummary {
   serverProgress: ServerProgress | null
   /** The plays their media servers reported. */
   watches: Watches
+  /** Open suggestions from the user's media servers for it. */
+  suggestions: Suggestion[]
 }
 
 /** The user's rating on a media server: 0 to 10, halves kept; with several servers, the one rated last. */

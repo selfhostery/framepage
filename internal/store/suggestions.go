@@ -1,0 +1,770 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// Suggestions (docs/media-servers.md, "Sync rules"): what Plex would change
+// in a user's list waits in media_suggestions for the user's decision. The
+// poll marks the states with something new (media_item_states.list_event_at
+// and rating_event_at); internal/catalog turns them into suggestions by the
+// rules and applies the ones the user accepts. Nothing here decides what is
+// suggested.
+
+// Kinds of suggestions.
+const (
+	SuggestList   = "list"   // add the title, add it again or change its status, with the episodes to tick
+	SuggestRating = "rating" // copy, change or remove the rating
+)
+
+// States of a suggestion.
+const (
+	SuggestionOpen     = "open"
+	SuggestionAccepted = "accepted"
+	SuggestionDeclined = "declined"
+)
+
+// TitleKey is a title by its type and TMDB id (it need not be in the
+// catalog).
+type TitleKey struct {
+	Type   string
+	TMDBID int
+}
+
+// PendingSuggestTitles lists the titles the user's usable accounts have
+// something new for, whose items are matched (an episode by its show).
+func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]TitleKey, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT CASE WHEN i.type = 'movie' THEN 'movie' ELSE 'series' END,
+			CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END
+		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		JOIN media_items i ON i.id = st.item_id LEFT JOIN media_items sh ON sh.id = i.show_item_id
+		WHERE a.user_id = ? AND (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+`
+			AND CASE WHEN i.type = 'episode' THEN sh.match ELSE i.match END IN ('ids', 'found', 'search')
+			AND CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END IS NOT NULL
+		ORDER BY 1, 2`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TitleKey
+	for rows.Next() {
+		var k TitleKey
+		if err := rows.Scan(&k.Type, &k.TMDBID); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// UsersWithPendingSuggestions lists the users (not blocked, with a usable
+// account) that have something new waiting to become suggestions.
+func (s *Store) UsersWithPendingSuggestions(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT a.user_id FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		WHERE (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+` ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// PlexEpisode is an episode the user watched or started on a media server.
+type PlexEpisode struct {
+	TMDBID         int64 // TMDB's id of the episode; 0 when the server gave none
+	Season, Number int
+	Watched        bool // counted as watched (a play, or marked) at least once
+	Started        bool // a play in progress, never finished
+	LastAt         time.Time
+	ServerID       int64
+}
+
+// suggestFlag is the new events of one state, as read.
+type suggestFlag struct {
+	account, item int64
+	list, rating  sql.NullString
+}
+
+// PlexTitleFacts is what the user's media servers say about a title, as the
+// rules of the suggestions need it.
+type PlexTitleFacts struct {
+	// A movie: watched (a play or a mark, in the state or the history) and
+	// started (a play in progress).
+	Watched, Started bool
+	// A series: its episodes watched or started.
+	Episodes []PlexEpisode
+	// The newest play, start or mark, and its server (0 when unknown).
+	EventAt  time.Time
+	ServerID int64
+	// Something new for the list or for the rating waits (the newest
+	// rating event's time; zero when none).
+	ListPending   bool
+	RatingPending time.Time
+	// The rating shown (the newest over all servers) and its server.
+	Rating         *ServerRating
+	RatingServerID int64
+
+	flags []suggestFlag
+}
+
+// PlexTitleFacts reads what the user's usable accounts did with a title (by
+// its type and TMDB id) on their servers, from the local database.
+func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType string, tmdbID int) (PlexTitleFacts, error) {
+	var f PlexTitleFacts
+	var from string
+	var args []any
+	if titleType == TitleTypeSeries {
+		from = `media_items i LEFT JOIN media_items sh ON sh.id = i.show_item_id
+			WHERE ((i.type = 'episode' AND sh.type = 'show' AND sh.tmdb_id = ? AND sh.match IN ('ids', 'found', 'search'))
+				OR (i.type = 'show' AND i.tmdb_id = ? AND ` + matchedItem + `))`
+		args = []any{tmdbID, tmdbID}
+	} else {
+		from = `media_items i WHERE i.type = 'movie' AND i.tmdb_id = ? AND ` + matchedItem
+		args = []any{tmdbID}
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT st.account_id, st.item_id, i.type, COALESCE(i.tmdb_id, 0), COALESCE(i.season, 0), COALESCE(i.number, 0), i.server_id,
+			st.view_count, st.view_offset, st.last_viewed_at, st.list_event_at, st.rating_event_at
+		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		JOIN (SELECT i.* FROM `+from+`) i ON i.id = st.item_id
+		WHERE a.user_id = ? AND `+mediaAccountUsable+`
+		ORDER BY st.item_id, st.account_id`, append(args, userID)...)
+	if err != nil {
+		return f, err
+	}
+	defer rows.Close()
+	episodes := map[[2]int]*PlexEpisode{}
+	var order [][2]int
+	episodeOf := func(season, number int, tmdb int64) *PlexEpisode {
+		k := [2]int{season, number}
+		e, ok := episodes[k]
+		if !ok {
+			e = &PlexEpisode{Season: season, Number: number}
+			episodes[k] = e
+			order = append(order, k)
+		}
+		if e.TMDBID == 0 {
+			e.TMDBID = tmdb
+		}
+		return e
+	}
+	seen := func(at time.Time, server int64) {
+		if at.After(f.EventAt) {
+			f.EventAt, f.ServerID = at, server
+		}
+	}
+	for rows.Next() {
+		var fl suggestFlag
+		var typ string
+		var tmdb int64
+		var season, number int
+		var server int64
+		var count int
+		var offset int64
+		var viewed sql.NullString
+		if err := rows.Scan(&fl.account, &fl.item, &typ, &tmdb, &season, &number, &server, &count, &offset, &viewed, &fl.list, &fl.rating); err != nil {
+			return f, err
+		}
+		if fl.list.Valid || fl.rating.Valid {
+			f.flags = append(f.flags, fl)
+		}
+		if fl.list.Valid {
+			f.ListPending = true
+		}
+		if fl.rating.Valid {
+			at, err := parseTime(fl.rating.String)
+			if err != nil {
+				return f, err
+			}
+			if at.After(f.RatingPending) {
+				f.RatingPending = at
+			}
+		}
+		var at time.Time
+		if viewed.Valid {
+			if at, err = parseTime(viewed.String); err != nil {
+				return f, err
+			}
+		}
+		switch typ {
+		case "movie":
+			f.Watched = f.Watched || count > 0
+			f.Started = f.Started || (offset > 0 && count == 0)
+			seen(at, server)
+		case "episode":
+			e := episodeOf(season, number, tmdb)
+			e.Watched = e.Watched || count > 0
+			e.Started = e.Started || (offset > 0 && count == 0)
+			if at.After(e.LastAt) {
+				e.LastAt, e.ServerID = at, server
+			}
+			seen(at, server)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return f, err
+	}
+	rows.Close()
+
+	// The history keeps plays after Plex was told "unwatched": they still
+	// count (nothing goes backwards).
+	plays, err := s.db.QueryContext(ctx, `
+		SELECT COALESCE(season, 0), COALESCE(number, 0), COALESCE(episode_tmdb_id, 0), MAX(watched_at), COALESCE(server_id, 0)
+		FROM watch_events WHERE user_id = ? AND title_type = ? AND tmdb_id = ?
+		GROUP BY 1, 2, 3`, userID, titleType, tmdbID)
+	if err != nil {
+		return f, err
+	}
+	defer plays.Close()
+	for plays.Next() {
+		var season, number int
+		var tmdb, server int64
+		var last string
+		if err := plays.Scan(&season, &number, &tmdb, &last, &server); err != nil {
+			return f, err
+		}
+		at, err := parseTime(last)
+		if err != nil {
+			return f, err
+		}
+		if titleType == TitleTypeSeries {
+			if number == 0 {
+				continue
+			}
+			e := episodeOf(season, number, tmdb)
+			e.Watched = true
+			if at.After(e.LastAt) {
+				e.LastAt, e.ServerID = at, server
+			}
+		} else {
+			f.Watched = true
+		}
+		seen(at, server)
+	}
+	if err := plays.Err(); err != nil {
+		return f, err
+	}
+	for _, k := range order {
+		e := *episodes[k]
+		if e.Watched {
+			e.Started = false
+		}
+		f.Episodes = append(f.Episodes, e)
+	}
+	if f.Watched {
+		f.Started = false
+	}
+	f.Rating, f.RatingServerID, err = s.shownServerRating(ctx, userID, titleType, tmdbID)
+	return f, err
+}
+
+// ClearSuggestEvents forgets the new events read with the facts (the list's,
+// the rating's or both) once the title's suggestions are made. An event
+// that came after the facts were read stays.
+func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, list, rating bool) error {
+	if len(f.flags) == 0 || (!list && !rating) {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, fl := range f.flags {
+		if list && fl.list.Valid {
+			if _, err := tx.ExecContext(ctx, `UPDATE media_item_states SET list_event_at = NULL
+				WHERE account_id = ? AND item_id = ? AND list_event_at = ?`, fl.account, fl.item, fl.list.String); err != nil {
+				return err
+			}
+		}
+		if rating && fl.rating.Valid {
+			if _, err := tx.ExecContext(ctx, `UPDATE media_item_states SET rating_event_at = NULL
+				WHERE account_id = ? AND item_id = ? AND rating_event_at = ?`, fl.account, fl.item, fl.rating.String); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// Suggestion is one change Plex suggests for one title.
+type Suggestion struct {
+	ID, UserID, TitleID int64
+	Kind                string
+	// The proposal. list: the status the title gets and the episodes to
+	// tick; rating: the rating in half points (1 to 20), nil to remove it.
+	Status   string
+	Episodes []int64
+	Rating   *int
+
+	ServerID   int64  // 0 when unknown or gone
+	ServerName string // "" then
+	EventAt    time.Time
+	Version    int
+	State      string
+	DecidedAt  time.Time
+}
+
+type listProposal struct {
+	Status   string  `json:"status"`
+	Episodes []int64 `json:"episodes"`
+}
+
+type ratingProposal struct {
+	Rating *int `json:"rating"`
+}
+
+func (sg Suggestion) proposalJSON() (string, error) {
+	var b []byte
+	var err error
+	if sg.Kind == SuggestRating {
+		b, err = json.Marshal(ratingProposal{Rating: sg.Rating})
+	} else {
+		eps := sg.Episodes
+		if eps == nil {
+			eps = []int64{}
+		}
+		b, err = json.Marshal(listProposal{Status: sg.Status, Episodes: eps})
+	}
+	return string(b), err
+}
+
+// sameProposal reports whether two suggestions of one kind propose the same.
+func sameProposal(a, b Suggestion) bool {
+	if a.Kind == SuggestRating {
+		return (a.Rating == nil) == (b.Rating == nil) && (a.Rating == nil || *a.Rating == *b.Rating)
+	}
+	return a.Status == b.Status && slices.Equal(a.Episodes, b.Episodes)
+}
+
+const suggestionColumns = `g.id, g.user_id, g.title_id, g.kind, g.proposal, COALESCE(g.server_id, 0), COALESCE(sv.name, ''),
+	g.event_at, g.version, g.state, g.decided_at`
+
+const suggestionFrom = `media_suggestions g LEFT JOIN media_servers sv ON sv.id = g.server_id`
+
+func scanSuggestion(row interface{ Scan(...any) error }) (Suggestion, error) {
+	var sg Suggestion
+	var proposal, eventAt string
+	var decided sql.NullString
+	if err := row.Scan(&sg.ID, &sg.UserID, &sg.TitleID, &sg.Kind, &proposal, &sg.ServerID, &sg.ServerName,
+		&eventAt, &sg.Version, &sg.State, &decided); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return sg, ErrNotFound
+		}
+		return sg, err
+	}
+	var err error
+	if sg.EventAt, err = parseTime(eventAt); err != nil {
+		return sg, err
+	}
+	if decided.Valid {
+		if sg.DecidedAt, err = parseTime(decided.String); err != nil {
+			return sg, err
+		}
+	}
+	if sg.Kind == SuggestRating {
+		var p ratingProposal
+		if err := json.Unmarshal([]byte(proposal), &p); err != nil {
+			return sg, fmt.Errorf("suggestion %d: %w", sg.ID, err)
+		}
+		sg.Rating = p.Rating
+	} else {
+		var p listProposal
+		if err := json.Unmarshal([]byte(proposal), &p); err != nil {
+			return sg, fmt.Errorf("suggestion %d: %w", sg.ID, err)
+		}
+		sg.Status, sg.Episodes = p.Status, p.Episodes
+	}
+	return sg, nil
+}
+
+// OpenSuggestions lists the user's open suggestions for a title, the list's
+// first.
+func (s *Store) OpenSuggestions(ctx context.Context, userID, titleID int64) ([]Suggestion, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
+		WHERE g.user_id = ? AND g.title_id = ? AND g.state = 'open' ORDER BY g.kind`, userID, titleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Suggestion
+	for rows.Next() {
+		sg, err := scanSuggestion(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sg)
+	}
+	return out, rows.Err()
+}
+
+// SuggestionWrite is what the rules made of a title for one kind: a
+// proposal, or none (Proposal nil).
+type SuggestionWrite struct {
+	UserID, TitleID int64
+	Kind            string
+	Proposal        *Suggestion // Status/Episodes or Rating; nil: nothing to suggest
+	EventAt         time.Time
+	ServerID        int64
+	// Create allows a new open row; without it only an open row is
+	// updated or deleted.
+	Create bool
+	// Allow decides, given the newest decided suggestion of the kind (nil
+	// when none), whether the proposal may open a new row: the rule that a
+	// declined suggestion comes back only with something new.
+	Allow func(lastDecided *Suggestion) bool
+}
+
+// SaveSuggestion stores what the rules made, in one transaction: an open row
+// is updated (its version grows when the proposal changes) or deleted when
+// there is nothing to suggest any more; a new one is opened only when Create
+// is set and Allow agrees. It answers whether anything changed.
+func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.Time) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	// A no-op write first takes the write lock.
+	if _, err := tx.ExecContext(ctx, `UPDATE media_suggestions SET version = version
+		WHERE user_id = ? AND title_id = ? AND kind = ? AND state = 'open'`, w.UserID, w.TitleID, w.Kind); err != nil {
+		return false, err
+	}
+	open, err := scanSuggestion(tx.QueryRowContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
+		WHERE g.user_id = ? AND g.title_id = ? AND g.kind = ? AND g.state = 'open'`, w.UserID, w.TitleID, w.Kind))
+	hasOpen := err == nil
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return false, err
+	}
+	var server any
+	if w.ServerID != 0 {
+		server = w.ServerID
+	}
+	switch {
+	case w.Proposal == nil:
+		if !hasOpen {
+			return false, nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM media_suggestions WHERE id = ?`, open.ID); err != nil {
+			return false, err
+		}
+	case hasOpen:
+		p := *w.Proposal
+		p.Kind = w.Kind
+		same := sameProposal(open, p)
+		if same && !w.EventAt.After(open.EventAt) {
+			return false, nil
+		}
+		proposal, err := p.proposalJSON()
+		if err != nil {
+			return false, err
+		}
+		eventAt := open.EventAt
+		if w.EventAt.After(eventAt) {
+			eventAt = w.EventAt
+		}
+		bump := 1
+		if same {
+			bump = 0
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE media_suggestions SET proposal = ?, event_at = ?, server_id = COALESCE(?, server_id),
+			version = version + ?, updated_at = ? WHERE id = ?`,
+			proposal, formatTime(eventAt), server, bump, formatTime(now), open.ID); err != nil {
+			return false, err
+		}
+	default:
+		if !w.Create {
+			return false, nil
+		}
+		last, err := scanSuggestion(tx.QueryRowContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
+			WHERE g.user_id = ? AND g.title_id = ? AND g.kind = ? AND g.state <> 'open'
+			ORDER BY g.event_at DESC, g.id DESC LIMIT 1`, w.UserID, w.TitleID, w.Kind))
+		var lastDecided *Suggestion
+		switch {
+		case err == nil:
+			lastDecided = &last
+		case !errors.Is(err, ErrNotFound):
+			return false, err
+		}
+		if w.Allow != nil && !w.Allow(lastDecided) {
+			return false, nil
+		}
+		p := *w.Proposal
+		p.Kind = w.Kind
+		proposal, err := p.proposalJSON()
+		if err != nil {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO media_suggestions (user_id, title_id, kind, proposal, server_id, event_at, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			w.UserID, w.TitleID, w.Kind, proposal, server, formatTime(w.EventAt), formatTime(now), formatTime(now)); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
+}
+
+// SuggestionRef names a suggestion as the user saw it.
+type SuggestionRef struct {
+	ID      int64
+	Version int
+}
+
+// Why a suggestion was not applied.
+const (
+	SkipChanged    = "changed"     // it changed, was decided or is gone since the user saw it (or isn't theirs)
+	SkipNotAllowed = "not_allowed" // a rating the list doesn't allow now (no entry, or Plan to watch)
+)
+
+// SkippedSuggestion is a suggestion that was left as it was.
+type SkippedSuggestion struct {
+	ID     int64
+	Reason string
+}
+
+// ApplyResult is what applying the user's answers did.
+type ApplyResult struct {
+	Added, Changed, Rated, Declined int
+	Skipped                         []SkippedSuggestion
+	// Titles are the titles whose list or suggestions changed.
+	Titles []int64
+}
+
+// ApplySuggestions applies the user's answers in one transaction: the
+// accepted suggestions change the list exactly as they propose (the list's
+// first, then the ratings, so a rating can come with the status that
+// allows it), the declined ones are closed. A suggestion that is not the
+// user's own, not open, or of another version than the one the user saw is
+// left as it is and listed (SkipChanged); so is a rating the list doesn't
+// allow (SkipNotAllowed).
+func (s *Store) ApplySuggestions(ctx context.Context, userID int64, accept, decline []SuggestionRef, now time.Time) (ApplyResult, error) {
+	var res ApplyResult
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return res, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE media_suggestions SET version = version WHERE user_id = ? AND state = 'open'`, userID); err != nil {
+		return res, err
+	}
+	touched := map[int64]bool{}
+	skip := func(id int64, reason string) {
+		res.Skipped = append(res.Skipped, SkippedSuggestion{ID: id, Reason: reason})
+	}
+	load := func(ref SuggestionRef) (Suggestion, bool, error) {
+		sg, err := scanSuggestion(tx.QueryRowContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
+			WHERE g.id = ? AND g.user_id = ? AND g.state = 'open' AND g.version = ?`, ref.ID, userID, ref.Version))
+		if errors.Is(err, ErrNotFound) {
+			skip(ref.ID, SkipChanged)
+			return sg, false, nil
+		}
+		return sg, err == nil, err
+	}
+	decide := func(id int64, state string) error {
+		_, err := tx.ExecContext(ctx, `UPDATE media_suggestions SET state = ?, decided_at = ?, updated_at = ? WHERE id = ?`,
+			state, formatTime(now), formatTime(now), id)
+		return err
+	}
+	for _, ref := range decline {
+		sg, ok, err := load(ref)
+		if err != nil {
+			return res, err
+		}
+		if !ok {
+			continue
+		}
+		if err := decide(sg.ID, SuggestionDeclined); err != nil {
+			return res, err
+		}
+		res.Declined++
+		touched[sg.TitleID] = true
+	}
+	var accepted []Suggestion
+	for _, ref := range accept {
+		sg, ok, err := load(ref)
+		if err != nil {
+			return res, err
+		}
+		if ok {
+			accepted = append(accepted, sg)
+		}
+	}
+	// The list's first.
+	slices.SortStableFunc(accepted, func(a, b Suggestion) int {
+		if a.Kind == b.Kind {
+			return 0
+		}
+		if a.Kind == SuggestList {
+			return -1
+		}
+		return 1
+	})
+	for _, sg := range accepted {
+		switch sg.Kind {
+		case SuggestList:
+			added, err := applyListSuggestion(ctx, tx, userID, sg, now)
+			if err != nil {
+				return res, err
+			}
+			if added {
+				res.Added++
+			} else {
+				res.Changed++
+			}
+		case SuggestRating:
+			var status string
+			err := tx.QueryRowContext(ctx, `SELECT status FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, sg.TitleID).Scan(&status)
+			if errors.Is(err, sql.ErrNoRows) || (err == nil && !RatingAllowed(status)) {
+				skip(sg.ID, SkipNotAllowed)
+				continue
+			}
+			if err != nil {
+				return res, err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET rating = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
+				sg.Rating, formatTime(now), userID, sg.TitleID); err != nil {
+				return res, err
+			}
+			res.Rated++
+		}
+		if err := decide(sg.ID, SuggestionAccepted); err != nil {
+			return res, err
+		}
+		touched[sg.TitleID] = true
+	}
+	for id := range touched {
+		res.Titles = append(res.Titles, id)
+	}
+	slices.Sort(res.Titles)
+	return res, tx.Commit()
+}
+
+// applyListSuggestion ticks the episodes and gives the entry the status (a
+// title not in the list is added with it), never moving a finished title
+// back to Watching. It answers whether the title was added.
+func applyListSuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Suggestion, now time.Time) (bool, error) {
+	for _, id := range sg.Episodes {
+		// Only episodes of this series.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at)
+			SELECT ?, id, ? FROM episodes WHERE id = ? AND title_id = ?
+			ON CONFLICT (user_id, episode_id) DO NOTHING`, userID, formatTime(now), id, sg.TitleID); err != nil {
+			return false, fmt.Errorf("tick episodes: %w", err)
+		}
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, sg.TitleID, sg.Status, formatTime(now), formatTime(now))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if n == 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET status = ?, updated_at = ?
+			WHERE user_id = ? AND title_id = ? AND status <> ? AND NOT (status = 'completed' AND ? = 'watching')`,
+			sg.Status, formatTime(now), userID, sg.TitleID, sg.Status, sg.Status); err != nil {
+			return false, err
+		}
+	}
+	return n == 1, forgetRemoval(ctx, tx, userID, sg.TitleID)
+}
+
+// ListRemovedAt is when the user last removed the title from their list;
+// zero when never (or it was added again since).
+func (s *Store) ListRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error) {
+	var at string
+	err := s.db.QueryRowContext(ctx, `SELECT removed_at FROM list_removals WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return parseTime(at)
+}
+
+// Notification is something other than a suggestion that waits for the
+// user in the bell.
+type Notification struct {
+	ID        int64
+	Kind      string
+	RefID     int64
+	CreatedAt time.Time
+}
+
+// Bell is what waits for the user: the titles with open suggestions (the
+// newest first, up to the limit asked) and the notifications not done.
+type Bell struct {
+	SuggestionTitles int     // titles with at least one open suggestion
+	Titles           []Title // the newest of them
+	Notifications    []Notification
+}
+
+// BellOf reads what waits for the user, with up to limit titles.
+func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, error) {
+	var b Bell
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT title_id) FROM media_suggestions WHERE user_id = ? AND state = 'open'`,
+		userID).Scan(&b.SuggestionTitles); err != nil {
+		return b, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT title_id FROM media_suggestions WHERE user_id = ? AND state = 'open'
+		GROUP BY title_id ORDER BY MAX(updated_at) DESC, title_id DESC LIMIT ?`, userID, limit)
+	if err != nil {
+		return b, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return b, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return b, err
+	}
+	for _, id := range ids {
+		t, err := s.TitleByID(ctx, id)
+		if err != nil {
+			return b, err
+		}
+		b.Titles = append(b.Titles, t)
+	}
+	nrows, err := s.db.QueryContext(ctx, `SELECT id, kind, COALESCE(ref_id, 0), created_at FROM notifications
+		WHERE user_id = ? AND done_at IS NULL ORDER BY created_at DESC, id DESC`, userID)
+	if err != nil {
+		return b, err
+	}
+	defer nrows.Close()
+	for nrows.Next() {
+		var n Notification
+		var at string
+		if err := nrows.Scan(&n.ID, &n.Kind, &n.RefID, &at); err != nil {
+			return b, err
+		}
+		if n.CreatedAt, err = parseTime(at); err != nil {
+			return b, err
+		}
+		b.Notifications = append(b.Notifications, n)
+	}
+	return b, nrows.Err()
+}

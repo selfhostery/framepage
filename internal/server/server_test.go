@@ -123,7 +123,7 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	e.movies = &catalog.Service{Store: ds, TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, Now: e.now, MDBList: mdbClient,
 		PlexAppURL: e.plexSrv.URL + "/plexapp"}
 	e.media = &media.Service{Store: ds, Secrets: box, PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp",
-		Now: e.now, Matcher: e.movies}
+		Now: e.now, Matcher: e.movies, Suggester: e.movies}
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
 		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p", PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp"},
 		Store:  ds, Now: e.now,

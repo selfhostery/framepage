@@ -88,7 +88,7 @@ func TestPosterChoices(t *testing.T) {
 	}
 
 	// Removed from the list: not applied, but kept; back in the list: applied again.
-	removed, err := s.DeleteEntry(ctx, u.ID, id)
+	removed, err := s.DeleteEntry(ctx, u.ID, id, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

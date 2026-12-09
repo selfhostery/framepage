@@ -206,7 +206,7 @@ func run() error {
 	// them to TMDB, in the background (one account and one server at a time).
 	// Stopped, and waited for, before the database closes.
 	mediaSvc := &media.Service{Store: st, Secrets: box, PlexTVURL: cfg.PlexTVURL, PlexAppURL: cfg.PlexAppURL,
-		Now: time.Now, Matcher: svc, PollEvery: mediaSyncCheck}
+		Now: time.Now, Matcher: svc, Suggester: svc, PollEvery: mediaSyncCheck}
 	syncCtx, stopSync := context.WithCancel(ctx)
 	syncDone := make(chan struct{})
 	go func() {

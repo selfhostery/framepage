@@ -1,0 +1,377 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math"
+	"slices"
+	"time"
+
+	"framepage/internal/store"
+)
+
+// Suggestions from the media servers (docs/media-servers.md, "Sync rules").
+// Plex never changes a user's list by itself: what it would change — add a
+// title, its status, the episodes to tick, the rating — becomes a
+// suggestion the user accepts or declines. The poll marks what is new
+// (store.PlexTitleFacts); SuggestPending turns it into suggestions by the
+// rules below, importing the titles the catalog lacks; ApplySuggestions
+// applies the user's answers. Pages read only the local database.
+
+// bellTitles is how many titles with suggestions the bell names.
+const bellTitles = 5
+
+// SuggestionView is an open suggestion for a title's page: for a series,
+// the episodes it ticks by season and number.
+type SuggestionView struct {
+	store.Suggestion
+	EpisodeNumbers []EpisodeNumber
+}
+
+// EpisodeNumber is an episode by its season and number.
+type EpisodeNumber struct {
+	Season, Number int
+}
+
+// halves turns a media server's rating (0 to 10, halves kept) into the
+// list's half points (1 to 20).
+func halves(v float64) int {
+	return min(max(int(math.Round(v*2)), 1), 20)
+}
+
+// proposeMovie is the list suggestion for a movie: started in Plex →
+// Watching, finished → Watched; nil when there is nothing to suggest (the
+// user has that already, or it would go backwards, or the user removed the
+// movie after the newest play).
+func proposeMovie(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Time) *store.Suggestion {
+	var want string
+	switch {
+	case f.Watched:
+		want = store.StatusCompleted
+	case f.Started:
+		want = store.StatusWatching
+	default:
+		return nil
+	}
+	if entry == nil {
+		if !removedAt.IsZero() && !f.EventAt.After(removedAt) {
+			return nil
+		}
+		return &store.Suggestion{Status: want}
+	}
+	if entry.Status == want || entry.Status == store.StatusCompleted {
+		return nil // the same, or backwards
+	}
+	return &store.Suggestion{Status: want}
+}
+
+// proposeSeries is the list suggestion for a series: the episodes watched
+// in Plex that the user hasn't ticked, with the status the series' rules
+// give when they are ticked (tv-series.md: ticking moves Plan to watch,
+// Paused and Dropped to Watching; an ended series with every aired regular
+// episode ticked becomes Watched); an episode started and not finished
+// moves the series to Watching with nothing ticked. eps are the series'
+// episodes in the catalog, ticked the user's ticks, ended whether the
+// series gets no new episodes. Nothing is ever unticked.
+func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Time, eps []store.EpisodeRef, ticked map[int64]time.Time, ended bool, now time.Time) *store.Suggestion {
+	if entry == nil && !removedAt.IsZero() && !f.EventAt.After(removedAt) {
+		return nil
+	}
+	byTMDB := map[int64]int64{}
+	byNumber := map[EpisodeNumber]int64{}
+	for _, e := range eps {
+		if e.TMDBID != 0 {
+			byTMDB[e.TMDBID] = e.ID
+		}
+		byNumber[EpisodeNumber{e.SeasonNumber, e.Number}] = e.ID
+	}
+	find := func(p store.PlexEpisode) int64 {
+		if id, ok := byTMDB[p.TMDBID]; ok && p.TMDBID != 0 {
+			return id
+		}
+		return byNumber[EpisodeNumber{p.Season, p.Number}]
+	}
+	tick := map[int64]bool{}
+	started := false
+	for _, p := range f.Episodes {
+		id := find(p)
+		_, done := ticked[id]
+		switch {
+		case p.Watched && id != 0 && !done:
+			tick[id] = true
+		case p.Started && !done:
+			started = true
+		}
+	}
+	if len(tick) == 0 && !started {
+		return nil
+	}
+	cur := ""
+	if entry != nil {
+		cur = entry.Status
+	}
+	next := cur
+	switch cur {
+	case "", store.StatusPlanning, store.StatusPaused, store.StatusDropped:
+		next = store.StatusWatching
+	}
+	var ids []int64
+	for _, e := range eps { // in season and number order
+		if tick[e.ID] {
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) > 0 && ended && next != store.StatusCompleted {
+		all, some := true, false
+		for _, e := range eps {
+			if e.SeasonNumber == 0 {
+				continue
+			}
+			if !aired(e, now) {
+				all = false
+				break
+			}
+			some = true
+			if _, ok := ticked[e.ID]; !ok && !tick[e.ID] {
+				all = false
+				break
+			}
+		}
+		if all && some {
+			next = store.StatusCompleted
+		}
+	}
+	if len(ids) == 0 && next == cur {
+		return nil // only started, and already Watching or finished
+	}
+	return &store.Suggestion{Status: next, Episodes: ids}
+}
+
+// SuggestPending makes the suggestions of the titles the user's media
+// servers have something new for, importing a title the catalog lacks
+// first (the background is the place for TMDB). A title that can't be
+// imported now is tried again next time; without a TMDB key nothing is
+// done.
+func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID int64) {
+	keys, err := s.Store.PendingSuggestTitles(ctx, userID)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Error("suggestions: the titles", "user_id", userID, "err", err)
+		}
+		return
+	}
+	for _, k := range keys {
+		if ctx.Err() != nil {
+			return
+		}
+		t, err := s.Store.TitleByTMDB(ctx, k.Type, k.TMDBID)
+		if errors.Is(err, store.ErrNotFound) {
+			if k.Type == store.TitleTypeSeries {
+				t, err = s.fetchAndSaveSeries(ctx, k.TMDBID)
+			} else {
+				t, err = s.fetchAndSave(ctx, k.TMDBID)
+			}
+			if errors.Is(err, ErrNoKey) {
+				return
+			}
+		}
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Warn("suggestions: a title can't be read or imported; tried again next time", "type", k.Type, "tmdb_id", k.TMDBID, "err", err)
+			}
+			continue
+		}
+		if err := s.suggest(ctx, userID, t); err != nil && ctx.Err() == nil {
+			log.Error("suggestions", "user_id", userID, "title_id", t.ID, "err", err)
+		}
+	}
+}
+
+// resuggest brings the user's suggestions for a title in line with a change
+// of their list: one that is done or would go backwards now goes away, one
+// that changed gets a new version, a rating that waited for a status that
+// allows it comes. Nothing is opened without something new from Plex. A
+// failure is logged: the list's change is saved already.
+func (s *Service) resuggest(ctx context.Context, userID, titleID int64) {
+	t, err := s.Store.TitleByID(ctx, titleID)
+	if err == nil {
+		err = s.suggest(ctx, userID, t)
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("suggestions not updated after a change of the list", "title_id", titleID, "err", err)
+	}
+}
+
+// suggest applies the rules to one title in the catalog (docs/media-servers.md,
+// "Sync rules"): at most one list and one rating suggestion, opened only for
+// something new from Plex that is newer than the last decided one.
+func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) error {
+	typ := typeOf(t)
+	f, err := s.Store.PlexTitleFacts(ctx, userID, typ, t.TMDBID)
+	if err != nil {
+		return err
+	}
+	open, err := s.Store.OpenSuggestions(ctx, userID, t.ID)
+	if err != nil {
+		return err
+	}
+	if len(open) == 0 && !f.ListPending && f.RatingPending.IsZero() {
+		return nil
+	}
+	var entry *store.Entry
+	switch e, err := s.Store.EntryFor(ctx, userID, t.ID); {
+	case err == nil:
+		entry = &e
+	case !errors.Is(err, store.ErrNotFound):
+		return err
+	}
+	removedAt, err := s.Store.ListRemovedAt(ctx, userID, t.ID)
+	if err != nil {
+		return err
+	}
+	now := s.Now()
+
+	// The list.
+	var list *store.Suggestion
+	if typ == store.TitleTypeSeries {
+		refs, err := s.Store.EpisodeRefsOf(ctx, []int64{t.ID})
+		if err != nil {
+			return err
+		}
+		ticked, err := s.Store.WatchedOf(ctx, userID, []int64{t.ID})
+		if err != nil {
+			return err
+		}
+		info, err := s.Store.SeriesInfoOf(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		list = proposeSeries(f, entry, removedAt, refs[t.ID], ticked[t.ID], slices.Contains(endedStatuses, info.Status), now)
+	} else {
+		list = proposeMovie(f, entry, removedAt)
+	}
+	eventAt := f.EventAt
+	if eventAt.IsZero() {
+		eventAt = now
+	}
+	if _, err := s.Store.SaveSuggestion(ctx, store.SuggestionWrite{
+		UserID: userID, TitleID: t.ID, Kind: store.SuggestList, Proposal: list,
+		EventAt: eventAt, ServerID: f.ServerID, Create: f.ListPending,
+		Allow: func(last *store.Suggestion) bool { return last == nil || eventAt.After(last.EventAt) },
+	}, now); err != nil {
+		return err
+	}
+
+	// The rating follows the one shown (the newest over all servers).
+	var target *int
+	ratingAt := f.RatingPending
+	if f.Rating != nil {
+		v := halves(f.Rating.Value)
+		target = &v
+		if f.Rating.RatedAt.After(ratingAt) {
+			ratingAt = f.Rating.RatedAt
+		}
+	}
+	if ratingAt.IsZero() {
+		ratingAt = now
+	}
+	var mine *int
+	if entry != nil {
+		mine = entry.Rating
+	}
+	same := (target == nil) == (mine == nil) && (target == nil || *target == *mine)
+	// A rating needs a status that allows one: the user's, or the one the
+	// open list suggestion brings. Until then it waits.
+	allowed := entry != nil && store.RatingAllowed(entry.Status)
+	if !allowed {
+		now, err := s.Store.OpenSuggestions(ctx, userID, t.ID)
+		if err != nil {
+			return err
+		}
+		for _, sg := range now {
+			if sg.Kind == store.SuggestList && store.RatingAllowed(sg.Status) {
+				allowed = true
+			}
+		}
+	}
+	var rating *store.Suggestion
+	if !same && allowed {
+		rating = &store.Suggestion{Rating: target}
+	}
+	if _, err := s.Store.SaveSuggestion(ctx, store.SuggestionWrite{
+		UserID: userID, TitleID: t.ID, Kind: store.SuggestRating, Proposal: rating,
+		EventAt: ratingAt, ServerID: f.RatingServerID, Create: !f.RatingPending.IsZero(),
+		Allow: func(last *store.Suggestion) bool {
+			if last == nil {
+				return true
+			}
+			// The same rating was decided already: a removal on another
+			// server that leaves it shown is nothing new.
+			if f.Rating != nil && last.Rating != nil && *last.Rating == *target && !f.Rating.RatedAt.After(last.EventAt) {
+				return false
+			}
+			return ratingAt.After(last.EventAt)
+		},
+	}, now); err != nil {
+		return err
+	}
+	// What was new is done, except a rating that waits for a status.
+	return s.Store.ClearSuggestEvents(ctx, f, true, same || allowed)
+}
+
+// TitleSuggestions are the user's open suggestions for a title in the
+// catalog, with a series' episodes by season and number.
+func (s *Service) TitleSuggestions(ctx context.Context, userID, titleID int64) ([]SuggestionView, error) {
+	open, err := s.Store.OpenSuggestions(ctx, userID, titleID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SuggestionView, 0, len(open))
+	for _, sg := range open {
+		v := SuggestionView{Suggestion: sg}
+		if len(sg.Episodes) > 0 {
+			eps, err := s.Store.EpisodesByID(ctx, sg.Episodes)
+			if err != nil {
+				return nil, err
+			}
+			for _, e := range eps {
+				v.EpisodeNumbers = append(v.EpisodeNumbers, EpisodeNumber{e.SeasonNumber, e.Number})
+			}
+			slices.SortFunc(v.EpisodeNumbers, func(a, b EpisodeNumber) int {
+				if a.Season != b.Season {
+					return a.Season - b.Season
+				}
+				return a.Number - b.Number
+			})
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// ApplySuggestions applies the user's answers (store.ApplySuggestions), then
+// brings the other suggestions of the titles in line with the list.
+func (s *Service) ApplySuggestions(ctx context.Context, userID int64, accept, decline []store.SuggestionRef) (store.ApplyResult, error) {
+	res, err := s.Store.ApplySuggestions(ctx, userID, accept, decline, s.Now())
+	if err != nil {
+		return res, err
+	}
+	for _, id := range res.Titles {
+		s.resuggest(ctx, userID, id)
+	}
+	return res, nil
+}
+
+// Bell is what waits for the user: the titles with suggestions (the newest
+// few named) and the notifications.
+func (s *Service) Bell(ctx context.Context, userID int64) (store.Bell, error) {
+	b, err := s.Store.BellOf(ctx, userID, bellTitles)
+	if err != nil {
+		return b, err
+	}
+	if err := s.Store.ApplyPosterChoices(ctx, userID, b.Titles); err != nil {
+		return b, err
+	}
+	return b, nil
+}
