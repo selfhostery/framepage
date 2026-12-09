@@ -20,6 +20,7 @@ import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Button } from './ui/Button'
+import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 
 /** How often the open sign-in dialog asks whether the user allowed Framepage on plex.tv. */
@@ -120,7 +121,7 @@ export function MediaServersSection() {
           </p>
           <Link
             to="/settings/media/unmatched"
-            className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-text/10 active:bg-text/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('media.unmatchedView')}
           </Link>
@@ -179,7 +180,7 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
               {refresh.isPending ? t('media.checking') : t('media.checkAgain')}
             </Button>
           )}
-          <Button variant="ghost" className="text-danger" onClick={() => setAsking(true)} disabled={disconnect.isPending}>
+          <Button variant="ghost" className={`text-danger ${SOFT_TINT}`} onClick={() => setAsking(true)} disabled={disconnect.isPending}>
             {t('media.disconnect')}
           </Button>
         </div>

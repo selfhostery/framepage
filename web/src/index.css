@@ -160,6 +160,14 @@
   html {
     @apply bg-bg font-sans text-text antialiased;
   }
+  /* Pressable things show the hand (Tailwind 4 leaves buttons at the arrow). */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='menuitem'],
+  [role='option'],
+  summary {
+    cursor: pointer;
+  }
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;

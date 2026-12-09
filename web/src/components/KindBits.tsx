@@ -9,6 +9,7 @@ import { KIND_FILTERS, KIND_HINT, KIND_TEXT, KINDS, labelledKinds, type Kind, ty
 import { useToast } from '../lib/toast'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/Button'
+import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 
 /**
@@ -131,7 +132,7 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
       <Dialog.Trigger asChild>
         <button
           type="button"
-          className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-white/25 [@media(pointer:coarse)]:min-h-11"
+          className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-white/25 active:bg-white/35 [@media(pointer:coarse)]:min-h-11"
         >
           <Pencil aria-hidden="true" strokeWidth={1.75} className="size-3.5" />
           {t('kind.edit')}
@@ -183,7 +184,7 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
           {save.isError && <FormError>{errorMessage(t, save.error)}</FormError>}
           <div className="flex flex-wrap items-center gap-2">
             {kindsManual && (
-              <Button variant="ghost" className="px-3 py-2 text-accent-text ring-0" disabled={save.isPending} onClick={() => submit(null)}>
+              <Button variant="ghost" className={`px-3 py-2 text-accent-text ring-0 ${SOFT_TINT}`} disabled={save.isPending} onClick={() => submit(null)}>
                 {t('kind.reset')}
               </Button>
             )}

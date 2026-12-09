@@ -4,6 +4,7 @@ import { ApiError } from '../api/client'
 import { useDeleteMDBListKey, useSetMDBListKey, useMDBListKey } from '../api/mdblist'
 import { errorMessage, fieldMessage } from '../lib/errors'
 import { Button } from './ui/Button'
+import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 
 /**
@@ -112,7 +113,7 @@ export function MDBListKeySection() {
               >
                 {t('mdblist.replace')}
               </Button>
-              <Button variant="ghost" className="text-status-drop" onClick={() => setConfirmDelete(true)}>
+              <Button variant="ghost" className={`text-status-drop ${SOFT_TINT}`} onClick={() => setConfirmDelete(true)}>
                 {t('mdblist.delete')}
               </Button>
             </div>

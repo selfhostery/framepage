@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/Button'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { imageUrl, isMovieId } from '../api/catalog'
@@ -23,9 +24,9 @@ export function FranchisePage() {
     return (
       <div className="flex flex-col items-start gap-3">
         <FormError>{errorMessage(t, franchise.error)}</FormError>
-        <button type="button" onClick={() => void franchise.refetch()} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:opacity-90">
+        <Button onClick={() => void franchise.refetch()}>
           {t('movie.retry')}
-        </button>
+        </Button>
       </div>
     )
   }

@@ -109,7 +109,7 @@ export function StatusSelect({
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         aria-labelledby={`${labelId} ${currentId}`}
         onClick={toggle}
-        className={`flex w-full items-center rounded-2xl border-[1.5px] text-left font-extrabold ${compact ? 'min-h-11 gap-2 px-3 py-2 text-sm' : 'gap-3 px-3.5 py-3 text-base'} ${LOOK[value]}`}
+        className={`flex w-full items-center rounded-2xl border-[1.5px] text-left font-extrabold transition-[border-color,transform] duration-150 hover:border-current active:scale-[0.98] active:ring-2 active:ring-current motion-reduce:transition-none motion-reduce:active:scale-100 ${compact ? 'min-h-11 gap-2 px-3 py-2 text-sm' : 'gap-3 px-3.5 py-3 text-base'} ${LOOK[value]}`}
       >
         <StatusIcon status={value} className={compact ? 'size-5' : undefined} />
         <span id={currentId}>
@@ -130,7 +130,7 @@ export function StatusSelect({
               tabIndex={-1}
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(s)}
-              className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left ${i === active ? 'bg-bg ring-2 ring-focus ring-inset' : ''}`}
+              className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left ${i === active ? 'bg-bg ring-2 ring-focus ring-inset active:bg-text/[0.07]' : 'hover:bg-text/5 active:bg-text/[0.07]'}`}
             >
               <span className={TEXT[s]}>
                 <StatusIcon status={s} className="size-5" />

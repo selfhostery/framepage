@@ -103,7 +103,7 @@ export function PosterViewer({
     ;(root?.querySelector<HTMLElement>('[data-autofocus]') ?? root?.querySelector<HTMLElement>('button'))?.focus()
   }, [])
 
-  const btn = 'grid size-10 place-items-center rounded-xl bg-white/15 text-lg font-extrabold text-white hover:bg-white/25'
+  const btn = 'grid size-10 place-items-center rounded-xl bg-white/15 text-lg font-extrabold text-white hover:bg-white/25 active:bg-white/35'
   return (
     <Modal
       aria-label={t('poster.viewer')}
