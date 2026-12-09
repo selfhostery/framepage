@@ -94,7 +94,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 
 | Component | Rule |
 |---|---|
-| Button | primary (amber fill), secondary (raised), ghost, danger; 44 px tall on touch; one primary per view |
+| Button | primary (amber fill), secondary (raised), ghost, danger; 44 px tall on touch; one primary per view. **States:** hover and pressed (active) are visible on every ground (`bg`, `surface`, `raised`) in both themes: ghost and secondary are tinted with the `ink` colour (10 % / 20 % on ghost, 12 % / 22 % on secondary), never with a ground token (a ghost on a `surface` card must not hover to `surface`); primary and danger get brighter on hover and darker when pressed; the pointer is a hand; disabled has no hover, no hand and 60 % opacity; the change takes 150 ms and is instant for `prefers-reduced-motion` |
 | Input, select, combobox | `raised` ground, 44 px, label above, error under it |
 | Tabs | text tabs with an amber underline (sections); segmented control for 2–3 view switches |
 | Dialog / Sheet | a dialog on expanded, a bottom sheet on compact; closing it (also by a save) gives the keyboard focus back to what opened it, or to the control that took its place |

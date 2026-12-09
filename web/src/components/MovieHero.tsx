@@ -62,7 +62,7 @@ export function HeroTrailerButton({ onClick }: { onClick: () => void }) {
     <Button
       variant="secondary"
       onClick={onClick}
-      className="mt-1 hidden self-start bg-white/15 text-white ring-1 ring-white/30 ring-inset hover:bg-white/25 hover:opacity-100 min-[600px]:inline-flex"
+      className="mt-1 hidden self-start bg-white/15 text-white ring-1 ring-white/30 ring-inset hover:bg-white/25 active:bg-white/35 min-[600px]:inline-flex"
     >
       <Play aria-hidden="true" fill="currentColor" strokeWidth={0} className="size-4.5" />
       {t('videos.watchTrailer')}
