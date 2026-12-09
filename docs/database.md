@@ -1162,8 +1162,8 @@ Example rows:
 
 | id | user_id | title_type | tmdb_id | episode_tmdb_id | season | number | watched_at | source | server_id | server_machine_id | server_name | item_key | play_number | external_key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `movie` | 157336 | `NULL` | `NULL` | `NULL` | `2025-03-12T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Living Room Plex` | `5` | 2 | `h:41` |
-| 2 | 1 | `series` | 1396 | 62085 | 1 | 1 | `2026-12-02T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Living Room Plex` | `12` | 1 | `rk:12:1` |
+| 1 | 1 | `movie` | 157336 | `NULL` | `NULL` | `NULL` | `2025-03-12T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `5` | 2 | `h:41` |
+| 2 | 1 | `series` | 1396 | 62085 | 1 | 1 | `2026-12-02T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `12` | 1 | `rk:12:1` |
 
 ### `app_settings` — server-wide settings
 

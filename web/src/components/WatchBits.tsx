@@ -73,7 +73,7 @@ export function EpisodePlexProgress({ progress: p }: { progress: ServerProgress 
 }
 
 /**
- * The history line: "Watched 12 March 2025 on Living Room Plex · 3 times" (for a
+ * The history line: "Watched 12 March 2025 on Example Home · 3 times" (for a
  * series, its last episode and the plays); it unfolds the plays. Nothing when
  * there are none.
  */
