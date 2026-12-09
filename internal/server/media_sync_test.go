@@ -446,3 +446,48 @@ func TestMediaSyncDatabaseErrors(t *testing.T) {
 		})
 	}
 }
+
+// Another user's sync read all of an account's libraries after the
+// account's own sync: its last sync is when they were read.
+func TestMediaSyncAccountFreshFromOthersReads(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	connectPlex(t, anna)
+	env.sync(t)
+	own := "2026-12-01T09:00:00.000Z"
+	if _, err := env.db.Exec(`UPDATE media_accounts SET synced_at = ?`, own); err != nil {
+		t.Fatal(err)
+	}
+	st := mediaStatus(t, anna)
+	got := st.Accounts[0].SyncedAt
+	if got == nil || sameTime(t, *got, own) {
+		t.Fatalf("account synced at %v: want the time its libraries were read", got)
+	}
+	for _, sv := range st.Accounts[0].Servers {
+		if sv.Error == nil && (sv.SyncedAt == nil || *got > *sv.SyncedAt) {
+			t.Fatalf("account synced at %s, after its server %s (%v)", *got, sv.Name, sv.SyncedAt)
+		}
+	}
+
+	// Libraries that were never read keep the account's own time.
+	if _, err := env.db.Exec(`UPDATE media_libraries SET synced_at = NULL WHERE key = (SELECT min(key) FROM media_libraries)`); err != nil {
+		t.Fatal(err)
+	}
+	if got := mediaStatus(t, anna).Accounts[0].SyncedAt; got == nil || !sameTime(t, *got, own) {
+		t.Fatalf("with a library never read: %v, want %s", got, own)
+	}
+}
+
+func sameTime(t *testing.T, a, b string) bool {
+	t.Helper()
+	ta, err := time.Parse(time.RFC3339Nano, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb, err := time.Parse(time.RFC3339Nano, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ta.Equal(tb)
+}

@@ -4350,7 +4350,7 @@ components:
         state: { type: string, enum: [offered, accepted, declined], description: "A self link is always `accepted`." }
         linkedAt: { type: [string, "null"], format: date-time, description: "When the link was made (the first sign-in)." }
         checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
-        syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching); `null`: never." }
+        syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching), or when all its libraries were last read if that is later (another user's sync may read them); `null`: never." }
         error:
           type: [string, "null"]
           enum: [token_invalid, null]

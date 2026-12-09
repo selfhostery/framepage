@@ -230,6 +230,7 @@ export const ACCOUNT_KEYS = [
   // media-servers.spec.ts: connects the fake Plex; the others only see answers the test makes up.
   'plexConnect',
   'plexProblems',
+  'plexUnmatchedKinds',
   'plexDialog',
   'plexFailed',
 ] as const

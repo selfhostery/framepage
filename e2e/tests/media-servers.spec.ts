@@ -107,6 +107,37 @@ test.describe('media servers', () => {
     await expect(s.getByRole('heading', { name: 'Plex account owner' })).toHaveCount(0)
   })
 
+  test('what to do about an item without ids depends on whether it is a movie or a series', async ({ page }) => {
+    await freshAccount(page, 'plexUnmatchedKinds')
+    const item = (id: number, type: 'movie' | 'show', title: string, library: { key: string; title: string }) => ({
+      id,
+      server: { id: 1, name: 'Example Home' },
+      library,
+      type,
+      title,
+      year: 2019,
+      file: type === 'movie' ? `/media/${title}.mkv` : null,
+      imdbId: null,
+      tvdbId: null,
+      reason: 'no_ids',
+      candidates: [],
+    })
+    const items = [
+      item(1, 'movie', 'Our Holiday', { key: '1', title: 'Movies' }),
+      item(2, 'show', 'Backyard Chronicles', { key: '2', title: 'TV Shows' }),
+    ]
+    await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts: [], syncing: false, unmatched: 2 } }))
+    await page.route('**/api/me/media/unmatched', (route) => route.fulfill({ json: { items, pending: 0 } }))
+    await page.goto('/settings/media/unmatched')
+    const movie = page.getByRole('region', { name: /^Example Home · Movies/ }).getByRole('listitem')
+    await expect(movie).toContainText('Plex has no ids for it')
+    await expect(movie).toContainText('Home videos can stay unmatched.')
+    const show = page.getByRole('region', { name: /^Example Home · TV Shows/ }).getByRole('listitem')
+    await expect(show).toContainText('Plex has no ids for it')
+    await expect(show).toContainText('TMDB has no series by this title')
+    await expect(show).not.toContainText('Home videos')
+  })
+
   test('problems with a server or the sign-in are shown with what to do', async ({ page }) => {
     await freshAccount(page, 'plexProblems')
     const server = (id: number, name: string, error: string | null, owned = false) => ({

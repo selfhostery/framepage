@@ -330,6 +330,11 @@ func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount
 		if out[i].Servers, err = s.mediaServersOf(ctx, out[i].ID); err != nil {
 			return nil, err
 		}
+		// Another user's sync may have read all of this account's libraries
+		// since its own sync: then its items are as fresh as those reads.
+		if t := librariesSyncedAt(out[i].Servers); t != nil && (out[i].SyncedAt == nil || t.After(*out[i].SyncedAt)) {
+			out[i].SyncedAt = t
+		}
 	}
 	return out, nil
 }
@@ -409,6 +414,24 @@ func (s *Store) mediaServersOf(ctx context.Context, accountID int64) ([]MediaSer
 		}
 	}
 	return out, nil
+}
+
+// librariesSyncedAt is when every library the account can read was last
+// read (the oldest of them), nil when it has none or one was never read.
+func librariesSyncedAt(servers []MediaServer) *time.Time {
+	var oldest *time.Time
+	for _, sv := range servers {
+		if sv.Error != "" || len(sv.Libraries) == 0 {
+			continue
+		}
+		if sv.SyncedAt == nil {
+			return nil
+		}
+		if oldest == nil || sv.SyncedAt.Before(*oldest) {
+			oldest = sv.SyncedAt
+		}
+	}
+	return oldest
 }
 
 // placeholders is "?, ?, …" for n values.

@@ -9,7 +9,7 @@ import { useLocale } from '../lib/useLocale'
 
 // Spelled out so TypeScript checks that every key exists.
 const HINTS = {
-  no_ids: 'unmatched.hint.no_ids',
+  no_ids: 'unmatched.hint.no_ids_movie',
   unknown_id: 'unmatched.hint.unknown_id',
   no_year: 'unmatched.hint.no_year',
   several: 'unmatched.hint.several',
@@ -112,7 +112,11 @@ function Item({ item }: { item: UnmatchedItem }) {
         <span className="text-xs text-muted">{item.type === 'show' ? t('unmatched.series') : t('unmatched.movie')}</span>
         <span className="rounded-full bg-amber/15 px-2.5 py-0.5 text-xs font-semibold text-text">{reason}</span>
       </div>
-      <p className="text-sm text-muted">{t(HINTS[item.reason], { example })}</p>
+      <p className="text-sm text-muted">
+        {t(item.reason === 'no_ids' && item.type === 'show' ? 'unmatched.hint.no_ids_show' : HINTS[item.reason], {
+          example,
+        })}
+      </p>
       {item.file && <code className="text-xs break-all text-muted">{item.file}</code>}
     </li>
   )
