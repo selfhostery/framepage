@@ -458,7 +458,9 @@ func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.
 	}
 	switch {
 	case w.Proposal == nil:
-		if !hasOpen {
+		// An open row made from a newer event than this write saw stays (a
+		// poll saved it meanwhile).
+		if !hasOpen || open.EventAt.After(w.EventAt) {
 			return false, nil
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM media_suggestions WHERE id = ?`, open.ID); err != nil {

@@ -73,10 +73,12 @@ func proposeMovie(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Tim
 // episode ticked becomes Watched); an episode started and not finished
 // moves the series to Watching with nothing ticked. eps are the series'
 // episodes in the catalog, ticked the user's ticks, ended whether the
-// series gets no new episodes. Nothing is ever unticked.
-func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Time, eps []store.EpisodeRef, ticked map[int64]time.Time, ended bool, now time.Time) *store.Suggestion {
+// series gets no new episodes. Nothing is ever unticked. waiting says that
+// an episode watched in Plex can't be ticked yet (the catalog lacks it or
+// doesn't know it as aired): what Plex said is kept for a later try.
+func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Time, eps []store.EpisodeRef, ticked map[int64]time.Time, ended bool, now time.Time) (sg *store.Suggestion, waiting bool) {
 	if entry == nil && !removedAt.IsZero() && !f.EventAt.After(removedAt) {
-		return nil
+		return nil, false
 	}
 	byTMDB := map[int64]int64{}
 	byNumber := map[EpisodeNumber]int64{}
@@ -99,6 +101,9 @@ func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Ti
 	for _, p := range f.Episodes {
 		id := find(p)
 		_, done := ticked[id]
+		if p.Watched && !done && (id == 0 || !airedIDs[id]) {
+			waiting = true
+		}
 		// An episode the catalog doesn't know as aired can't be ticked (as by
 		// hand); watched in Plex, it still moves the series to Watching.
 		switch {
@@ -109,7 +114,7 @@ func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Ti
 		}
 	}
 	if len(tick) == 0 && !started {
-		return nil
+		return nil, waiting
 	}
 	cur := ""
 	if entry != nil {
@@ -147,33 +152,88 @@ func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Ti
 		}
 	}
 	if len(ids) == 0 && next == cur {
-		return nil // only started, and already Watching or finished
+		return nil, waiting // only started, and already Watching or finished
 	}
-	return &store.Suggestion{Status: next, Episodes: ids}
+	return &store.Suggestion{Status: next, Episodes: ids}, waiting
 }
 
 // SuggestPending makes the suggestions of the titles the user's media
-// servers have something new for, importing a title the catalog lacks
-// first (the background is the place for TMDB). A title that can't be
-// imported now is tried again next time; after the first import that fails
-// (no TMDB key, TMDB down) the pass imports nothing more, so it never holds
-// up the poll, and makes the suggestions of the titles in the catalog only.
+// servers have something new for, from the catalog only: it is called by
+// the poll, which must not wait for TMDB. A title the catalog lacks is left
+// to the import job (SuggestImportLoop), which imports it and then makes
+// its suggestions.
 func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID int64) {
+	if s.suggestTitles(ctx, log, userID, false) {
+		s.suggestMu.Lock()
+		if s.suggestUsers == nil {
+			s.suggestUsers = map[int64]bool{}
+		}
+		s.suggestUsers[userID] = true
+		s.suggestMu.Unlock()
+		select {
+		case s.suggestNudgeChan() <- struct{}{}:
+		default: // a nudge is waiting already
+		}
+	}
+}
+
+func (s *Service) suggestNudgeChan() chan struct{} {
+	s.suggestOnce.Do(func() { s.suggestNudge = make(chan struct{}, 1) })
+	return s.suggestNudge
+}
+
+// SuggestImportLoop is the import job of the suggestions: it imports the
+// titles the users' media servers have something new for and the catalog
+// lacks, then makes their suggestions. It runs until ctx is done.
+func (s *Service) SuggestImportLoop(ctx context.Context, log *slog.Logger) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.suggestNudgeChan():
+			s.ImportForSuggestions(ctx, log)
+		}
+	}
+}
+
+// ImportForSuggestions is one round of the import job (SuggestImportLoop),
+// for the users SuggestPending left titles to.
+func (s *Service) ImportForSuggestions(ctx context.Context, log *slog.Logger) {
+	s.suggestMu.Lock()
+	users := s.suggestUsers
+	s.suggestUsers = nil
+	s.suggestMu.Unlock()
+	for userID := range users {
+		if ctx.Err() != nil {
+			return
+		}
+		s.suggestTitles(ctx, log, userID, true)
+	}
+}
+
+// suggestTitles makes the suggestions of the user's titles with something
+// new from the media servers. With imports, a title the catalog lacks is
+// imported first; a title that can't be imported now is tried again next
+// time, and after an import that fails for every title (no TMDB key, TMDB
+// down) the round imports nothing more. Without, such titles are skipped
+// and the answer says whether there were any.
+func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID int64, imports bool) (missing bool) {
 	keys, err := s.Store.PendingSuggestTitles(ctx, userID)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Error("suggestions: the titles", "user_id", userID, "err", err)
 		}
-		return
+		return false
 	}
-	importing := true
+	importing := imports
 	for _, k := range keys {
 		if ctx.Err() != nil {
-			return
+			return missing
 		}
 		t, err := s.Store.TitleByTMDB(ctx, k.Type, k.TMDBID)
 		if errors.Is(err, store.ErrNotFound) {
 			if !importing {
+				missing = true
 				continue
 			}
 			if k.Type == store.TitleTypeSeries {
@@ -198,6 +258,7 @@ func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID i
 			log.Error("suggestions", "user_id", userID, "title_id", t.ID, "err", err)
 		}
 	}
+	return missing
 }
 
 // resuggest brings the user's suggestions for a title in line with a change
@@ -248,6 +309,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 
 	// The list.
 	var list *store.Suggestion
+	waiting := false
 	if typ == store.TitleTypeSeries {
 		refs, err := s.Store.EpisodeRefsOf(ctx, []int64{t.ID})
 		if err != nil {
@@ -261,7 +323,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 		if err != nil {
 			return err
 		}
-		list = proposeSeries(f, entry, removedAt, refs[t.ID], ticked[t.ID], slices.Contains(endedStatuses, info.Status), now)
+		list, waiting = proposeSeries(f, entry, removedAt, refs[t.ID], ticked[t.ID], slices.Contains(endedStatuses, info.Status), now)
 	} else {
 		list = proposeMovie(f, entry, removedAt)
 	}
@@ -332,8 +394,9 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 	}, now); err != nil {
 		return err
 	}
-	// What was new is done, except a rating that waits for a status.
-	return s.Store.ClearSuggestEvents(ctx, f, true, same || own)
+	// What was new is done, except episodes the catalog can't tick yet (a
+	// season it hasn't got) and a rating that waits for a status.
+	return s.Store.ClearSuggestEvents(ctx, f, !waiting, same || own)
 }
 
 // TitleSuggestions are the user's open suggestions for a title in the

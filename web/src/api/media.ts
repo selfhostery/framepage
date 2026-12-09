@@ -228,7 +228,7 @@ export function useApplySuggestions() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (answers: { accept?: SuggestionRef[]; decline?: SuggestionRef[] }) => api<SuggestionsApplied>('/me/media/suggestions/apply', post(answers)),
-    onSettled: () => Promise.all([bellKey, ['movie'], ['series'], ['season'], ['list']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+    onSettled: () => Promise.all([bellKey, ['movie'], ['series'], ['season'], ['list'], ['search']].map((queryKey) => qc.invalidateQueries({ queryKey }))),
   })
 }
 

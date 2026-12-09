@@ -91,7 +91,7 @@ func TestProposeSeries(t *testing.T) {
 		{"removed after the plays", plex([2]int{1, 1}), nil, nil, false, played.Add(time.Minute), "", nil},
 		{"an episode the catalog lacks", plex([2]int{3, 1}), nil, nil, false, time.Time{}, "", nil},
 	} {
-		got := proposeSeries(tc.f, tc.entry, tc.removed, eps, tc.ticked, tc.ended, now)
+		got, _ := proposeSeries(tc.f, tc.entry, tc.removed, eps, tc.ticked, tc.ended, now)
 		if (got == nil) != (tc.status == "") || (got != nil && (got.Status != tc.status || !slices.Equal(got.Episodes, tc.ids))) {
 			t.Errorf("%s: got %+v, want %q %v", tc.name, got, tc.status, tc.ids)
 		}
@@ -100,13 +100,20 @@ func TestProposeSeries(t *testing.T) {
 	// An episode the catalog doesn't know as aired is not ticked (ticking it
 	// by hand is refused too); it moves the series to Watching all the same.
 	unaired := append(slices.Clone(eps), store.EpisodeRef{ID: 23, SeasonNumber: 2, Number: 3})
-	if got := proposeSeries(plex([2]int{2, 3}), entryWith(store.StatusPlanning), time.Time{}, unaired, nil, false, now); got == nil ||
-		got.Status != store.StatusWatching || len(got.Episodes) != 0 {
-		t.Errorf("not aired: got %+v, want Watching with nothing ticked", got)
+	if got, waiting := proposeSeries(plex([2]int{2, 3}), entryWith(store.StatusPlanning), time.Time{}, unaired, nil, false, now); got == nil ||
+		got.Status != store.StatusWatching || len(got.Episodes) != 0 || !waiting {
+		t.Errorf("not aired: got %+v (waiting %v), want Watching with nothing ticked, waiting", got, waiting)
 	}
-	if got := proposeSeries(plex([2]int{1, 1}, [2]int{2, 3}), entryWith(store.StatusWatching), time.Time{}, unaired, nil, false, now); got == nil ||
-		!slices.Equal(got.Episodes, []int64{11}) {
-		t.Errorf("aired and not aired: got %+v, want episode 11 only", got)
+	if got, waiting := proposeSeries(plex([2]int{1, 1}, [2]int{2, 3}), entryWith(store.StatusWatching), time.Time{}, unaired, nil, false, now); got == nil ||
+		!slices.Equal(got.Episodes, []int64{11}) || !waiting {
+		t.Errorf("aired and not aired: got %+v (waiting %v), want episode 11 only, waiting", got, waiting)
+	}
+	// An episode the catalog lacks (a season it hasn't got yet) waits too; a ticked one doesn't.
+	if _, waiting := proposeSeries(plex([2]int{3, 1}), nil, time.Time{}, eps, nil, false, now); !waiting {
+		t.Error("an episode the catalog lacks: not waiting")
+	}
+	if _, waiting := proposeSeries(plex([2]int{1, 1}), entryWith(store.StatusWatching), time.Time{}, eps, ticked(11), false, now); waiting {
+		t.Error("an episode already ticked: waiting")
 	}
 }
 

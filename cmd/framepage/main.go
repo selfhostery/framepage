@@ -217,6 +217,19 @@ func run() error {
 		stopSync()
 		<-syncDone
 	}()
+	// Imports the titles the media servers have something new for and the
+	// catalog lacks, then makes their suggestions, so the poll never waits
+	// for TMDB. Stopped, and waited for, before the database closes.
+	importCtx, stopImports := context.WithCancel(ctx)
+	importsDone := make(chan struct{})
+	go func() {
+		defer close(importsDone)
+		svc.SuggestImportLoop(importCtx, log)
+	}()
+	defer func() {
+		stopImports()
+		<-importsDone
+	}()
 
 	srv := &http.Server{
 		Addr: cfg.Addr,

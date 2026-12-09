@@ -324,6 +324,7 @@ export function useAddToList(lang: Language) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['list'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
+      void qc.invalidateQueries({ queryKey: bellKey })
       void qc.invalidateQueries({ queryKey: ['movie'] })
       void qc.invalidateQueries({ queryKey: ['series'] })
     },
@@ -420,6 +421,8 @@ function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['season'] })
   void qc.invalidateQueries({ queryKey: ['list'] })
   void qc.invalidateQueries({ queryKey: ['search'] })
+  // Adding, removing or restoring may change the suggestions from Plex.
+  void qc.invalidateQueries({ queryKey: bellKey })
 }
 
 /** Removes a movie from the list; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */

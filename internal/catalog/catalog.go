@@ -227,6 +227,11 @@ type Service struct {
 
 	nudgeOnce sync.Once
 	nudge     chan struct{} // see RatingsNudge
+
+	suggestMu    sync.Mutex
+	suggestUsers map[int64]bool // users with titles for the import job, see SuggestPending
+	suggestOnce  sync.Once
+	suggestNudge chan struct{}
 }
 
 // errWrongAnswer marks a TMDB answer about another movie than the one asked

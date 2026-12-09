@@ -538,16 +538,38 @@ func TestNoSuggestionsForABlockedUser(t *testing.T) {
 		}
 		return n
 	}
-	env.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), userID)
+	env.suggestPending(userID)
 	if n := count(); n != 0 {
 		t.Fatalf("a blocked user got %d suggestions", n)
 	}
 	if _, err := env.db.Exec(`UPDATE users SET blocked_at = NULL`); err != nil {
 		t.Fatal(err)
 	}
-	env.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), userID)
+	env.suggestPending(userID)
 	if n := count(); n != 1 {
 		t.Fatalf("unblocked: %d suggestions, want 1", n)
+	}
+}
+
+func TestThePollLeavesImportsToTheImportJob(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 9, 1, 20, 0, 0, 0, time.UTC))
+	resp := anna.do(t, http.MethodPost, "/api/me/media/sync", nil)
+	expectStatus(t, resp, http.StatusAccepted)
+	resp.Body.Close()
+	// The sync and its poll don't ask TMDB: Arrival isn't in the catalog yet.
+	env.media.SyncDue(context.Background(), slog.New(slog.DiscardHandler), time.Hour)
+	var n int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM titles WHERE tmdb_id = ?`, arrivalID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if g := bell(t, anna); n != 0 || g.Count != 0 {
+		t.Fatalf("after the poll: %d titles, the bell %+v", n, g)
+	}
+	// The import job imports it and makes the suggestion.
+	env.movies.ImportForSuggestions(context.Background(), slog.New(slog.DiscardHandler))
+	if g := bell(t, anna); g.Count != 1 {
+		t.Fatalf("after the import job: %+v", g)
 	}
 }
 
@@ -563,7 +585,8 @@ func TestNoPlexTokenInTheSuggestionsOrTheirLog(t *testing.T) {
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyBB101, 0, at)
 	env.syncNow(t, anna)
 	var logged bytes.Buffer
-	env.movies.SuggestPending(context.Background(), slog.New(slog.NewTextHandler(&logged, nil)), userID)
+	env.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), userID)
+	env.movies.ImportForSuggestions(context.Background(), slog.New(slog.NewTextHandler(&logged, nil)))
 	if logged.Len() == 0 {
 		t.Fatal("the title that can't be imported was not logged")
 	}

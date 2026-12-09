@@ -581,6 +581,7 @@ test.describe('media servers', () => {
     await connectPlex(page)
     const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
     const waiting = async () => ((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count
+    const suggestionsOf = async () => ((await (await page.request.get(`/api/movies/${movieId(TOTAL_RECALL)}`)).json()) as { suggestions: unknown[] }).suggestions
     const entry = async () => ((await (await page.request.get(`/api/movies/${movieId(TOTAL_RECALL)}`)).json()) as { entry: { status: string; rating: number | null } | null }).entry
     const syncNow = async () => {
       await page.goto('/settings')
@@ -596,8 +597,10 @@ test.describe('media servers', () => {
 
     // The bell in the top bar counts it (with what earlier tests left in Plex), and its list opens the movie.
     const bellNamed = (count: number) => page.getByRole('banner').getByRole('button', { name: count === 0 ? 'Notifications' : `Notifications, ${count} waiting`, exact: true })
+    // The import job brings Total Recall into the catalog right after the sync.
+    await expect.poll(async () => (await suggestionsOf()).length, { timeout: 15_000 }).toBeGreaterThan(0)
     const count = await waiting()
-    expect(count).toBeGreaterThan(0)
+    await page.reload()
     const bell = bellNamed(count)
     await expect(bell).toBeVisible()
     await bell.click()
@@ -616,7 +619,9 @@ test.describe('media servers', () => {
     await expect(page.getByText('Accepted.')).toBeVisible()
     await expect(suggestion).toHaveCount(0)
     await expect.poll(entry).toMatchObject({ status: 'completed', rating: null })
-    await expect(bellNamed(count - 1)).toBeVisible()
+    const left = await waiting()
+    expect(left).toBeLessThan(count)
+    await expect(bellNamed(left)).toBeVisible()
 
     // Rated 8 in Plex: "Copy?". No thanks, and a new sync doesn't bring it back.
     expect((await fake('rate', { server: 'home', account: 'owner', key: '7', rating: 8, at: at + 60 })).status()).toBe(204)
@@ -661,5 +666,37 @@ test.describe('media servers', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.keyboard.press('Escape')
     await expect(phoneBell).toBeFocused()
+  })
+
+  test('episodes watched in Plex come as one suggestion on the series page; Accept ticks them', async ({ page }) => {
+    await freshAccount(page, 'plexBadge')
+    await connectPlex(page)
+    const id = seriesPath(SEVERANCE).replace('/series/', '')
+    await addToList(page, SEVERANCE, 'planning', true)
+    const planned = await page.request.patch(`/api/list/${id}`, { data: { status: 'planning' }, headers: JSON_HEADERS })
+    expect(planned.status()).toBe(200)
+    type SeriesBody = { entry: { status: string } | null; progress: { watched: number } | null; suggestions: unknown[] }
+    const series = async () => (await (await page.request.get(`/api/series/${id}`)).json()) as SeriesBody
+
+    // Episode 1 of season 1 played to the end in Plex.
+    const at = Date.UTC(2026, 5, 2, 20, 0) / 1000
+    expect((await page.request.post(`${TMDB_FAKE_URL}/fake/plex/play`, { data: { server: 'home', account: 'owner', key: '18', at } })).status()).toBe(204)
+    await syncAgain(page)
+    await expect.poll(async () => (await series()).suggestions.length, { timeout: 15_000 }).toBeGreaterThan(0)
+
+    // Nothing changed by itself.
+    const before = await series()
+    expect(before.entry?.status).toBe('planning')
+    expect(before.progress?.watched ?? 0).toBe(0)
+    await page.goto(seriesPath(SEVERANCE))
+    const suggestion = mineOf(page).getByRole('group', { name: 'Suggestion from Plex' })
+    await expect(suggestion).toContainText('Plan to watch → Watching, tick episode 1 of season 1?')
+    await suggestion.getByRole('button', { name: 'Accept' }).click()
+    await expect(page.getByText('Accepted.')).toBeVisible()
+    await expect(suggestion).toHaveCount(0)
+    await expect.poll(async () => {
+      const s = await series()
+      return `${s.entry?.status} ${s.progress?.watched}`
+    }).toBe('watching 1')
   })
 })

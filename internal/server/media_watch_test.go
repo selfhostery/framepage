@@ -95,6 +95,13 @@ func (e *testEnv) syncNow(t *testing.T, c *client) {
 	expectStatus(t, resp, http.StatusAccepted)
 	resp.Body.Close()
 	e.media.SyncDue(context.Background(), slog.New(slog.DiscardHandler), time.Hour)
+	e.movies.ImportForSuggestions(context.Background(), slog.New(slog.DiscardHandler))
+}
+
+// suggestPending makes a user's suggestions as the poll and the import job do.
+func (e *testEnv) suggestPending(userID int64) {
+	e.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), userID)
+	e.movies.ImportForSuggestions(context.Background(), slog.New(slog.DiscardHandler))
 }
 
 // poll runs the five-minute poll, as if five minutes had passed.
@@ -102,6 +109,7 @@ func (e *testEnv) poll(t *testing.T) {
 	t.Helper()
 	e.advance(5 * time.Minute)
 	e.media.PollDue(context.Background(), slog.New(slog.DiscardHandler))
+	e.movies.ImportForSuggestions(context.Background(), slog.New(slog.DiscardHandler))
 }
 
 func f64(v float64) *float64 { return &v }
