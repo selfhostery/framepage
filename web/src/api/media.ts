@@ -261,6 +261,8 @@ export interface SuggestionRow extends Suggestion {
   current: { status: Status | null; rating: number | null }
   library: string | null
   removedAt: string | null
+  /** How far the movie was played in Plex, in percent; null when no play is in progress. */
+  progress: number | null
 }
 
 /** One page of the sync screen. */
@@ -295,9 +297,11 @@ const SYNC_PAGE = 500
  * it until the user answers (`snapshot` changes then), so the list doesn't
  * fill up while the user looks at it. From Framepage's database only.
  */
-export function useSyncScreen(lang: Language, filters: SyncFilters, snapshot: number, asOf: string | null) {
+export function useSyncScreen(lang: Language, filters: SyncFilters, snapshot: number, asOf: string | null, enabled = true) {
   return useInfiniteQuery({
     queryKey: [...syncKey, lang, snapshot, filters],
+    // Not until the interface speaks the account's language: no list in the wrong one first.
+    enabled,
     // The first page reads as of asOf (null: now); the next ones as of the first.
     initialPageParam: { offset: 0, asOf },
     queryFn: async ({ pageParam }) => {

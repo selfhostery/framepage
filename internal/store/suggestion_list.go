@@ -68,6 +68,9 @@ type SuggestionRow struct {
 	RemovedAt time.Time
 	// EpisodeNumbers are the episodes to tick by season and number, in order.
 	EpisodeNumbers [][2]int
+	// Progress is how far the movie was played in Plex, in percent, for a
+	// play in progress (the newest one); nil when there is none.
+	Progress *int
 }
 
 // SuggestionPage is one page of the sync screen.
@@ -180,7 +183,13 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_accounts ma ON ma.id = la.account_id
 					WHERE la.server_id = mi.server_id AND la.library_key = mi.library_key AND ma.user_id = g.user_id)
 			ORDER BY l.title LIMIT 1), ''),
-		(SELECT removed_at FROM list_removals r WHERE r.user_id = g.user_id AND r.title_id = g.title_id)
+		(SELECT removed_at FROM list_removals r WHERE r.user_id = g.user_id AND r.title_id = g.title_id),
+		(SELECT MIN(MAX(st.view_offset * 100 / st.duration, 0), 100)
+			FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+				JOIN media_items i ON i.id = st.item_id
+			WHERE t.type = 'movie' AND a.user_id = g.user_id AND i.type = 'movie' AND i.tmdb_id = t.tmdb_id AND `+matchedItem+`
+				AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
+			ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id LIMIT 1)
 		FROM media_suggestions g LEFT JOIN media_servers sv ON sv.id = g.server_id`+strings.TrimPrefix(where, ` FROM media_suggestions g`)+`
 		ORDER BY CASE `+suggestionGroupSQL+` WHEN 'add' THEN 0 WHEN 'status' THEN 1 WHEN 'episodes' THEN 2 ELSE 3 END,
 			g.event_at DESC, g.id DESC
@@ -192,7 +201,8 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 		var r SuggestionRow
 		var rating sql.NullInt64
 		var removed sql.NullString
-		sg, err := scanSuggestion(rows, &r.Group, &r.EntryStatus, &rating, &r.Library, &removed)
+		var progress sql.NullInt64
+		sg, err := scanSuggestion(rows, &r.Group, &r.EntryStatus, &rating, &r.Library, &removed, &progress)
 		if err != nil {
 			rows.Close()
 			return p, err
@@ -201,6 +211,10 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 		if rating.Valid {
 			v := int(rating.Int64)
 			r.EntryRating = &v
+		}
+		if progress.Valid {
+			v := int(progress.Int64)
+			r.Progress = &v
 		}
 		if removed.Valid {
 			if r.RemovedAt, err = parseTime(removed.String); err != nil {

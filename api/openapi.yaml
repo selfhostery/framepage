@@ -694,6 +694,7 @@ paths:
                     current: { status: null, rating: null }
                     library: Movies
                     removedAt: null
+                    progress: null
                   - id: 13
                     version: 1
                     kind: rating
@@ -705,6 +706,7 @@ paths:
                     current: { status: null, rating: null }
                     library: Movies
                     removedAt: null
+                    progress: null
                 next: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
@@ -3906,7 +3908,7 @@ components:
     SuggestionRow:
       description: A suggestion as the sync screen shows it (`Suggestion` with its title and what the user has now).
       type: object
-      required: [id, version, kind, server, eventAt, group, title, current, library, removedAt]
+      required: [id, version, kind, server, eventAt, group, title, current, library, removedAt, progress]
       additionalProperties: false
       properties:
         id: { type: integer }
@@ -3946,6 +3948,7 @@ components:
             rating: { $ref: "#/components/schemas/Rating" }
         library: { type: [string, "null"], description: "The title's library on `server`; `null` when unknown." }
         removedAt: { type: [string, "null"], format: date-time, description: "When the user removed the title from the list (a newer play suggests adding it again)." }
+        progress: { type: [integer, "null"], minimum: 0, maximum: 100, description: "How far the movie was played in Plex, in percent, when a play is in progress; null when not (and for series)." }
 
     SuggestionAnswers:
       type: object

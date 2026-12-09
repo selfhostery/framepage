@@ -218,6 +218,9 @@ type suggestionRowJSON struct {
 	// RemovedAt: when the user removed the title from the list (a newer play
 	// suggests adding it again); null when not.
 	RemovedAt *time.Time `json:"removedAt"`
+	// Progress: how far the movie was played in Plex, in percent, when a
+	// play is in progress; null when not.
+	Progress *int `json:"progress"`
 }
 
 // suggestionNowJSON is what the user has now: the status (null when the
@@ -338,7 +341,7 @@ func (s *server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 		j := suggestionRowJSON{suggestionJSON: toSuggestionsJSON([]catalog.SuggestionView{v})[0], Group: row.Group,
 			Title:   bellTitleJSON{ID: row.Title.PublicID, Type: row.Title.Type, Title: tx.Title, Year: row.Title.Year, PosterPath: tx.PosterPath},
 			Current: suggestionNowJSON{Status: nullString(row.EntryStatus), Rating: ratingFromHalves(row.EntryRating)},
-			Library: nullString(row.Library)}
+			Library: nullString(row.Library), Progress: row.Progress}
 		if !row.RemovedAt.IsZero() {
 			at := row.RemovedAt
 			j.RemovedAt = &at

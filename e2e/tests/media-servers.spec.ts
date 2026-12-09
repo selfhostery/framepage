@@ -758,7 +758,9 @@ test.describe('media servers', () => {
     for (const r of [arrival, arrivalRating, inception, severance, row(/^Interstellar/)]) await expect(r).not.toBeChecked()
     await expect(page.getByRole('heading', { name: /^Add to your list/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /^Ratings/ })).toBeVisible()
-    await expect(page.getByText('Comes with adding it to your list.')).toBeVisible()
+    await expect(page.getByText('A rating needs the title in your list: tick its row above too, or copy the rating once it is there.')).toBeVisible()
+    // A movie started in Plex says how far.
+    await expect(inception).toHaveAccessibleName(/Started Jul 1, 2026 · 40% in Plex$/)
     const bar = page.getByText('Nothing selected')
     await expect(bar).toBeVisible()
     await expect(page.getByText('5 unticked will be declined')).toBeVisible()
@@ -778,6 +780,17 @@ test.describe('media servers', () => {
     await expect(inception).toHaveCount(0)
     await page.getByRole('combobox', { name: 'Library' }).selectOption({ label: 'All libraries' })
     await expect(arrival).toBeVisible()
+
+    // A tick the filters hide is said, and Clear all takes it away too.
+    await arrival.check()
+    await page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Series' }).click()
+    await expect(arrival).toHaveCount(0)
+    await expect(page.getByText('Add 1', { exact: true })).toBeVisible()
+    await expect(page.getByText(/including 1 hidden by the filters$/)).toBeVisible()
+    await page.getByRole('button', { name: 'Clear all' }).click()
+    await expect(page.getByText('Nothing selected')).toBeVisible()
+    await page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'All' }).click()
+    await expect(arrival).not.toBeChecked()
 
     // The group's tick, Select all and Clear all.
     const ratings = page.getByRole('checkbox', { name: /^Ratings/ })
@@ -817,24 +830,33 @@ test.describe('media servers', () => {
     // Later: from the bell; what is left unticked stays. Interstellar comes back with a new play.
     expect((await fake('play', { server: 'home', account: 'owner', key: '7', at: at + 3600 })).status()).toBe(204) // Total Recall
     expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 3660 })).status()).toBe(204)
+    expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 3690 })).status()).toBe(204) // Severance 1×1 again
     await syncAgain(page)
-    await expect.poll(async () => ((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count, { timeout: 15_000 }).toBe(2)
+    await expect.poll(async () => ((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count, { timeout: 15_000 }).toBe(3)
     await page.goto('/')
     await bell.click()
-    await list.getByRole('link', { name: /^Plex: 2 titles with suggestions/ }).click()
+    await list.getByRole('link', { name: /^Plex: 3 titles with suggestions/ }).click()
     await expect(page).toHaveURL(/\/media\/sync$/)
     await expect(page.getByText('rows you leave unticked stay here until you decide')).toBeVisible()
     await expect(page.getByText('Unticked rows stay open')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeDisabled()
     await row(/^Total Recall/).check()
+    await row(/^Severance/).check()
+    // Episode 2 is watched meanwhile: Severance's row changes, and the one shown is not applied.
+    expect((await fake('play', { server: 'home', account: 'owner', key: '19', at: at + 3720 })).status()).toBe(204)
+    await syncAgain(page)
     await page.getByRole('button', { name: 'Sync', exact: true }).click()
-    await expect(page.getByText('Synced: added 1.')).toBeVisible()
+    await expect(page.getByText('Synced: added 1. 1 suggestion changed meanwhile: have another look.')).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Not applied' })).toHaveText(/: Severance\. They are marked below\./)
+    await expect(row(/^Severance \(2022\) Series Changed meanwhile: not applied Not in your list Watching , tick episodes /)).not.toBeChecked()
     await expect(row(/^Interstellar/)).toBeVisible()
     await expect(row(/^Total Recall/)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Got it' }).click()
+    await expect(page.getByText(/^Not applied/)).toHaveCount(0)
 
     // Decline (the ticked rows) and Decline all (after a question).
     await page.getByRole('button', { name: 'Decline all' }).click()
-    const ask = page.getByRole('alertdialog', { name: 'Decline 1 suggestion?' }).or(page.getByRole('dialog', { name: 'Decline 1 suggestion?' }))
+    const ask = page.getByRole('alertdialog', { name: 'Decline all 2 suggestions?' }).or(page.getByRole('dialog', { name: 'Decline all 2 suggestions?' }))
     await expect(ask).toBeVisible()
     await ask.getByRole('button', { name: 'Decline all' }).click()
     await expect(page.getByText('All suggestions declined.')).toBeVisible()

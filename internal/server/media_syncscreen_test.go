@@ -28,6 +28,7 @@ type syncRowBody struct {
 	} `json:"current"`
 	Library   *string `json:"library"`
 	RemovedAt *string `json:"removedAt"`
+	Progress  *int    `json:"progress"`
 }
 
 type syncPageBody struct {
@@ -180,10 +181,10 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	}
 	arrival := rowOf(t, p, pidOf(arrivalID), "list")
 	if arrival.Status != "completed" || arrival.Current.Status != nil || arrival.Library == nil || *arrival.Library != "Movies" ||
-		arrival.Server == nil || *arrival.Server != "Example Home" || arrival.Title.Title == "" || arrival.RemovedAt != nil {
+		arrival.Server == nil || *arrival.Server != "Example Home" || arrival.Title.Title == "" || arrival.RemovedAt != nil || arrival.Progress != nil {
 		t.Fatalf("Arrival: %+v", arrival)
 	}
-	if r := rowOf(t, p, pidOf(inceptionID), "list"); r.Status != "watching" {
+	if r := rowOf(t, p, pidOf(inceptionID), "list"); r.Status != "watching" || r.Progress == nil || *r.Progress != 40 {
 		t.Fatalf("Inception: %+v", r)
 	}
 	if r := rowOf(t, p, pidOf(arrivalID), "rating"); string(r.Rating) != "8" || r.Current.Rating != nil {

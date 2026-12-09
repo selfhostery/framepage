@@ -25,7 +25,7 @@ import { STATUS_TEXT } from '../lib/status'
 import { episodesText } from '../lib/suggestions'
 import { selectedTotals, sumText, type Picked } from '../lib/syncScreen'
 import { useDebounced } from '../lib/useDebounced'
-import { useLocale } from '../lib/useLocale'
+import { useAccountLocale, useLocale } from '../lib/useLocale'
 import { useToast } from '../lib/toast'
 import { cn } from '../lib/utils'
 
@@ -70,8 +70,10 @@ export function SyncPage() {
   const [snapshot, setSnapshot] = useState(0)
   const [picked, setPicked] = useState<Map<number, Picked>>(() => new Map())
   const [askingAll, setAskingAll] = useState(false)
+  // The rows the last answer couldn't apply: named above the list and marked in it.
+  const [stale, setStale] = useState<{ ids: Set<number>; names: string[] } | null>(null)
 
-  const screen = useSyncScreen(lang, { ...filters, q }, snapshot, asOf)
+  const screen = useSyncScreen(lang, { ...filters, q }, snapshot, asOf, useAccountLocale() !== null)
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = screen
   // Every page of what matches: the ticks of a group and "Select all" act on all of it.
   // After a page failed, only Retry asks again.
@@ -132,6 +134,13 @@ export function SyncPage() {
     setSnapshot((n) => n + 1)
   }
   const skippedNote = (n: number) => (n > 0 ? ` ${t('sync.skipped', { count: n, n: number.format(n) })}` : '')
+  /** Keeps what wasn't applied in view: the titles above the list, the rows marked. */
+  const keepSkipped = (skipped: { id: number }[]) => {
+    if (skipped.length === 0) return setStale(null)
+    const ids = new Set(skipped.map((s) => s.id))
+    const names = [...new Set(rows.filter((r) => ids.has(r.id)).map((r) => r.title.title))]
+    setStale({ ids, names })
+  }
 
   const sync = () => {
     answers.mutate(first ? { accept: refs(), declineRest: true, asOf: head?.asOf } : { accept: refs() }, {
@@ -143,6 +152,7 @@ export function SyncPage() {
           r.declined > 0 && t('sync.done.declined', { n: number.format(r.declined) }),
         ].filter(Boolean)
         toast.show((parts.length > 0 ? t('sync.done', { what: parts.join(', ') }) : `${t('sync.doneNothing')}.`) + skippedNote(r.skipped.length))
+        keepSkipped(r.skipped)
         reread()
       },
     })
@@ -158,6 +168,7 @@ export function SyncPage() {
               n: number.format(r.declined),
             }) + skippedNote(r.skipped.length),
           )
+          keepSkipped(r.skipped)
           reread()
         },
       },
@@ -169,12 +180,16 @@ export function SyncPage() {
       {
         onSuccess: () => {
           toast.show(t('sync.allDeclined'))
+          setStale(null)
           reread()
         },
       },
     )
   }
 
+  // Ticked rows the filters hide now: Clear all takes them away too, so say they are there.
+  const shownIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows])
+  const hidden = complete && !screen.isPlaceholderData ? [...picked.keys()].filter((id) => !shownIds.has(id)).length : 0
   const filtered = filters.type !== null || filters.server !== null || q.trim() !== ''
   const reading = head?.reading ?? false
   const empty = head !== undefined && !reading && total === 0
@@ -254,15 +269,30 @@ export function SyncPage() {
               <Button variant="ghost" size="sm" disabled={!complete || rows.length === 0} onClick={() => toggle(rows, true)}>
                 {t('sync.selectAll')}
               </Button>
-              <Button variant="ghost" size="sm" disabled={!complete || rows.length === 0} onClick={() => toggle(rows, false)}>
+              <Button variant="ghost" size="sm" disabled={picked.size === 0} onClick={() => setPicked(new Map())}>
                 {t('sync.clearAll')}
               </Button>
             </div>
           </div>
+          {stale && stale.names.length > 0 && (
+            <div role="status" className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-amber/60 bg-amber/10 px-4 py-3 text-sm">
+              <p>
+                {t('sync.staleNote', {
+                  names:
+                    stale.names.length > 3
+                      ? t('sync.namesMore', { names: stale.names.slice(0, 3).join(', '), count: stale.names.length - 3, n: number.format(stale.names.length - 3) })
+                      : stale.names.join(', '),
+                })}
+              </p>
+              <Button variant="ghost" size="sm" onClick={() => setStale(null)}>
+                {t('sync.staleDismiss')}
+              </Button>
+            </div>
+          )}
           {rows.length === 0 && complete && filtered ? (
             <p className="py-8 text-center text-muted">{t('sync.noMatch')}</p>
           ) : (
-            <Rows lines={lines} picked={picked} complete={complete} onToggle={toggle} onToggleRow={toggleRow} />
+            <Rows lines={lines} picked={picked} stale={stale?.ids} complete={complete} onToggle={toggle} onToggleRow={toggleRow} />
           )}
           {isFetchNextPageError && (
             <div className="flex flex-wrap items-center gap-3">
@@ -284,6 +314,7 @@ export function SyncPage() {
                       n: number.format(Math.max(total - picked.size, 0)),
                     })
                   : t('sync.staysOpen')}
+                {hidden > 0 && ` · ${t('sync.hiddenPicked', { count: hidden, n: number.format(hidden) })}`}
               </small>
             </div>
             <Button variant="secondary" disabled={picked.size === 0 || answers.isPending} onClick={decline}>
@@ -467,12 +498,14 @@ function Filters({
 function Rows({
   lines,
   picked,
+  stale,
   complete,
   onToggle,
   onToggleRow,
 }: {
   lines: Line[]
   picked: Map<number, Picked>
+  stale: Set<number> | undefined
   complete: boolean
   onToggle: (rows: SuggestionRow[], on: boolean) => void
   onToggleRow: (row: SuggestionRow, on: boolean) => void
@@ -517,7 +550,7 @@ function Rows({
             {l.kind === 'head' ? (
               <GroupHead group={l.group} rows={l.rows} picked={picked} complete={complete} first={v.index === 0} onToggle={onToggle} />
             ) : (
-              <Row row={l.row} last={l.last} on={picked.has(l.row.id)} onToggle={onToggleRow} />
+              <Row row={l.row} last={l.last} on={picked.has(l.row.id)} stale={stale?.has(l.row.id) ?? false} onToggle={onToggleRow} />
             )}
           </div>
         )
@@ -584,11 +617,13 @@ const Row = memo(function Row({
   row,
   last,
   on,
+  stale,
   onToggle,
 }: {
   row: SuggestionRow
   last: boolean
   on: boolean
+  stale: boolean
   onToggle: (row: SuggestionRow, on: boolean) => void
 }) {
   const { t } = useTranslation()
@@ -604,13 +639,14 @@ const Row = memo(function Row({
           })
         : t(row.status === 'completed' ? 'sync.watchedAt' : 'sync.startedAt', {
             date: when,
-          })
+          }) + (row.progress !== null && row.status !== 'completed' ? ` · ${t('sync.inPlex', { percent: row.progress })}` : '')
   const notes = rowNotes(t, date, row)
   return (
     <label
       className={cn(
         'flex cursor-pointer items-start gap-3.5 border-x border-b border-line px-4 py-3.5 hover:bg-raised/50',
         on ? 'bg-amber/8' : 'bg-surface',
+        stale && 'border-l-4 border-l-amber',
         last && 'rounded-b-2xl',
       )}
     >
@@ -625,6 +661,7 @@ const Row = memo(function Row({
             <span className="ml-1 rounded-md bg-raised px-1.5 py-0.5 align-[1px] text-xs font-semibold text-muted">{t('sync.seriesTag')}</span>
           )}
         </span>
+        {stale && <span className="w-fit rounded-md bg-amber/20 px-2 py-0.5 text-xs font-bold text-accent-text">{t('sync.staleTag')}</span>}
         <Change row={row} />
         {notes.map((n) => (
           <span key={n} className="text-sm text-muted">
