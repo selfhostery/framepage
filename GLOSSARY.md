@@ -191,7 +191,7 @@ A personal key a User creates in Settings so an AI assistant can use their My li
 _Avoid_: API key, personal access token, session
 
 **Read only / Read and change**:
-The two permission levels of an Access token. Read only searches the Catalog and reads Titles and My list; Read and change also adds, changes and removes List entries.
+The two permission levels of an Access token. Read only searches the Catalog and reads Movies and the Movies in My list; Read and change also adds, changes and removes their List entries. Series are not available to assistants yet.
 _Avoid_: scope, role
 
 ### Watching on a media server
