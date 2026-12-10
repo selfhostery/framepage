@@ -43,6 +43,8 @@ function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeo
   const { t } = useTranslation()
   const locale = useLocale()
   const Heading = admin ? 'h1' : 'h2'
+  // The libraries sit one level under the page's heading.
+  const LibraryHeading = admin ? 'h2' : 'h3'
 
   const groups = new Map<string, { server: string; library: string; items: UnmatchedItem[] }>()
   for (const it of list.data?.items ?? []) {
@@ -89,13 +91,13 @@ function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeo
         const headingId = `unmatched-${key.replace('/', '-')}`
         return (
           <section key={key} aria-labelledby={headingId} className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <h2 id={headingId} className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-4 py-3 font-bold">
+            <LibraryHeading id={headingId} className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-4 py-3 font-bold">
               <Server aria-hidden="true" className="size-4 text-muted" />
               <span className="break-words">
                 {g.server} · {g.library}
               </span>
               <span className="font-medium text-muted">· {g.items.length}</span>
-            </h2>
+            </LibraryHeading>
             <ul className="divide-y divide-line">
               {g.items.map((it) => (
                 <Item key={it.id} item={it} />

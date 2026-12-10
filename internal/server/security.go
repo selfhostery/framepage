@@ -145,9 +145,13 @@ func (a *signInAttempt) giveBack() {
 // attempt is given back to the address (its other failures stay: someone else
 // may be guessing from the same place). A wrong password needs nothing: it is
 // already counted.
+// Also done when the request's context is cancelled by now: the right
+// password must not leave the e-mail locked.
 func (a *signInAttempt) succeeded() error {
-	if err := a.s.Store.ClearLoginAttempts(a.ctx, a.emailKey); err != nil {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(a.ctx), 5*time.Second)
+	defer cancel()
+	if err := a.s.Store.ClearLoginAttempts(cctx, a.emailKey); err != nil {
 		return err
 	}
-	return a.s.Store.ReleaseLoginAttempt(a.ctx, a.ipKey, a.limit*ipLimitFactor)
+	return a.s.Store.ReleaseLoginAttempt(cctx, a.ipKey, a.limit*ipLimitFactor)
 }

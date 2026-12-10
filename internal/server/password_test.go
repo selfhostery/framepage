@@ -129,6 +129,27 @@ func TestChangePasswordValidation(t *testing.T) {
 	expectStatus(t, env.newClient().login(t, "anna@example.com", old), http.StatusOK)
 }
 
+// The CSRF guard covers it: a cross-site request or one without JSON changes nothing.
+func TestChangePasswordGuarded(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	old := newPassword()
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", old)
+	other := env.newClient()
+	expectStatus(t, other.login(t, "anna@example.com", old), http.StatusOK)
+	body := map[string]string{"currentPassword": old, "newPassword": newPassword()}
+
+	expectError(t, anna.doWith(t, http.MethodPost, "/api/me/password", body, map[string]string{"Origin": "https://evil.example.com"}),
+		http.StatusForbidden, "cross_site")
+	expectError(t, anna.doWith(t, http.MethodPost, "/api/me/password", body, map[string]string{"Content-Type": ""}),
+		http.StatusUnsupportedMediaType, "json_required")
+
+	// Nothing changed: no session ended and the old password still signs in.
+	getMe(t, anna)
+	getMe(t, other)
+	expectStatus(t, env.newClient().login(t, "anna@example.com", old), http.StatusOK)
+}
+
 func TestChangePasswordNeedsSignIn(t *testing.T) {
 	env := newTestEnv(t)
 	env.setupAdmin(t)

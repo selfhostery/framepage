@@ -59,7 +59,8 @@ export function SettingsPage() {
   const phone = useMediaQuery(PHONE)
   const location = useLocation()
   const navigate = useNavigate()
-  const { pathname } = location
+  // "/settings/security/" is the same section as "/settings/security".
+  const pathname = location.pathname.replace(/\/+$/, '')
   const active = SECTIONS.find((s) => pathname === s.path || pathname.startsWith(`${s.path}/`))
 
   if (!active && !phone) return <Navigate to={SECTIONS[0].path} replace />
@@ -83,7 +84,8 @@ export function SettingsPage() {
           onClick={(e) => {
             // Came from the list: step back in the history, so the browser's
             // "back" doesn't bring this section again afterwards.
-            if (!fromList) return
+            // A click with a modifier opens the list in a new tab or window, as any link.
+            if (!fromList || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
             e.preventDefault()
             void navigate(-1)
           }}

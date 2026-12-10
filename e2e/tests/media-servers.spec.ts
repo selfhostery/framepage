@@ -89,6 +89,7 @@ test.describe('media servers', () => {
     await s.getByRole('link', { name: 'View' }).click()
     await expect(page).toHaveURL(/\/settings\/media\/unmatched$/)
     await expect(page.getByRole('heading', { level: 2, name: 'Not matched' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: /^Example Home · Movies/ })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Media servers' })).toHaveAttribute('aria-current', 'page')
     const movies = page.getByRole('region', { name: /^Example Home · Movies/ })
     const items = movies.getByRole('listitem')

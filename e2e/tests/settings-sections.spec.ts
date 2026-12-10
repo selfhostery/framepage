@@ -114,6 +114,11 @@ test.describe('on a phone', () => {
     await page.getByRole('link', { name: 'Back to Settings' }).click()
     await expect(page).toHaveURL('/settings')
     await expect(list).toBeVisible()
+
+    // A trailing slash is the same section, with the same way back.
+    await page.goto('/settings/security/')
+    await expect(page.getByRole('region', { name: 'Change password' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to Settings' })).toBeVisible()
   })
 })
 
