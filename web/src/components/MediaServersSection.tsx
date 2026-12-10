@@ -1,11 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { CircleSlash, Link2, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
+import { CircleSlash, Link2, Lock, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../api/client'
 import {
   useBell,
   useCheckPlexSignIn,
+  useChoosePlexProfile,
   useDisconnectMediaAccount,
   useMedia,
   useRefreshMediaAccount,
@@ -14,8 +15,10 @@ import {
   type FirstRead,
   type MediaAccount,
   type MediaServer,
+  type PlexProfile,
   type PlexSignIn,
 } from '../api/media'
+import { copyText } from '../lib/copy'
 import { errorMessage } from '../lib/errors'
 import { useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useToast } from '../lib/toast'
@@ -24,8 +27,9 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Button } from './ui/Button'
 import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
+import { TextField } from './ui/TextField'
 
-/** How often the open sign-in dialog asks whether the user allowed Framepage on plex.tv. */
+/** How often the open sign-in dialog asks whether the code was entered on plex.tv/link. */
 const CHECK_EVERY_MS = 2000
 
 // Spelled out so TypeScript checks that every key exists.
@@ -53,8 +57,9 @@ function PlexMark() {
 }
 
 /**
- * Settings → Media servers: connecting a Plex account (sign-in on plex.tv in a
- * new tab, a dialog that waits for it), the servers and libraries it can open
+ * Settings → Media servers: connecting a Plex account (a code entered on
+ * plex.tv/link, then the Plex Home profile when there are several), the
+ * servers and libraries it can open
  * with their problems and their last sync, "Sync now", the items that are
  * not matched, and disconnecting. Everything shown comes from Framepage's
  * database; only the buttons ask Plex.
@@ -63,14 +68,8 @@ export function MediaServersSection() {
   const { t } = useTranslation()
   const media = useMedia()
   const [signingIn, setSigningIn] = useState(false)
-  // plex.tv's tab is opened in the click itself (a popup blocker lets only
-  // that through); the dialog sends it to plex.tv's page.
-  const tab = useRef<Window | null>(null)
-  const signIn = () => {
-    tab.current = window.open('', '_blank')
-    setSigningIn(true)
-  }
-  const own = media.data?.accounts.filter((a) => a.link === 'self') ?? []
+  const signIn = () => setSigningIn(true)
+  const own = media.data?.accounts ?? []
   const unmatched = media.data?.unmatched ?? 0
   const locale = useLocale()
   const number = new Intl.NumberFormat(locale)
@@ -149,7 +148,7 @@ export function MediaServersSection() {
         </div>
       )}
 
-      {signingIn && <SignInDialog tabRef={tab} onClose={() => setSigningIn(false)} />}
+      {signingIn && <SignInDialog onClose={() => setSigningIn(false)} />}
     </section>
   )
 }
@@ -178,7 +177,7 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
         <div className="min-w-48 flex-1">
           <h3 className="font-bold break-words">{t('media.account', { name: account.name })}</h3>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-            {account.linkedAt && <span>{t('media.signedIn', { date: date.format(new Date(account.linkedAt)) })}</span>}
+            <span>{t('media.signedIn', { date: date.format(new Date(account.linkedAt)) })}</span>
             {account.error === null && (
               <span role="status">
                 {busy
@@ -248,7 +247,7 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
       {asking && (
         <ConfirmDialog
           title={t('media.confirmTitle', { name: account.name })}
-          text={account.linkedUsers > 0 ? t('media.confirmShared', { count: account.linkedUsers }) : t('media.confirmText')}
+          text={t('media.confirmText')}
           confirmLabel={t('media.disconnect')}
           onCancel={() => setAsking(false)}
           onConfirm={() => {
@@ -365,18 +364,24 @@ function Problem({ title, text, children }: { title: string; text: string; child
 const FINAL = new Set(['pin_expired', 'pin_not_found', 'plex_account_taken'])
 
 /**
- * The sign-in: plex.tv opens in a new tab (opened at once in the click, so no
- * popup blocker stops it, then sent to plex.tv's page), and this dialog asks
- * every two seconds whether the user allowed Framepage there. A native modal
- * dialog keeps the focus inside; Escape and Cancel stop waiting.
+ * Connecting Plex, as a TV app does: plex.tv gives a short code, and whoever
+ * is signed in to the right Plex account enters it on plex.tv/link — the user,
+ * or the owner of the Plex Home their profile is in (the user sends them the
+ * code). The dialog asks every two seconds whether it was entered. When that
+ * account's Plex Home has other profiles, the user then says who they are
+ * (with the profile's PIN when it has one). A native modal dialog keeps the
+ * focus inside; Escape and Cancel stop waiting.
  */
-function SignInDialog({ tabRef, onClose }: { tabRef: RefObject<Window | null>; onClose: () => void }) {
+function SignInDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const toast = useToast()
   const ref = useRef<HTMLDialogElement>(null)
+  const codeRef = useRef<HTMLElement>(null)
   const start = useStartPlexSignIn()
   const check = useCheckPlexSignIn()
+  const choose = useChoosePlexProfile()
   const [pin, setPin] = useState<PlexSignIn | null>(null)
+  const [profiles, setProfiles] = useState<PlexProfile[] | null>(null)
   const [final, setFinal] = useState<unknown>(null)
   const started = useRef(false)
   const checking = useRef(false)
@@ -391,24 +396,22 @@ function SignInDialog({ tabRef, onClose }: { tabRef: RefObject<Window | null>; o
     }
   }, [])
 
-  // Starts a sign-in and sends the tab (opened by the click) to plex.tv.
-  const begin = (tab: Window | null) => {
-    setFinal(null)
-    setPin(null)
-    start.mutate(undefined, {
-      onSuccess: (p) => {
-        setPin(p)
-        if (tab) {
-          tab.opener = null
-          tab.location.href = p.authUrl
-        }
-      },
-      onError: () => tab?.close(),
-    })
+  const connected = () => {
+    toast.show(t('media.connected'))
+    onClose()
   }
 
-  // The sign-in starts with the dialog, in the tab the click opened.
-  const beginNow = useEffectEvent(() => begin(tabRef.current))
+  const begin = () => {
+    setFinal(null)
+    setPin(null)
+    setProfiles(null)
+    check.reset()
+    choose.reset()
+    start.mutate(undefined, { onSuccess: setPin })
+  }
+
+  // The sign-in starts with the dialog.
+  const beginNow = useEffectEvent(begin)
   useEffect(() => {
     // Once, also when Strict Mode runs effects twice.
     if (started.current) return
@@ -421,10 +424,8 @@ function SignInDialog({ tabRef, onClose }: { tabRef: RefObject<Window | null>; o
     checking.current = true
     check.mutate(id, {
       onSuccess: (s) => {
-        if (s.state === 'linked') {
-          toast.show(t('media.connected'))
-          onClose()
-        }
+        if (s.state === 'linked') connected()
+        else if (s.state === 'choose_profile' && s.profiles) setProfiles(s.profiles)
       },
       onError: (e) => {
         if (e instanceof ApiError && FINAL.has(e.code)) setFinal(e)
@@ -439,12 +440,16 @@ function SignInDialog({ tabRef, onClose }: { tabRef: RefObject<Window | null>; o
     if (pin) ask(pin.id)
   })
   useEffect(() => {
-    if (!pin || final) return
+    if (!pin || profiles || final) return
     const timer = window.setInterval(tick, CHECK_EVERY_MS)
     return () => window.clearInterval(timer)
-  }, [pin, final])
+  }, [pin, profiles, final])
 
-  const problem = final ?? start.error ?? check.error
+  const copy = async () => {
+    if (pin && (await copyText(pin.code, codeRef.current))) toast.show(t('media.codeCopied'))
+  }
+
+  const problem = final ?? start.error ?? (profiles ? null : check.error)
   const problemText =
     problem instanceof ApiError && problem.code === 'pin_expired'
       ? t('media.pinExpired')
@@ -453,6 +458,7 @@ function SignInDialog({ tabRef, onClose }: { tabRef: RefObject<Window | null>; o
         : problem
           ? errorMessage(t, problem)
           : null
+  const restart = final || (start.isError && !pin)
 
   return (
     <dialog
@@ -465,40 +471,173 @@ function SignInDialog({ tabRef, onClose }: { tabRef: RefObject<Window | null>; o
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-surface p-6 text-text shadow-2xl backdrop:bg-black/55"
     >
       <h2 id="plex-signin-title" className="text-lg font-bold">
-        {t('media.signInTitle')}
+        {profiles && !final ? t('media.whoTitle') : t('media.signInTitle')}
       </h2>
-      <p className="mt-3">{t('media.signInText')}</p>
-      {/* The old PIN's page is no use once it expired or plex.tv failed. */}
-      {pin && !final && !check.isError && (
-        <p className="mt-2 text-sm text-muted">
-          {t('media.signInHint')}{' '}
-          <a href={pin.authUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-text underline">
-            {t('media.openPlex')}
-          </a>
+      {profiles && !final ? (
+        <ProfilePicker
+          profiles={profiles}
+          choose={choose}
+          onPick={(profileId, code) =>
+            pin &&
+            choose.mutate(
+              { id: pin.id, profileId, pin: code },
+              {
+                onSuccess: (s) => {
+                  if (s.state === 'linked') connected()
+                },
+                onError: (e) => {
+                  if (e instanceof ApiError && FINAL.has(e.code)) setFinal(e)
+                },
+              },
+            )
+          }
+          onCancel={onClose}
+        />
+      ) : (
+        <>
+          <p className="mt-3">{t('media.signInText')}</p>
+          {/* An old code is no use once it expired or the sign-in ended. */}
+          {pin && !final && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <code
+                ref={codeRef}
+                aria-label={t('media.code')}
+                className="rounded-xl border border-line bg-raised px-4 py-2 font-mono text-3xl font-bold tracking-[0.3em] select-all"
+              >
+                {pin.code}
+              </code>
+              <div className="flex flex-col items-start gap-1">
+                <a href={pin.linkUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-accent-text underline">
+                  {t('media.openLink')}
+                </a>
+                <button type="button" onClick={() => void copy()} className="text-sm font-semibold text-accent-text underline">
+                  {t('media.copyCode')}
+                </button>
+              </div>
+            </div>
+          )}
+          <p className="mt-3 text-sm text-muted">{t('media.whoEnters')}</p>
+          <p role="status" className="mt-3 text-sm font-semibold text-muted">
+            {!problem && (pin ? t('media.waiting') : t('media.starting'))}
+          </p>
+          {problemText && (
+            <p role="alert" className="mt-1 text-sm font-semibold text-status-drop">
+              {problemText}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            {restart ? (
+              <Button onClick={begin} disabled={start.isPending}>
+                {t('media.startAgain')}
+              </Button>
+            ) : (
+              <Button onClick={() => pin && ask(pin.id)} disabled={!pin || check.isPending}>
+                {t('media.allowed')}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </dialog>
+  )
+}
+
+/**
+ * "Who are you?": the profiles of the Plex Home of the account that entered
+ * the code, the owner among them. A profile with a PIN asks for it; a wrong
+ * PIN can be tried again.
+ */
+function ProfilePicker({
+  profiles,
+  choose,
+  onPick,
+  onCancel,
+}: {
+  profiles: PlexProfile[]
+  choose: ReturnType<typeof useChoosePlexProfile>
+  onPick: (profileId: number, pin: string | null) => void
+  onCancel: () => void
+}) {
+  const { t } = useTranslation()
+  const [picked, setPicked] = useState<number | null>(null)
+  const [code, setCode] = useState('')
+  const profile = profiles.find((p) => p.id === picked) ?? null
+  const pinError =
+    choose.error instanceof ApiError && choose.error.code === 'validation_failed'
+      ? choose.error.fields.pin === 'invalid'
+        ? t('media.pinWrong')
+        : choose.error.fields.pin
+          ? t('media.pinRequired')
+          : null
+      : null
+  const otherError = choose.error && !pinError ? errorMessage(t, choose.error) : null
+  return (
+    <form
+      className="mt-3 flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (profile) onPick(profile.id, profile.protected ? code.trim() : null)
+      }}
+    >
+      <p>{t('media.whoText')}</p>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="sr-only">{t('media.profiles')}</legend>
+        {profiles.map((p) => (
+          <label key={p.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 has-checked:border-accent">
+            <input
+              type="radio"
+              name="plex-profile"
+              checked={picked === p.id}
+              onChange={() => {
+                setPicked(p.id)
+                setCode('')
+                choose.reset()
+              }}
+            />
+            <span className="min-w-0 flex-1 font-semibold break-words">{p.name}</span>
+            {p.admin && <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">{t('media.profile.owner')}</span>}
+            {p.managed && <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">{t('media.profile.managed')}</span>}
+            {p.protected && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">
+                <Lock aria-hidden="true" className="size-3" />
+                {t('media.profile.pin')}
+              </span>
+            )}
+          </label>
+        ))}
+      </fieldset>
+      {profile?.protected && (
+        <TextField
+          label={t('media.pinLabel', { name: profile.name })}
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={16}
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value)
+            if (!choose.isPending) choose.reset()
+          }}
+          error={pinError}
+          required
+        />
+      )}
+      {otherError && (
+        <p role="alert" className="text-sm font-semibold text-status-drop">
+          {otherError}
         </p>
       )}
-      <p role="status" className="mt-3 text-sm font-semibold text-muted">
-        {!problem && (pin ? t('media.waiting') : t('media.starting'))}
-      </p>
-      {problemText && (
-        <p role="alert" className="mt-1 text-sm font-semibold text-status-drop">
-          {problemText}
-        </p>
-      )}
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        {final || (start.isError && !pin) ? (
-          <Button onClick={() => begin(window.open('', '_blank'))} disabled={start.isPending}>
-            {t('media.startAgain')}
-          </Button>
-        ) : (
-          <Button onClick={() => pin && ask(pin.id)} disabled={!pin || check.isPending}>
-            {t('media.allowed')}
-          </Button>
-        )}
+        <Button type="submit" disabled={!profile || choose.isPending || (profile.protected && code.trim() === '')}>
+          {choose.isPending ? t('media.connecting') : t('media.connectProfile')}
+        </Button>
       </div>
-    </dialog>
+    </form>
   )
 }

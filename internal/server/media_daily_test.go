@@ -1,10 +1,8 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -179,74 +177,6 @@ func TestPlexDailyCheckOnceADayPerAccountAndNotForTheBlocked(t *testing.T) {
 	}
 }
 
-// adminLinkFor offers the friend's Plex account on the administrator's
-// server to Anna, who accepts it, and its first read is done.
-func adminLinkFor(t *testing.T, env *testEnv, admin, anna *client, annaID, serverID int64) int64 {
-	t.Helper()
-	resp := offer(t, admin, serverID, plexfake.FriendID, annaID)
-	expectStatus(t, resp, http.StatusCreated)
-	readMediaBody(t, resp)
-	links := adminLinks(t, anna)
-	answerOffer(t, anna, links[0].ID, "accept")
-	env.syncNow(t, anna)
-	return links[0].ID
-}
-
-func TestPlexDailyCheckOfAnAdministratorsLinkReadsFinishedPlaysOnly(t *testing.T) {
-	env, admin, anna, _, annaID, _, serverID := adminEnv(t)
-	adminLinkFor(t, env, admin, anna, annaID, serverID)
-
-	env.breakCursors(t)
-	at := env.now().Add(-time.Hour).Truncate(time.Second)
-	env.plexPlay(t, plexfake.Home, "friend", plexfake.KeyInterstellar, 0, at)
-	env.plexPlay(t, plexfake.Home, "friend", plexfake.KeyInception, 0.4, at)
-	env.plexRate(t, plexfake.Home, "friend", plexfake.KeyTotalRecall, f64(8), at)
-	env.poll(t)
-	if ev := env.eventsOf(t, "anna@example.com"); len(ev) != 0 {
-		t.Fatalf("the poll read plays past a broken cursor: %v", ev)
-	}
-
-	env.advance(DailyCheck)
-	env.poll(t)
-	want := "[h@" + at.Format(time.DateTime) + "]"
-	if ev := env.eventsOf(t, "anna@example.com"); fmt.Sprint(ev) != want {
-		t.Fatalf("after the daily check: %v, want %s", ev, want)
-	}
-	if s := only(t, movieSuggestions(t, anna, interstellarID), "list"); s.Status != "completed" {
-		t.Fatalf("Interstellar: %+v", s)
-	}
-	noSuggestions(t, movieSuggestions(t, anna, inceptionID), "Inception (started)")
-	if b := movieInfo(t, anna, totalRecallID); b.ServerRating != nil {
-		t.Fatalf("a rating read for an administrator's link: %+v", b.ServerRating)
-	}
-	env.advance(DailyCheck)
-	env.poll(t)
-	if ev := env.eventsOf(t, "anna@example.com"); fmt.Sprint(ev) != want {
-		t.Fatalf("after the next daily check: %v", ev)
-	}
-}
-
-type mediaStateBody struct {
-	ID          int64   `json:"id"`
-	Link        string  `json:"link"`
-	State       string  `json:"state"`
-	Paused      *string `json:"paused"`
-	LinkedUsers int     `json:"linkedUsers"`
-}
-
-func mediaStates(t *testing.T, c *client) []mediaStateBody {
-	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/me/media", nil)
-	expectStatus(t, resp, http.StatusOK)
-	var b struct {
-		Accounts []mediaStateBody `json:"accounts"`
-	}
-	if err := json.Unmarshal(readMediaBody(t, resp), &b); err != nil {
-		t.Fatal(err)
-	}
-	return b.Accounts
-}
-
 type problemBody struct {
 	Kind    string  `json:"kind"`
 	Server  *string `json:"server"`
@@ -267,7 +197,7 @@ func bellProblems(t *testing.T, c *client) []string {
 	}
 	var out []string
 	for _, n := range b.Notifications {
-		if n.Kind == "link_offer" || n.Kind == "sync_ready" {
+		if n.Kind == "sync_ready" {
 			continue
 		}
 		s, a := "-", "-"
@@ -291,80 +221,6 @@ func (e *testEnv) notificationRows(t *testing.T, email, kind string) int {
 		t.Fatal(err)
 	}
 	return n
-}
-
-func TestAnAdministratorDisconnectingPlexPausesTheLinksUntilTheyComeBack(t *testing.T) {
-	env, admin, anna, _, annaID, _, serverID := adminEnv(t)
-	adminLinkFor(t, env, admin, anna, annaID, serverID)
-
-	// The administrator is told how many users read through their server.
-	own := mediaStates(t, admin)
-	if len(own) != 1 || own[0].LinkedUsers != 1 {
-		t.Fatalf("the administrator's account: %+v", own)
-	}
-	if l := mediaStates(t, anna); len(l) != 1 || l[0].Paused != nil || l[0].LinkedUsers != 0 {
-		t.Fatalf("Anna's link: %+v", l)
-	}
-
-	resp := admin.do(t, http.MethodDelete, "/api/me/media/accounts/"+itoa(own[0].ID), nil)
-	expectStatus(t, resp, http.StatusNoContent)
-	if l := mediaStates(t, anna); len(l) != 1 || l[0].State != "accepted" || l[0].Paused == nil || *l[0].Paused != "owner_disconnected" {
-		t.Fatalf("Anna's link after the disconnect: %+v", l)
-	}
-	name := fmt.Sprint(plexfake.FriendID)
-	if p := bellProblems(t, anna); len(p) != 1 || !strings.HasPrefix(p[0], "link_paused Example Home ") || strings.HasSuffix(p[0], " -") {
-		t.Fatalf("Anna's bell: %v (%s)", p, name)
-	}
-
-	// Played meanwhile: nothing is read, the bell keeps one notification.
-	at := env.now().Add(-time.Hour).Truncate(time.Second)
-	env.plexPlay(t, plexfake.Home, "friend", plexfake.KeyInterstellar, 0, at)
-	env.poll(t)
-	env.sync(t)
-	if ev := env.eventsOf(t, "anna@example.com"); len(ev) != 0 {
-		t.Fatalf("read while paused: %v", ev)
-	}
-	if n := env.notificationRows(t, "anna@example.com", "link_paused"); n != 1 {
-		t.Fatalf("link_paused rows: %d", n)
-	}
-
-	// Another Plex account of the administrator doesn't resume it.
-	env.plex.SignInAs("kid")
-	connectPlex(t, admin)
-	env.sync(t)
-	if l := mediaStates(t, anna); l[0].Paused == nil || *l[0].Paused != "owner_disconnected" {
-		t.Fatalf("after another Plex account: %+v", l)
-	}
-	for _, a := range mediaStates(t, admin) {
-		expectStatus(t, admin.do(t, http.MethodDelete, "/api/me/media/accounts/"+itoa(a.ID), nil), http.StatusNoContent)
-	}
-
-	// The same Plex account again: the link resumes by itself, and what
-	// was played meanwhile comes as a suggestion.
-	env.plex.SignInAs("owner")
-	connectPlex(t, admin)
-	if l := mediaStates(t, anna); l[0].Paused != nil || l[0].State != "accepted" {
-		t.Fatalf("after connecting again: %+v", l)
-	}
-	if p := bellProblems(t, anna); len(p) != 0 {
-		t.Fatalf("Anna's bell after connecting again: %v", p)
-	}
-	// Anna's sync is asked at once: the loop's next round reads her link,
-	// without waiting for the five-minute poll.
-	if !env.media.Syncing(annaID) {
-		t.Fatal("Anna's sync wasn't asked when her link resumed")
-	}
-	env.media.SyncDue(context.Background(), slog.New(slog.DiscardHandler), time.Hour)
-	env.movies.ImportForSuggestions(context.Background(), slog.New(slog.DiscardHandler))
-	if ev := env.eventsOf(t, "anna@example.com"); fmt.Sprint(ev) != "[h@"+at.Format(time.DateTime)+"]" {
-		t.Fatalf("the plays after resuming: %v", ev)
-	}
-	if s := only(t, movieSuggestions(t, anna, interstellarID), "list"); s.Status != "completed" {
-		t.Fatalf("Interstellar after resuming: %+v", s)
-	}
-	if own := mediaStates(t, admin); own[0].LinkedUsers != 1 {
-		t.Fatalf("the administrator's account again: %+v", own)
-	}
 }
 
 func TestARefusedPlexSignInIsInTheBellOnceUntilSignedInAgain(t *testing.T) {

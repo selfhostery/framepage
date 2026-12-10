@@ -18,13 +18,15 @@ var plexTVAccounts = map[string]account{
 	OwnerToken:  {OwnerID, "owner", "Owner"},
 	FriendToken: {FriendID, "friend", "Friend"},
 	KidToken:    {KidID, "", "Kid"},
+	TeenToken:   {TeenID, "", "Teen"},
 }
 
 // plexTV serves the fake plex.tv under /plextv.
 func (f *Fake) plexTV(mux *http.ServeMux) {
 	const p = "/plextv"
 	// A PIN is allowed on the first poll, for the owner's account (or the
-	// one SignInAs chose).
+	// one SignInAs chose). Without "strong" its code is four characters, as
+	// plex.tv/link takes; with it, a long one.
 	mux.HandleFunc("POST "+p+"/api/v2/pins", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Plex-Client-Identifier") == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"errors": []map[string]any{{"code": 1000, "message": "X-Plex-Client-Identifier is missing"}}})
@@ -33,7 +35,11 @@ func (f *Fake) plexTV(mux *http.ServeMux) {
 		f.mu.Lock()
 		id := f.nextPIN
 		f.nextPIN++
-		pn := &pin{id: id, code: fakeID("pin " + strconv.Itoa(id))[:12]}
+		code := strings.ToUpper(fakeID("pin " + strconv.Itoa(id))[:4])
+		if r.URL.Query().Get("strong") == "true" {
+			code = fakeID("pin " + strconv.Itoa(id))[:12]
+		}
+		pn := &pin{id: id, code: code}
 		f.pins[id] = pn
 		f.mu.Unlock()
 		writeJSON(w, http.StatusCreated, f.pinJSON(pn, nil))
@@ -95,53 +101,9 @@ func (f *Fake) plexTV(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
-	// The owner's sharing of a server (an old endpoint: XML).
-	mux.HandleFunc("GET "+p+"/api/servers/{machine}/shared_servers", func(w http.ResponseWriter, r *http.Request) {
-		a, ok := user(w, r)
-		if !ok {
-			return
-		}
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		var s *server
-		for _, srv := range f.servers {
-			if srv.machineID == r.PathValue("machine") {
-				s = srv
-			}
-		}
-		if s == nil {
-			http.NotFound(w, r)
-			return
-		}
-		if s.ownerPlexID != a.id {
-			http.Error(w, "Forbidden", http.StatusForbidden)
-			return
-		}
-		var b strings.Builder
-		fmt.Fprintf(&b, `<MediaContainer friendlyName="myPlex" identifier="com.plexapp.plugins.myplex" machineIdentifier=%q size="%d">`, s.machineID, len(s.shared))
-		for _, id := range sortedAccounts(s.shared) {
-			var tok string
-			for t, acct := range s.tokens {
-				if acct == id {
-					tok = t
-				}
-			}
-			fmt.Fprintf(&b, "\n"+`<SharedServer id="%s" username="account%s" email="account%s@example.com" userID="%s" accessToken="%s" name="%s" owned="0" allowSync="0">`,
-				id, id, id, id, tok, s.name)
-			for _, l := range s.libs {
-				shared := "0"
-				if s.canOpen(id, l.key) {
-					shared = "1"
-				}
-				fmt.Fprintf(&b, "\n"+`<Section id="%s" key="%s" title="%s" type="%s" shared="%s"/>`, l.key, l.key, l.title, l.typ, shared)
-			}
-			b.WriteString("\n</SharedServer>")
-		}
-		b.WriteString("\n</MediaContainer>\n")
-		writeXML(w, b.String())
-	})
-	// Plex Home (old endpoints: XML). Only the owner has one: themselves
-	// and a managed user without a PIN.
+	// Plex Home (old endpoints: XML). Only the owner has one: themselves,
+	// a managed user without a PIN (Kid) and one with a PIN (Teen). Every
+	// other account has none.
 	mux.HandleFunc("GET "+p+"/api/home/users", func(w http.ResponseWriter, r *http.Request) {
 		a, ok := user(w, r)
 		if !ok {
@@ -151,25 +113,36 @@ func (f *Fake) plexTV(mux *http.ServeMux) {
 			writeXML(w, `<MediaContainer friendlyName="myPlex" identifier="com.plexapp.plugins.myplex" size="0"></MediaContainer>`)
 			return
 		}
-		writeXML(w, fmt.Sprintf(`<MediaContainer friendlyName="myPlex" identifier="com.plexapp.plugins.myplex" size="2">
+		writeXML(w, fmt.Sprintf(`<MediaContainer friendlyName="myPlex" identifier="com.plexapp.plugins.myplex" size="3">
 <User id="%d" uuid="%s" admin="1" guest="0" restricted="0" protected="0" title="Owner" username="owner"/>
 <User id="%d" uuid="%s" admin="0" guest="0" restricted="1" protected="0" title="Kid" username=""/>
-</MediaContainer>`, OwnerID, fakeID("uuid Owner")[:16], KidID, fakeID("uuid Kid")[:16]))
+<User id="%d" uuid="%s" admin="0" guest="0" restricted="1" protected="1" title="Teen" username=""/>
+</MediaContainer>`, OwnerID, fakeID("uuid Owner")[:16], KidID, fakeID("uuid Kid")[:16], TeenID, fakeID("uuid Teen")[:16]))
 	})
+	// The switch to a profile of the owner's Home: its token, with the
+	// profile's PIN when it has one (a wrong or missing PIN: 401).
 	mux.HandleFunc("POST "+p+"/api/home/users/{id}/switch", func(w http.ResponseWriter, r *http.Request) {
 		a, ok := user(w, r)
 		if !ok {
 			return
 		}
-		var tok string
+		var tok, pin string
 		switch r.PathValue("id") {
 		case strconv.Itoa(KidID):
 			tok = KidToken
+		case strconv.Itoa(TeenID):
+			tok, pin = TeenToken, TeenPIN
 		case strconv.Itoa(OwnerID):
 			tok = OwnerToken
 		}
 		if a.id != OwnerID || tok == "" {
 			http.NotFound(w, r)
+			return
+		}
+		if pin != "" && r.URL.Query().Get("pin") != pin {
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?><errors><error code="1041" message="Invalid PIN"/></errors>`)
 			return
 		}
 		writeXML(w, fmt.Sprintf(`<user id="%s" authenticationToken="%s"/>`, r.PathValue("id"), tok))
@@ -207,7 +180,7 @@ func (f *Fake) resourceJSON(r *http.Request, name string, s *server, a account, 
 	}
 	return map[string]any{
 		"name": s.name, "product": "Plex Media Server", "productVersion": "1.43.5.11079-b3b13e506",
-		"provides": "server", "clientIdentifier": s.machineID, "owned": owned, "home": false, "ownerId": ownerID,
+		"provides": "server", "clientIdentifier": s.machineID, "owned": owned, "home": !owned && (a.id == KidID || a.id == TeenID), "ownerId": ownerID,
 		"accessToken": tok, "sourceTitle": nil,
 		"connections": []map[string]any{
 			{"protocol": "http", "address": "203.0.113.10", "port": 32400, "uri": "http://203.0.113.10:32400",

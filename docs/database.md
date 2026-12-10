@@ -14,8 +14,6 @@ erDiagram
     media_accounts ||--o{ media_server_access : "opens"
     media_servers ||--o{ media_server_access : "is opened by"
     media_accounts |o--o{ media_servers : "owns"
-    users |o--o{ media_accounts : "offered"
-    media_servers ||--o{ media_server_accounts : "has accounts"
     media_servers ||--o{ media_libraries : "has"
     media_server_access ||--o{ media_library_access : "with"
     media_libraries ||--o{ media_library_access : "opened through"
@@ -282,15 +280,11 @@ erDiagram
     media_accounts {
         INTEGER id PK
         TEXT kind "plex"
-        TEXT external_id "plex.tv user id"
+        TEXT external_id "plex.tv user or profile id"
         TEXT name
-        INTEGER user_id FK "NULL = not linked"
-        TEXT link "self | admin"
-        TEXT link_state "offered | accepted | declined"
-        INTEGER offered_by FK "the administrator; admin link"
-        TEXT offered_at
-        TEXT decided_at
-        TEXT token_sealed "encrypted; NULL for an admin link"
+        INTEGER user_id FK
+        TEXT linked_at
+        TEXT token_sealed "encrypted"
         TEXT checked_at
         TEXT error "NULL | token_invalid"
         TEXT created_at
@@ -317,20 +311,10 @@ erDiagram
         TEXT episode_viewed_cursor
         TEXT movie_rated_cursor "newest lastRatedAt read"
         TEXT show_rated_cursor
-        TEXT history_cursor "newest viewedAt read (owner; admin link)"
+        TEXT history_cursor "newest viewedAt read (owner)"
         TEXT polled_at
-        TEXT local_account_id "admin link: its id in the history"
         TEXT full_checked_at "the last daily check"
         TEXT error_since "since when error is set"
-    }
-    media_server_accounts {
-        INTEGER server_id PK, FK
-        TEXT external_id PK "plex.tv user id"
-        TEXT name
-        TEXT kind "owner | friend | home"
-        TEXT local_account_id "its id in the server's history"
-        TEXT libraries "JSON keys shared with a friend"
-        TEXT seen_at
     }
     media_libraries {
         INTEGER server_id PK, FK
@@ -404,7 +388,7 @@ erDiagram
     notifications {
         INTEGER id PK
         INTEGER user_id FK
-        TEXT kind "link_offer | sync_ready | plex_signin | server_down | link_paused"
+        TEXT kind "sync_ready | plex_signin | server_down"
         INTEGER ref_id
         TEXT created_at
         TEXT done_at "NULL = waiting"
@@ -439,7 +423,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`, and the Plex accounts on a server its owner may offer to link are in `media_server_accounts`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's list waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the list (`list_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's list waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the list (`list_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -1003,39 +987,33 @@ Example rows (the limit for an e-mail is 5):
 
 ### `media_accounts` — linked media server accounts
 
-Added in `0022_media_servers.sql`. An account on a media service — a plex.tv account — and the Framepage user it belongs to ([media-servers.md](media-servers.md)). One account belongs to one user: a user who signs in to a Plex account someone else already linked by signing in is refused.
+Added in `0022_media_servers.sql`. An account on a media service — a plex.tv account or a profile of a Plex Home — and the Framepage user who connected it with a code ([media-servers.md](media-servers.md#connecting-plex)). One account belongs to one user: connecting an account or profile another user connected is refused (`plex_account_taken`). The token of the account that entered the code is stored only when it is the one connected; when the user picked another profile of its Plex Home, it was kept in the server's memory only, never here.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key, `AUTOINCREMENT` | the account's id in the API; never given again, so a late "disconnect" can't hit a newer link |
 | `kind` | TEXT | not null, `plex` | the kind of service (`jellyfin` later) |
-| `external_id` | TEXT | not null, unique with `kind` | the service's id of the account: the plex.tv user id |
+| `external_id` | TEXT | not null, unique with `kind` | the service's id of the account: the plex.tv user id (a Plex Home profile has its own) |
 | `name` | TEXT | not null | the Plex user name (its shown name when it has none) |
-| `user_id` | INTEGER | → `users.id`, `ON DELETE CASCADE` | whose account it is; deleting the user deletes the link with its tokens |
-| `link` | TEXT | not null, `self` \| `admin` | `self`: the user signed in to Plex themselves; `admin`: the administrator who owns the server offered it (Administration → Media servers) |
-| `link_state` | TEXT | not null, `offered` \| `accepted` \| `declined` | a self link is `accepted` at once; an administrator's link is `offered` until the user answers, `declined` also when they turn it off; only the user changes it after the offer |
-| `offered_by` | INTEGER | → `users.id`, `ON DELETE SET NULL` | the administrator who offered an `admin` link; `NULL` for a self link. Added in `0029_admin_links.sql` |
-| `offered_at` | TEXT | | when it was offered. Added in `0029_admin_links.sql` |
-| `decided_at` | TEXT | | when the link was accepted or declined (for a self link: the first sign-in) |
-| `token_sealed` | TEXT | | the account's plex.tv token, **encrypted** with `secret.key` like the TMDB key; `NULL` for an administrator's link |
+| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose account it is; deleting the user deletes the link with its tokens |
+| `linked_at` | TEXT | not null | when the user connected it (connecting the same account again keeps it) |
+| `token_sealed` | TEXT | not null | the account's (or the profile's) plex.tv token, **encrypted** with `secret.key` like the TMDB key |
 | `checked_at` | TEXT | | when its servers and libraries were last read; `NULL` = not yet |
-| `error` | TEXT | `NULL` \| `token_invalid` | `token_invalid`: plex.tv refused the token, the user signs in again (cleared by that sign-in) |
+| `error` | TEXT | `NULL` \| `token_invalid` | `token_invalid`: plex.tv refused the token, the user connects again with a new code (cleared by that) |
 | `created_at` | TEXT | not null | when the row was made |
 | `synced_at` | TEXT | | when its last sync ended (servers, libraries, matching; hourly and "Sync now"); `NULL` = never. Added in `0024_media_items.sql` |
-| `first_read` | INTEGER | not null, `0` \| `1`, default `0` | `1` from the sign-in (a new link, or another user's account taken over) until the end of its first sync: meanwhile no suggestions are made for the user, then all of them at once and the bell says they are ready (`notifications.kind` `sync_ready`). Signing in again to the same account keeps it. Added in `0028_first_read.sql` |
+| `first_read` | INTEGER | not null, `0` \| `1`, default `0` | `1` from the first connection until the end of its first sync: meanwhile no suggestions are made for the user, then all of them at once and the bell says they are ready (`notifications.kind` `sync_ready`). Signing in again to the same account keeps it. Added in `0028_first_read.sql` |
 
 Indexes: `media_accounts_external` (unique) on `kind, external_id`; `media_accounts_user` on `user_id`.
 
-The sync reads only accounts that are the user's own link, accepted, with a token and no `error`, of a user who is not blocked (`users.blocked_at`). An administrator's link has no token: once accepted, the poll reads the plays of its `local_account_id` from the server owner's history with the owner's token, finished plays only, and only while the user isn't blocked; `offered` and `declined` links read nothing and count for nothing (no "On your server", no suggestions). A declined link can't be offered again (the user may still accept it); an unanswered offer can be withdrawn (the row goes with its notification). Accepting sets `first_read`, so the first read goes through the sync screen.
+The sync reads only accounts with no `error`, of a user who is not blocked (`users.blocked_at`).
 
 Example row:
 
-| id | kind | external_id | name | user_id | link | link_state | decided_at | token_sealed | checked_at | error | created_at | synced_at | first_read |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `plex` | `1001` | `example_user` | 2 | `self` | `accepted` | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` | 0 |
-| 4 | `plex` | `1002` | `example_friend` | 3 | `admin` | `accepted` | `2026-12-09T18:30:00.000Z` | `NULL` | `NULL` | `NULL` | `2026-12-09T18:00:00.000Z` | `2026-12-09T18:31:00.000Z` | 0 |
-
-(`offered_by` and `offered_at` are left out above: `NULL` for the first row, `1` and `2026-12-09T18:00:00.000Z` for the second.)
+| id | kind | external_id | name | user_id | linked_at | token_sealed | checked_at | error | created_at | synced_at | first_read |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `plex` | `1001` | `example_user` | 2 | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` | 0 |
+| 4 | `plex` | `1003` | `Kid` (a managed profile of user 1001's Plex Home) | 3 | `2026-12-09T18:30:00.000Z` | `<encrypted, base64>` | `2026-12-09T18:30:02.000Z` | `NULL` | `2026-12-09T18:30:00.000Z` | `2026-12-09T18:31:00.000Z` | 0 |
 
 ### `media_servers` — media servers
 
@@ -1071,11 +1049,10 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | `error` | TEXT | `NULL` \| `unreachable` \| `address_not_allowed` \| `wrong_server` \| `token_refused` | why it can't be read: no address answered; only plain http outside the user's own networks; another server answered; the server refused the token |
 | `movie_viewed_cursor`, `episode_viewed_cursor` | TEXT | | the poll's cursors of the movies and of the episodes the account started, finished or marked watched: the newest `lastViewedAt` each read got to, asked again inclusively (`lastViewedAt>=`); `NULL` = never read, so everything is read. Added in `0026_watch_history.sql` |
 | `movie_rated_cursor`, `show_rated_cursor` | TEXT | | the same for the movies and the shows it rated (`lastRatedAt>=`). Added in `0026_watch_history.sql` |
-| `history_cursor` | TEXT | | on the server owner's row: the newest `viewedAt` of the server's history read with the owner's token (every account's plays); on an administrator's link's row: the same for that account's plays only (cleared when the link is accepted). `NULL` = the whole history is read. Added in `0026_watch_history.sql` |
+| `history_cursor` | TEXT | | on the server owner's row: the newest `viewedAt` of the server's history read with the owner's token (every account's plays). `NULL` = the whole history is read. Added in `0026_watch_history.sql` |
 | `polled_at` | TEXT | | when the poll last read the server with this account (it starts every five minutes, and with every sync). Added in `0026_watch_history.sql` |
-| `local_account_id` | TEXT | | only on an administrator's link (no token, no connection): the account's id in the server's history (`1` the owner, else its plex.tv id), copied from `media_server_accounts`. Its `history_cursor` is that link's own. Added in `0029_admin_links.sql` |
-| `full_checked_at` | TEXT | | when the daily check last read the server with this account (everything again from the beginning, not from the cursors; for an administrator's link, its account's whole history); it is due a day after, so each account's checks keep their own time of day. `NULL` = not yet: the next poll does it. Added in `0030_daily_check.sql` |
-| `error_since` | TEXT | | since when `error` has its value (kept while the same error stays, started again when it changes; `NULL` with none): a server that can't be reached for more than a day goes to the bell (`notifications.kind` `server_down`). Added in `0030_daily_check.sql`; the rows that had an error got their `checked_at` |
+| `full_checked_at` | TEXT | | when the daily check last read the server with this account (everything again from the beginning, not from the cursors); it is due a day after, so each account's checks keep their own time of day. `NULL` = not yet: the next poll does it. Added in `0029_daily_check.sql` |
+| `error_since` | TEXT | | since when `error` has its value (kept while the same error stays, started again when it changes; `NULL` with none): a server that can't be reached for more than a day goes to the bell (`notifications.kind` `server_down`). Added in `0029_daily_check.sql`; the rows that had an error got their `checked_at` |
 
 Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the list while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
@@ -1086,26 +1063,6 @@ Example row:
 | server_id | account_id | token_sealed | connection | connection_type | checked_at | error | movie_viewed_cursor | episode_viewed_cursor | movie_rated_cursor | show_rated_cursor | history_cursor | polled_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-05T22:10:00.000Z` | `2026-12-08T20:41:00.000Z` | `2026-03-02T21:40:00.000Z` | `NULL` | `2026-12-08T20:41:00.000Z` | `2026-12-08T21:00:00.000Z` |
-
-### `media_server_accounts` — the Plex accounts on a server
-
-Added in `0029_admin_links.sql`. The accounts that use a server, as plex.tv tells its owner: the owner, the friends it is shared with (with the libraries shared) and the Plex Home users. Only for servers whose owner is linked; read with the owner's servers (after the sign-in, "Check again" and every sync). Administration → Media servers lists them; an administrator offers a link to one of them. A member plex.tv no longer lists goes unless a link names it; then it stays with no libraries (`[]`), so its link opens none. When plex.tv's Plex Home doesn't answer, the Home members stored before stay. Shared, never shown to anyone but the server's owner.
-
-| Column | Type | Rules | Meaning |
-|---|---|---|---|
-| `server_id` | INTEGER | primary key with `external_id`, → `media_servers.id`, `ON DELETE CASCADE` | |
-| `external_id` | TEXT | not null | the account's plex.tv id |
-| `name` | TEXT | not null | its Plex user name (its id when it has none) |
-| `kind` | TEXT | not null, `owner` \| `friend` \| `home` | the owner (can't be offered), a friend the server is shared with, a Plex Home user |
-| `local_account_id` | TEXT | not null | its id in the server's history: `1` for the owner, else the plex.tv id |
-| `libraries` | TEXT | valid JSON or `NULL` | a friend's shared library keys (`["1","2"]`; `[]` once plex.tv no longer lists a linked member); `NULL`: the sharing isn't reported (the owner, Plex Home), so a link gets no library from it: its plays still come, but no "On your server" |
-| `seen_at` | TEXT | not null | when plex.tv last listed it |
-
-Example row:
-
-| server_id | external_id | name | kind | local_account_id | libraries | seen_at |
-|---|---|---|---|---|---|---|
-| 3 | `1002` | `example_friend` | `friend` | `1002` | `["1","2"]` | `2026-12-09T18:00:00.000Z` |
 
 ### `media_libraries` — libraries of a server
 
@@ -1302,16 +1259,16 @@ Example rows:
 
 ### `notifications` — other things waiting in the bell
 
-Added in `0027_media_suggestions.sql`. Something other than a suggestion that waits for the user in the bell: an administrator's offer to link a Plex account (`link_offer`, `ref_id` the `media_accounts` row), "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account), and since `0030_daily_check.sql` (which made the table again for its `CHECK`) the problems that last: plex.tv refused the sign-in of the user's own link (`plex_signin`, `ref_id` the account; done when plex.tv accepts it again: a new sign-in or a successful *Check again*), a server the user reads couldn't be reached for more than a day (`server_down`, `ref_id` the server; for an administrator's link, by its owner's access), the owner of an administrator's link's server disconnected Plex (`link_paused`, `ref_id` the link). A problem has at most one row not done; it is done by itself when the problem is gone (checked after every round of the sync loop, after reading an account's servers, after disconnecting and after answering a link), and a new row comes if it happens again. **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. `sync_ready` is written once, when an account's first read ends with suggestions it brought (at most one waits per user), and done when the user answers the sync screen with *Sync* or *Decline all*, or when nothing open is left. The offers come with the administrator's media servers ([media-servers.md](media-servers.md#pull-requests), step 9). Goes with the user.
+Added in `0027_media_suggestions.sql`. Something other than a suggestion that waits for the user in the bell: "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account), and the problems that last: plex.tv refused the token of the user's account (`plex_signin`, `ref_id` the account; done when plex.tv accepts it again: connecting again with a new code or a successful *Check again*), a server the user reads couldn't be reached for more than a day (`server_down`, `ref_id` the server; since `0029_daily_check.sql`, which keeps how long). A problem has at most one row not done; it is done by itself when the problem is gone (checked after every round of the sync loop, after reading an account's servers and after disconnecting), and a new row comes if it happens again. **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. `sync_ready` is written once, when an account's first read ends with suggestions it brought (at most one waits per user), and done when the user answers the sync screen with *Sync* or *Decline all*, or when nothing open is left. Goes with the user.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | |
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
-| `kind` | TEXT | not null, `link_offer` \| `sync_ready` \| `plex_signin` \| `server_down` \| `link_paused` | |
+| `kind` | TEXT | not null, `sync_ready` \| `plex_signin` \| `server_down` | |
 | `ref_id` | INTEGER | | what it is about (see above) |
 | `created_at` | TEXT | not null | |
-| `done_at` | TEXT | | when it was answered or seen; `NULL` while it waits |
+| `done_at` | TEXT | | when it was answered, seen or the problem was gone; `NULL` while it waits |
 
 Index `notifications_waiting` on (`user_id`, `created_at`) where `done_at` is `NULL`.
 
@@ -1397,12 +1354,11 @@ Example rows on a fresh database:
 | `0019_title_kinds.sql` | `title_kinds` (live action, animation, anime, documentary) and `titles.kinds_set_at`; fills the kinds of the titles already in the catalog by the rule, from their English genres and original language |
 | `0020_user_management.sql` | `users.last_sign_in_at`; `password_resets` (the administrator's one-time links to set a new password) |
 | `0021_catalog_refresh.sql` | `titles.refresh_due_at` (when the catalog refresh fetches a title again; every title already saved is due once), `titles.refresh_error` and `titles.refresh_failed_at` (why and when its last refresh failed) |
-| `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (linking a Plex account and what it can open) |
+| `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (connecting a Plex account or Plex Home profile and what it can open) |
 | `0023_block_users.sql` | `users.blocked_at` (the administrator blocks and unblocks accounts) |
 | `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |
 | `0025_media_items_tmdb.sql` | `media_items_tmdb` (the index "On your server" looks titles up by) |
 | `0026_watch_history.sql` | `media_item_states` (what an account did with an item: Plex's rating and progress), `watch_events` (the watch history), the poll's cursors and `polled_at` on `media_server_access` |
 | `0028_first_read.sql` | `media_accounts.first_read` (the account's first sync is not over: no suggestions yet) |
-| `0027_media_suggestions.sql` | `media_suggestions` (what Plex would change, waiting for the user), `list_removals`, `notifications` (the bell); `media_item_states.list_event_at` and `rating_event_at` (what is new for the suggestions; set for the states read before) |
-| `0029_admin_links.sql` | `media_server_accounts` (the Plex accounts on a server, from its owner's sharing), `media_accounts.offered_by` and `offered_at`, `media_server_access.local_account_id` (the administrator's links) |
-| `0030_daily_check.sql` | `media_server_access.full_checked_at` (the daily check) and `error_since` (since when a server can't be reached); `notifications` rebuilt for the kinds `plex_signin`, `server_down` and `link_paused` |
+| `0027_media_suggestions.sql` | `media_suggestions` (what Plex would change, waiting for the user), `list_removals`, `notifications` (the bell: `sync_ready`, `plex_signin`, `server_down`); `media_item_states.list_event_at` and `rating_event_at` (what is new for the suggestions; set for the states read before) |
+| `0029_daily_check.sql` | `media_server_access.full_checked_at` (the daily check) and `error_since` (since when a server can't be reached) |

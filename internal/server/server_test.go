@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -73,6 +74,8 @@ type testEnv struct {
 	media *media.Service
 	// dataDir is the server's data folder in the test (key file, downloaded posters).
 	dataDir string
+	// logs is what the server logged.
+	logs lockedBuffer
 
 	mu     sync.Mutex
 	offset time.Duration
@@ -126,7 +129,7 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 		Now: e.now, Matcher: e.movies, Suggester: e.movies}
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
 		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p", PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp"},
-		Store:  ds, Now: e.now,
+		Store:  ds, Now: e.now, Logger: slog.New(slog.NewTextHandler(&e.logs, nil)),
 		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, MDBList: mdbClient, Movies: e.movies, Media: e.media,
 		Images:      images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p"),
 		VideoThumbs: images.NewThumbs(filepath.Join(dataDir, "video-thumbs"), e.tmdb.URL+"/yt/vi"),
@@ -134,6 +137,24 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	t.Cleanup(e.srv.Close)
 	e.url, _ = url.Parse(e.srv.URL)
 	return e
+}
+
+// lockedBuffer is a buffer the server's handlers may write to at once.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func (e *testEnv) now() time.Time {

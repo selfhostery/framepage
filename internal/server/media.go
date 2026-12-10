@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"framepage/internal/media"
@@ -45,9 +46,7 @@ type mediaAccountJSON struct {
 	ID        int64      `json:"id"`
 	Kind      string     `json:"kind"`
 	Name      string     `json:"name"`
-	Link      string     `json:"link"`
-	State     string     `json:"state"`
-	LinkedAt  *time.Time `json:"linkedAt"`
+	LinkedAt  time.Time  `json:"linkedAt"`
 	CheckedAt *time.Time `json:"checkedAt"`
 	SyncedAt  *time.Time `json:"syncedAt"`
 	// FirstRead is how far the account's first read got; null when it was
@@ -55,22 +54,6 @@ type mediaAccountJSON struct {
 	FirstRead *firstReadJSON    `json:"firstRead"`
 	Error     *string           `json:"error"`
 	Servers   []mediaServerJSON `json:"servers"`
-	// Offer is who offered an administrator's link, when and on which
-	// server; null for the user's own link.
-	Offer *mediaOfferJSON `json:"offer"`
-	// Paused: why an accepted administrator's link can't be read now
-	// (owner_disconnected, owner_unavailable); null otherwise.
-	Paused *string `json:"paused"`
-	// LinkedUsers: for the user's own link, how many other users read an
-	// administrator's link through a server it owns (their reading stops
-	// when it is disconnected); 0 otherwise.
-	LinkedUsers int `json:"linkedUsers"`
-}
-
-type mediaOfferJSON struct {
-	By     *string    `json:"by"`
-	At     *time.Time `json:"at"`
-	Server string     `json:"server"`
 }
 
 // firstReadJSON is how far a first read got: its step (waiting, libraries,
@@ -89,15 +72,11 @@ func nullString(s string) *string {
 	return &s
 }
 
-func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount, offers map[int64]store.MediaOffer) []mediaAccountJSON {
+func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccountJSON {
 	out := make([]mediaAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
-		j := mediaAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, Link: a.Link, State: a.State,
-			LinkedAt: a.DecidedAt, CheckedAt: a.CheckedAt, SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{},
-			Paused: nullString(a.Paused), LinkedUsers: a.LinkedUsers}
-		if o, ok := offers[a.ID]; ok && a.Link == "admin" {
-			j.Offer = &mediaOfferJSON{By: nullString(o.OfferedBy), At: o.OfferedAt, Server: o.ServerName}
-		}
+		j := mediaAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, LinkedAt: a.LinkedAt.UTC(), CheckedAt: a.CheckedAt,
+			SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
 		if a.FirstRead {
 			j.FirstRead = &firstReadJSON{Step: media.FirstReadWaiting}
 			if p, ok := s.media.FirstRead(a.ID); ok {
@@ -140,11 +119,6 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 		s.internalError(w, r, err)
 		return
 	}
-	offers, err := s.media.Offers(r.Context(), userID)
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
 	// A first read waiting for its turn or running counts as a sync, so the
 	// settings follow it.
 	for _, a := range accounts {
@@ -152,12 +126,12 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 			syncing = true
 		}
 	}
-	writeJSON(w, status, map[string]any{"accounts": s.toMediaAccountsJSON(accounts, offers),
+	writeJSON(w, status, map[string]any{"accounts": s.toMediaAccountsJSON(accounts),
 		"syncing": syncing, "unmatched": unmatched})
 }
 
-// GET /api/me/media → {accounts: [...], syncing, unmatched}: the user's links
-// with the servers and libraries each can open, whether a sync the user asked
+// GET /api/me/media → {accounts: [...], syncing, unmatched}: the user's
+// Plex accounts with the servers and libraries each can open, whether a sync the user asked
 // for waits or runs, and how many items of their libraries are not matched;
 // from the database only.
 func (s *server) handleMedia(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +147,15 @@ func (s *server) mediaError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, media.ErrPINExpired):
 		writeError(w, http.StatusGone, "pin_expired", "the Plex sign-in expired; start again")
 	case errors.Is(err, media.ErrAccountTaken):
-		writeError(w, http.StatusConflict, "plex_account_taken", "this Plex account is linked to another user")
+		writeError(w, http.StatusConflict, "plex_account_taken", "this Plex profile is already connected to another user")
+	case errors.Is(err, media.ErrBusy):
+		writeError(w, http.StatusConflict, "pin_busy", "this Plex sign-in is being checked right now; try again")
+	case errors.Is(err, media.ErrProfileNotFound):
+		writeError(w, http.StatusNotFound, "plex_profile_not_found", "no such Plex Home profile in this sign-in")
+	case errors.Is(err, media.ErrProfilePINRequired):
+		writeValidation(w, map[string]string{"pin": "required"})
+	case errors.Is(err, media.ErrProfilePIN):
+		writeValidation(w, map[string]string{"pin": "invalid"})
 	case errors.Is(err, media.ErrNotFound):
 		writeError(w, http.StatusNotFound, "media_account_not_found", "no such media account")
 	case errors.Is(err, media.ErrUnavailable), errors.Is(err, media.ErrTokenInvalid), errors.Is(err, context.DeadlineExceeded):
@@ -184,8 +166,9 @@ func (s *server) mediaError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// POST /api/me/media/plex/pin → 201 {id, authUrl, expiresAt}: starts a
-// sign-in to Plex. The user opens authUrl (plex.tv) and allows Framepage;
+// POST /api/me/media/plex/pin → 201 {id, code, linkUrl, expiresAt}: starts a
+// sign-in to Plex. Whoever is signed in to the right Plex account (the user,
+// or the owner of their Plex Home) enters code on linkUrl (plex.tv/link);
 // the web app then checks the sign-in by its id.
 func (s *server) handleStartPlexPIN(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
@@ -194,31 +177,97 @@ func (s *server) handleStartPlexPIN(w http.ResponseWriter, r *http.Request) {
 		s.mediaError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"id": p.ID, "authUrl": p.AuthURL, "expiresAt": p.ExpiresAt.UTC()})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": p.ID, "code": p.Code, "linkUrl": p.LinkURL, "expiresAt": p.ExpiresAt.UTC()})
 }
 
-// POST /api/me/media/plex/pin/{id} → {state: "waiting"} until the user
-// allowed Framepage on plex.tv; then the Plex account is linked, its servers
-// and libraries are read, and the answer is {state: "linked", accountId}.
-// Each call asks plex.tv once (an explicit action of the open dialog).
+type plexProfileJSON struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Admin     bool   `json:"admin"`
+	Managed   bool   `json:"managed"`
+	Protected bool   `json:"protected"`
+}
+
+// writeSignIn answers how far a sign-in got.
+func writeSignIn(w http.ResponseWriter, si media.SignIn) {
+	out := map[string]any{"state": si.State, "accountId": nil, "profiles": nil}
+	if si.AccountID != 0 {
+		out["accountId"] = si.AccountID
+	}
+	if si.State == media.SignInChooseProfile {
+		profiles := make([]plexProfileJSON, 0, len(si.Profiles))
+		for _, p := range si.Profiles {
+			profiles = append(profiles, plexProfileJSON{ID: p.ID, Name: p.Name, Admin: p.Admin, Managed: p.Managed, Protected: p.Protected})
+		}
+		out["profiles"] = profiles
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST /api/me/media/plex/pin/{id} → {state, accountId, profiles}: "waiting"
+// until the code was entered on plex.tv/link; then, for an account whose
+// Plex Home has other profiles, "choose_profile" with the profiles (the
+// user picks theirs with POST …/profile); otherwise the account is
+// connected, its servers and libraries are read, and the answer is "linked"
+// with its accountId. Each call asks plex.tv at most once (an explicit
+// action of the open dialog).
 func (s *server) handleCheckPlexPIN(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	accountID, err := s.media.CheckPIN(r.Context(), u.ID, r.PathValue("id"))
-	if accountID != 0 {
-		if err != nil {
-			// Linked; only reading its servers failed. The settings show it
-			// with "Check again".
-			s.Logger.Warn("plex: reading the servers of a new link failed", "user_id", u.ID, "account_id", accountID, "err", err)
-		}
-		s.Logger.Info("plex account linked", "user_id", u.ID, "account_id", accountID)
-		writeJSON(w, http.StatusOK, map[string]any{"state": "linked", "accountId": accountID})
+	si, err := s.media.CheckPIN(r.Context(), u.ID, r.PathValue("id"))
+	if si.AccountID != 0 {
+		s.linked(u.ID, si.AccountID, err)
+		writeSignIn(w, si)
 		return
 	}
 	if err != nil {
 		s.mediaError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"state": "waiting", "accountId": nil})
+	writeSignIn(w, si)
+}
+
+// linked logs a new connection; err is a failure to read its servers (the
+// settings show it with "Check again").
+func (s *server) linked(userID, accountID int64, err error) {
+	if err != nil {
+		s.Logger.Warn("plex: reading the servers of a new account failed", "user_id", userID, "account_id", accountID, "err", err)
+	}
+	s.Logger.Info("plex account connected", "user_id", userID, "account_id", accountID)
+}
+
+// POST /api/me/media/plex/pin/{id}/profile {profileId, pin} → {state:
+// "linked", accountId}: connects the Plex Home profile the user picked
+// (pin: its PIN, for a profile that has one). Framepage switches to the
+// profile on plex.tv and keeps only the profile's own token; the token of
+// the account that entered the code is forgotten.
+func (s *server) handleChoosePlexProfile(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	var in struct {
+		ProfileID *int    `json:"profileId"`
+		PIN       *string `json:"pin"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if in.ProfileID == nil {
+		writeValidation(w, map[string]string{"profileId": "required"})
+		return
+	}
+	pin := ""
+	if in.PIN != nil {
+		pin = strings.TrimSpace(*in.PIN)
+	}
+	if len(pin) > 16 {
+		writeValidation(w, map[string]string{"pin": "too_long"})
+		return
+	}
+	accountID, err := s.media.ChooseProfile(r.Context(), u.ID, r.PathValue("id"), *in.ProfileID, pin)
+	if accountID != 0 {
+		s.linked(u.ID, accountID, err)
+		writeSignIn(w, media.SignIn{State: media.SignInLinked, AccountID: accountID})
+		return
+	}
+	s.mediaError(w, r, err)
 }
 
 func mediaAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -231,7 +280,7 @@ func mediaAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 // POST /api/me/media/accounts/{id}/refresh → {accounts}: reads the servers
-// and libraries of the user's own link again (from plex.tv and the servers).
+// and libraries of the user's account again (from plex.tv and the servers).
 // A sign-in plex.tv refuses is marked on the account (error token_invalid)
 // and answered like any other state.
 func (s *server) handleRefreshMediaAccount(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +296,7 @@ func (s *server) handleRefreshMediaAccount(w http.ResponseWriter, r *http.Reques
 	s.writeMediaAccounts(w, r, u.ID)
 }
 
-// DELETE /api/me/media/accounts/{id} → 204: disconnects the user's own link;
+// DELETE /api/me/media/accounts/{id} → 204: disconnects the user's account;
 // its tokens are deleted, the list, ratings and plays stay.
 func (s *server) handleDeleteMediaAccount(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)

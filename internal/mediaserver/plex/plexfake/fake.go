@@ -1,14 +1,14 @@
 // Package plexfake is a fake Plex for tests: plex.tv (PIN sign-in, the
-// account, its servers, sharing, Plex Home) and two Plex Media Servers, so
+// account, its servers, Plex Home with its profiles) and two Plex Media Servers, so
 // tests never reach the real ones. docs/media-servers.md ("Tests") is its
 // plan; the answers have the shapes the test Plex gave.
 //
 // One Handler serves everything under these paths:
 //
-//	/plextv/…        plex.tv (api/v2/pins, user, ping, resources; api/servers/…/shared_servers, api/home/users)
+//	/plextv/…        plex.tv (api/v2/pins, user, ping, resources; api/home/users and the switch to a profile)
 //	/plex/home/…     the owner's server: Movies, Family Movies (not shared with the friend), TV Shows
 //	/plex/other/…    the friend's server, shared with the owner
-//	/fake/plex/…     test controls: POST play, rate, delete, match; GET tokens
+//	/fake/plex/…     test controls: POST play, rate, delete, match, sign-in-as; GET tokens
 //
 // The state (plays, ratings, deleted items) lives in the Fake and changes
 // only through the controls.
@@ -84,8 +84,10 @@ func New() *Fake {
 	f := &Fake{servers: map[string]*server{}, pins: map[int]*pin{}, nextPIN: 7001, pinToken: OwnerToken, Now: time.Now}
 	libs, items := homeLibrary()
 	f.servers[Home] = newServer("Example Home", HomeMachineID, OwnerID, libs, items,
-		map[string]string{OwnerToken: "1", FriendHomeToken: strconv.Itoa(FriendID)},
-		map[string][]string{strconv.Itoa(FriendID): {LibMovies, LibTV}})
+		map[string]string{OwnerToken: "1", FriendHomeToken: strconv.Itoa(FriendID),
+			KidHomeToken: strconv.Itoa(KidID), TeenHomeToken: strconv.Itoa(TeenID)},
+		map[string][]string{strconv.Itoa(FriendID): {LibMovies, LibTV},
+			strconv.Itoa(KidID): {LibFamily}, strconv.Itoa(TeenID): {LibMovies, LibTV}})
 	libs, items = otherLibrary()
 	f.servers[Other] = newServer("Example Friend", OtherMachineID, FriendID, libs, items,
 		map[string]string{FriendToken: "1", OwnerOtherToken: strconv.Itoa(OwnerID)},
@@ -107,7 +109,8 @@ func newServer(name, machineID string, owner int, libs []library, items []item, 
 }
 
 // SignInAs makes the next PIN polls sign in the given plex.tv account
-// ("owner", "friend" or "kid") instead of the owner.
+// ("owner", "friend" or "kid") instead of the owner: as if that account
+// entered the code on plex.tv/link.
 func (f *Fake) SignInAs(account string) {
 	tok := map[string]string{"owner": OwnerToken, "friend": FriendToken, "kid": KidToken}[account]
 	if tok == "" {
@@ -120,10 +123,15 @@ func (f *Fake) SignInAs(account string) {
 
 // Tokens is what GET /fake/plex/tokens answers.
 type Tokens struct {
-	Owner        string `json:"owner"`
-	Friend       string `json:"friend"`
-	Kid          string `json:"kid"`
-	FriendHome   string `json:"friendHome"`
+	Owner      string `json:"owner"`
+	Friend     string `json:"friend"`
+	Kid        string `json:"kid"`
+	Teen       string `json:"teen"`
+	FriendHome string `json:"friendHome"`
+	KidHome    string `json:"kidHome"`
+	TeenHome   string `json:"teenHome"`
+	// TeenPIN is the PIN of the teen's Plex Home profile.
+	TeenPIN      string `json:"teenPin"`
 	OwnerOther   string `json:"ownerOther"`
 	HomeMachine  string `json:"homeMachine"`
 	OtherMachine string `json:"otherMachine"`
@@ -131,7 +139,8 @@ type Tokens struct {
 
 // KnownTokens returns the tokens and machine ids of the fake.
 func KnownTokens() Tokens {
-	return Tokens{Owner: OwnerToken, Friend: FriendToken, Kid: KidToken, FriendHome: FriendHomeToken,
+	return Tokens{Owner: OwnerToken, Friend: FriendToken, Kid: KidToken, Teen: TeenToken, FriendHome: FriendHomeToken,
+		KidHome: KidHomeToken, TeenHome: TeenHomeToken, TeenPIN: TeenPIN,
 		OwnerOther: OwnerOtherToken, HomeMachine: HomeMachineID, OtherMachine: OtherMachineID}
 }
 

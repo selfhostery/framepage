@@ -5,23 +5,22 @@
 -- encrypted with secret.key (internal/secret), like the TMDB key.
 
 -- An account on a media service (a plex.tv account). One account belongs to
--- one Framepage user.
+-- one Framepage user, who connected it with a plex.tv code
+-- (docs/media-servers.md, "Connecting Plex").
 CREATE TABLE media_accounts (
     -- AUTOINCREMENT: an id is never given again, so a late "disconnect"
     -- from an old page can't hit a newer link.
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     kind         TEXT NOT NULL CHECK (kind IN ('plex')),
-    -- The service's id of the account (the plex.tv user id).
+    -- The service's id of the account (the plex.tv user id; for a Plex Home
+    -- profile, the profile's own id).
     external_id  TEXT NOT NULL,
     name         TEXT NOT NULL,
-    user_id      INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    -- self: the user signed in themselves; admin: an administrator offered it.
-    link         TEXT NOT NULL CHECK (link IN ('self', 'admin')),
-    link_state   TEXT NOT NULL CHECK (link_state IN ('offered', 'accepted', 'declined')),
-    -- When the link was accepted (for a self link: the sign-in).
-    decided_at   TEXT,
-    -- The account's own token (plex.tv), sealed; NULL for an administrator's link.
-    token_sealed TEXT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- When the user connected it (a new sign-in of the same user keeps it).
+    linked_at    TEXT NOT NULL,
+    -- The account's own token (plex.tv), sealed.
+    token_sealed TEXT NOT NULL,
     -- When the servers and libraries were last read with this account.
     checked_at   TEXT,
     -- token_invalid: the service refused the token; sign in again.

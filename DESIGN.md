@@ -152,7 +152,7 @@ Live action, animation, anime and documentary ([docs/title-kinds.md](docs/title-
 
 ## Settings (decided on 2026-12-10)
 
-- **Sections, in this order:** Profile (name, e-mail), Preferences (language, theme), Security (changing the password), Media servers (Plex, the links from an administrator, what is not matched), API & MCP (access tokens). Each has its own address (`/settings/profile`, `/settings/preferences`, `/settings/security`, `/settings/media` with `/settings/media/unmatched`, `/settings/api`). The server's own settings stay under Administration and are not repeated here.
+- **Sections, in this order:** Profile (name, e-mail), Preferences (language, theme), Security (changing the password), Media servers (connecting Plex with a code, the Plex Home profile, what is not matched), API & MCP (access tokens). Each has its own address (`/settings/profile`, `/settings/preferences`, `/settings/security`, `/settings/media` with `/settings/media/unmatched`, `/settings/api`). The server's own settings stay under Administration and are not repeated here.
 - **From 768 px:** the page title *Settings*, then a menu of the sections on the left (13 rem, sticky; the items look like the sidebar's: icon and label, the current one in the amber selection and `aria-current`) and the chosen section on the right. `/settings` opens Profile.
 - **Under 768 px:** `/settings` is the list of sections (one `surface` card, a row per section with its icon and a chevron, 56 px tall); a section opens on its own with a **‹ Settings** link back to the list above it (the browser's Back does the same).
 

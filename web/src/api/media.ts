@@ -34,14 +34,12 @@ export interface MediaServer {
   libraries: MediaLibrary[]
 }
 
-/** A Plex account linked to the user. */
+/** A Plex account (or a profile of a Plex Home) connected to the user. */
 export interface MediaAccount {
   id: number
   kind: 'plex'
   name: string
-  link: 'self' | 'admin'
-  state: 'offered' | 'accepted' | 'declined'
-  linkedAt: string | null
+  linkedAt: string
   /** null: the servers weren't read yet (plex.tv didn't answer). */
   checkedAt: string | null
   /** When its last sync ended; null: never. */
@@ -51,16 +49,6 @@ export interface MediaAccount {
   /** token_invalid: plex.tv refused the sign-in; sign in again. */
   error: 'token_invalid' | null
   servers: MediaServer[]
-  /** An administrator's link: who offered it (null: no name), when, on which server; null for the user's own link. */
-  offer: { by: string | null; at: string | null; server: string } | null
-  /**
-   * An accepted administrator's link that isn't read now, and why: the
-   * server's owner disconnected Plex (it resumes when they connect it again),
-   * or the owner's Plex can't be read now; null otherwise.
-   */
-  paused: 'owner_disconnected' | 'owner_unavailable' | null
-  /** The user's own link: how many other users read through a server it owns (they pause when it is disconnected). */
-  linkedUsers: number
 }
 
 /**
@@ -74,15 +62,32 @@ export interface FirstRead {
   total: number
 }
 
+/** A sign-in in progress: its code is entered on plex.tv/link. */
 export interface PlexSignIn {
   id: string
-  authUrl: string
+  /** The short code to enter on `linkUrl`. */
+  code: string
+  linkUrl: string
   expiresAt: string
 }
 
+/** A profile of the Plex Home of the account that entered the code. */
+export interface PlexProfile {
+  id: number
+  name: string
+  /** The Home's owner. */
+  admin: boolean
+  /** A managed user (no plex.tv account of their own). */
+  managed: boolean
+  /** Picking it needs the profile's PIN. */
+  protected: boolean
+}
+
 export interface PlexSignInState {
-  state: 'waiting' | 'linked'
+  state: 'waiting' | 'choose_profile' | 'linked'
   accountId: number | null
+  /** choose_profile: the profiles to pick from. */
+  profiles: PlexProfile[] | null
 }
 
 /** What Settings → Media servers shows. */
@@ -164,16 +169,28 @@ export function useUnmatchedMedia() {
   })
 }
 
-/** Starts a sign-in to Plex: the answer says where the user signs in. */
+/** Starts a sign-in to Plex: the answer is the code to enter on plex.tv/link. */
 export function useStartPlexSignIn() {
   return useMutation({ mutationFn: () => api<PlexSignIn>('/me/media/plex/pin', post()) })
 }
 
-/** Asks once whether the user allowed Framepage on plex.tv. */
+/** Asks once whether the code was entered on plex.tv/link. */
 export function useCheckPlexSignIn() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api<PlexSignInState>(`/me/media/plex/pin/${encodeURIComponent(id)}`, post()),
+    onSuccess: (s) => {
+      if (s.state === 'linked') void qc.invalidateQueries({ queryKey: mediaKey })
+    },
+  })
+}
+
+/** Connects the Plex Home profile the user picked (with its PIN, when it has one). */
+export function useChoosePlexProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; profileId: number; pin: string | null }) =>
+      api<PlexSignInState>(`/me/media/plex/pin/${encodeURIComponent(v.id)}/profile`, post({ profileId: v.profileId, pin: v.pin })),
     onSuccess: (s) => {
       if (s.state === 'linked') void qc.invalidateQueries({ queryKey: mediaKey })
     },
@@ -233,11 +250,9 @@ export interface Bell {
   }
   notifications: {
     id: number
-    kind: 'link_offer' | 'sync_ready' | 'plex_signin' | 'server_down' | 'link_paused'
+    kind: 'sync_ready' | 'plex_signin' | 'server_down'
     createdAt: string
-    /** An administrator's offer (link_offer): the link to answer, the Plex account, its server, who offered it. */
-    offer: { accountId: number; account: string; server: string; by: string | null } | null
-    /** What a problem is about: the server (server_down, link_paused) and the Plex account (plex_signin, link_paused). */
+    /** What a problem is about: the server (server_down) and the Plex account (plex_signin). */
     server: string | null
     account: string | null
   }[]
@@ -386,22 +401,7 @@ export function useSyncAnswers() {
   })
 }
 
-/**
- * Answers an administrator's link: accept (an offer, or one declined before)
- * or decline (an offer, or an accepted link: turned off). The settings, the
- * bell and what the link brings follow.
- */
-export function useAnswerOffer() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (v: { id: number; accept: boolean }) => api<MediaState>(`/me/media/accounts/${v.id}/${v.accept ? 'accept' : 'decline'}`, post()),
-    // The administrator's page too (an administrator answering in another tab sees the state there).
-    onSettled: () =>
-      Promise.all([invalidateMedia(qc), qc.invalidateQueries({ queryKey: bellKey }), qc.invalidateQueries({ queryKey: syncKey }), qc.invalidateQueries({ queryKey: ['admin', 'media'] })]),
-  })
-}
-
-/** Disconnects a linked account (its tokens are deleted; the list stays). */
+/** Disconnects a connected account (its tokens are deleted; the list stays). */
 export function useDisconnectMediaAccount() {
   const qc = useQueryClient()
   return useMutation({

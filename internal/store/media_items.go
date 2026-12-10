@@ -15,18 +15,10 @@ import (
 // matching to TMDB and the items that are not matched.
 
 // mediaAccountUsable is the condition on an account (a) and its user (u)
-// under which its servers are read and its access counts: the user's own
-// link, accepted, with a token plex.tv still takes, and a user who is not
-// blocked.
-const mediaAccountUsable = `a.link = 'self' AND a.link_state = 'accepted' AND a.token_sealed IS NOT NULL
-	AND a.error IS NULL AND u.blocked_at IS NULL`
-
-// mediaAccountCounts is the condition on an account (a) and its user (u)
-// under which what it did counts for the user (suggestions, the libraries
-// they can open): a usable own link, or an administrator's link the user
-// accepted (it has no token: it is read with the server owner's).
-const mediaAccountCounts = `a.link_state = 'accepted' AND u.blocked_at IS NULL
-	AND (a.link = 'admin' OR (a.token_sealed IS NOT NULL AND a.error IS NULL))`
+// under which its servers are read and what it did counts for the user
+// (suggestions, the libraries they can open): a token plex.tv still takes,
+// and a user who is not blocked.
+const mediaAccountUsable = `a.error IS NULL AND u.blocked_at IS NULL`
 
 // MediaSyncAccount is an account the sync reads: its id and its sealed
 // plex.tv token.
@@ -36,10 +28,6 @@ type MediaSyncAccount struct {
 	// FirstRead: this sync is the account's first read (docs/media-servers.md,
 	// "the first connection").
 	FirstRead bool
-	// Acceptance: for an administrator's link, the acceptance (decided_at)
-	// the read belongs to; its first read is ended only while it holds.
-	// nil for the user's own link.
-	Acceptance *string
 }
 
 // MediaAccountsToSync lists the accounts whose last sync ended before
@@ -426,20 +414,12 @@ type UnmatchedMediaItem struct {
 }
 
 // userLibraries is the libraries a user can open now: their usable
-// accounts' access, on servers that answered them (for an administrator's
-// link, the access the owner's sharing gives, while the server answers its
-// owner). It needs ? = the user id.
+// accounts' access, on servers that answered them. It needs ? = the user id.
 const userLibraries = `
 	SELECT DISTINCT la.server_id, la.library_key FROM media_library_access la
 	JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
 	JOIN media_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
-	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaAccountCounts + `
-		AND (a.link = 'self' OR EXISTS (SELECT 1 FROM media_servers sv JOIN media_server_access o
-			ON o.server_id = sv.id AND o.account_id = sv.owner_account_id
-			JOIN media_accounts oa ON oa.id = o.account_id JOIN users ou ON ou.id = oa.user_id
-			WHERE sv.id = la.server_id AND o.error IS NULL AND o.token_sealed IS NOT NULL
-				AND oa.link = 'self' AND oa.link_state = 'accepted' AND oa.token_sealed IS NOT NULL AND oa.error IS NULL
-				AND ou.blocked_at IS NULL))`
+	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaAccountUsable
 
 // UnmatchedMediaItems lists the movies and shows of the libraries the user
 // can open that are not matched, by server, library and title, and how many

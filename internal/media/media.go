@@ -30,7 +30,8 @@ var (
 	ErrPINNotFound = errors.New("media: no such sign-in")
 	// ErrPINExpired: the sign-in took too long; start again.
 	ErrPINExpired = errors.New("media: the sign-in expired")
-	// ErrAccountTaken: another Framepage user linked this Plex account.
+	// ErrAccountTaken: another Framepage user connected this Plex account or
+	// Plex Home profile.
 	ErrAccountTaken = errors.New("media: the Plex account belongs to another user")
 	// ErrTokenInvalid: plex.tv refused the account's token; sign in again.
 	ErrTokenInvalid = errors.New("media: plex.tv refused the sign-in")
@@ -38,6 +39,14 @@ var (
 	ErrUnavailable = errors.New("media: plex.tv unavailable")
 	// ErrNotFound: the user has no such link.
 	ErrNotFound = errors.New("media: no such link")
+	// ErrBusy: another request of the same sign-in is asking plex.tv now.
+	ErrBusy = errors.New("media: the sign-in is busy")
+	// ErrProfileNotFound: the sign-in has no such Plex Home profile.
+	ErrProfileNotFound = errors.New("media: no such Plex Home profile")
+	// ErrProfilePINRequired: the profile has a PIN and none was given.
+	ErrProfilePINRequired = errors.New("media: the profile's PIN is required")
+	// ErrProfilePIN: plex.tv refused the profile's PIN.
+	ErrProfilePIN = errors.New("media: wrong PIN of the profile")
 )
 
 // Store is what the service needs from the database (*store.Store).
@@ -55,7 +64,7 @@ type Store interface {
 
 	// The sync (sync.go).
 	MediaAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
-	FinishFirstRead(ctx context.Context, accountID int64, acceptance *string, now time.Time) (bool, error)
+	FinishFirstRead(ctx context.Context, accountID int64, now time.Time) (bool, error)
 	MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error
 	MediaScanTargets(ctx context.Context, accountID int64) ([]store.MediaScanTarget, error)
 	SetMediaAccessError(ctx context.Context, serverID, accountID int64, tokenSealed, code string, at time.Time) error
@@ -72,25 +81,10 @@ type Store interface {
 	MediaStateKeysToCheck(ctx context.Context, serverID, accountID int64) ([]string, error)
 	ClearMediaStates(ctx context.Context, t store.MediaPollTarget, keys []string, now time.Time) error
 
-	// The administrator's offers (admin.go).
-	MediaAccountExternal(ctx context.Context, accountID int64) (string, string, error)
-	SaveMediaServerAccounts(ctx context.Context, ownerAccountID int64, tokenSealed, kind, machineID string, members []store.MediaServerMember, homeKnown bool, now time.Time) error
-	AdminMediaServers(ctx context.Context, userID int64) ([]store.AdminMediaServer, error)
-	AdminOwnsMediaServer(ctx context.Context, userID, serverID int64) (bool, error)
-	AdminUnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error)
-	OfferMediaLink(ctx context.Context, adminID, serverID int64, externalID string, userID int64, now time.Time) (int64, error)
-	WithdrawMediaOffer(ctx context.Context, adminID, serverID int64, externalID string) error
-	AnswerMediaOffer(ctx context.Context, userID, accountID int64, accept bool, now time.Time) (bool, error)
-	MediaOffers(ctx context.Context, userID int64) (map[int64]store.MediaOffer, error)
-	MediaAdminTargets(ctx context.Context, userID int64, polledBefore time.Time) ([]store.MediaAdminTarget, error)
-	MediaAdminPolled(ctx context.Context, t store.MediaAdminTarget, cursor, at time.Time) error
+	// The daily check and the bell's problems (watch.go).
 	MediaFullChecked(ctx context.Context, t store.MediaPollTarget, at time.Time) error
-	MediaAdminFullChecked(ctx context.Context, t store.MediaAdminTarget, at time.Time) error
 	MediaWatchedKeys(ctx context.Context, serverID, accountID int64) ([]string, error)
-	SyncMediaProblems(ctx context.Context, now time.Time) ([]int64, error)
-	SaveMediaAdminPlays(ctx context.Context, t store.MediaAdminTarget, plays []store.MediaPlaySeen, now time.Time) ([]string, error)
-	MediaAdminSynced(ctx context.Context, accountID int64, decidedAt string, at time.Time) error
-	MediaAdminSameAcceptance(ctx context.Context, accountID int64, decidedAt string) (bool, error)
+	SyncMediaProblems(ctx context.Context, now time.Time) error
 }
 
 // Sealer encrypts tokens before they are stored (*secret.Box).
@@ -106,6 +100,9 @@ const (
 	librariesTimeout = 15 * time.Second
 	// pinLife is how long a sign-in waits when plex.tv doesn't say.
 	pinLife = 15 * time.Minute
+	// choiceLife is how long the token of the account that entered the
+	// code waits in memory for the user to pick a Plex Home profile.
+	choiceLife = 10 * time.Minute
 )
 
 // Service links accounts. One per Framepage server: it keeps the sign-ins in
@@ -114,7 +111,8 @@ type Service struct {
 	Store   Store
 	Secrets Sealer
 	// PlexTVURL is plex.tv (plextv.DefaultURL when empty) and PlexAppURL
-	// Plex's web app (plextv.DefaultAppURL); tests point them at the fake.
+	// Plex's web app (plex.DefaultAppURL, for links to items); tests point
+	// them at the fake.
 	PlexTVURL, PlexAppURL string
 	Now                   func() time.Time
 	// Matcher asks TMDB for the sync's matching; nil leaves new items
@@ -143,11 +141,36 @@ type Service struct {
 	firstRead map[int64]FirstReadProgress
 }
 
+// A sign-in in progress (docs/media-servers.md, "Connecting Plex"). It is
+// kept only in this server's memory, never in the database: once the code
+// is entered on plex.tv/link, the token of the account that entered it
+// (signedIn) is held here while the user picks their Plex Home profile, at
+// most choiceLife, and is forgotten when the profile is connected, the
+// sign-in expires or the user starts another one. A restart forgets it too:
+// the user then starts again.
 type pending struct {
 	userID  int64
 	pin     plextv.PIN
 	expires time.Time
-	busy    bool // a check is asking plex.tv right now
+	busy    bool // a request is asking plex.tv right now
+
+	// signedIn is the token of the account that entered the code, ""
+	// until it was entered. Never stored, logged or answered.
+	signedIn string
+	// profiles are the account's Plex Home profiles when it has others
+	// than itself (the user picks one); nil until they were read.
+	profiles []Profile
+}
+
+// Profile is a Plex Home profile the user can pick, as they see it.
+type Profile struct {
+	ID    int    // plex.tv's id of the profile
+	Name  string // the name shown in Plex
+	Admin bool   // the Home's owner
+	// Managed: a managed user (no plex.tv account of their own).
+	Managed bool
+	// Protected: picking it needs the profile's PIN.
+	Protected bool
 }
 
 func (s *Service) now() time.Time {
@@ -171,17 +194,47 @@ func (s *Service) plexTV(ctx context.Context) (*plextv.Client, plex.ClientInfo, 
 	if err != nil {
 		return nil, info, err
 	}
-	return plextv.New(s.PlexTVURL, s.PlexAppURL, info), info, nil
+	return plextv.New(s.PlexTVURL, info), info, nil
 }
 
 // PIN is a sign-in in progress, as the user sees it.
 type PIN struct {
 	ID        string // Framepage's id of the sign-in, not plex.tv's
-	AuthURL   string // the plex.tv page where the user allows Framepage
+	Code      string // the short code to enter on LinkURL
+	LinkURL   string // plex.tv/link
 	ExpiresAt time.Time
 }
 
-// StartPIN starts a sign-in to Plex for the user.
+// SignIn is how far a sign-in got: State is SignInWaiting (the code was not
+// entered yet), SignInChooseProfile (Profiles lists the Plex Home profiles
+// to pick from) or SignInLinked (AccountID is the connected account).
+type SignIn struct {
+	State     string
+	Profiles  []Profile
+	AccountID int64
+}
+
+// States of a sign-in.
+const (
+	SignInWaiting       = "waiting"
+	SignInChooseProfile = "choose_profile"
+	SignInLinked        = "linked"
+)
+
+// sweep forgets the sign-ins that expired (with any token they held).
+// Called with s.mu held.
+func (s *Service) sweep(now time.Time) {
+	for k, v := range s.pins {
+		if !now.Before(v.expires) && !v.busy {
+			v.signedIn = ""
+			delete(s.pins, k)
+		}
+	}
+}
+
+// StartPIN starts a sign-in to Plex for the user: a short code that whoever
+// is signed in to the right Plex account enters on plex.tv/link. The user's
+// earlier sign-ins in progress are forgotten.
 func (s *Service) StartPIN(ctx context.Context, userID int64) (PIN, error) {
 	tv, _, err := s.plexTV(ctx)
 	if err != nil {
@@ -205,64 +258,178 @@ func (s *Service) StartPIN(ctx context.Context, userID int64) (PIN, error) {
 	if s.pins == nil {
 		s.pins = map[string]*pending{}
 	}
+	s.sweep(now)
 	for k, v := range s.pins {
-		if !now.Before(v.expires) && !v.busy {
+		if v.userID == userID && !v.busy {
+			v.signedIn = ""
 			delete(s.pins, k)
 		}
 	}
 	s.pins[id] = &pending{userID: userID, pin: p, expires: exp}
 	s.mu.Unlock()
-	return PIN{ID: id, AuthURL: tv.AuthURL(p, ""), ExpiresAt: exp}, nil
+	return PIN{ID: id, Code: p.Code, LinkURL: plextv.LinkURL, ExpiresAt: exp}, nil
 }
 
-// CheckPIN asks plex.tv once whether the user allowed the sign-in. Not yet:
-// 0. Allowed: the account is linked to the user, its servers and libraries
-// are read, and its id comes back. A server that can't be read is stored
-// with its problem; plex.tv not answering while the servers are read leaves
-// the link in place and answers ErrUnavailable.
-func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (int64, error) {
+// take marks the user's sign-in busy (one request at a time), or answers
+// why it can't: ErrPINNotFound, ErrPINExpired, or nil with nil when another
+// request is asking right now. The caller calls release.
+func (s *Service) take(userID int64, id string) (*pending, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	p := s.pins[id]
 	switch {
 	case p == nil || p.userID != userID:
-		s.mu.Unlock()
-		return 0, ErrPINNotFound
+		return nil, ErrPINNotFound
 	case p.busy:
-		// Another check of the same sign-in is asking right now.
-		s.mu.Unlock()
-		return 0, nil
+		return nil, nil
 	case !s.now().Before(p.expires):
+		p.signedIn = ""
 		delete(s.pins, id)
-		s.mu.Unlock()
-		return 0, ErrPINExpired
+		return nil, ErrPINExpired
 	}
 	p.busy = true
-	s.mu.Unlock()
-	done := false
-	defer func() {
-		s.mu.Lock()
-		if done {
-			delete(s.pins, id)
-		} else {
-			p.busy = false
-		}
-		s.mu.Unlock()
-	}()
+	return p, nil
+}
 
+// release ends a request of a sign-in; done forgets it with its token.
+func (s *Service) release(id string, p *pending, done bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if done {
+		p.signedIn = ""
+		delete(s.pins, id)
+		return
+	}
+	p.busy = false
+}
+
+// CheckPIN asks plex.tv once whether the code was entered. Not yet:
+// SignInWaiting. Entered by an account with a Plex Home that has other
+// profiles: SignInChooseProfile with the profiles (asked again, it answers
+// them from memory). Otherwise the account is connected to the user, its
+// servers and libraries are read, and SignInLinked comes back. A server
+// that can't be read is stored with its problem; plex.tv not answering while
+// the servers are read leaves the account connected and answers
+// SignInLinked with ErrUnavailable.
+func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn, error) {
+	p, err := s.take(userID, id)
+	if p == nil {
+		return SignIn{State: SignInWaiting}, err
+	}
+	done := false
+	defer func() { s.release(id, p, done) }()
+	if p.profiles != nil {
+		return SignIn{State: SignInChooseProfile, Profiles: p.profiles}, nil
+	}
+
+	tv, info, err := s.plexTV(ctx)
+	if err != nil {
+		return SignIn{}, err
+	}
+	if p.signedIn == "" {
+		token, err := tv.CheckPIN(ctx, p.pin)
+		switch {
+		case errors.Is(err, plextv.ErrPINExpired):
+			done = true
+			return SignIn{}, ErrPINExpired
+		case err != nil:
+			return SignIn{}, plexTVError(err)
+		case token == "":
+			return SignIn{State: SignInWaiting}, nil
+		}
+		p.signedIn = token
+		// The token waits in memory for the choice of a profile no longer
+		// than choiceLife.
+		s.mu.Lock()
+		p.expires = s.now().Add(choiceLife)
+		s.mu.Unlock()
+	}
+	home, err := tv.HomeUsers(ctx, p.signedIn)
+	switch {
+	case errors.Is(err, plextv.ErrForbidden), errors.Is(err, plextv.ErrNotFound):
+		// No Plex Home: the account itself is connected.
+		home = nil
+	case err != nil:
+		return SignIn{}, plexTVError(err)
+	}
+	if len(home) > 1 {
+		profiles := make([]Profile, 0, len(home))
+		for _, h := range home {
+			profiles = append(profiles, Profile{ID: h.ID, Name: h.Title, Admin: h.Admin, Managed: h.Restricted, Protected: h.Protected})
+		}
+		p.profiles = profiles
+		return SignIn{State: SignInChooseProfile, Profiles: profiles}, nil
+	}
+	accountID, err := s.link(ctx, tv, info, userID, p.signedIn)
+	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
+		done = true
+	}
+	if accountID == 0 {
+		return SignIn{}, err
+	}
+	return SignIn{State: SignInLinked, AccountID: accountID}, err
+}
+
+// ChooseProfile connects the Plex Home profile the user picked (pin is its
+// PIN, "" for a profile without one). The token of the account that entered
+// the code is used only to switch to the profile, and is forgotten once the
+// profile is connected; the profile's own token is what is stored.
+// ErrProfileNotFound: no such profile in the list; ErrProfilePINRequired
+// and ErrProfilePIN: the PIN is missing or wrong (the user may try again).
+// Like CheckPIN, a failure to read the servers comes with the account's id.
+func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, profileID int, pin string) (int64, error) {
+	p, err := s.take(userID, id)
+	if p == nil {
+		if err == nil {
+			err = ErrBusy
+		}
+		return 0, err
+	}
+	done := false
+	defer func() { s.release(id, p, done) }()
+	if p.profiles == nil {
+		// The code wasn't entered yet, or the account has no other profiles.
+		return 0, ErrProfileNotFound
+	}
+	var prof *Profile
+	for i := range p.profiles {
+		if p.profiles[i].ID == profileID {
+			prof = &p.profiles[i]
+		}
+	}
+	switch {
+	case prof == nil:
+		return 0, ErrProfileNotFound
+	case prof.Protected && pin == "":
+		return 0, ErrProfilePINRequired
+	}
+	if !prof.Protected {
+		pin = ""
+	}
 	tv, info, err := s.plexTV(ctx)
 	if err != nil {
 		return 0, err
 	}
-	token, err := tv.CheckPIN(ctx, p.pin)
+	token, err := tv.SwitchHomeUser(ctx, p.signedIn, profileID, pin)
 	switch {
-	case errors.Is(err, plextv.ErrPINExpired):
-		done = true
-		return 0, ErrPINExpired
+	case (errors.Is(err, plextv.ErrUnauthorized) || errors.Is(err, plextv.ErrForbidden)) && prof.Protected:
+		return 0, ErrProfilePIN
 	case err != nil:
 		return 0, plexTVError(err)
-	case token == "":
-		return 0, nil
 	}
+	accountID, err := s.link(ctx, tv, info, userID, token)
+	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
+		// The profile is connected (or is someone else's): the account's
+		// token is forgotten either way.
+		done = true
+	}
+	return accountID, err
+}
+
+// link connects the Plex account (or Home profile) whose token this is to
+// the user, then reads its servers and libraries and starts its first sync.
+// The account's id comes back also when only reading the servers failed.
+func (s *Service) link(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, userID int64, token string) (int64, error) {
 	u, err := tv.User(ctx, token)
 	if err != nil {
 		return 0, plexTVError(err)
@@ -279,20 +446,18 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (int64,
 		UserID: userID, Kind: string(mediaserver.KindPlex), ExternalID: strconv.Itoa(u.ID), Name: name, TokenSealed: sealed, At: s.now(),
 	})
 	if errors.Is(err, store.ErrMediaAccountTaken) {
-		done = true
 		return 0, ErrAccountTaken
 	}
 	if err != nil {
 		return 0, err
 	}
-	done = true
 	err = s.readServers(ctx, tv, info, accountID, token, sealed)
 	// The first sync reads the libraries right away.
 	s.SyncNow(userID)
 	return accountID, err
 }
 
-// Refresh reads the servers and libraries of the user's own link again.
+// Refresh reads the servers and libraries of the user's account again.
 func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
 	sealed, err := s.Store.MediaAccountToken(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -312,13 +477,8 @@ func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
 	return s.readServers(ctx, tv, info, accountID, token, sealed)
 }
 
-// Disconnect removes the user's own link with its tokens. Nothing is asked
+// Disconnect removes the user's account with its tokens. Nothing is asked
 // of plex.tv.
-//
-// The accepted administrator's links on servers the account owned pause:
-// they stay with their users, who are told in the bell and see it in their
-// settings, and resume by themselves when the same Plex account is
-// connected again (what was played meanwhile then comes as suggestions).
 func (s *Service) Disconnect(ctx context.Context, userID, accountID int64) error {
 	err := s.Store.DeleteMediaAccount(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -333,19 +493,10 @@ func (s *Service) Disconnect(ctx context.Context, userID, accountID int64) error
 
 // syncProblems brings the bell's notifications of media server problems in
 // line with the problems now (store.SyncMediaProblems). A failure is only
-// logged: the next round of the loop does it again. The users whose paused
-// links resumed are synced at once, so what was played meanwhile comes
-// without waiting for the next poll.
+// logged: the next round of the loop does it again.
 func (s *Service) syncProblems(ctx context.Context) {
-	resumed, err := s.Store.SyncMediaProblems(ctx, s.now())
-	if err != nil {
-		if ctx.Err() == nil {
-			slog.Error("media: the problems in the bell", "err", err)
-		}
-		return
-	}
-	for _, userID := range resumed {
-		s.SyncNow(userID)
+	if err := s.Store.SyncMediaProblems(ctx, s.now()); err != nil && ctx.Err() == nil {
+		slog.Error("media: the problems in the bell", "err", err)
 	}
 }
 
@@ -399,18 +550,8 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 	if err := s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now()); err != nil {
 		return err
 	}
-	// A sign-in again ends its problem; an owner back resumes the links on
-	// their servers.
+	// A sign-in again ends its problem.
 	s.syncProblems(ctx)
-	// The Plex accounts on the owned servers are the administrator's page's
-	// only: a failure there doesn't fail reading the servers (the sync goes
-	// on with the libraries, Check again answers).
-	if err := s.readMembers(ctx, tv, accountID, token, sealed, servers, seen); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		slog.Warn("media: the Plex accounts on the servers not stored", "account_id", accountID, "err", err)
-	}
 	return nil
 }
 

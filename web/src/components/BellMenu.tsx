@@ -2,12 +2,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Popover } from 'radix-ui'
-import { Bell as BellIcon, CircleCheck, CirclePause, Link2, ServerOff, Sparkles, TriangleAlert } from 'lucide-react'
-import { useAnswerOffer, useBell, type Bell } from '../api/media'
-import { errorMessage } from '../lib/errors'
-import { useToast } from '../lib/toast'
+import { Bell as BellIcon, CircleCheck, ServerOff, Sparkles, TriangleAlert } from 'lucide-react'
+import { useBell, type Bell } from '../api/media'
 import { useLocale } from '../lib/useLocale'
-import { Button } from './ui/Button'
 
 /** The biggest number the badge spells out. */
 const BADGE_MAX = 99
@@ -17,8 +14,8 @@ const BADGE_MAX = 99
  * the number of things waiting for the user's decision, and a list of them —
  * "Your Plex is read" after the first connection, or the titles with
  * suggestions from Plex (both open the sync screen; each title opens its
- * page), and an administrator's offer to link a Plex account with Accept /
- * Decline. No banner, no e-mail, no push.
+ * page), and the problems of media servers that last. No banner, no e-mail,
+ * no push.
  */
 export function BellMenu() {
   const { t } = useTranslation()
@@ -90,14 +87,7 @@ function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
         </Link>
       )}
       {bell.notifications.map((n) =>
-        n.kind === 'link_offer' && n.offer ? (
-          <div key={n.id} className="flex gap-3 border-b border-line px-4 py-3.5">
-            <span className={icon}>
-              <Link2 aria-hidden="true" strokeWidth={1.75} className="size-5" />
-            </span>
-            <Offer offer={n.offer} onDone={onPick} />
-          </div>
-        ) : n.kind in PROBLEMS ? (
+        n.kind in PROBLEMS ? (
           <Problem key={n.id} notification={n} className={`${item} border-b border-line py-3.5`} iconClassName={icon} onPick={onPick} />
         ) : null,
       )}
@@ -137,7 +127,6 @@ function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
 const PROBLEMS = {
   plex_signin: { Icon: TriangleAlert, title: 'bell.plexSignIn', text: 'bell.plexSignInText' },
   server_down: { Icon: ServerOff, title: 'bell.serverDown', text: 'bell.serverDownText' },
-  link_paused: { Icon: CirclePause, title: 'bell.linkPaused', text: 'bell.linkPausedText' },
 } as const
 
 type Notification = Bell['notifications'][number]
@@ -161,45 +150,5 @@ function Problem({ notification: n, className, iconClassName, onPick }: { notifi
         <span className="mt-0.5 block text-[13px] text-muted">{t(p.text, names)}</span>
       </span>
     </Link>
-  )
-}
-
-/** An administrator's offer to link a Plex account, answered right in the bell. */
-function Offer({ offer, onDone }: { offer: NonNullable<Bell['notifications'][number]['offer']>; onDone: () => void }) {
-  const { t } = useTranslation()
-  const toast = useToast()
-  const answer = useAnswerOffer()
-  const headingId = `offer-${offer.accountId}`
-  const reply = (accept: boolean) =>
-    // mutateAsync, not mutate's callbacks: the answered offer may leave the
-    // bell (and this item unmount) before they would run. The bell then
-    // closes and the focus goes back to it; an error stays shown here.
-    answer.mutateAsync({ id: offer.accountId, accept }).then(
-      () => {
-        toast.show(accept ? t('links.acceptedToast', { account: offer.account }) : t('links.declinedToast'))
-        onDone()
-      },
-      () => {},
-    )
-  return (
-    <div role="group" aria-labelledby={headingId} className="min-w-0">
-      <p id={headingId} className="text-sm font-bold">
-        {offer.by ? t('bell.linkOfferBy', { name: offer.by }) : t('bell.linkOffer')}
-      </p>
-      <p className="mt-0.5 text-[13px] text-muted">{t('bell.linkOfferText', { account: offer.account, server: offer.server })}</p>
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => reply(true)} disabled={answer.isPending}>
-          {t('links.accept')}
-        </Button>
-        <Button size="sm" variant="secondary" onClick={() => reply(false)} disabled={answer.isPending}>
-          {t('links.decline')}
-        </Button>
-      </div>
-      {answer.error && (
-        <p role="alert" className="mt-1.5 text-[13px] font-semibold text-status-drop">
-          {errorMessage(t, answer.error)}
-        </p>
-      )}
-    </div>
   )
 }

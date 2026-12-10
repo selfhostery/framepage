@@ -25,8 +25,6 @@ type DataStore interface {
 	media.Store
 
 	Ping(ctx context.Context) error
-	// The users an administrator may offer a Plex link to.
-	OfferableUsers(ctx context.Context) ([]store.OfferableUser, error)
 
 	HasUsers(ctx context.Context) (bool, error)
 	CreateFirstAdmin(ctx context.Context, email, passwordHash string) (store.User, error)
@@ -165,6 +163,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/me/media", s.requireUser(http.HandlerFunc(s.handleMedia)))
 	mux.Handle("POST /api/me/media/plex/pin", s.requireUser(http.HandlerFunc(s.handleStartPlexPIN)))
 	mux.Handle("POST /api/me/media/plex/pin/{id}", s.requireUser(http.HandlerFunc(s.handleCheckPlexPIN)))
+	mux.Handle("POST /api/me/media/plex/pin/{id}/profile", s.requireUser(http.HandlerFunc(s.handleChoosePlexProfile)))
 	mux.Handle("POST /api/me/media/sync", s.requireUser(http.HandlerFunc(s.handleSyncMedia)))
 	mux.Handle("GET /api/me/media/unmatched", s.requireUser(http.HandlerFunc(s.handleUnmatchedMedia)))
 	mux.Handle("GET /api/me/media/suggestions", s.requireUser(http.HandlerFunc(s.handleSuggestions)))
@@ -172,8 +171,6 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/me/notifications", s.requireUser(http.HandlerFunc(s.handleNotifications)))
 	mux.Handle("POST /api/me/media/accounts/{id}/refresh", s.requireUser(http.HandlerFunc(s.handleRefreshMediaAccount)))
 	mux.Handle("DELETE /api/me/media/accounts/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteMediaAccount)))
-	mux.Handle("POST /api/me/media/accounts/{id}/accept", s.requireUser(http.HandlerFunc(s.handleAcceptMediaOffer)))
-	mux.Handle("POST /api/me/media/accounts/{id}/decline", s.requireUser(http.HandlerFunc(s.handleDeclineMediaOffer)))
 
 	mux.HandleFunc("POST /api/password-reset/check", s.handleCheckPasswordReset)
 	mux.HandleFunc("POST /api/password-reset", s.handleResetPassword)
@@ -201,11 +198,6 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/admin/users/{id}/unblock", s.requireAdmin(http.HandlerFunc(s.handleUnblockUser)))
 	mux.Handle("POST /api/admin/users/{id}/password-reset", s.requireAdmin(http.HandlerFunc(s.handleCreatePasswordReset)))
 	mux.Handle("GET /api/admin/people", s.requireAdmin(http.HandlerFunc(s.handleAdminPeople)))
-	mux.Handle("GET /api/admin/media/servers", s.requireAdmin(http.HandlerFunc(s.handleAdminMediaServers)))
-	mux.Handle("POST /api/admin/media/servers/{id}/sync", s.requireAdmin(http.HandlerFunc(s.handleAdminMediaSync)))
-	mux.Handle("PUT /api/admin/media/servers/{id}/accounts/{accountId}", s.requireAdmin(http.HandlerFunc(s.handleOfferMediaLink)))
-	mux.Handle("DELETE /api/admin/media/servers/{id}/accounts/{accountId}", s.requireAdmin(http.HandlerFunc(s.handleWithdrawMediaOffer)))
-	mux.Handle("GET /api/admin/media/unmatched", s.requireAdmin(http.HandlerFunc(s.handleAdminUnmatchedMedia)))
 
 	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearchLocal)))
 	mux.Handle("GET /api/search/tmdb", s.requireUser(http.HandlerFunc(s.handleSearchTMDB)))

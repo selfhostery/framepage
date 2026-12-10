@@ -191,9 +191,6 @@ func (s *Service) syncAsked(ctx context.Context, log *slog.Logger, r *round) {
 		for _, a := range accounts {
 			s.syncAccount(ctx, log, r, a)
 		}
-		// The user's administrator's links: their plays since the last poll
-		// (and an accepted link's first read).
-		s.pollAdminLinks(ctx, log, userID, s.now().Add(time.Hour))
 		s.mu.Lock()
 		delete(s.running, userID)
 		s.mu.Unlock()
@@ -444,7 +441,7 @@ func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store
 			return
 		}
 	}
-	switch ready, err := s.Store.FinishFirstRead(ctx, a.ID, a.Acceptance, s.now()); {
+	switch ready, err := s.Store.FinishFirstRead(ctx, a.ID, s.now()); {
 	case err != nil:
 		if ctx.Err() == nil {
 			log.Error("media sync: ending the first read", "account_id", a.ID, "err", err)

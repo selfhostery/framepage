@@ -77,7 +77,6 @@ func (s *Service) PollDue(ctx context.Context, log *slog.Logger) {
 		}
 		s.pollAccount(ctx, log, a, before, false)
 	}
-	s.pollAdminLinks(ctx, log, 0, before)
 }
 
 // pollAccount polls the account's servers not polled since polledBefore;

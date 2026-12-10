@@ -240,9 +240,9 @@ export const ACCOUNT_KEYS = [
   'plexBadgeNone',
   // media-servers.spec.ts, the sync screen: connects the fake Plex for the first time.
   'plexSync',
-  // media-servers.spec.ts, an administrator's links: one accepts the offer, the other declines it first.
-  'plexLinkAccept',
-  'plexLinkDecline',
+  // media-servers.spec.ts: a Plex Home profile with a PIN, and an account without a Plex Home.
+  'plexTeen',
+  'plexFriend',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

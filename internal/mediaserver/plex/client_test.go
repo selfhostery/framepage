@@ -321,7 +321,7 @@ func TestPlaysSince(t *testing.T) {
 func TestAccounts(t *testing.T) {
 	_, srv, _ := start(t)
 	accts, err := client(t, srv, plexfake.Home, plexfake.OwnerToken).Accounts(context.Background())
-	if err != nil || len(accts) != 2 || accts[0].ID != "1" || accts[1].ID != "31337002" {
+	if err != nil || len(accts) != 4 || accts[0].ID != "1" || accts[1].ID != "31337002" || accts[3].ID != "31337004" {
 		t.Errorf("accounts: %+v, %v", accts, err)
 	}
 	if _, err := client(t, srv, plexfake.Home, plexfake.FriendHomeToken).Accounts(context.Background()); !errors.Is(err, mediaserver.ErrForbidden) {

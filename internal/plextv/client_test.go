@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +33,7 @@ func start(t *testing.T) (*plextv.Client, *httptest.Server, *recorder) {
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	return plextv.New(srv.URL+"/plextv", "https://app.plex.example", info), srv, rec
+	return plextv.New(srv.URL+"/plextv", info), srv, rec
 }
 
 func TestPINSignIn(t *testing.T) {
@@ -45,17 +43,12 @@ func TestPINSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pin.ID == 0 || pin.Code == "" || pin.ExpiresAt.IsZero() {
+	// The short code plex.tv/link takes: no "strong" PIN.
+	if pin.ID == 0 || len(pin.Code) != 4 || pin.ExpiresAt.IsZero() {
 		t.Errorf("PIN %+v", pin)
 	}
-	auth := c.AuthURL(pin, "https://framepage.example/settings/media")
-	want := "https://app.plex.example/auth#?clientID=framepage-test-client&code=" + pin.Code +
-		"&context%5Bdevice%5D%5Bproduct%5D=Framepage&forwardUrl=" + url.QueryEscape("https://framepage.example/settings/media")
-	if auth != want {
-		t.Errorf("AuthURL\n got %s\nwant %s", auth, want)
-	}
-	if got := c.AuthURL(pin, ""); strings.Contains(got, "forwardUrl") {
-		t.Errorf("no forward address: %s", got)
+	if q := rec.reqs[0].URL.Query(); q.Has("strong") {
+		t.Errorf("a strong PIN was asked: %s", rec.reqs[0].URL)
 	}
 	// The fake allows it on the first poll, for the owner.
 	token, err := c.CheckPIN(ctx, pin)
@@ -144,30 +137,12 @@ func TestResources(t *testing.T) {
 	}
 }
 
-func TestSharedServers(t *testing.T) {
-	c, _, _ := start(t)
-	ctx := context.Background()
-	shares, err := c.SharedServers(ctx, plexfake.OwnerToken, plexfake.HomeMachineID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(shares) != 1 || shares[0].UserID != plexfake.FriendID || shares[0].AccessToken != plexfake.FriendHomeToken ||
-		!slices.Equal(shares[0].LibraryKeys, []string{plexfake.LibMovies, plexfake.LibTV}) {
-		t.Errorf("shares: %+v", shares)
-	}
-	if _, err := c.SharedServers(ctx, plexfake.FriendToken, plexfake.HomeMachineID); !errors.Is(err, plextv.ErrForbidden) {
-		t.Errorf("not the owner: %v", err)
-	}
-	if _, err := c.SharedServers(ctx, plexfake.OwnerToken, "unknown"); !errors.Is(err, plextv.ErrNotFound) {
-		t.Errorf("unknown server: %v", err)
-	}
-}
-
 func TestHomeUsers(t *testing.T) {
 	c, _, _ := start(t)
 	ctx := context.Background()
 	users, err := c.HomeUsers(ctx, plexfake.OwnerToken)
-	if err != nil || len(users) != 2 || !users[0].Admin || users[1].ID != plexfake.KidID || !users[1].Restricted || users[1].Protected {
+	if err != nil || len(users) != 3 || !users[0].Admin || users[1].ID != plexfake.KidID || !users[1].Restricted || users[1].Protected ||
+		users[2].ID != plexfake.TeenID || !users[2].Restricted || !users[2].Protected || users[2].Title != "Teen" {
 		t.Fatalf("home users: %+v, %v", users, err)
 	}
 	tok, err := c.SwitchHomeUser(ctx, plexfake.OwnerToken, plexfake.KidID, "")
@@ -176,6 +151,16 @@ func TestHomeUsers(t *testing.T) {
 	}
 	if u, err := c.User(ctx, tok); err != nil || u.ID != plexfake.KidID {
 		t.Errorf("the kid's token: %+v, %v", u, err)
+	}
+	// A profile with a PIN: the PIN goes along; without it or wrong, refused.
+	if _, err := c.SwitchHomeUser(ctx, plexfake.OwnerToken, plexfake.TeenID, ""); !errors.Is(err, plextv.ErrUnauthorized) {
+		t.Errorf("no PIN: %v", err)
+	}
+	if _, err := c.SwitchHomeUser(ctx, plexfake.OwnerToken, plexfake.TeenID, plexfake.TeenPIN+"0"); !errors.Is(err, plextv.ErrUnauthorized) {
+		t.Errorf("wrong PIN: %v", err)
+	}
+	if tok, err := c.SwitchHomeUser(ctx, plexfake.OwnerToken, plexfake.TeenID, plexfake.TeenPIN); err != nil || tok != plexfake.TeenToken {
+		t.Errorf("with the PIN: %v", err)
 	}
 	if _, err := c.SwitchHomeUser(ctx, plexfake.FriendToken, plexfake.KidID, ""); !errors.Is(err, plextv.ErrNotFound) {
 		t.Errorf("someone else's home: %v", err)
@@ -189,7 +174,7 @@ func TestUnavailable(t *testing.T) {
 	gone := httptest.NewServer(http.NotFoundHandler())
 	addr := gone.URL
 	gone.Close()
-	c := plextv.New(addr, "", info)
+	c := plextv.New(addr, info)
 	_, err := c.User(context.Background(), plexfake.OwnerToken)
 	if !errors.Is(err, plextv.ErrUnavailable) || strings.Contains(err.Error(), "127.0.0.1") || strings.Contains(err.Error(), plexfake.OwnerToken) {
 		t.Errorf("plex.tv down: %v", err)
@@ -202,7 +187,7 @@ func TestUnavailable(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	defer broken.Close()
-	c = plextv.New(broken.URL, "", info)
+	c = plextv.New(broken.URL, info)
 	if _, err := c.User(context.Background(), "x"); !errors.Is(err, plextv.ErrUnavailable) {
 		t.Errorf("not JSON: %v", err)
 	}
@@ -210,7 +195,7 @@ func TestUnavailable(t *testing.T) {
 		t.Errorf("502: %v", err)
 	}
 	// plain http to plex.tv over the internet is refused too.
-	c = plextv.New("http://203.0.113.10", "", info)
+	c = plextv.New("http://203.0.113.10", info)
 	if err := c.Ping(context.Background(), "x"); !errors.Is(err, mediaserver.ErrAddressNotAllowed) {
 		t.Errorf("http over the internet: %v", err)
 	}
