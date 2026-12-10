@@ -389,6 +389,10 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 		}
 		return SignIn{State: SignInChooseProfile, Profiles: profiles}, nil
 	}
+	if s.stale(p) {
+		// Replaced or expired meanwhile: nothing is connected.
+		return SignIn{}, ErrPINNotFound
+	}
 	accountID, err := s.link(ctx, tv, info, userID, p.signedIn)
 	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
 		done = true
@@ -445,6 +449,10 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 		return 0, ErrProfilePIN
 	case err != nil:
 		return 0, plexTVError(err)
+	}
+	if s.stale(p) {
+		// Replaced or expired meanwhile: nothing is connected.
+		return 0, ErrPINNotFound
 	}
 	accountID, err := s.link(ctx, tv, info, userID, token)
 	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
