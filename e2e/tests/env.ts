@@ -59,6 +59,8 @@ export const ACCOUNT_KEYS = [
   'colors',
   'systemDark',
   'lockout',
+  // settings-sections.spec.ts: changes its own password.
+  'passwordChange',
   // search.spec.ts. A list belongs to its account, so every test that adds a
   // movie has an account of its own; the others only look, and share 'searcher'
   // (its list stays empty).

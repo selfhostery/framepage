@@ -42,7 +42,7 @@ const mcp = (page: Page, token: string) =>
 test.describe('access tokens', () => {
   test('a new account has none, and the screen says what they are for', async ({ page }) => {
     await freshAccount(page, 'tokensEmpty')
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     const s = section(page)
     await expect(s.getByRole('heading', { level: 2, name: 'Access tokens' })).toBeVisible()
     await expect(s.getByText('No tokens yet.')).toBeVisible()
@@ -60,7 +60,7 @@ test.describe('access tokens', () => {
       })
     })
     await freshAccount(page, 'tokensCreate')
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     const s = section(page)
     await s.getByRole('button', { name: '+ New token' }).click()
     // The defaults: read only, 90 days.
@@ -106,7 +106,7 @@ test.describe('access tokens', () => {
 
   test('read and change, never expiring', async ({ page }) => {
     await freshAccount(page, 'tokensWrite')
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     await createToken(page, 'Cursor at work', { write: true, expiry: 'Never' })
     // No Clipboard API on a plain http address (as the stand's): Copy falls back to copying the selected token.
     expect(await page.evaluate(() => 'clipboard' in navigator)).toBe(false)
@@ -125,7 +125,7 @@ test.describe('access tokens', () => {
 
   test('the name is required and at most 100 characters', async ({ page }) => {
     await freshAccount(page, 'tokensValidation')
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     const s = section(page)
     await s.getByRole('button', { name: '+ New token' }).click()
     const name = s.getByLabel('Name')
@@ -156,14 +156,14 @@ test.describe('access tokens', () => {
         ? route.fulfill({ status: 422, json: { error: { code: 'validation_failed', message: 'some fields are invalid', fields: { name: 'too_long' } } } })
         : route.continue(),
     )
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     await createToken(page, 'Something')
     await expect(section(page).getByText('At most 100 characters.')).toBeVisible()
   })
 
   test('the token works at /mcp, and using it is shown in the list', async ({ page }) => {
     await freshAccount(page, 'tokensWorks')
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     await createToken(page, 'Works')
     const token = await shownToken(page)
     await section(page).getByRole('button', { name: 'Done, I copied it' }).click()
@@ -181,7 +181,7 @@ test.describe('access tokens', () => {
 
   test('deleting asks first, then the token stops working', async ({ page }) => {
     await freshAccount(page, 'tokensRevoke')
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     await createToken(page, 'Short lived')
     const token = await shownToken(page)
     await section(page).getByRole('button', { name: 'Done, I copied it' }).click()
@@ -213,7 +213,7 @@ test.describe('access tokens', () => {
         },
       }),
     )
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     const row = section(page).getByRole('listitem').filter({ hasText: 'Old one' })
     await expect(row.getByText('Expired', { exact: true })).toBeVisible()
     await expect(row).toContainText('expired Feb 1, 2026')
@@ -223,8 +223,9 @@ test.describe('access tokens', () => {
     await freshAccount(page, 'tokensRussian')
     // The language is saved in the account and the account is reused: start from English.
     expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await page.getByLabel('Language').selectOption('ru')
+    await page.getByRole('navigation', { name: 'Разделы настроек' }).getByRole('link', { name: 'API и MCP' }).click()
     const s = section(page, 'Токены доступа')
     await expect(s.getByRole('heading', { level: 2, name: 'Токены доступа' })).toBeVisible()
     await expect(s.getByText('Токенов пока нет.')).toBeVisible()
@@ -246,7 +247,7 @@ test.describe('access tokens', () => {
       const res = await page.request.post('/api/me/tokens', { data: { name: `Token ${i}`, scopes: ['read'], expiresInDays: 30 } })
       expect(res.status(), await res.text()).toBe(201)
     }
-    await page.goto('/settings')
+    await page.goto('/settings/api')
     await createToken(page, 'One too many')
     await expect(section(page).getByRole('alert')).toContainText('25 access tokens already')
     await expect(section(page).getByRole('alert')).toContainText('Delete an old one first')

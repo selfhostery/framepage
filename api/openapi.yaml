@@ -304,6 +304,59 @@ paths:
                   fields: { theme: invalid }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/me/password:
+    post:
+      tags: [accounts]
+      operationId: changePassword
+      summary: Change the signed-in user's password
+      description: |
+        The user proves the current password and sets a new one by the same
+        rules as setup and sign-up. This session stays signed in; every other
+        session of the account ends, and so does a password reset link an
+        administrator made for it. Access tokens are kept. If the password
+        was changed or reset meanwhile, nothing changes and the current
+        password is answered as wrong; if this session ended meanwhile (signed
+        out, the account blocked), nothing changes and the answer is 401.
+
+        **Protection against guessing**, as for `POST /api/auth/login`: each
+        check of the current password counts as a sign-in attempt for the
+        account's e-mail and for the client address, with the same limit and
+        lock. While locked, even the right password is refused, without
+        checking it: 429 `too_many_attempts`. The right password starts the
+        e-mail's count over. A new password that breaks the rules is refused
+        before anything is counted.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              additionalProperties: false
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string }
+            example: { currentPassword: "<password>", newPassword: "<password>" }
+      responses:
+        "204": { description: The password is changed. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: |
+            A field is wrong (`validation_failed`). `currentPassword`:
+            `required`, or `invalid` (it is not the account's password).
+            `newPassword`: `required`, `too_short`, `too_long` or `weak`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { currentPassword: invalid } } }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/me/tokens:
     get:
       tags: [tokens]

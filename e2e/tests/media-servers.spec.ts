@@ -39,7 +39,7 @@ test.describe('media servers', () => {
       data: { server: 'home', key: '6', guid: '', guids: [], year: 0 },
     })
     expect(fixed.status()).toBe(204)
-    await page.goto('/settings')
+    await page.goto('/settings/media')
     const s = section(page)
     await expect(s.getByText('Sign-in happens on plex.tv in a new tab.')).toBeVisible()
 
@@ -88,7 +88,9 @@ test.describe('media servers', () => {
     // What is not matched, by server and library, with why and what to do.
     await s.getByRole('link', { name: 'View' }).click()
     await expect(page).toHaveURL(/\/settings\/media\/unmatched$/)
-    await expect(page.getByRole('heading', { level: 1, name: 'Not matched' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Not matched' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: /^Example Home · Movies/ })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Media servers' })).toHaveAttribute('aria-current', 'page')
     const movies = page.getByRole('region', { name: /^Example Home · Movies/ })
     const items = movies.getByRole('listitem')
     await expect(items).toHaveCount(2)
@@ -98,8 +100,8 @@ test.describe('media servers', () => {
     await expect(items.nth(1)).toContainText('Solaris')
     await expect(items.nth(1)).toContainText('No year, 2 candidates: Solaris (1972), Solaris (2002)')
     await expect(items.nth(1)).toContainText('like “Solaris (1972)”')
-    await page.getByRole('link', { name: '← Settings' }).click()
-    await expect(page).toHaveURL(/\/settings$/)
+    await page.getByRole('link', { name: '← Media servers' }).click()
+    await expect(page).toHaveURL(/\/settings\/media$/)
 
     await s.getByRole('button', { name: 'Disconnect' }).click()
     const confirm = page.getByRole('dialog', { name: 'Disconnect owner?' })
@@ -171,7 +173,7 @@ test.describe('media servers', () => {
       { id: 2, kind: 'plex', name: 'old_login', link: 'self', state: 'accepted', linkedAt: NOW, checkedAt: NOW, syncedAt: null, firstRead: null, error: 'token_invalid', servers: [] },
     ]
     await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts, syncing: false, unmatched: 0 } }))
-    await page.goto('/settings')
+    await page.goto('/settings/media')
     const s = section(page)
 
     const servers = s.getByRole('list', { name: 'Servers and libraries you can open' }).first()
@@ -199,7 +201,7 @@ test.describe('media servers', () => {
       checks++
       return route.fulfill({ json: { state: 'waiting', accountId: null } })
     })
-    await page.goto('/settings')
+    await page.goto('/settings/media')
     const connect = section(page).getByRole('button', { name: 'Connect Plex' })
     await connect.focus()
     const opened = page.waitForEvent('popup')
@@ -225,7 +227,7 @@ test.describe('media servers', () => {
     )
     let answer = { status: 200, json: { state: 'waiting', accountId: null } as object }
     await page.route('**/api/me/media/plex/pin/abc', (route) => route.fulfill(answer))
-    await page.goto('/settings')
+    await page.goto('/settings/media')
     const opened = page.waitForEvent('popup')
     await section(page).getByRole('button', { name: 'Connect Plex' }).click()
     await (await opened).close()
@@ -515,7 +517,7 @@ test.describe('media servers', () => {
     expect((await fake('play', { server: 'home', account: 'owner', key: '4', progress: 0.4, at: played + 3600 })).status()).toBe(204)
 
     // "Sync now" in the settings reads it at once.
-    await page.goto('/settings')
+    await page.goto('/settings/media')
     const s = section(page)
     await s.getByRole('button', { name: 'Sync now' }).click()
     await expect(s.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 })
@@ -587,7 +589,7 @@ test.describe('media servers', () => {
     const suggestionsOf = async () => ((await (await page.request.get(`/api/movies/${movieId(TOTAL_RECALL)}`)).json()) as { suggestions: unknown[] }).suggestions
     const entry = async () => ((await (await page.request.get(`/api/movies/${movieId(TOTAL_RECALL)}`)).json()) as { entry: { status: string; rating: number | null } | null }).entry
     const syncNow = async () => {
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       const s = section(page)
       await s.getByRole('button', { name: 'Sync now' }).click()
       await expect(s.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 })
@@ -725,7 +727,7 @@ test.describe('media servers', () => {
       const { id } = (await pin.json()) as { id: string }
       const linked = await page.request.post(`/api/me/media/plex/pin/${id}`, { headers: JSON_HEADERS })
       expect(linked.status(), await linked.text()).toBe(200)
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       const reading = section(page).getByRole('group', { name: 'First read' })
       await expect(reading).toBeVisible({ timeout: 10_000 })
       await expect(reading.getByRole('progressbar')).toBeVisible()
@@ -976,7 +978,7 @@ test.describe('media servers', () => {
       await expect(list).toBeHidden()
 
       // The settings show it accepted; the first read brings the finished play only, through the sync screen.
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       const links = page.getByRole('region', { name: 'Links from an administrator' })
       const link = links.getByRole('listitem', { name: `${friend} on Example Home` })
       await expect(link.getByText('Accepted', { exact: true })).toBeVisible()
@@ -995,7 +997,7 @@ test.describe('media servers', () => {
       await expect(page.getByRole('checkbox', { name: /^Inception/ })).toHaveCount(0)
 
       // Turned off: nothing is read any more; the link may be accepted again.
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await link.getByRole('button', { name: 'Turn off' }).click()
       await expect(page.getByText(`Turned off. Framepage no longer reads ${friend}.`)).toBeVisible()
       await expect(link.getByText('Declined', { exact: true })).toBeVisible()
@@ -1003,7 +1005,7 @@ test.describe('media servers', () => {
 
       // The other user declines in the bell.
       await signInAs(page, 'plexLinkDecline')
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await expect(page.getByRole('region', { name: 'Links from an administrator' }).getByText('Waiting for you')).toBeVisible()
       await page.getByRole('banner').getByRole('button', { name: 'Notifications, 1 waiting', exact: true }).click()
       await list.getByRole('group', { name: /offers to link a Plex account$/ }).getByRole('button', { name: 'Decline' }).click()
@@ -1022,7 +1024,7 @@ test.describe('media servers', () => {
 
       // The user accepts the declined link later, in the settings, by keyboard.
       await signInAs(page, 'plexLinkDecline')
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await kid.getByRole('button', { name: 'Accept' }).focus()
       await page.keyboard.press('Enter')
       await expect(kid.getByText('Accepted', { exact: true })).toBeVisible()
@@ -1049,7 +1051,7 @@ test.describe('media servers', () => {
       await expect(home.getByRole('button', { name: 'Sync now' })).toBeInViewport()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       await signInAs(page, 'plexLinkDecline')
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await expect(kid.getByRole('button', { name: 'Turn off' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     } finally {
@@ -1074,13 +1076,13 @@ test.describe('media servers', () => {
     try {
       // Connected: the user's link is read as usual.
       await signInAs(page, 'plexLinkDecline')
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await expect(kidLink().getByText('Accepted', { exact: true })).toBeVisible()
       await expect(kidLink().getByText('Paused', { exact: true })).toHaveCount(0)
 
       // The administrator is told who stops getting plays before disconnecting.
       await asAdmin()
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await section(page).getByRole('button', { name: 'Disconnect' }).click()
       const confirm = page.getByRole('dialog', { name: 'Disconnect owner?' })
       await expect(confirm).toContainText('1 user gets plays through your servers: their reading pauses until you connect this Plex account again.')
@@ -1089,20 +1091,20 @@ test.describe('media servers', () => {
 
       // The user: the link is paused in the settings, and the bell says why.
       await signInAs(page, 'plexLinkDecline')
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await expect(kidLink().getByText('Paused', { exact: true })).toBeVisible()
       await expect(kidLink()).toContainText('Paused: the server’s owner disconnected Plex. It resumes by itself when they connect it again')
       await bellButton().click()
       const paused = list.getByRole('link', { name: /^Plex link paused/ })
       await expect(paused).toContainText('The owner of Example Home disconnected Plex, so Kid isn’t read. It resumes by itself when they connect it again.')
       await paused.click()
-      await expect(page).toHaveURL(/\/settings$/)
+      await expect(page).toHaveURL(/\/settings\/media$/)
 
       // The same Plex account again: the link resumes by itself, and the bell's notification goes.
       await asAdmin()
       await connectPlex(page)
       await signInAs(page, 'plexLinkDecline')
-      await page.goto('/settings')
+      await page.goto('/settings/media')
       await expect(kidLink().getByText('Accepted', { exact: true })).toBeVisible()
       await expect(kidLink().getByText('Paused', { exact: true })).toHaveCount(0)
       await bellButton().click()
@@ -1133,9 +1135,11 @@ test.describe('media servers', () => {
     await expect(list.getByRole('link', { name: /^Plex signed you out/ })).toContainText('Plex no longer accepts Framepage’s sign-in for old_login. Connect it again in your settings.')
     const down = list.getByRole('link', { name: /^Example Garage can’t be reached/ })
     await expect(down).toContainText('Framepage hasn’t reached this server for more than a day. It keeps trying by itself.')
-    // By keyboard: the item opens the settings.
+    // By keyboard: the item opens the settings' Media servers section at once.
     await down.focus()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/\/settings$/)
+    await expect(page).toHaveURL(/\/settings\/media$/)
+    await expect(page.getByRole('region', { name: 'Media servers' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Media servers' })).toHaveAttribute('aria-current', 'page')
   })
 })

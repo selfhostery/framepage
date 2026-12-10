@@ -61,7 +61,7 @@ export function AdminMediaPage() {
         <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-line p-6">
           <p className="text-sm text-muted">{t('adminMedia.none')}</p>
           <Link
-            to="/settings"
+            to="/settings/media"
             className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-text/10 active:bg-text/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('adminMedia.toSettings')}

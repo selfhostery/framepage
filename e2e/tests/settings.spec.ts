@@ -18,7 +18,7 @@ const html = (page: Page) => page.locator('html')
 const menuButton = (page: Page) => page.getByRole('button', { name: /Account menu|Меню аккаунта/ })
 // Each section has its own "Saved" note.
 const profileSaved = (page: Page) => page.getByRole('region', { name: 'Profile' }).getByRole('status')
-const interfaceSaved = (page: Page, name = 'Interface') => page.getByRole('region', { name }).getByRole('status')
+const preferencesSaved = (page: Page, name = 'Preferences') => page.getByRole('region', { name }).getByRole('status')
 // The radio buttons are hidden behind their labels, so people (and tests) click the label.
 const chooseTheme = (page: Page, name: 'System' | 'Light' | 'Dark') => page.getByText(name, { exact: true }).click()
 const background = (page: Page) => html(page).evaluate((el) => getComputedStyle(el).backgroundColor)
@@ -28,11 +28,15 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     await page.goto('/')
     await menuButton(page).click()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-    await expect(page).toHaveURL('/settings')
+    // On a computer the settings open on Profile.
+    await expect(page).toHaveURL('/settings/profile')
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Interface' })).toBeVisible()
     await expect(page.getByLabel('Name')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Preferences' })).toHaveCount(0)
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Preferences' }).click()
+    await expect(page).toHaveURL('/settings/preferences')
+    await expect(page.getByRole('region', { name: 'Preferences' })).toBeVisible()
     await expect(page.getByLabel('Language')).toBeVisible()
     await expect(page.getByRole('radio')).toHaveCount(3)
 
@@ -57,7 +61,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
       sent = true
       return route.abort()
     })
-    await page.goto('/settings')
+    await page.goto('/settings/profile')
     const name = page.getByLabel('Name')
     const save = page.getByRole('button', { name: 'Save' })
     await expect(save).toBeDisabled()
@@ -81,7 +85,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
         json: { error: { code: 'validation_failed', message: 'some fields are invalid', fields: { displayName: 'too_long' } } },
       }),
     )
-    await page.goto('/settings')
+    await page.goto('/settings/profile')
     await page.getByLabel('Name').fill('Anna')
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('At most 64 characters.')).toBeVisible()
@@ -95,7 +99,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     await routePatchMe(page, (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
     )
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
 
     await chooseTheme(page, 'Dark')
@@ -110,7 +114,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     await routePatchMe(page, (route) => {
       held.push(() => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }))
     })
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
 
     await chooseTheme(page, 'Dark')
@@ -136,7 +140,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     })
     // Sign-out is made up too: the shared administrator session must stay valid.
     await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 204 }))
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await chooseTheme(page, 'Dark') // sent at once
     await chooseTheme(page, 'Light') // waits in line behind it
     await expect.poll(() => patches).toBe(1)
@@ -158,10 +162,10 @@ test.describe('on the shared administrator (nothing is saved)', () => {
       const me = await (await page.request.get('/api/me')).json()
       await route.fulfill({ json: { ...me, preferences: { ...me.preferences, locale: 'en' } } })
     })
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await expect(page.getByLabel('Language')).toHaveValue('')
     await page.getByLabel('Language').selectOption('en')
-    await expect(interfaceSaved(page)).toHaveText('✓ Saved')
+    await expect(preferencesSaved(page)).toHaveText('✓ Saved')
     expect(sent).toEqual({ locale: 'en' })
   })
 
@@ -169,7 +173,7 @@ test.describe('on the shared administrator (nothing is saved)', () => {
     await routePatchMe(page, (route) =>
       route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
     )
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await page.getByLabel('Language').selectOption('ru')
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(html(page)).toHaveAttribute('lang', 'en')
@@ -183,7 +187,7 @@ test.describe('with their own account', () => {
 
   test('the name is shown in the account menu, stays after a reload and on another device', async ({ page, browser }) => {
     const a = await signInAs(page, 'name')
-    await page.goto('/settings')
+    await page.goto('/settings/profile')
     await expect(page.getByLabel('Name')).toHaveValue('')
     await expect(page.getByRole('region', { name: 'Profile' }).getByText(a.email, { exact: true })).toBeVisible()
 
@@ -220,7 +224,7 @@ test.describe('with their own account', () => {
     const preset = await page.request.patch('/api/me', { data: { displayName: 'Old Name' } })
     expect(preset.ok()).toBe(true)
 
-    await page.goto('/settings')
+    await page.goto('/settings/profile')
     await expect(page.getByLabel('Name')).toHaveValue('Old Name')
     await menuButton(page).click()
     await expect(page.getByRole('menu').getByText('Old Name', { exact: true })).toBeVisible()
@@ -242,7 +246,7 @@ test.describe('with their own account', () => {
 
   test('the language switches the interface, stays after a reload and follows the account to another device', async ({ page, browser }) => {
     const a = await signInAs(page, 'language')
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await expect(html(page)).toHaveAttribute('lang', 'en')
     // No language chosen yet: "as in the browser" is its own option.
     await expect(page.getByLabel('Language')).toHaveValue('')
@@ -253,7 +257,7 @@ test.describe('with their own account', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible()
     await expect(page.getByLabel('Язык')).toHaveValue('ru')
     await expect(page.getByRole('radio', { name: 'Тёмная' })).toBeVisible()
-    await expect(interfaceSaved(page, 'Интерфейс')).toHaveText('✓ Сохранено')
+    await expect(preferencesSaved(page, 'Предпочтения')).toHaveText('✓ Сохранено')
 
     // Saved in the account, not only in this browser.
     const me = (await (await page.request.get('/api/me')).json()) as { preferences: { locale: string } }
@@ -277,20 +281,20 @@ test.describe('with their own account', () => {
     await page.getByLabel('Язык').selectOption('en')
     await expect(html(page)).toHaveAttribute('lang', 'en')
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-    await expect(interfaceSaved(page)).toHaveText('✓ Saved')
+    await expect(preferencesSaved(page)).toHaveText('✓ Saved')
     await page.reload()
     await expect(html(page)).toHaveAttribute('lang', 'en')
   })
 
   test('the theme is applied at once, stays after a reload and follows the account to another device', async ({ page, browser }) => {
     const a = await signInAs(page, 'theme')
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
     await expect(html(page)).not.toHaveAttribute('data-theme')
 
     await chooseTheme(page, 'Dark')
     await expect(html(page)).toHaveAttribute('data-theme', 'dark')
-    await expect(interfaceSaved(page)).toHaveText('✓ Saved')
+    await expect(preferencesSaved(page)).toHaveText('✓ Saved')
     const me = (await (await page.request.get('/api/me')).json()) as { preferences: { theme: string } }
     expect(me.preferences.theme).toBe('dark')
 
@@ -316,14 +320,14 @@ test.describe('with their own account', () => {
 
     await chooseTheme(page, 'System')
     await expect(html(page)).not.toHaveAttribute('data-theme')
-    await expect(interfaceSaved(page)).toHaveText('✓ Saved')
+    await expect(preferencesSaved(page)).toHaveText('✓ Saved')
     await page.reload()
     await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
   })
 
   test('the theme changes the colors', async ({ page }) => {
     await signInAs(page, 'colors')
-    await page.goto('/settings')
+    await page.goto('/settings/preferences')
     // System: no data-theme, and the browser here prefers light.
     await expect(html(page)).not.toHaveAttribute('data-theme')
     const light = await background(page)
@@ -342,7 +346,7 @@ test.describe('with their own account', () => {
 
     test('"System" follows it, "Light" overrides it', async ({ page }) => {
       await signInAs(page, 'systemDark')
-      await page.goto('/settings')
+      await page.goto('/settings/preferences')
       const dark = await background(page)
 
       await chooseTheme(page, 'Light')

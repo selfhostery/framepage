@@ -3,10 +3,13 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"framepage/internal/auth"
 	"framepage/internal/store"
 )
 
@@ -90,4 +93,86 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toUserJSON(updated))
+}
+
+// POST /api/me/password {currentPassword, newPassword} → 204: the password is
+// replaced, this session stays, every other session of the account ends, and
+// access tokens are kept. 422 validation_failed with fields.newPassword for a
+// password that breaks the rules (not counted as an attempt), and with
+// fields.currentPassword "invalid" for a wrong current password. The check of
+// the current password is protected like a sign-in (the same counters and
+// limit, by the account's e-mail and the client address): 429
+// too_many_attempts while locked, even when the password is right.
+func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r)
+	var req struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	p := problems{}
+	if req.CurrentPassword == "" {
+		p.add("currentPassword", problemRequired)
+	}
+	p.add("newPassword", checkPassword(req.NewPassword))
+	if len(p) > 0 {
+		writeValidation(w, p)
+		return
+	}
+	// The session to keep: requireUser let the request in by this cookie.
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	attempt, ok := s.reserveSignInAttempt(w, r, u.Email)
+	if !ok {
+		return
+	}
+	right := false
+	if utf8.RuneCountInString(req.CurrentPassword) <= passwordMax {
+		right, err = auth.VerifyPassword(ctx, req.CurrentPassword, u.PasswordHash)
+	} // longer than any password can be: wrong, without hashing it
+	if ctx.Err() != nil {
+		attempt.giveBack()
+		return // the client went away while waiting for a derivation slot
+	}
+	if err != nil {
+		attempt.giveBack()
+		s.internalError(w, r, err)
+		return
+	}
+	if !right {
+		writeValidation(w, problems{"currentPassword": problemInvalid}) // already counted
+		return
+	}
+	if err := attempt.succeeded(); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	hash, err := auth.HashPassword(ctx, req.NewPassword)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	switch err := s.Store.ChangePassword(ctx, u.ID, u.PasswordHash, hash, auth.HashToken(c.Value), s.Now()); {
+	case err == nil:
+		s.Logger.Info("password changed", "user_id", u.ID)
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, store.ErrNotFound):
+		// The session that asked ended meanwhile (signed out, blocked). The
+		// cookie is left alone: this browser may hold a newer session by now.
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in first")
+	case errors.Is(err, store.ErrPasswordChanged):
+		// Changed (or reset) meanwhile: the password checked is no longer the current one.
+		writeValidation(w, problems{"currentPassword": problemInvalid})
+	default:
+		s.internalError(w, r, err)
+	}
 }

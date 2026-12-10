@@ -429,6 +429,7 @@ test('undo restores the language the choice was made in, not the current one', a
   // Switch the interface to Russian without reloading, so the toast stays.
   await page.getByRole('button', { name: 'Account menu' }).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Preferences' }).click()
   await page.getByLabel('Language').selectOption('ru')
   await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible()
 

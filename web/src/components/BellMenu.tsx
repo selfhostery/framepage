@@ -152,7 +152,7 @@ function Problem({ notification: n, className, iconClassName, onPick }: { notifi
   const p = PROBLEMS[n.kind as keyof typeof PROBLEMS]
   const names = { server: n.server ?? t('bell.someServer'), account: n.account ?? t('bell.someAccount') }
   return (
-    <Link to="/settings" onClick={onPick} className={className}>
+    <Link to="/settings/media" onClick={onPick} className={className}>
       <span className={iconClassName}>
         <p.Icon aria-hidden="true" strokeWidth={1.75} className="size-5" />
       </span>

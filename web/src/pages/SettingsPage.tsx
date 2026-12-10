@@ -1,17 +1,23 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useState, type ChangeEvent, type ComponentType, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
+import { ChevronLeft, ChevronRight, HardDrive, Plug, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
 import { useShownPreferences, useUpdateMe, type User } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { AdminLinksSection } from '../components/AdminLinksSection'
 import { MediaServersSection } from '../components/MediaServersSection'
+import { PasswordSection } from '../components/PasswordSection'
 import { TokensSection } from '../components/TokensSection'
 import { FormError } from '../components/ui/FormError'
 import { TextField } from '../components/ui/TextField'
 import { LANGUAGE_NAMES, LANGUAGES, currentLanguage, type Language } from '../i18n'
 import { errorMessage, fieldMessage } from '../lib/errors'
+import { activeNavClass } from '../lib/navStyles'
 import { THEMES, type Theme } from '../lib/theme'
+import { useMediaQuery } from '../lib/useMediaQuery'
+import { cn } from '../lib/utils'
 import { checkDisplayName } from '../lib/validation'
 
 // Spelled out so TypeScript checks that every key exists.
@@ -23,19 +29,153 @@ const THEME_LABELS = {
 
 const isLanguage = (v: string): v is Language => LANGUAGES.some((l) => l === v)
 
-/** Personal settings, saved in the account: the name, the language and the theme. */
-export function SettingsPage({ user }: { user: User }) {
+/** The sections of the settings, in the menu's order; each has its own address. */
+const SECTIONS = [
+  { path: '/settings/profile', label: 'settings.section.profile', icon: UserRound },
+  { path: '/settings/preferences', label: 'settings.section.preferences', icon: SlidersHorizontal },
+  { path: '/settings/security', label: 'settings.section.security', icon: ShieldCheck },
+  { path: '/settings/media', label: 'settings.section.media', icon: HardDrive },
+  { path: '/settings/api', label: 'settings.section.api', icon: Plug },
+] as const satisfies readonly { path: string; label: string; icon: ComponentType<LucideProps> }[]
+type Section = (typeof SECTIONS)[number]
+
+/** Under this width the settings are a list of sections first, then one section at a time. */
+const PHONE = '(max-width: 767px)'
+
+/** Set on the links of the phone's list, so "back" in a section can return to it in the history. */
+interface FromList {
+  fromList?: boolean
+}
+
+/**
+ * /settings: the user's own settings, in sections (Profile, Preferences,
+ * Security, Media servers, API & MCP), each at its own address under
+ * /settings. Wide: the sections' menu on the left, the chosen one on the
+ * right (/settings opens Profile). Narrow: /settings is the list of sections,
+ * and a section has a way back to it.
+ */
+export function SettingsPage() {
   const { t } = useTranslation()
+  const phone = useMediaQuery(PHONE)
+  const location = useLocation()
+  const navigate = useNavigate()
+  // "/settings/security/" is the same section as "/settings/security".
+  const pathname = location.pathname.replace(/\/+$/, '')
+  const active = SECTIONS.find((s) => pathname === s.path || pathname.startsWith(`${s.path}/`))
+
+  if (!active && !phone) return <Navigate to={SECTIONS[0].path} replace />
+
+  // A section alone on a phone; a deeper page of a section (what is not
+  // matched) has its own way back.
+  const alone = phone && active !== undefined
+  const backLink = alone && pathname === active.path
+  const fromList = (location.state as FromList | null)?.fromList === true
+
+  // One tree for every width: the section (its Outlet) keeps its place when
+  // the window crosses the breakpoint, so a token just shown or a form being
+  // filled in is not lost.
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <h1 className="text-3xl font-extrabold tracking-tight">{t('settings.title')}</h1>
-      <ProfileSection user={user} />
-      <InterfaceSection user={user} />
-      <MediaServersSection />
-      <AdminLinksSection />
-      <TokensSection />
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+      <h1 className={alone ? 'sr-only' : 'text-3xl font-extrabold tracking-tight'}>{t('settings.title')}</h1>
+      {backLink && (
+        <Link
+          to="/settings"
+          aria-label={t('settings.backLabel')}
+          onClick={(e) => {
+            // Came from the list: step back in the history, so the browser's
+            // "back" doesn't bring this section again afterwards.
+            // A click with a modifier opens the list in a new tab or window, as any link.
+            if (!fromList || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            void navigate(-1)
+          }}
+          className="-mt-2 -ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-accent-text hover:underline"
+        >
+          <ChevronLeft aria-hidden="true" strokeWidth={1.75} className="size-5" />
+          {t('settings.title')}
+        </Link>
+      )}
+      <div className={phone ? 'flex flex-col' : 'grid grid-cols-[13rem_minmax(0,1fr)] items-start gap-8'}>
+        {phone ? !active && <SectionList /> : <SectionMenu active={active} />}
+        <div className="flex min-w-0 flex-col gap-6">
+          <Outlet />
+        </div>
+      </div>
     </div>
   )
+}
+
+/** From 768 px: the sections on the left, the current one marked. */
+function SectionMenu({ active }: { active: Section | undefined }) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('settings.sections')} className="sticky top-20">
+      <ul className="flex flex-col gap-0.5">
+        {SECTIONS.map((s) => {
+          const current = s === active
+          return (
+            <li key={s.path}>
+              <Link
+                to={s.path}
+                aria-current={current ? 'page' : undefined}
+                className={cn(
+                  'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold [@media(pointer:coarse)]:h-11',
+                  current ? activeNavClass : 'text-muted hover:bg-raised hover:text-text',
+                )}
+              >
+                <s.icon aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{t(s.label)}</span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+
+/** The phone's first screen: every section, one tap away. */
+function SectionList() {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('settings.sections')}>
+      <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        {SECTIONS.map((s) => (
+          <li key={s.path}>
+            <Link
+              to={s.path}
+              state={{ fromList: true } satisfies FromList}
+              className="flex min-h-14 items-center gap-3 px-4 font-semibold hover:bg-raised focus-visible:-outline-offset-2"
+            >
+              <s.icon aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0 text-muted" />
+              <span className="min-w-0 flex-1">{t(s.label)}</span>
+              <ChevronRight aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+/** Settings → Media servers: the user's own Plex accounts and the links an administrator offered. */
+export function MediaSettings() {
+  return (
+    <>
+      <MediaServersSection />
+      <AdminLinksSection />
+    </>
+  )
+}
+
+/** Settings → Security: the user's own password. */
+export function SecuritySettings({ user }: { user: User }) {
+  return <PasswordSection email={user.email} />
+}
+
+/** Settings → API & MCP: the access tokens for AI assistants. */
+export function ApiSettings() {
+  return <TokensSection />
 }
 
 function Saved({ show }: { show: boolean }) {
@@ -47,7 +187,8 @@ function Saved({ show }: { show: boolean }) {
   )
 }
 
-function ProfileSection({ user }: { user: User }) {
+/** Settings → Profile: the e-mail and the name. */
+export function ProfileSection({ user }: { user: User }) {
   const { t } = useTranslation()
   const update = useUpdateMe(user)
   const [name, setName] = useState(user.displayName)
@@ -120,7 +261,8 @@ function ProfileSection({ user }: { user: User }) {
   )
 }
 
-function InterfaceSection({ user }: { user: User }) {
+/** Settings → Preferences: the language and the theme, saved in the account. */
+export function PreferencesSection({ user }: { user: User }) {
   const { t } = useTranslation()
   // The outcome of every save, also when another one started meanwhile: a
   // failure is not hidden by a later success, and "Saved" only shows when the
@@ -142,10 +284,10 @@ function InterfaceSection({ user }: { user: User }) {
   const language = preferences.locale ?? ''
 
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-interface">
+    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-preferences">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="settings-interface" className="text-lg font-bold">
-          {t('settings.interface')}
+        <h2 id="settings-preferences" className="text-lg font-bold">
+          {t('settings.preferences')}
         </h2>
         <Saved show={outcome === 'saved' && !update.isPending} />
       </div>

@@ -42,6 +42,9 @@ function AdminUnmatched() {
 function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeof useUnmatchedMedia> }) {
   const { t } = useTranslation()
   const locale = useLocale()
+  const Heading = admin ? 'h1' : 'h2'
+  // The libraries sit one level under the page's heading.
+  const LibraryHeading = admin ? 'h2' : 'h3'
 
   const groups = new Map<string, { server: string; library: string; items: UnmatchedItem[] }>()
   for (const it of list.data?.items ?? []) {
@@ -54,10 +57,11 @@ function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeo
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <Link to={admin ? '/media-servers' : '/settings'} className="self-start text-sm font-semibold text-accent-text hover:underline">
+        <Link to={admin ? '/media-servers' : '/settings/media'} className="self-start text-sm font-semibold text-accent-text hover:underline">
           {admin ? t('unmatched.adminBack') : t('unmatched.back')}
         </Link>
-        <h1 className="text-3xl font-extrabold tracking-tight">{t('unmatched.title')}</h1>
+        {/* In the settings the page title is theirs (h1); this is a section of it. */}
+        <Heading className={admin ? 'text-3xl font-extrabold tracking-tight' : 'text-2xl font-extrabold tracking-tight'}>{t('unmatched.title')}</Heading>
         <p className="text-muted">{admin ? t('unmatched.adminAbout') : t('unmatched.about')}</p>
       </div>
       <p className="flex gap-2.5 rounded-xl border border-line bg-raised/50 px-4 py-3 text-sm">
@@ -87,13 +91,13 @@ function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeo
         const headingId = `unmatched-${key.replace('/', '-')}`
         return (
           <section key={key} aria-labelledby={headingId} className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <h2 id={headingId} className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-4 py-3 font-bold">
+            <LibraryHeading id={headingId} className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-4 py-3 font-bold">
               <Server aria-hidden="true" className="size-4 text-muted" />
               <span className="break-words">
                 {g.server} · {g.library}
               </span>
               <span className="font-medium text-muted">· {g.items.length}</span>
-            </h2>
+            </LibraryHeading>
             <ul className="divide-y divide-line">
               {g.items.map((it) => (
                 <Item key={it.id} item={it} />

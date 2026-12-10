@@ -413,7 +413,7 @@ test.describe('the account menu', () => {
 
   test('the menu shows name, e-mail, role, Settings and Sign out; Escape closes it and returns focus', async ({ page }) => {
     await signInAs(page, 'navAccount')
-    await page.goto('/settings')
+    await page.goto('/settings/profile')
     await page.getByLabel('Name').fill('Ada Lovelace')
     await page.getByRole('region', { name: 'Profile' }).getByRole('button', { name: 'Save' }).click()
     await expect(page.getByRole('region', { name: 'Profile' }).getByRole('status')).toBeVisible()
@@ -468,7 +468,7 @@ test('"/" and Ctrl+K jump to the search; "/" types normally inside a field', asy
 
 test('Ctrl+K inside a field keeps the focus there', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/settings')
+  await page.goto('/settings/profile')
   const field = page.getByRole('textbox').first()
   await field.click()
   await page.keyboard.press('Control+k')
