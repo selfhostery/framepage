@@ -23,7 +23,7 @@ The first fetch of a Title or a Person from TMDB, when it is not yet in the Cata
 _Avoid_: fetch, download
 
 **Refresh**:
-Bringing an already imported Title up to date from TMDB on a schedule. It never touches a User's own data (My list, Ratings, watched Episodes).
+Bringing an already imported Title up to date from TMDB on a schedule. It leaves a User's own data (My list, Ratings, watched Episodes) alone, except that an Episode TMDB has removed is deleted together with its watched marks.
 _Avoid_: update, sync
 
 ### My list
@@ -75,7 +75,7 @@ _Avoid_: orphan, linked, mapped
 ### Suggestions
 
 **Sync**:
-Framepage reading a Media server: its libraries, and what each linked Media account watched, started and rated. The screen where the results are reviewed is the **Sync screen**.
+Framepage reading a Media server: its libraries, and what each linked Media account watched, started and rated (an administrator's link gives finished Plays only, no Playback position or Plex rating). The screen where the results are reviewed is the **Sync screen**.
 _Avoid_: import, refresh (that word belongs to the catalog)
 
 **Suggestion**:
@@ -190,8 +190,8 @@ _Avoid_: remove, deactivate
 A personal key a User creates in Settings so an AI assistant can use their My list through MCP, and nothing else of theirs. It has a name and a permission level, may have an expiry, and is shown once. Deleting it revokes it at once.
 _Avoid_: API key, personal access token, session
 
-**Read only / Read and write**:
-The two permission levels of an Access token. Read only searches the Catalog and reads Titles and My list; Read and write also adds, changes and removes List entries.
+**Read only / Read and change**:
+The two permission levels of an Access token. Read only searches the Catalog and reads Titles and My list; Read and change also adds, changes and removes List entries.
 _Avoid_: scope, role
 
 ### Watching on a media server
