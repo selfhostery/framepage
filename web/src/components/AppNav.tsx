@@ -6,11 +6,12 @@ import { useCatalogTotals } from '../api/admin-catalog'
 import type { User } from '../api/auth'
 import { cn } from '@/lib/utils'
 import { isLibraryPath, isSeriesPath } from '../lib/navPaths'
+import { activeNavClass } from '../lib/navStyles'
 import { Logo } from './Logo'
 
 type Icon = ComponentType<LucideProps>
 
-const activeClass = 'bg-[color-mix(in_oklab,var(--amber)_14%,transparent)] text-accent-text hover:bg-[color-mix(in_oklab,var(--amber)_14%,transparent)]'
+const activeClass = activeNavClass
 
 // narrowIcon: on a very narrow phone only the logo, so the search beside it keeps room for its hint.
 function Brand({ onNavigate, iconOnly, narrowIcon }: { onNavigate?: () => void; iconOnly?: boolean; narrowIcon?: boolean }) {

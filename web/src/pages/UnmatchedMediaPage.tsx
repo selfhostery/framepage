@@ -42,6 +42,7 @@ function AdminUnmatched() {
 function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeof useUnmatchedMedia> }) {
   const { t } = useTranslation()
   const locale = useLocale()
+  const Heading = admin ? 'h1' : 'h2'
 
   const groups = new Map<string, { server: string; library: string; items: UnmatchedItem[] }>()
   for (const it of list.data?.items ?? []) {
@@ -54,10 +55,11 @@ function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeo
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <Link to={admin ? '/media-servers' : '/settings'} className="self-start text-sm font-semibold text-accent-text hover:underline">
+        <Link to={admin ? '/media-servers' : '/settings/media'} className="self-start text-sm font-semibold text-accent-text hover:underline">
           {admin ? t('unmatched.adminBack') : t('unmatched.back')}
         </Link>
-        <h1 className="text-3xl font-extrabold tracking-tight">{t('unmatched.title')}</h1>
+        {/* In the settings the page title is theirs (h1); this is a section of it. */}
+        <Heading className={admin ? 'text-3xl font-extrabold tracking-tight' : 'text-2xl font-extrabold tracking-tight'}>{t('unmatched.title')}</Heading>
         <p className="text-muted">{admin ? t('unmatched.adminAbout') : t('unmatched.about')}</p>
       </div>
       <p className="flex gap-2.5 rounded-xl border border-line bg-raised/50 px-4 py-3 text-sm">

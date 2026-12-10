@@ -43,6 +43,7 @@ type DataStore interface {
 	ResetPassword(ctx context.Context, tokenHash, passwordHash string, now time.Time) (store.User, error)
 
 	CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error
+	ChangePassword(ctx context.Context, userID int64, oldHash, newHash, keepSession string) error
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 
@@ -157,6 +158,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/me", s.requireUser(http.HandlerFunc(s.handleMe)))
 	mux.Handle("PATCH /api/me", s.requireUser(http.HandlerFunc(s.handleUpdateMe)))
+	mux.Handle("POST /api/me/password", s.requireUser(http.HandlerFunc(s.handleChangePassword)))
 	mux.Handle("GET /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleListTokens)))
 	mux.Handle("POST /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleCreateToken)))
 	mux.Handle("DELETE /api/me/tokens/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteToken)))

@@ -146,15 +146,17 @@ test.describe('signed in', () => {
     const setupAgain = page.waitForResponse((r) => r.url().endsWith('/api/setup'))
     await page.getByRole('button', { name: 'Account menu' }).click()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    // Profile asks the server nothing; the access tokens do.
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'API & MCP' }).click()
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    await expect(page).toHaveURL('/login?next=%2Fsettings')
+    await expect(page).toHaveURL('/login?next=%2Fsettings%2Fapi')
     await setupAgain
     await expect(page.getByText('Something went wrong')).toHaveCount(0)
     await expect(page.getByRole('contentinfo')).not.toContainText('Version')
 
     await signInWithForm(page, ADMIN.email, ADMIN.password)
-    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-    await expect(page).toHaveURL('/settings')
+    await expect(page.getByRole('region', { name: 'Access tokens' })).toBeVisible()
+    await expect(page).toHaveURL('/settings/api')
   })
 
   test('if signing out fails, you stay signed in and see why', async ({ page }) => {

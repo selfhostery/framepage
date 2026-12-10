@@ -237,7 +237,7 @@ export function SyncPage() {
           <h2 className="text-lg font-bold">{t('sync.readingTitle')}</h2>
           <p className="max-w-[44ch] text-muted">{t('sync.readingText')}</p>
           <Link
-            to="/settings"
+            to="/settings/media"
             className="mt-1 font-semibold text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('sync.readingLink')}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"math"
 	"net"
 	"net/http"
@@ -86,4 +87,63 @@ func (s *server) handleSetSecurity(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	s.Logger.Info("sign-in protection changed", "max_login_attempts", n, "by_user_id", u.ID)
 	writeJSON(w, http.StatusOK, securityJSON{MaxLoginAttempts: n})
+}
+
+// signInAttempt is one password check counted by sign-in protection: the
+// sign-in itself and the check of the current password when it is changed.
+type signInAttempt struct {
+	s               *server
+	ctx             context.Context
+	emailKey, ipKey string
+	limit           int
+}
+
+// reserveSignInAttempt counts an attempt for email and the client address
+// BEFORE its password is checked, so that concurrent requests can't all pass
+// the lock check: at most N attempts per e-mail (and 4×N per address) are ever
+// checked. Locked: the answer (429, or 500) is written and ok is false; the
+// password must then not be looked at, even if it is right.
+func (s *server) reserveSignInAttempt(w http.ResponseWriter, r *http.Request, email string) (a *signInAttempt, ok bool) {
+	ctx := r.Context()
+	now := s.Now()
+	emailKey, ipKey := loginKeys(r, email)
+	limit, err := s.Store.LoginMaxAttempts(ctx)
+	if err != nil {
+		s.internalError(w, r, err)
+		return nil, false
+	}
+	if ok, err := s.Store.ReserveLoginAttempt(ctx, ipKey, limit*ipLimitFactor, now); err != nil || !ok {
+		s.refuseLogin(w, r, err, now, ipKey)
+		return nil, false
+	}
+	if ok, err := s.Store.ReserveLoginAttempt(ctx, emailKey, limit, now); err != nil || !ok {
+		// Not checked, so not a failure from this address.
+		if rerr := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); rerr != nil && err == nil {
+			err = rerr
+		}
+		s.refuseLogin(w, r, err, now, emailKey, ipKey)
+		return nil, false
+	}
+	return &signInAttempt{s: s, ctx: ctx, emailKey: emailKey, ipKey: ipKey, limit: limit}, true
+}
+
+// giveBack: the attempt ended without an answer about the password (database
+// error, the client went away), so it was not a failure. Also works when the
+// request's context is already cancelled.
+func (a *signInAttempt) giveBack() {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(a.ctx), 5*time.Second)
+	defer cancel()
+	_ = a.s.Store.ReleaseLoginAttempt(cctx, a.emailKey, a.limit)
+	_ = a.s.Store.ReleaseLoginAttempt(cctx, a.ipKey, a.limit*ipLimitFactor)
+}
+
+// succeeded: the password was right. The e-mail counter starts over, and this
+// attempt is given back to the address (its other failures stay: someone else
+// may be guessing from the same place). A wrong password needs nothing: it is
+// already counted.
+func (a *signInAttempt) succeeded() error {
+	if err := a.s.Store.ClearLoginAttempts(a.ctx, a.emailKey); err != nil {
+		return err
+	}
+	return a.s.Store.ReleaseLoginAttempt(a.ctx, a.ipKey, a.limit*ipLimitFactor)
 }

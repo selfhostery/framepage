@@ -226,3 +226,13 @@ export function useLogout() {
     },
   })
 }
+
+/**
+ * Changes the signed-in user's password. This browser stays signed in; the
+ * account's other sessions end on the server. Nothing cached changes.
+ */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (input: { currentPassword: string; newPassword: string }) => api<void>('/me/password', post(input)),
+  })
+}

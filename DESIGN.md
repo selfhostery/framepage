@@ -150,6 +150,12 @@ Live action, animation, anime and documentary ([docs/title-kinds.md](docs/title-
 - **What:** `xs` text in `muted`. **Powered by Framepage** (semibold, `ink`; a link to the repository in a new tab) and, for signed-in users, the server's version after a middle dot (tabular figures). TMDB's attribution always comes first (their data stays in the catalog even after the key is deleted): their logo, unchanged in shape and colour (TMDB's terms; their own colours read on both themes), 12 px tall so it is less prominent than Framepage's marks, linked to themoviedb.org (both links have 44 px touch targets), then their notice *"This product uses the TMDB API but is not endorsed or certified by TMDB."*
 - **Layout:** from 600 px the attribution on the left and Powered by on the right, in one row; under 600 px stacked, the attribution first.
 
+## Settings (decided on 2026-12-10)
+
+- **Sections, in this order:** Profile (name, e-mail), Preferences (language, theme), Security (changing the password), Media servers (Plex, the links from an administrator, what is not matched), API & MCP (access tokens). Each has its own address (`/settings/profile`, `/settings/preferences`, `/settings/security`, `/settings/media` with `/settings/media/unmatched`, `/settings/api`). The server's own settings stay under Administration and are not repeated here.
+- **From 768 px:** the page title *Settings*, then a menu of the sections on the left (13 rem, sticky; the items look like the sidebar's: icon and label, the current one in the amber selection and `aria-current`) and the chosen section on the right. `/settings` opens Profile.
+- **Under 768 px:** `/settings` is the list of sections (one `surface` card, a row per section with its icon and a chevron, 56 px tall); a section opens on its own with a **‹ Settings** link back to the list above it (the browser's Back does the same).
+
 ## Screens (to be redesigned in this order)
 
 1. **Movie page:** as in [The movie page](#the-movie-page-approved-on-2026-12-01-c) above.

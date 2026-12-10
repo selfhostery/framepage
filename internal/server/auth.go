@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -143,46 +142,19 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	now := s.Now()
-	emailKey, ipKey := loginKeys(r, email)
-	limit, err := s.Store.LoginMaxAttempts(ctx)
-	if err != nil {
-		s.internalError(w, r, err)
+	// Counted before the password is checked; refused at once while locked.
+	attempt, ok := s.reserveSignInAttempt(w, r, email)
+	if !ok {
 		return
-	}
-	// Count the attempt BEFORE checking the password, so that concurrent
-	// requests can't all pass the lock check: at most N attempts per e-mail
-	// (and 4×N per address) are ever checked. Locked: refused before any
-	// lookup or password work, even if the password is right.
-	if ok, err := s.Store.ReserveLoginAttempt(ctx, ipKey, limit*ipLimitFactor, now); err != nil || !ok {
-		s.refuseLogin(w, r, err, now, ipKey)
-		return
-	}
-	if ok, err := s.Store.ReserveLoginAttempt(ctx, emailKey, limit, now); err != nil || !ok {
-		// Not checked, so not a failure from this address.
-		if rerr := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); rerr != nil && err == nil {
-			err = rerr
-		}
-		s.refuseLogin(w, r, err, now, emailKey, ipKey)
-		return
-	}
-	// An attempt that ends without an answer about the password (database
-	// error, the client went away) was not a failure: give both back, also
-	// when the request's context is already cancelled.
-	release := func() {
-		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_ = s.Store.ReleaseLoginAttempt(cctx, emailKey, limit)
-		_ = s.Store.ReleaseLoginAttempt(cctx, ipKey, limit*ipLimitFactor)
 	}
 	u, err := s.Store.UserByEmail(ctx, email)
 	known := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		release()
+		attempt.giveBack()
 		s.internalError(w, r, err)
 		return
 	}
-	ok := false
+	ok = false
 	switch {
 	case utf8.RuneCountInString(req.Password) > passwordMax:
 		// Longer than any password can be set: refuse without hashing it.
@@ -194,11 +166,11 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		err = auth.BurnTime(ctx, req.Password)
 	}
 	if ctx.Err() != nil {
-		release()
+		attempt.giveBack()
 		return // the client went away while waiting for a derivation slot
 	}
 	if err != nil {
-		release()
+		attempt.giveBack()
 		s.internalError(w, r, err)
 		return
 	}
@@ -210,14 +182,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// The password was right, so now (and only now) the account may say it is
 	// blocked: a wrong password gets the usual answer and reveals nothing about
 	// the account. The attempt counts as a success, like a sign-in.
-	// Signed in: the e-mail counter starts over, and this attempt is given back
-	// to the address (its other failures stay: someone else may be guessing
-	// from the same place).
-	if err := s.Store.ClearLoginAttempts(ctx, emailKey); err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	if err := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); err != nil {
+	if err := attempt.succeeded(); err != nil {
 		s.internalError(w, r, err)
 		return
 	}

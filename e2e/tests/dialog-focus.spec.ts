@@ -253,7 +253,7 @@ test('deleting an access token moves the focus to the next one; Cancel keeps it 
     const del = await page.request.delete(`/api/me/tokens/${k.id}`, { headers: JSON_HEADERS })
     expect(del.status()).toBe(204)
   }
-  await page.goto('/settings')
+  await page.goto('/settings/api')
   const s = page.getByRole('region', { name: 'Access tokens' })
   for (const name of ['first', 'second']) {
     await s.getByRole('button', { name: '+ New token' }).click()

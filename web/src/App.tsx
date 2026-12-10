@@ -16,7 +16,7 @@ import { ServerSettingsPage } from './pages/ServerSettingsPage'
 import { SeasonPage } from './pages/SeasonPage'
 import { SeriesListPage } from './pages/SeriesListPage'
 import { SeriesPage } from './pages/SeriesPage'
-import { SettingsPage } from './pages/SettingsPage'
+import { ApiSettings, MediaSettings, PreferencesSection, ProfileSection, SecuritySettings, SettingsPage } from './pages/SettingsPage'
 import { SetupPage } from './pages/SetupPage'
 import { UsersPage } from './pages/UsersPage'
 import { AdminMediaPage } from './pages/AdminMediaPage'
@@ -29,7 +29,7 @@ import { Splash } from './pages/Splash'
  * - server without accounts → first-run setup (whatever the URL);
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
- * - signed in → the app (/settings for everyone, /server, /catalog, /users and /media-servers only for administrators).
+ * - signed in → the app (/settings and its sections for everyone, /server, /catalog, /users and /media-servers only for administrators).
  */
 export function App() {
   const setup = useSetupStatus()
@@ -68,8 +68,19 @@ export function App() {
         <Route path="series" element={<SeriesListPage />} />
         <Route path="series/:id" element={<SeriesPage />} />
         <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
-        {user && <Route path="settings" element={<SettingsPage user={user} />} />}
-        {user && <Route path="settings/media/unmatched" element={<UnmatchedMediaPage />} />}
+        {user && (
+          <Route path="settings" element={<SettingsPage />}>
+            {/* The layout itself decides: Profile on a wide screen, the list of sections on a phone. */}
+            <Route index element={null} />
+            <Route path="profile" element={<ProfileSection user={user} />} />
+            <Route path="preferences" element={<PreferencesSection user={user} />} />
+            <Route path="security" element={<SecuritySettings user={user} />} />
+            <Route path="media" element={<MediaSettings />} />
+            <Route path="media/unmatched" element={<UnmatchedMediaPage />} />
+            <Route path="api" element={<ApiSettings />} />
+            <Route path="*" element={<Navigate to="/settings" replace />} />
+          </Route>
+        )}
         {user && <Route path="media/sync" element={<SyncPage />} />}
         {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
         {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}

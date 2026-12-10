@@ -89,6 +89,8 @@ export function fieldMessage(t: TFunction, field: string, problem: string): stri
       return t('fieldError.password.too_long')
     case 'password.weak':
       return t('fieldError.password.weak')
+    case 'currentPassword.invalid':
+      return t('fieldError.currentPassword.invalid')
     case 'password2.mismatch':
       return t('fieldError.password2.mismatch')
     case 'name.too_long':

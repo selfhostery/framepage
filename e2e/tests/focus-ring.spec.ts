@@ -44,7 +44,7 @@ for (const [scheme, color] of [['light', NAVY], ['dark', AMBER]] as const) {
     })
 
     test('a text field shows its ring as a border and a halo of the theme colour', async ({ page }) => {
-      await page.goto('/settings')
+      await page.goto('/settings/profile')
       const field = page.getByLabel('Name')
       await expect(field).toBeVisible()
       await tabTo(page, field)
@@ -118,7 +118,7 @@ test('the trailer player is on a dark ground and its ring is amber in the light 
 
 test('the theme chips keep a gap between the selected chip and the light ring', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
-  await page.goto('/settings')
+  await page.goto('/settings/preferences')
   const radio = page.getByRole('radio').first()
   await expect(radio).toBeAttached()
   await tabTo(page, radio)
