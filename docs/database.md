@@ -470,7 +470,7 @@ Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferen
 | `last_sign_in_at` | TEXT | | when the account last signed in (setup and sign-up count), written with the new session; `NULL` = none recorded (also for sign-ins before `0020`) |
 | `blocked_at` | TEXT | | when the administrator blocked the account; `NULL` = not blocked. No reason is stored. A blocked account can't sign in, has no sessions (blocking deletes them) and its access tokens are refused; all its data stays |
 
-`display_name`, `locale` and `theme` are changed by `PATCH /api/me`. Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced only through a reset link (`password_resets`). Blocking and unblocking (the administrator, `POST /api/admin/users/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/users/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
+`display_name`, `locale` and `theme` are changed by `PATCH /api/me`. Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced through a reset link (`password_resets`) or by the user (`POST /api/me/password`, which in the same transaction deletes the account's other sessions and its reset link). Blocking and unblocking (the administrator, `POST /api/admin/users/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/users/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
 
 Example rows:
 
@@ -525,7 +525,7 @@ Example row:
 
 ### `password_resets` — links to set a new password
 
-Added in `0020_user_management.sql`. There is no e-mail yet, so the administrator makes a one-time link (`POST /api/admin/users/{id}/password-reset`) and gives it to the user. Like sessions, the table stores only the SHA-256 of the link's token.
+Added in `0020_user_management.sql`. There is no e-mail yet, so the administrator makes a one-time link (`POST /api/admin/users/{id}/password-reset`) and gives it to the user. The link is deleted when it is used, replaced by a new one, or when the user changes the password in the settings (`POST /api/me/password`). Like sessions, the table stores only the SHA-256 of the link's token.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|

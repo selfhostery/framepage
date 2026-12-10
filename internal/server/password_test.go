@@ -48,6 +48,37 @@ func TestChangePassword(t *testing.T) {
 	expectStatus(t, env.newClient().login(t, "anna@example.com", fresh), http.StatusOK)
 }
 
+// A reset link the administrator made before the change stops working: it
+// would otherwise set a password over the one the user just chose.
+func TestChangePasswordEndsResetLink(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	old := newPassword()
+	anna, id := userWithClient(t, env, admin, "anna@example.com", old)
+	token := createReset(t, admin, id)
+
+	expectStatus(t, changePassword(t, anna, old, newPassword()), http.StatusNoContent)
+
+	visitor := env.newClient()
+	expectError(t, visitor.do(t, http.MethodPost, "/api/password-reset/check", map[string]string{"token": token}),
+		http.StatusNotFound, "reset_link_invalid")
+	expectError(t, visitor.do(t, http.MethodPost, "/api/password-reset", map[string]string{"token": token, "password": newPassword()}),
+		http.StatusNotFound, "reset_link_invalid")
+	// This browser is still signed in.
+	getMe(t, anna)
+}
+
+// A refused change (wrong current password) leaves the reset link working.
+func TestChangePasswordRefusedKeepsResetLink(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, id := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	token := createReset(t, admin, id)
+
+	expectValidation(t, changePassword(t, anna, wrongPassword, newPassword()))
+	expectStatus(t, env.newClient().do(t, http.MethodPost, "/api/password-reset/check", map[string]string{"token": token}), http.StatusOK)
+}
+
 func TestChangePasswordWrongCurrent(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)

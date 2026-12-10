@@ -268,8 +268,8 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64
 // ChangePassword replaces the password of an account the user is signed in
 // to: in one transaction the password becomes newHash, but only while it is
 // still oldHash (the one the request checked), and every other session of the
-// account is deleted; the session keepSession (its token's hash) stays, and
-// access tokens are left alone. Nothing is changed when the password changed
+// account is deleted, and so is its password reset link; the session
+// keepSession (its token's hash) stays, and access tokens are left alone. Nothing is changed when the password changed
 // meanwhile (a reset, another change: ErrPasswordChanged) or the session that
 // asked is no longer live (signed out, the account blocked: ErrNotFound).
 func (s *Store) ChangePassword(ctx context.Context, userID int64, oldHash, newHash, keepSession string, now time.Time) error {
@@ -303,6 +303,11 @@ func (s *Store) ChangePassword(ctx context.Context, userID int64, oldHash, newHa
 		return ErrPasswordChanged
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, userID, keepSession); err != nil {
+		return err
+	}
+	// A reset link the administrator made earlier would set a password over
+	// the one just chosen: it stops working.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM password_resets WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
 	return tx.Commit()
