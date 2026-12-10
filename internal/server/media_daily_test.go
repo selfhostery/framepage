@@ -446,3 +446,51 @@ func TestAServerDownForADayIsInTheBellUntilItAnswers(t *testing.T) {
 		t.Fatalf("after it answers: %v", p)
 	}
 }
+
+func TestPlexDailyCheckThatRunsOutOfTimeDoesntHoldUpThePoll(t *testing.T) {
+	env, _, _, _ := serverEnv(t)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, env.now().Add(-time.Hour))
+	env.poll(t)
+	var mu sync.Mutex
+	full, slow := 0, true
+	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+		q := r.URL.Query()
+		if strings.HasPrefix(r.URL.Path, "/plex/home/library/all") && r.Header.Get("X-Plex-Token") == plexfake.KnownTokens().Owner &&
+			q.Get("type") == "1" && q.Get("lastViewedAt>") == "0" {
+			mu.Lock()
+			full++
+			s := slow
+			mu.Unlock()
+			if s {
+				time.Sleep(300 * time.Millisecond)
+			}
+		}
+		return false
+	})
+	defer env.setPlexHook(nil)
+	env.media.FullCheckTimeout = 100 * time.Millisecond
+
+	// The check runs out of time: it counts as done, the next polls read
+	// from the cursors again, and the next check is a day later.
+	env.advance(DailyCheck)
+	env.poll(t)
+	mu.Lock()
+	slow = false
+	mu.Unlock()
+	env.poll(t)
+	env.poll(t)
+	mu.Lock()
+	got := full
+	mu.Unlock()
+	if got != 1 {
+		t.Fatalf("full reads after a check ran out of time: %d", got)
+	}
+	env.advance(DailyCheck)
+	env.poll(t)
+	mu.Lock()
+	got = full
+	mu.Unlock()
+	if got != 2 {
+		t.Fatalf("full reads a day later: %d", got)
+	}
+}

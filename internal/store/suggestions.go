@@ -799,7 +799,9 @@ func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, erro
 	}
 	nrows, err := s.db.QueryContext(ctx, `SELECT n.id, n.kind, COALESCE(n.ref_id, 0), n.created_at,
 			COALESCE(CASE n.kind
-				WHEN '`+NotificationServerDown+`' THEN (SELECT name FROM media_servers WHERE id = n.ref_id)
+				WHEN '`+NotificationServerDown+`' THEN (SELECT sv.name FROM media_servers sv WHERE sv.id = n.ref_id
+					AND EXISTS (SELECT 1 FROM media_server_access x JOIN media_accounts ma ON ma.id = x.account_id
+						WHERE x.server_id = sv.id AND ma.user_id = n.user_id))
 				WHEN '`+NotificationLinkPaused+`' THEN (SELECT sv.name FROM media_server_access x JOIN media_servers sv ON sv.id = x.server_id
 					JOIN media_accounts ma ON ma.id = x.account_id WHERE x.account_id = n.ref_id AND ma.user_id = n.user_id ORDER BY sv.id LIMIT 1) END, ''),
 			COALESCE(CASE WHEN n.kind IN ('`+NotificationPlexSignIn+`', '`+NotificationLinkPaused+`')

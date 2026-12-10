@@ -277,11 +277,19 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 	full := s.fullCheckDue(t.FullCheckedAt)
 	timeout := pollTimeout
 	if full {
-		timeout = fullCheckTimeout
+		timeout = s.fullCheckTimeout()
 	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	started := s.now()
+	// Out of time: done, as for an own link (pollServer); the history cursor
+	// kept what was stored, and the next poll reads on from it.
+	defer func() {
+		if full && errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
+			_ = s.Store.MediaAdminFullChecked(parent, t, started)
+		}
+	}()
 	token, err := s.Secrets.Open(t.TokenSealed)
 	if err != nil {
 		return "", false, err

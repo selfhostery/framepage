@@ -36,9 +36,16 @@ const pollTimeout = 5 * time.Minute
 // each account's own last check, so the checks spread over the day.
 const DailyCheckEvery = 24 * time.Hour
 
-// fullCheckTimeout bounds a poll that does the daily check: it reads as much
-// as the hourly library scan. One that runs out is done again next poll.
-const fullCheckTimeout = 30 * time.Minute
+// DefaultFullCheckTimeout bounds a poll that does the daily check: it reads
+// as much as the hourly library scan.
+const DefaultFullCheckTimeout = 30 * time.Minute
+
+func (s *Service) fullCheckTimeout() time.Duration {
+	if s.FullCheckTimeout > 0 {
+		return s.FullCheckTimeout
+	}
+	return DefaultFullCheckTimeout
+}
 
 // fullCheckDue tells whether the daily check of an access is due.
 func (s *Service) fullCheckDue(last time.Time) bool {
@@ -149,11 +156,20 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 	full := s.fullCheckDue(t.FullCheckedAt)
 	timeout := pollTimeout
 	if full {
-		timeout = fullCheckTimeout
+		timeout = s.fullCheckTimeout()
 	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	started := s.now()
+	// A check that runs out of time counts as done: otherwise every poll
+	// would start it from the beginning again and never get to what is new.
+	// The cursors kept what it stored; the next check is in a day.
+	defer func() {
+		if full && errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
+			_ = s.Store.MediaFullChecked(parent, t, started)
+		}
+	}()
 	token, err := s.Secrets.Open(t.TokenSealed)
 	if err != nil {
 		return "", err

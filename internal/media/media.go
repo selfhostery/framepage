@@ -126,6 +126,9 @@ type Service struct {
 	// PollEvery is how often each account's watch state is polled
 	// (DefaultPollEvery when 0).
 	PollEvery time.Duration
+	// FullCheckTimeout bounds a poll that does the daily check
+	// (DefaultFullCheckTimeout when 0).
+	FullCheckTimeout time.Duration
 
 	mu   sync.Mutex
 	pins map[string]*pending
