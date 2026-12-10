@@ -96,7 +96,8 @@ type SuggestionPage struct {
 // firstReadingSQL tells whether one of the user's accounts (the ?) is being
 // read for the first time; see MediaFirstReading.
 const firstReadingSQL = `EXISTS (SELECT 1 FROM media_accounts
-	WHERE user_id = ? AND first_read = 1 AND token_sealed IS NOT NULL AND error IS NULL)`
+	WHERE user_id = ? AND first_read = 1 AND link_state = 'accepted'
+		AND (link = 'admin' OR (token_sealed IS NOT NULL AND error IS NULL)))`
 
 // SuggestionsPage reads one page of the user's open suggestions for the
 // sync screen: the groups in their order, the newest events first.

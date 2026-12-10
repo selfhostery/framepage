@@ -109,6 +109,9 @@ type MediaLibrary struct {
 	// many movies or shows it has.
 	SyncedAt *time.Time
 	Items    int
+	// Unmatched is how many of them are not matched (the administrator's
+	// servers only).
+	Unmatched int
 }
 
 // MediaServerSeen is a server as an account sees it now.

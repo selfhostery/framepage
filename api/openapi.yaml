@@ -444,6 +444,7 @@ paths:
                     checkedAt: "2026-12-08T09:00:02.000Z"
                     syncedAt: "2026-12-08T09:00:09.000Z"
                     firstRead: null
+                    offer: null
                     error: null
                     servers:
                       - { id: 4, kind: plex, name: "Example Remote", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", syncedAt: null, error: unreachable, libraries: [] }
@@ -795,13 +796,17 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Bell" }
               example:
-                count: 2
+                count: 3
                 suggestions:
                   titles: 2
                   recent:
                     - { id: n8q90q3jgz, type: movie, title: Example movie, year: 2014, posterPath: /example.jpg }
                     - { id: s3w8k1d0pa, type: series, title: Example series, year: 2017, posterPath: "" }
-                notifications: []
+                notifications:
+                  - id: 7
+                    kind: link_offer
+                    createdAt: "2026-12-08T09:00:00.000Z"
+                    offer: { accountId: 5, account: example_friend, server: Example Home, by: Example Admin }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -854,6 +859,79 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/MediaAccountNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media/accounts/{id}/accept:
+    parameters:
+      - $ref: "#/components/parameters/MediaAccountId"
+    post:
+      tags: [media]
+      operationId: acceptMediaOffer
+      summary: Accept an administrator's link
+      description: |
+        Accepts an administrator's offer to link a Plex account on their
+        server, or a link the user declined or turned off before. Its first
+        read starts (`firstRead`, `syncing: true`): the owner's history of the
+        account is read whole (finished plays only: no progress, ratings or
+        manual marks), and its plays come to the sync screen as suggestions,
+        all at once, with the bell's `sync_ready`. Then new plays come as
+        suggestions like any link's. The offer's notification is done.
+        Only the user's administrator's links (`link: admin`); answering
+        with the state the link has changes nothing. No body, but
+        `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The user's accounts, as `GET /api/me/media` answers them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              example: { accounts: [], syncing: true, unmatched: 0 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "No such administrator's link among the user's (`media_account_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: media_account_not_found, message: "no such media account" } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media/accounts/{id}/decline:
+    parameters:
+      - $ref: "#/components/parameters/MediaAccountId"
+    post:
+      tags: [media]
+      operationId: declineMediaOffer
+      summary: Decline an administrator's link, or turn it off
+      description: |
+        Declines an administrator's offer, or turns an accepted link off.
+        Nothing is read for it any more (what was stored stays); the
+        administrator can't offer it again, and nothing is sent to them. The
+        user can still accept it. The offer's notification is done.
+        Only the user's administrator's links (`link: admin`); answering
+        with the state the link has changes nothing. No body, but
+        `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The user's accounts, as `GET /api/me/media` answers them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              example: { accounts: [], syncing: false, unmatched: 0 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "No such administrator's link among the user's (`media_account_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: media_account_not_found, message: "no such media account" } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -1585,6 +1663,216 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/media/servers:
+    get:
+      tags: [media]
+      operationId: getAdminMediaServers
+      summary: The administrator's media servers
+      description: |
+        Administrators only. The Plex servers the administrator's own linked
+        Plex account owns (empty when they linked none, or it owns none), by
+        name: the owner's connection and problem, every library with its count
+        of movies or shows and of those not matched, and the Plex accounts on
+        the server as the owner's sharing tells them (read from plex.tv with
+        every sync: the owner, the friends it is shared with, the owner's Plex
+        Home) with their links: `none`, `self` (linked by the user), or an
+        administrator's link `offered`, `accepted` or `declined` with its user
+        and date. `users` are the accounts a link may be offered to (not
+        blocked). `syncing`: the administrator's sync ("Sync now") waits or
+        runs. Read from the database only; no token, address or e-mail of a
+        Plex account in it.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The servers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMediaServers" }
+              example:
+                servers:
+                  - id: 3
+                    kind: plex
+                    name: Example Home
+                    connection: { secure: true, type: local }
+                    checkedAt: "2026-12-08T09:00:02.000Z"
+                    syncedAt: "2026-12-08T09:00:08.000Z"
+                    error: null
+                    unmatched: 2
+                    libraries:
+                      - { key: "1", title: Movies, type: movie, items: 412, unmatched: 2, syncedAt: "2026-12-08T09:00:05.000Z" }
+                    accounts:
+                      - { id: "31337001", name: example_owner, kind: owner, link: self, user: { id: 1, name: Example Admin }, changedAt: "2026-12-01T09:00:00.000Z" }
+                      - { id: "31337002", name: example_friend, kind: friend, link: offered, user: { id: 2, name: Example User }, changedAt: "2026-12-08T09:00:00.000Z" }
+                      - { id: "31337003", name: Kid, kind: home, link: none, user: null, changedAt: null }
+                users:
+                  - { id: 1, name: Example Admin }
+                  - { id: 2, name: Example User }
+                syncing: false
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/media/servers/{id}/sync:
+    parameters:
+      - $ref: "#/components/parameters/AdminMediaServerId"
+    post:
+      tags: [media]
+      operationId: syncAdminMediaServer
+      summary: Sync now (a server of the administrator)
+      description: |
+        Administrators only. Asks the background sync to read the
+        administrator's own links again (their servers, the accounts on them,
+        every library, the plays), as `POST /api/me/media/sync` does; it does
+        not wait. The answer is `GET /api/admin/media/servers`' with
+        `syncing: true`. No body, but `Content-Type` must still be
+        `application/json`.
+      security:
+        - session: []
+      responses:
+        "202":
+          description: The sync is asked for.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMediaServers" }
+              example: { servers: [], users: [], syncing: true }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404": { $ref: "#/components/responses/MediaServerNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/media/servers/{id}/accounts/{accountId}:
+    parameters:
+      - $ref: "#/components/parameters/AdminMediaServerId"
+      - name: accountId
+        in: path
+        required: true
+        schema: { type: string }
+        description: "The Plex account's `id` from `GET /api/admin/media/servers` (its plex.tv id)."
+    put:
+      tags: [media]
+      operationId: offerMediaLink
+      summary: Offer a link to a user
+      description: |
+        Administrators only. Offers to link the Plex account on the
+        administrator's server to a Framepage user: it waits in the user's
+        bell and settings (`link_offer`), and nothing is read for it until the
+        user accepts. One Plex account has one link at most: an account linked
+        already (by its user, or an offer waiting or accepted) is
+        `plex_account_taken`; one whose user declined it, or turned it off, is
+        `offer_declined` (only the user can accept it now). The server's
+        owner can't be offered. The user must exist and not be blocked.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              additionalProperties: false
+              properties:
+                userId: { type: integer, format: int64 }
+            example: { userId: 2 }
+      responses:
+        "201":
+          description: Offered; the servers as `GET /api/admin/media/servers` answers them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMediaServers" }
+              example: { servers: [], users: [], syncing: false }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404": { $ref: "#/components/responses/AdminMediaAccountNotFound" }
+        "409":
+          description: "The account is linked or offered already (`plex_account_taken`), or its user declined it (`offer_declined`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: offer_declined, message: "the user declined this link; it can't be offered again" } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`userId` is missing (`required`), no such user (`invalid`), or the user is blocked (`not_allowed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { userId: not_allowed } } }
+        "500": { $ref: "#/components/responses/Internal" }
+    delete:
+      tags: [media]
+      operationId: withdrawMediaOffer
+      summary: Withdraw an offer
+      description: |
+        Administrators only. Takes back an offer the user hasn't answered: the
+        link and its notification go. An answered one can't be withdrawn
+        (`offer_decided`). No body, but `Content-Type` must still be
+        `application/json`.
+      security:
+        - session: []
+      responses:
+        "204": { description: Withdrawn. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
+        "404": { $ref: "#/components/responses/AdminMediaAccountNotFound" }
+        "409":
+          description: "The user answered the offer already (`offer_decided`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: offer_decided, message: "the user answered this offer already" } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/admin/media/unmatched:
+    get:
+      tags: [media]
+      operationId: getAdminUnmatchedMedia
+      summary: Items of the administrator's servers that are not matched
+      description: |
+        Administrators only. As `GET /api/me/media/unmatched`, for every
+        library of the servers the administrator's own linked Plex account
+        owns. Read from the database only.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The items that are not matched.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnmatchedMedia" }
+              example: { items: [], pending: 0 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Not an administrator (`forbidden`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: forbidden, message: administrators only } }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/admin/users:
@@ -4016,12 +4304,24 @@ components:
           type: array
           items:
             type: object
-            required: [id, kind, createdAt]
+            required: [id, kind, createdAt, offer]
             additionalProperties: false
             properties:
               id: { type: integer }
               kind: { type: string, enum: [link_offer, sync_ready] }
               createdAt: { type: string, format: date-time }
+              offer:
+                description: "`link_offer`: the administrator's link to answer (`accountId`, see `POST /api/me/media/accounts/{id}/accept`), the Plex account, its server and who offered it (`null`: no display name). `null` for other kinds."
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    required: [accountId, account, server, by]
+                    additionalProperties: false
+                    properties:
+                      accountId: { type: integer, format: int64 }
+                      account: { type: string }
+                      server: { type: string }
+                      by: { type: [string, "null"] }
 
     OnServerFlag:
       type: boolean
@@ -4791,6 +5091,86 @@ components:
         syncing: { type: boolean, description: 'A sync the user asked for ("Sync now", or the first one after connecting) waits or runs.' }
         unmatched: { type: integer, minimum: 0, description: "How many movies and shows of the user's libraries are not matched to TMDB (`GET /api/me/media/unmatched`)." }
 
+    AdminMediaServers:
+      type: object
+      required: [servers, users, syncing]
+      additionalProperties: false
+      properties:
+        servers:
+          type: array
+          items:
+            type: object
+            required: [id, kind, name, connection, checkedAt, syncedAt, error, unmatched, libraries, accounts]
+            additionalProperties: false
+            properties:
+              id: { type: integer, format: int64 }
+              kind: { type: string, enum: [plex] }
+              name: { type: string }
+              connection:
+                description: "How the server answered its owner; `null` while it can't be reached."
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    required: [secure, type]
+                    additionalProperties: false
+                    properties:
+                      secure: { type: boolean }
+                      type: { type: string, enum: [local, remote, relay] }
+              checkedAt: { type: string, format: date-time }
+              syncedAt: { type: [string, "null"], format: date-time, description: "When every library was last read (the oldest of them); `null` when one never was." }
+              error:
+                type: [string, "null"]
+                enum: [unreachable, address_not_allowed, wrong_server, token_refused, null]
+                description: "Why the owner can't read the server now (as `MediaServer.error`)."
+              unmatched: { type: integer, minimum: 0, description: "Movies and shows not matched, in every library (`GET /api/admin/media/unmatched`)." }
+              libraries:
+                type: array
+                items:
+                  type: object
+                  required: [key, title, type, items, unmatched, syncedAt]
+                  additionalProperties: false
+                  properties:
+                    key: { type: string }
+                    title: { type: string }
+                    type: { type: string, enum: [movie, show] }
+                    items: { type: integer, minimum: 0 }
+                    unmatched: { type: integer, minimum: 0 }
+                    syncedAt: { type: [string, "null"], format: date-time }
+              accounts:
+                type: array
+                description: "The Plex accounts on the server: the owner first, then the friends and the Home members by name."
+                items:
+                  type: object
+                  required: [id, name, kind, link, user, changedAt]
+                  additionalProperties: false
+                  properties:
+                    id: { type: string, description: "The account's plex.tv id." }
+                    name: { type: string }
+                    kind: { type: string, enum: [owner, friend, home], description: "The server's owner, a friend it is shared with, or a member of the owner's Plex Home." }
+                    link: { type: string, enum: [none, self, offered, accepted, declined] }
+                    user:
+                      description: "The Framepage user of the link (their display name, or e-mail when they have none); `null` without a link."
+                      oneOf:
+                        - type: "null"
+                        - type: object
+                          required: [id, name]
+                          additionalProperties: false
+                          properties:
+                            id: { type: integer, format: int64 }
+                            name: { type: string }
+                    changedAt: { type: [string, "null"], format: date-time, description: "When it was offered (`offered`), answered or linked." }
+        users:
+          type: array
+          description: "The users a link may be offered to: every account that is not blocked, by name."
+          items:
+            type: object
+            required: [id, name]
+            additionalProperties: false
+            properties:
+              id: { type: integer, format: int64 }
+              name: { type: string }
+        syncing: { type: boolean, description: "The administrator's sync waits or runs." }
+
     UnmatchedMedia:
       type: object
       required: [items, pending]
@@ -4848,15 +5228,31 @@ components:
     MediaAccount:
       description: A media account (a plex.tv account) linked to the user.
       type: object
-      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, firstRead, error, servers]
+      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, firstRead, error, servers, offer]
       additionalProperties: false
       properties:
         id: { type: integer, format: int64 }
         kind: { type: string, enum: [plex] }
         name: { type: string, description: "The account's Plex user name (or its shown name when it has none)." }
-        link: { type: string, enum: [self, admin], description: "`self`: the user signed in themselves." }
-        state: { type: string, enum: [offered, accepted, declined], description: "A self link is always `accepted`." }
-        linkedAt: { type: [string, "null"], format: date-time, description: "When the link was made (the first sign-in)." }
+        link:
+          type: string
+          enum: [self, admin]
+          description: |
+            `self`: the user signed in themselves; `admin`: an administrator
+            who owns a Plex server offered to link an account on it (see
+            `offer`). An administrator's link has no token of its own: only
+            the plays of the account (the owner's history of it) are read, and
+            only while it is `accepted`.
+        state:
+          type: string
+          enum: [offered, accepted, declined]
+          description: |
+            A self link is always `accepted`. An administrator's link is
+            `offered` until the user answers (`POST
+            /api/me/media/accounts/{id}/accept` or `…/decline`); `declined`
+            also after the user turned an accepted link off. A declined link
+            can still be accepted by the user, never offered again.
+        linkedAt: { type: [string, "null"], format: date-time, description: "When the link was made (the first sign-in), or when the user last answered an administrator's offer." }
         checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
         syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching), or when all its libraries were last read if that is later (another user's sync may read them); `null`: never." }
         firstRead:
@@ -4885,7 +5281,19 @@ components:
           description: "`token_invalid`: plex.tv refused the sign-in; the user signs in again."
         servers:
           type: array
+          description: "For an administrator's link: the server it is on (no connection; libraries only those the owner shares with the account, while it is `accepted`)."
           items: { $ref: "#/components/schemas/MediaServer" }
+        offer:
+          description: "An administrator's link: who offered it (their display name; `null` when they have none or the account is gone), when, and the server's name. `null` for a self link."
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [by, at, server]
+              additionalProperties: false
+              properties:
+                by: { type: [string, "null"] }
+                at: { type: [string, "null"], format: date-time }
+                server: { type: string }
 
     MediaServer:
       description: A server the account can open.
@@ -5045,6 +5453,12 @@ components:
       schema: { type: integer, format: int64, minimum: 1 }
       description: The account's id (`id` in the list of users).
 
+    AdminMediaServerId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+      description: "The server's `id` from `GET /api/admin/media/servers`."
     MediaAccountId:
       name: id
       in: path
@@ -5116,6 +5530,18 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: plex_unavailable, message: "plex.tv is not reachable right now" } }
+    MediaServerNotFound:
+      description: "No such server among those the administrator's own Plex account owns (`media_server_not_found`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: media_server_not_found, message: "no such media server" } }
+    AdminMediaAccountNotFound:
+      description: "No such server among the administrator's, no such Plex account on it, the server's owner, or (withdrawing) no offer for it (`media_account_not_found`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: media_account_not_found, message: "no such Plex account on the administrator's server" } }
     MediaAccountNotFound:
       description: "No such media account among the user's own links (`media_account_not_found`)."
       content:

@@ -21,6 +21,13 @@ import (
 const mediaAccountUsable = `a.link = 'self' AND a.link_state = 'accepted' AND a.token_sealed IS NOT NULL
 	AND a.error IS NULL AND u.blocked_at IS NULL`
 
+// mediaAccountCounts is the condition on an account (a) and its user (u)
+// under which what it did counts for the user (suggestions, the libraries
+// they can open): a usable own link, or an administrator's link the user
+// accepted (it has no token: it is read with the server owner's).
+const mediaAccountCounts = `a.link_state = 'accepted' AND u.blocked_at IS NULL
+	AND (a.link = 'admin' OR (a.token_sealed IS NOT NULL AND a.error IS NULL))`
+
 // MediaSyncAccount is an account the sync reads: its id and its sealed
 // plex.tv token.
 type MediaSyncAccount struct {
@@ -414,26 +421,38 @@ type UnmatchedMediaItem struct {
 }
 
 // userLibraries is the libraries a user can open now: their usable
-// accounts' access, on servers that answered them. It needs ? = the user id.
+// accounts' access, on servers that answered them (for an administrator's
+// link, the access the owner's sharing gives, while the server answers its
+// owner). It needs ? = the user id.
 const userLibraries = `
 	SELECT DISTINCT la.server_id, la.library_key FROM media_library_access la
 	JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
 	JOIN media_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
-	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaAccountUsable
+	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaAccountCounts + `
+		AND (a.link = 'self' OR EXISTS (SELECT 1 FROM media_servers sv JOIN media_server_access o
+			ON o.server_id = sv.id AND o.account_id = sv.owner_account_id
+			WHERE sv.id = la.server_id AND o.error IS NULL AND o.token_sealed IS NOT NULL))`
 
 // UnmatchedMediaItems lists the movies and shows of the libraries the user
 // can open that are not matched, by server, library and title, and how many
 // there still wait to be matched.
 func (s *Store) UnmatchedMediaItems(ctx context.Context, userID int64) ([]UnmatchedMediaItem, int, error) {
+	return s.unmatchedIn(ctx, userLibraries, userID)
+}
+
+// unmatchedIn lists the not matched movies and shows of the libraries libs
+// selects (server_id, library_key; its one argument is arg), and how many
+// there still wait to be matched.
+func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]UnmatchedMediaItem, int, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		WITH libs AS (`+userLibraries+`)
+		WITH libs AS (`+libs+`)
 		SELECT i.id, i.server_id, sv.name, i.library_key, l.title, i.type, i.title, COALESCE(i.year, 0), COALESCE(i.file, ''),
 			COALESCE(i.imdb_id, ''), COALESCE(i.tvdb_id, 0), COALESCE(i.match_reason, ''), COALESCE(i.match_hint, '')
 		FROM libs JOIN media_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
 		JOIN media_servers sv ON sv.id = i.server_id
 		JOIN media_libraries l ON l.server_id = i.server_id AND l.key = i.library_key
 		WHERE i.match = 'none'
-		ORDER BY sv.name COLLATE NOCASE, sv.id, l.title COLLATE NOCASE, l.key, i.title COLLATE NOCASE, i.year, i.id`, userID)
+		ORDER BY sv.name COLLATE NOCASE, sv.id, l.title COLLATE NOCASE, l.key, i.title COLLATE NOCASE, i.year, i.id`, arg)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -460,9 +479,9 @@ func (s *Store) UnmatchedMediaItems(ctx context.Context, userID int64) ([]Unmatc
 	}
 	var pending int
 	err = s.db.QueryRowContext(ctx, `
-		WITH libs AS (`+userLibraries+`)
+		WITH libs AS (`+libs+`)
 		SELECT COUNT(*) FROM libs JOIN media_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
-		WHERE i.match IS NULL AND i.type <> 'episode'`, userID).Scan(&pending)
+		WHERE i.match IS NULL AND i.type <> 'episode'`, arg).Scan(&pending)
 	return out, pending, err
 }
 

@@ -188,6 +188,9 @@ func (s *Service) syncAsked(ctx context.Context, log *slog.Logger, r *round) {
 		for _, a := range accounts {
 			s.syncAccount(ctx, log, r, a)
 		}
+		// The user's administrator's links: their plays since the last poll
+		// (and an accepted link's first read).
+		s.pollAdminLinks(ctx, log, userID, s.now().Add(time.Hour))
 		s.mu.Lock()
 		delete(s.running, userID)
 		s.mu.Unlock()

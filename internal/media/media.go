@@ -70,6 +70,21 @@ type Store interface {
 	SaveMediaPlays(ctx context.Context, t store.MediaPollTarget, plays []store.MediaPlaySeen) ([]string, error)
 	MediaStateKeysToCheck(ctx context.Context, serverID, accountID int64) ([]string, error)
 	ClearMediaStates(ctx context.Context, t store.MediaPollTarget, keys []string, now time.Time) error
+
+	// The administrator's offers (admin.go).
+	MediaAccountExternal(ctx context.Context, accountID int64) (string, string, error)
+	SaveMediaServerAccounts(ctx context.Context, ownerAccountID int64, tokenSealed, kind, machineID string, members []store.MediaServerMember, now time.Time) error
+	AdminMediaServers(ctx context.Context, userID int64) ([]store.AdminMediaServer, error)
+	AdminOwnsMediaServer(ctx context.Context, userID, serverID int64) (bool, error)
+	AdminUnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error)
+	OfferMediaLink(ctx context.Context, adminID, serverID int64, externalID string, userID int64, now time.Time) (int64, error)
+	WithdrawMediaOffer(ctx context.Context, adminID, serverID int64, externalID string) error
+	AnswerMediaOffer(ctx context.Context, userID, accountID int64, accept bool, now time.Time) (bool, error)
+	MediaOffers(ctx context.Context, userID int64) (map[int64]store.MediaOffer, error)
+	MediaAdminTargets(ctx context.Context, userID int64, polledBefore time.Time) ([]store.MediaAdminTarget, error)
+	MediaAdminPolled(ctx context.Context, t store.MediaAdminTarget, cursor, at time.Time) error
+	SaveMediaAdminPlays(ctx context.Context, t store.MediaAdminTarget, plays []store.MediaPlaySeen, now time.Time) ([]string, error)
+	MediaAdminSynced(ctx context.Context, accountID int64, at time.Time) error
 }
 
 // Sealer encrypts tokens before they are stored (*secret.Box).
@@ -344,7 +359,10 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	return s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now())
+	if err := s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now()); err != nil {
+		return err
+	}
+	return s.readMembers(ctx, tv, accountID, token, sealed, servers, seen)
 }
 
 // inspect finds the address of a server that answers as that server (its

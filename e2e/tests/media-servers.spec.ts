@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { gotoMovie, signInAs } from './fixtures'
-import { TMDB_FAKE_URL, movieId, seriesPath, type AccountKey } from './env'
+import { gotoMovie, signInAs, startOwnSession } from './fixtures'
+import { ADMIN, TMDB_FAKE_URL, account, movieId, seriesPath, type AccountKey } from './env'
 
 // Settings → Media servers: connecting Plex, the library sync and what is not
 // matched. The stand's plex.tv and Plex servers are the fake Plex
@@ -12,12 +12,12 @@ import { TMDB_FAKE_URL, movieId, seriesPath, type AccountKey } from './env'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
-/** Signs in and disconnects whatever an earlier run of the test connected. */
+/** Signs in and disconnects the Plex accounts the user connected (an administrator's links stay: only an answer changes them). */
 async function freshAccount(page: Page, key: AccountKey) {
   await signInAs(page, key)
   const res = await page.request.get('/api/me/media')
-  const { accounts } = (await res.json()) as { accounts: { id: number }[] }
-  for (const a of accounts) {
+  const { accounts } = (await res.json()) as { accounts: { id: number; link: string }[] }
+  for (const a of accounts.filter((a) => a.link === 'self')) {
     const del = await page.request.delete(`/api/me/media/accounts/${a.id}`, { headers: JSON_HEADERS })
     expect(del.status()).toBe(204)
   }
@@ -877,5 +877,169 @@ test.describe('media servers', () => {
     await page.getByRole('button', { name: 'Decline', exact: true }).click()
     await expect(page.getByText('Declined 1. It comes back only if something new happens in Plex.')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Nothing is waiting' })).toBeVisible()
+  })
+
+  test('an administrator offers a Plex account on their server; the user accepts it in the bell, declines or turns it off in the settings', async ({ page }) => {
+    test.setTimeout(150_000)
+    const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
+    const friend = 'account31337002'
+    const taker = account('plexLinkAccept').email
+    const decliner = account('plexLinkDecline').email
+    // The owner's Plex account is free again (the tests before connect it).
+    for (const key of ['plexSync', 'plexBadge', 'plexConnect'] as const) await freshAccount(page, key)
+    const asAdmin = async () => {
+      await startOwnSession(page, ADMIN.email, ADMIN.password)
+    }
+    await asAdmin()
+    // The administrator connects the Plex account that owns Example Home.
+    await connectPlex(page)
+    try {
+      // What the friend did on Example Home: Arrival to the end, Inception started.
+      const at = Date.UTC(2026, 7, 1, 20, 0) / 1000
+      expect((await fake('play', { server: 'home', account: 'friend', key: '1', at })).status()).toBe(204)
+      expect((await fake('play', { server: 'home', account: 'friend', key: '4', progress: 0.4, at: at + 60 })).status()).toBe(204)
+
+      // Administration → Media servers.
+      await page.goto('/')
+      await page.getByRole('group', { name: 'Administration' }).getByRole('link', { name: 'Media servers' }).click()
+      await expect(page).toHaveURL(/\/media-servers$/)
+      await expect(page.getByRole('heading', { level: 1, name: 'Media servers' })).toBeVisible()
+      const home = page.getByRole('region', { name: /^Example Home/ })
+      await expect(home.getByText('Online')).toBeVisible()
+      await expect(page.getByRole('region', { name: /^Example Friend/ })).toHaveCount(0)
+      await expect(home.getByRole('list', { name: 'Libraries of Example Home' }).getByRole('listitem')).toHaveCount(3)
+
+      // Sync now runs the administrator's sync and the page follows it.
+      const asked = page.waitForResponse((r) => r.url().endsWith('/sync') && r.status() === 202)
+      await home.getByRole('button', { name: 'Sync now' }).click()
+      await asked
+      await expect(home.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 })
+      await expect(home.getByText(/^Last sync /)).toBeVisible()
+
+      // Not matched, in every library of the server.
+      await home.getByRole('link', { name: /^Not matched: \d+ items?$/ }).click()
+      await expect(page).toHaveURL(/\/media-servers\/unmatched$/)
+      await expect(page.getByRole('heading', { level: 1, name: 'Not matched' })).toBeVisible()
+      await expect(page.getByText('Items on your servers that Framepage couldn’t link to a movie or series, in every library.')).toBeVisible()
+      await expect(page.getByRole('region', { name: /^Example Home · Movies/ })).toContainText('Framepage Home Video (2019)')
+      await page.getByRole('link', { name: '← Media servers' }).click()
+      await expect(page).toHaveURL(/\/media-servers$/)
+
+      // The accounts on the server: the owner can't be offered; the friend and the Plex Home user can.
+      const row = (name: string) => home.getByRole('row', { name: new RegExp(`^${name} `) })
+      await expect(row('owner')).toContainText('Can’t be offered')
+      await expect(row(friend)).toContainText('Not linked')
+      await expect(row('Kid')).toContainText('Plex Home')
+
+      // An offer by keyboard: the user is chosen, Tab to "Offer link", Enter.
+      const pick = page.getByLabel(`Framepage user for ${friend}`)
+      await pick.selectOption({ label: taker })
+      await pick.focus()
+      await page.keyboard.press('Tab')
+      await expect(row(friend).getByRole('button', { name: 'Offer link' })).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByText(`Link offered to ${taker}. It waits in their bell.`)).toBeVisible()
+      await expect(row(friend)).toContainText('Offered')
+      // The focus goes to what took the button's place: the offer may be withdrawn, and sent again.
+      const withdraw = row(friend).getByRole('button', { name: 'Withdraw offer' })
+      await expect(withdraw).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByText(`Offer to ${taker} withdrawn.`)).toBeVisible()
+      await expect(row(friend)).toContainText('Not linked')
+      await pick.selectOption({ label: taker })
+      await row(friend).getByRole('button', { name: 'Offer link' }).click()
+      await expect(withdraw).toBeVisible()
+      await page.getByLabel('Framepage user for Kid').selectOption({ label: decliner })
+      await row('Kid').getByRole('button', { name: 'Offer link' }).click()
+      await expect(row('Kid')).toContainText('Offered')
+
+      // The user sees the offer in the bell; nothing is read before it is accepted.
+      await signInAs(page, 'plexLinkAccept')
+      expect(((await (await page.request.get('/api/movies/' + movieId(ARRIVAL))).json()) as { suggestions: unknown[] }).suggestions).toEqual([])
+      await page.goto('/')
+      // An ordinary user has no Administration → Media servers, and its address leads home.
+      await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Media servers' })).toHaveCount(0)
+      expect((await page.request.get('/api/admin/media/servers')).status()).toBe(403)
+      const bell = page.getByRole('banner').getByRole('button', { name: 'Notifications, 1 waiting', exact: true })
+      await bell.click()
+      const list = page.getByRole('dialog', { name: 'Waiting for you' })
+      const offer = list.getByRole('group', { name: /offers to link a Plex account$/ })
+      await expect(offer).toContainText(`${friend} on Example Home would count as yours: its plays would come to you as suggestions.`)
+      await offer.getByRole('button', { name: 'Accept' }).click()
+      await expect(page.getByText(`Link accepted. Framepage starts reading ${friend}.`)).toBeVisible()
+      await expect(list).toBeHidden()
+
+      // The settings show it accepted; the first read brings the finished play only, through the sync screen.
+      await page.goto('/settings')
+      const links = page.getByRole('region', { name: 'Links from an administrator' })
+      const link = links.getByRole('listitem', { name: `${friend} on Example Home` })
+      await expect(link.getByText('Accepted', { exact: true })).toBeVisible()
+      await expect(link).toContainText(`Framepage reads the plays of this account on Example Home.`)
+      await expect(link.getByRole('button', { name: 'Turn off' })).toBeVisible()
+      await expect
+        .poll(async () => ((await (await page.request.get('/api/me/notifications')).json()) as { notifications: { kind: string }[] }).notifications.map((n) => n.kind), { timeout: 30_000 })
+        .toEqual(['sync_ready'])
+      await page.goto('/')
+      await page.getByRole('banner').getByRole('button', { name: /^Notifications, \d+ waiting$/ }).click()
+      await list.getByRole('link', { name: /^Your Plex is read/ }).click()
+      await expect(page).toHaveURL(/\/media\/sync$/)
+      await expect(page.getByRole('checkbox', { name: /^Arrival \(2016\) Not in your list Watched / })).toBeVisible()
+      await expect(page.getByRole('checkbox', { name: /^Inception/ })).toHaveCount(0)
+
+      // Turned off: nothing is read any more; the link may be accepted again.
+      await page.goto('/settings')
+      await link.getByRole('button', { name: 'Turn off' }).click()
+      await expect(page.getByText(`Turned off. Framepage no longer reads ${friend}.`)).toBeVisible()
+      await expect(link.getByText('Declined', { exact: true })).toBeVisible()
+      await expect(link.getByRole('button', { name: 'Accept' })).toBeFocused()
+
+      // The other user declines in the bell.
+      await signInAs(page, 'plexLinkDecline')
+      await page.goto('/settings')
+      await expect(page.getByRole('region', { name: 'Links from an administrator' }).getByText('Waiting for you')).toBeVisible()
+      await page.getByRole('banner').getByRole('button', { name: 'Notifications, 1 waiting', exact: true }).click()
+      await list.getByRole('group', { name: /offers to link a Plex account$/ }).getByRole('button', { name: 'Decline' }).click()
+      await expect(page.getByText('Declined. The administrator can’t offer it again.')).toBeVisible()
+      const kid = page.getByRole('region', { name: 'Links from an administrator' }).getByRole('listitem', { name: 'Kid on Example Home' })
+      await expect(kid.getByText('Declined', { exact: true })).toBeVisible()
+      await expect(kid).toContainText('the administrator can’t offer it again. You can still accept it.')
+
+      // The administrator sees both answers; a declined link can't be offered again.
+      await asAdmin()
+      await page.goto('/media-servers')
+      await expect(row(friend)).toContainText('Declined')
+      await expect(row('Kid')).toContainText('Declined')
+      await expect(row('Kid')).toContainText('Can’t be offered again')
+      await expect(row('Kid').getByRole('button')).toHaveCount(0)
+
+      // The user accepts the declined link later, in the settings, by keyboard.
+      await signInAs(page, 'plexLinkDecline')
+      await page.goto('/settings')
+      await kid.getByRole('button', { name: 'Accept' }).focus()
+      await page.keyboard.press('Enter')
+      await expect(kid.getByText('Accepted', { exact: true })).toBeVisible()
+      await expect(kid.getByRole('button', { name: 'Turn off' })).toBeFocused()
+      await asAdmin()
+      await page.goto('/media-servers')
+      await expect(row('Kid')).toContainText('Accepted')
+
+      // A phone: the table becomes stacked rows, nothing scrolls sideways.
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.reload()
+      await expect(row(friend)).toBeVisible()
+      await expect(home.getByRole('button', { name: 'Sync now' })).toBeInViewport()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      await signInAs(page, 'plexLinkDecline')
+      await page.goto('/settings')
+      await expect(kid.getByRole('button', { name: 'Turn off' })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    } finally {
+      // The administrator's Plex goes, so the other tests' administrator has no server.
+      await asAdmin()
+      const res = await page.request.get('/api/me/media')
+      for (const a of ((await res.json()) as { accounts: { id: number }[] }).accounts) {
+        expect((await page.request.delete(`/api/me/media/accounts/${a.id}`, { headers: JSON_HEADERS })).status()).toBe(204)
+      }
+    }
   })
 })
