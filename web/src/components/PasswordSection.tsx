@@ -59,8 +59,11 @@ export function PasswordSection({ email }: { email: string }) {
       {
         onSuccess: () => setForm(EMPTY),
         onError: (err) => {
-          // Let the user correct the field the server refused.
+          // Let the user correct the field the server refused. Kept with the
+          // form's own problems, so typing in a field clears its complaint;
+          // flushSync: the text is in the page before focus moves there.
           if (err instanceof ApiError && err.code === 'validation_failed') {
+            flushSync(() => setProblems(err.fields))
             const field = FIELDS.find((f) => f in err.fields)
             if (field) focus(el, field)
           }
@@ -69,10 +72,8 @@ export function PasswordSection({ email }: { email: string }) {
     )
   }
 
-  const serverFields = change.error instanceof ApiError && change.error.code === 'validation_failed' ? change.error.fields : {}
-  const all: Record<string, string> = { ...serverFields, ...problems }
   const err = (field: Field) => {
-    const problem = all[field]
+    const problem = problems[field]
     if (!problem) return null
     // The new password follows the same rules (and texts) as every password.
     return fieldMessage(t, field === 'newPassword' ? 'password' : field, problem)
@@ -99,6 +100,7 @@ export function PasswordSection({ email }: { email: string }) {
           autoComplete="current-password"
           value={form.currentPassword}
           onChange={set('currentPassword')}
+          readOnly={change.isPending}
           error={err('currentPassword')}
         />
         <TextField
@@ -108,6 +110,7 @@ export function PasswordSection({ email }: { email: string }) {
           autoComplete="new-password"
           value={form.newPassword}
           onChange={set('newPassword')}
+          readOnly={change.isPending}
           error={err('newPassword')}
           below={(id) => <PasswordRules id={id} password={form.newPassword} />}
         />
@@ -118,6 +121,7 @@ export function PasswordSection({ email }: { email: string }) {
           autoComplete="new-password"
           value={form.password2}
           onChange={set('password2')}
+          readOnly={change.isPending}
           error={err('password2')}
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
