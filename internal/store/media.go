@@ -175,12 +175,15 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSeal
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO media_server_access (server_id, account_id, token_sealed, connection, connection_type, checked_at, error)
-			VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''))
+			INSERT INTO media_server_access (server_id, account_id, token_sealed, connection, connection_type, checked_at, error, error_since)
+			VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), CASE WHEN ? <> '' THEN ? END)
 			ON CONFLICT (server_id, account_id) DO UPDATE SET token_sealed = excluded.token_sealed,
 				connection = excluded.connection, connection_type = excluded.connection_type,
-				checked_at = excluded.checked_at, error = excluded.error`,
-			serverID, accountID, sv.TokenSealed, sv.Connection, sv.ConnectionType, at, sv.Error); err != nil {
+				checked_at = excluded.checked_at, error = excluded.error,
+				error_since = CASE WHEN excluded.error IS NULL THEN NULL
+					WHEN media_server_access.error IS excluded.error THEN COALESCE(media_server_access.error_since, excluded.checked_at)
+					ELSE excluded.checked_at END`,
+			serverID, accountID, sv.TokenSealed, sv.Connection, sv.ConnectionType, at, sv.Error, sv.Error, at); err != nil {
 			return fmt.Errorf("media server access: %w", err)
 		}
 		// A refused token: what the account may open there is not known any
@@ -282,7 +285,40 @@ type MediaAccount struct {
 	Error      string
 	Servers    []MediaServer
 	ExternalID string
+	// Paused: an accepted administrator's link that can't be read now, and
+	// why (PausedOwnerDisconnected, PausedOwnerUnavailable); "" otherwise.
+	Paused string
+	// LinkedUsers: for the user's own link, how many other users read an
+	// accepted administrator's link through a server it owns (they stop
+	// when it is disconnected).
+	LinkedUsers int
 }
+
+// Why an administrator's link is paused.
+const (
+	// PausedOwnerDisconnected: the server's owner disconnected their Plex in
+	// Framepage; the link resumes when they connect the same account again.
+	PausedOwnerDisconnected = "owner_disconnected"
+	// PausedOwnerUnavailable: the owner's Plex can't be read now (plex.tv
+	// refused its sign-in, or the owner is blocked).
+	PausedOwnerUnavailable = "owner_unavailable"
+)
+
+// pausedSQL is why the administrator's link a is paused, empty when it isn't.
+const pausedSQL = `CASE WHEN a.link <> 'admin' OR a.link_state <> 'accepted' THEN ''
+	WHEN EXISTS (SELECT 1 FROM media_server_access px JOIN media_servers psv ON psv.id = px.server_id
+		WHERE px.account_id = a.id AND psv.owner_account_id IS NULL) THEN '` + PausedOwnerDisconnected + `'
+	WHEN EXISTS (SELECT 1 FROM media_server_access px JOIN media_servers psv ON psv.id = px.server_id
+		JOIN media_accounts poa ON poa.id = psv.owner_account_id JOIN users pou ON pou.id = poa.user_id
+		WHERE px.account_id = a.id AND NOT (poa.link = 'self' AND poa.link_state = 'accepted' AND poa.token_sealed IS NOT NULL
+			AND poa.error IS NULL AND pou.blocked_at IS NULL)) THEN '` + PausedOwnerUnavailable + `'
+	ELSE '' END`
+
+// linkedUsersSQL counts the other users, not blocked, whose accepted
+// administrator's links are on servers the account a owns.
+const linkedUsersSQL = `(SELECT COUNT(DISTINCT l.user_id) FROM media_servers lsv
+	JOIN media_server_access lx ON lx.server_id = lsv.id JOIN media_accounts l ON l.id = lx.account_id JOIN users lu ON lu.id = l.user_id
+	WHERE lsv.owner_account_id = a.id AND l.link = 'admin' AND l.link_state = 'accepted' AND l.user_id IS NOT a.user_id AND lu.blocked_at IS NULL)`
 
 // MediaServer is a server as one account sees it.
 type MediaServer struct {
@@ -305,8 +341,9 @@ type MediaServer struct {
 // by name). Nothing secret comes out.
 func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, kind, external_id, name, link, link_state, decided_at, checked_at, synced_at, first_read = 1, COALESCE(error, '')
-		FROM media_accounts WHERE user_id = ? ORDER BY id`, userID)
+		SELECT a.id, a.kind, a.external_id, a.name, a.link, a.link_state, a.decided_at, a.checked_at, a.synced_at, a.first_read = 1,
+			COALESCE(a.error, ''), `+pausedSQL+`, `+linkedUsersSQL+`
+		FROM media_accounts a WHERE a.user_id = ? ORDER BY a.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +351,7 @@ func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount
 	for rows.Next() {
 		var a MediaAccount
 		var decided, checked, synced sql.NullString
-		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &a.Link, &a.State, &decided, &checked, &synced, &a.FirstRead, &a.Error); err != nil {
+		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &a.Link, &a.State, &decided, &checked, &synced, &a.FirstRead, &a.Error, &a.Paused, &a.LinkedUsers); err != nil {
 			rows.Close()
 			return nil, err
 		}

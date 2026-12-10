@@ -84,6 +84,10 @@ type Store interface {
 	MediaOffers(ctx context.Context, userID int64) (map[int64]store.MediaOffer, error)
 	MediaAdminTargets(ctx context.Context, userID int64, polledBefore time.Time) ([]store.MediaAdminTarget, error)
 	MediaAdminPolled(ctx context.Context, t store.MediaAdminTarget, cursor, at time.Time) error
+	MediaFullChecked(ctx context.Context, t store.MediaPollTarget, at time.Time) error
+	MediaAdminFullChecked(ctx context.Context, t store.MediaAdminTarget, at time.Time) error
+	MediaWatchedKeys(ctx context.Context, serverID, accountID int64) ([]string, error)
+	SyncMediaProblems(ctx context.Context, now time.Time) ([]int64, error)
 	SaveMediaAdminPlays(ctx context.Context, t store.MediaAdminTarget, plays []store.MediaPlaySeen, now time.Time) ([]string, error)
 	MediaAdminSynced(ctx context.Context, accountID int64, decidedAt string, at time.Time) error
 	MediaAdminSameAcceptance(ctx context.Context, accountID int64, decidedAt string) (bool, error)
@@ -122,6 +126,9 @@ type Service struct {
 	// PollEvery is how often each account's watch state is polled
 	// (DefaultPollEvery when 0).
 	PollEvery time.Duration
+	// FullCheckTimeout bounds a poll that does the daily check
+	// (DefaultFullCheckTimeout when 0).
+	FullCheckTimeout time.Duration
 
 	mu   sync.Mutex
 	pins map[string]*pending
@@ -307,12 +314,39 @@ func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
 
 // Disconnect removes the user's own link with its tokens. Nothing is asked
 // of plex.tv.
+//
+// The accepted administrator's links on servers the account owned pause:
+// they stay with their users, who are told in the bell and see it in their
+// settings, and resume by themselves when the same Plex account is
+// connected again (what was played meanwhile then comes as suggestions).
 func (s *Service) Disconnect(ctx context.Context, userID, accountID int64) error {
 	err := s.Store.DeleteMediaAccount(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	s.syncProblems(ctx)
+	return nil
+}
+
+// syncProblems brings the bell's notifications of media server problems in
+// line with the problems now (store.SyncMediaProblems). A failure is only
+// logged: the next round of the loop does it again. The users whose paused
+// links resumed are synced at once, so what was played meanwhile comes
+// without waiting for the next poll.
+func (s *Service) syncProblems(ctx context.Context) {
+	resumed, err := s.Store.SyncMediaProblems(ctx, s.now())
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Error("media: the problems in the bell", "err", err)
+		}
+		return
+	}
+	for _, userID := range resumed {
+		s.SyncNow(userID)
+	}
 }
 
 // Accounts lists the user's links with their servers and libraries, from
@@ -342,6 +376,7 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 		if err := s.Store.SetMediaAccountError(ctx, accountID, sealed, "token_invalid"); err != nil {
 			return err
 		}
+		s.syncProblems(ctx)
 		return ErrTokenInvalid
 	}
 	if err != nil {
@@ -364,6 +399,9 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 	if err := s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now()); err != nil {
 		return err
 	}
+	// A sign-in again ends its problem; an owner back resumes the links on
+	// their servers.
+	s.syncProblems(ctx)
 	// The Plex accounts on the owned servers are the administrator's page's
 	// only: a failure there doesn't fail reading the servers (the sync goes
 	// on with the libraries, Check again answers).

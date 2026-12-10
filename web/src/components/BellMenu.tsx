@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Popover } from 'radix-ui'
-import { Bell as BellIcon, CircleCheck, Link2, Sparkles } from 'lucide-react'
+import { Bell as BellIcon, CircleCheck, CirclePause, Link2, ServerOff, Sparkles, TriangleAlert } from 'lucide-react'
 import { useAnswerOffer, useBell, type Bell } from '../api/media'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../lib/toast'
@@ -97,6 +97,8 @@ function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
             </span>
             <Offer offer={n.offer} onDone={onPick} />
           </div>
+        ) : n.kind in PROBLEMS ? (
+          <Problem key={n.id} notification={n} className={`${item} border-b border-line py-3.5`} iconClassName={icon} onPick={onPick} />
         ) : null,
       )}
       {titles > 0 && !ready && (
@@ -128,6 +130,37 @@ function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
         </ul>
       )}
     </div>
+  )
+}
+
+/** The problems of media servers the bell tells, each with its icon and texts. */
+const PROBLEMS = {
+  plex_signin: { Icon: TriangleAlert, title: 'bell.plexSignIn', text: 'bell.plexSignInText' },
+  server_down: { Icon: ServerOff, title: 'bell.serverDown', text: 'bell.serverDownText' },
+  link_paused: { Icon: CirclePause, title: 'bell.linkPaused', text: 'bell.linkPausedText' },
+} as const
+
+type Notification = Bell['notifications'][number]
+
+/**
+ * A problem of a media server that lasts (docs/media-servers.md): it opens
+ * the settings, where its state is shown; it goes by itself when the problem
+ * is gone.
+ */
+function Problem({ notification: n, className, iconClassName, onPick }: { notification: Notification; className: string; iconClassName: string; onPick: () => void }) {
+  const { t } = useTranslation()
+  const p = PROBLEMS[n.kind as keyof typeof PROBLEMS]
+  const names = { server: n.server ?? t('bell.someServer'), account: n.account ?? t('bell.someAccount') }
+  return (
+    <Link to="/settings" onClick={onPick} className={className}>
+      <span className={iconClassName}>
+        <p.Icon aria-hidden="true" strokeWidth={1.75} className="size-5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-bold break-words">{t(p.title, names)}</span>
+        <span className="mt-0.5 block text-[13px] text-muted">{t(p.text, names)}</span>
+      </span>
+    </Link>
   )
 }
 

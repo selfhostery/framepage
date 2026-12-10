@@ -320,6 +320,8 @@ erDiagram
         TEXT history_cursor "newest viewedAt read (owner; admin link)"
         TEXT polled_at
         TEXT local_account_id "admin link: its id in the history"
+        TEXT full_checked_at "the last daily check"
+        TEXT error_since "since when error is set"
     }
     media_server_accounts {
         INTEGER server_id PK, FK
@@ -402,7 +404,7 @@ erDiagram
     notifications {
         INTEGER id PK
         INTEGER user_id FK
-        TEXT kind "link_offer | sync_ready"
+        TEXT kind "link_offer | sync_ready | plex_signin | server_down | link_paused"
         INTEGER ref_id
         TEXT created_at
         TEXT done_at "NULL = waiting"
@@ -1072,6 +1074,8 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | `history_cursor` | TEXT | | on the server owner's row: the newest `viewedAt` of the server's history read with the owner's token (every account's plays); on an administrator's link's row: the same for that account's plays only (cleared when the link is accepted). `NULL` = the whole history is read. Added in `0026_watch_history.sql` |
 | `polled_at` | TEXT | | when the poll last read the server with this account (it starts every five minutes, and with every sync). Added in `0026_watch_history.sql` |
 | `local_account_id` | TEXT | | only on an administrator's link (no token, no connection): the account's id in the server's history (`1` the owner, else its plex.tv id), copied from `media_server_accounts`. Its `history_cursor` is that link's own. Added in `0029_admin_links.sql` |
+| `full_checked_at` | TEXT | | when the daily check last read the server with this account (everything again from the beginning, not from the cursors; for an administrator's link, its account's whole history); it is due a day after, so each account's checks keep their own time of day. `NULL` = not yet: the next poll does it. Added in `0030_daily_check.sql` |
+| `error_since` | TEXT | | since when `error` has its value (kept while the same error stays, started again when it changes; `NULL` with none): a server that can't be reached for more than a day goes to the bell (`notifications.kind` `server_down`). Added in `0030_daily_check.sql`; the rows that had an error got their `checked_at` |
 
 Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the list while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
@@ -1298,13 +1302,13 @@ Example rows:
 
 ### `notifications` — other things waiting in the bell
 
-Added in `0027_media_suggestions.sql`. Something other than a suggestion that waits for the user in the bell: an administrator's offer to link a Plex account (`link_offer`, `ref_id` the `media_accounts` row), "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account). **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. `sync_ready` is written once, when an account's first read ends with suggestions it brought (at most one waits per user), and done when the user answers the sync screen with *Sync* or *Decline all*, or when nothing open is left. The offers come with the administrator's media servers ([media-servers.md](media-servers.md#pull-requests), step 9). Goes with the user.
+Added in `0027_media_suggestions.sql`. Something other than a suggestion that waits for the user in the bell: an administrator's offer to link a Plex account (`link_offer`, `ref_id` the `media_accounts` row), "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account), and since `0030_daily_check.sql` (which made the table again for its `CHECK`) the problems that last: plex.tv refused the sign-in of the user's own link (`plex_signin`, `ref_id` the account; done when plex.tv accepts it again: a new sign-in or a successful *Check again*), a server the user reads couldn't be reached for more than a day (`server_down`, `ref_id` the server; for an administrator's link, by its owner's access), the owner of an administrator's link's server disconnected Plex (`link_paused`, `ref_id` the link). A problem has at most one row not done; it is done by itself when the problem is gone (checked after every round of the sync loop, after reading an account's servers, after disconnecting and after answering a link), and a new row comes if it happens again. **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. `sync_ready` is written once, when an account's first read ends with suggestions it brought (at most one waits per user), and done when the user answers the sync screen with *Sync* or *Decline all*, or when nothing open is left. The offers come with the administrator's media servers ([media-servers.md](media-servers.md#pull-requests), step 9). Goes with the user.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | |
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
-| `kind` | TEXT | not null, `link_offer` \| `sync_ready` | |
+| `kind` | TEXT | not null, `link_offer` \| `sync_ready` \| `plex_signin` \| `server_down` \| `link_paused` | |
 | `ref_id` | INTEGER | | what it is about (see above) |
 | `created_at` | TEXT | not null | |
 | `done_at` | TEXT | | when it was answered or seen; `NULL` while it waits |
@@ -1400,3 +1404,5 @@ Example rows on a fresh database:
 | `0026_watch_history.sql` | `media_item_states` (what an account did with an item: Plex's rating and progress), `watch_events` (the watch history), the poll's cursors and `polled_at` on `media_server_access` |
 | `0028_first_read.sql` | `media_accounts.first_read` (the account's first sync is not over: no suggestions yet) |
 | `0027_media_suggestions.sql` | `media_suggestions` (what Plex would change, waiting for the user), `list_removals`, `notifications` (the bell); `media_item_states.list_event_at` and `rating_event_at` (what is new for the suggestions; set for the states read before) |
+| `0029_admin_links.sql` | `media_server_accounts` (the Plex accounts on a server, from its owner's sharing), `media_accounts.offered_by` and `offered_at`, `media_server_access.local_account_id` (the administrator's links) |
+| `0030_daily_check.sql` | `media_server_access.full_checked_at` (the daily check) and `error_since` (since when a server can't be reached); `notifications` rebuilt for the kinds `plex_signin`, `server_down` and `link_paused` |

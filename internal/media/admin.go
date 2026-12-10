@@ -142,6 +142,9 @@ func (s *Service) AnswerOffer(ctx context.Context, userID, accountID int64, acce
 	if err != nil {
 		return err
 	}
+	if changed {
+		s.syncProblems(ctx) // a paused link turned off is no problem any more
+	}
 	if changed && accept {
 		s.SyncNow(userID)
 	}
@@ -267,9 +270,26 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 // server comes back as its code, with whether a page was stored before it;
 // err is for the database (store.ErrAdminLinkChanged: the link was declined
 // or accepted again meanwhile, nothing more is stored).
+//
+// When the daily check is due, the account's whole history is read again
+// (what is stored is recognised: a play is never stored twice).
 func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t store.MediaAdminTarget) (code string, progressed bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, pollTimeout)
+	full := s.fullCheckDue(t.FullCheckedAt)
+	timeout := pollTimeout
+	if full {
+		timeout = s.fullCheckTimeout()
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	started := s.now()
+	// Out of time: done, as for an own link (pollServer); the history cursor
+	// kept what was stored, and the next poll reads on from it.
+	defer func() {
+		if full && errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
+			_ = s.Store.MediaAdminFullChecked(parent, t, started)
+		}
+	}()
 	token, err := s.Secrets.Open(t.TokenSealed)
 	if err != nil {
 		return "", false, err
@@ -278,7 +298,11 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 	if err != nil {
 		return "address_not_allowed", false, nil
 	}
-	k := newKeyset(t.Cursors[store.CursorHistory])
+	since := t.Cursors[store.CursorHistory]
+	if full {
+		since = time.Time{}
+	}
+	k := newKeyset(since)
 	// Accepting clears the cursor: one set means an earlier attempt of this
 	// acceptance stored pages already, so the read is partial whatever this
 	// attempt does.
@@ -328,6 +352,13 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 	}
 	if err := s.Store.MediaAdminPolled(ctx, t, time.Time{}, s.now()); err != nil {
 		return "", progressed, err
+	}
+	// While plays wait for their library the check stays due: the cursor
+	// never moves back to what it found older.
+	if full && hold.IsZero() {
+		if err := s.Store.MediaAdminFullChecked(ctx, t, started); err != nil {
+			return "", progressed, err
+		}
 	}
 	if !hold.IsZero() {
 		return "", progressed, errPlaysHeld

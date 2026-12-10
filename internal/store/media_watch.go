@@ -37,6 +37,9 @@ type MediaPollTarget struct {
 	Owner bool
 	// The cursors, by name (Cursor…); a missing one was never read.
 	Cursors MediaPollCursors
+	// FullCheckedAt is when the daily check last read everything again;
+	// zero: never.
+	FullCheckedAt time.Time
 }
 
 // The poll's cursors: the newest time each read got to, by its column in
@@ -59,7 +62,7 @@ func (s *Store) MediaPollTargets(ctx context.Context, accountID int64, polledBef
 		cols += ", COALESCE(x." + c + ", '')"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.user_id, sv.id, sv.machine_id, sv.name, x.connection, x.token_sealed, sv.owner_account_id IS a.id`+cols+`
+		SELECT a.id, a.user_id, sv.id, sv.machine_id, sv.name, x.connection, x.token_sealed, sv.owner_account_id IS a.id, COALESCE(x.full_checked_at, '')`+cols+`
 		FROM media_server_access x
 		JOIN media_servers sv ON sv.id = x.server_id
 		JOIN media_accounts a ON a.id = x.account_id JOIN users u ON u.id = a.user_id
@@ -74,12 +77,18 @@ func (s *Store) MediaPollTargets(ctx context.Context, accountID int64, polledBef
 	for rows.Next() {
 		t := MediaPollTarget{Cursors: MediaPollCursors{}}
 		cursors := make([]string, len(pollCursors))
-		dst := []any{&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.Connection, &t.TokenSealed, &t.Owner}
+		var full string
+		dst := []any{&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.Connection, &t.TokenSealed, &t.Owner, &full}
 		for i := range cursors {
 			dst = append(dst, &cursors[i])
 		}
 		if err := rows.Scan(dst...); err != nil {
 			return nil, err
+		}
+		if full != "" {
+			if t.FullCheckedAt, err = parseTime(full); err != nil {
+				return nil, fmt.Errorf("media daily check: %w", err)
+			}
 		}
 		for i, c := range cursors {
 			if c == "" {
@@ -121,6 +130,37 @@ func (s *Store) MediaPolled(ctx context.Context, serverID, accountID int64, toke
 	args = append(args, serverID, accountID, tokenSealed)
 	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET `+set+` WHERE `+pollWriteOK, args...)
 	return err
+}
+
+// MediaFullChecked marks the end of the daily check of the account on the
+// server (see pollWriteOK).
+func (s *Store) MediaFullChecked(ctx context.Context, t MediaPollTarget, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET full_checked_at = ? WHERE `+pollWriteOK,
+		formatTime(at), t.ServerID, t.AccountID, t.TokenSealed)
+	return err
+}
+
+// MediaWatchedKeys lists the keys of the movies and episodes whose stored
+// state of the account counts a play or has a last view: the daily check
+// reads again those the server no longer lists as viewed (marked unwatched).
+func (s *Store) MediaWatchedKeys(ctx context.Context, serverID, accountID int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.external_key FROM media_item_states st JOIN media_items i ON i.id = st.item_id
+		WHERE st.account_id = ? AND i.server_id = ? AND i.type <> 'show' AND (st.view_count > 0 OR st.last_viewed_at IS NOT NULL)
+		ORDER BY i.id`, accountID, serverID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 // MediaStateSeen is an account's state of an item, as the server said it.

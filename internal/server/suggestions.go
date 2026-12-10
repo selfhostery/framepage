@@ -172,6 +172,11 @@ type notificationJSON struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Offer is an administrator's offer (kind link_offer); null otherwise.
 	Offer *bellOfferJSON `json:"offer"`
+	// Server and Account name what a media server's problem is about: the
+	// server (server_down, link_paused) and the Plex account (plex_signin,
+	// link_paused); null otherwise.
+	Server  *string `json:"server"`
+	Account *string `json:"account"`
 }
 
 // bellOfferJSON is an administrator's offer to link a Plex account, as the
@@ -222,7 +227,7 @@ func (s *server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, n := range b.Notifications {
-		j := notificationJSON{ID: n.ID, Kind: n.Kind, CreatedAt: n.CreatedAt}
+		j := notificationJSON{ID: n.ID, Kind: n.Kind, CreatedAt: n.CreatedAt, Server: nullString(n.Server), Account: nullString(n.Account)}
 		if n.Kind == "link_offer" {
 			o, ok := offers[n.RefID]
 			if !ok || o.State != "offered" {

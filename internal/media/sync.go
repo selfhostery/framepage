@@ -159,6 +159,9 @@ func (s *Service) SyncDue(ctx context.Context, log *slog.Logger, interval time.D
 	}
 	// Then the poll of everyone not read just now.
 	s.PollDue(ctx, log)
+	if ctx.Err() == nil {
+		s.syncProblems(ctx)
+	}
 }
 
 // syncAsked syncs the users who pressed "Sync now", one after another.

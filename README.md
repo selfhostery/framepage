@@ -24,13 +24,15 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies, putting them on your list, and a page for every movie with your status and half-star rating. AI assistants can connect through MCP to work with your list ([docs/mcp.md](docs/mcp.md)).
 
+**Plex:** connect your Plex account in Settings → Media servers (you sign in on plex.tv; Framepage never gets your password). Framepage then shows which titles are on your servers, Plex's rating and progress beside yours, and the history of what you played. What Plex would change in your list — a movie watched, episodes ticked, a rating — comes as a suggestion you accept or decline; Plex never changes your list by itself, and Framepage never writes to Plex. An administrator who owns a Plex server can offer to link the Plex accounts of friends on it to their Framepage users. Details: [docs/media-servers.md](docs/media-servers.md).
+
 To run it on your own server with Docker, see [docs/self-hosting.md](docs/self-hosting.md) (for now you build the image yourself). To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
 
 ## Plans
 
 1. **Movies** — search, your list with statuses and ratings, a page for every movie.
 2. **Easy self-hosting** — a Docker image and a short setup guide.
-3. **Media servers** (Plex first, later Jellyfin) — see what you already have and what you have watched.
+3. **Media servers** — Plex works; linking unmatched items by hand and Jellyfin come later.
 4. **Series and anime**, then **books and manga**.
 5. **More ways in** — an Android app, a Telegram bot, and access for AI assistants.
 
