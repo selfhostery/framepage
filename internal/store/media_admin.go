@@ -633,10 +633,18 @@ const adminWriteOK = `server_id = ? AND account_id = ?
 // (see adminWriteOK): the history cursor moves on (never back), and when
 // at is not zero the poll ended at at.
 func (s *Store) MediaAdminPolled(ctx context.Context, t MediaAdminTarget, cursor, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET polled_at = COALESCE(?, polled_at),
+	res, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET polled_at = COALESCE(?, polled_at),
 		history_cursor = COALESCE(max(history_cursor, ?), history_cursor, ?)
 		WHERE `+adminWriteOK, optTime(at), optTime(cursor), optTime(cursor), t.ServerID, t.AccountID, t.DecidedAt, t.TokenSealed)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrAdminLinkChanged // the link, or the owner's token, changed: the next poll reads on from the old cursor
+	}
+	return nil
 }
 
 // SaveMediaAdminPlays stores one batch of an administrator's link's plays,

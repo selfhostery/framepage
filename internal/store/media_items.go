@@ -36,6 +36,10 @@ type MediaSyncAccount struct {
 	// FirstRead: this sync is the account's first read (docs/media-servers.md,
 	// "the first connection").
 	FirstRead bool
+	// Acceptance: for an administrator's link, the acceptance (decided_at)
+	// the read belongs to; its first read is ended only while it holds.
+	// nil for the user's own link.
+	Acceptance *string
 }
 
 // MediaAccountsToSync lists the accounts whose last sync ended before
@@ -431,7 +435,10 @@ const userLibraries = `
 	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaAccountCounts + `
 		AND (a.link = 'self' OR EXISTS (SELECT 1 FROM media_servers sv JOIN media_server_access o
 			ON o.server_id = sv.id AND o.account_id = sv.owner_account_id
-			WHERE sv.id = la.server_id AND o.error IS NULL AND o.token_sealed IS NOT NULL))`
+			JOIN media_accounts oa ON oa.id = o.account_id JOIN users ou ON ou.id = oa.user_id
+			WHERE sv.id = la.server_id AND o.error IS NULL AND o.token_sealed IS NOT NULL
+				AND oa.link = 'self' AND oa.link_state = 'accepted' AND oa.token_sealed IS NOT NULL AND oa.error IS NULL
+				AND ou.blocked_at IS NULL))`
 
 // UnmatchedMediaItems lists the movies and shows of the libraries the user
 // can open that are not matched, by server, library and title, and how many

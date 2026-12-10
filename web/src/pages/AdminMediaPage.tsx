@@ -255,6 +255,7 @@ function AccountRow({ server, account: a, users }: { server: AdminMediaServer; a
             disabled={withdraw.isPending}
             onClick={() => {
               changedFrom.current = a.link
+              offer.reset()
               withdraw.mutate(
                 { serverId: server.id, accountId: a.id },
                 {
@@ -293,6 +294,7 @@ function AccountRow({ server, account: a, users }: { server: AdminMediaServer; a
               onClick={() => {
                 const user = users.find((u) => String(u.id) === pick)
                 changedFrom.current = a.link
+                withdraw.reset()
                 offer.mutate(
                   { serverId: server.id, accountId: a.id, userId: Number(pick) },
                   {

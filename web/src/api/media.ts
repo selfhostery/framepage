@@ -384,7 +384,9 @@ export function useAnswerOffer() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (v: { id: number; accept: boolean }) => api<MediaState>(`/me/media/accounts/${v.id}/${v.accept ? 'accept' : 'decline'}`, post()),
-    onSettled: () => Promise.all([invalidateMedia(qc), qc.invalidateQueries({ queryKey: bellKey }), qc.invalidateQueries({ queryKey: syncKey })]),
+    // The administrator's page too (an administrator answering in another tab sees the state there).
+    onSettled: () =>
+      Promise.all([invalidateMedia(qc), qc.invalidateQueries({ queryKey: bellKey }), qc.invalidateQueries({ queryKey: syncKey }), qc.invalidateQueries({ queryKey: ['admin', 'media'] })]),
   })
 }
 

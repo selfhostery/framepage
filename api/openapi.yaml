@@ -1730,8 +1730,9 @@ paths:
         Administrators only. Asks the background sync to read the
         administrator's own links again (their servers, the accounts on them,
         every library, the plays), as `POST /api/me/media/sync` does; it does
-        not wait. The answer is `GET /api/admin/media/servers`' with
-        `syncing: true`. No body, but `Content-Type` must still be
+        not wait. The answer is `GET /api/admin/media/servers`' as it is
+        then: `syncing` is usually `true`, or `false` when a short sync is
+        over already. No body, but `Content-Type` must still be
         `application/json`.
       security:
         - session: []

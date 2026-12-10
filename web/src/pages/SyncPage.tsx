@@ -62,8 +62,6 @@ export function SyncPage() {
   const number = useMemo(() => new Intl.NumberFormat(lang), [lang])
   const toast = useToast()
   const media = useMedia()
-  // Only administrators' links (no own one): Plex's ratings aren't read, only the plays.
-  const playsOnly = media.data !== undefined && !media.data.accounts.some((a) => a.link === 'self' && a.state === 'accepted')
 
   const [filters, setFilters] = useState<SyncFilters>(NO_FILTERS)
   const [query, setQuery] = useState('')
@@ -123,6 +121,8 @@ export function SyncPage() {
   const toggleRow = useMemo(() => (row: SuggestionRow, on: boolean) => toggle([row], on), [])
 
   const first = head?.first ?? false
+  // Only administrators' links (no own one) and no ratings waiting: Plex's ratings aren't read, only the plays.
+  const playsOnly = media.data !== undefined && !media.data.accounts.some((a) => a.link === 'self') && (head?.groups.rating ?? 0) === 0
   const totals = selectedTotals(picked)
   const total = head?.total ?? 0
   // The list's changes before the ratings: a rating may need its title in the list.

@@ -239,7 +239,7 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 		}
 		if l.first {
 			if !l.failed && !l.changed {
-				s.finishFirstRead(ctx, log, store.MediaSyncAccount{ID: id, UserID: l.userID, FirstRead: true})
+				s.finishFirstRead(ctx, log, store.MediaSyncAccount{ID: id, UserID: l.userID, FirstRead: true, Acceptance: &l.decidedAt})
 			}
 			s.setFirstRead(id, nil)
 		}
@@ -276,12 +276,20 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 		return "address_not_allowed", false, nil
 	}
 	k := newKeyset(t.Cursors[store.CursorHistory])
+	// Accepting clears the cursor: one set means an earlier attempt of this
+	// acceptance stored pages already, so the read is partial whatever this
+	// attempt does.
+	progressed = !t.Cursors[store.CursorHistory].IsZero()
 	var hold time.Time // the earliest play whose item could not be stored
 	for {
 		start := k.start()
 		plays, total, err := cl.PlaysSince(ctx, k.since, t.LocalAccountID, mediaserver.Page{Start: start, Size: scanPageSize})
 		if err != nil {
 			return serverProblem(err), progressed, nil
+		}
+		if len(plays) > 0 {
+			// A batch may be stored before reading the rest of the page fails.
+			progressed = true
 		}
 		seen := make([]store.MediaPlaySeen, 0, len(plays))
 		keys, times := make([]string, 0, len(plays)), make([]time.Time, 0, len(plays))

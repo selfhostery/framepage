@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { meKey, type User } from './auth'
 import { api, post } from './client'
 import type { MediaServer, UnmatchedItem } from './media'
 
@@ -63,9 +64,13 @@ export function useAdminMedia() {
 /** "Sync now" for a server: nudges the administrator's sync; useAdminMedia follows it. */
 export function useAdminMediaSync() {
   const qc = useQueryClient()
+  const account = () => qc.getQueryData<User | null>(meKey)?.id ?? null
   return useMutation({
     mutationFn: (serverId: number) => api<AdminMedia>(`/admin/media/servers/${serverId}/sync`, post()),
-    onSuccess: (data) => {
+    onMutate: () => ({ account: account() }),
+    onSuccess: (data, _v, ctx) => {
+      // Not when another account signed in meanwhile: the answer isn't theirs.
+      if (ctx.account !== account()) return
       qc.setQueryData(adminMediaKey, data)
       // A short sync may be over already: then nothing follows it to read the not-matched list again.
       if (!data.syncing) void qc.invalidateQueries({ queryKey: adminUnmatchedKey })

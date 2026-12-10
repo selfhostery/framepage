@@ -385,7 +385,10 @@ func (s *Store) MediaFirstReading(ctx context.Context, userID int64) (bool, erro
 // FinishFirstRead ends the account's first read. When it ends now (once)
 // and it brought suggestions, the bell says they are ready: a sync_ready
 // notification. It answers whether one was written.
-func (s *Store) FinishFirstRead(ctx context.Context, accountID int64, now time.Time) (bool, error) {
+//
+// acceptance not nil: an administrator's link, ended only while it is still
+// that acceptance (decided_at), not one declined and accepted again since.
+func (s *Store) FinishFirstRead(ctx context.Context, accountID int64, acceptance *string, now time.Time) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -393,8 +396,13 @@ func (s *Store) FinishFirstRead(ctx context.Context, accountID int64, now time.T
 	defer tx.Rollback()
 	var userID int64
 	var linked sql.NullString
-	err = tx.QueryRowContext(ctx, `UPDATE media_accounts SET first_read = 0 WHERE id = ? AND first_read = 1 RETURNING user_id, decided_at`,
-		accountID).Scan(&userID, &linked)
+	var check any
+	if acceptance != nil {
+		check = *acceptance
+	}
+	err = tx.QueryRowContext(ctx, `UPDATE media_accounts SET first_read = 0
+		WHERE id = ? AND first_read = 1 AND (? IS NULL OR COALESCE(decided_at, '') = ?) RETURNING user_id, decided_at`,
+		accountID, check, check).Scan(&userID, &linked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
