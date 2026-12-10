@@ -69,7 +69,7 @@ A Media item for which Framepage has found the Title of the catalog it stands fo
 _Avoid_: linked, mapped, imported
 
 **Unmatched media item**:
-A Media item for which Framepage could not find the Title it stands for, for example because the server has no ids for it. It stays on the server only: it brings no suggestions and gets no "On your server" mark.
+A Media item for which Framepage could not find the Title it stands for, for example because the server has no ids for it. Framepage keeps it and lists it as not matched, but it brings no Suggestions and gets no "On your server" mark.
 _Avoid_: orphan, linked, mapped
 
 ### Suggestions
@@ -187,7 +187,7 @@ _Avoid_: remove, deactivate
 ### AI assistants
 
 **Access token**:
-A personal key a User creates in Settings so an AI assistant can use their My list through MCP, and nothing else of theirs. It has a name, a permission level and an expiry, and is shown once. Deleting it revokes it at once.
+A personal key a User creates in Settings so an AI assistant can use their My list through MCP, and nothing else of theirs. It has a name and a permission level, may have an expiry, and is shown once. Deleting it revokes it at once.
 _Avoid_: API key, personal access token, session
 
 **Read only / Read and write**:

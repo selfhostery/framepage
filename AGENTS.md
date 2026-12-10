@@ -19,7 +19,7 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 6. **Stay in scope.** Do what the task asks. Put other ideas in the pull request description or an issue instead of building them.
 7. **Prefer well-maintained libraries.** When a popular, actively maintained package does what we need, use it instead of writing our own.
 8. **Screens follow [DESIGN.md](DESIGN.md).** Read it before building or changing any screen: its tokens, components and size classes, and its check at phone, tablet and desktop widths in both themes. A change of look starts in DESIGN.md, not in a component.
-9. **Use the terms of [GLOSSARY.md](GLOSSARY.md)** in code, docs and pull requests, and avoid the words it lists under _Avoid_. A change that adds or renames a concept updates the glossary in the same pull request.
+9. **Use the terms of [GLOSSARY.md](GLOSSARY.md)** in code, docs and pull requests, and avoid the words it lists under _Avoid_ in prose; existing identifiers (such as the API field `scopes`) stay as they are. A change that adds or renames a concept updates the glossary in the same pull request.
 
 ## Commands
 
