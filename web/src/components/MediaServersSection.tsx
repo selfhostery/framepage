@@ -583,7 +583,8 @@ function ProfilePicker({
       }}
     >
       <p>{t('media.whoText')}</p>
-      <fieldset className="flex flex-col gap-2">
+      {/* Fixed while a profile is being connected: its answer closes the dialog. */}
+      <fieldset className="flex flex-col gap-2" disabled={choose.isPending}>
         <legend className="sr-only">{t('media.profiles')}</legend>
         {profiles.map((p) => (
           <label key={p.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 has-checked:border-accent">

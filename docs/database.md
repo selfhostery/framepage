@@ -1354,7 +1354,7 @@ Example rows on a fresh database:
 | `0019_title_kinds.sql` | `title_kinds` (live action, animation, anime, documentary) and `titles.kinds_set_at`; fills the kinds of the titles already in the catalog by the rule, from their English genres and original language |
 | `0020_user_management.sql` | `users.last_sign_in_at`; `password_resets` (the administrator's one-time links to set a new password) |
 | `0021_catalog_refresh.sql` | `titles.refresh_due_at` (when the catalog refresh fetches a title again; every title already saved is due once), `titles.refresh_error` and `titles.refresh_failed_at` (why and when its last refresh failed) |
-| `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (connecting a Plex account or Plex Home profile and what it can open) |
+| `0022_media_servers.sql` | `media_accounts`, `media_servers`, `media_server_access`, `media_libraries`, `media_library_access` (connecting a Plex account or Plex Home profile and what it can open). Edited before the first release: a development database made with the earlier version must be reset, which deletes its data |
 | `0023_block_users.sql` | `users.blocked_at` (the administrator blocks and unblocks accounts) |
 | `0024_media_items.sql` | `media_items` (what is on the media servers, with its match to TMDB), `media_accounts.synced_at`, `media_libraries.synced_at` |
 | `0025_media_items_tmdb.sql` | `media_items_tmdb` (the index "On your server" looks titles up by) |
