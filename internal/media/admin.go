@@ -208,6 +208,9 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 		switch {
 		case errors.Is(err, store.ErrAdminLinkChanged):
 			l.changed = true
+		case errors.Is(err, errPlaysHeld):
+			l.failed = true
+			log.Info("media poll: plays of an administrator's link wait for their library", "server_id", t.ServerID, "account_id", t.AccountID)
 		case err != nil:
 			l.failed = true
 			log.Error("media poll: storing an administrator's link's plays", "server_id", t.ServerID, "account_id", t.AccountID, "err", err)
@@ -323,5 +326,16 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 			break
 		}
 	}
-	return "", progressed, s.Store.MediaAdminPolled(ctx, t, time.Time{}, s.now())
+	if err := s.Store.MediaAdminPolled(ctx, t, time.Time{}, s.now()); err != nil {
+		return "", progressed, err
+	}
+	if !hold.IsZero() {
+		return "", progressed, errPlaysHeld
+	}
+	return "", progressed, nil
 }
+
+// errPlaysHeld: some plays of an administrator's link couldn't be stored yet
+// (their library isn't read yet); the cursor waits at the earliest, and a
+// first read isn't over until they are.
+var errPlaysHeld = errors.New("media: plays wait for their library to be read")
