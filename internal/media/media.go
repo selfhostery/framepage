@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"strconv"
 	"sync"
 	"time"
@@ -54,7 +55,7 @@ type Store interface {
 
 	// The sync (sync.go).
 	MediaAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
-	FinishFirstRead(ctx context.Context, accountID int64, now time.Time) (bool, error)
+	FinishFirstRead(ctx context.Context, accountID int64, acceptance *string, now time.Time) (bool, error)
 	MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error
 	MediaScanTargets(ctx context.Context, accountID int64) ([]store.MediaScanTarget, error)
 	SetMediaAccessError(ctx context.Context, serverID, accountID int64, tokenSealed, code string, at time.Time) error
@@ -70,6 +71,22 @@ type Store interface {
 	SaveMediaPlays(ctx context.Context, t store.MediaPollTarget, plays []store.MediaPlaySeen) ([]string, error)
 	MediaStateKeysToCheck(ctx context.Context, serverID, accountID int64) ([]string, error)
 	ClearMediaStates(ctx context.Context, t store.MediaPollTarget, keys []string, now time.Time) error
+
+	// The administrator's offers (admin.go).
+	MediaAccountExternal(ctx context.Context, accountID int64) (string, string, error)
+	SaveMediaServerAccounts(ctx context.Context, ownerAccountID int64, tokenSealed, kind, machineID string, members []store.MediaServerMember, homeKnown bool, now time.Time) error
+	AdminMediaServers(ctx context.Context, userID int64) ([]store.AdminMediaServer, error)
+	AdminOwnsMediaServer(ctx context.Context, userID, serverID int64) (bool, error)
+	AdminUnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error)
+	OfferMediaLink(ctx context.Context, adminID, serverID int64, externalID string, userID int64, now time.Time) (int64, error)
+	WithdrawMediaOffer(ctx context.Context, adminID, serverID int64, externalID string) error
+	AnswerMediaOffer(ctx context.Context, userID, accountID int64, accept bool, now time.Time) (bool, error)
+	MediaOffers(ctx context.Context, userID int64) (map[int64]store.MediaOffer, error)
+	MediaAdminTargets(ctx context.Context, userID int64, polledBefore time.Time) ([]store.MediaAdminTarget, error)
+	MediaAdminPolled(ctx context.Context, t store.MediaAdminTarget, cursor, at time.Time) error
+	SaveMediaAdminPlays(ctx context.Context, t store.MediaAdminTarget, plays []store.MediaPlaySeen, now time.Time) ([]string, error)
+	MediaAdminSynced(ctx context.Context, accountID int64, decidedAt string, at time.Time) error
+	MediaAdminSameAcceptance(ctx context.Context, accountID int64, decidedAt string) (bool, error)
 }
 
 // Sealer encrypts tokens before they are stored (*secret.Box).
@@ -344,7 +361,19 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	return s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now())
+	if err := s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now()); err != nil {
+		return err
+	}
+	// The Plex accounts on the owned servers are the administrator's page's
+	// only: a failure there doesn't fail reading the servers (the sync goes
+	// on with the libraries, Check again answers).
+	if err := s.readMembers(ctx, tv, accountID, token, sealed, servers, seen); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		slog.Warn("media: the Plex accounts on the servers not stored", "account_id", accountID, "err", err)
+	}
+	return nil
 }
 
 // inspect finds the address of a server that answers as that server (its

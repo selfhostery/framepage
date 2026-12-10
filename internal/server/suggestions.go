@@ -170,6 +170,19 @@ type notificationJSON struct {
 	ID        int64     `json:"id"`
 	Kind      string    `json:"kind"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Offer is an administrator's offer (kind link_offer); null otherwise.
+	Offer *bellOfferJSON `json:"offer"`
+}
+
+// bellOfferJSON is an administrator's offer to link a Plex account, as the
+// bell shows it: the link (answered with POST
+// /api/me/media/accounts/{accountId}/accept or decline), the Plex account,
+// its server and who offered it.
+type bellOfferJSON struct {
+	AccountID int64   `json:"accountId"`
+	Account   string  `json:"account"`
+	Server    string  `json:"server"`
+	By        *string `json:"by"`
 }
 
 type bellJSON struct {
@@ -199,8 +212,27 @@ func (s *server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 		out.Suggestions.Recent = append(out.Suggestions.Recent, bellTitleJSON{ID: t.PublicID, Type: t.Type, Title: tx.Title,
 			Year: t.Year, PosterPath: tx.PosterPath})
 	}
+	var offers map[int64]store.MediaOffer
 	for _, n := range b.Notifications {
-		out.Notifications = append(out.Notifications, notificationJSON{ID: n.ID, Kind: n.Kind, CreatedAt: n.CreatedAt})
+		if n.Kind == "link_offer" && offers == nil {
+			if offers, err = s.media.Offers(r.Context(), u.ID); err != nil {
+				s.internalError(w, r, err)
+				return
+			}
+		}
+	}
+	for _, n := range b.Notifications {
+		j := notificationJSON{ID: n.ID, Kind: n.Kind, CreatedAt: n.CreatedAt}
+		if n.Kind == "link_offer" {
+			o, ok := offers[n.RefID]
+			if !ok || o.State != "offered" {
+				// Withdrawn or answered meanwhile.
+				out.Count--
+				continue
+			}
+			j.Offer = &bellOfferJSON{AccountID: n.RefID, Account: o.AccountName, Server: o.ServerName, By: nullString(o.OfferedBy)}
+		}
+		out.Notifications = append(out.Notifications, j)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

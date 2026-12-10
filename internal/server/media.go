@@ -55,6 +55,15 @@ type mediaAccountJSON struct {
 	FirstRead *firstReadJSON    `json:"firstRead"`
 	Error     *string           `json:"error"`
 	Servers   []mediaServerJSON `json:"servers"`
+	// Offer is who offered an administrator's link, when and on which
+	// server; null for the user's own link.
+	Offer *mediaOfferJSON `json:"offer"`
+}
+
+type mediaOfferJSON struct {
+	By     *string    `json:"by"`
+	At     *time.Time `json:"at"`
+	Server string     `json:"server"`
 }
 
 // firstReadJSON is how far a first read got: its step (waiting, libraries,
@@ -73,11 +82,14 @@ func nullString(s string) *string {
 	return &s
 }
 
-func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccountJSON {
+func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount, offers map[int64]store.MediaOffer) []mediaAccountJSON {
 	out := make([]mediaAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
 		j := mediaAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, Link: a.Link, State: a.State,
 			LinkedAt: a.DecidedAt, CheckedAt: a.CheckedAt, SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
+		if o, ok := offers[a.ID]; ok && a.Link == "admin" {
+			j.Offer = &mediaOfferJSON{By: nullString(o.OfferedBy), At: o.OfferedAt, Server: o.ServerName}
+		}
 		if a.FirstRead {
 			j.FirstRead = &firstReadJSON{Step: media.FirstReadWaiting}
 			if p, ok := s.media.FirstRead(a.ID); ok {
@@ -120,6 +132,11 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 		s.internalError(w, r, err)
 		return
 	}
+	offers, err := s.media.Offers(r.Context(), userID)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
 	// A first read waiting for its turn or running counts as a sync, so the
 	// settings follow it.
 	for _, a := range accounts {
@@ -127,7 +144,7 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 			syncing = true
 		}
 	}
-	writeJSON(w, status, map[string]any{"accounts": s.toMediaAccountsJSON(accounts),
+	writeJSON(w, status, map[string]any{"accounts": s.toMediaAccountsJSON(accounts, offers),
 		"syncing": syncing, "unmatched": unmatched})
 }
 
@@ -295,6 +312,10 @@ func (s *server) handleUnmatchedMedia(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": unmatchedItemsJSON(list), "pending": pending})
+}
+
+func unmatchedItemsJSON(list []store.UnmatchedMediaItem) []unmatchedItemJSON {
 	items := make([]unmatchedItemJSON, 0, len(list))
 	for _, it := range list {
 		j := unmatchedItemJSON{ID: it.ID,
@@ -307,5 +328,5 @@ func (s *server) handleUnmatchedMedia(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, j)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "pending": pending})
+	return items
 }

@@ -54,6 +54,7 @@ func (s *Service) PollDue(ctx context.Context, log *slog.Logger) {
 		}
 		s.pollAccount(ctx, log, a, before, false)
 	}
+	s.pollAdminLinks(ctx, log, 0, before)
 }
 
 // pollAccount polls the account's servers not polled since polledBefore;
@@ -325,7 +326,16 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 // the plays whose items could not be stored (a library that isn't stored
 // yet).
 func (s *Service) savePlays(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, plays []store.MediaPlaySeen) ([]store.MediaPlaySeen, error) {
-	unknown, err := s.Store.SaveMediaPlays(ctx, t, plays)
+	return s.savePlaysWith(ctx, cl, t.ServerID, plays, func(p []store.MediaPlaySeen) ([]string, error) {
+		return s.Store.SaveMediaPlays(ctx, t, p)
+	})
+}
+
+// savePlaysWith stores plays with save (which answers the keys of the items
+// that are not stored), storing first the items the server lists that the
+// scan hasn't seen yet; it answers the plays still not stored.
+func (s *Service) savePlaysWith(ctx context.Context, cl *plex.Client, serverID int64, plays []store.MediaPlaySeen, save func([]store.MediaPlaySeen) ([]string, error)) ([]store.MediaPlaySeen, error) {
+	unknown, err := save(plays)
 	if err != nil {
 		return nil, storeError{err}
 	}
@@ -336,7 +346,7 @@ func (s *Service) savePlays(ctx context.Context, cl *plex.Client, t store.MediaP
 	if err != nil {
 		return nil, err
 	}
-	if err := s.storeItems(ctx, cl, t.ServerID, items); err != nil {
+	if err := s.storeItems(ctx, cl, serverID, items); err != nil {
 		return nil, err
 	}
 	wanted := map[string]bool{}
@@ -349,7 +359,7 @@ func (s *Service) savePlays(ctx context.Context, cl *plex.Client, t store.MediaP
 			again = append(again, p)
 		}
 	}
-	stillUnknown, err := s.Store.SaveMediaPlays(ctx, t, again)
+	stillUnknown, err := save(again)
 	if err != nil {
 		return nil, storeError{err}
 	}

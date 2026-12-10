@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Book, Clapperboard, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
+import { BookOpen, Book, Clapperboard, HardDrive, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
 import type { User } from '../api/auth'
 import { cn } from '@/lib/utils'
@@ -110,6 +110,11 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
         <li>
           <NavItem to="/users" icon={UserCog} active={path === '/users'} touch={touch} onNavigate={onNavigate}>
             {t('nav.users')}
+          </NavItem>
+        </li>
+        <li>
+          <NavItem to="/media-servers" icon={HardDrive} active={path.startsWith('/media-servers')} touch={touch} onNavigate={onNavigate}>
+            {t('nav.mediaServers')}
           </NavItem>
         </li>
         <li>
@@ -277,6 +282,11 @@ export function Rail({ user }: { user: User }) {
               <li>
                 <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
                   {t('nav.usersShort')}
+                </RailItem>
+              </li>
+              <li>
+                <RailItem to="/media-servers" icon={HardDrive} active={path.startsWith('/media-servers')} label={t('nav.mediaServers')}>
+                  {t('nav.mediaServersShort')}
                 </RailItem>
               </li>
               <li>

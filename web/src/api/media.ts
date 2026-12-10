@@ -51,6 +51,8 @@ export interface MediaAccount {
   /** token_invalid: plex.tv refused the sign-in; sign in again. */
   error: 'token_invalid' | null
   servers: MediaServer[]
+  /** An administrator's link: who offered it (null: no name), when, on which server; null for the user's own link. */
+  offer: { by: string | null; at: string | null; server: string } | null
 }
 
 /**
@@ -221,7 +223,13 @@ export interface Bell {
     titles: number
     recent: { id: string; type: 'movie' | 'series'; title: string; year: number | null; posterPath: string }[]
   }
-  notifications: { id: number; kind: 'link_offer' | 'sync_ready'; createdAt: string }[]
+  notifications: {
+    id: number
+    kind: 'link_offer' | 'sync_ready'
+    createdAt: string
+    /** An administrator's offer (link_offer): the link to answer, the Plex account, its server, who offered it. */
+    offer: { accountId: number; account: string; server: string; by: string | null } | null
+  }[]
 }
 
 export const bellKey = ['me', 'notifications'] as const
@@ -364,6 +372,21 @@ export function useSyncAnswers() {
       return sum
     },
     onSettled: () => invalidateAnswered(qc),
+  })
+}
+
+/**
+ * Answers an administrator's link: accept (an offer, or one declined before)
+ * or decline (an offer, or an accepted link: turned off). The settings, the
+ * bell and what the link brings follow.
+ */
+export function useAnswerOffer() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: number; accept: boolean }) => api<MediaState>(`/me/media/accounts/${v.id}/${v.accept ? 'accept' : 'decline'}`, post()),
+    // The administrator's page too (an administrator answering in another tab sees the state there).
+    onSettled: () =>
+      Promise.all([invalidateMedia(qc), qc.invalidateQueries({ queryKey: bellKey }), qc.invalidateQueries({ queryKey: syncKey }), qc.invalidateQueries({ queryKey: ['admin', 'media'] })]),
   })
 }
 

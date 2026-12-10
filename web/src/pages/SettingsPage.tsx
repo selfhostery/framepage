@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useShownPreferences, useUpdateMe, type User } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
+import { AdminLinksSection } from '../components/AdminLinksSection'
 import { MediaServersSection } from '../components/MediaServersSection'
 import { TokensSection } from '../components/TokensSection'
 import { FormError } from '../components/ui/FormError'
@@ -31,6 +32,7 @@ export function SettingsPage({ user }: { user: User }) {
       <ProfileSection user={user} />
       <InterfaceSection user={user} />
       <MediaServersSection />
+      <AdminLinksSection />
       <TokensSection />
     </div>
   )
