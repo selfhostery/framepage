@@ -180,7 +180,9 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSeal
 			ON CONFLICT (server_id, account_id) DO UPDATE SET token_sealed = excluded.token_sealed,
 				connection = excluded.connection, connection_type = excluded.connection_type,
 				checked_at = excluded.checked_at, error = excluded.error,
-				error_since = CASE WHEN excluded.error IS NULL THEN NULL ELSE COALESCE(media_server_access.error_since, excluded.checked_at) END`,
+				error_since = CASE WHEN excluded.error IS NULL THEN NULL
+					WHEN media_server_access.error IS excluded.error THEN COALESCE(media_server_access.error_since, excluded.checked_at)
+					ELSE excluded.checked_at END`,
 			serverID, accountID, sv.TokenSealed, sv.Connection, sv.ConnectionType, at, sv.Error, sv.Error, at); err != nil {
 			return fmt.Errorf("media server access: %w", err)
 		}

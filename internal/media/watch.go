@@ -162,6 +162,10 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 	if err != nil {
 		return "address_not_allowed", nil
 	}
+	// held: something read waits for its library to be stored. A cursor
+	// never moves back, so what the daily check found older than it would
+	// be missed: the check stays due until nothing waits.
+	held := false
 	// The history first: a play it brings is then known when the state
 	// counts it.
 	if t.Owner {
@@ -170,9 +174,11 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 		if full {
 			since = time.Time{}
 		}
-		if err := s.pollHistory(ctx, cl, t, since); err != nil && !errors.Is(err, mediaserver.ErrForbidden) && !errors.Is(err, mediaserver.ErrNoHistory) {
+		historyHeld, err := s.pollHistory(ctx, cl, t, since)
+		if err != nil && !errors.Is(err, mediaserver.ErrForbidden) && !errors.Is(err, mediaserver.ErrNoHistory) {
 			return pollProblem(err)
 		}
+		held = held || historyHeld
 	}
 	// Each read has a cursor of its own: one read's newest time says
 	// nothing of what another missed while it ran.
@@ -203,8 +209,11 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 		if err != nil {
 			return pollProblem(err)
 		}
-		if !hold.IsZero() && hold.Before(newest) {
-			newest = hold // read again from there next time
+		if !hold.IsZero() {
+			held = true
+			if hold.Before(newest) {
+				newest = hold // read again from there next time
+			}
 		}
 		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{r.cursor: newest}, time.Time{}); err != nil {
 			return "", err
@@ -219,8 +228,10 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 		if err := s.checkUnwatched(ctx, cl, t, viewed); err != nil {
 			return pollProblem(err)
 		}
-		if err := s.Store.MediaFullChecked(ctx, t, started); err != nil {
-			return "", err
+		if !held {
+			if err := s.Store.MediaFullChecked(ctx, t, started); err != nil {
+				return "", err
+			}
 		}
 	}
 	return "", s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, nil, s.now())
@@ -338,15 +349,16 @@ func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.Medi
 
 // pollHistory reads the server's history since since (every account: the
 // token is the owner's), oldest first, and stores the plays of linked users
-// page by page; the cursor moves on with every page (never back).
-func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, since time.Time) error {
+// page by page; the cursor moves on with every page (never back). It
+// answers whether a play waits for its item's library to be stored.
+func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, since time.Time) (bool, error) {
 	k := newKeyset(since)
 	var hold time.Time // the earliest play whose item could not be stored
 	for {
 		start := k.start()
 		plays, total, err := cl.PlaysSince(ctx, k.since, "", mediaserver.Page{Start: start, Size: scanPageSize})
 		if err != nil {
-			return err
+			return false, err
 		}
 		seen := make([]store.MediaPlaySeen, 0, len(plays))
 		keys, times := make([]string, 0, len(plays)), make([]time.Time, 0, len(plays))
@@ -359,7 +371,7 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 		}
 		missed, err := s.savePlays(ctx, cl, t, seen)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, p := range missed {
 			hold = earliest(hold, p.ViewedAt)
@@ -370,10 +382,10 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 			cursor = hold // read again from there next time
 		}
 		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{store.CursorHistory: cursor}, time.Time{}); err != nil {
-			return storeError{err}
+			return false, storeError{err}
 		}
 		if len(plays) == 0 || start+len(plays) >= total {
-			return nil
+			return !hold.IsZero(), nil
 		}
 	}
 }

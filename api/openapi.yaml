@@ -804,7 +804,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Bell" }
               example:
-                count: 3
+                count: 4
                 suggestions:
                   titles: 2
                   recent:

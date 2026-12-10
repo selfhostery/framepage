@@ -32,7 +32,7 @@ To run it on your own server with Docker, see [docs/self-hosting.md](docs/self-h
 
 1. **Movies** — search, your list with statuses and ratings, a page for every movie.
 2. **Easy self-hosting** — a Docker image and a short setup guide.
-3. **Media servers** — Plex is done; Jellyfin comes later.
+3. **Media servers** — Plex works; linking unmatched items by hand and Jellyfin come later.
 4. **Series and anime**, then **books and manga**.
 5. **More ways in** — an Android app, a Telegram bot, and access for AI assistants.
 

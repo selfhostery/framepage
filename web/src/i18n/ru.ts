@@ -1001,7 +1001,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'bell.linkOffer': 'Администратор предлагает привязать аккаунт Plex',
   'bell.linkOfferBy': '{{name}} предлагает привязать аккаунт Plex',
   'bell.linkOfferText': '{{account}} на сервере {{server}} будет считаться вашим: его просмотры будут приходить вам как предложения.',
-  'bell.plexSignIn': 'Plex завершил вход',
+  'bell.plexSignIn': 'Вход в Plex истёк',
   'bell.plexSignInText': 'Plex больше не принимает вход Framepage для {{account}}. Подключите его снова в настройках.',
   'bell.serverDown': '{{server}} недоступен',
   'bell.serverDownText': 'Framepage не может связаться с этим сервером больше суток. Попытки продолжаются сами.',

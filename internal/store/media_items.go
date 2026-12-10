@@ -135,8 +135,9 @@ func (s *Store) SetMediaAccessError(ctx context.Context, serverID, accountID int
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE media_server_access SET error = ?, checked_at = ?, error_since = COALESCE(error_since, ?)
-		WHERE server_id = ? AND account_id = ? AND token_sealed = ?`, code, formatTime(at), formatTime(at), serverID, accountID, tokenSealed)
+	res, err := tx.ExecContext(ctx, `UPDATE media_server_access SET error = ?1, checked_at = ?2,
+			error_since = CASE WHEN error IS ?1 THEN COALESCE(error_since, ?2) ELSE ?2 END
+		WHERE server_id = ?3 AND account_id = ?4 AND token_sealed = ?5`, code, formatTime(at), serverID, accountID, tokenSealed)
 	if err != nil {
 		return err
 	}

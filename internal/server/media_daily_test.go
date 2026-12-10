@@ -407,6 +407,13 @@ func TestAServerDownForADayIsInTheBellUntilItAnswers(t *testing.T) {
 		return list
 	})
 
+	// The token was refused there for two days before: that is no time down.
+	if _, err := env.db.Exec(`UPDATE media_server_access SET error = 'token_refused', error_since = ?
+		WHERE server_id = (SELECT id FROM media_servers WHERE machine_id = ?)`,
+		env.now().Add(-48*time.Hour).UTC().Format(time.RFC3339Nano), plexfake.HomeMachineID); err != nil {
+		t.Fatal(err)
+	}
+
 	// Down for a short while: nothing in the bell.
 	env.sync(t) // marks it unreachable
 	env.advance(20 * time.Hour)

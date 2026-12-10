@@ -801,9 +801,9 @@ func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, erro
 			COALESCE(CASE n.kind
 				WHEN '`+NotificationServerDown+`' THEN (SELECT name FROM media_servers WHERE id = n.ref_id)
 				WHEN '`+NotificationLinkPaused+`' THEN (SELECT sv.name FROM media_server_access x JOIN media_servers sv ON sv.id = x.server_id
-					WHERE x.account_id = n.ref_id ORDER BY sv.id LIMIT 1) END, ''),
+					JOIN media_accounts ma ON ma.id = x.account_id WHERE x.account_id = n.ref_id AND ma.user_id = n.user_id ORDER BY sv.id LIMIT 1) END, ''),
 			COALESCE(CASE WHEN n.kind IN ('`+NotificationPlexSignIn+`', '`+NotificationLinkPaused+`')
-				THEN (SELECT name FROM media_accounts WHERE id = n.ref_id) END, '')
+				THEN (SELECT name FROM media_accounts WHERE id = n.ref_id AND user_id = n.user_id) END, '')
 		FROM notifications n
 		WHERE n.user_id = ? AND n.done_at IS NULL ORDER BY n.created_at DESC, n.id DESC`, userID)
 	if err != nil {

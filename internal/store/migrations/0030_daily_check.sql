@@ -10,7 +10,7 @@
 -- yet, so the next poll does it).
 ALTER TABLE media_server_access ADD COLUMN full_checked_at TEXT;
 
--- Since when the access has its error (kept while the error stays, NULL
+-- Since when the access has its error (kept while the same error stays, NULL
 -- with none): a server unreachable for more than a day is told in the bell.
 ALTER TABLE media_server_access ADD COLUMN error_since TEXT;
 UPDATE media_server_access SET error_since = checked_at WHERE error IS NOT NULL;

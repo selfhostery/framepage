@@ -345,6 +345,8 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 	if err := s.Store.MediaAdminPolled(ctx, t, time.Time{}, s.now()); err != nil {
 		return "", progressed, err
 	}
+	// While plays wait for their library the check stays due: the cursor
+	// never moves back to what it found older.
 	if full && hold.IsZero() {
 		if err := s.Store.MediaAdminFullChecked(ctx, t, started); err != nil {
 			return "", progressed, err
