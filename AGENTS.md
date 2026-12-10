@@ -114,3 +114,17 @@ Dockerfile          the self-hosting image; docs/self-hosting.md and docs/compos
 - Before opening a pull request: the checks and the full test suite pass, and the docs are up to date.
 - **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same checks and tests on every pull request, one check per kind: **Go: lint** (`gofmt`, `go vet`), **Go: unit tests**, **Go: API tests**, **Go: MCP tests**, **Web: lint** (ESLint), **Web: build** (type check and Vite build) and **UI tests**. All seven must pass before a pull request can be merged (required checks on `main`; renaming a job means updating the ruleset). GitHub shows each as `CI / <name> (pull_request)`: the part in brackets is the event that started the run (`push` for `main`). Details: [docs/development.md](docs/development.md#checks-and-tests).
 - [CodeRabbit](https://coderabbit.ai/) reviews every pull request automatically, using this file as its guidelines; its settings are in [.coderabbit.yaml](.coderabbit.yaml). Read its comments and either fix them or reply why not. Its pre-merge checks flag missing doc updates (warning) and secrets or personal data (error).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues of selfhostery/framepage (`gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The default five labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `docs/agents/domain.md`.
