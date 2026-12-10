@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -770,6 +771,38 @@ func TestPlexProfileNeedsAChoiceToMake(t *testing.T) {
 	p1 := startPIN(t, anna)
 	p2 := startPIN(t, anna)
 	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p1.ID, nil), http.StatusNotFound, "pin_not_found")
+	if s := checkPIN(t, anna, p2.ID); s.State != "choose_profile" {
+		t.Fatalf("new sign-in: %+v", s)
+	}
+	// Only the fields the request knows.
+	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p2.ID+"/profile", map[string]any{"profileId": plexfake.KidID, "unexpected": true}), http.StatusBadRequest, "bad_request")
+}
+
+// A sign-in replaced while its check still asks plex.tv for the Plex Home
+// can't be used when that check ends.
+func TestPlexSignInReplacedWhileItIsChecked(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	p1 := startPIN(t, anna)
+	plex := env.plex.Handler()
+	asking, goOn := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/plextv/api/home/users" {
+			once.Do(func() { close(asking); <-goOn })
+		}
+		plex.ServeHTTP(w, r)
+		return true
+	})
+	defer env.setPlexHook(nil)
+	checked := make(chan *http.Response)
+	go func() { checked <- anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p1.ID, nil) }()
+	<-asking
+	p2 := startPIN(t, anna)
+	close(goOn)
+	expectError(t, <-checked, http.StatusNotFound, "pin_not_found")
+	expectError(t, chooseProfile(t, anna, p1.ID, plexfake.KidID, nil), http.StatusNotFound, "pin_not_found")
 	if s := checkPIN(t, anna, p2.ID); s.State != "choose_profile" {
 		t.Fatalf("new sign-in: %+v", s)
 	}

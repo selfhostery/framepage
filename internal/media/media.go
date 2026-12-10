@@ -153,6 +153,9 @@ type pending struct {
 	pin     plextv.PIN
 	expires time.Time
 	busy    bool // a request is asking plex.tv right now
+	// dropped: the sign-in was forgotten while a request was asking
+	// plex.tv; that request forgets its token when it ends.
+	dropped bool
 
 	// signedIn is the token of the account that entered the code, ""
 	// until it was entered. Never stored, logged or answered.
@@ -225,11 +228,24 @@ const (
 // Called with s.mu held.
 func (s *Service) sweep(now time.Time) {
 	for k, v := range s.pins {
-		if !now.Before(v.expires) && !v.busy {
-			v.signedIn = ""
-			delete(s.pins, k)
+		if !now.Before(v.expires) {
+			s.forget(k, v)
 		}
 	}
+}
+
+// forget drops a sign-in with the token it holds; one a request is using
+// right now keeps its token until that request ends (release), but can't
+// be used again. Called with s.mu held.
+func (s *Service) forget(id string, p *pending) {
+	if s.pins[id] == p {
+		delete(s.pins, id)
+	}
+	if p.busy {
+		p.dropped = true
+		return
+	}
+	p.signedIn = ""
 }
 
 // StartPIN starts a sign-in to Plex for the user: a short code that whoever
@@ -260,9 +276,8 @@ func (s *Service) StartPIN(ctx context.Context, userID int64) (PIN, error) {
 	}
 	s.sweep(now)
 	for k, v := range s.pins {
-		if v.userID == userID && !v.busy {
-			v.signedIn = ""
-			delete(s.pins, k)
+		if v.userID == userID {
+			s.forget(k, v)
 		}
 	}
 	s.pins[id] = &pending{userID: userID, pin: p, expires: exp}
@@ -295,12 +310,17 @@ func (s *Service) take(userID int64, id string) (*pending, error) {
 func (s *Service) release(id string, p *pending, done bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if done {
-		p.signedIn = ""
-		delete(s.pins, id)
-		return
-	}
 	p.busy = false
+	if done || p.dropped {
+		s.forget(id, p)
+	}
+}
+
+// stale answers whether the sign-in was forgotten while a request used it.
+func (s *Service) stale(p *pending) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return p.dropped
 }
 
 // CheckPIN asks plex.tv once whether the code was entered. Not yet:
@@ -339,10 +359,15 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 		}
 		p.signedIn = token
 		// The token waits in memory for the choice of a profile no longer
-		// than choiceLife.
+		// than choiceLife, also when nobody asks again.
 		s.mu.Lock()
 		p.expires = s.now().Add(choiceLife)
 		s.mu.Unlock()
+		time.AfterFunc(choiceLife, func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.forget(id, p)
+		})
 	}
 	home, err := tv.HomeUsers(ctx, p.signedIn)
 	switch {
@@ -358,6 +383,10 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 			profiles = append(profiles, Profile{ID: h.ID, Name: h.Title, Admin: h.Admin, Managed: h.Restricted, Protected: h.Protected})
 		}
 		p.profiles = profiles
+		if s.stale(p) {
+			// Another sign-in replaced it meanwhile.
+			return SignIn{}, ErrPINNotFound
+		}
 		return SignIn{State: SignInChooseProfile, Profiles: profiles}, nil
 	}
 	accountID, err := s.link(ctx, tv, info, userID, p.signedIn)

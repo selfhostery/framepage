@@ -654,6 +654,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PlexSignInState" }
               example: { state: linked, accountId: 2, profiles: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
