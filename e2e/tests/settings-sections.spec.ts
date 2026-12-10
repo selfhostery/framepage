@@ -64,6 +64,20 @@ test.describe('on a computer', () => {
   })
 })
 
+test('a section keeps what was typed when the window crosses from computer to phone width and back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/settings/profile')
+  const name = page.getByLabel('Name', { exact: true })
+  await name.fill('Not saved yet')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('link', { name: 'Back to Settings' })).toBeVisible()
+  await expect(sectionsMenu(page)).toHaveCount(0)
+  await expect(name).toHaveValue('Not saved yet')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(sectionsMenu(page)).toBeVisible()
+  await expect(name).toHaveValue('Not saved yet')
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 

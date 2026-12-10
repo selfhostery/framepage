@@ -269,22 +269,37 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64
 // to: in one transaction the password becomes newHash, but only while it is
 // still oldHash (the one the request checked), and every other session of the
 // account is deleted; the session keepSession (its token's hash) stays, and
-// access tokens are left alone. ErrPasswordChanged when the password changed
-// meanwhile (a reset, another change), so nothing is changed.
-func (s *Store) ChangePassword(ctx context.Context, userID int64, oldHash, newHash, keepSession string) error {
+// access tokens are left alone. Nothing is changed when the password changed
+// meanwhile (a reset, another change: ErrPasswordChanged) or the session that
+// asked is no longer live (signed out, the account blocked: ErrNotFound).
+func (s *Store) ChangePassword(ctx context.Context, userID int64, oldHash, newHash, keepSession string, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	// The UPDATE comes first: the write lock is taken at once (see UpsertTitle).
-	res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`, newHash, userID, oldHash)
+	res, err := tx.ExecContext(ctx, `
+		UPDATE users SET password_hash = ?
+		WHERE id = ? AND password_hash = ? AND blocked_at IS NULL
+			AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id AND expires_at > ?)`,
+		newHash, userID, oldHash, keepSession, formatTime(now))
 	if err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil {
 		return err
 	} else if n == 0 {
+		var live bool
+		if err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+				WHERE s.id = ? AND s.user_id = ? AND s.expires_at > ? AND u.blocked_at IS NULL)`,
+			keepSession, userID, formatTime(now)).Scan(&live); err != nil {
+			return err
+		}
+		if !live {
+			return ErrNotFound
+		}
 		return ErrPasswordChanged
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, userID, keepSession); err != nil {

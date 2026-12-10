@@ -161,10 +161,14 @@ func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	switch err := s.Store.ChangePassword(ctx, u.ID, u.PasswordHash, hash, auth.HashToken(c.Value)); {
+	switch err := s.Store.ChangePassword(ctx, u.ID, u.PasswordHash, hash, auth.HashToken(c.Value), s.Now()); {
 	case err == nil:
 		s.Logger.Info("password changed", "user_id", u.ID)
 		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, store.ErrNotFound):
+		// The session that asked ended meanwhile (signed out, blocked).
+		clearSessionCookie(w, r)
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in first")
 	case errors.Is(err, store.ErrPasswordChanged):
 		// Changed (or reset) meanwhile: the password checked is no longer the current one.
 		writeValidation(w, problems{"currentPassword": problemInvalid})

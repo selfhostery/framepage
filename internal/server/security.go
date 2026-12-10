@@ -117,8 +117,12 @@ func (s *server) reserveSignInAttempt(w http.ResponseWriter, r *http.Request, em
 		return nil, false
 	}
 	if ok, err := s.Store.ReserveLoginAttempt(ctx, emailKey, limit, now); err != nil || !ok {
-		// Not checked, so not a failure from this address.
-		if rerr := s.Store.ReleaseLoginAttempt(ctx, ipKey, limit*ipLimitFactor); rerr != nil && err == nil {
+		// Not checked, so not a failure from this address: given back also
+		// when the request's context is already cancelled.
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		rerr := s.Store.ReleaseLoginAttempt(cctx, ipKey, limit*ipLimitFactor)
+		cancel()
+		if rerr != nil && err == nil {
 			err = rerr
 		}
 		s.refuseLogin(w, r, err, now, emailKey, ipKey)

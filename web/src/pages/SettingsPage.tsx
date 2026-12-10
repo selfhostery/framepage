@@ -37,6 +37,7 @@ const SECTIONS = [
   { path: '/settings/media', label: 'settings.section.media', icon: HardDrive },
   { path: '/settings/api', label: 'settings.section.api', icon: Plug },
 ] as const satisfies readonly { path: string; label: string; icon: ComponentType<LucideProps> }[]
+type Section = (typeof SECTIONS)[number]
 
 /** Under this width the settings are a list of sections first, then one section at a time. */
 const PHONE = '(max-width: 767px)'
@@ -63,70 +64,71 @@ export function SettingsPage() {
 
   if (!active && !phone) return <Navigate to={SECTIONS[0].path} replace />
 
-  if (phone && active) {
-    // A deeper page of a section (what is not matched) has its own way back.
-    const deeper = pathname !== active.path
-    const fromList = (location.state as FromList | null)?.fromList === true
-    return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <h1 className="sr-only">{t('settings.title')}</h1>
-        {!deeper && (
-          <Link
-            to="/settings"
-            aria-label={t('settings.backLabel')}
-            onClick={(e) => {
-              // Came from the list: step back in the history, so the browser's
-              // "back" doesn't bring this section again afterwards.
-              if (!fromList) return
-              e.preventDefault()
-              void navigate(-1)
-            }}
-            className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-accent-text hover:underline"
-          >
-            <ChevronLeft aria-hidden="true" strokeWidth={1.75} className="size-5" />
-            {t('settings.title')}
-          </Link>
-        )}
-        <Outlet />
-      </div>
-    )
-  }
+  // A section alone on a phone; a deeper page of a section (what is not
+  // matched) has its own way back.
+  const alone = phone && active !== undefined
+  const backLink = alone && pathname === active.path
+  const fromList = (location.state as FromList | null)?.fromList === true
 
+  // One tree for every width: the section (its Outlet) keeps its place when
+  // the window crosses the breakpoint, so a token just shown or a form being
+  // filled in is not lost.
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <h1 className="text-3xl font-extrabold tracking-tight">{t('settings.title')}</h1>
-      {phone ? (
-        <SectionList />
-      ) : (
-        <div className="grid grid-cols-[13rem_minmax(0,1fr)] items-start gap-8">
-          <nav aria-label={t('settings.sections')} className="sticky top-20">
-            <ul className="flex flex-col gap-0.5">
-              {SECTIONS.map((s) => {
-                const current = s === active
-                return (
-                  <li key={s.path}>
-                    <Link
-                      to={s.path}
-                      aria-current={current ? 'page' : undefined}
-                      className={cn(
-                        'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold [@media(pointer:coarse)]:h-11',
-                        current ? activeNavClass : 'text-muted hover:bg-raised hover:text-text',
-                      )}
-                    >
-                      <s.icon aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">{t(s.label)}</span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </nav>
-          <div className="flex min-w-0 flex-col gap-6">
-            <Outlet />
-          </div>
-        </div>
+      <h1 className={alone ? 'sr-only' : 'text-3xl font-extrabold tracking-tight'}>{t('settings.title')}</h1>
+      {backLink && (
+        <Link
+          to="/settings"
+          aria-label={t('settings.backLabel')}
+          onClick={(e) => {
+            // Came from the list: step back in the history, so the browser's
+            // "back" doesn't bring this section again afterwards.
+            if (!fromList) return
+            e.preventDefault()
+            void navigate(-1)
+          }}
+          className="-mt-2 -ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-accent-text hover:underline"
+        >
+          <ChevronLeft aria-hidden="true" strokeWidth={1.75} className="size-5" />
+          {t('settings.title')}
+        </Link>
       )}
+      <div className={phone ? 'flex flex-col' : 'grid grid-cols-[13rem_minmax(0,1fr)] items-start gap-8'}>
+        {phone ? !active && <SectionList /> : <SectionMenu active={active} />}
+        <div className="flex min-w-0 flex-col gap-6">
+          <Outlet />
+        </div>
+      </div>
     </div>
+  )
+}
+
+/** From 768 px: the sections on the left, the current one marked. */
+function SectionMenu({ active }: { active: Section | undefined }) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('settings.sections')} className="sticky top-20">
+      <ul className="flex flex-col gap-0.5">
+        {SECTIONS.map((s) => {
+          const current = s === active
+          return (
+            <li key={s.path}>
+              <Link
+                to={s.path}
+                aria-current={current ? 'page' : undefined}
+                className={cn(
+                  'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold [@media(pointer:coarse)]:h-11',
+                  current ? activeNavClass : 'text-muted hover:bg-raised hover:text-text',
+                )}
+              >
+                <s.icon aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{t(s.label)}</span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
   )
 }
 

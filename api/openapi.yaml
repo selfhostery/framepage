@@ -314,7 +314,8 @@ paths:
         rules as setup and sign-up. This session stays signed in; every other
         session of the account ends. Access tokens are kept. If the password
         was changed or reset meanwhile, nothing changes and the current
-        password is answered as wrong.
+        password is answered as wrong; if this session ended meanwhile (signed
+        out, the account blocked), nothing changes and the answer is 401.
 
         **Protection against guessing**, as for `POST /api/auth/login`: each
         check of the current password counts as a sign-in attempt for the
