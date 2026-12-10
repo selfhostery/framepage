@@ -10,7 +10,8 @@ export interface AdminMediaAccount {
   kind: 'owner' | 'friend' | 'home'
   /** none; self (linked by the user); an administrator's link offered, accepted or declined. */
   link: 'none' | 'self' | 'offered' | 'accepted' | 'declined'
-  user: { id: number; name: string } | null
+  /** blocked: the administrator blocked the user, so nothing is read for the link. */
+  user: { id: number; name: string; blocked: boolean } | null
   /** When it was offered (offered), answered or linked. */
   changedAt: string | null
 }
@@ -32,7 +33,7 @@ export interface AdminMediaServer {
 
 export interface AdminMedia {
   servers: AdminMediaServer[]
-  /** The users a link may be offered to (not blocked). */
+  /** The users a link may be offered to (not blocked, not the administrator). */
   users: { id: number; name: string }[]
   /** The administrator's sync waits or runs. */
   syncing: boolean

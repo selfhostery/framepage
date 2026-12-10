@@ -744,6 +744,7 @@ export const en = {
   'bell.syncReadyText_other': '{{n}} titles have suggestions from your first sync. Review them.',
   'sync.title': 'Sync with Plex',
   'sync.aboutFirst': 'Your first sync: everything you watched and rated in Plex. Tick what should go to your list.',
+  'sync.aboutFirstPlays': 'Your first sync: everything you watched in Plex. Tick what should go to your list.',
   'sync.aboutFirstDeclined': 'Rows you leave unticked are declined',
   'sync.aboutFirstEnd': 'and come back only if something new happens in Plex.',
   'sync.aboutLater': 'What happened in Plex since you last looked. Tick what should go to your list; rows you leave unticked stay here until you decide.',
@@ -934,8 +935,8 @@ export const en = {
   'adminMedia.online': 'Online',
   'adminMedia.libraries': 'Libraries',
   'adminMedia.librariesOf': 'Libraries of {{name}}',
-  'adminMedia.libUnmatched_one': '{{n}} not matched',
-  'adminMedia.libUnmatched_other': '{{n}} not matched',
+  'adminMedia.libUnmatched_one': 'not matched: {{n}}',
+  'adminMedia.libUnmatched_other': 'not matched: {{n}}',
   'adminMedia.unmatched_one': 'Not matched: {{n}} item',
   'adminMedia.unmatched_other': 'Not matched: {{n}} items',
   'adminMedia.accounts': 'Plex accounts on this server',
@@ -967,6 +968,9 @@ export const en = {
   'unmatched.adminEmpty': 'Everything on your servers is matched.',
   'error.offer_declined': 'The user declined this link. Only they can accept it now.',
   'error.offer_decided': 'The user has answered this offer already. Reload the page.',
+  'error.offer_owner': 'This is the server owner’s own Plex account: it can’t be offered.',
+  'adminMedia.owner': 'Owner {{name}} (you)',
+  'adminMedia.blocked': 'Blocked',
   'error.plex_account_taken': 'This Plex account is already linked or offered.',
 } as const
 

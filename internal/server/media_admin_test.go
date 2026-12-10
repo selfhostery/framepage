@@ -44,8 +44,9 @@ type adminAccountBody struct {
 	Kind string `json:"kind"`
 	Link string `json:"link"`
 	User *struct {
-		ID   int64  `json:"id"`
-		Name string `json:"name"`
+		ID      int64  `json:"id"`
+		Name    string `json:"name"`
+		Blocked bool   `json:"blocked"`
 	} `json:"user"`
 	ChangedAt *string `json:"changedAt"`
 }
@@ -193,7 +194,8 @@ func TestAdminOffersAPlexLinkAndTheUserAcceptsIt(t *testing.T) {
 	if got := b.links(); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("accounts = %v, want %v", got, want)
 	}
-	if len(b.Users) != 3 || b.Syncing {
+	// Anna and Boris: the administrator has their own link.
+	if len(b.Users) != 2 || b.Syncing {
 		t.Fatalf("users and syncing: %+v %v", b.Users, b.Syncing)
 	}
 
@@ -337,14 +339,30 @@ func TestOffersFollowTheRules(t *testing.T) {
 	expectError(t, offer(t, admin, serverID, plexfake.FriendID, 9999), http.StatusUnprocessableEntity, "validation_failed")
 	expectError(t, offer(t, admin, serverID, 4242, annaID), http.StatusNotFound, "media_account_not_found")
 	expectError(t, offer(t, admin, serverID+100, plexfake.FriendID, annaID), http.StatusNotFound, "media_account_not_found")
-	expectError(t, offer(t, admin, serverID, plexfake.OwnerID, annaID), http.StatusNotFound, "media_account_not_found")
+	expectError(t, offer(t, admin, serverID, plexfake.OwnerID, annaID), http.StatusConflict, "offer_owner")
+	// The administrator isn't offered a link (they have their own).
+	var me struct {
+		ID int64 `json:"id"`
+	}
+	resp := admin.do(t, http.MethodGet, "/api/me", nil)
+	expectStatus(t, resp, http.StatusOK)
+	decode(t, resp, &me)
+	e := expectError(t, offer(t, admin, serverID, plexfake.FriendID, me.ID), http.StatusUnprocessableEntity, "validation_failed")
+	if e.Fields["userId"] != "invalid" {
+		t.Fatalf("the administrator: %+v", e)
+	}
+	for _, u := range adminMedia(t, admin).Users {
+		if u.ID == me.ID {
+			t.Fatal("the administrator is offered as a choice")
+		}
+	}
 	expectError(t, admin.do(t, http.MethodDelete, offerPath(serverID, plexfake.FriendID), nil), http.StatusNotFound, "media_account_not_found")
 	expectError(t, admin.do(t, http.MethodPost, "/api/admin/media/servers/9999/sync", nil), http.StatusNotFound, "media_server_not_found")
 
 	// A blocked user is not offered.
 	_, caraID := userWithClient(t, env, admin, "cara@example.com", newPassword())
 	expectStatus(t, admin.do(t, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(caraID, 10)+"/block", nil), http.StatusNoContent)
-	e := expectError(t, offer(t, admin, serverID, plexfake.FriendID, caraID), http.StatusUnprocessableEntity, "validation_failed")
+	e = expectError(t, offer(t, admin, serverID, plexfake.FriendID, caraID), http.StatusUnprocessableEntity, "validation_failed")
 	if e.Fields["userId"] != "not_allowed" {
 		t.Fatalf("blocked: %+v", e)
 	}
@@ -359,7 +377,7 @@ func TestOffersFollowTheRules(t *testing.T) {
 	expectError(t, offer(t, admin, serverID, plexfake.FriendID, borisID), http.StatusConflict, "plex_account_taken")
 	// Someone else's offer can't be answered.
 	id := adminLinks(t, anna)[0].ID
-	resp := boris.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(id, 10)+"/accept", nil)
+	resp = boris.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(id, 10)+"/accept", nil)
 	expectError(t, resp, http.StatusNotFound, "media_account_not_found")
 	if l := adminLinks(t, anna); l[0].State != "offered" {
 		t.Fatalf("after Boris' try: %+v", l)
@@ -415,6 +433,10 @@ func TestBlockedUsersLinksAreNotRead(t *testing.T) {
 	env.poll(t)
 	if ev := env.eventsOf(t, "anna@example.com"); len(ev) != 0 {
 		t.Fatalf("plays read for a blocked user: %v", ev)
+	}
+	// The administrator sees the link's user as blocked.
+	if u := adminMedia(t, admin).Servers[0].Accounts[1].User; u == nil || !u.Blocked {
+		t.Fatalf("the blocked user on the administrator's page: %+v", u)
 	}
 	expectStatus(t, admin.do(t, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(annaID, 10)+"/unblock", nil), http.StatusNoContent)
 	env.poll(t)

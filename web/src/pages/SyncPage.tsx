@@ -62,6 +62,8 @@ export function SyncPage() {
   const number = useMemo(() => new Intl.NumberFormat(lang), [lang])
   const toast = useToast()
   const media = useMedia()
+  // Only administrators' links (no own one): Plex's ratings aren't read, only the plays.
+  const playsOnly = media.data !== undefined && !media.data.accounts.some((a) => a.link === 'self' && a.state === 'accepted')
 
   const [filters, setFilters] = useState<SyncFilters>(NO_FILTERS)
   const [query, setQuery] = useState('')
@@ -205,7 +207,7 @@ export function SyncPage() {
           <p className="max-w-[68ch] text-muted">
             {first ? (
               <>
-                {t('sync.aboutFirst')} <b className="text-text">{t('sync.aboutFirstDeclined')}</b> {t('sync.aboutFirstEnd')}
+                {playsOnly ? t('sync.aboutFirstPlays') : t('sync.aboutFirst')} <b className="text-text">{t('sync.aboutFirstDeclined')}</b> {t('sync.aboutFirstEnd')}
               </>
             ) : (
               t('sync.aboutLater')

@@ -908,12 +908,16 @@ test.describe('media servers', () => {
       await expect(home.getByText('Online')).toBeVisible()
       await expect(page.getByRole('region', { name: /^Example Friend/ })).toHaveCount(0)
       await expect(home.getByRole('list', { name: 'Libraries of Example Home' }).getByRole('listitem')).toHaveCount(3)
+      await expect(home.getByText('Owner owner (you)')).toBeVisible()
 
-      // Sync now runs the administrator's sync and the page follows it.
+      // Sync now runs the administrator's sync and the page follows it; by keyboard, the focus stays on the button.
       const asked = page.waitForResponse((r) => r.url().endsWith('/sync') && r.status() === 202)
-      await home.getByRole('button', { name: 'Sync now' }).click()
+      await home.getByRole('button', { name: 'Sync now' }).focus()
+      await page.keyboard.press('Enter')
       await asked
+      const syncButton = home.getByRole('button', { name: /^(Sync now|Syncing…)$/ })
       await expect(home.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 })
+      await expect(syncButton).toBeFocused()
       await expect(home.getByText(/^Last sync /)).toBeVisible()
 
       // Not matched, in every library of the server.
@@ -933,6 +937,8 @@ test.describe('media servers', () => {
 
       // An offer by keyboard: the user is chosen, Tab to "Offer link", Enter.
       const pick = page.getByLabel(`Framepage user for ${friend}`)
+      // The administrator has their own link: they are not offered one.
+      await expect(pick.locator('option', { hasText: ADMIN.email })).toHaveCount(0)
       await pick.selectOption({ label: taker })
       await pick.focus()
       await page.keyboard.press('Tab')
@@ -983,6 +989,8 @@ test.describe('media servers', () => {
       await page.getByRole('banner').getByRole('button', { name: /^Notifications, \d+ waiting$/ }).click()
       await list.getByRole('link', { name: /^Your Plex is read/ }).click()
       await expect(page).toHaveURL(/\/media\/sync$/)
+      // Only plays are read for an administrator's link: the text says so.
+      await expect(page.getByText('Your first sync: everything you watched in Plex.')).toBeVisible()
       await expect(page.getByRole('checkbox', { name: /^Arrival \(2016\) Not in your list Watched / })).toBeVisible()
       await expect(page.getByRole('checkbox', { name: /^Inception/ })).toHaveCount(0)
 
@@ -1022,6 +1030,17 @@ test.describe('media servers', () => {
       await asAdmin()
       await page.goto('/media-servers')
       await expect(row('Kid')).toContainText('Accepted')
+
+      // A blocked user's link is marked so on the administrator's page.
+      const servers = (await (await page.request.get('/api/admin/media/servers')).json()) as { servers: { accounts: { name: string; user: { id: number } | null }[] }[] }
+      const kidUser = servers.servers[0].accounts.find((a) => a.name === 'Kid')?.user?.id
+      expect(kidUser).toBeDefined()
+      expect((await page.request.post(`/api/admin/users/${kidUser}/block`, { headers: JSON_HEADERS })).status()).toBe(204)
+      await page.reload()
+      await expect(row('Kid').getByText('Blocked', { exact: true })).toBeVisible()
+      expect((await page.request.post(`/api/admin/users/${kidUser}/unblock`, { headers: JSON_HEADERS })).status()).toBe(204)
+      await page.reload()
+      await expect(row('Kid').getByText('Blocked', { exact: true })).toHaveCount(0)
 
       // A phone: the table becomes stacked rows, nothing scrolls sideways.
       await page.setViewportSize({ width: 390, height: 844 })

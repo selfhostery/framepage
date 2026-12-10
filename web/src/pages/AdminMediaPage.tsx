@@ -84,6 +84,7 @@ function ServerCard({ server: sv, data }: { server: AdminMediaServer; data: Admi
   const busy = data.syncing || sync.isPending
   const headingId = `admin-server-${sv.id}`
   const problem = sv.error ? PROBLEMS[sv.error] : null
+  const owner = sv.accounts.find((a) => a.kind === 'owner')
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -96,7 +97,15 @@ function ServerCard({ server: sv, data }: { server: AdminMediaServer; data: Admi
             {problem ? t('media.cantConnect') : t('adminMedia.online')}
           </span>
         </h2>
-        <Button variant="secondary" onClick={() => sync.mutate(sv.id)} disabled={busy}>
+        {/* aria-disabled, not disabled, while it syncs: the keyboard focus stays on the button. */}
+        <Button
+          variant="secondary"
+          aria-disabled={busy}
+          className="aria-disabled:cursor-default aria-disabled:opacity-60"
+          onClick={() => {
+            if (!busy) sync.mutate(sv.id)
+          }}
+        >
           <RefreshCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : undefined} />
           {busy ? t('media.syncingButton') : t('media.syncNow')}
         </Button>
@@ -112,6 +121,7 @@ function ServerCard({ server: sv, data }: { server: AdminMediaServer; data: Admi
         </div>
       )}
       <p role="status" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+        {owner && <span>{t('adminMedia.owner', { name: owner.name })}</span>}
         {sv.connection && (
           <span>
             {sv.connection.secure ? 'https' : 'http'} · {t(CONNECTION_TYPES[sv.connection.type])}
@@ -211,7 +221,16 @@ function AccountRow({ server, account: a, users }: { server: AdminMediaServer; a
         <b className="break-words">{a.name}</b>
         <div className="text-xs text-muted">{t(KINDS[a.kind])}</div>
       </td>
-      <td className={cell}>{a.user ? <span className="break-words">{a.user.name}</span> : <span className="text-muted">—</span>}</td>
+      <td className={cell}>
+        {a.user ? (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="break-words">{a.user.name}</span>
+            {a.user.blocked && <span className="rounded-full bg-danger/12 px-2.5 py-0.5 text-xs font-semibold text-danger">{t('adminMedia.blocked')}</span>}
+          </span>
+        ) : (
+          <span className="text-muted">—</span>
+        )}
+      </td>
       <td className={cell}>
         {tag ? (
           <span className="inline-flex flex-wrap items-center gap-1.5">

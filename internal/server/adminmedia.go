@@ -28,14 +28,21 @@ type adminMediaUserJSON struct {
 	Name string `json:"name"`
 }
 
+// adminMediaLinkUserJSON is the user of a link on the administrator's page.
+type adminMediaLinkUserJSON struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Blocked bool   `json:"blocked"`
+}
+
 type adminMediaAccountJSON struct {
 	// ID is the account's plex.tv id: the {accountId} of an offer.
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Kind string `json:"kind"` // owner, friend, home
 	// Link: none, self (linked by the user), offered, accepted, declined.
-	Link string              `json:"link"`
-	User *adminMediaUserJSON `json:"user"`
+	Link string                  `json:"link"`
+	User *adminMediaLinkUserJSON `json:"user"`
 	// ChangedAt is when it was offered (offered) or answered or linked.
 	ChangedAt *time.Time `json:"changedAt"`
 }
@@ -88,7 +95,7 @@ func (s *server) writeAdminMediaServers(w http.ResponseWriter, r *http.Request, 
 				aj.Link = a.State
 			}
 			if a.UserID != 0 {
-				aj.User = &adminMediaUserJSON{ID: a.UserID, Name: a.UserName}
+				aj.User = &adminMediaLinkUserJSON{ID: a.UserID, Name: a.UserName, Blocked: a.UserBlocked}
 			}
 			j.Accounts = append(j.Accounts, aj)
 		}
@@ -96,6 +103,9 @@ func (s *server) writeAdminMediaServers(w http.ResponseWriter, r *http.Request, 
 	}
 	ulist := make([]adminMediaUserJSON, 0, len(users))
 	for _, x := range users {
+		if x.ID == u.ID {
+			continue // the administrator has their own link
+		}
 		ulist = append(ulist, adminMediaUserJSON{ID: x.ID, Name: x.Name})
 	}
 	writeJSON(w, status, map[string]any{"servers": out, "users": ulist, "syncing": syncing})
@@ -152,6 +162,8 @@ func (s *server) offerError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "offer_declined", "the user declined this link; it can't be offered again")
 	case errors.Is(err, store.ErrMediaAccountTaken):
 		writeError(w, http.StatusConflict, "plex_account_taken", "this Plex account is linked or offered already")
+	case errors.Is(err, store.ErrOfferOwner):
+		writeError(w, http.StatusConflict, "offer_owner", "the server's owner can't be offered a link: their own link is it")
 	case errors.Is(err, store.ErrOfferDecided):
 		writeError(w, http.StatusConflict, "offer_decided", "the user answered this offer already")
 	default:

@@ -27,6 +27,8 @@ var (
 	ErrOfferUser = errors.New("store: no such user to offer a link to")
 	// ErrOfferUserBlocked: the user is blocked.
 	ErrOfferUserBlocked = errors.New("store: the user is blocked")
+	// ErrOfferOwner: the server's owner can't be offered (their own link is it).
+	ErrOfferOwner = errors.New("store: the server's owner can't be offered")
 	// ErrAdminLinkChanged: an administrator's link was declined, turned
 	// off or accepted again while it was read; the read's work is dropped.
 	ErrAdminLinkChanged = errors.New("store: the link changed meanwhile")
@@ -172,11 +174,12 @@ type AdminMediaAccount struct {
 	Kind       string // ServerAccount…
 	// The link: "" (none), "self" or "admin"; its state, its Framepage user
 	// and when it was offered or answered.
-	Link      string
-	State     string
-	UserID    int64
-	UserName  string
-	ChangedAt *time.Time
+	Link        string
+	State       string
+	UserID      int64
+	UserName    string
+	UserBlocked bool
+	ChangedAt   *time.Time
 }
 
 // AdminMediaServer is a server an administrator's own link owns.
@@ -274,7 +277,7 @@ func (s *Store) adminLibraries(ctx context.Context, sv *AdminMediaServer) error 
 func (s *Store) adminServerAccounts(ctx context.Context, serverID int64) ([]AdminMediaAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.external_id, m.name, m.kind, COALESCE(a.link, ''), COALESCE(a.link_state, ''), COALESCE(a.user_id, 0),
-			COALESCE(NULLIF(u.display_name, ''), u.email, ''),
+			COALESCE(NULLIF(u.display_name, ''), u.email, ''), u.blocked_at IS NOT NULL,
 			CASE WHEN a.link = 'admin' AND a.link_state = 'offered' THEN a.offered_at ELSE a.decided_at END
 		FROM media_server_accounts m
 		LEFT JOIN media_accounts a ON a.kind = 'plex' AND a.external_id = m.external_id
@@ -289,7 +292,7 @@ func (s *Store) adminServerAccounts(ctx context.Context, serverID int64) ([]Admi
 	for rows.Next() {
 		var m AdminMediaAccount
 		var changed sql.NullString
-		if err := rows.Scan(&m.ExternalID, &m.Name, &m.Kind, &m.Link, &m.State, &m.UserID, &m.UserName, &changed); err != nil {
+		if err := rows.Scan(&m.ExternalID, &m.Name, &m.Kind, &m.Link, &m.State, &m.UserID, &m.UserName, &m.UserBlocked, &changed); err != nil {
 			return nil, err
 		}
 		if m.ChangedAt, err = parseNullTime(changed); err != nil {
@@ -338,11 +341,17 @@ func (s *Store) OfferMediaLink(ctx context.Context, adminID, serverID int64, ext
 	err = tx.QueryRowContext(ctx, `UPDATE media_server_accounts SET seen_at = seen_at
 		WHERE server_id = ? AND external_id = ? AND `+ownedServerSQL+`
 		RETURNING name, local_account_id, kind`, serverID, externalID, serverID, adminID).Scan(&name, &local, &kind)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && kind == ServerAccountOwner) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNotFound
 	}
 	if err != nil {
 		return 0, err
+	}
+	if kind == ServerAccountOwner {
+		return 0, ErrOfferOwner
+	}
+	if userID == adminID {
+		return 0, ErrOfferUser // the administrator has their own link
 	}
 	var blocked sql.NullString
 	err = tx.QueryRowContext(ctx, `SELECT blocked_at FROM users WHERE id = ?`, userID).Scan(&blocked)

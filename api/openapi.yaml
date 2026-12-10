@@ -1704,11 +1704,10 @@ paths:
                     libraries:
                       - { key: "1", title: Movies, type: movie, items: 412, unmatched: 2, syncedAt: "2026-12-08T09:00:05.000Z" }
                     accounts:
-                      - { id: "31337001", name: example_owner, kind: owner, link: self, user: { id: 1, name: Example Admin }, changedAt: "2026-12-01T09:00:00.000Z" }
-                      - { id: "31337002", name: example_friend, kind: friend, link: offered, user: { id: 2, name: Example User }, changedAt: "2026-12-08T09:00:00.000Z" }
+                      - { id: "31337001", name: example_owner, kind: owner, link: self, user: { id: 1, name: Example Admin, blocked: false }, changedAt: "2026-12-01T09:00:00.000Z" }
+                      - { id: "31337002", name: example_friend, kind: friend, link: offered, user: { id: 2, name: Example User, blocked: false }, changedAt: "2026-12-08T09:00:00.000Z" }
                       - { id: "31337003", name: Kid, kind: home, link: none, user: null, changedAt: null }
                 users:
-                  - { id: 1, name: Example Admin }
                   - { id: 2, name: Example User }
                 syncing: false
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1774,7 +1773,8 @@ paths:
         already (by its user, or an offer waiting or accepted) is
         `plex_account_taken`; one whose user declined it, or turned it off, is
         `offer_declined` (only the user can accept it now). The server's
-        owner can't be offered. The user must exist and not be blocked.
+        owner can't be offered (`offer_owner`). The user must exist, not be
+        blocked and not be the administrator (who has their own link).
       security:
         - session: []
       requestBody:
@@ -1805,14 +1805,14 @@ paths:
               example: { error: { code: forbidden, message: administrators only } }
         "404": { $ref: "#/components/responses/AdminMediaAccountNotFound" }
         "409":
-          description: "The account is linked or offered already (`plex_account_taken`), or its user declined it (`offer_declined`)."
+          description: "The account is linked or offered already (`plex_account_taken`), its user declined it (`offer_declined`), or it is the server's owner (`offer_owner`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: offer_declined, message: "the user declined this link; it can't be offered again" } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`userId` is missing (`required`), no such user (`invalid`), or the user is blocked (`not_allowed`)."
+          description: "`userId` is missing (`required`), no such user or the administrator themselves (`invalid`), or the user is blocked (`not_allowed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -5149,19 +5149,20 @@ components:
                     kind: { type: string, enum: [owner, friend, home], description: "The server's owner, a friend it is shared with, or a member of the owner's Plex Home." }
                     link: { type: string, enum: [none, self, offered, accepted, declined] }
                     user:
-                      description: "The Framepage user of the link (their display name, or e-mail when they have none); `null` without a link."
+                      description: "The Framepage user of the link (their display name, or e-mail when they have none); `null` without a link. `blocked`: the administrator blocked the user, so nothing is read for the link."
                       oneOf:
                         - type: "null"
                         - type: object
-                          required: [id, name]
+                          required: [id, name, blocked]
                           additionalProperties: false
                           properties:
                             id: { type: integer, format: int64 }
                             name: { type: string }
+                            blocked: { type: boolean }
                     changedAt: { type: [string, "null"], format: date-time, description: "When it was offered (`offered`), answered or linked." }
         users:
           type: array
-          description: "The users a link may be offered to: every account that is not blocked, by name."
+          description: "The users a link may be offered to: every account that is not blocked, by name, except the administrator (who has their own link)."
           items:
             type: object
             required: [id, name]
