@@ -42,8 +42,11 @@ func (s *Service) readMembers(ctx context.Context, tv *plextv.Client, accountID 
 	if err != nil {
 		return err
 	}
+	// When Plex Home doesn't answer, the friends are still read; the Home
+	// members stored before stay as they are.
 	home, err := tv.HomeUsers(ctx, token)
-	if err != nil {
+	homeKnown := err == nil
+	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
 	for _, sv := range owned {
@@ -77,7 +80,7 @@ func (s *Service) readMembers(ctx context.Context, tv *plextv.Client, accountID 
 			listed[id] = true
 			members = append(members, store.MediaServerMember{ExternalID: id, Name: nameOr(h.Title, id), Kind: store.ServerAccountHome, LocalAccountID: id})
 		}
-		if err := s.Store.SaveMediaServerAccounts(ctx, accountID, sealed, string(mediaserver.KindPlex), sv.MachineID, members, s.now()); err != nil {
+		if err := s.Store.SaveMediaServerAccounts(ctx, accountID, sealed, string(mediaserver.KindPlex), sv.MachineID, members, homeKnown, s.now()); err != nil {
 			return err
 		}
 	}
@@ -174,9 +177,11 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 		return
 	}
 	type link struct {
-		userID int64
-		first  bool
-		failed bool // the database failed: the first read waits
+		userID    int64
+		first     bool
+		decidedAt string
+		failed    bool // the database failed, or the read stopped part way: the first read waits, the last sync stays
+		changed   bool // declined or accepted again meanwhile: this poll's work is dropped
 	}
 	links := map[int64]*link{}
 	var order []int64
@@ -186,7 +191,7 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 		}
 		l := links[t.AccountID]
 		if l == nil {
-			l = &link{userID: t.UserID, first: t.FirstRead}
+			l = &link{userID: t.UserID, first: t.FirstRead, decidedAt: t.DecidedAt}
 			links[t.AccountID] = l
 			order = append(order, t.AccountID)
 			if l.first {
@@ -196,15 +201,21 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 		if !t.Readable {
 			continue
 		}
-		code, err := s.pollAdminLink(ctx, info, t)
+		code, progressed, err := s.pollAdminLink(ctx, info, t)
 		if ctx.Err() != nil {
 			return
 		}
 		switch {
+		case errors.Is(err, store.ErrAdminLinkChanged):
+			l.changed = true
 		case err != nil:
 			l.failed = true
 			log.Error("media poll: storing an administrator's link's plays", "server_id", t.ServerID, "account_id", t.AccountID, "err", err)
 		case code != "":
+			// A server that can't be read from the start ends a first read
+			// empty, as for a self link; one that stopped part way is read
+			// on from its cursor first.
+			l.failed = l.failed || progressed
 			log.Info("media poll: a server can't be read for an administrator's link", "server_id", t.ServerID, "account_id", t.AccountID, "problem", code)
 		}
 	}
@@ -214,14 +225,31 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 		if ctx.Err() != nil {
 			return
 		}
+		if !l.changed {
+			// The link may have been declined or accepted again since the
+			// targets were read: then its new first read isn't this one's.
+			same, err := s.Store.MediaAdminSameAcceptance(ctx, id, l.decidedAt)
+			if err != nil {
+				if ctx.Err() == nil {
+					log.Error("media poll: checking an administrator's link", "account_id", id, "err", err)
+				}
+				l.failed = true
+			}
+			l.changed = err == nil && !same
+		}
 		if l.first {
-			if !l.failed {
+			if !l.failed && !l.changed {
 				s.finishFirstRead(ctx, log, store.MediaSyncAccount{ID: id, UserID: l.userID, FirstRead: true})
 			}
 			s.setFirstRead(id, nil)
 		}
-		if err := s.Store.MediaAdminSynced(ctx, id, s.now()); err != nil && ctx.Err() == nil {
-			log.Error("media poll: marking an administrator's link synced", "account_id", id, "err", err)
+		if l.changed {
+			continue
+		}
+		if !l.failed {
+			if err := s.Store.MediaAdminSynced(ctx, id, l.decidedAt, s.now()); err != nil && ctx.Err() == nil {
+				log.Error("media poll: marking an administrator's link synced", "account_id", id, "err", err)
+			}
 		}
 		if !l.first && !done[l.userID] && s.Suggester != nil {
 			done[l.userID] = true
@@ -233,17 +261,19 @@ func (s *Service) pollAdminLinks(ctx context.Context, log *slog.Logger, userID i
 // pollAdminLink reads one administrator's link's plays from its server's
 // history (the owner's token, filtered by the account) since its cursor,
 // page by page; the cursor moves on with every page. A problem of the
-// server comes back as its code; err is for the database.
-func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t store.MediaAdminTarget) (string, error) {
+// server comes back as its code, with whether a page was stored before it;
+// err is for the database (store.ErrAdminLinkChanged: the link was declined
+// or accepted again meanwhile, nothing more is stored).
+func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t store.MediaAdminTarget) (code string, progressed bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, pollTimeout)
 	defer cancel()
 	token, err := s.Secrets.Open(t.TokenSealed)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	cl, err := plex.New(t.Connection, token, plex.Options{Info: info, MachineID: t.MachineID, AppURL: s.PlexAppURL})
 	if err != nil {
-		return "address_not_allowed", nil
+		return "address_not_allowed", false, nil
 	}
 	k := newKeyset(t.Cursors[store.CursorHistory])
 	var hold time.Time // the earliest play whose item could not be stored
@@ -251,7 +281,7 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 		start := k.start()
 		plays, total, err := cl.PlaysSince(ctx, k.since, t.LocalAccountID, mediaserver.Page{Start: start, Size: scanPageSize})
 		if err != nil {
-			return serverProblem(err), nil
+			return serverProblem(err), progressed, nil
 		}
 		seen := make([]store.MediaPlaySeen, 0, len(plays))
 		keys, times := make([]string, 0, len(plays)), make([]time.Time, 0, len(plays))
@@ -266,7 +296,8 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 			return s.Store.SaveMediaAdminPlays(ctx, t, p, s.now())
 		})
 		if err != nil {
-			return pollProblem(err)
+			code, err := pollProblem(err)
+			return code, progressed, err
 		}
 		for _, p := range missed {
 			hold = earliest(hold, p.ViewedAt)
@@ -277,11 +308,12 @@ func (s *Service) pollAdminLink(ctx context.Context, info plex.ClientInfo, t sto
 			cursor = hold // read again from there next time
 		}
 		if err := s.Store.MediaAdminPolled(ctx, t, cursor, time.Time{}); err != nil {
-			return "", err
+			return "", progressed, err
 		}
+		progressed = true
 		if len(plays) == 0 || start+len(plays) >= total {
 			break
 		}
 	}
-	return "", s.Store.MediaAdminPolled(ctx, t, time.Time{}, s.now())
+	return "", progressed, s.Store.MediaAdminPolled(ctx, t, time.Time{}, s.now())
 }

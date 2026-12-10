@@ -5537,11 +5537,15 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: media_server_not_found, message: "no such media server" } }
     AdminMediaAccountNotFound:
-      description: "No such server among the administrator's, no such Plex account on it, the server's owner, or (withdrawing) no offer for it (`media_account_not_found`)."
+      description: "No such server among the administrator's, no such Plex account on it, the server's owner, or (withdrawing) no offer for it (`media_account_not_found`); a server id that is not a number (`media_server_not_found`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { code: media_account_not_found, message: "no such Plex account on the administrator's server" } }
+          examples:
+            account:
+              value: { error: { code: media_account_not_found, message: "no such Plex account on the administrator's server" } }
+            server:
+              value: { error: { code: media_server_not_found, message: "no such media server" } }
     MediaAccountNotFound:
       description: "No such media account among the user's own links (`media_account_not_found`)."
       content:

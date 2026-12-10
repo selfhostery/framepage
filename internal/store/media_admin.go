@@ -27,6 +27,9 @@ var (
 	ErrOfferUser = errors.New("store: no such user to offer a link to")
 	// ErrOfferUserBlocked: the user is blocked.
 	ErrOfferUserBlocked = errors.New("store: the user is blocked")
+	// ErrAdminLinkChanged: an administrator's link was declined, turned
+	// off or accepted again while it was read; the read's work is dropped.
+	ErrAdminLinkChanged = errors.New("store: the link changed meanwhile")
 )
 
 // Kinds of the accounts on a server.
@@ -58,7 +61,10 @@ const ownedServerSQL = `EXISTS (SELECT 1 FROM media_servers sv JOIN media_accoun
 // used. An account no longer listed goes, unless a link points at it. The
 // libraries of the accepted administrator's links on the server follow the
 // sharing.
-func (s *Store) SaveMediaServerAccounts(ctx context.Context, ownerAccountID int64, tokenSealed, kind, machineID string, members []MediaServerMember, now time.Time) error {
+//
+// homeKnown false: plex.tv didn't list the Plex Home this time, so the Home
+// members stored before stay as they are.
+func (s *Store) SaveMediaServerAccounts(ctx context.Context, ownerAccountID int64, tokenSealed, kind, machineID string, members []MediaServerMember, homeKnown bool, now time.Time) error {
 	at := formatTime(now)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -95,9 +101,15 @@ func (s *Store) SaveMediaServerAccounts(ctx context.Context, ownerAccountID int6
 			return fmt.Errorf("media server account: %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM media_server_accounts WHERE server_id = ? AND seen_at < ?
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media_server_accounts WHERE server_id = ? AND seen_at < ? AND (? OR kind <> 'home')
 		AND NOT EXISTS (SELECT 1 FROM media_accounts a WHERE a.kind = ? AND a.external_id = media_server_accounts.external_id)`,
-		serverID, at, kind); err != nil {
+		serverID, at, homeKnown, kind); err != nil {
+		return err
+	}
+	// A member no longer listed that a link names stays for the link, but
+	// opens no library any more (its sharing is gone).
+	if _, err := tx.ExecContext(ctx, `UPDATE media_server_accounts SET libraries = '[]'
+		WHERE server_id = ? AND seen_at < ? AND (? OR kind <> 'home')`, serverID, at, homeKnown); err != nil {
 		return err
 	}
 	// The links point at the accounts' ids in the history as they are now.
@@ -547,6 +559,9 @@ type MediaAdminTarget struct {
 	OwnerAccountID int64
 	LocalAccountID string // the account's id in the server's history
 	FirstRead      bool
+	// DecidedAt is when the link was accepted: the poll's writes need it
+	// unchanged (declined and accepted again, it is another read).
+	DecidedAt string
 	// Readable: the owner's access can be read now (an address answered, a
 	// token); a first read of a link that isn't readable ends empty.
 	Readable bool
@@ -559,7 +574,7 @@ type MediaAdminTarget struct {
 func (s *Store) MediaAdminTargets(ctx context.Context, userID int64, polledBefore time.Time) ([]MediaAdminTarget, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, a.user_id, sv.id, sv.machine_id, sv.name, COALESCE(x.local_account_id, a.external_id),
-			COALESCE(x.history_cursor, ''), a.first_read = 1, COALESCE(oa.id, 0), COALESCE(o.connection, ''), COALESCE(o.token_sealed, ''),
+			COALESCE(x.history_cursor, ''), a.first_read = 1, COALESCE(a.decided_at, ''), COALESCE(oa.id, 0), COALESCE(o.connection, ''), COALESCE(o.token_sealed, ''),
 			oa.id IS NOT NULL AND oa.link = 'self' AND oa.link_state = 'accepted' AND oa.token_sealed IS NOT NULL AND oa.error IS NULL
 				AND ou.blocked_at IS NULL AND o.error IS NULL AND o.connection IS NOT NULL AND o.token_sealed IS NOT NULL
 		FROM media_accounts a JOIN users u ON u.id = a.user_id
@@ -579,7 +594,7 @@ func (s *Store) MediaAdminTargets(ctx context.Context, userID int64, polledBefor
 		t := MediaAdminTarget{MediaPollTarget: MediaPollTarget{Cursors: MediaPollCursors{}}}
 		var cursor string
 		if err := rows.Scan(&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.LocalAccountID, &cursor,
-			&t.FirstRead, &t.OwnerAccountID, &t.Connection, &t.TokenSealed, &t.Readable); err != nil {
+			&t.FirstRead, &t.DecidedAt, &t.OwnerAccountID, &t.Connection, &t.TokenSealed, &t.Readable); err != nil {
 			return nil, err
 		}
 		if cursor != "" {
@@ -595,12 +610,13 @@ func (s *Store) MediaAdminTargets(ctx context.Context, userID int64, polledBefor
 }
 
 // adminWriteOK is the condition on a media_server_access row that a write
-// of an administrator's link's poll needs: the link is still accepted, its
-// user not blocked, and the server's owner still reads it with the token
-// the poll used. Its arguments: server id, account id, sealed token.
+// of an administrator's link's poll needs: the link is still accepted (by
+// the same acceptance), its user not blocked, and the server's owner still
+// reads it with the token the poll used. Its arguments: server id, account
+// id, decided_at, sealed token.
 const adminWriteOK = `server_id = ? AND account_id = ?
 	AND account_id IN (SELECT a.id FROM media_accounts a JOIN users u ON u.id = a.user_id
-		WHERE a.link = 'admin' AND a.link_state = 'accepted' AND u.blocked_at IS NULL)
+		WHERE a.link = 'admin' AND a.link_state = 'accepted' AND u.blocked_at IS NULL AND COALESCE(a.decided_at, '') = ?)
 	AND EXISTS (SELECT 1 FROM media_servers sv JOIN media_server_access o ON o.server_id = sv.id AND o.account_id = sv.owner_account_id
 		WHERE sv.id = media_server_access.server_id AND o.token_sealed = ?)`
 
@@ -610,7 +626,7 @@ const adminWriteOK = `server_id = ? AND account_id = ?
 func (s *Store) MediaAdminPolled(ctx context.Context, t MediaAdminTarget, cursor, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET polled_at = COALESCE(?, polled_at),
 		history_cursor = COALESCE(max(history_cursor, ?), history_cursor, ?)
-		WHERE `+adminWriteOK, optTime(at), optTime(cursor), optTime(cursor), t.ServerID, t.AccountID, t.TokenSealed)
+		WHERE `+adminWriteOK, optTime(at), optTime(cursor), optTime(cursor), t.ServerID, t.AccountID, t.DecidedAt, t.TokenSealed)
 	return err
 }
 
@@ -631,12 +647,14 @@ func (s *Store) SaveMediaAdminPlays(ctx context.Context, t MediaAdminTarget, pla
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE media_server_access SET polled_at = polled_at WHERE `+adminWriteOK,
-		t.ServerID, t.AccountID, t.TokenSealed)
+		t.ServerID, t.AccountID, t.DecidedAt, t.TokenSealed)
 	if err != nil {
 		return nil, err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
+	if n, err := res.RowsAffected(); err != nil {
 		return nil, err
+	} else if n == 0 {
+		return nil, ErrAdminLinkChanged
 	}
 	var unknown []string
 	unknownSeen := map[string]bool{}
@@ -689,11 +707,22 @@ func (s *Store) SaveMediaAdminPlays(ctx context.Context, t MediaAdminTarget, pla
 	return unknown, tx.Commit()
 }
 
-// MediaAdminSynced marks the end of an administrator's link's sync.
-func (s *Store) MediaAdminSynced(ctx context.Context, accountID int64, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE media_accounts SET synced_at = ? WHERE id = ? AND link = 'admin' AND link_state = 'accepted'`,
-		formatTime(at), accountID)
+// MediaAdminSynced marks the end of an administrator's link's sync, if it
+// is still the acceptance the sync read (decidedAt).
+func (s *Store) MediaAdminSynced(ctx context.Context, accountID int64, decidedAt string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media_accounts SET synced_at = ?
+		WHERE id = ? AND link = 'admin' AND link_state = 'accepted' AND COALESCE(decided_at, '') = ?`,
+		formatTime(at), accountID, decidedAt)
 	return err
+}
+
+// MediaAdminSameAcceptance says whether the administrator's link is still
+// accepted by the acceptance decidedAt (not declined or accepted again).
+func (s *Store) MediaAdminSameAcceptance(ctx context.Context, accountID int64, decidedAt string) (bool, error) {
+	var same bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_accounts
+		WHERE id = ? AND link = 'admin' AND link_state = 'accepted' AND COALESCE(decided_at, '') = ?)`, accountID, decidedAt).Scan(&same)
+	return same, err
 }
 
 // MediaAccountExternal is the account's id on its service (the plex.tv id)

@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"strconv"
 	"sync"
 	"time"
@@ -73,7 +74,7 @@ type Store interface {
 
 	// The administrator's offers (admin.go).
 	MediaAccountExternal(ctx context.Context, accountID int64) (string, string, error)
-	SaveMediaServerAccounts(ctx context.Context, ownerAccountID int64, tokenSealed, kind, machineID string, members []store.MediaServerMember, now time.Time) error
+	SaveMediaServerAccounts(ctx context.Context, ownerAccountID int64, tokenSealed, kind, machineID string, members []store.MediaServerMember, homeKnown bool, now time.Time) error
 	AdminMediaServers(ctx context.Context, userID int64) ([]store.AdminMediaServer, error)
 	AdminOwnsMediaServer(ctx context.Context, userID, serverID int64) (bool, error)
 	AdminUnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error)
@@ -84,7 +85,8 @@ type Store interface {
 	MediaAdminTargets(ctx context.Context, userID int64, polledBefore time.Time) ([]store.MediaAdminTarget, error)
 	MediaAdminPolled(ctx context.Context, t store.MediaAdminTarget, cursor, at time.Time) error
 	SaveMediaAdminPlays(ctx context.Context, t store.MediaAdminTarget, plays []store.MediaPlaySeen, now time.Time) ([]string, error)
-	MediaAdminSynced(ctx context.Context, accountID int64, at time.Time) error
+	MediaAdminSynced(ctx context.Context, accountID int64, decidedAt string, at time.Time) error
+	MediaAdminSameAcceptance(ctx context.Context, accountID int64, decidedAt string) (bool, error)
 }
 
 // Sealer encrypts tokens before they are stored (*secret.Box).
@@ -362,7 +364,16 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 	if err := s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now()); err != nil {
 		return err
 	}
-	return s.readMembers(ctx, tv, accountID, token, sealed, servers, seen)
+	// The Plex accounts on the owned servers are the administrator's page's
+	// only: a failure there doesn't fail reading the servers (the sync goes
+	// on with the libraries, Check again answers).
+	if err := s.readMembers(ctx, tv, accountID, token, sealed, servers, seen); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		slog.Warn("media: the Plex accounts on the servers not stored", "account_id", accountID, "err", err)
+	}
+	return nil
 }
 
 // inspect finds the address of a server that answers as that server (its

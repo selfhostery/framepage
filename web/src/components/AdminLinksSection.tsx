@@ -61,26 +61,33 @@ function LinkRow({ link, syncing }: { link: MediaAccount; syncing: boolean }) {
   const headingId = `link-${link.id}`
   const tag = TAGS[link.state]
   // The answered button goes (Accept becomes Turn off, and back): the
-  // keyboard focus moves to the new one instead of getting lost.
+  // keyboard focus moves to the new one instead of getting lost. Armed with
+  // the state it answered before the request (the new state may come before
+  // the request settles), and moved once the new button is enabled.
   const actions = useRef<HTMLDivElement>(null)
-  const answered = useRef(false)
+  const answeredFrom = useRef<MediaAccount['state'] | null>(null)
+  const pending = answer.isPending
   useEffect(() => {
-    if (!answered.current) return
-    answered.current = false
+    if (answeredFrom.current === null || answeredFrom.current === link.state || pending) return
+    answeredFrom.current = null
     actions.current?.querySelector('button')?.focus()
-  }, [link.state])
-  const reply = (accept: boolean) =>
+  }, [link.state, pending])
+  const reply = (accept: boolean) => {
+    answeredFrom.current = link.state
     answer.mutate(
       { id: link.id, accept },
       {
+        onError: () => {
+          answeredFrom.current = null
+        },
         onSuccess: () => {
-          answered.current = true
           toast.show(
             accept ? t('links.acceptedToast', { account: link.name }) : link.state === 'accepted' ? t('links.offToast', { account: link.name }) : t('links.declinedToast'),
           )
         },
       },
     )
+  }
   const reading = link.state === 'accepted' && link.firstRead !== null
   return (
     <li aria-labelledby={headingId} className="flex flex-wrap items-start gap-3 rounded-xl border border-line px-4 py-3.5">

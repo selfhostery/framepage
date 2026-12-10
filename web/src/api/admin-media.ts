@@ -64,7 +64,11 @@ export function useAdminMediaSync() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (serverId: number) => api<AdminMedia>(`/admin/media/servers/${serverId}/sync`, post()),
-    onSuccess: (data) => qc.setQueryData(adminMediaKey, data),
+    onSuccess: (data) => {
+      qc.setQueryData(adminMediaKey, data)
+      // A short sync may be over already: then nothing follows it to read the not-matched list again.
+      if (!data.syncing) void qc.invalidateQueries({ queryKey: adminUnmatchedKey })
+    },
   })
 }
 

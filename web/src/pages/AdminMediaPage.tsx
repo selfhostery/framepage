@@ -193,14 +193,18 @@ function AccountRow({ server, account: a, users }: { server: AdminMediaServer; a
   const error = offer.error ?? withdraw.error
   const cell = 'px-3.5 py-3 align-middle max-sm:p-0'
   // Offering swaps the picker for "Withdraw offer" and back: the keyboard
-  // focus moves to what took the place of the button.
+  // focus moves to what took the place of the button. Armed with the state
+  // before the request (the new one may come before the request settles).
   const action = useRef<HTMLTableCellElement>(null)
-  const answered = useRef(false)
+  const changedFrom = useRef<AdminMediaAccount['link'] | null>(null)
   useEffect(() => {
-    if (!answered.current) return
-    answered.current = false
+    if (changedFrom.current === null || changedFrom.current === a.link) return
+    changedFrom.current = null
     action.current?.querySelector<HTMLElement>('select, button')?.focus()
   }, [a.link])
+  const disarm = () => {
+    changedFrom.current = null
+  }
   return (
     <tr className="border-t border-line first:border-t-0 max-sm:grid max-sm:gap-1.5 max-sm:px-3.5 max-sm:py-3">
       <td className={cell}>
@@ -230,18 +234,19 @@ function AccountRow({ server, account: a, users }: { server: AdminMediaServer; a
             size="sm"
             variant="secondary"
             disabled={withdraw.isPending}
-            onClick={() =>
+            onClick={() => {
+              changedFrom.current = a.link
               withdraw.mutate(
                 { serverId: server.id, accountId: a.id },
                 {
+                  onError: disarm,
                   onSuccess: () => {
-                    answered.current = true
                     setPick('')
                     toast.show(t('adminMedia.withdrawn', { name: a.user?.name ?? a.name }))
                   },
                 },
               )
-            }
+            }}
           >
             {t('adminMedia.withdraw')}
           </Button>
@@ -268,11 +273,12 @@ function AccountRow({ server, account: a, users }: { server: AdminMediaServer; a
               disabled={pick === '' || offer.isPending}
               onClick={() => {
                 const user = users.find((u) => String(u.id) === pick)
+                changedFrom.current = a.link
                 offer.mutate(
                   { serverId: server.id, accountId: a.id, userId: Number(pick) },
                   {
+                    onError: disarm,
                     onSuccess: () => {
-                      answered.current = true
                       toast.show(t('adminMedia.offered', { name: user?.name ?? '' }))
                     },
                   },

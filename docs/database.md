@@ -1085,7 +1085,7 @@ Example row:
 
 ### `media_server_accounts` — the Plex accounts on a server
 
-Added in `0029_admin_links.sql`. The accounts that use a server, as plex.tv tells its owner: the owner, the friends it is shared with (with the libraries shared) and the Plex Home users. Only for servers whose owner is linked; read with the owner's servers (after the sign-in, "Check again" and every sync). Administration → Media servers lists them; an administrator offers a link to one of them. A member plex.tv no longer lists goes unless a link names it. Shared, never shown to anyone but the server's owner.
+Added in `0029_admin_links.sql`. The accounts that use a server, as plex.tv tells its owner: the owner, the friends it is shared with (with the libraries shared) and the Plex Home users. Only for servers whose owner is linked; read with the owner's servers (after the sign-in, "Check again" and every sync). Administration → Media servers lists them; an administrator offers a link to one of them. A member plex.tv no longer lists goes unless a link names it; then it stays with no libraries (`[]`), so its link opens none. When plex.tv's Plex Home doesn't answer, the Home members stored before stay. Shared, never shown to anyone but the server's owner.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1094,7 +1094,7 @@ Added in `0029_admin_links.sql`. The accounts that use a server, as plex.tv tell
 | `name` | TEXT | not null | its Plex user name (its id when it has none) |
 | `kind` | TEXT | not null, `owner` \| `friend` \| `home` | the owner (can't be offered), a friend the server is shared with, a Plex Home user |
 | `local_account_id` | TEXT | not null | its id in the server's history: `1` for the owner, else the plex.tv id |
-| `libraries` | TEXT | valid JSON or `NULL` | a friend's shared library keys (`["1","2"]`); `NULL`: every library (the owner, Plex Home) |
+| `libraries` | TEXT | valid JSON or `NULL` | a friend's shared library keys (`["1","2"]`; `[]` once plex.tv no longer lists a linked member); `NULL`: the sharing isn't reported (the owner, Plex Home), so a link gets no library from it: its plays still come, but no "On your server" |
 | `seen_at` | TEXT | not null | when plex.tv last listed it |
 
 Example row:

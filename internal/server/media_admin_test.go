@@ -457,3 +457,26 @@ func TestAdminSyncNowAndTheNotMatchedOfEveryLibrary(t *testing.T) {
 		t.Fatalf("unmatched: %+v", u.Items)
 	}
 }
+
+func TestAFriendNoLongerSharedWithLosesTheLibraries(t *testing.T) {
+	env, admin, anna, _, annaID, _, serverID := adminEnv(t)
+	expectStatus(t, offer(t, admin, serverID, plexfake.FriendID, annaID), http.StatusCreated)
+	answerOffer(t, anna, adminLinks(t, anna)[0].ID, "accept")
+	env.syncNow(t, anna)
+	if got := names(movieServers(t, anna, arrivalID)); got != "Example Home" {
+		t.Fatalf("Arrival on Anna's servers: %q", got)
+	}
+
+	// The owner stops sharing the server with the friend: the link stays,
+	// but it opens no library any more.
+	if err := env.plex.Unshare(plexfake.Home, "friend"); err != nil {
+		t.Fatal(err)
+	}
+	env.syncNow(t, admin)
+	if got := names(movieServers(t, anna, arrivalID)); got != "" {
+		t.Fatalf("Arrival on Anna's servers after the sharing ended: %q", got)
+	}
+	if got := adminMedia(t, admin).links()[1]; got != fmt.Sprintf("%d friend accepted anna@example.com", plexfake.FriendID) {
+		t.Fatalf("the administrator sees: %s", got)
+	}
+}

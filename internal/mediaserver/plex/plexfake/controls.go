@@ -273,3 +273,16 @@ func (f *Fake) Slow(c Control) error {
 	f.delay = time.Duration(c.Delay) * time.Millisecond
 	return nil
 }
+
+// Unshare stops sharing a server with a plex.tv account ("friend"), as its
+// owner would in Plex: plex.tv no longer lists the account on it.
+func (f *Fake) Unshare(server, account string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s := f.servers[server]
+	if s == nil || account != "friend" {
+		return errors.New("unknown server or account")
+	}
+	delete(s.shared, strconv.Itoa(FriendID))
+	return nil
+}
