@@ -79,7 +79,7 @@ test.describe('media servers', () => {
     await expect(s.getByText(/^Last sync /).first()).toBeVisible({ timeout: 20_000 })
 
     const check = async () => {
-      await expect(s.getByRole('heading', { name: 'Plex account owner' })).toBeVisible()
+      await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toBeVisible()
       const servers = s.getByRole('list', { name: 'Servers and libraries you can open' })
       const home = servers.getByRole('listitem', { name: 'Example Home' })
       await expect(home.getByText('Your server')).toBeVisible()
@@ -128,12 +128,12 @@ test.describe('media servers', () => {
     await expect(page).toHaveURL(/\/settings\/media$/)
 
     await s.getByRole('button', { name: 'Disconnect' }).click()
-    const confirm = page.getByRole('dialog', { name: 'Disconnect owner?' })
+    const confirm = page.getByRole('dialog', { name: 'Disconnect Owner?' })
     await expect(confirm).toContainText('Your list, ratings and watch history stay.')
     await confirm.getByRole('button', { name: 'Disconnect' }).click()
     await expect(page.getByText('Plex disconnected.')).toBeVisible()
     await expect(s.getByRole('button', { name: 'Connect Plex' })).toBeVisible()
-    await expect(s.getByRole('heading', { name: 'Plex account owner' })).toHaveCount(0)
+    await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toHaveCount(0)
   })
 
   test('what to do about an item without ids depends on whether it is a movie or a series', async ({ page }) => {

@@ -393,7 +393,7 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 		// Replaced or expired meanwhile: nothing is connected.
 		return SignIn{}, ErrPINNotFound
 	}
-	accountID, err := s.link(ctx, tv, info, userID, p.signedIn)
+	accountID, err := s.link(ctx, tv, info, userID, p.signedIn, "")
 	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
 		done = true
 	}
@@ -454,7 +454,7 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 		// Replaced or expired meanwhile: nothing is connected.
 		return 0, ErrPINNotFound
 	}
-	accountID, err := s.link(ctx, tv, info, userID, token)
+	accountID, err := s.link(ctx, tv, info, userID, token, prof.Name)
 	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
 		// The profile is connected (or is someone else's): the account's
 		// token is forgotten either way.
@@ -465,8 +465,10 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 
 // link connects the Plex account (or Home profile) whose token this is to
 // the user, then reads its servers and libraries and starts its first sync.
-// The account's id comes back also when only reading the servers failed.
-func (s *Service) link(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, userID int64, token string) (int64, error) {
+// profile is the name of the Plex Home profile picked ("" without a choice:
+// the account's plex.tv user name is shown). The account's id comes back
+// also when only reading the servers failed.
+func (s *Service) link(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, userID int64, token, profile string) (int64, error) {
 	u, err := tv.User(ctx, token)
 	if err != nil {
 		return 0, plexTVError(err)
@@ -475,7 +477,10 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, info plex.ClientI
 	if err != nil {
 		return 0, err
 	}
-	name := u.Username
+	name := profile
+	if name == "" {
+		name = u.Username
+	}
 	if name == "" {
 		name = u.Title
 	}

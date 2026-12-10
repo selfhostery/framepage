@@ -994,7 +994,7 @@ Added in `0022_media_servers.sql`. An account on a media service — a plex.tv a
 | `id` | INTEGER | primary key, `AUTOINCREMENT` | the account's id in the API; never given again, so a late "disconnect" can't hit a newer link |
 | `kind` | TEXT | not null, `plex` | the kind of service (`jellyfin` later) |
 | `external_id` | TEXT | not null, unique with `kind` | the service's id of the account: the plex.tv user id (a Plex Home profile has its own) |
-| `name` | TEXT | not null | the Plex user name (its shown name when it has none) |
+| `name` | TEXT | not null | the name of the Plex Home profile picked; without a choice, the Plex user name (its shown name when it has none) |
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose account it is; deleting the user deletes the link with its tokens |
 | `linked_at` | TEXT | not null | when the user connected it (connecting the same account again keeps it) |
 | `token_sealed` | TEXT | not null | the account's (or the profile's) plex.tv token, **encrypted** with `secret.key` like the TMDB key |

@@ -223,8 +223,9 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	if len(accounts) != 1 {
 		t.Fatalf("accounts: %+v", accounts)
 	}
+	// Named after the Plex Home profile picked (not the plex.tv user name).
 	a := accounts[0]
-	if a.ID != *s.AccountID || a.Kind != "plex" || a.Name != "owner" ||
+	if a.ID != *s.AccountID || a.Kind != "plex" || a.Name != "Owner" ||
 		a.LinkedAt == nil || a.CheckedAt == nil || a.Error != nil || len(a.Servers) != 2 {
 		t.Fatalf("account: %+v", a)
 	}
