@@ -446,6 +446,8 @@ paths:
                     firstRead: null
                     offer: null
                     error: null
+                    paused: null
+                    linkedUsers: 1
                     servers:
                       - { id: 4, kind: plex, name: "Example Remote", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", syncedAt: null, error: unreachable, libraries: [] }
                       - id: 3
@@ -785,7 +787,13 @@ paths:
         What waits for the user's decision: the titles with open suggestions
         from their media servers (counted per title, the newest five named)
         and the notifications (`link_offer`: an administrator offers to link a
-        Plex account; `sync_ready`: the first sync's suggestions are ready).
+        Plex account; `sync_ready`: the first sync's suggestions are ready;
+        `plex_signin`: plex.tv refused the sign-in of the user's own Plex
+        account, which must be connected again; `server_down`: a server the
+        user reads can't be reached for more than a day; `link_paused`: the
+        owner of an administrator's link's server disconnected Plex, so the
+        link isn't read until they connect it again). The last three are
+        one per problem and go by themselves when the problem is gone.
         `count` is both together. Read from the database only.
       security:
         - session: []
@@ -807,6 +815,14 @@ paths:
                     kind: link_offer
                     createdAt: "2026-12-08T09:00:00.000Z"
                     offer: { accountId: 5, account: example_friend, server: Example Home, by: Example Admin }
+                    server: null
+                    account: null
+                  - id: 8
+                    kind: server_down
+                    createdAt: "2026-12-09T09:00:00.000Z"
+                    offer: null
+                    server: Example Home
+                    account: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -852,6 +868,12 @@ paths:
         and libraries; servers no one else can open are forgotten. The list,
         ratings and plays stay. Nothing is sent to plex.tv. No body, but
         `Content-Type` must still be `application/json`.
+
+        Administrators' links to accounts on the servers it owned stay with
+        their users but pause (`paused: owner_disconnected`, a `link_paused`
+        notification); connecting the same Plex account again resumes them,
+        and what was played meanwhile comes as suggestions. The account's
+        `linkedUsers` tells how many users that is.
       security:
         - session: []
       responses:
@@ -4305,11 +4327,13 @@ components:
           type: array
           items:
             type: object
-            required: [id, kind, createdAt, offer]
+            required: [id, kind, createdAt, offer, server, account]
             additionalProperties: false
             properties:
               id: { type: integer }
-              kind: { type: string, enum: [link_offer, sync_ready] }
+              kind: { type: string, enum: [link_offer, sync_ready, plex_signin, server_down, link_paused] }
+              server: { type: [string, "null"], description: "The server's name: `server_down`, `link_paused`; `null` for other kinds (or when it is gone)." }
+              account: { type: [string, "null"], description: "The Plex account's name: `plex_signin`, `link_paused`; `null` for other kinds (or when it is gone)." }
               createdAt: { type: string, format: date-time }
               offer:
                 description: "`link_offer`: the administrator's link to answer (`accountId`, see `POST /api/me/media/accounts/{id}/accept`), the Plex account, its server and who offered it (`null`: no display name). `null` for other kinds."
@@ -5230,7 +5254,7 @@ components:
     MediaAccount:
       description: A media account (a plex.tv account) linked to the user.
       type: object
-      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, firstRead, error, servers, offer]
+      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, firstRead, error, servers, offer, paused, linkedUsers]
       additionalProperties: false
       properties:
         id: { type: integer, format: int64 }
@@ -5296,6 +5320,25 @@ components:
                 by: { type: [string, "null"] }
                 at: { type: [string, "null"], format: date-time }
                 server: { type: string }
+        paused:
+          type: [string, "null"]
+          enum: [owner_disconnected, owner_unavailable, null]
+          description: |
+            An accepted administrator's link that isn't read now, and why:
+            `owner_disconnected` — the server's owner disconnected their Plex
+            in Framepage (the bell says so too); it resumes by itself when
+            they connect the same Plex account again, and what was played
+            meanwhile comes as suggestions. `owner_unavailable` — the owner's
+            Plex can't be read now (plex.tv refused its sign-in). `null`
+            otherwise.
+        linkedUsers:
+          type: integer
+          minimum: 0
+          description: |
+            For the user's own link: how many other users read an accepted
+            administrator's link through a server this account owns. Their
+            reading pauses when it is disconnected (the web app warns first).
+            0 for an administrator's link.
 
     MediaServer:
       description: A server the account can open.

@@ -583,7 +583,7 @@ type MediaAdminTarget struct {
 func (s *Store) MediaAdminTargets(ctx context.Context, userID int64, polledBefore time.Time) ([]MediaAdminTarget, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, a.user_id, sv.id, sv.machine_id, sv.name, COALESCE(x.local_account_id, a.external_id),
-			COALESCE(x.history_cursor, ''), a.first_read = 1, COALESCE(a.decided_at, ''), COALESCE(oa.id, 0), COALESCE(o.connection, ''), COALESCE(o.token_sealed, ''),
+			COALESCE(x.history_cursor, ''), COALESCE(x.full_checked_at, ''), a.first_read = 1, COALESCE(a.decided_at, ''), COALESCE(oa.id, 0), COALESCE(o.connection, ''), COALESCE(o.token_sealed, ''),
 			oa.id IS NOT NULL AND oa.link = 'self' AND oa.link_state = 'accepted' AND oa.token_sealed IS NOT NULL AND oa.error IS NULL
 				AND ou.blocked_at IS NULL AND o.error IS NULL AND o.connection IS NOT NULL AND o.token_sealed IS NOT NULL
 		FROM media_accounts a JOIN users u ON u.id = a.user_id
@@ -601,8 +601,8 @@ func (s *Store) MediaAdminTargets(ctx context.Context, userID int64, polledBefor
 	var out []MediaAdminTarget
 	for rows.Next() {
 		t := MediaAdminTarget{MediaPollTarget: MediaPollTarget{Cursors: MediaPollCursors{}}}
-		var cursor string
-		if err := rows.Scan(&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.LocalAccountID, &cursor,
+		var cursor, full string
+		if err := rows.Scan(&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.LocalAccountID, &cursor, &full,
 			&t.FirstRead, &t.DecidedAt, &t.OwnerAccountID, &t.Connection, &t.TokenSealed, &t.Readable); err != nil {
 			return nil, err
 		}
@@ -612,6 +612,11 @@ func (s *Store) MediaAdminTargets(ctx context.Context, userID int64, polledBefor
 				return nil, fmt.Errorf("media poll cursor: %w", err)
 			}
 			t.Cursors[CursorHistory] = at
+		}
+		if full != "" {
+			if t.FullCheckedAt, err = parseTime(full); err != nil {
+				return nil, fmt.Errorf("media daily check: %w", err)
+			}
 		}
 		out = append(out, t)
 	}
@@ -645,6 +650,14 @@ func (s *Store) MediaAdminPolled(ctx context.Context, t MediaAdminTarget, cursor
 		return ErrAdminLinkChanged // the link, or the owner's token, changed: the next poll reads on from the old cursor
 	}
 	return nil
+}
+
+// MediaAdminFullChecked marks the end of the daily check of an
+// administrator's link on its server (see adminWriteOK).
+func (s *Store) MediaAdminFullChecked(ctx context.Context, t MediaAdminTarget, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET full_checked_at = ? WHERE `+adminWriteOK,
+		formatTime(at), t.ServerID, t.AccountID, t.DecidedAt, t.TokenSealed)
+	return err
 }
 
 // SaveMediaAdminPlays stores one batch of an administrator's link's plays,

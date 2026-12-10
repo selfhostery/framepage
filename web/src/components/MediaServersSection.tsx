@@ -248,7 +248,7 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
       {asking && (
         <ConfirmDialog
           title={t('media.confirmTitle', { name: account.name })}
-          text={t('media.confirmText')}
+          text={account.linkedUsers > 0 ? t('media.confirmShared', { count: account.linkedUsers }) : t('media.confirmText')}
           confirmLabel={t('media.disconnect')}
           onCancel={() => setAsking(false)}
           onConfirm={() => {

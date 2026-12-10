@@ -752,6 +752,10 @@ type Notification struct {
 	Kind      string
 	RefID     int64
 	CreatedAt time.Time
+	// For a media server's problem: the server's name (server_down,
+	// link_paused) and the Plex account's (plex_signin, link_paused); "" when
+	// none or gone.
+	Server, Account string
 }
 
 // Bell is what waits for the user: the titles with open suggestions (the
@@ -793,8 +797,15 @@ func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, erro
 		}
 		b.Titles = append(b.Titles, t)
 	}
-	nrows, err := s.db.QueryContext(ctx, `SELECT id, kind, COALESCE(ref_id, 0), created_at FROM notifications
-		WHERE user_id = ? AND done_at IS NULL ORDER BY created_at DESC, id DESC`, userID)
+	nrows, err := s.db.QueryContext(ctx, `SELECT n.id, n.kind, COALESCE(n.ref_id, 0), n.created_at,
+			COALESCE(CASE n.kind
+				WHEN '`+NotificationServerDown+`' THEN (SELECT name FROM media_servers WHERE id = n.ref_id)
+				WHEN '`+NotificationLinkPaused+`' THEN (SELECT sv.name FROM media_server_access x JOIN media_servers sv ON sv.id = x.server_id
+					WHERE x.account_id = n.ref_id ORDER BY sv.id LIMIT 1) END, ''),
+			COALESCE(CASE WHEN n.kind IN ('`+NotificationPlexSignIn+`', '`+NotificationLinkPaused+`')
+				THEN (SELECT name FROM media_accounts WHERE id = n.ref_id) END, '')
+		FROM notifications n
+		WHERE n.user_id = ? AND n.done_at IS NULL ORDER BY n.created_at DESC, n.id DESC`, userID)
 	if err != nil {
 		return b, err
 	}
@@ -802,7 +813,7 @@ func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, erro
 	for nrows.Next() {
 		var n Notification
 		var at string
-		if err := nrows.Scan(&n.ID, &n.Kind, &n.RefID, &at); err != nil {
+		if err := nrows.Scan(&n.ID, &n.Kind, &n.RefID, &at, &n.Server, &n.Account); err != nil {
 			return b, err
 		}
 		if n.CreatedAt, err = parseTime(at); err != nil {

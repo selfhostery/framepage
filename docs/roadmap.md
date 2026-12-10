@@ -30,10 +30,19 @@ Still to do:
 
 The plan — what Plex offers, data, sync rules, screens and the order of the pull requests: [media-servers.md](media-servers.md).
 
+Done for Plex:
+
 - **Plex never changes your list by itself:** what it would change comes as suggestions you accept or decline — on the title's page, behind a bell in the navigation, and on a sync screen that previews the changes (also on the first connection).
-- **Linking:** you connect your own Plex account, or the administrator who owns a Plex server offers to link an account on it to you, and you accept or decline.
+- **Linking:** you connect your own Plex account, or the administrator who owns a Plex server offers to link an account on it to you, and you accept or decline. When the administrator disconnects their Plex, those links pause (they are warned first, and you are told in the bell) and resume by themselves when they connect it again.
 - **What you have:** a title page says when the title is on a server you can open, and opens it there; My list filters by it — kept up to date by an hourly library scan, never asked while a page opens.
 - **What you watched:** plays, episodes and ratings in Plex become suggestions within five minutes (polling, no webhooks); Plex's rating and progress are shown beside yours; every play Plex reports is kept with its date and server (for an account the administrator linked, finished plays only). Movies get the *Watching* status, also by hand.
+- **Nothing slips through:** once a day each account reads everything again and catches what the five-minute poll missed; problems that last (Plex refused the sign-in, a server down for more than a day) wait in the bell until they are gone.
+
+Still to do:
+
+- **Linking by hand** what Plex couldn't match to a movie or a series: today such items are listed with the reason and what to fix in Plex.
+- **Jellyfin**, with its own client behind the same interface (its users live on one server; favourites, no ratings).
+- **Checking on a real Plex** what was taken from documentation ([the list](media-servers.md#to-check-on-the-real-plex)).
 
 ## 4. History and import
 

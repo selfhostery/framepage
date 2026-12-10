@@ -53,6 +53,14 @@ export interface MediaAccount {
   servers: MediaServer[]
   /** An administrator's link: who offered it (null: no name), when, on which server; null for the user's own link. */
   offer: { by: string | null; at: string | null; server: string } | null
+  /**
+   * An accepted administrator's link that isn't read now, and why: the
+   * server's owner disconnected Plex (it resumes when they connect it again),
+   * or the owner's Plex can't be read now; null otherwise.
+   */
+  paused: 'owner_disconnected' | 'owner_unavailable' | null
+  /** The user's own link: how many other users read through a server it owns (they pause when it is disconnected). */
+  linkedUsers: number
 }
 
 /**
@@ -225,10 +233,13 @@ export interface Bell {
   }
   notifications: {
     id: number
-    kind: 'link_offer' | 'sync_ready'
+    kind: 'link_offer' | 'sync_ready' | 'plex_signin' | 'server_down' | 'link_paused'
     createdAt: string
     /** An administrator's offer (link_offer): the link to answer, the Plex account, its server, who offered it. */
     offer: { accountId: number; account: string; server: string; by: string | null } | null
+    /** What a problem is about: the server (server_down, link_paused) and the Plex account (plex_signin, link_paused). */
+    server: string | null
+    account: string | null
   }[]
 }
 

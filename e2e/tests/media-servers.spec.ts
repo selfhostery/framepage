@@ -1061,4 +1061,81 @@ test.describe('media servers', () => {
       }
     }
   })
+
+  test('an administrator who disconnects Plex is warned; the links on their server pause for the users and resume when they connect again', async ({ page }) => {
+    test.setTimeout(120_000)
+    // The test before leaves the Plex Home user's link accepted by this user, and the administrator's Plex disconnected.
+    const asAdmin = () => startOwnSession(page, ADMIN.email, ADMIN.password)
+    const kidLink = () => page.getByRole('region', { name: 'Links from an administrator' }).getByRole('listitem', { name: 'Kid on Example Home' })
+    const bellButton = () => page.getByRole('banner').getByRole('button', { name: /^Notifications(, \d+ waiting)?$/ })
+    const list = page.getByRole('dialog', { name: 'Waiting for you' })
+    await asAdmin()
+    await connectPlex(page)
+    try {
+      // Connected: the user's link is read as usual.
+      await signInAs(page, 'plexLinkDecline')
+      await page.goto('/settings')
+      await expect(kidLink().getByText('Accepted', { exact: true })).toBeVisible()
+      await expect(kidLink().getByText('Paused', { exact: true })).toHaveCount(0)
+
+      // The administrator is told who stops getting plays before disconnecting.
+      await asAdmin()
+      await page.goto('/settings')
+      await section(page).getByRole('button', { name: 'Disconnect' }).click()
+      const confirm = page.getByRole('dialog', { name: 'Disconnect owner?' })
+      await expect(confirm).toContainText('1 user gets plays through your servers: their reading pauses until you connect this Plex account again.')
+      await confirm.getByRole('button', { name: 'Disconnect' }).click()
+      await expect(page.getByText('Plex disconnected')).toBeVisible()
+
+      // The user: the link is paused in the settings, and the bell says why.
+      await signInAs(page, 'plexLinkDecline')
+      await page.goto('/settings')
+      await expect(kidLink().getByText('Paused', { exact: true })).toBeVisible()
+      await expect(kidLink()).toContainText('Paused: the server’s owner disconnected Plex. It resumes by itself when they connect it again')
+      await bellButton().click()
+      const paused = list.getByRole('link', { name: /^Plex link paused/ })
+      await expect(paused).toContainText('The owner of Example Home disconnected Plex, so Kid isn’t read. It resumes by itself when they connect it again.')
+      await paused.click()
+      await expect(page).toHaveURL(/\/settings$/)
+
+      // The same Plex account again: the link resumes by itself, and the bell's notification goes.
+      await asAdmin()
+      await connectPlex(page)
+      await signInAs(page, 'plexLinkDecline')
+      await page.goto('/settings')
+      await expect(kidLink().getByText('Accepted', { exact: true })).toBeVisible()
+      await expect(kidLink().getByText('Paused', { exact: true })).toHaveCount(0)
+      await bellButton().click()
+      await expect(list.getByRole('link', { name: /^Plex link paused/ })).toHaveCount(0)
+    } finally {
+      await asAdmin()
+      const res = await page.request.get('/api/me/media')
+      for (const a of ((await res.json()) as { accounts: { id: number }[] }).accounts) {
+        expect((await page.request.delete(`/api/me/media/accounts/${a.id}`, { headers: JSON_HEADERS })).status()).toBe(204)
+      }
+    }
+  })
+
+  test('a Plex sign-in that was refused and a server down for a day wait in the bell and open the settings', async ({ page }) => {
+    await signInAs(page, 'plexProblems')
+    const bell = {
+      count: 2,
+      suggestions: { titles: 0, recent: [] },
+      notifications: [
+        { id: 1, kind: 'plex_signin', createdAt: NOW, offer: null, server: null, account: 'old_login' },
+        { id: 2, kind: 'server_down', createdAt: NOW, offer: null, server: 'Example Garage', account: null },
+      ],
+    }
+    await page.route('**/api/me/notifications*', (route) => route.fulfill({ json: bell }))
+    await page.goto('/')
+    await page.getByRole('banner').getByRole('button', { name: 'Notifications, 2 waiting', exact: true }).click()
+    const list = page.getByRole('dialog', { name: 'Waiting for you' })
+    await expect(list.getByRole('link', { name: /^Plex signed you out/ })).toContainText('Plex no longer accepts Framepage’s sign-in for old_login. Connect it again in your settings.')
+    const down = list.getByRole('link', { name: /^Example Garage can’t be reached/ })
+    await expect(down).toContainText('Framepage hasn’t reached this server for more than a day. It keeps trying by itself.')
+    // By keyboard: the item opens the settings.
+    await down.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/settings$/)
+  })
 })

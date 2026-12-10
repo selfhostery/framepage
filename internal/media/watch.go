@@ -29,6 +29,22 @@ const DefaultPollEvery = 5 * time.Minute
 // keeps what it stored and where the history got to; the next one goes on.
 const pollTimeout = 5 * time.Minute
 
+// DailyCheckEvery is how often each account's poll of a server reads again
+// everything the account watched, started and rated there (and the owner
+// the whole history): the daily check catches what the five-minute poll
+// missed — a server that was down, a cursor that went wrong. It counts from
+// each account's own last check, so the checks spread over the day.
+const DailyCheckEvery = 24 * time.Hour
+
+// fullCheckTimeout bounds a poll that does the daily check: it reads as much
+// as the hourly library scan. One that runs out is done again next poll.
+const fullCheckTimeout = 30 * time.Minute
+
+// fullCheckDue tells whether the daily check of an access is due.
+func (s *Service) fullCheckDue(last time.Time) bool {
+	return last.IsZero() || !s.now().Before(last.Add(DailyCheckEvery))
+}
+
 func (s *Service) pollEvery() time.Duration {
 	if s.PollEvery > 0 {
 		return s.PollEvery
@@ -122,9 +138,22 @@ func (s *Service) pollAccount(ctx context.Context, log *slog.Logger, a store.Med
 // cursor moves on with every page; the state's and the rating's once all of
 // their reads are done. A problem of the server comes back as its code; err
 // is for the database.
+//
+// When the daily check is due, every read starts from the beginning instead
+// of its cursor: what is stored already is recognised (states, plays,
+// suggestions: nothing comes twice, a declined suggestion only comes back
+// with a newer event), what was missed comes in by the same rules. Then
+// what still has a rating or a progress and what the server no longer lists
+// as viewed (marked unwatched) are read again by their keys.
 func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.MediaPollTarget, check bool) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, pollTimeout)
+	full := s.fullCheckDue(t.FullCheckedAt)
+	timeout := pollTimeout
+	if full {
+		timeout = fullCheckTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	started := s.now()
 	token, err := s.Secrets.Open(t.TokenSealed)
 	if err != nil {
 		return "", err
@@ -137,7 +166,11 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 	// counts it.
 	if t.Owner {
 		// The owner's history refused (or none): the states still count.
-		if err := s.pollHistory(ctx, cl, t); err != nil && !errors.Is(err, mediaserver.ErrForbidden) && !errors.Is(err, mediaserver.ErrNoHistory) {
+		since := t.Cursors[store.CursorHistory]
+		if full {
+			since = time.Time{}
+		}
+		if err := s.pollHistory(ctx, cl, t, since); err != nil && !errors.Is(err, mediaserver.ErrForbidden) && !errors.Is(err, mediaserver.ErrNoHistory) {
 			return pollProblem(err)
 		}
 	}
@@ -153,8 +186,20 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 		{mediaserver.ChangeRated, mediaserver.TypeMovie, store.CursorMovieRated},
 		{mediaserver.ChangeRated, mediaserver.TypeShow, store.CursorShowRated},
 	}
+	var viewed map[string]bool // the full check: the keys the server lists as viewed
+	if full {
+		viewed = map[string]bool{}
+	}
 	for _, r := range reads {
-		newest, hold, err := s.readChanged(ctx, cl, t, r.change, r.typ, t.Cursors[r.cursor])
+		since := t.Cursors[r.cursor]
+		var seen map[string]bool
+		if full {
+			since = time.Time{}
+			if r.change == mediaserver.ChangeViewed {
+				seen = viewed
+			}
+		}
+		newest, hold, err := s.readChanged(ctx, cl, t, r.change, r.typ, since, seen)
 		if err != nil {
 			return pollProblem(err)
 		}
@@ -165,9 +210,17 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 			return "", err
 		}
 	}
-	if check {
+	if check || full {
 		if err := s.checkGone(ctx, cl, t); err != nil {
 			return pollProblem(err)
+		}
+	}
+	if full {
+		if err := s.checkUnwatched(ctx, cl, t, viewed); err != nil {
+			return pollProblem(err)
+		}
+		if err := s.Store.MediaFullChecked(ctx, t, started); err != nil {
+			return "", err
 		}
 	}
 	return "", s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, nil, s.now())
@@ -246,7 +299,8 @@ func earliest(a, b time.Time) time.Time {
 // (viewed or rated) at or after since; it answers the newest time read and
 // the earliest time of an item that could not be stored (its library isn't
 // stored yet: the next poll reads it again from there), zero when none.
-func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, change mediaserver.Change, typ mediaserver.ItemType, since time.Time) (time.Time, time.Time, error) {
+// The keys read are added to seen when it isn't nil.
+func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, change mediaserver.Change, typ mediaserver.ItemType, since time.Time, seen map[string]bool) (time.Time, time.Time, error) {
 	changedAt := func(it mediaserver.Item) time.Time {
 		if change == mediaserver.ChangeRated {
 			return it.State.LastRatedAt
@@ -271,6 +325,9 @@ func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.Medi
 		keys, times := make([]string, 0, len(items)), make([]time.Time, 0, len(items))
 		for _, it := range items {
 			keys, times = append(keys, it.Key), append(times, changedAt(it))
+			if seen != nil {
+				seen[it.Key] = true
+			}
 		}
 		k.next(keys, times)
 		if len(items) == 0 || start+len(items) >= total {
@@ -279,11 +336,11 @@ func (s *Service) readChanged(ctx context.Context, cl *plex.Client, t store.Medi
 	}
 }
 
-// pollHistory reads the server's history since the cursor (every account:
-// the token is the owner's), oldest first, and stores the plays of linked
-// users page by page; the cursor moves on with every page.
-func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.MediaPollTarget) error {
-	k := newKeyset(t.Cursors[store.CursorHistory])
+// pollHistory reads the server's history since since (every account: the
+// token is the owner's), oldest first, and stores the plays of linked users
+// page by page; the cursor moves on with every page (never back).
+func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, since time.Time) error {
+	k := newKeyset(since)
 	var hold time.Time // the earliest play whose item could not be stored
 	for {
 		start := k.start()
@@ -505,4 +562,31 @@ func (s *Service) checkGone(ctx context.Context, cl *plex.Client, t store.MediaP
 		return storeError{err}
 	}
 	return nil
+}
+
+// checkUnwatched reads again, for the daily check, the movies and episodes
+// whose stored state counts a play or a last view but that the server no
+// longer listed as viewed (viewed: the keys it listed): marked unwatched in
+// Plex, which leaves no time the poll could ask by. Their state follows the
+// server's (information only: never a suggestion, never a play removed).
+func (s *Service) checkUnwatched(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, viewed map[string]bool) error {
+	keys, err := s.Store.MediaWatchedKeys(ctx, t.ServerID, t.AccountID)
+	if err != nil {
+		return storeError{err}
+	}
+	var stale []string
+	for _, k := range keys {
+		if !viewed[k] {
+			stale = append(stale, k)
+		}
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+	items, err := cl.ItemsByKey(ctx, stale) // in requests of many keys each
+	if err != nil {
+		return err
+	}
+	_, err = s.saveStates(ctx, cl, t, items)
+	return err
 }

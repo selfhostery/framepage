@@ -58,6 +58,13 @@ type mediaAccountJSON struct {
 	// Offer is who offered an administrator's link, when and on which
 	// server; null for the user's own link.
 	Offer *mediaOfferJSON `json:"offer"`
+	// Paused: why an accepted administrator's link can't be read now
+	// (owner_disconnected, owner_unavailable); null otherwise.
+	Paused *string `json:"paused"`
+	// LinkedUsers: for the user's own link, how many other users read an
+	// administrator's link through a server it owns (their reading stops
+	// when it is disconnected); 0 otherwise.
+	LinkedUsers int `json:"linkedUsers"`
 }
 
 type mediaOfferJSON struct {
@@ -86,7 +93,8 @@ func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount, offers map[i
 	out := make([]mediaAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
 		j := mediaAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, Link: a.Link, State: a.State,
-			LinkedAt: a.DecidedAt, CheckedAt: a.CheckedAt, SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
+			LinkedAt: a.DecidedAt, CheckedAt: a.CheckedAt, SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{},
+			Paused: nullString(a.Paused), LinkedUsers: a.LinkedUsers}
 		if o, ok := offers[a.ID]; ok && a.Link == "admin" {
 			j.Offer = &mediaOfferJSON{By: nullString(o.OfferedBy), At: o.OfferedAt, Server: o.ServerName}
 		}

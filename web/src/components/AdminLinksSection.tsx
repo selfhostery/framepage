@@ -45,6 +45,13 @@ const TAGS = {
   declined: { label: 'links.declined', className: 'bg-raised text-muted' },
 } as const satisfies Record<MediaAccount['state'], { label: string; className: string }>
 
+const PAUSED_TAG = { label: 'links.paused', className: 'bg-amber/20 text-text' } as const
+
+const PAUSED_TEXTS = {
+  owner_disconnected: 'links.pausedDisconnected',
+  owner_unavailable: 'links.pausedUnavailable',
+} as const satisfies Record<NonNullable<MediaAccount['paused']>, string>
+
 const TEXTS = {
   offered: 'links.offeredText',
   accepted: 'links.acceptedText',
@@ -59,7 +66,9 @@ function LinkRow({ link, syncing }: { link: MediaAccount; syncing: boolean }) {
   const server = link.offer?.server ?? link.servers[0]?.name ?? ''
   const by = link.offer?.by ? t('links.byName', { name: link.offer.by }) : t('links.byAdmin')
   const headingId = `link-${link.id}`
-  const tag = TAGS[link.state]
+  // An accepted link that can't be read now shows why instead of its usual text.
+  const paused = link.state === 'accepted' ? link.paused : null
+  const tag = paused ? PAUSED_TAG : TAGS[link.state]
   // The answered button goes (Accept becomes Turn off, and back): the
   // keyboard focus moves to the new one instead of getting lost. Armed with
   // the state it answered before the request (the new state may come before
@@ -99,7 +108,8 @@ function LinkRow({ link, syncing }: { link: MediaAccount; syncing: boolean }) {
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tag.className}`}>{t(tag.label)}</span>
         </div>
         <p className="mt-1 text-sm text-muted">{t(TEXTS[link.state], { by, server })}</p>
-        {link.state === 'accepted' && (
+        {paused && <p className="mt-1 text-sm font-semibold">{t(PAUSED_TEXTS[paused])}</p>}
+        {link.state === 'accepted' && !paused && (
           <p role="status" className="mt-1 text-sm text-muted">
             {reading || syncing ? t('media.syncing') : link.syncedAt ? t('media.lastSync', { date: dateTime.format(new Date(link.syncedAt)) }) : t('media.neverSynced')}
           </p>
