@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -347,7 +349,13 @@ func TestAnAdministratorDisconnectingPlexPausesTheLinksUntilTheyComeBack(t *test
 	if p := bellProblems(t, anna); len(p) != 0 {
 		t.Fatalf("Anna's bell after connecting again: %v", p)
 	}
-	env.poll(t)
+	// Anna's sync is asked at once: the loop's next round reads her link,
+	// without waiting for the five-minute poll.
+	if !env.media.Syncing(annaID) {
+		t.Fatal("Anna's sync wasn't asked when her link resumed")
+	}
+	env.media.SyncDue(context.Background(), slog.New(slog.DiscardHandler), time.Hour)
+	env.movies.ImportForSuggestions(context.Background(), slog.New(slog.DiscardHandler))
 	if ev := env.eventsOf(t, "anna@example.com"); fmt.Sprint(ev) != "[h@"+at.Format(time.DateTime)+"]" {
 		t.Fatalf("the plays after resuming: %v", ev)
 	}

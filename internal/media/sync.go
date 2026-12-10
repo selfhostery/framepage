@@ -160,9 +160,7 @@ func (s *Service) SyncDue(ctx context.Context, log *slog.Logger, interval time.D
 	// Then the poll of everyone not read just now.
 	s.PollDue(ctx, log)
 	if ctx.Err() == nil {
-		if err := s.Store.SyncMediaProblems(ctx, s.now()); err != nil && ctx.Err() == nil {
-			log.Error("media sync: the problems in the bell", "err", err)
-		}
+		s.syncProblems(ctx)
 	}
 }
 

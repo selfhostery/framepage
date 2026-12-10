@@ -87,7 +87,7 @@ type Store interface {
 	MediaFullChecked(ctx context.Context, t store.MediaPollTarget, at time.Time) error
 	MediaAdminFullChecked(ctx context.Context, t store.MediaAdminTarget, at time.Time) error
 	MediaWatchedKeys(ctx context.Context, serverID, accountID int64) ([]string, error)
-	SyncMediaProblems(ctx context.Context, now time.Time) error
+	SyncMediaProblems(ctx context.Context, now time.Time) ([]int64, error)
 	SaveMediaAdminPlays(ctx context.Context, t store.MediaAdminTarget, plays []store.MediaPlaySeen, now time.Time) ([]string, error)
 	MediaAdminSynced(ctx context.Context, accountID int64, decidedAt string, at time.Time) error
 	MediaAdminSameAcceptance(ctx context.Context, accountID int64, decidedAt string) (bool, error)
@@ -330,10 +330,19 @@ func (s *Service) Disconnect(ctx context.Context, userID, accountID int64) error
 
 // syncProblems brings the bell's notifications of media server problems in
 // line with the problems now (store.SyncMediaProblems). A failure is only
-// logged: the next round of the loop does it again.
+// logged: the next round of the loop does it again. The users whose paused
+// links resumed are synced at once, so what was played meanwhile comes
+// without waiting for the next poll.
 func (s *Service) syncProblems(ctx context.Context) {
-	if err := s.Store.SyncMediaProblems(ctx, s.now()); err != nil && ctx.Err() == nil {
-		slog.Error("media: the problems in the bell", "err", err)
+	resumed, err := s.Store.SyncMediaProblems(ctx, s.now())
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Error("media: the problems in the bell", "err", err)
+		}
+		return
+	}
+	for _, userID := range resumed {
+		s.SyncNow(userID)
 	}
 }
 

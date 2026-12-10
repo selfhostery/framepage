@@ -57,27 +57,48 @@ const mediaProblemsSQL = `
 // the problems now: a new problem gets one, one that is gone is done. A
 // server counts as down when the user's access to it (for an
 // administrator's link, its owner's) couldn't reach it since before now
-// minus ServerDownAfter.
-func (s *Store) SyncMediaProblems(ctx context.Context, now time.Time) error {
+// minus ServerDownAfter. It answers the users whose paused links resumed
+// (their link_paused went), so their reading can start at once.
+func (s *Store) SyncMediaProblems(ctx context.Context, now time.Time) ([]int64, error) {
 	at := formatTime(now)
 	since := formatTime(now.Add(-ServerDownAfter))
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	// Done first (it writes, so the write lock is taken at once): what is
 	// no longer a problem.
-	if _, err := tx.ExecContext(ctx, `UPDATE notifications SET done_at = ?2
+	rows, err := tx.QueryContext(ctx, `UPDATE notifications SET done_at = ?2
 		WHERE done_at IS NULL AND kind IN ('`+NotificationPlexSignIn+`', '`+NotificationServerDown+`', '`+NotificationLinkPaused+`')
-			AND (user_id, kind, ref_id) NOT IN (`+mediaProblemsSQL+`)`, since, at); err != nil {
-		return err
+			AND (user_id, kind, ref_id) NOT IN (`+mediaProblemsSQL+`)
+		RETURNING user_id, kind = '`+NotificationLinkPaused+`'`, since, at)
+	if err != nil {
+		return nil, err
+	}
+	var resumed []int64
+	seen := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		var paused bool
+		if err := rows.Scan(&id, &paused); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if paused && !seen[id] {
+			seen[id] = true
+			resumed = append(resumed, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO notifications (user_id, kind, ref_id, created_at)
 		SELECT p.user_id, p.kind, p.ref_id, ?2 FROM (`+mediaProblemsSQL+`) AS p
 		WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = p.user_id AND n.kind = p.kind
 			AND n.ref_id = p.ref_id AND n.done_at IS NULL)`, since, at); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	return resumed, tx.Commit()
 }
