@@ -6,10 +6,11 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 // Control is the body of the test controls (POST /fake/plex/play, /rate,
-// /unwatch, /delete, /match, /clear-history, as JSON).
+// /unwatch, /delete, /match, /clear-history, /forget, /slow, as JSON).
 type Control struct {
 	Server  string `json:"server"`  // "home" or "other"
 	Account string `json:"account"` // "owner" or "friend" (plex.tv accounts); not for delete
@@ -28,6 +29,9 @@ type Control struct {
 	GUID  string   `json:"guid"`
 	GUIDs []string `json:"guids"`
 	Year  *int     `json:"year"`
+	// Slow: how long, in milliseconds, the servers wait before they answer
+	// a request with a token (0: at once), so a test can watch a sync run.
+	Delay int `json:"delay"`
 }
 
 func (f *Fake) controls(mux *http.ServeMux) {
@@ -55,6 +59,8 @@ func (f *Fake) controls(mux *http.ServeMux) {
 	control("clear-history", (*Fake).ClearHistory)
 	control("delete", (*Fake).Delete)
 	control("match", (*Fake).Match)
+	control("forget", (*Fake).Forget)
+	control("slow", (*Fake).Slow)
 }
 
 // controlError answers a refused control in the project's error shape.
@@ -240,5 +246,30 @@ func (f *Fake) Match(c Control) error {
 	if c.Year != nil {
 		it.year = *c.Year
 	}
+	return nil
+}
+
+// Forget clears what every account watched and rated on every server, and
+// the servers' histories (the libraries stay): a test that connects starts
+// from a Plex nobody used. History ids go on growing, as Plex's do.
+func (f *Fake) Forget(Control) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, s := range f.servers {
+		s.states = map[string]map[string]*state{}
+		s.history = nil
+	}
+	return nil
+}
+
+// Slow makes the servers wait c.Delay milliseconds before they answer a
+// request with a token; 0 makes them answer at once again.
+func (f *Fake) Slow(c Control) error {
+	if c.Delay < 0 || c.Delay > 10_000 {
+		return errors.New("delay is 0 to 10000 ms")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.delay = time.Duration(c.Delay) * time.Millisecond
 	return nil
 }

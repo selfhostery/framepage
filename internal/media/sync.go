@@ -34,6 +34,45 @@ type Matcher interface {
 // (*catalog.Service; docs/media-servers.md, "Sync rules").
 type Suggester interface {
 	SuggestPending(ctx context.Context, log *slog.Logger, userID int64)
+	// SuggestFirst makes all the user's suggestions at the end of an
+	// account's first read, importing the titles they need, and tells
+	// progress how many titles are done of how many.
+	SuggestFirst(ctx context.Context, log *slog.Logger, userID int64, progress func(done, total int)) bool
+}
+
+// The steps of an account's first read, as the settings show them.
+const (
+	FirstReadWaiting     = "waiting"     // its turn hasn't come yet
+	FirstReadLibraries   = "libraries"   // reading the libraries: items done of total
+	FirstReadMatching    = "matching"    // matching the new items to TMDB
+	FirstReadWatched     = "watched"     // reading what the account watched and rated
+	FirstReadSuggestions = "suggestions" // importing the titles and making the suggestions: titles done of total
+)
+
+// FirstReadProgress is how far an account's first read got.
+type FirstReadProgress struct {
+	Step        string
+	Done, Total int
+}
+
+// FirstRead tells how far the account's first read got; false when it is
+// not being read now (it waits for its turn, or it is not a first read).
+func (s *Service) FirstRead(accountID int64) (FirstReadProgress, bool) {
+	s.syncInit()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.firstRead[accountID]
+	return p, ok
+}
+
+func (s *Service) setFirstRead(accountID int64, p *FirstReadProgress) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p == nil {
+		delete(s.firstRead, accountID)
+		return
+	}
+	s.firstRead[accountID] = *p
 }
 
 const (
@@ -50,6 +89,7 @@ func (s *Service) syncInit() {
 		s.wake = make(chan struct{}, 1)
 		s.asked = map[int64]bool{}
 		s.running = map[int64]bool{}
+		s.firstRead = map[int64]FirstReadProgress{}
 	})
 }
 
@@ -166,8 +206,13 @@ type round struct {
 }
 
 // syncAccount reads the account's servers and libraries again, then the
-// items of every library it can open, then matches what is new.
+// items of every library it can open, then matches what is new. The
+// account's first read then makes all its suggestions at once and tells the
+// user in the bell (docs/media-servers.md, "the first connection").
 func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a store.MediaSyncAccount) {
+	if a.FirstRead {
+		defer s.setFirstRead(a.ID, nil)
+	}
 	switch ok, err := s.Store.MediaAccountSyncable(ctx, a.ID, a.TokenSealed); {
 	case err != nil:
 		log.Error("media sync", "err", err)
@@ -191,6 +236,10 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		return
 	case err != nil && ctx.Err() != nil:
 		return
+	case err != nil && a.FirstRead:
+		// Nothing is stored yet to read instead: the first read waits for the next sync.
+		log.Warn("media sync: reading a new account's servers failed; tried again next sync", "account_id", a.ID, "err", err)
+		return
 	case err != nil:
 		// The servers are read as they were last stored.
 		log.Warn("media sync: reading the account's servers failed", "account_id", a.ID, "err", err)
@@ -199,6 +248,21 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 	if err != nil {
 		log.Error("media sync: the libraries to read", "account_id", a.ID, "err", err)
 		return
+	}
+	var progress *FirstReadProgress
+	var read func(n int)
+	if a.FirstRead {
+		progress = &FirstReadProgress{Step: FirstReadLibraries}
+		for _, t := range targets {
+			if !r.scanned[libraryRef{t.ServerID, t.LibraryKey}] {
+				progress.Total += s.countLibrary(ctx, info, t)
+			}
+		}
+		s.setFirstRead(a.ID, progress)
+		read = func(n int) {
+			progress.Done = min(progress.Done+n, progress.Total)
+			s.setFirstRead(a.ID, progress)
+		}
 	}
 	failed := map[int64]bool{}
 	for _, t := range targets {
@@ -209,7 +273,7 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		if failed[t.ServerID] || r.scanned[ref] {
 			continue
 		}
-		code, err := s.scanLibrary(ctx, log, info, t)
+		code, err := s.scanLibrary(ctx, log, info, t, read)
 		if ctx.Err() != nil {
 			return
 		}
@@ -227,15 +291,27 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		}
 		r.scanned[ref] = true
 	}
+	if progress != nil {
+		s.setFirstRead(a.ID, &FirstReadProgress{Step: FirstReadMatching})
+	}
 	s.matchPending(ctx, log)
 	if ctx.Err() != nil {
 		return
+	}
+	if progress != nil {
+		s.setFirstRead(a.ID, &FirstReadProgress{Step: FirstReadWatched})
 	}
 	// What the account did, with the items just read; and the hourly check
 	// of what still has a rating or a progress.
 	s.pollAccount(ctx, log, a, s.now().Add(time.Hour), true)
 	if ctx.Err() != nil {
 		return
+	}
+	if a.FirstRead {
+		s.finishFirstRead(ctx, log, a)
+		if ctx.Err() != nil {
+			return
+		}
 	}
 	if err := s.Store.MediaSyncedAccount(ctx, a.ID, a.TokenSealed, s.now()); err != nil && ctx.Err() == nil {
 		log.Error("media sync: marking the account synced", "account_id", a.ID, "err", err)
@@ -246,7 +322,7 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 // in one transaction; when the whole library was read, what it didn't see
 // is deleted. A problem of the server comes back as its code
 // (token_refused, unreachable, …); err is for the database.
-func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.ClientInfo, t store.MediaScanTarget) (string, error) {
+func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.ClientInfo, t store.MediaScanTarget, read func(n int)) (string, error) {
 	token, err := s.Secrets.Open(t.TokenSealed)
 	if err != nil {
 		return "", err
@@ -259,12 +335,7 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 	// A library that changes while it is read shifts its pages, so an item
 	// may be missed: then nothing is deleted, and the next scan sees it.
 	stable := true
-	types := []mediaserver.ItemType{mediaserver.TypeMovie}
-	if t.LibraryType == string(mediaserver.TypeShow) {
-		// Shows first: an episode is stored with its show.
-		types = []mediaserver.ItemType{mediaserver.TypeShow, mediaserver.TypeEpisode}
-	}
-	for _, typ := range types {
+	for _, typ := range libraryTypes(t) {
 		first := -1
 		for offset := 0; ; {
 			items, total, err := cl.LibraryItems(ctx, t.LibraryKey, typ, mediaserver.Page{Start: offset, Size: scanPageSize})
@@ -290,6 +361,9 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 			if err := s.Store.SaveMediaItems(ctx, t.ServerID, t.LibraryKey, seen, start); err != nil {
 				return "", err
 			}
+			if read != nil {
+				read(len(items))
+			}
 			offset += len(items)
 			if offset >= total {
 				break
@@ -312,6 +386,66 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 		log.Info("media sync: items gone from a library", "server_id", t.ServerID, "library", t.LibraryKey, "deleted", deleted)
 	}
 	return "", nil
+}
+
+// libraryTypes are the types of items a library is read in, in order.
+func libraryTypes(t store.MediaScanTarget) []mediaserver.ItemType {
+	if t.LibraryType == string(mediaserver.TypeShow) {
+		// Shows first: an episode is stored with its show.
+		return []mediaserver.ItemType{mediaserver.TypeShow, mediaserver.TypeEpisode}
+	}
+	return []mediaserver.ItemType{mediaserver.TypeMovie}
+}
+
+// countLibrary asks how many items a library has (one item read per type),
+// for the progress of a first read; 0 when the server doesn't answer.
+func (s *Service) countLibrary(ctx context.Context, info plex.ClientInfo, t store.MediaScanTarget) int {
+	token, err := s.Secrets.Open(t.TokenSealed)
+	if err != nil {
+		return 0
+	}
+	cl, err := plex.New(t.Connection, token, plex.Options{Info: info, MachineID: t.MachineID, AppURL: s.PlexAppURL})
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, typ := range libraryTypes(t) {
+		_, total, err := cl.LibraryItems(ctx, t.LibraryKey, typ, mediaserver.Page{Start: 0, Size: 1})
+		if err != nil {
+			return n
+		}
+		n += total
+	}
+	return n
+}
+
+// finishFirstRead ends an account's first read: all the user's
+// suggestions are made at once (the titles they need imported), then the
+// bell says they are ready.
+func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store.MediaSyncAccount) {
+	if s.Suggester != nil {
+		p := &FirstReadProgress{Step: FirstReadSuggestions}
+		s.setFirstRead(a.ID, p)
+		complete := s.Suggester.SuggestFirst(ctx, log, a.UserID, func(done, total int) {
+			p.Done, p.Total = done, total
+			s.setFirstRead(a.ID, p)
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if !complete {
+			log.Warn("media sync: some titles failed; the first read goes on at the next sync", "account_id", a.ID)
+			return
+		}
+	}
+	switch ready, err := s.Store.FinishFirstRead(ctx, a.ID, s.now()); {
+	case err != nil:
+		if ctx.Err() == nil {
+			log.Error("media sync: ending the first read", "account_id", a.ID, "err", err)
+		}
+	case ready:
+		log.Info("media sync: the first read is done; the suggestions are ready", "account_id", a.ID)
+	}
 }
 
 // serverProblem names what went wrong with a server, as stored on the

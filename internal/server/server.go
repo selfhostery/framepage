@@ -163,6 +163,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/me/media/plex/pin/{id}", s.requireUser(http.HandlerFunc(s.handleCheckPlexPIN)))
 	mux.Handle("POST /api/me/media/sync", s.requireUser(http.HandlerFunc(s.handleSyncMedia)))
 	mux.Handle("GET /api/me/media/unmatched", s.requireUser(http.HandlerFunc(s.handleUnmatchedMedia)))
+	mux.Handle("GET /api/me/media/suggestions", s.requireUser(http.HandlerFunc(s.handleSuggestions)))
 	mux.Handle("POST /api/me/media/suggestions/apply", s.requireUser(http.HandlerFunc(s.handleApplySuggestions)))
 	mux.Handle("GET /api/me/notifications", s.requireUser(http.HandlerFunc(s.handleNotifications)))
 	mux.Handle("POST /api/me/media/accounts/{id}/refresh", s.requireUser(http.HandlerFunc(s.handleRefreshMediaAccount)))

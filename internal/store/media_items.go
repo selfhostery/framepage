@@ -26,6 +26,9 @@ const mediaAccountUsable = `a.link = 'self' AND a.link_state = 'accepted' AND a.
 type MediaSyncAccount struct {
 	ID, UserID  int64
 	TokenSealed string
+	// FirstRead: this sync is the account's first read (docs/media-servers.md,
+	// "the first connection").
+	FirstRead bool
 }
 
 // MediaAccountsToSync lists the accounts whose last sync ended before
@@ -33,7 +36,7 @@ type MediaSyncAccount struct {
 // limits it to that user's accounts.
 func (s *Store) MediaAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]MediaSyncAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.user_id, a.token_sealed FROM media_accounts a JOIN users u ON u.id = a.user_id
+		SELECT a.id, a.user_id, a.token_sealed, a.first_read = 1 FROM media_accounts a JOIN users u ON u.id = a.user_id
 		WHERE `+mediaAccountUsable+` AND (? = 0 OR a.user_id = ?) AND (a.synced_at IS NULL OR a.synced_at < ?)
 		ORDER BY a.synced_at IS NOT NULL, a.synced_at, a.id`, userID, userID, formatTime(syncedBefore))
 	if err != nil {
@@ -43,7 +46,7 @@ func (s *Store) MediaAccountsToSync(ctx context.Context, userID int64, syncedBef
 	var out []MediaSyncAccount
 	for rows.Next() {
 		var a MediaSyncAccount
-		if err := rows.Scan(&a.ID, &a.UserID, &a.TokenSealed); err != nil {
+		if err := rows.Scan(&a.ID, &a.UserID, &a.TokenSealed, &a.FirstRead); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

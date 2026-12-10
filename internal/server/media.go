@@ -42,16 +42,28 @@ type mediaServerJSON struct {
 }
 
 type mediaAccountJSON struct {
-	ID        int64             `json:"id"`
-	Kind      string            `json:"kind"`
-	Name      string            `json:"name"`
-	Link      string            `json:"link"`
-	State     string            `json:"state"`
-	LinkedAt  *time.Time        `json:"linkedAt"`
-	CheckedAt *time.Time        `json:"checkedAt"`
-	SyncedAt  *time.Time        `json:"syncedAt"`
+	ID        int64      `json:"id"`
+	Kind      string     `json:"kind"`
+	Name      string     `json:"name"`
+	Link      string     `json:"link"`
+	State     string     `json:"state"`
+	LinkedAt  *time.Time `json:"linkedAt"`
+	CheckedAt *time.Time `json:"checkedAt"`
+	SyncedAt  *time.Time `json:"syncedAt"`
+	// FirstRead is how far the account's first read got; null when it was
+	// read already.
+	FirstRead *firstReadJSON    `json:"firstRead"`
 	Error     *string           `json:"error"`
 	Servers   []mediaServerJSON `json:"servers"`
+}
+
+// firstReadJSON is how far a first read got: its step (waiting, libraries,
+// matching, watched, suggestions) and, for libraries and suggestions, the
+// items or titles done of how many (0 of 0 otherwise).
+type firstReadJSON struct {
+	Step  string `json:"step"`
+	Done  int    `json:"done"`
+	Total int    `json:"total"`
 }
 
 func nullString(s string) *string {
@@ -61,11 +73,17 @@ func nullString(s string) *string {
 	return &s
 }
 
-func toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccountJSON {
+func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccountJSON {
 	out := make([]mediaAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
 		j := mediaAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, Link: a.Link, State: a.State,
 			LinkedAt: a.DecidedAt, CheckedAt: a.CheckedAt, SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
+		if a.FirstRead {
+			j.FirstRead = &firstReadJSON{Step: media.FirstReadWaiting}
+			if p, ok := s.media.FirstRead(a.ID); ok {
+				j.FirstRead = &firstReadJSON{Step: p.Step, Done: p.Done, Total: p.Total}
+			}
+		}
 		for _, sv := range a.Servers {
 			sj := mediaServerJSON{ID: sv.ID, Kind: sv.Kind, Name: sv.Name, Owned: sv.Owned, CheckedAt: sv.CheckedAt,
 				SyncedAt: sv.SyncedAt, Error: nullString(sv.Error), Libraries: []mediaLibraryJSON{}}
@@ -102,7 +120,14 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, status, map[string]any{"accounts": toMediaAccountsJSON(accounts),
+	// A first read waiting for its turn or running counts as a sync, so the
+	// settings follow it.
+	for _, a := range accounts {
+		if a.FirstRead && a.Error == "" {
+			syncing = true
+		}
+	}
+	writeJSON(w, status, map[string]any{"accounts": s.toMediaAccountsJSON(accounts),
 		"syncing": syncing, "unmatched": unmatched})
 }
 

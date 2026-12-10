@@ -1,15 +1,17 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { CircleSlash, Link2, RefreshCw, Server, TriangleAlert } from 'lucide-react'
+import { CircleSlash, Link2, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../api/client'
 import {
+  useBell,
   useCheckPlexSignIn,
   useDisconnectMediaAccount,
   useMedia,
   useRefreshMediaAccount,
   useStartPlexSignIn,
   useSyncMedia,
+  type FirstRead,
   type MediaAccount,
   type MediaServer,
   type PlexSignIn,
@@ -70,7 +72,11 @@ export function MediaServersSection() {
   }
   const own = media.data?.accounts.filter((a) => a.link === 'self') ?? []
   const unmatched = media.data?.unmatched ?? 0
-  const number = new Intl.NumberFormat(useLocale())
+  const locale = useLocale()
+  const number = new Intl.NumberFormat(locale)
+  const bell = useBell(locale)
+  const reading = own.some((a) => a.firstRead !== null && a.error === null)
+  const suggested = reading ? 0 : (bell.data?.suggestions.titles ?? 0)
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-media">
@@ -113,6 +119,21 @@ export function MediaServersSection() {
         <AccountBlock key={a.id} account={a} syncing={media.data?.syncing ?? false} onSignInAgain={signIn} />
       ))}
 
+      {suggested > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/50 px-4 py-3">
+          <p className="flex items-center gap-2 text-sm">
+            <Sparkles aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
+            <span>{t('media.suggestions', { count: suggested, n: number.format(suggested) })}</span>
+          </p>
+          <Link
+            to="/media/sync"
+            className="rounded-lg bg-amber px-3 py-1.5 text-sm font-semibold text-[#071a33] hover:brightness-105 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {t('media.review')}
+          </Link>
+        </div>
+      )}
+
       {unmatched > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/50 px-4 py-3">
           <p className="flex items-center gap-2 text-sm">
@@ -145,6 +166,8 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const troubled = account.checkedAt === null || account.servers.some((s) => s.error !== null)
+  // The first read: its progress instead of the servers until it is done.
+  const firstRead = account.error === null ? account.firstRead : null
 
   const checkAgain = () => refresh.mutate(account.id)
 
@@ -168,13 +191,13 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {account.error === null && (
+          {account.error === null && firstRead === null && (
             <Button variant="secondary" onClick={() => sync.mutate()} disabled={busy}>
               <RefreshCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : undefined} />
               {busy ? t('media.syncingButton') : t('media.syncNow')}
             </Button>
           )}
-          {troubled && account.error === null && (
+          {troubled && account.error === null && firstRead === null && (
             <Button variant="secondary" onClick={checkAgain} disabled={refresh.isPending}>
               <RefreshCw aria-hidden="true" className={refresh.isPending ? 'motion-safe:animate-spin' : undefined} />
               {refresh.isPending ? t('media.checking') : t('media.checkAgain')}
@@ -203,9 +226,11 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
           </Button>
         </Problem>
       )}
-      {account.checkedAt === null && account.error === null && <p className="text-sm text-muted">{t('media.notChecked')}</p>}
+      {firstRead !== null && <FirstReadProgress progress={firstRead} />}
 
-      {account.checkedAt !== null && (
+      {account.checkedAt === null && account.error === null && firstRead === null && <p className="text-sm text-muted">{t('media.notChecked')}</p>}
+
+      {account.checkedAt !== null && firstRead === null && (
         <div className="flex flex-col gap-3">
           <h3 className="font-bold">{t('media.servers')}</h3>
           {account.servers.length === 0 ? (
@@ -232,6 +257,45 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
           }}
         />
       )}
+    </div>
+  )
+}
+
+// Spelled out so TypeScript checks that every key exists.
+const FIRST_READ_STEPS = {
+  waiting: 'media.firstRead.waiting',
+  libraries: 'media.firstRead.libraries',
+  matching: 'media.firstRead.matching',
+  watched: 'media.firstRead.watched',
+  suggestions: 'media.firstRead.suggestions',
+} as const satisfies Record<FirstRead['step'], string>
+
+/** "Reading Plex: 1,200 of 3,400": how far the first read got; the user may leave the page meanwhile. */
+function FirstReadProgress({ progress: p }: { progress: FirstRead }) {
+  const { t } = useTranslation()
+  const number = new Intl.NumberFormat(useLocale())
+  const counted = p.total > 0
+  const pct = counted ? Math.min(100, Math.round((p.done / p.total) * 100)) : null
+  return (
+    <div role="group" aria-label={t('media.firstRead')} className="flex flex-col gap-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <b className="tabular-nums">{t(FIRST_READ_STEPS[p.step], { done: number.format(p.done), total: number.format(p.total) })}</b>
+        {pct !== null && <span className="text-sm text-muted tabular-nums">{pct}%</span>}
+      </div>
+      <div
+        role="progressbar"
+        aria-label={t(FIRST_READ_STEPS[p.step], { done: number.format(p.done), total: number.format(p.total) })}
+        aria-valuemin={0}
+        aria-valuemax={counted ? p.total : undefined}
+        aria-valuenow={counted ? p.done : undefined}
+        className="h-2 overflow-hidden rounded-full bg-raised"
+      >
+        <div
+          className={pct === null ? 'h-full w-1/3 rounded-full bg-amber motion-safe:animate-pulse' : 'h-full rounded-full bg-amber transition-[width] duration-500 motion-reduce:transition-none'}
+          style={pct === null ? undefined : { width: `${pct}%` }}
+        />
+      </div>
+      <p className="text-sm text-muted">{t('media.firstRead.text')}</p>
     </div>
   )
 }

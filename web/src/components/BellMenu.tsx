@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Popover } from 'radix-ui'
-import { Bell as BellIcon, Link2, Sparkles } from 'lucide-react'
+import { Bell as BellIcon, CircleCheck, Link2, Sparkles } from 'lucide-react'
 import { useBell, type Bell } from '../api/media'
 import { useLocale } from '../lib/useLocale'
 
@@ -12,9 +12,9 @@ const BADGE_MAX = 99
 /**
  * The bell in the top bar, at every size (docs/media-servers.md, Screens):
  * the number of things waiting for the user's decision, and a list of them —
- * the titles with suggestions from Plex (each opens its page, where the
- * suggestion is accepted or declined) and the notifications. No banner, no
- * e-mail, no push.
+ * "Your Plex is read" after the first connection, or the titles with
+ * suggestions from Plex (both open the sync screen; each title opens its
+ * page), and the other notifications. No banner, no e-mail, no push.
  */
 export function BellMenu() {
   const { t } = useTranslation()
@@ -65,31 +65,48 @@ export function BellMenu() {
 
 function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
   const { t } = useTranslation()
+  const number = new Intl.NumberFormat(useLocale())
   const { titles, recent } = bell.suggestions
   if (titles === 0 && bell.notifications.length === 0) return <p className="px-4 py-7 text-center text-sm text-muted">{t('bell.empty')}</p>
   const icon = 'grid size-9 shrink-0 place-items-center rounded-[10px] bg-amber/20 text-accent-text'
+  const item = 'flex gap-3 px-4 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+  // The first connection's suggestions: the bell says they are ready, instead of counting them.
+  const ready = bell.notifications.some((n) => n.kind === 'sync_ready')
   return (
     <div className="max-h-[min(28rem,70dvh)] overflow-y-auto">
-      {bell.notifications.map((n) => (
-        <div key={n.id} className="flex gap-3 border-b border-line px-4 py-3.5">
+      {ready && (
+        <Link to="/media/sync" onClick={onPick} className={`${item} border-b border-line py-3.5`}>
           <span className={icon}>
-            <Link2 aria-hidden="true" strokeWidth={1.75} className="size-5" />
+            <CircleCheck aria-hidden="true" strokeWidth={1.75} className="size-5" />
           </span>
-          <p className="text-sm font-bold">{t(n.kind === 'link_offer' ? 'bell.linkOffer' : 'bell.syncReady')}</p>
-        </div>
-      ))}
-      {titles > 0 && (
-        <div className="flex gap-3 px-4 pt-3.5 pb-2">
+          <span className="min-w-0">
+            <span className="block text-sm font-bold">{t('bell.syncReady')}</span>
+            <span className="mt-0.5 block text-[13px] text-muted">{t('bell.syncReadyText', { count: titles, n: number.format(titles) })}</span>
+          </span>
+        </Link>
+      )}
+      {bell.notifications
+        .filter((n) => n.kind !== 'sync_ready')
+        .map((n) => (
+          <div key={n.id} className="flex gap-3 border-b border-line px-4 py-3.5">
+            <span className={icon}>
+              <Link2 aria-hidden="true" strokeWidth={1.75} className="size-5" />
+            </span>
+            <p className="text-sm font-bold">{t('bell.linkOffer')}</p>
+          </div>
+        ))}
+      {titles > 0 && !ready && (
+        <Link to="/media/sync" onClick={onPick} className={`${item} pt-3.5 pb-2`}>
           <span className={icon}>
             <Sparkles aria-hidden="true" strokeWidth={1.75} className="size-5" />
           </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold">{t('bell.plex', { count: titles })}</p>
-            <p className="mt-0.5 text-[13px] text-muted">{t('bell.plexHint')}</p>
-          </div>
-        </div>
+          <span className="min-w-0">
+            <span className="block text-sm font-bold">{t('bell.plex', { count: titles })}</span>
+            <span className="mt-0.5 block text-[13px] text-muted">{t('bell.plexHint')}</span>
+          </span>
+        </Link>
       )}
-      {recent.length > 0 && (
+      {recent.length > 0 && !ready && (
         <ul className="px-2 pb-2">
           {recent.map((r) => (
             <li key={r.id}>

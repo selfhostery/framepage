@@ -443,6 +443,7 @@ paths:
                     linkedAt: "2026-12-08T09:00:00.000Z"
                     checkedAt: "2026-12-08T09:00:02.000Z"
                     syncedAt: "2026-12-08T09:00:09.000Z"
+                    firstRead: null
                     error: null
                     servers:
                       - { id: 4, kind: plex, name: "Example Remote", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", syncedAt: null, error: unreachable, libraries: [] }
@@ -628,6 +629,94 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/me/media/suggestions:
+    get:
+      tags: [media]
+      operationId: listMediaSuggestions
+      summary: The sync screen
+      description: |
+        The user's open suggestions from their media servers as a preview of
+        the changes, one row per suggestion, in groups — `add` (a title not in
+        the list), `status` (only the status changes), `episodes` (episodes to
+        tick, maybe with the status), `rating` — in that order, the newest
+        events first. Each row has what the user has now (`current`) beside
+        what it proposes. Read from the database only.
+
+        The list is read as of one moment, `asOf`: the first page gives it,
+        the next pages send it back, so suggestions opened later don't slip in
+        while the user looks at it. `declineRest` of
+        `POST /api/me/media/suggestions/apply` takes it too. `first` says the
+        first connection's suggestions wait (the bell said they are ready):
+        then *Sync* declines the rows left unticked; later they stay open.
+
+        Filters: `type`, `server` (where the newest event happened) and
+        `library` (a library of that server the title is in), `group` and `q`
+        (a part of the title's name in any language or of its original name).
+        `total` and `titles` count every open suggestion of the list and their
+        titles, `matching` the ones the filters match, `groups` those by group
+        without the group filter.
+      security:
+        - session: []
+      parameters:
+        - { name: type, in: query, schema: { type: string, enum: [movie, series] } }
+        - { name: server, in: query, schema: { type: integer, minimum: 1 }, description: A server's id (`servers` of `GET /api/me/media`). }
+        - { name: library, in: query, schema: { type: string }, description: "A library's key on `server` (required with it)." }
+        - { name: group, in: query, schema: { type: string, enum: [add, status, episodes, rating] } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: asOf, in: query, schema: { type: string, format: date-time }, description: "The first page's `asOf`; now when not given." }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: One page of the list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuggestionsPage" }
+              example:
+                asOf: "2026-12-09T10:00:00.000Z"
+                first: true
+                reading: false
+                total: 2
+                titles: 1
+                matching: 2
+                groups: { add: 1, status: 0, episodes: 0, rating: 1 }
+                items:
+                  - id: 12
+                    version: 1
+                    kind: list
+                    status: completed
+                    episodes: []
+                    server: Example Home
+                    eventAt: "2026-12-02T20:15:00.000Z"
+                    group: add
+                    title: { id: n8q90q3jgz, type: movie, title: Example movie, year: 2010, posterPath: /example.jpg }
+                    current: { status: null, rating: null }
+                    library: Movies
+                    removedAt: null
+                    progress: null
+                  - id: 13
+                    version: 1
+                    kind: rating
+                    rating: 8
+                    server: Example Home
+                    eventAt: "2026-12-02T20:20:00.000Z"
+                    group: rating
+                    title: { id: n8q90q3jgz, type: movie, title: Example movie, year: 2010, posterPath: /example.jpg }
+                    current: { status: null, rating: null }
+                    library: Movies
+                    removedAt: null
+                    progress: null
+                next: null
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422":
+          description: "A filter or a page parameter that is not valid (`invalid`), `library` without `server` (`server`: `required`), `q` over 200 characters (`too_long`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { group: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/me/media/suggestions/apply:
     post:
       tags: [media]
@@ -650,6 +739,15 @@ paths:
         isn't the user's is left as it is and listed in `skipped` with
         `changed`; so is a rating the list doesn't allow now (the title is not
         in the list or is *Plan to watch*) with `not_allowed`.
+
+        `declineRest` with the `asOf` of the sync screen's list
+        (`GET /api/me/media/suggestions`) declines every other open
+        suggestion that list had (opened at or before `asOf` and not changed
+        since; not the accepted ones): the screen's *Decline all*, and *Sync*
+        on the first connection, where the rows left unticked are declined.
+        Suggestions opened or changed after `asOf` stay open. It also ends the
+        first connection's `sync_ready` notification, as does any answer
+        after which nothing is left open.
       security:
         - session: []
       requestBody:
@@ -670,7 +768,7 @@ paths:
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "No answer (`accept`: `required`), more than 1000 (`accept`: `too_long`), or an id or version that is not a positive number or an id given twice (`invalid` on the list it is in)."
+          description: "No answer and no `declineRest` (`accept`: `required`), `declineRest` without `asOf` (`asOf`: `required`), more than 5000 answers (`accept`: `too_long`), or an id or version that is not a positive number or an id given twice (`invalid` on the list it is in)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3781,12 +3879,85 @@ components:
         server: { type: [string, "null"] }
         eventAt: { type: string, format: date-time }
 
+    SuggestionsPage:
+      type: object
+      required: [asOf, first, reading, total, titles, matching, groups, items, next]
+      additionalProperties: false
+      properties:
+        asOf: { type: string, format: date-time, description: The moment the list is read as of; send it back with the next pages and with `declineRest`. }
+        first: { type: boolean, description: "The first connection's suggestions wait: *Sync* declines the rows left unticked." }
+        reading: { type: boolean, description: "An account is read for the first time: its suggestions come all together when it is done (the bell says so); no rows until then." }
+        total: { type: integer, description: Every open suggestion of the list. }
+        titles: { type: integer, description: Their titles. }
+        matching: { type: integer, description: The ones the filters match. }
+        groups:
+          type: object
+          description: The ones the filters match without `group`, by group.
+          required: [add, status, episodes, rating]
+          additionalProperties: false
+          properties:
+            add: { type: integer }
+            status: { type: integer }
+            episodes: { type: integer }
+            rating: { type: integer }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SuggestionRow" }
+        next: { type: [integer, "null"], description: "The `offset` of the next page; `null` after the last." }
+
+    SuggestionRow:
+      description: A suggestion as the sync screen shows it (`Suggestion` with its title and what the user has now).
+      type: object
+      required: [id, version, kind, server, eventAt, group, title, current, library, removedAt, progress]
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        version: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [list, rating] }
+        status: { $ref: "#/components/schemas/Status" }
+        episodes:
+          type: array
+          items:
+            type: object
+            required: [season, number]
+            additionalProperties: false
+            properties:
+              season: { type: integer }
+              number: { type: integer }
+        rating: { $ref: "#/components/schemas/Rating" }
+        server: { type: [string, "null"] }
+        eventAt: { type: string, format: date-time }
+        group: { type: string, enum: [add, status, episodes, rating] }
+        title:
+          type: object
+          required: [id, type, title, year, posterPath]
+          additionalProperties: false
+          properties:
+            id: { type: string }
+            type: { type: string, enum: [movie, series] }
+            title: { type: string }
+            year: { type: [integer, "null"] }
+            posterPath: { type: string, description: "`\"\"` when there is none." }
+        current:
+          type: object
+          description: What the user has now.
+          required: [status, rating]
+          additionalProperties: false
+          properties:
+            status: { oneOf: [{ $ref: "#/components/schemas/Status" }, { type: "null" }], description: "`null`: not in the list." }
+            rating: { $ref: "#/components/schemas/Rating" }
+        library: { type: [string, "null"], description: "The title's library on `server`; `null` when unknown." }
+        removedAt: { type: [string, "null"], format: date-time, description: "When the user removed the title from the list (a newer play suggests adding it again)." }
+        progress: { type: [integer, "null"], minimum: 0, maximum: 100, description: "How far the movie was played in Plex, in percent, when a play is in progress; null when not (and for series)." }
+
     SuggestionAnswers:
       type: object
       additionalProperties: false
       properties:
         accept: { type: array, items: { $ref: "#/components/schemas/SuggestionRef" } }
         decline: { type: array, items: { $ref: "#/components/schemas/SuggestionRef" } }
+        declineRest: { type: boolean, description: "Decline every other suggestion of the sync screen's list read as of `asOf`." }
+        asOf: { type: string, format: date-time, description: "The `asOf` of the sync screen's list; required with `declineRest`." }
 
     SuggestionRef:
       type: object
@@ -4677,7 +4848,7 @@ components:
     MediaAccount:
       description: A media account (a plex.tv account) linked to the user.
       type: object
-      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, error, servers]
+      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, firstRead, error, servers]
       additionalProperties: false
       properties:
         id: { type: integer, format: int64 }
@@ -4688,6 +4859,26 @@ components:
         linkedAt: { type: [string, "null"], format: date-time, description: "When the link was made (the first sign-in)." }
         checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
         syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching), or when all its libraries were last read if that is later (another user's sync may read them); `null`: never." }
+        firstRead:
+          description: |
+            How far the account's first read got; `null` when it was read
+            already. From the sign-in until Framepage has read the account
+            whole (its libraries, the matching, what it watched and rated, the
+            titles its suggestions need) no suggestion is made for the user;
+            then they all come at once and the bell says so (`sync_ready`).
+            `step`: `waiting` (its turn hasn't come), `libraries` (items read,
+            `done` of `total`), `matching`, `watched`, `suggestions` (titles
+            prepared, `done` of `total`); `done` and `total` are 0 for the
+            other steps. While it runs, `syncing` is `true`.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [step, done, total]
+              additionalProperties: false
+              properties:
+                step: { type: string, enum: [waiting, libraries, matching, watched, suggestions] }
+                done: { type: integer, minimum: 0 }
+                total: { type: integer, minimum: 0 }
         error:
           type: [string, "null"]
           enum: [token_invalid, null]

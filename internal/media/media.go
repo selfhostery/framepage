@@ -54,6 +54,7 @@ type Store interface {
 
 	// The sync (sync.go).
 	MediaAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
+	FinishFirstRead(ctx context.Context, accountID int64, now time.Time) (bool, error)
 	MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error
 	MediaScanTargets(ctx context.Context, accountID int64) ([]store.MediaScanTarget, error)
 	SetMediaAccessError(ctx context.Context, serverID, accountID int64, tokenSealed, code string, at time.Time) error
@@ -114,6 +115,8 @@ type Service struct {
 	wake     chan struct{}
 	asked    map[int64]bool
 	running  map[int64]bool
+	// firstRead is how far the accounts read for the first time now got.
+	firstRead map[int64]FirstReadProgress
 }
 
 type pending struct {
