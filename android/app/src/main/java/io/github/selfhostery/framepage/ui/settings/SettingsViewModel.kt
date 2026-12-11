@@ -1,0 +1,69 @@
+package io.github.selfhostery.framepage.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.selfhostery.framepage.data.DevicePrefs
+import io.github.selfhostery.framepage.data.NetworkMonitor
+import io.github.selfhostery.framepage.data.ThemeMode
+import io.github.selfhostery.framepage.data.api.ApiClient
+import io.github.selfhostery.framepage.data.api.ApiResult
+import io.github.selfhostery.framepage.data.api.apiCall
+import io.github.selfhostery.framepage.data.session.SessionRepository
+import io.github.selfhostery.framepage.platform.AppLanguage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Settings: the account (refreshed from `GET /api/me`), the phone's language and theme, signing out. */
+class SettingsViewModel(
+    private val api: ApiClient,
+    private val session: SessionRepository,
+    private val network: NetworkMonitor,
+    private val prefs: DevicePrefs,
+    private val language: AppLanguage,
+) : ViewModel() {
+    val theme: StateFlow<ThemeMode> = prefs.theme.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+
+    private val _language = MutableStateFlow(language.chosen())
+    /** `en`, `ru`, or null for the phone's language. */
+    val chosenLanguage: StateFlow<String?> = _language.asStateFlow()
+
+    private val _signingOut = MutableStateFlow(false)
+    val signingOut: StateFlow<Boolean> = _signingOut.asStateFlow()
+
+    init {
+        // The role may have changed since sign-in (Administration is for administrators only).
+        viewModelScope.launch {
+            val server = api.api() ?: return@launch
+            val me = apiCall(network) { server.me() }
+            if (me is ApiResult.Ok) session.updateUser(me.value)
+        }
+    }
+
+    fun setTheme(mode: ThemeMode) {
+        viewModelScope.launch { prefs.setTheme(mode) }
+    }
+
+    fun setLanguage(tag: String?) {
+        _language.value = tag
+        language.choose(tag)
+    }
+
+    /**
+     * Ends the session on the server, then forgets the key. Without a
+     * connection the key is forgotten all the same: the person asked to be
+     * signed out of this phone, and the session runs out on the server.
+     */
+    fun signOut() {
+        if (_signingOut.value) return
+        _signingOut.value = true
+        viewModelScope.launch {
+            api.api()?.let { server -> apiCall(network) { server.logout() } }
+            session.signOut()
+            _signingOut.value = false
+        }
+    }
+}

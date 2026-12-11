@@ -1,0 +1,298 @@
+package io.github.selfhostery.framepage.ui.shell
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.data.LibrarySection
+import io.github.selfhostery.framepage.data.ServerAddress
+import io.github.selfhostery.framepage.ui.LocalAppContainer
+import io.github.selfhostery.framepage.ui.common.ComingLater
+import io.github.selfhostery.framepage.ui.common.Logo
+import io.github.selfhostery.framepage.ui.library.LibraryScreen
+import io.github.selfhostery.framepage.ui.settings.SettingsScreen
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+@Serializable object HomeRoute
+
+@Serializable object LibraryRoute
+
+@Serializable object SearchRoute
+
+@Serializable object SettingsRoute
+
+@Serializable data class MovieRoute(val id: String)
+
+/** What the screens inside the shell may ask of it. */
+class ShellActions(
+    val openMenu: () -> Unit,
+    val chooseSection: (LibrarySection) -> Unit,
+    val openMovie: (String) -> Unit,
+    val openSearch: () -> Unit,
+    /** "Manga" or "Books": not there yet. */
+    val comingLater: (String) -> Unit,
+)
+
+val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
+
+/**
+ * The signed-in app: the bottom bar (Home · Library · Search · Menu), the
+ * menu as a drawer from the left, and the screens between them.
+ */
+@Composable
+fun MainShell() {
+    val container = LocalAppContainer.current
+    val vm = viewModel { ShellViewModel(container.api, container.network, container.prefs) }
+    val counts by vm.counts.collectAsStateWithLifecycle()
+    val section by vm.section.collectAsStateWithLifecycle()
+    val session by container.session.state.collectAsStateWithLifecycle()
+    val nav = rememberNavController()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    val backStack by nav.currentBackStackEntryAsState()
+    val destination = backStack?.destination
+
+    LaunchedEffect(drawer.currentValue) { if (drawer.currentValue == DrawerValue.Open) vm.refreshCounts() }
+
+    fun goTo(route: Any) {
+        nav.navigate(route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val comingLater: (String) -> Unit = { what ->
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(resources.getString(R.string.soon_message, what))
+        }
+    }
+    val actions = remember(nav) {
+        ShellActions(
+            openMenu = { scope.launch { drawer.open() } },
+            chooseSection = { s ->
+                vm.chooseSection(s)
+                goTo(LibraryRoute)
+            },
+            openMovie = { id -> nav.navigate(MovieRoute(id)) },
+            openSearch = { goTo(SearchRoute) },
+            comingLater = comingLater,
+        )
+    }
+
+    CompositionLocalProvider(LocalShell provides actions) {
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            drawerContent = {
+                MenuDrawer(
+                    server = session.server?.let(ServerAddress::display).orEmpty(),
+                    counts = counts,
+                    section = section,
+                    settingsOpen = destination?.hasRoute<SettingsRoute>() == true,
+                    libraryOpen = destination?.hasRoute<LibraryRoute>() == true,
+                    onSection = { s ->
+                        scope.launch { drawer.close() }
+                        actions.chooseSection(s)
+                    },
+                    onSoon = { what ->
+                        scope.launch { drawer.close() }
+                        comingLater(what)
+                    },
+                    onSettings = {
+                        scope.launch { drawer.close() }
+                        goTo(SettingsRoute)
+                    },
+                )
+            },
+        ) {
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                contentWindowInsets = WindowInsets(0),
+                bottomBar = {
+                    NavigationBar {
+                        BarItem(destination?.hasRoute<HomeRoute>() == true, Icons.Filled.Home, Icons.Outlined.Home, R.string.nav_home) { goTo(HomeRoute) }
+                        BarItem(destination?.hasRoute<LibraryRoute>() == true, Icons.Filled.VideoLibrary, Icons.Outlined.VideoLibrary, R.string.nav_library) { goTo(LibraryRoute) }
+                        BarItem(destination?.hasRoute<SearchRoute>() == true, Icons.Filled.Search, Icons.Filled.Search, R.string.nav_search) { goTo(SearchRoute) }
+                        // Settings live in the menu, so the menu's item is the current one there.
+                        BarItem(destination?.hasRoute<SettingsRoute>() == true, Icons.Filled.Menu, Icons.Filled.Menu, R.string.nav_menu) { actions.openMenu() }
+                    }
+                },
+            ) { padding ->
+                ShellNavHost(nav, Modifier.padding(padding))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
+    NavHost(nav, startDestination = LibraryRoute, modifier = modifier) {
+        composable<HomeRoute> { StubScreen(stringResource(R.string.nav_home)) }
+        composable<LibraryRoute> { LibraryScreen() }
+        composable<SearchRoute> { StubScreen(stringResource(R.string.nav_search)) }
+        composable<SettingsRoute> { SettingsScreen() }
+        composable<MovieRoute> { StubScreen("") }
+    }
+}
+
+/** A screen of a later part, with its title. */
+@Composable
+fun StubScreen(title: String) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (title.isNotEmpty()) ScreenTitle(title)
+        ComingLater()
+    }
+}
+
+@Composable
+fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        title,
+        style = MaterialTheme.typography.headlineSmall,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp),
+    )
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BarItem(
+    selected: Boolean,
+    selectedIcon: ImageVector,
+    icon: ImageVector,
+    label: Int,
+    onClick: () -> Unit,
+) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { Icon(if (selected) selectedIcon else icon, contentDescription = null) },
+        label = { Text(stringResource(label)) },
+    )
+}
+
+@Composable
+private fun MenuDrawer(
+    server: String,
+    counts: LibraryCounts,
+    section: LibrarySection,
+    settingsOpen: Boolean,
+    libraryOpen: Boolean,
+    onSection: (LibrarySection) -> Unit,
+    onSoon: (String) -> Unit,
+    onSettings: () -> Unit,
+) {
+    ModalDrawerSheet {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            Row(
+                Modifier.padding(start = 12.dp, top = 20.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Logo(40)
+                Column {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+                    Text(server, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(
+                stringResource(R.string.nav_library),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp),
+            )
+            DrawerItem(Icons.Outlined.Movie, stringResource(R.string.nav_movies), counts.movies?.toString(), libraryOpen && section == LibrarySection.MOVIES) {
+                onSection(LibrarySection.MOVIES)
+            }
+            DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), counts.series?.toString(), libraryOpen && section == LibrarySection.SERIES) {
+                onSection(LibrarySection.SERIES)
+            }
+            val manga = stringResource(R.string.nav_manga)
+            val books = stringResource(R.string.nav_books)
+            DrawerItem(Icons.AutoMirrored.Outlined.MenuBook, manga, stringResource(R.string.nav_soon), false, soon = true) { onSoon(manga) }
+            DrawerItem(Icons.Outlined.AutoStories, books, stringResource(R.string.nav_soon), false, soon = true) { onSoon(books) }
+            HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
+            DrawerItem(Icons.Outlined.Settings, stringResource(R.string.nav_settings), null, settingsOpen, onClick = onSettings)
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun DrawerItem(
+    icon: ImageVector,
+    label: String,
+    badge: String?,
+    selected: Boolean,
+    soon: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    NavigationDrawerItem(
+        icon = { Icon(icon, contentDescription = null, tint = if (soon) muted else MaterialTheme.colorScheme.onSurface) },
+        label = { Text(label, color = if (soon) muted else MaterialTheme.colorScheme.onSurface) },
+        badge = badge?.let {
+            { Text(it, style = if (soon) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge, color = muted) }
+        },
+        selected = selected,
+        onClick = onClick,
+    )
+}

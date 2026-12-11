@@ -61,7 +61,7 @@ Books, then manga: progress in pages, volumes or chapters; data from book and ma
 
 ## 7. More ways in
 
-- **An Android app.** Its sign-in on the server is ready: device sessions (the e-mail and password in the app, the session's key sent as `Authorization: Bearer`; [development.md](development.md#accounts-and-security)).
+- **An Android app**, in six parts ([android.md](android.md#plan)). Done: the first part — signing in with a device session (the e-mail and password in the app, the session's key sent as `Authorization: Bearer`; [development.md](development.md#accounts-and-security)), the navigation, My list of movies with its filters, and the settings. Next: search and the movie page, series, Home, Plex's suggestions, releases on GitHub.
 - **AI assistants** through MCP on the same server: ask what to watch next, log what you watched. The design: [mcp.md](mcp.md).
 - **A Telegram bot.**
 - **Access tokens** for all of these: stored only as hashes, with their own permissions and expiry, revocable at any time.

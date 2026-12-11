@@ -1,0 +1,107 @@
+package io.github.selfhostery.framepage.data
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.session.SessionRepository
+import io.github.selfhostery.framepage.data.session.TokenCipher
+import io.github.selfhostery.framepage.testing.FakeCipher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+/** What is kept on the phone between runs of the app. */
+class SessionRepositoryTest {
+    private val dir: File = Files.createTempDirectory("session-test").toFile()
+    private val file = File(dir, "session.preferences_pb")
+    private val server = "https://framepage.example.com/".toHttpUrl()
+    private val user = User(2, "anna@example.com", "Anna", "user")
+
+    @After
+    fun tearDown() {
+        dir.deleteRecursively()
+    }
+
+    /** One run of the app: a repository over the file, closed at the end like a process that ends. */
+    private fun <T> run(cipher: TokenCipher = FakeCipher(), block: suspend (SessionRepository) -> T): T = runBlocking {
+        val job = Job()
+        val repo = SessionRepository(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }, cipher)
+        repo.load()
+        try {
+            block(repo)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun theSessionSurvivesARestart() {
+        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com") }
+        run { repo ->
+            val s = repo.state.value
+            assertEquals(server, s.server)
+            assertEquals("the-key", s.token)
+            assertEquals(user, s.user)
+            assertEquals("anna@example.com", s.email)
+            assertFalse(s.expired)
+        }
+        assertFalse("the key is sealed on disk", file.readText(Charsets.ISO_8859_1).contains("the-key"))
+    }
+
+    @Test
+    fun aKeyThatCantBeOpenedMeansSignedOut() {
+        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com") }
+        val broken = object : TokenCipher {
+            override fun encrypt(plain: String) = plain
+            override fun decrypt(sealed: String): String? = null
+        }
+        run(broken) { repo ->
+            assertNull(repo.state.value.token)
+            assertEquals(server, repo.state.value.server)
+        }
+    }
+
+    @Test
+    fun signingOutKeepsTheServerAndTheEmail() {
+        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com"); it.signOut() }
+        run { repo ->
+            assertNull(repo.state.value.token)
+            assertNull(repo.state.value.user)
+            assertEquals(server, repo.state.value.server)
+            assertEquals("anna@example.com", repo.state.value.email)
+        }
+    }
+
+    @Test
+    fun anotherServerForgetsTheSession() {
+        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com") }
+        run { it.setServer("https://other.example.com/".toHttpUrl()) }
+        run { repo ->
+            assertNull(repo.state.value.token)
+            assertEquals("", repo.state.value.email)
+        }
+    }
+
+    @Test
+    fun onlyTheCurrentKeyCanExpire() {
+        run { repo ->
+            repo.setServer(server)
+            repo.signedIn("old-key", user, "anna@example.com")
+            repo.signedIn("new-key", user, "anna@example.com")
+            repo.markExpired("old-key")
+            assertFalse(repo.state.value.expired)
+            repo.markExpired("new-key")
+            assertTrue(repo.state.value.expired)
+        }
+    }
+}

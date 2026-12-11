@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Framepage</string>
+    <string name="app_version">Framepage for Android · %1$s</string>
+    <string name="clear">Clear</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Try again</string>
+
+    <!-- Connect to a server -->
+    <string name="connect_title">Connect to your Framepage</string>
+    <string name="connect_lead">Framepage runs on a server you or your friends host. Enter its address to sign in.</string>
+    <string name="connect_address">Server address</string>
+    <string name="connect_hint">The address you open Framepage at in the browser, such as framepage.example.com</string>
+    <string name="connect_http_warning">Plain http: fine on your home network or VPN, but your password isn’t encrypted. Prefer https.</string>
+    <string name="connect_invalid">This doesn’t look like a web address. Use the one you open Framepage at in the browser.</string>
+    <string name="connect_offline">No connection. Check your phone’s connection and try again.</string>
+    <string name="connect_unreachable">Can’t reach %1$s. Check the address and that the server is running. A home server may need your home Wi-Fi or its VPN.</string>
+    <string name="connect_not_framepage">This address answers, but it isn’t a Framepage server. Use the address you open Framepage at in the browser.</string>
+    <string name="connect_continue">Continue</string>
+    <string name="connect_checking">Checking…</string>
+
+    <!-- Sign in -->
+    <string name="signin_title">Sign in</string>
+    <string name="signin_server">Server</string>
+    <string name="signin_change">Change</string>
+    <string name="signin_email">E-mail</string>
+    <string name="signin_password">Password</string>
+    <string name="signin_show_password">Show password</string>
+    <string name="signin_hide_password">Hide password</string>
+    <string name="signin_button">Sign in</string>
+    <string name="signin_progress">Signing in…</string>
+    <string name="signin_wrong">Wrong e-mail or password.</string>
+    <string name="signin_locked">Too many failed attempts. Try again in %1$s.</string>
+    <string name="signin_blocked">Your account is blocked. Contact the server’s administrator.</string>
+    <string name="signin_offline">No connection to %1$s. Check your connection and try again.</string>
+    <string name="signin_unreachable">Can’t reach %1$s. Check that the server is running; a home server may need your home Wi-Fi or its VPN.</string>
+    <string name="signin_expired">Your session on this server has ended. Sign in again to go on where you were.</string>
+    <string name="signin_no_account">No account?</string>
+    <string name="signin_register">Register in the browser</string>
+    <string name="signin_forgot">Forgot the password? Ask the server’s administrator for a reset link.</string>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+
+    <!-- The session ended -->
+    <string name="expired_title">Signed out</string>
+    <string name="expired_text">Your session on %1$s has ended — it may have been signed out from the website, or the account was changed. Sign in again; you’ll come back here.</string>
+    <string name="expired_short">Sign in again to go on.</string>
+    <string name="expired_action">Sign in</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_menu">Menu</string>
+    <string name="nav_movies">Movies</string>
+    <string name="nav_series">TV Series</string>
+    <string name="nav_manga">Manga</string>
+    <string name="nav_books">Books</string>
+    <string name="nav_soon">Soon</string>
+    <string name="nav_settings">Settings</string>
+    <string name="soon_message">%1$s is coming later.</string>
+    <string name="library_switch">%1$s, switch the library section</string>
+    <string name="later_title">Coming in a later version</string>
+    <string name="later_text">This part of the app isn’t built yet.</string>
+
+    <!-- Errors -->
+    <string name="error_offline_title">No connection</string>
+    <string name="error_offline_text">Your phone is offline. Connect to the internet and try again.</string>
+    <string name="error_unreachable_title">Can’t reach your server</string>
+    <string name="error_unreachable_text">%1$s doesn’t answer. Check your connection; a home server may need your home Wi-Fi or its VPN.</string>
+    <string name="error_server_title">Something went wrong</string>
+    <string name="error_server_text">The server couldn’t do it. Try again in a moment.</string>
+    <string name="refresh_failed">Can’t reach %1$s. The list is as it was.</string>
+    <string name="refresh_failed_offline">No connection. The list is as it was.</string>
+
+    <!-- My list -->
+    <string name="status_all">All</string>
+    <string name="status_planning">Plan to watch</string>
+    <string name="status_watching">Watching</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_completed">Watched</string>
+    <string name="status_dropped">Dropped</string>
+    <string name="kind_label">Kind</string>
+    <string name="kind_filter">Filter by kind</string>
+    <string name="kind_all">All</string>
+    <string name="kind_live_action">Live action</string>
+    <string name="kind_animation">Animation</string>
+    <string name="kind_anime">Anime</string>
+    <string name="kind_documentary">Documentary</string>
+    <plurals name="titles">
+        <item quantity="one">%d title</item>
+        <item quantity="other">%d titles</item>
+    </plurals>
+    <string name="server_filter">Media server</string>
+    <string name="server_any">Any server</string>
+    <string name="server_yes">On my server</string>
+    <string name="server_no">Not on my server</string>
+    <string name="sort_title">Sort</string>
+    <string name="sort_added">Recently added</string>
+    <string name="sort_by_title">By title</string>
+    <string name="sort_by_year">By year</string>
+    <string name="sort_by_rating">By my rating</string>
+    <string name="on_server">on your server</string>
+    <string name="my_rating">my rating %1$s</string>
+    <string name="list_empty_title">Your list is empty</string>
+    <string name="list_empty_text">Find a movie in Search and add it with a status: Plan to watch, Watched…</string>
+    <string name="list_nothing">Nothing here yet</string>
+    <string name="list_nothing_text">No movies match these filters.</string>
+    <string name="kind_empty">Nothing of this kind in your list yet.</string>
+    <string name="server_nothing">Nothing here for this server filter.</string>
+    <string name="show_all">Show all</string>
+
+    <!-- Settings -->
+    <string name="settings_preferences">Preferences</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system">System default</string>
+    <string name="language_system_now">System default (%1$s)</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_system_sub">Follows your phone</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_in_browser">In the browser</string>
+    <string name="opens_in_browser">Opens in the browser</string>
+    <string name="settings_password">Password</string>
+    <string name="settings_password_sub">Change it on the website</string>
+    <string name="settings_media">Media servers</string>
+    <string name="settings_media_sub">Connect Plex, what isn’t matched</string>
+    <string name="settings_api">API &amp; MCP</string>
+    <string name="settings_api_sub">Access tokens for AI assistants</string>
+    <string name="settings_admin">Administration</string>
+    <string name="settings_admin_sub">Users, catalog, server settings</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_sub">From %1$s on this phone</string>
+    <string name="sign_out_title">Sign out?</string>
+    <string name="sign_out_text">You’ll sign out of %1$s on this phone. Your list stays on the server.</string>
+    <string name="settings_version">Framepage for Android %1$s</string>
+    <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+</resources>

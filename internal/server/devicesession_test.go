@@ -113,6 +113,8 @@ func TestDeviceSignInValidation(t *testing.T) {
 		"only spaces":   {"   ", problemRequired},
 		"too long":      {strings.Repeat("я", deviceNameMax+1), problemTooLong},
 		"control chars": {"Pixel\n8", problemInvalid},
+		"zero width":    {"Pixel\u200b8", problemInvalid},
+		"bidi override": {"Pixel \u202e8", problemInvalid},
 	} {
 		e := expectError(t, deviceLogin(t, c, "anna@example.com", wrongPassword, tc.device), http.StatusUnprocessableEntity, "validation_failed")
 		if e.Fields["deviceName"] != tc.want {

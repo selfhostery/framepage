@@ -246,7 +246,8 @@ paths:
         work on `/mcp`.
 
         `deviceName` names the device ("Android · Pixel 8"): trimmed, 1–64
-        characters, no control characters. It is checked before the attempt is
+        characters, no control or invisible format characters (Unicode Cc and
+        Cf, such as U+200B). It is checked before the attempt is
         counted.
 
         If the request carries a Bearer key of a session, that session is
@@ -282,7 +283,7 @@ paths:
               example: { error: { code: account_blocked, message: "this account is blocked; contact the administrator" } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "A field is empty, or the device's name is too long or has control characters (`validation_failed`; field codes `required`, `too_long`, `invalid`)."
+          description: "A field is empty, or the device's name is too long or has control or invisible format characters (`validation_failed`; field codes `required`, `too_long`, `invalid`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -5005,7 +5006,7 @@ components:
         password: { type: string, format: password }
         deviceName:
           type: string
-          description: The device the app runs on; after trimming 1–64 characters, no control characters.
+          description: The device the app runs on; after trimming 1–64 characters, no control or invisible format characters (Unicode Cc and Cf).
           examples: ["Android · Pixel 8"]
 
     DeviceSession:
