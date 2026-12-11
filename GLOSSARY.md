@@ -29,19 +29,19 @@ The collection of titles and people on the server
 **Home**:
 The first screen the user sees after signing in: a personal overview of what matters to them right now
 
-### My list
+### Library
 
-**My list**:
-A user's own list of titles, as a whole
+**Library**:
+A user's own titles of every type, with their statuses and ratings; each user has their own. In the app it is shown by type: My movies, My series, My manga, My books
 
 **Continue watching**:
 The part of Home with the titles whose status is Watching, a series with its next episode. Books and manga would get a Continue reading of their own.
 
 **Tracked types**:
-The types of titles a user follows, chosen in Settings → Tracking and asked once at the start. A type that is not tracked is hidden from the navigation, search, Home, suggestions, the bell and the AI assistants' tools, and can't be added or changed in My list, but none of the user's data is deleted. Titles themselves still open for everyone. At least one type is always tracked, and a type added later starts not tracked. The administrator's catalog screens ignore it.
+The types of titles a user follows, chosen in Settings → Tracking and asked once at the start. A type that is not tracked is hidden from the navigation, search, Home, suggestions, the bell and the AI assistants' tools, and can't be added or changed in the library, but none of the user's data is deleted. Titles themselves still open for everyone. At least one type is always tracked, and a type added later starts not tracked. The administrator's catalog screens ignore it.
 
-**List entry**:
-A user's own data about a title from the catalog: its status and the user's rating. My list is made of list entries.
+**Library entry**:
+A user's own data about a title from the catalog: its status and the user's rating. A library is made of library entries.
 
 ### Users and media accounts
 
@@ -83,7 +83,7 @@ A media item for which Framepage could not find the title it stands for, for exa
 Framepage reading a media server: its libraries, and what each linked media account watched, started and rated. The screen where the results are reviewed is the **Sync screen**.
 
 **Suggestion**:
-One proposed change to My list based on what a user watched or rated on a media server: add a title, change its status, tick episodes or copy a rating. The user accepts or declines it.
+One proposed change to the library based on what a user watched or rated on a media server: add a title, change its status, tick episodes or copy a rating. The user accepts or declines it.
 
 **Bell**:
 The counter in the interface that gathers what waits for the user's decision, such as suggestions and problems with a media server that last
@@ -94,7 +94,7 @@ The screen where the user ticks which suggestions to accept
 ### Ratings
 
 **Rating**:
-The mark out of 10 that a user gives a title in Framepage. It is kept in the list entry; a list entry with the status Plan to watch has none.
+The mark out of 10 that a user gives a title in Framepage. It is kept in the library entry; a library entry with the status Plan to watch has none.
 
 **Plex rating**:
 The mark a user gave the same title in Plex. Framepage shows it and can offer it as a suggestion, but it never becomes the rating by itself.
@@ -122,10 +122,10 @@ How many of a series' aired episodes the user has watched
 ### Statuses
 
 **Status**:
-Where a title stands for the user, kept in its list entry. The statuses a title can have depend on its type: a movie has four, a series has five (it adds Paused).
+Where a title stands for the user, kept in its library entry. The statuses a title can have depend on its type: a movie has four, a series has five (it adds Paused).
 
 **Plan to watch**:
-The user intends to watch the title. A list entry with this status has no rating.
+The user intends to watch the title. A library entry with this status has no rating.
 
 **Watching**:
 The user has started the title and has not finished it
@@ -167,10 +167,10 @@ Removing a user together with their list, ratings and media account links for go
 ### AI assistants
 
 **Access token**:
-A personal key a user creates in Settings so an AI assistant can use their My list through MCP, and nothing else of theirs. It has a name and a permission level, may have an expiry, and is shown once. Deleting it revokes it at once.
+A personal key a user creates in Settings so an AI assistant can use their library through MCP, and nothing else of theirs. It has a name and a permission level, may have an expiry, and is shown once. Deleting it revokes it at once.
 
 **Read only / Read and change**:
-The two permission levels of an access token. Read only lets the assistant look things up; Read and change also lets it change My list. For now assistants work with movies only.
+The two permission levels of an access token. Read only lets the assistant look things up; Read and change also lets it change the library. For now assistants work with movies only.
 
 ### Watching on a media server
 
@@ -181,7 +181,7 @@ One viewing of a title or an episode on a media server, with its date and server
 All the plays of a user on the media servers their media account links reach
 
 **Playback position**:
-The point where a user stopped a title or an episode on a media server, shown as a percentage and a time. It is not progress, which belongs to a series in My list.
+The point where a user stopped a title or an episode on a media server, shown as a percentage and a time. It is not progress, which belongs to a series in the library.
 
 **On your server**:
-The mark on a title that a matched media item for it sits in a media server library one of the user's media accounts can open. My list can be filtered by it.
+The mark on a title that a matched media item for it sits in a media server library one of the user's media accounts can open. The library can be filtered by it.
