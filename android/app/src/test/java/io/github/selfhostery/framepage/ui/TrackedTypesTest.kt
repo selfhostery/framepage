@@ -58,7 +58,7 @@ class TrackedTypesTest : AppTestBase() {
         compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
         waitForText("Books")
         assertFalse(exists("TV Series"))
-        node("Books").performClick()
+        choose("Books")
 
         tab("Search").performClick()
         waitForText("Search movies")
