@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
 import { LIST_SORTS, SERIES_STATUSES, type ListSort, type ServerFilter, type Status } from '../api/catalog'
 import { useMySeries, type SeriesListItem } from '../api/series'
-import { KindFilterControl } from '../components/KindBits'
+import { CategoryFilterControl } from '../components/CategoryBits'
 import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage } from '../lib/errors'
 import { useMarkNext } from '../lib/markNext'
-import { kindFilterOf, type KindFilter } from '../lib/kinds'
+import { categoryFilterOf, searchWithoutKind, type CategoryFilter } from '../lib/categories'
 import { serverFilterOf } from '../lib/serverFilter'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
@@ -18,19 +18,27 @@ import { useLocale } from '../lib/useLocale'
 type Filter = 'all' | Status
 const FILTERS: Filter[] = ['all', ...SERIES_STATUSES]
 
-/** /series — the user's series: a kind and a status filter, sorting, and each one's progress with a tick for the next episode. */
+/** An old link with ?kind=… (categories were called kinds) opens the same list with ?category=…. */
 export function SeriesListPage() {
+  const { pathname, search } = useLocation()
+  const renamed = searchWithoutKind(search)
+  if (renamed !== null) return <Navigate to={{ pathname, search: renamed }} replace />
+  return <SeriesList />
+}
+
+/** /series — the user's series: a category and a status filter, sorting, and each one's progress with a tick for the next episode. */
+function SeriesList() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()
   const status = FILTERS.find((f) => f === params.get('status')) ?? 'all'
   const sort = LIST_SORTS.find((s) => s === params.get('sort')) ?? 'added'
-  const kind = kindFilterOf(params.get('kind'))
+  const category = categoryFilterOf(params.get('category'))
   const server = serverFilterOf(params.get('server'))
-  const list = useMySeries(locale, status, sort, kind, server)
+  const list = useMySeries(locale, status, sort, category, server)
   const items = list.data?.items ?? []
   const counts = list.data?.counts
-  const kindCounts = list.data?.kindCounts
+  const categoryCounts = list.data?.categoryCounts
   // The whole list, whatever the filters: an empty filter is not an empty list.
   const total = list.data?.total ?? 0
 
@@ -45,14 +53,14 @@ export function SeriesListPage() {
   useEffect(() => {
     if (pending.current && (navigation === 'POP' || pending.current.toString() === params.toString())) pending.current = null
   }, [params, location.key, navigation])
-  function update(next: { status?: Filter; sort?: ListSort; kind?: KindFilter; server?: ServerFilter }) {
+  function update(next: { status?: Filter; sort?: ListSort; category?: CategoryFilter; server?: ServerFilter }) {
     const prev = pending.current ?? params
-    const k = next.kind ?? kindFilterOf(prev.get('kind'))
+    const k = next.category ?? categoryFilterOf(prev.get('category'))
     const v = next.server ?? serverFilterOf(prev.get('server'))
     const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
     const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
     const q = new URLSearchParams()
-    if (k !== 'all') q.set('kind', k)
+    if (k !== 'all') q.set('category', k)
     if (v !== 'any') q.set('server', v)
     if (s !== 'all') q.set('status', s)
     if (o !== 'added') q.set('sort', o)
@@ -79,7 +87,7 @@ export function SeriesListPage() {
         </div>
       ) : (
         <>
-          <KindFilterControl value={kind} counts={kindCounts} onChange={(k) => update({ kind: k, status: 'all' })} />
+          <CategoryFilterControl value={category} counts={categoryCounts} onChange={(k) => update({ category: k, status: 'all' })} />
           <div className="-mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
               {FILTERS.map((f) => (
@@ -121,7 +129,7 @@ export function SeriesListPage() {
             <p className="py-10 text-center text-muted">{t('common.loading')}</p>
           ) : items.length === 0 ? (
             <p className="py-10 text-center text-muted">
-              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : kind !== 'all' && counts?.all === 0 ? 'list.kindEmpty' : 'list.nothing')}
+              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : category !== 'all' && counts?.all === 0 ? 'list.categoryEmpty' : 'list.nothing')}
             </p>
           ) : (
             <ul aria-label={t('series.myList')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">

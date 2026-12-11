@@ -24,7 +24,7 @@ type catalogItemJSON struct {
 	OriginalTitle string    `json:"originalTitle"`
 	Year          *int      `json:"year"`
 	PosterPath    string    `json:"posterPath"`
-	Kinds         []string  `json:"kinds"`
+	Categories    []string  `json:"categories"`
 	AddedAt       time.Time `json:"addedAt"`
 	RefreshedAt   time.Time `json:"refreshedAt"`
 	// When the catalog refresh brings it up to date next, and why its last
@@ -51,9 +51,9 @@ type catalogSeriesItemJSON struct {
 	EpisodeCount int     `json:"episodeCount"`
 }
 
-// GET /api/admin/catalog?type=…&kind=…&q=…&lang=…&offset=0&limit=50 → {"total": N, "items": [...]}:
+// GET /api/admin/catalog?type=…&category=…&q=…&lang=…&offset=0&limit=50 → {"total": N, "items": [...]}:
 // the whole shared catalog of one type (movie when type is missing), newest
-// first, optionally narrowed to one kind and by a title search.
+// first, optionally narrowed to one category and by a title search.
 func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	typ := q.Get("type")
@@ -64,12 +64,12 @@ func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	if typ != store.TitleTypeMovie && typ != store.TitleTypeSeries {
 		p.add("type", problemInvalid)
 	}
-	kind := q.Get("kind")
-	if !kindFilterOK(kind) {
-		p.add("kind", problemInvalid)
+	category := q.Get("category")
+	if !categoryFilterOK(typ, category) {
+		p.add("category", problemInvalid)
 	}
-	if kind == catalog.StatusAll {
-		kind = ""
+	if category == catalog.StatusAll {
+		category = ""
 	}
 	if len(p) > 0 {
 		writeValidation(w, p)
@@ -79,7 +79,7 @@ func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	titles, total, err := s.movies.CatalogPage(r.Context(), typ, kind, strings.TrimSpace(q.Get("q")), offset, limit)
+	titles, total, err := s.movies.CatalogPage(r.Context(), typ, category, strings.TrimSpace(q.Get("q")), offset, limit)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -98,7 +98,7 @@ func toCatalogItemJSON(t catalog.CatalogTitle, lang string) any {
 	tx := t.Text(lang)
 	item := catalogItemJSON{
 		ID: t.PublicID, TMDBID: t.TMDBID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
-		PosterPath: tx.PosterPath, Kinds: nonNil(t.Kinds), AddedAt: t.CreatedAt, RefreshedAt: t.RefreshedAt,
+		PosterPath: tx.PosterPath, Categories: nonNil(t.Categories), AddedAt: t.CreatedAt, RefreshedAt: t.RefreshedAt,
 		NextRefreshAt: t.RefreshDueAt,
 	}
 	if t.RefreshError != "" && t.RefreshFailedAt != nil {
@@ -208,47 +208,48 @@ func pageParams(w http.ResponseWriter, offsetStr, limitStr string) (offset, limi
 	return offset, limit, true
 }
 
-// kindFilterOK reports whether ?kind is empty, "all" or a known kind.
-func kindFilterOK(kind string) bool {
-	return kind == "" || kind == catalog.StatusAll || slices.Contains(store.Kinds, kind)
+// categoryFilterOK reports whether ?category is empty, "all" or a category of the type typ.
+func categoryFilterOK(typ, category string) bool {
+	return category == "" || category == catalog.StatusAll || slices.Contains(store.CategoriesOf(typ), category)
 }
 
-// kindsJSON answers a change of a title's kinds.
-type kindsJSON struct {
-	Kinds       []string `json:"kinds"`
-	KindsManual bool     `json:"kindsManual"`
+// categoriesJSON answers a change of a title's categories.
+type categoriesJSON struct {
+	Categories       []string `json:"categories"`
+	CategoriesManual bool     `json:"categoriesManual"`
 }
 
-// PUT /api/admin/catalog/{id}/kinds {"kinds": ["live_action", "animation"]} → 200 {"kinds", "kindsManual": true}:
-// an administrator sets the kinds of a movie or a series in the catalog by
+// PUT /api/admin/catalog/{id}/categories {"categories": ["live_action", "animation"]} → 200 {"categories", "categoriesManual": true}:
+// an administrator sets the categories of a movie or a series in the catalog by
 // hand, and imports keep them from now on. DELETE puts them back under the
 // automatic rule. Nothing is asked of TMDB.
-func (s *server) handleSetKinds(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleSetCategories(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Kinds []string `json:"kinds"`
+		Categories []string `json:"categories"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.Kinds == nil {
-		writeValidation(w, problems{"kinds": problemRequired})
+	if body.Categories == nil {
+		writeValidation(w, problems{"categories": problemRequired})
 		return
 	}
-	if !catalog.ValidKinds(body.Kinds) {
-		writeValidation(w, problems{"kinds": problemInvalid})
+	// The title's type decides which codes are valid (store.CategoriesOf).
+	t, err := s.movies.SetCategories(r.Context(), r.PathValue("id"), body.Categories)
+	if errors.Is(err, catalog.ErrBadCategory) {
+		writeValidation(w, problems{"categories": problemInvalid})
 		return
 	}
-	t, err := s.movies.SetKinds(r.Context(), r.PathValue("id"), body.Kinds)
-	s.writeKinds(w, r, t, err)
+	s.writeCategories(w, r, t, err)
 }
 
-// DELETE /api/admin/catalog/{id}/kinds → 200 {"kinds", "kindsManual": false}.
-func (s *server) handleResetKinds(w http.ResponseWriter, r *http.Request) {
-	t, err := s.movies.ResetKinds(r.Context(), r.PathValue("id"))
-	s.writeKinds(w, r, t, err)
+// DELETE /api/admin/catalog/{id}/categories → 200 {"categories", "categoriesManual": false}.
+func (s *server) handleResetCategories(w http.ResponseWriter, r *http.Request) {
+	t, err := s.movies.ResetCategories(r.Context(), r.PathValue("id"))
+	s.writeCategories(w, r, t, err)
 }
 
-func (s *server) writeKinds(w http.ResponseWriter, r *http.Request, t store.Title, err error) {
+func (s *server) writeCategories(w http.ResponseWriter, r *http.Request, t store.Title, err error) {
 	if errors.Is(err, catalog.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "title_not_found", "no such movie or series in the catalog")
 		return
@@ -257,5 +258,5 @@ func (s *server) writeKinds(w http.ResponseWriter, r *http.Request, t store.Titl
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, kindsJSON{Kinds: nonNil(t.Kinds), KindsManual: t.KindsManual})
+	writeJSON(w, http.StatusOK, categoriesJSON{Categories: nonNil(t.Categories), CategoriesManual: t.CategoriesManual})
 }

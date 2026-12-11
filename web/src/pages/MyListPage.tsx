@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { LIST_SORTS, MOVIE_STATUSES, useMyList, type ListSort, type ListStatusFilter, type ServerFilter } from '../api/catalog'
-import { KindFilterControl } from '../components/KindBits'
+import { CategoryFilterControl } from '../components/CategoryBits'
 import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage } from '../lib/errors'
-import { kindFilterOf, type KindFilter } from '../lib/kinds'
+import { categoryFilterOf, searchWithoutKind, type CategoryFilter } from '../lib/categories'
 import { serverFilterOf } from '../lib/serverFilter'
 import { formatRating } from '../lib/rating'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
@@ -15,8 +15,16 @@ import { useLocale } from '../lib/useLocale'
 
 const FILTERS: ListStatusFilter[] = ['all', ...MOVIE_STATUSES]
 
-/** /movies — "My list": every movie the user added, with a kind, a status and a server filter and sorting kept in the URL (?kind=…&status=…&sort=…&server=…). */
+/** An old link with ?kind=… (categories were called kinds) opens the same list with ?category=…. */
 export function MyListPage() {
+  const { pathname, search } = useLocation()
+  const renamed = searchWithoutKind(search)
+  if (renamed !== null) return <Navigate to={{ pathname, search: renamed }} replace />
+  return <MyList />
+}
+
+/** /movies — "My list": every movie the user added, with a category, a status and a server filter and sorting kept in the URL (?category=…&status=…&sort=…&server=…). */
+function MyList() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()
@@ -24,12 +32,12 @@ export function MyListPage() {
   const sortParam = params.get('sort')
   const status = FILTERS.find((f) => f === statusParam) ?? 'all'
   const sort = LIST_SORTS.find((s) => s === sortParam) ?? 'added'
-  const kind = kindFilterOf(params.get('kind'))
+  const category = categoryFilterOf(params.get('category'))
   const server = serverFilterOf(params.get('server'))
-  const list = useMyList(locale, status, sort, kind, server)
+  const list = useMyList(locale, status, sort, category, server)
   const items = list.data?.items ?? []
   const counts = list.data?.counts
-  const kindCounts = list.data?.kindCounts
+  const categoryCounts = list.data?.categoryCounts
   // The whole list, whatever the filters: an empty filter is not an empty list.
   const total = list.data?.total ?? 0
 
@@ -45,14 +53,14 @@ export function MyListPage() {
   useEffect(() => {
     if (pending.current && (navigation === 'POP' || pending.current.toString() === params.toString())) pending.current = null
   }, [params, location.key, navigation])
-  function update(next: { status?: ListStatusFilter; sort?: ListSort; kind?: KindFilter; server?: ServerFilter }) {
+  function update(next: { status?: ListStatusFilter; sort?: ListSort; category?: CategoryFilter; server?: ServerFilter }) {
     const prev = pending.current ?? params
-    const k = next.kind ?? kindFilterOf(prev.get('kind'))
+    const k = next.category ?? categoryFilterOf(prev.get('category'))
     const v = next.server ?? serverFilterOf(prev.get('server'))
     const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
     const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
     const q = new URLSearchParams()
-    if (k !== 'all') q.set('kind', k)
+    if (k !== 'all') q.set('category', k)
     if (v !== 'any') q.set('server', v)
     if (s !== 'all') q.set('status', s)
     if (o !== 'added') q.set('sort', o)
@@ -79,7 +87,7 @@ export function MyListPage() {
         </div>
       ) : (
         <>
-          <KindFilterControl value={kind} counts={kindCounts} onChange={(k) => update({ kind: k, status: 'all' })} />
+          <CategoryFilterControl value={category} counts={categoryCounts} onChange={(k) => update({ category: k, status: 'all' })} />
           <div className="-mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
               {FILTERS.map((f) => (
@@ -122,7 +130,7 @@ export function MyListPage() {
             <p className="py-10 text-center text-muted">{t('common.loading')}</p>
           ) : items.length === 0 ? (
             <p className="py-10 text-center text-muted">
-              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : kind !== 'all' && counts?.all === 0 ? 'list.kindEmpty' : 'list.nothing')}
+              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : category !== 'all' && counts?.all === 0 ? 'list.categoryEmpty' : 'list.nothing')}
             </p>
           ) : (
             <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">

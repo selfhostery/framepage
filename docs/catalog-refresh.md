@@ -19,7 +19,7 @@ A title is imported from TMDB the first time anyone opens it, and pages never wa
 
 Everything the catalog takes from TMDB, in every catalog language, the same way as at the import: the titles and overviews, genres, posters and backdrops, the release date and the releases by country with their age ratings, TMDB's rating, the runtime, the countries, budget, box office and studios, the cast and crew, the videos, the franchise (a movie's TMDB collection with its parts); for a series also its status, its seasons and episodes (names, overviews, air dates, runtimes, stills, ratings) and its next episode. A series is always fetched **in full**: up to 15 seasons and the Specials it is one request per language anyway.
 
-**Kept as they are:** a user's own poster choice, kinds an administrator set by hand, everything personal (lists, ratings, watched episodes). The ratings from IMDb, Rotten Tomatoes and Metacritic come from MDBList on their own weekly schedule, for movies only so far (series get them with the "fresh data" step of [tv-series.md](tv-series.md#pull-requests)). People's pages are not refreshed yet.
+**Kept as they are:** a user's own poster choice, categories an administrator set by hand, everything personal (lists, ratings, watched episodes). The ratings from IMDb, Rotten Tomatoes and Metacritic come from MDBList on their own weekly schedule, for movies only so far (series get them with the "fresh data" step of [tv-series.md](tv-series.md#pull-requests)). People's pages are not refreshed yet.
 
 An episode TMDB has deleted is deleted with the refresh, and the "watched" marks on it with it; the server log says how many marks went. (TMDB keeps an episode's id when it renumbers it, so this is only for episodes really removed.)
 

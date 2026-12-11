@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
-import type { Kind, KindFilter } from '../lib/kinds'
+import type { Category, CategoryFilter } from '../lib/categories'
 import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches } from './catalog'
 import { ApiError, api, post } from './client'
 import { bellKey, type Suggestion } from './media'
@@ -54,10 +54,10 @@ export interface Series extends MovieSummary {
   episodeCount: number
   episodeRuntime: number | null
   genres: string[]
-  /** Its kinds (live action, animation, anime, documentary), in their fixed order. */
-  kinds: Kind[]
-  /** An administrator set the kinds by hand; imports from TMDB keep them. */
-  kindsManual: boolean
+  /** Its categories (live action, animation, anime, documentary), in their fixed order. */
+  categories: Category[]
+  /** An administrator set the categories by hand; imports from TMDB keep them. */
+  categoriesManual: boolean
   countries: string[]
   originalLanguage: string | null
   networks: string[]
@@ -118,16 +118,16 @@ export interface Season extends SeasonSummary {
 /** A series in the user's list. */
 export interface SeriesListItem extends MovieSummary {
   entry: Entry
-  kinds: Kind[]
+  categories: Category[]
   progress: Progress
   onServer: boolean
 }
 
-/** counts (per status) cover the chosen kind and server filter; kindCounts (per kind) the list narrowed by the server filter. */
+/** counts (per status) cover the chosen category and server filter; categoryCounts (per category) the list narrowed by the server filter. */
 export interface MySeriesList {
   items: SeriesListItem[]
   counts: Partial<Record<'all' | Status, number>>
-  kindCounts: Record<KindFilter, number>
+  categoryCounts: Record<CategoryFilter, number>
   total: number
   hasServers: boolean
 }
@@ -204,12 +204,12 @@ export function useSeason(id: string | null, season: number, lang: Language) {
 }
 
 /** The user's series with their progress, filtered by status and sorted by the server. */
-export function useMySeries(lang: Language, status: 'all' | Status, sort: string, kind: KindFilter = 'all', server: ServerFilter = 'any', enabled = true) {
+export function useMySeries(lang: Language, status: 'all' | Status, sort: string, category: CategoryFilter = 'all', server: ServerFilter = 'any', enabled = true) {
   return useQuery({
-    queryKey: ['list', 'series', lang, status, sort, kind, server],
+    queryKey: ['list', 'series', lang, status, sort, category, server],
     // Not asked while the user has series turned off (the server would refuse).
     enabled,
-    queryFn: () => api<MySeriesList>(`/list?type=series&lang=${lang}&status=${status}&sort=${sort}&kind=${kind}&onServer=${server}`),
+    queryFn: () => api<MySeriesList>(`/list?type=series&lang=${lang}&status=${status}&sort=${sort}&category=${category}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })
 }

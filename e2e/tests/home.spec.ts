@@ -211,8 +211,9 @@ test('old My list links open /movies with the same filters', async ({ page }) =>
   await expect(page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('list', { name: 'My list' }).getByRole('listitem')).toHaveText([/Arrival/])
 
+  // An older link still: categories were called kinds (?kind=).
   await page.goto('/?kind=animation&server=no')
-  await expect(page).toHaveURL(/\/movies\?kind=animation&server=no$/)
+  await expect(page).toHaveURL(/\/movies\?category=animation&server=no$/)
   await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
 
   // Back does not return to the old link: the redirect replaced it.

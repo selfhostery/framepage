@@ -36,7 +36,7 @@ erDiagram
     titles ||--o{ poster_choices : "has own posters"
     titles ||--o{ list_entries : "is listed in"
     titles ||--o{ title_texts : "has texts in"
-    titles ||--|{ title_kinds : "is of kinds"
+    titles ||--|{ title_categories : "is of categories"
     titles ||--|| titles_fts : "is searched by"
     titles ||--o{ title_ratings : "is rated by"
     titles ||--o{ credits : "has"
@@ -120,14 +120,14 @@ erDiagram
         TEXT releases "JSON: country to date and age rating"
         TEXT facts_checked_at "NULL = facts never fetched"
         TEXT videos_checked_at "NULL = videos never fetched"
-        TEXT kinds_set_at "NULL = kinds follow the rule"
+        TEXT categories_set_at "NULL = categories follow the rule"
         TEXT refresh_due_at "next catalog refresh"
         TEXT refresh_error "'' = last refresh worked"
         TEXT refresh_failed_at "NULL = last refresh worked"
     }
-    title_kinds {
+    title_categories {
         INTEGER title_id PK, FK
-        TEXT kind PK "live_action | animation | anime | documentary"
+        TEXT category PK "live_action | animation | anime | documentary"
     }
     series {
         INTEGER title_id PK, FK
@@ -589,7 +589,7 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `releases` | TEXT | not null, default `'{}'` | a JSON object: country code → `{"date": "YYYY-MM-DD", "certification": "16+"}`, either key may be missing. The date is the earliest theatrical release in that country (else limited theatrical, premiere, digital), the certification the first theatrical one (else the first there is). Added in `0015` |
 | `facts_checked_at` | TEXT | nullable | when the movie was fetched with the four columns above (at import or a refresh); `NULL` = never (imported by an older version). Added in `0015`; a movie with no facts at all has a value here and empty ones |
 | `videos_checked_at` | TEXT | nullable | when the movie was fetched with its videos (at import or a refresh); `NULL` = never. Added in `0016`; a movie with no videos has a value here and no rows in `title_videos`. An import of a movie whose request for the original language's videos failed leaves it `NULL` and the stored videos as they were; a series is saved with its Russian and English videos instead (so its first open has trailers) and the other language's come back with the next refresh, which is due at once |
-| `kinds_set_at` | TEXT | nullable | when an administrator set the title's kinds by hand (`title_kinds`); `NULL` = they follow the automatic rule. Added in `0019` |
+| `categories_set_at` | TEXT | nullable | when an administrator set the title's categories by hand (`title_categories`); `NULL` = they follow the automatic rule. Added in `0019` as `kinds_set_at`, renamed in `0032` |
 | `refresh_due_at` | TEXT | not null, default `''`, indexed | when the catalog refresh fetches the title from TMDB again ([catalog-refresh.md](catalog-refresh.md)): set by the import and every refresh from the title's own data (a movie by its release date, a series by its status and its last and next episodes: in a day, a week or a month). The background job takes the titles whose time has come, earliest first. Added in `0021`, which set it to `refreshed_at` for every title already saved, so each is refreshed (and filled in) once after the update, the oldest first |
 | `refresh_error` | TEXT | not null, default `''` | why the last refresh of this title failed: `not_found` (TMDB no longer has it) or `wrong_answer` (TMDB answered about another title); `''` when it worked. The title keeps its data, and `refresh_due_at` is set to its usual interval. A refresh that works clears it. Added in `0021` |
 | `refresh_failed_at` | TEXT | nullable | when that refresh failed; `NULL` when `refresh_error` is `''`. Added in `0021` |
@@ -765,18 +765,18 @@ Example rows:
 | 1 | `en` | `Example movie` | `A short example.` | `["Drama"]` | `/example.jpg` | `/example-bg.jpg` |
 | 1 | `ru` | `Пример` | `Короткий пример.` | `["драма"]` | `/example-ru.jpg` | `/example-bg.jpg` |
 
-### `title_kinds` — what sort of picture a title is
+### `title_categories` — what sort of title it is
 
-Added in `0019_title_kinds.sql`. One row per title and kind: **live action**, **animation**, **anime** or **documentary** — an axis apart from the type (`titles.type`) and from TMDB's genres; a title has one or more ([title-kinds.md](title-kinds.md)). Unless an administrator set them by hand (`titles.kinds_set_at`), they follow a rule over data the title already has (`store.AutoKinds`): the English genre `Animation` (in `title_texts` of `en`) makes it `anime` when `titles.original_language` is `ja`, else `animation`; the genre `Documentary` adds `documentary`; neither makes it `live_action`. The rule never puts `anime` with `animation` or `live_action` with anything; such mixes are set by hand. The rows are written in the transaction that saves the title, so every import and refresh applies the rule again; a title set by hand keeps its rows. The migration filled them for the titles already in the catalog with the same rule. Deleting the title deletes them.
+Added in `0019_title_kinds.sql` as `title_kinds`, renamed in `0032_title_categories.sql`. One row per title and category — an axis apart from the type (`titles.type`) and from TMDB's genres; a title has one or more of its type's set ([title-categories.md](title-categories.md)). Each title type has its own set (`store.CategoriesOf`); movies and series share **live action**, **animation**, **anime** and **documentary**, the only codes the `CHECK` takes today. Unless an administrator set them by hand (`titles.categories_set_at`), they follow a rule over data the title already has (`store.AutoCategories`): the English genre `Animation` (in `title_texts` of `en`) makes it `anime` when `titles.original_language` is `ja`, else `animation`; the genre `Documentary` adds `documentary`; neither makes it `live_action`. The rule never puts `anime` with `animation` or `live_action` with anything; such mixes are set by hand. The rows are written in the transaction that saves the title, so every import and refresh applies the rule again; a title set by hand keeps its rows. The migration filled them for the titles already in the catalog with the same rule. Deleting the title deletes them.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `title_id` | INTEGER | primary key with `kind`, → `titles.id`, `ON DELETE CASCADE` | the title |
-| `kind` | TEXT | primary key with `title_id`; one of `live_action`, `animation`, `anime`, `documentary`; indexed with `title_id` (`title_kinds_kind`) for the filters | the kind |
+| `title_id` | INTEGER | primary key with `category`, → `titles.id`, `ON DELETE CASCADE` | the title |
+| `category` | TEXT | primary key with `title_id`; one of `live_action`, `animation`, `anime`, `documentary`; indexed with `title_id` (`title_categories_category`) for the filters | the category |
 
 Example rows (an animated documentary):
 
-| title_id | kind |
+| title_id | category |
 |---|---|
 | 5 | `animation` |
 | 5 | `documentary` |
@@ -1395,3 +1395,4 @@ Example rows on a fresh database:
 | `0029_daily_check.sql` | `media_server_access.full_checked_at` (the daily check) and `error_since` (since when a server can't be reached) |
 | `0030_device_sessions.sql` | `sessions.device` (the device an app signed in on) |
 | `0031_tracked_types.sql` | `user_tracked_types` with the trigger `users_track_default` (a new account tracks movies and series), `users.tracked_types_chosen`; the accounts that existed track both types and are not asked |
+| `0032_title_categories.sql` | `title_kinds` becomes `title_categories` (its column `kind` → `category`, its index `title_categories_category`) and `titles.kinds_set_at` becomes `categories_set_at`: kinds are called categories now; the data stays |

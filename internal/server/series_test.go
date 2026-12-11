@@ -11,24 +11,24 @@ import (
 func seriesPid(tmdbID int) string { return publicid.MustFor(publicid.TMDBSeries, tmdbID) }
 
 type seriesBody struct {
-	ID             string   `json:"id"`
-	Kinds          []string `json:"kinds"`
-	KindsManual    bool     `json:"kindsManual"`
-	Title          string   `json:"title"`
-	OriginalTitle  string   `json:"originalTitle"`
-	Year           *int     `json:"year"`
-	PosterPath     string   `json:"posterPath"`
-	TMDBID         int      `json:"tmdbId"`
-	FirstAirDate   *string  `json:"firstAirDate"`
-	LastAirDate    *string  `json:"lastAirDate"`
-	NextAirDate    *string  `json:"nextAirDate"`
-	Status         *string  `json:"status"`
-	SeasonCount    int      `json:"seasonCount"`
-	EpisodeCount   int      `json:"episodeCount"`
-	EpisodeRuntime *int     `json:"episodeRuntime"`
-	Genres         []string `json:"genres"`
-	Networks       []string `json:"networks"`
-	AgeRating      *struct {
+	ID               string   `json:"id"`
+	Categories       []string `json:"categories"`
+	CategoriesManual bool     `json:"categoriesManual"`
+	Title            string   `json:"title"`
+	OriginalTitle    string   `json:"originalTitle"`
+	Year             *int     `json:"year"`
+	PosterPath       string   `json:"posterPath"`
+	TMDBID           int      `json:"tmdbId"`
+	FirstAirDate     *string  `json:"firstAirDate"`
+	LastAirDate      *string  `json:"lastAirDate"`
+	NextAirDate      *string  `json:"nextAirDate"`
+	Status           *string  `json:"status"`
+	SeasonCount      int      `json:"seasonCount"`
+	EpisodeCount     int      `json:"episodeCount"`
+	EpisodeRuntime   *int     `json:"episodeRuntime"`
+	Genres           []string `json:"genres"`
+	Networks         []string `json:"networks"`
+	AgeRating        *struct {
 		Country string `json:"country"`
 		Rating  string `json:"rating"`
 	} `json:"ageRating"`

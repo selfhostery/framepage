@@ -28,7 +28,7 @@ test.describe('expanded', () => {
       await expect(item).toHaveAttribute('aria-disabled', 'true')
       await expect(item).toContainText('Soon')
     }
-    // Anime is a kind of movie or series (the kind filter), not an item of its own.
+    // Anime is a category of movie or series (the category filter), not an item of its own.
     await expect(library.getByRole('button', { name: /^Anime/ })).toHaveCount(0)
     await expect(library.getByRole('link', { name: 'TV Series' })).toHaveAttribute('href', '/series')
     await expect(library.getByRole('link')).toHaveCount(2)
