@@ -9,6 +9,8 @@ A native app for phones that talks to a Framepage server through the same API as
 - **The look of [DESIGN.md](../DESIGN.md)**: its colors in both themes (amber on navy in the dark one) and the Noto Sans font, embedded in the app ([its license](../android/app/NOTO-SANS-OFL.txt)).
 - **English and Russian.** The language and the theme are kept on the phone, not on the server; by default both follow the phone. The language is Android's per-app language, so it is also shown in the system's settings of the app.
 - **Nothing is kept for offline use.** Without a network a screen shows an error with "Try again"; there is no cache of the list.
+- **Opening a screen asks only the Framepage server**, never TMDB or Plex, as on the website. The one wait: the first time anyone opens a movie the catalog doesn't have yet, the server imports it from TMDB, and the page says so ("Getting … from TMDB…").
+- **A change is shown at once** (a status, a rating) and goes back, with a message, when the server refuses it or can't be reached. A removal offers Undo, which still works after the page was left. The screens kept underneath (Search, Library) follow a change made on a title's page.
 - **The API client** is [Retrofit](https://square.github.io/retrofit/) with [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) and [OkHttp](https://square.github.io/okhttp/), with the request and answer types written by hand for the endpoints the app uses. A client generated from `api/openapi.yaml` was considered and left out: the generators handle OpenAPI 3.1 poorly (nullable fields written as `type: [string, "null"]`, `oneOf`), and the app needs only a few endpoints, each of them checked by the app's tests against a fake server. The same OkHttp client loads the posters ([Coil](https://coil-kt.github.io/coil/)), so the posters are asked with the session's key too.
 - **Other libraries**: Navigation Compose (type-safe routes), DataStore (the settings and the session on the phone), AndroidX Browser (Custom Tabs), AppCompat (the per-app language before Android 13).
 
@@ -25,7 +27,10 @@ A native app for phones that talks to a Framepage server through the same API as
 - **Bottom bar**: Home · Library · Search · Menu. The bell (top right) comes with Plex's suggestions.
 - **Menu**: a drawer from the left with the library's sections — Movies and TV Series with their counts, Manga and Books marked "Soon" (they say they come later) — and Settings.
 - **Library** opens the section chosen last (kept on the phone); the section is switched in the menu or with the title (`Movies ▾`).
-- **Library → Movies** (My list): posters in three columns (two with a large font), the status chips with their counts, the filters by kind and by media server and the sort as on the website; pull to refresh.
+- **Library → Movies** (My list): posters in three columns (two with a large font), the status chips with their counts, the filters by kind and by media server and the sort as on the website; pull to refresh. A poster opens the movie's page.
+- **Search**: the field, **All · Movies · Series**, then the catalog's results ("In the catalog", the user's own titles first with their status) and, when the typing pauses, TMDB's ("From TMDB", only what the catalog didn't show), as on the website. **Add** opens a sheet with the statuses of the title's type; a title only TMDB knows is imported by the server first. Without a TMDB key only the catalog is searched (an administrator is told); when TMDB fails the catalog's results stay with a note. A series opens a placeholder until its page comes (part 3).
+- **The movie page**: the hero (the backdrop, or the poster blurred, under a navy scrim; the poster, the title, year · age rating · runtime · director, the kinds and genres), then **Mine**: Plex's open suggestions for the movie with **Accept** / **No thanks**, **On your server** (one row per server; it opens the movie in the Plex app when it takes the link, otherwise in the browser), the status (a button that opens the sheet of statuses, with **Remove from my list** and Undo), Plex's progress, **my rating** out of ten stars in halves, the Plex rating beside it, the watch history from Plex (a tap unfolds the plays) and the date it was added; for a movie not in the list, **Add to my list** with the same sheet. Moving a rated movie to Plan to watch asks first, since the rating goes. Below: the ratings (TMDB, IMDb, Rotten Tomatoes, Metacritic), the overview, the cast (people have no pages in the app) and the facts. ⋮ has **Open in browser** and **Remove from my list**. No trailers and no franchises (the user's decision).
+- **The rating**: ten stars in a row 48 dp high; half a star is too small to hit, so the value follows the finger along the row and is saved when it is lifted (a tap sets it too); **Clear** removes it. For TalkBack the row is a slider from 0 (no rating) to 10 in halves.
 - **Settings**: the account and the server, the language, the theme, the website's pages that the app doesn't have (the password, media servers, API & MCP, and the administration for an administrator) opened in a Custom Tab, signing out, the app's version and TMDB's notice.
 
 ## Plan
@@ -33,8 +38,8 @@ A native app for phones that talks to a Framepage server through the same API as
 The app is built in six parts, each one pull request (or a few small ones):
 
 1. **The skeleton** — done: the project, the build and the tests in Docker and in CI, connecting to a server and signing in, the navigation, Library → Movies, Settings. Home, Search, TV Series and the movie page say that they come later.
-2. **Search and the movie page**: search over the catalog and TMDB, the movie page with the status and the rating out of ten stars in halves (set by dragging, with Clear).
-3. **Series**: My series (rows with the check of the next episode), a series' page, its seasons and episodes.
+2. **Search and the movie page** — done: search over the catalog and TMDB with adding, the movie page with the status, the rating out of ten stars in halves (set by dragging, with Clear) and Plex's data and suggestions.
+3. **Series**: My series (rows with the check of the next episode), a series' page, its seasons and episodes. **A series' status never changes silently**: after its last episode is ticked the app *offers* Watched, as the website does, and changes nothing until the user says so.
 4. **Home**: Continue watching.
 5. **The bell and Plex**: Plex's suggestions and the sync.
 6. **Releases**: a signed APK built by CI and published on GitHub Releases.
@@ -50,7 +55,10 @@ android/app/src/main/java/io/github/selfhostery/framepage/
   data/api/             the API client: endpoints (FramepageApi), answer types (Models), errors (ApiResult), the Bearer key (ApiClient)
   data/session/         the session on the phone and the Keystore encryption of its key
   platform/             Custom Tabs, the per-app language, the phone's name
-  ui/                   the screens (Compose) with their ViewModels: connect/, signin/, shell/ (bottom bar, menu, routes), library/, settings/, theme/, common/
+  data/ListChanges.kt   tells the screens kept underneath that a title of the list changed on another screen
+  ui/                   the screens (Compose) with their ViewModels: connect/, signin/, shell/ (bottom bar, menu, routes, the snackbar),
+                        library/, search/, movie/ (the page, the sheet of statuses, the star rating), settings/, theme/,
+                        common/ (shared parts, the app's messages with Undo, the formats of dates and numbers)
 android/app/src/test/   the tests on the JVM: testing/ has the fake server (FakeFramepage, on MockWebServer) and the app with fakes (TestApp)
 ```
 
@@ -75,8 +83,8 @@ The first run builds the image and downloads Gradle, the libraries and the Andro
 
 **The tests** run on the JVM, without an emulator:
 
-- **UI tests** (Compose with [Robolectric](https://robolectric.org/), `ui/*Test.kt`): the whole app against a fake server — connecting, signing in and its errors, the session that ended, the navigation and the menu, Movies with its filters, Settings, signing out.
-- **Unit tests**: the ViewModels, the API client against MockWebServer (the Bearer key goes only to its server, `401` ends the session), the address rules, the session storage.
+- **UI tests** (Compose with [Robolectric](https://robolectric.org/), `ui/*Test.kt`): the whole app against a fake server (it fakes TMDB's search and imports too) — connecting, signing in and its errors, the session that ended, the navigation and the menu, Movies with its filters, Search (the catalog then TMDB, the type switch, adding with a status, the import on the first open, TMDB down, no TMDB key, the server down), the movie page (the status, removal with Undo, the rating by a tap, by dragging, Clear and as TalkBack's slider, a change that fails, Plex's blocks, accepting and declining a suggestion, Open in browser, the errors), Settings, signing out.
+- **Unit tests**: the ViewModels, the API client against MockWebServer (the Bearer key goes only to its server, `401` ends the session, the requests of search, the movie, the changes of the list and the removal's Undo), the address rules, the session storage.
 
 Like the rest of the repository, the tests have no passwords or keys written in them (`newPassword()`), and e-mail addresses are only `@example.com`.
 
@@ -85,6 +93,8 @@ Like the rest of the repository, the tests have no passwords or keys written in 
 ### Installing the debug APK on a phone
 
 The debug build is a separate app (`io.github.selfhostery.framepage.debug`), so it can sit next to a release one.
+
+**Every debug build is signed with the same key**, `android/debug.keystore` in the repository (Android's standard debug alias and passwords), whether it is built locally, in Docker or by CI, so a new debug APK installs over the previous one. The key is not a secret and signs only debug builds; releases get their own key, kept out of the repository (part 6). An APK built before this key was added (the first part) has another key: uninstall it once, then later ones install over each other.
 
 - **With a cable**: turn on USB debugging on the phone (Developer options), then on a computer with Android's [platform tools](https://developer.android.com/tools/releases/platform-tools): `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 - **Without a cable**: copy `app-debug.apk` to the phone (a cloud folder, a messenger, a USB stick) and open it; Android asks once to allow installing apps from that source.

@@ -9,6 +9,8 @@ import io.github.selfhostery.framepage.testing.newPassword
 import io.github.selfhostery.framepage.ui.connect.ConnectProblem
 import io.github.selfhostery.framepage.ui.connect.ConnectViewModel
 import io.github.selfhostery.framepage.ui.library.MoviesViewModel
+import io.github.selfhostery.framepage.ui.movie.MovieViewModel
+import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.signin.SignInProblem
 import io.github.selfhostery.framepage.ui.signin.SignInViewModel
 import kotlinx.coroutines.runBlocking
@@ -91,7 +93,7 @@ class ViewModelTest {
             c.session.setServer(fake.url)
             c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, "", "user"), anna.email)
         }
-        val vm = MoviesViewModel(c.api, c.session, c.network, c.language)
+        val vm = MoviesViewModel(c.api, c.session, c.network, c.language, c.listChanges)
         awaitUntil { vm.state.value.list != null }
         assertEquals(6, vm.state.value.list!!.items.size)
 
@@ -121,5 +123,75 @@ class ViewModelTest {
         awaitUntil { !vm.state.value.loading }
         assertNull(vm.state.value.failure)
         assertTrue(fake.lastRequest("/api/list")!!.url.queryParameter("sort") == "title")
+    }
+
+    private fun signInAnna() {
+        val anna = fake.addAccount("anna@example.com")
+        runBlocking {
+            c.session.setServer(fake.url)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, "", "user"), anna.email)
+        }
+    }
+
+    @Test
+    fun searchShowsTheCatalogThenWhatOnlyTmdbHas() {
+        signInAnna()
+        fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed")
+        fake.catalog += FakeFramepage.Title("m9", "Arrival of the Birds", 2019)
+        fake.catalog += FakeFramepage.Title("s1", "Arrivals", 2022, type = "series")
+        fake.tmdb += FakeFramepage.Title("t1", "Arrival Day", 1999)
+        val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges)
+        vm.setQuery("Arriv")
+        awaitUntil { !vm.state.value.tmdbPending && vm.state.value.tmdb != null }
+        val s = vm.state.value
+        // My list first; TMDB's answer leaves out what the catalog showed.
+        assertEquals(listOf("m1", "m9", "s1"), s.catalog!!.map { it.id })
+        assertEquals(listOf("t1"), s.tmdb!!.map { it.id })
+
+        vm.setType("series")
+        awaitUntil { !vm.state.value.tmdbPending && vm.state.value.tmdb != null }
+        assertEquals(listOf("s1"), vm.state.value.catalog!!.map { it.id })
+        assertEquals(emptyList<String>(), vm.state.value.tmdb!!.map { it.id })
+
+        // A change made elsewhere shows in the results.
+        c.listChanges.changed("s1", io.github.selfhostery.framepage.data.api.Entry("paused"))
+        awaitUntil { vm.state.value.catalog!!.single().entry?.status == "paused" }
+
+        fake.tmdbDown = true
+        vm.setType("all")
+        awaitUntil { !vm.state.value.tmdbPending && vm.state.value.tmdb != null }
+        assertTrue(vm.state.value.tmdbFailed)
+        assertEquals(3, vm.state.value.catalog!!.size)
+
+        vm.setQuery("")
+        assertNull(vm.state.value.catalog)
+        assertNull(vm.state.value.tmdb)
+    }
+
+    @Test
+    fun theMoviePageAsksBeforePlanningAndGoesBackWhenAChangeFails() {
+        signInAnna()
+        fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 9.0)
+        val vm = MovieViewModel("m1", c.api, c.session, c.network, c.language, c.messages, c.listChanges, c.appScope)
+        awaitUntil { vm.state.value.movie != null }
+
+        vm.setStatus("planning")
+        assertTrue(vm.state.value.confirmPlanning)
+        vm.cancelPlanning()
+        assertTrue(fake.requests.none { it.method == "PATCH" })
+
+        app.serverDown = true
+        vm.setRating(4.5)
+        assertEquals(4.5, vm.state.value.movie!!.entry!!.rating!!, 0.0)
+        awaitUntil { vm.state.value.movie!!.entry!!.rating == 9.0 }
+        app.serverDown = false
+
+        vm.setStatus("planning")
+        vm.confirmPlanning()
+        awaitUntil { fake.movies.first { it.id == "m1" }.status == "planning" }
+        assertNull(vm.state.value.movie!!.entry!!.rating)
+        // Plan to watch has no rating to set.
+        vm.setRating(5.0)
+        assertNull(vm.state.value.movie!!.entry!!.rating)
     }
 }

@@ -22,7 +22,7 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 ## Status
 
-Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies, putting them on your list, and a page for every movie with your status and half-star rating. AI assistants can connect through MCP to work with your list ([docs/mcp.md](docs/mcp.md)). An Android app has started: it signs in and shows your list of movies ([docs/android.md](docs/android.md)).
+Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies, putting them on your list, and a page for every movie with your status and half-star rating. AI assistants can connect through MCP to work with your list ([docs/mcp.md](docs/mcp.md)). An Android app has started: it signs in, searches, shows your list of movies and a page for every movie with your status and rating ([docs/android.md](docs/android.md)).
 
 **Plex:** connect your Plex account or your Plex Home profile in Settings → Media servers with a short code entered on plex.tv/link (Framepage never gets your password). Framepage then shows which titles are on your servers, Plex's rating and progress beside yours, and the history of what you played. What Plex would change in your list — a movie watched, episodes ticked, a rating — comes as a suggestion you accept or decline; Plex never changes your list by itself, and Framepage never writes to Plex. Details: [docs/media-servers.md](docs/media-servers.md).
 

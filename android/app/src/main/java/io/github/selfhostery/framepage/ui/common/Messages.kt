@@ -1,0 +1,50 @@
+package io.github.selfhostery.framepage.ui.common
+
+import android.content.res.Resources
+import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.data.api.ApiFailure
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+
+/** A short message at the bottom of the app (a snackbar), maybe with an action such as Undo. */
+class Message(
+    val text: (Resources) -> String,
+    val actionLabel: Int? = null,
+    val onAction: (() -> Unit)? = null,
+)
+
+/**
+ * The app's messages, shown by the main screen's snackbar. They come from
+ * ViewModels too, and outlive the screen that sent them: "Undo" still works
+ * after the movie page was left.
+ */
+class Messages {
+    private val flow = MutableSharedFlow<Message>(extraBufferCapacity = 16)
+    val messages: SharedFlow<Message> = flow.asSharedFlow()
+
+    fun show(message: Message) {
+        flow.tryEmit(message)
+    }
+
+    fun show(text: (Resources) -> String) = show(Message(text))
+}
+
+/**
+ * Why a change wasn't made, in a sentence: no network, the server doesn't
+ * answer, or the API's error code (the movie ones as the web app words them).
+ */
+fun failureText(res: Resources, failure: ApiFailure, server: String): String = when (failure) {
+    ApiFailure.Offline -> res.getString(R.string.action_offline)
+    ApiFailure.Unreachable -> res.getString(R.string.action_unreachable, server)
+    ApiFailure.SessionExpired -> res.getString(R.string.expired_short)
+    is ApiFailure.Server -> when (failure.code) {
+        "tmdb_unavailable", "tmdb_rate_limited" -> res.getString(R.string.error_tmdb_unavailable)
+        "tmdb_key_missing", "tmdb_key_rejected" -> res.getString(R.string.error_not_set_up)
+        "movie_not_found" -> res.getString(R.string.error_movie_not_found)
+        "series_not_found" -> res.getString(R.string.error_series_not_found)
+        "not_in_list" -> res.getString(R.string.error_not_in_list)
+        else -> res.getString(R.string.error_server_text)
+    }
+    ApiFailure.Unexpected -> res.getString(R.string.error_server_text)
+}

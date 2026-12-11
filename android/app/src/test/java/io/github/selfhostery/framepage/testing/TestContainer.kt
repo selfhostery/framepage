@@ -29,8 +29,16 @@ class FakeNetwork(@Volatile var online: Boolean = true) : NetworkMonitor {
 
 class RecordingBrowser : Browser {
     val opened = CopyOnWriteArrayList<String>()
+
+    /** The links opened in the app that takes them (Plex). */
+    val viewed = CopyOnWriteArrayList<String>()
+
     override fun open(context: Context, url: String) {
         opened += url
+    }
+
+    override fun view(context: Context, url: String) {
+        viewed += url
     }
 }
 
@@ -74,7 +82,8 @@ class TestApp {
 fun awaitUntil(timeoutMs: Long = 5_000, condition: () -> Boolean) {
     val end = System.currentTimeMillis() + timeoutMs
     while (System.currentTimeMillis() < end) {
-        shadowOf(Looper.getMainLooper()).idle()
+        // idleFor, not idle: delayed work (a debounce) needs the clock of the paused looper to move.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10))
         if (condition()) return
         Thread.sleep(10)
     }

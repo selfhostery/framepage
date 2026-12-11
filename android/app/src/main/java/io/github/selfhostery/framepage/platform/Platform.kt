@@ -11,8 +11,21 @@ import androidx.core.os.LocaleListCompat
 import java.util.Locale
 
 /** Opens a page of the website, in a Custom Tab (the browser's own, sharing its sign-in). */
-fun interface Browser {
+interface Browser {
     fun open(context: Context, url: String)
+
+    /**
+     * Opens a link in the app that handles it (a title on a Plex server opens
+     * in the Plex app when it takes such links), otherwise in the browser.
+     */
+    fun view(context: Context, url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            open(context, url)
+        }
+    }
 }
 
 object CustomTabsBrowser : Browser {

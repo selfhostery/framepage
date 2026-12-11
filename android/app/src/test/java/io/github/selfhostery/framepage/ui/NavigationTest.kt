@@ -29,7 +29,7 @@ class NavigationTest : AppTestBase() {
         tab("Home").performClick()
         waitForText("Coming in a later version")
         tab("Search").performClick()
-        waitForText("Coming in a later version")
+        waitForText("Your server’s catalog first, then TMDB.", substring = true)
         tab("Library").performClick()
         waitForDescription("Arrival", substring = true)
     }
@@ -85,9 +85,12 @@ class NavigationTest : AppTestBase() {
     }
 
     @Test
-    fun openingAMovieShowsTheLaterScreen() {
+    fun aCardOpensTheMoviePageAndBackComesToTheList() {
         signedIn()
         compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
-        waitForText("Coming in a later version")
+        waitForText("Mine")
+        waitForDescription("Status: Watched. Change")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForDescription("Past Lives", substring = true)
     }
 }
