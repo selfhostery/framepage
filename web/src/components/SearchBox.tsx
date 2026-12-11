@@ -31,9 +31,9 @@ export function SearchBox({ user }: { user: User }) {
   const [active, setActive] = useState(-1)
   const [chosenType, setType] = useState<SearchType>('all')
   // Only the types the user tracks: with one, there is nothing to choose (the
-  // server searches just that one); a type turned off meanwhile falls back to All.
+  // search is of that type); a type turned off meanwhile falls back to All.
   const single = user.trackedTypes.length === 1 ? user.trackedTypes[0] : null
-  const type: SearchType = chosenType === 'all' || user.trackedTypes.includes(chosenType) ? chosenType : 'all'
+  const type: SearchType = single ?? (chosenType === 'all' || user.trackedTypes.includes(chosenType) ? chosenType : 'all')
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // On a phone the field is narrow (the logo and the avatar share the bar): a short hint fits whole.
@@ -50,8 +50,12 @@ export function SearchBox({ user }: { user: User }) {
 
   // While a new type's answer is on its way the previous one is kept on screen:
   // only its titles of the chosen type are shown.
-  const ofType = (m: SearchItem) => type === 'all' || m.type === type
-  const localResults = useMemo(() => (localQ ? (local.data?.results ?? []).filter((m) => type === 'all' || m.type === type) : []), [localQ, local.data, type])
+  // Results kept from before a type was turned off never show it either.
+  const ofType = (m: SearchItem) => (type === 'all' ? user.trackedTypes.includes(m.type) : m.type === type)
+  const localResults = useMemo(
+    () => (localQ ? (local.data?.results ?? []).filter((m) => (type === 'all' ? user.trackedTypes.includes(m.type) : m.type === type)) : []),
+    [localQ, local.data, type, user.trackedTypes],
+  )
   const shownIds = new Set(localResults.map((m) => m.id))
   const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
   // Kept results of another type (placeholder data) are not this search's answer: it is still on its way.

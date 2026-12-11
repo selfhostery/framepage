@@ -696,7 +696,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			touched[id] = true
 		}
 	}
-	if err := finishSyncReady(ctx, tx, userID, a.Types, a.DeclineRest, a.AsOf, now); err != nil {
+	if err := finishSyncReady(ctx, tx, userID, a.DeclineRest, a.AsOf, now); err != nil {
 		return res, err
 	}
 	for id := range touched {
@@ -814,7 +814,12 @@ func (s *Store) BellOf(ctx context.Context, userID int64, types []string, limit 
 			COALESCE(CASE WHEN n.kind = '`+NotificationPlexSignIn+`'
 				THEN (SELECT name FROM media_accounts WHERE id = n.ref_id AND user_id = n.user_id) END, '')
 		FROM notifications n
-		WHERE n.user_id = ? AND n.done_at IS NULL ORDER BY n.created_at DESC, n.id DESC`, userID)
+		WHERE n.user_id = ? AND n.done_at IS NULL
+			-- "Ready" only while something of the tracked types waits; the
+			-- notice stays for when a type is tracked again.
+			AND (n.kind <> '`+NotificationSyncReady+`' OR EXISTS (SELECT 1 FROM media_suggestions
+				WHERE user_id = n.user_id AND state = 'open'`+cond+`))
+		ORDER BY n.created_at DESC, n.id DESC`, append([]any{userID}, targs...)...)
 	if err != nil {
 		return b, err
 	}

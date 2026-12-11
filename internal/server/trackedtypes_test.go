@@ -253,6 +253,41 @@ func TestTrackedTypesFilterSuggestions(t *testing.T) {
 	}
 }
 
+// The first connection's "ready" notice is in the bell only while suggestions
+// of a tracked type wait; deciding the shown ones leaves it open for the
+// hidden ones, which come back with it when their type is tracked again.
+func TestTrackedTypesSyncReadyNotice(t *testing.T) {
+	env, anna, _ := firstConnection(t)
+	env.sync(t)
+	setTracked(t, anna, "series")
+	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
+		t.Fatalf("series only: %v", n)
+	}
+	p := syncPage(t, anna, nil)
+	var refs []ref
+	for _, it := range p.Items {
+		if it.Title.Type != "series" {
+			t.Fatalf("a movie on the screen of series: %+v", it)
+		}
+		refs = append(refs, refOf(it.suggestionBody))
+	}
+	if len(refs) == 0 {
+		t.Fatal("no series suggestion to decide")
+	}
+	apply(t, anna, nil, refs)
+	if n := bellNotifications(t, anna); len(n) != 0 {
+		t.Fatalf("only movies left, not tracked: %v", n)
+	}
+
+	setTracked(t, anna, "movie", "series")
+	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
+		t.Fatalf("movies back: %v", n)
+	}
+	if p := syncPage(t, anna, nil); !p.First || p.Total == 0 {
+		t.Fatalf("movies back, the screen: %+v", p)
+	}
+}
+
 // The MCP tools are about movies only: while the user doesn't track movies
 // there are none, and the assistant is told why. The choice is read on
 // every request, so turning movies on brings them back at once.

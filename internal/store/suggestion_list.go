@@ -379,12 +379,12 @@ func declineRest(ctx context.Context, tx *sql.Tx, userID int64, types []string, 
 // finishSyncReady marks the first connection's notification done when the
 // user decided all it brought: Sync or Decline all on a screen read as of
 // asOf (all: only a notice the screen knew, written by then), or nothing
-// open is left (every notice).
-func finishSyncReady(ctx context.Context, tx *sql.Tx, userID int64, types []string, all bool, asOf, now time.Time) error {
+// open is left (every notice). Suggestions of a type the user doesn't track
+// count as left: they are not decided, only not shown.
+func finishSyncReady(ctx context.Context, tx *sql.Tx, userID int64, all bool, asOf, now time.Time) error {
 	var open bool
-	cond, targs := ofTypes("title_id", types)
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE user_id = ? AND state = 'open'`+cond+`)`,
-		append([]any{userID}, targs...)...).Scan(&open); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE user_id = ? AND state = 'open')`,
+		userID).Scan(&open); err != nil {
 		return err
 	}
 	if open && !all {

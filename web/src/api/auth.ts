@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Theme } from '../lib/theme'
 import { ApiError, api, post } from './client'
@@ -182,6 +182,9 @@ export interface SaveHandlers {
   onFailed?: (error: unknown, patch: MePatch) => void
 }
 
+/** Every query of the signed-in account's data (not the server's setup state or the sign-in). */
+const accountData = (q: Query) => q.queryKey[0] !== 'setup' && q.queryKey[0] !== 'auth'
+
 export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
   const qc = useQueryClient()
   const mutation = useMutation({
@@ -205,12 +208,14 @@ export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
       qc.setQueryData<User | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
       // Other tracked types change what lists, searches, suggestions and the
       // bell hold: everything of the account is asked again when next shown.
-      if (patch.trackedTypes) void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'setup' && q.queryKey[0] !== 'auth' })
+      if (patch.trackedTypes) void qc.invalidateQueries({ predicate: accountData })
       handlers.onSaved?.(saved, patch)
     },
     onError: (error, { patch }) => {
-      // The server may have saved it although the answer was lost: ask again.
+      // The server may have saved it although the answer was lost: ask again
+      // (and, for tracked types, everything that depends on them).
       void qc.invalidateQueries({ queryKey: meKey })
+      if (patch.trackedTypes) void qc.invalidateQueries({ predicate: accountData })
       handlers.onFailed?.(error, patch)
     },
   })
