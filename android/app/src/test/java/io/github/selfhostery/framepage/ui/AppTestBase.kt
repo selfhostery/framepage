@@ -1,0 +1,106 @@
+package io.github.selfhostery.framepage.ui
+
+import android.os.Looper
+import org.robolectric.Shadows.shadowOf
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import io.github.selfhostery.framepage.testing.FakeFramepage
+import io.github.selfhostery.framepage.testing.TestApp
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+
+/**
+ * The app on Robolectric against [FakeFramepage]: each test gets a fresh
+ * server, a fresh storage folder and the whole app ([FramepageApp]).
+ */
+abstract class AppTestBase {
+    @get:Rule
+    val compose = createComposeRule()
+
+    lateinit var fake: FakeFramepage
+    lateinit var app: TestApp
+
+    @Before
+    fun startServer() {
+        fake = FakeFramepage().start()
+        app = TestApp()
+    }
+
+    @After
+    fun stopServer() {
+        fake.stop()
+        app.close()
+    }
+
+    fun launch() {
+        compose.setContent { FramepageApp(app.container) }
+        compose.waitForIdle()
+    }
+
+    /** Starts the app already signed in as [account] on the fake server. */
+    fun launchSignedIn(account: FakeFramepage.Account) {
+        runBlocking {
+            val session = app.container.session
+            session.load()
+            session.setServer(fake.url)
+            val user = io.github.selfhostery.framepage.data.api.User(account.id, account.email, account.name, account.role)
+            session.signedIn(fake.url, fake.sessionFor(account), user, account.email)
+        }
+        launch()
+    }
+
+    /** Waits for [condition]; on a timeout the error shows what the screen had, to see why. */
+    fun waitFor(what: String, timeoutMs: Long, condition: () -> Boolean) {
+        try {
+            compose.waitUntil(timeoutMs) { shadowOf(Looper.getMainLooper()).idle(); condition() }
+        } catch (e: ComposeTimeoutException) {
+            val requests = fake.requests.mapIndexed { i, it -> "${fake.statuses.getOrNull(i)} ${it.method} ${it.url.encodedPath}?${it.url.encodedQuery.orEmpty()} ${it.headers["Authorization"].orEmpty()}" }.joinToString("\n")
+            throw AssertionError("$what not shown; the session: ${app.container.session.state.value}; the requests:\n$requests\nthe screen:\n" + compose.onRoot().printToString(), e)
+        }
+    }
+
+    fun waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 5_000): SemanticsNodeInteraction {
+        waitFor("text \"$text\"", timeoutMs) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+        return compose.onAllNodesWithText(text, substring = substring)[0]
+    }
+
+    fun waitForDescription(text: String, substring: Boolean = false, timeoutMs: Long = 5_000) {
+        waitFor("description \"$text\"", timeoutMs) {
+            compose.onAllNodesWithContentDescription(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    fun waitUntilGone(text: String, timeoutMs: Long = 5_000) {
+        compose.waitUntil(timeoutMs) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+    }
+
+    fun exists(text: String, substring: Boolean = false): Boolean =
+        compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+
+    fun node(text: String) = compose.onNodeWithText(text)
+
+    /** An item of the bottom bar (the closed menu has some of the same words). */
+    fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    /** A choice in a sheet, chosen by its click action (the sheet may still be sliding in). */
+    fun choose(label: String) {
+        waitFor("choice \"$label\"", 5_000) { compose.onAllNodes(option(label)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(option(label)).performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun option(label: String) = hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+}

@@ -62,18 +62,24 @@ func checkDisplayName(n string) string {
 }
 
 // checkDeviceName: the name of the device an app signs in on ("Android ·
-// Pixel 8"), required, at most deviceNameMax characters, no control
-// characters; the caller trims it first.
+// Pixel 8"), required, at most deviceNameMax characters, no control or
+// invisible format characters (Unicode Cc and Cf, such as U+200B), which
+// would make one name look like another in a list of sessions; the caller
+// trims it first.
 func checkDeviceName(n string) string {
 	switch {
 	case n == "":
 		return problemRequired
 	case utf8.RuneCountInString(n) > deviceNameMax:
 		return problemTooLong
-	case !utf8.ValidString(n) || strings.ContainsFunc(n, unicode.IsControl):
+	case !utf8.ValidString(n) || strings.ContainsFunc(n, isControlOrFormat):
 		return problemInvalid
 	}
 	return ""
+}
+
+func isControlOrFormat(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
 
 // checkPassword: 10–256 characters with a lowercase and an uppercase letter,

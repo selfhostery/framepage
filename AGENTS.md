@@ -36,11 +36,12 @@ Run from the repository root. Details: [docs/development.md](docs/development.md
 | `docker build -t framepage .` → `scripts/image-smoke-test.sh framepage` | builds the self-hosting image (`Dockerfile`) and checks that it starts and works ([self-hosting.md](docs/self-hosting.md)) |
 | `docker compose run --rm web npm run lint` / `npm run typecheck` / `npm run build` | web app checks and build (in `web/`) |
 | `docker compose -f compose.test.yaml down` → `run --rm e2e` → `down` | UI tests (Playwright) on a separate test stand; the first `down` makes sure the test server is built from the current code |
+| `docker compose -f android/compose.yaml run --rm android ./gradlew assembleDebug lintDebug testDebugUnitTest` | the Android app: debug APK, Android lint and its tests on the JVM, in Docker ([android.md](docs/android.md)) |
 | `gofmt -l .` | lists files that need formatting (must print nothing) |
 | `go vet ./...` | static checks |
 | `go test ./...` | all tests |
 
-Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`); for web changes, `npm run lint` and `npm run typecheck` pass as well (`docker compose run --rm web <command>`); the UI tests pass on a fresh test stand (`docker compose -f compose.test.yaml down`, then `docker compose -f compose.test.yaml run --rm e2e`).
+Before opening a pull request: `gofmt -l .` prints nothing, `go vet ./...` is clean and `go test ./...` passes (in Docker: `docker compose run --rm server <command>`); for web changes, `npm run lint` and `npm run typecheck` pass as well (`docker compose run --rm web <command>`); the UI tests pass on a fresh test stand (`docker compose -f compose.test.yaml down`, then `docker compose -f compose.test.yaml run --rm e2e`); for Android changes, `assembleDebug lintDebug testDebugUnitTest` passes (the command above).
 
 ## Code map
 
@@ -70,6 +71,9 @@ web/src/api/        server calls as TanStack Query hooks
 web/src/lib/        `utils.ts` (`cn()`), helpers: theme, validation, error texts, safe redirects, status texts, the context behind the toast, rating format, giving the focus back when a dialog closes (`focusReturn.ts`), copying to the clipboard also without https (`copy.ts`), the look of a menu's current item (`navStyles.ts`), marking a series' next episode with Undo (`markNext.ts`)
 web/src/assets/     TMDB's logo for the footer's attribution, as TMDB supplies it (their terms: unchanged)
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
+android/            the Android app (Kotlin, Jetpack Compose); its build environment in android/Dockerfile and android/compose.yaml; code map, decisions and plan in docs/android.md
+android/app/src/main/…/framepage/ data/ (the server's address, settings on the phone), data/api/ (Retrofit client, answer types, errors, the Bearer key), data/session/ (the session and its key sealed with the Android Keystore), platform/ (Custom Tabs, the per-app language), ui/ (screens with their ViewModels: connect, sign-in, shell, library, settings, theme)
+android/app/src/test/ the app's tests on the JVM (Robolectric for the Compose UI tests); testing/ has the fake server and the app with fakes
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 compose.plex.yaml   a throwaway test Plex for work on media servers (scripts/plex-test-media.sh fills it); docs/media-servers.md
 Dockerfile          the self-hosting image; docs/self-hosting.md and docs/compose.example.yaml are its guide, scripts/image-smoke-test.sh its check

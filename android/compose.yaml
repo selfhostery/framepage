@@ -1,0 +1,21 @@
+# Builds and tests the Android app in Docker (docs/android.md):
+#   docker compose -f android/compose.yaml run --rm android ./gradlew test
+# Gradle and its downloads are kept in the volume `gradle`, so only the first
+# run is slow.
+name: framepage-android
+
+services:
+  android:
+    build: .
+    # The developer's user, so the build output in android/ is theirs, not root's.
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      GRADLE_USER_HOME: /cache/gradle
+      HOME: /cache/home
+      ANDROID_USER_HOME: /cache/android
+    volumes:
+      - ..:/src
+      - gradle:/cache
+
+volumes:
+  gradle:

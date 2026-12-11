@@ -121,6 +121,66 @@ jobs:
       - name: Type check and build
         run: npm run build
 
+  # Whether a change touches the Android app, so its job runs only then.
+  changes:
+    name: Changed parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # The files changed by the pull request, or by the push to main; when
+      # that can't be told (a first push), the Android job runs.
+      - id: filter
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if files=$(git diff --name-only "$BASE" HEAD 2>/dev/null) \
+            && ! grep -qE '^(android/|api/openapi\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  android:
+    name: "Android: build and test"
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The same JDK as android/Dockerfile; the runner's Android SDK gets the
+      # platform the app needs from Gradle (its licenses are accepted there).
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            android/gradle/libs.versions.toml
+            android/gradle/wrapper/gradle-wrapper.properties
+            android/**/*.gradle.kts
+      # The debug APK, Android lint and the tests on the JVM (unit tests and
+      # the Compose UI tests on Robolectric, against a fake server).
+      - name: Build, lint and test
+        run: ./gradlew --console=plain assembleDebug lintDebug testDebugUnitTest
+      - name: Keep the reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          retention-days: 14
+
   e2e:
     name: UI tests
     runs-on: ubuntu-24.04
