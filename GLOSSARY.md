@@ -23,10 +23,8 @@ What sort of title it is within its type; each title type has its own set of cat
 
 Categories are set automatically and can be changed by the administrator; a category is not a genre.
 
-### Catalog
-
 **Catalog**:
-The collection of titles and persons shared by every user. It holds whatever anyone has opened or added; My list holds only what one user chose.
+The collection of titles and people on the server
 
 **Import**:
 The first fetch of a title or a person from its source, when it is not yet in the catalog
