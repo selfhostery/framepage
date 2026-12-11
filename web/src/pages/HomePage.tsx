@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
 import { useMyList, type MyListItem } from '../api/catalog'
+import { tracks, useUser } from '../api/auth'
 import { useMedia } from '../api/media'
 import { useMySeries, type SeriesListItem } from '../api/series'
 import { Poster } from '../components/Poster'
@@ -35,11 +36,20 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5'
  * Continue reading). A new user gets the first steps instead; a user with a
  * list but nothing in progress, a short note.
  */
+/** A type the user turned off: an empty list that is never asked for. */
+const OFF = { data: { items: [] as never[], total: 0 }, isSuccess: true, isPending: false, isError: false, error: null }
+
 function Home() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const movies = useMyList(locale, 'watching', 'activity')
-  const series = useMySeries(locale, 'watching', 'activity')
+  const user = useUser()
+  const showMovies = tracks(user, 'movie')
+  const showSeries = tracks(user, 'series')
+  const movieList = useMyList(locale, 'watching', 'activity', 'all', 'any', showMovies)
+  const seriesList = useMySeries(locale, 'watching', 'activity', 'all', 'any', showSeries)
+  // Only the types the user tracks (Settings → Tracking).
+  const movies = showMovies ? movieList : OFF
+  const series = showSeries ? seriesList : OFF
 
   // Only answers that are current: a failed refresh keeps the old data, and its block must show the error.
   const loaded = movies.isSuccess && series.isSuccess && movies.data && series.data
@@ -54,7 +64,7 @@ function Home() {
       {noList ? (
         <Welcome />
       ) : nothingStarted ? (
-        <NothingStarted />
+        <NothingStarted movies={showMovies} series={showSeries} />
       ) : (
         <section aria-labelledby="home-watching" className="flex flex-col gap-6">
           <h2 id="home-watching" tabIndex={-1} className="text-fluid-xl font-extrabold tracking-tight focus:outline-none">
@@ -262,8 +272,8 @@ function Step({ n, title, text, children }: { n: number; title: string; text: st
   )
 }
 
-/** Someone with a list but nothing they are watching right now. */
-function NothingStarted() {
+/** Someone with a list but nothing they are watching right now; links to the lists of the types they track. */
+function NothingStarted({ movies, series }: { movies: boolean; series: boolean }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="home-watching" className="flex flex-col gap-4">
@@ -273,12 +283,16 @@ function NothingStarted() {
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">
         <p className="max-w-prose text-muted">{t('home.nothingStarted')}</p>
         <div className="flex flex-wrap gap-2">
-          <Link to="/movies" className={linkButton}>
-            {t('list.title')}
-          </Link>
-          <Link to="/series" className={linkButton}>
-            {t('series.myList')}
-          </Link>
+          {movies && (
+            <Link to="/movies" className={linkButton}>
+              {t('list.title')}
+            </Link>
+          )}
+          {series && (
+            <Link to="/series" className={linkButton}>
+              {t('series.myList')}
+            </Link>
+          )}
         </div>
       </div>
     </section>

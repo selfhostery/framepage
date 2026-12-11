@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -83,7 +84,7 @@ func TestCreateUser(t *testing.T) {
 	if u.Role != RoleUser || u.Email != "anna@example.com" || u.DisplayName != "" || u.PasswordHash != "hash" || u.ID == 0 || u.CreatedAt.IsZero() {
 		t.Fatalf("unexpected user: %+v", u)
 	}
-	if got, err := s.UserByEmail(ctx, "anna@example.com"); err != nil || got != u {
+	if got, err := s.UserByEmail(ctx, "anna@example.com"); err != nil || !reflect.DeepEqual(got, u) {
 		t.Fatalf("UserByEmail: %+v %v", got, err)
 	}
 	if _, err := s.CreateUser(ctx, "anna@example.com", "other", RoleUser); !errors.Is(err, ErrEmailTaken) {
@@ -110,11 +111,11 @@ func TestUserLookups(t *testing.T) {
 		t.Fatal(err)
 	}
 	byEmail, err := s.UserByEmail(ctx, "victor@example.com")
-	if err != nil || byEmail != u {
+	if err != nil || !reflect.DeepEqual(byEmail, u) {
 		t.Fatalf("UserByEmail: %+v %v", byEmail, err)
 	}
 	byID, err := s.UserByID(ctx, u.ID)
-	if err != nil || byID != u {
+	if err != nil || !reflect.DeepEqual(byID, u) {
 		t.Fatalf("UserByID: %+v %v", byID, err)
 	}
 	if _, err := s.UserByEmail(ctx, "nobody@example.com"); !errors.Is(err, ErrNotFound) {

@@ -63,6 +63,8 @@ Six tools (three for a `read`-only token). Their names are verbs about *my list*
 | `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie on my list |
 | `remove_from_my_list` | write | destructive | Takes a movie off my list |
 
+**Tracked types.** The tools work with movies only. While the user has Movies turned off (Settings → **Tracking**), the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user has turned Movies off in Framepage (Settings → Tracking)…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's list as it was.
+
 The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the list changed in between — the movie added again in the web app — a repeated removal or change would undo that.
 
 ### Movie ids
@@ -158,7 +160,7 @@ The server must be reachable from where the assistant runs — on the same tailn
 ## Tests
 
 - **API tests** for the token endpoints, like every endpoint (`httptest`, a real SQLite database, answers checked against `api/openapi.yaml`).
-- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, and that one user's list never shows in another's.
+- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, that one user's list never shows in another's, and no tools while the user has Movies turned off (`internal/server/trackedtypes_test.go`).
 - **UI tests** for the **Access tokens** screen: create (the token is shown once), list, revoke.
 
 ## Pull requests

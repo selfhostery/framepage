@@ -1,0 +1,288 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"framepage/internal/mcptools"
+	"framepage/internal/store"
+)
+
+type trackedBody struct {
+	TrackedTypes       []string `json:"trackedTypes"`
+	TrackedTypesChosen bool     `json:"trackedTypesChosen"`
+}
+
+func tracked(t *testing.T, resp *http.Response) trackedBody {
+	t.Helper()
+	expectStatus(t, resp, http.StatusOK)
+	var b trackedBody
+	decode(t, resp, &b)
+	return b
+}
+
+// setTracked sends the user's tracked types and checks they were saved.
+func setTracked(t *testing.T, c *client, types ...string) {
+	t.Helper()
+	b := tracked(t, patchMe(t, c, map[string]any{"trackedTypes": types}))
+	if !b.TrackedTypesChosen || len(b.TrackedTypes) != len(types) {
+		t.Fatalf("tracked types %v: %+v", types, b)
+	}
+}
+
+// A new account (the first administrator, a sign-up) tracks movies and
+// series and is asked what to track; the answer replaces the set, keeps
+// at least one type and changes no one else.
+func TestTrackedTypesChoice(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	setRegistration(t, admin, true)
+	anna := env.registerUser(t, annaEmail, annaPassword)
+	for name, c := range map[string]*client{"admin": admin, "user": anna} {
+		b := tracked(t, c.do(t, http.MethodGet, "/api/me", nil))
+		if !slices.Equal(b.TrackedTypes, []string{"movie", "series"}) || b.TrackedTypesChosen {
+			t.Fatalf("%s: %+v, want movie and series, not chosen", name, b)
+		}
+	}
+
+	// The answer, unchanged, marks the choice made ("Continue").
+	b := tracked(t, patchMe(t, anna, map[string]any{"trackedTypes": []string{"series", "movie", "movie"}}))
+	if !slices.Equal(b.TrackedTypes, []string{"movie", "series"}) || !b.TrackedTypesChosen {
+		t.Fatalf("both: %+v", b)
+	}
+	b = tracked(t, patchMe(t, anna, map[string]any{"trackedTypes": []string{"series"}}))
+	if !slices.Equal(b.TrackedTypes, []string{"series"}) {
+		t.Fatalf("series only: %+v", b)
+	}
+	// Sign-in answers with it too.
+	if b := tracked(t, env.newClient().login(t, annaEmail, annaPassword)); !slices.Equal(b.TrackedTypes, []string{"series"}) || !b.TrackedTypesChosen {
+		t.Fatalf("sign-in: %+v", b)
+	}
+
+	for _, c := range []struct {
+		body any
+		want string
+	}{
+		{map[string]any{"trackedTypes": []string{}}, "required"}, // the last type stays on
+		{map[string]any{"trackedTypes": []string{"manga"}}, "not_allowed"},
+		{map[string]any{"trackedTypes": []string{"movie", "book"}}, "not_allowed"},
+		{map[string]any{"trackedTypes": []string{"films"}}, "invalid"},
+		{map[string]any{"trackedTypes": nil}, "invalid"},
+		{map[string]any{"trackedTypes": "movie"}, ""},
+	} {
+		resp := patchMe(t, anna, c.body)
+		if c.want == "" {
+			expectError(t, resp, http.StatusBadRequest, "bad_request")
+			continue
+		}
+		if e := expectValidation(t, resp); e["trackedTypes"] != c.want {
+			t.Fatalf("%v: %+v, want %s", c.body, e, c.want)
+		}
+	}
+	if b := tracked(t, anna.do(t, http.MethodGet, "/api/me", nil)); !slices.Equal(b.TrackedTypes, []string{"series"}) {
+		t.Fatalf("after the refusals: %+v", b)
+	}
+	// The administrator's own choice is untouched.
+	if b := tracked(t, admin.do(t, http.MethodGet, "/api/me", nil)); len(b.TrackedTypes) != 2 || b.TrackedTypesChosen {
+		t.Fatalf("admin: %+v", b)
+	}
+}
+
+// A type turned off leaves the user's searches and lists (and so Home, made
+// of the lists), while the administrator's catalog shows everything; turned
+// on again, the list is there as it was.
+func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
+	_, admin, user := movieEnv(t)
+	getSeries(t, user, seriesPid(95396), "en")
+	addToList(t, user, 157336, "watching", http.StatusCreated)
+	expectStatus(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": seriesPid(95396), "status": "watching"}), http.StatusCreated)
+
+	type hit struct{ ID, Type string }
+	search := func(path string) []hit {
+		t.Helper()
+		resp := user.do(t, http.MethodGet, path, nil)
+		expectStatus(t, resp, http.StatusOK)
+		var out struct{ Results []hit }
+		decode(t, resp, &out)
+		return out.Results
+	}
+	listLen := func(typ string) int {
+		t.Helper()
+		resp := user.do(t, http.MethodGet, "/api/list?type="+typ, nil)
+		expectStatus(t, resp, http.StatusOK)
+		var out struct{ Items []hit }
+		decode(t, resp, &out)
+		return len(out.Items)
+	}
+
+	setTracked(t, user, "movie")
+	if got := search("/api/search?q=severance"); len(got) != 0 {
+		t.Fatalf("catalog, all, series off: %+v", got)
+	}
+	if got := search("/api/search/tmdb?q=simpsons"); len(got) != 0 {
+		t.Fatalf("TMDB, all, series off: %+v", got)
+	}
+	if got := search("/api/search/tmdb?q=inter"); len(got) == 0 || slices.ContainsFunc(got, func(h hit) bool { return h.Type != "movie" }) {
+		t.Fatalf("TMDB, all, movies only: %+v", got)
+	}
+	for _, path := range []string{"/api/search?q=severance&type=series", "/api/search/tmdb?q=simpsons&type=series", "/api/list?type=series",
+		"/api/me/media/suggestions?type=series"} {
+		if e := expectValidation(t, user.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
+			t.Fatalf("%s: %+v", path, e)
+		}
+	}
+	if n := listLen("movie"); n != 1 {
+		t.Fatalf("movies: %d", n)
+	}
+
+	setTracked(t, user, "series")
+	if got := search("/api/search?q=interstellar"); len(got) != 0 {
+		t.Fatalf("catalog, all, movies off: %+v", got)
+	}
+	if got := search("/api/search?q=severance"); len(got) != 1 || got[0].Type != "series" {
+		t.Fatalf("catalog, all, series only: %+v", got)
+	}
+	// Without type the list is of movies: turned off too.
+	for _, path := range []string{"/api/list", "/api/list?type=movie", "/api/search?q=x&type=movie"} {
+		if e := expectValidation(t, user.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
+			t.Fatalf("%s: %+v", path, e)
+		}
+	}
+	// The administrator's catalog doesn't depend on anyone's choice, the
+	// administrator's own included.
+	setTracked(t, admin, "series")
+	if b := adminCatalog(t, admin, ""); b.Total == 0 {
+		t.Fatalf("admin catalog of movies: %+v", b)
+	}
+
+	// On again: the list as it was.
+	setTracked(t, user, "movie", "series")
+	if n, m := listLen("movie"), listLen("series"); n != 1 || m != 1 {
+		t.Fatalf("back on: movies %d, series %d", n, m)
+	}
+	if got := search("/api/search?q=severance"); len(got) != 1 {
+		t.Fatalf("back on: %+v", got)
+	}
+}
+
+// Plex's suggestions of a type the user turned off are not listed, counted
+// or answered, and the bell doesn't count them; they wait for the type to
+// come back.
+func TestTrackedTypesFilterSuggestions(t *testing.T) {
+	env, _, user := movieEnv(t)
+	ctx := context.Background()
+	getSeries(t, user, seriesPid(95396), "en")
+	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
+	me := getMe(t, user)
+	for _, pid := range []string{pidOf(157336), seriesPid(95396)} {
+		title, err := env.store.TitleByPublicID(ctx, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.store.SaveSuggestion(ctx, store.SuggestionWrite{UserID: me.ID, TitleID: title.ID, Kind: store.SuggestList,
+			Proposal: &store.Suggestion{Status: "watching"}, EventAt: env.now().Add(-time.Hour), Create: true}, env.now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type page struct {
+		AsOf  time.Time `json:"asOf"`
+		Total int       `json:"total"`
+		Items []struct {
+			ID      int64 `json:"id"`
+			Version int   `json:"version"`
+			Title   struct {
+				Type string `json:"type"`
+			} `json:"title"`
+		} `json:"items"`
+	}
+	read := func() (page, int) {
+		t.Helper()
+		resp := user.do(t, http.MethodGet, "/api/me/media/suggestions", nil)
+		expectStatus(t, resp, http.StatusOK)
+		var p page
+		decode(t, resp, &p)
+		resp = user.do(t, http.MethodGet, "/api/me/notifications", nil)
+		expectStatus(t, resp, http.StatusOK)
+		var bell struct {
+			Count int `json:"count"`
+		}
+		decode(t, resp, &bell)
+		return p, bell.Count
+	}
+	all, count := read()
+	if all.Total != 2 || len(all.Items) != 2 || count != 2 {
+		t.Fatalf("both types: total %d, items %d, bell %d", all.Total, len(all.Items), count)
+	}
+	var seriesRef map[string]any
+	for _, it := range all.Items {
+		if it.Title.Type == "series" {
+			seriesRef = map[string]any{"id": it.ID, "version": it.Version}
+		}
+	}
+
+	setTracked(t, user, "movie")
+	p, count := read()
+	if p.Total != 1 || len(p.Items) != 1 || p.Items[0].Title.Type != "movie" || count != 1 {
+		t.Fatalf("series off: %+v, bell %d", p, count)
+	}
+	// Accepting the hidden one does nothing; declining the rest leaves it.
+	resp := user.do(t, http.MethodPost, "/api/me/media/suggestions/apply", map[string]any{
+		"accept": []any{seriesRef}, "declineRest": true, "asOf": p.AsOf})
+	expectStatus(t, resp, http.StatusOK)
+	var res struct {
+		Added    int `json:"added"`
+		Declined int `json:"declined"`
+		Skipped  []struct {
+			Reason string `json:"reason"`
+		} `json:"skipped"`
+	}
+	decode(t, resp, &res)
+	if res.Added != 0 || res.Declined != 1 || len(res.Skipped) != 1 || res.Skipped[0].Reason != "changed" {
+		t.Fatalf("apply: %+v", res)
+	}
+
+	setTracked(t, user, "movie", "series")
+	p, count = read()
+	if p.Total != 1 || len(p.Items) != 1 || p.Items[0].Title.Type != "series" || count != 1 {
+		t.Fatalf("series back: %+v, bell %d", p, count)
+	}
+}
+
+// The MCP tools are about movies only: while the user doesn't track movies
+// there are none, and the assistant is told why. The choice is read on
+// every request, so turning movies on brings them back at once.
+func TestMCPWithoutMovies(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
+	count := func() int {
+		t.Helper()
+		res, err := s.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(res.Tools)
+	}
+	if n := count(); n != 6 {
+		t.Fatalf("movies on: %d tools", n)
+	}
+	setTracked(t, anna, "series")
+	if n := count(); n != 0 {
+		t.Fatalf("movies off: %d tools", n)
+	}
+	if _, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "search_movies", Arguments: map[string]any{"query": "inter"}}); err == nil {
+		t.Fatal("search_movies with movies off: want an error")
+	}
+	fresh := connectMCP(t, env, newMCPToken(t, anna, "read"))
+	if got := fresh.InitializeResult().Instructions; got != mcptools.MoviesOff {
+		t.Fatalf("instructions: %q", got)
+	}
+	setTracked(t, anna, "movie", "series")
+	if n := count(); n != 6 {
+		t.Fatalf("movies back: %d tools", n)
+	}
+}

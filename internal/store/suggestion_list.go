@@ -32,10 +32,29 @@ var SuggestionGroups = []string{GroupAdd, GroupStatus, GroupEpisodes, GroupRatin
 const suggestionGroupSQL = `CASE WHEN g.kind = 'rating' THEN 'rating' WHEN e.status IS NULL THEN 'add'
 	WHEN json_array_length(g.proposal, '$.episodes') > 0 THEN 'episodes' ELSE 'status' END`
 
+// ofTypes is a condition that the title col names is of one of the types
+// (the user's tracked types), with its arguments; "" for nil (every type).
+// A suggestion of a type the user turned off stays, unseen, until the type
+// is turned on again.
+func ofTypes(col string, types []string) (string, []any) {
+	if types == nil {
+		return "", nil
+	}
+	args := make([]any, len(types))
+	marks := make([]string, len(types))
+	for i, t := range types {
+		args[i], marks[i] = t, "?"
+	}
+	return ` AND ` + col + ` IN (SELECT id FROM titles WHERE type IN (` + strings.Join(marks, ",") + `))`, args
+}
+
 // SuggestionFilter narrows the sync screen's list.
 type SuggestionFilter struct {
 	// AsOf: only the suggestions opened at or before it.
 	AsOf time.Time
+	// Types are the user's tracked types: suggestions of other types are
+	// left out of the page and its counts. nil: every type.
+	Types []string
 	// Type is "movie" or "series"; "" for both.
 	Type string
 	// ServerID: only the suggestions whose newest event happened on that
@@ -115,8 +134,10 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 	if p.Reading {
 		return p, tx.Commit()
 	}
+	typesCond, typesArgs := ofTypes("title_id", f.Types)
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(DISTINCT title_id) FROM media_suggestions
-		WHERE user_id = ? AND state = 'open' AND created_at <= ?`, userID, asOf).Scan(&p.Total, &p.Titles); err != nil {
+		WHERE user_id = ? AND state = 'open' AND created_at <= ?`+typesCond,
+		append([]any{userID, asOf}, typesArgs...)...).Scan(&p.Total, &p.Titles); err != nil {
 		return p, fmt.Errorf("suggestions count: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM notifications
@@ -128,6 +149,10 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 		LEFT JOIN list_entries e ON e.user_id = g.user_id AND e.title_id = g.title_id
 		WHERE g.user_id = ? AND g.state = 'open' AND g.created_at <= ?`
 	args := []any{userID, asOf}
+	if cond, targs := ofTypes("g.title_id", f.Types); cond != "" {
+		from += cond
+		args = append(args, targs...)
+	}
 	if f.Type != "" {
 		from += ` AND t.type = ?`
 		args = append(args, f.Type)
@@ -316,9 +341,11 @@ func episodeNumbers(ctx context.Context, tx *sql.Tx, rows []SuggestionRow, sids 
 // open suggestions the screen showed (opened at or before asOf and not
 // changed since) that are not among keep, and marks the first connection's
 // notification done. It answers the titles it declined something of.
-func declineRest(ctx context.Context, tx *sql.Tx, userID int64, asOf time.Time, keep map[int64]bool, now time.Time) (int, []int64, error) {
+func declineRest(ctx context.Context, tx *sql.Tx, userID int64, types []string, asOf time.Time, keep map[int64]bool, now time.Time) (int, []int64, error) {
+	cond, targs := ofTypes("title_id", types)
 	rows, err := tx.QueryContext(ctx, `SELECT id, title_id FROM media_suggestions
-		WHERE user_id = ? AND state = 'open' AND created_at <= ? AND updated_at <= ?`, userID, formatTime(asOf), formatTime(asOf))
+		WHERE user_id = ? AND state = 'open' AND created_at <= ? AND updated_at <= ?`+cond,
+		append([]any{userID, formatTime(asOf), formatTime(asOf)}, targs...)...)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -353,10 +380,11 @@ func declineRest(ctx context.Context, tx *sql.Tx, userID int64, asOf time.Time, 
 // user decided all it brought: Sync or Decline all on a screen read as of
 // asOf (all: only a notice the screen knew, written by then), or nothing
 // open is left (every notice).
-func finishSyncReady(ctx context.Context, tx *sql.Tx, userID int64, all bool, asOf, now time.Time) error {
+func finishSyncReady(ctx context.Context, tx *sql.Tx, userID int64, types []string, all bool, asOf, now time.Time) error {
 	var open bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE user_id = ? AND state = 'open')`,
-		userID).Scan(&open); err != nil {
+	cond, targs := ofTypes("title_id", types)
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE user_id = ? AND state = 'open'`+cond+`)`,
+		append([]any{userID}, targs...)...).Scan(&open); err != nil {
 		return err
 	}
 	if open && !all {

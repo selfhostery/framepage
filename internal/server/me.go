@@ -45,14 +45,70 @@ func (o optString) ptr() *string {
 	return &v
 }
 
+// optStrings is a list of strings that may be left out; an explicit null is
+// told from "not sent" (refused, like optString).
+type optStrings struct {
+	set, null bool
+	value     []string
+}
+
+func (o *optStrings) UnmarshalJSON(b []byte) error {
+	o.set = true
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		o.null = true
+		return nil
+	}
+	return json.Unmarshal(b, &o.value)
+}
+
+// comingTypes are the types of titles that are planned but can't be tracked
+// yet: asking for one is not_allowed rather than invalid.
+var comingTypes = []string{"manga", "book"}
+
+// checkTrackedTypes validates the tracked types sent: at least one, each a
+// type that can be tracked today. It answers them once each, in
+// store.TitleTypes' order, and the problem ("" when none).
+func checkTrackedTypes(o optStrings) ([]string, string) {
+	if o.null {
+		return nil, problemInvalid
+	}
+	if len(o.value) == 0 {
+		return nil, problemRequired // the last type can't be turned off
+	}
+	problem := ""
+	for _, typ := range o.value {
+		switch {
+		case slices.Contains(store.TitleTypes, typ):
+		case slices.Contains(comingTypes, typ):
+			if problem == "" {
+				problem = problemNotAllowed
+			}
+		default:
+			problem = problemInvalid
+		}
+	}
+	if problem != "" {
+		return nil, problem
+	}
+	var types []string
+	for _, typ := range store.TitleTypes {
+		if slices.Contains(o.value, typ) {
+			types = append(types, typ)
+		}
+	}
+	return types, ""
+}
+
 type updateMeRequest struct {
 	// DisplayName: "" clears it (the UI then shows the e-mail).
 	DisplayName optString `json:"displayName"`
 	Locale      optString `json:"locale"`
 	Theme       optString `json:"theme"`
+	// TrackedTypes replace the user's tracked types and mark the choice made.
+	TrackedTypes optStrings `json:"trackedTypes"`
 }
 
-// PATCH /api/me {displayName?, locale?, theme?} → 200 user.
+// PATCH /api/me {displayName?, locale?, theme?, trackedTypes?} → 200 user.
 // Only the fields sent are changed.
 func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
@@ -78,7 +134,13 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	if th := req.Theme.ptr(); th != nil && !slices.Contains(supportedThemes, *th) {
 		p.add("theme", problemInvalid)
 	}
-	if !req.DisplayName.set && !req.Locale.set && !req.Theme.set {
+	var tracked []string
+	if req.TrackedTypes.set {
+		var problem string
+		tracked, problem = checkTrackedTypes(req.TrackedTypes)
+		p.add("trackedTypes", problem)
+	}
+	if !req.DisplayName.set && !req.Locale.set && !req.Theme.set && !req.TrackedTypes.set {
 		p.add("body", problemRequired)
 	}
 	if len(p) > 0 {
@@ -86,7 +148,7 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := s.Store.UpdateProfile(r.Context(), u.ID, store.Profile{
-		DisplayName: name, Locale: req.Locale.ptr(), Theme: req.Theme.ptr(),
+		DisplayName: name, Locale: req.Locale.ptr(), Theme: req.Theme.ptr(), TrackedTypes: tracked,
 	})
 	if err != nil {
 		s.internalError(w, r, err)

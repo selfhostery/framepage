@@ -2,13 +2,14 @@ import { useState, type ChangeEvent, type ComponentType, type FormEvent } from '
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
-import { ChevronLeft, ChevronRight, HardDrive, Plug, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
-import { useShownPreferences, useUpdateMe, type User } from '../api/auth'
+import { ChevronLeft, ChevronRight, HardDrive, Layers, Plug, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
+import { useShownPreferences, useUpdateMe, type TrackedType, type User } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { MediaServersSection } from '../components/MediaServersSection'
 import { PasswordSection } from '../components/PasswordSection'
 import { TokensSection } from '../components/TokensSection'
+import { TrackedTypesPicker } from '../components/TrackedTypesPicker'
 import { FormError } from '../components/ui/FormError'
 import { TextField } from '../components/ui/TextField'
 import { LANGUAGE_NAMES, LANGUAGES, currentLanguage, type Language } from '../i18n'
@@ -32,6 +33,7 @@ const isLanguage = (v: string): v is Language => LANGUAGES.some((l) => l === v)
 const SECTIONS = [
   { path: '/settings/profile', label: 'settings.section.profile', icon: UserRound },
   { path: '/settings/preferences', label: 'settings.section.preferences', icon: SlidersHorizontal },
+  { path: '/settings/tracking', label: 'settings.section.tracking', icon: Layers },
   { path: '/settings/security', label: 'settings.section.security', icon: ShieldCheck },
   { path: '/settings/media', label: 'settings.section.media', icon: HardDrive },
   { path: '/settings/api', label: 'settings.section.api', icon: Plug },
@@ -48,7 +50,7 @@ interface FromList {
 
 /**
  * /settings: the user's own settings, in sections (Profile, Preferences,
- * Security, Media servers, API & MCP), each at its own address under
+ * Tracking, Security, Media servers, API & MCP), each at its own address under
  * /settings. Wide: the sections' menu on the left, the chosen one on the
  * right (/settings opens Profile). Narrow: /settings is the list of sections,
  * and a section has a way back to it.
@@ -336,6 +338,46 @@ export function PreferencesSection({ user }: { user: User }) {
           ))}
         </div>
       </fieldset>
+    </section>
+  )
+}
+
+/**
+ * Settings → Tracking: the types of titles the user tracks, saved at once.
+ * The last type that is on can't be turned off.
+ */
+export function TrackingSection({ user }: { user: User }) {
+  const { t } = useTranslation()
+  const [outcome, setOutcome] = useState<{ error: unknown } | 'saved' | null>(null)
+  // The latest choice shows at once, also while it is being saved; a failed
+  // save drops back to what the account has.
+  const [choice, setChoice] = useState<TrackedType[] | null>(null)
+  const update = useUpdateMe(user, {
+    onSaved: () => setOutcome((o) => (o && o !== 'saved' ? o : 'saved')),
+    onFailed: (error) => {
+      setOutcome({ error })
+      setChoice(null)
+    },
+  })
+  const types = choice ?? user.trackedTypes
+  return (
+    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-tracking">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id="settings-tracking" className="text-lg font-bold">
+          {t('settings.tracking')}
+        </h2>
+        <Saved show={outcome === 'saved' && !update.isPending} />
+      </div>
+      <p className="max-w-prose text-sm text-muted">{t('settings.trackingHint')}</p>
+      <FormError>{outcome && outcome !== 'saved' ? errorMessage(t, outcome.error) : null}</FormError>
+      <TrackedTypesPicker
+        value={types}
+        onChange={(next) => {
+          setOutcome(null)
+          setChoice(next)
+          update.save({ trackedTypes: next })
+        }}
+      />
     </section>
   )
 }

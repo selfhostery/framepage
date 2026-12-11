@@ -164,7 +164,7 @@ func TestSpecCheckCatchesMismatches(t *testing.T) {
 		{"missing preferences", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin"}`, false},
 		{"unknown theme", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":null,"theme":"neon"}}`, false},
 		{"unknown locale", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":"de","theme":"dark"}}`, false},
-		{"null locale", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":null,"theme":"dark"}}`, true},
+		{"null locale", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":null,"theme":"dark"},"trackedTypes":["movie"],"trackedTypesChosen":true}`, true},
 		{"undocumented status", "GET", "/api/health", 418, `{"error":{"code":"teapot","message":"x"}}`, false},
 		{"undocumented 304", "GET", "/api/health", 304, ``, false},
 		{"undocumented redirect", "GET", "/api/health", 307, ``, false},

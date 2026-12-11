@@ -19,7 +19,8 @@ import { Search } from 'lucide-react'
  * field as one list: the catalog's matches at once (my list first), then
  * titles found elsewhere a moment later, added below so nothing already shown
  * moves. Above them, All · Movies · Series narrows the search to one type
- * (kept while the app is open). People don't see where a title comes from;
+ * (kept while the app is open); a user who tracks one type has no choice to make
+ * (Settings → Tracking). People don't see where a title comes from;
  * opening one's page puts it in the catalog. A result opens its page (a click or Enter). Without a TMDB key only the catalog is searched (the administrator is told).
  */
 export function SearchBox({ user }: { user: User }) {
@@ -28,7 +29,11 @@ export function SearchBox({ user }: { user: User }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
-  const [type, setType] = useState<SearchType>('all')
+  const [chosenType, setType] = useState<SearchType>('all')
+  // Only the types the user tracks: with one, there is nothing to choose (the
+  // server searches just that one); a type turned off meanwhile falls back to All.
+  const single = user.trackedTypes.length === 1 ? user.trackedTypes[0] : null
+  const type: SearchType = chosenType === 'all' || user.trackedTypes.includes(chosenType) ? chosenType : 'all'
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // On a phone the field is narrow (the logo and the avatar share the bar): a short hint fits whole.
@@ -138,7 +143,7 @@ export function SearchBox({ user }: { user: User }) {
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
         aria-label={t('search.label')}
-        placeholder={t(phone ? 'search.placeholderShort' : 'search.placeholder')}
+        placeholder={t(phone ? 'search.placeholderShort' : single === 'movie' ? 'search.placeholderMovies' : single === 'series' ? 'search.placeholderSeries' : 'search.placeholder')}
         autoComplete="off"
         value={q}
         onChange={(e) => {
@@ -162,14 +167,16 @@ export function SearchBox({ user }: { user: User }) {
       {open && q.trim() && (
         <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] max-[600px]:inset-x-2 overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl">
           {/* Beside the listbox, not in it: a listbox holds only options. */}
-          <TypeSwitch
-            value={type}
-            onChange={(v) => {
-              setType(v)
-              setActive(-1)
-              inputRef.current?.focus()
-            }}
-          />
+          {!single && (
+            <TypeSwitch
+              value={type}
+              onChange={(v) => {
+                setType(v)
+                setActive(-1)
+                inputRef.current?.focus()
+              }}
+            />
+          )}
           <div id="search-results" role="listbox" aria-label={t('search.results')}>
             {rows.map((m, i) => (
               <ResultRow key={m.id} movie={m} active={i === activeIndex} id={`search-row-${i}`} onOpen={(e) => {

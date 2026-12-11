@@ -253,7 +253,18 @@ export const ACCOUNT_KEYS = [
   'homeUndoFails',
   'homeKeyboard',
   'homeKeyboardLast',
+  // tracking.spec.ts: the tracked types. The first two haven't answered "What
+  // do you want to track?" yet (UNCHOSEN_KEYS); the others change their own choice.
+  'trackStep',
+  'trackStepPhone',
+  'trackSeriesOff',
+  'trackMoviesOff',
+  'trackLastType',
+  'trackPhone',
 ] as const
+
+/** Accounts global.setup.ts leaves at "What do you want to track?"; every other one has answered it. */
+export const UNCHOSEN_KEYS: readonly AccountKey[] = ['trackStep', 'trackStepPhone']
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
 

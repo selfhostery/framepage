@@ -569,6 +569,10 @@ type SuggestionAnswers struct {
 	// "Decline all", and Sync on the first connection).
 	DeclineRest bool
 	AsOf        time.Time
+	// Types are the user's tracked types: a suggestion of another type is
+	// neither accepted nor declined (SkipChanged), nor counted as open for
+	// the first connection's notification. nil: every type.
+	Types []string
 }
 
 // ApplySuggestions applies the user's answers in one transaction: the
@@ -595,9 +599,11 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 	skip := func(id int64, reason string) {
 		res.Skipped = append(res.Skipped, SkippedSuggestion{ID: id, Reason: reason})
 	}
+	typesCond, typesArgs := ofTypes("g.title_id", a.Types)
 	load := func(ref SuggestionRef) (Suggestion, bool, error) {
 		sg, err := scanSuggestion(tx.QueryRowContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
-			WHERE g.id = ? AND g.user_id = ? AND g.state = 'open' AND g.version = ?`, ref.ID, userID, ref.Version))
+			WHERE g.id = ? AND g.user_id = ? AND g.state = 'open' AND g.version = ?`+typesCond,
+			append([]any{ref.ID, userID, ref.Version}, typesArgs...)...))
 		if errors.Is(err, ErrNotFound) {
 			skip(ref.ID, SkipChanged)
 			return sg, false, nil
@@ -681,7 +687,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 		for _, ref := range accept {
 			keep[ref.ID] = true
 		}
-		n, titles, err := declineRest(ctx, tx, userID, a.AsOf, keep, now)
+		n, titles, err := declineRest(ctx, tx, userID, a.Types, a.AsOf, keep, now)
 		if err != nil {
 			return res, err
 		}
@@ -690,7 +696,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			touched[id] = true
 		}
 	}
-	if err := finishSyncReady(ctx, tx, userID, a.DeclineRest, a.AsOf, now); err != nil {
+	if err := finishSyncReady(ctx, tx, userID, a.Types, a.DeclineRest, a.AsOf, now); err != nil {
 		return res, err
 	}
 	for id := range touched {
@@ -765,14 +771,17 @@ type Bell struct {
 	Notifications    []Notification
 }
 
-// BellOf reads what waits for the user, with up to limit titles.
-func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, error) {
+// BellOf reads what waits for the user, with up to limit titles of the
+// types (the user's tracked types; nil: every type).
+func (s *Store) BellOf(ctx context.Context, userID int64, types []string, limit int) (Bell, error) {
 	var b Bell
 	// The count and the newest titles in one statement: one snapshot.
 	// An account read for the first time holds them: they come all together.
+	cond, targs := ofTypes("title_id", types)
+	args := append(append([]any{userID, userID}, targs...), limit)
 	rows, err := s.db.QueryContext(ctx, `SELECT title_id, COUNT(*) OVER () FROM media_suggestions WHERE user_id = ? AND state = 'open'
-		AND NOT `+firstReadingSQL+`
-		GROUP BY title_id ORDER BY MAX(updated_at) DESC, title_id DESC LIMIT ?`, userID, userID, limit)
+		AND NOT `+firstReadingSQL+cond+`
+		GROUP BY title_id ORDER BY MAX(updated_at) DESC, title_id DESC LIMIT ?`, args...)
 	if err != nil {
 		return b, err
 	}

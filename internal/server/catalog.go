@@ -52,12 +52,20 @@ type tmdbResultJSON struct {
 }
 
 // searchType reads ?type= of a search: all (also when missing), movie or
-// series; false (and a 422 written) for anything else.
-func searchType(w http.ResponseWriter, r *http.Request) (string, bool) {
+// series; false (and a 422 written) for anything else, and not_allowed for
+// a type the user doesn't track. "all" is every type the user tracks.
+func searchType(w http.ResponseWriter, r *http.Request, u store.User) (string, bool) {
 	switch typ := r.URL.Query().Get("type"); typ {
 	case "", "all":
+		if len(u.TrackedTypes) == 1 {
+			return u.TrackedTypes[0], true
+		}
 		return catalog.SearchAll, true
 	case catalog.SearchMovies, catalog.SearchSeries:
+		if !u.Tracks(typ) {
+			writeValidation(w, problems{"type": problemNotAllowed})
+			return "", false
+		}
 		return typ, true
 	default:
 		writeValidation(w, problems{"type": problemInvalid})
@@ -429,7 +437,7 @@ func (s *server) writeTMDBError(w http.ResponseWriter, err error) bool {
 // from the shared catalog; the user's own titles come first and carry their status.
 func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	typ, ok := searchType(w, r)
+	typ, ok := searchType(w, r, u)
 	if !ok {
 		return
 	}
@@ -454,7 +462,7 @@ func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 // Every result carries its public id, in the catalog or not (and status if in the list).
 func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	typ, ok := searchType(w, r)
+	typ, ok := searchType(w, r, u)
 	if !ok {
 		return
 	}
@@ -627,6 +635,9 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	if opts.Type != store.TitleTypeMovie && opts.Type != store.TitleTypeSeries {
 		p.add("type", problemInvalid)
+	} else if !u.Tracks(opts.Type) {
+		// A type the user turned off: its list is kept, but not shown.
+		p.add("type", problemNotAllowed)
 	} else if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.StatusesFor(opts.Type), opts.Status) {
 		p.add("status", problemInvalid)
 	}

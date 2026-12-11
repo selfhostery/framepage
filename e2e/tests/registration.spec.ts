@@ -62,6 +62,9 @@ test.describe('administrator and visitors, on the real switch', () => {
     await fillAccountForm(page, VISITOR.email.toUpperCase(), VISITOR.password)
     await page.getByRole('button', { name: 'Register' }).click()
 
+    // First the question what to track (tracking.spec.ts tries its choices), then the app.
+    await expect(page.getByRole('heading', { name: 'What do you want to track?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue' }).click()
     await expect(start(page)).toBeVisible()
     await expect(page).toHaveURL('/')
     await page.getByRole('button', { name: 'Account menu' }).click()

@@ -42,6 +42,10 @@ _Avoid_: dashboard, start page
 The part of Home with the Titles whose Status is Watching, a Series with its next Episode. Books and manga would get a Continue reading of their own.\
 _Avoid_: in progress, recently watched
 
+**Tracked types**:
+The types of Titles a User keeps track of, chosen in Settings → **Tracking** and asked once before anything else ("What do you want to track?"). A type that is not tracked is hidden from that User everywhere — the navigation, search, Home, Suggestions and the bell, the AI assistants' tools — but nothing of theirs is deleted: tracked again, it is all there. At least one type is always tracked; a type Framepage adds later starts not tracked. The Administrator's screens of the Catalog don't depend on it.\
+_Avoid_: library (that is a Media server library; also not a synonym of My list), sections, enabled types
+
 **List entry**:
 A User's own data about a Title from the Catalog: its status and the User's rating. My list is made of List entries.\
 _Avoid_: list item, record

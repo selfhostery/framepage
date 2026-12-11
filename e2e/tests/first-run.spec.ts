@@ -7,7 +7,7 @@ import { fillAccountForm } from './fixtures'
 // real one has its administrator by now (and it can only be created once).
 test.use({ storageState: SIGNED_OUT })
 
-const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' } }
+const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' }, trackedTypes: ['movie', 'series'], trackedTypesChosen: false }
 
 /**
  * The server says "needs setup" (until `state.created` is set, as a real one
@@ -125,7 +125,7 @@ test.describe(() => {
   // as signed out (which would lead back to sign-in).
   test.use({ storageState: ADMIN_STATE })
 
-test('creating the administrator signs you in and opens the app', async ({ page }) => {
+test('creating the administrator signs you in, asks what to track and opens the app', async ({ page }) => {
   let body: unknown
   const state = { created: false }
   await freshServer(
@@ -140,10 +140,20 @@ test('creating the administrator signs you in and opens the app', async ({ page 
   await page.goto('/movies/1')
   await fillAccountForm(page, 'Admin@Example.com', password)
   await createButton(page).click()
+  expect(body).toEqual({ email: 'Admin@Example.com', password: password })
 
+  // A new administrator is asked first what to track (the answer is played: the real administrator exists).
+  let answer: unknown
+  await page.route('**/api/me', (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    answer = route.request().postDataJSON()
+    return route.fulfill({ json: { ...user, trackedTypesChosen: true } })
+  })
+  await expect(page.getByRole('heading', { name: 'What do you want to track?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   await expect(page).toHaveURL('/')
-  expect(body).toEqual({ email: 'Admin@Example.com', password: password })
+  expect(answer).toEqual({ trackedTypes: ['movie', 'series'] })
   await page.getByRole('button', { name: 'Account menu' }).click()
   const menu = page.getByRole('menu')
   await expect(menu.getByText('admin@example.com', { exact: true })).toBeVisible()

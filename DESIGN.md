@@ -116,6 +116,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 - **medium:** an icon rail (~76 px) with short labels, Home first; the administration part sits under a hairline, a small **Catalog** caption over three icons (Movies, People, Series; each named *Catalog: …* for assistive technology), then Users and Server (short for Server settings) under a hairline of their own; a long label (over 9 characters, such as *Пользователи*) is set in a smaller type to stay whole; if it still does not fit it wraps inside its item, never past the highlight.
 - **compact:** a bottom bar (Home · Movies · Series · Search · Menu; Search focuses the field in the top bar); Menu opens a drawer with the navigation only.
 - **Search, every size:** the results open under the field with **All · Movies · Series** above them (a segmented control); every row has a small label with its type ("Movie", "Series"); a click or Enter on a row opens the title's page.
+- **Tracked types** (decided on 2026-12-11): a type the user turned off in Settings → Tracking has no item in the sidebar, the rail, the bottom bar (then four items) or the drawer; the search has no segmented control when one type is left, and its hint names that type (*Find a movie…*). Manga and Books stay as they are ("Soon"). Its old address (`/movies`, `/series`) shows *Series are turned off* (or *Movies…*), a line that the list is kept, and a secondary link to Settings → Tracking. The administrator's catalog doesn't change.
 
 - **Account (top bar, right corner, all sizes):** a round avatar button (36 px, 44 px touch target, `raised` ground, initials of the name, else of the e-mail); from 1024 px the short name beside it, below that the avatar alone. It opens a dropdown (`overlay`, right-aligned): name, e-mail and role small and muted, then **Settings** and, after a separator, **Sign out**. The top bar keeps the search; on a phone the brand is on the left.
 
@@ -162,9 +163,15 @@ Live action, animation, anime and documentary ([docs/title-kinds.md](docs/title-
 
 ## Settings (decided on 2026-12-10)
 
-- **Sections, in this order:** Profile (name, e-mail), Preferences (language, theme), Security (changing the password), Media servers (connecting Plex with a code, the Plex Home profile, what is not matched), API & MCP (access tokens). Each has its own address (`/settings/profile`, `/settings/preferences`, `/settings/security`, `/settings/media` with `/settings/media/unmatched`, `/settings/api`). The server's own settings stay under Administration and are not repeated here.
+- **Sections, in this order:** Profile (name, e-mail), Preferences (language, theme), Tracking (the tracked types), Security (changing the password), Media servers (connecting Plex with a code, the Plex Home profile, what is not matched), API & MCP (access tokens). Each has its own address (`/settings/profile`, `/settings/preferences`, `/settings/tracking`, `/settings/security`, `/settings/media` with `/settings/media/unmatched`, `/settings/api`). The server's own settings stay under Administration and are not repeated here.
 - **From 768 px:** the page title *Settings*, then a menu of the sections on the left (13 rem, sticky; the items look like the sidebar's: icon and label, the current one in the amber selection and `aria-current`) and the chosen section on the right. `/settings` opens Profile.
 - **Under 768 px:** `/settings` is the list of sections (one `surface` card, a row per section with its icon and a chevron, 56 px tall); a section opens on its own with a **‹ Settings** link back to the list above it (the browser's Back does the same).
+
+## What do you want to track? (decided on 2026-12-11)
+
+- **When:** once, before anything else, for an account that hasn't answered it: after sign-up, and at the first sign-in of an account made otherwise (the first administrator). It replaces every screen of the app at whatever address; Continue opens that address. Accounts that existed before were not asked.
+- **Look:** the card of the sign-in screens (`AuthLayout`) with the heading *What do you want to track?*, the types as cards with a checkbox each (two columns from 420 px, one under it): **Movies** and **TV Series** (both ticked at first; a ticked card has an amber hairline and a faint amber ground), then **Manga** and **Books** with a *Soon* pill, disabled. Under them *At least one type stays on.* (the last ticked box is disabled and described by it), *You can change this later in Settings → Tracking*, and the primary **Continue**.
+- **Settings → Tracking:** the same cards in a section with a hint (*a type you turn off is hidden everywhere…; nothing is deleted*); a change is saved at once, with *Saved* as in Preferences.
 
 ## Screens (to be redesigned in this order)
 

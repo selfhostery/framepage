@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { useUser } from '../api/auth'
 import type { TFunction } from 'i18next'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { RefreshCw, Search } from 'lucide-react'
@@ -395,6 +396,7 @@ function Filters({
   }[]
 }) {
   const { t } = useTranslation()
+  const user = useUser()
   const types = [
     [null, 'sync.all'],
     ['movie', 'sync.movies'],
@@ -405,6 +407,8 @@ function Filters({
   const shown = filters.server === null ? servers : servers.filter((s) => s.id === filters.server)
   return (
     <div className="flex flex-wrap items-center gap-2.5">
+      {/* With one tracked type (Settings → Tracking) there is nothing to choose. */}
+      {user.trackedTypes.length > 1 && (
       <div role="group" aria-label={t('sync.type')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
         {types.map(([v, label]) => (
           <button
@@ -421,6 +425,7 @@ function Filters({
           </button>
         ))}
       </div>
+      )}
       {servers.length > 0 && (
         <>
           <label className="sr-only" htmlFor="sync-server">

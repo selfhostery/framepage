@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
-import type { User } from '../api/auth'
+import { tracks, type User } from '../api/auth'
 import { cn } from '@/lib/utils'
 import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { activeNavClass } from '../lib/navStyles'
@@ -145,16 +145,21 @@ export function NavMenu({ user, touch = false, onNavigate }: { user: User; touch
       <div role="group" aria-labelledby="nav-library">
         <GroupTitle id="nav-library">{t('nav.library')}</GroupTitle>
         <ul className="space-y-0.5">
-          <li>
-            <NavItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
-              {t('nav.movies')}
-            </NavItem>
-          </li>
-          <li>
-            <NavItem to="/series" icon={Tv} active={isSeriesPath(path)} touch={touch} onNavigate={onNavigate}>
-              {t('nav.series')}
-            </NavItem>
-          </li>
+          {/* A type the user turned off (Settings → Tracking) has no item. */}
+          {tracks(user, 'movie') && (
+            <li>
+              <NavItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
+                {t('nav.movies')}
+              </NavItem>
+            </li>
+          )}
+          {tracks(user, 'series') && (
+            <li>
+              <NavItem to="/series" icon={Tv} active={isSeriesPath(path)} touch={touch} onNavigate={onNavigate}>
+                {t('nav.series')}
+              </NavItem>
+            </li>
+          )}
           {SOON.map(([key, icon]) => (
             <li key={key}>
               <SoonItem icon={icon} touch={touch}>
@@ -236,16 +241,20 @@ export function Rail({ user }: { user: User }) {
               {t('nav.home')}
             </RailItem>
           </li>
-          <li>
-            <RailItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
-              {t('nav.movies')}
-            </RailItem>
-          </li>
-          <li>
-            <RailItem to="/series" icon={Tv} active={isSeriesPath(path)} label={t('nav.series')}>
-              {t('nav.seriesShort')}
-            </RailItem>
-          </li>
+          {tracks(user, 'movie') && (
+            <li>
+              <RailItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
+                {t('nav.movies')}
+              </RailItem>
+            </li>
+          )}
+          {tracks(user, 'series') && (
+            <li>
+              <RailItem to="/series" icon={Tv} active={isSeriesPath(path)} label={t('nav.series')}>
+                {t('nav.seriesShort')}
+              </RailItem>
+            </li>
+          )}
           {soon.map(([key, I]) => (
             <li key={key}>
               <button

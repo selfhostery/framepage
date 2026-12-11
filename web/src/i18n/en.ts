@@ -954,6 +954,21 @@ export const en = {
   'bell.someServer': 'A server',
   'bell.someAccount': 'your Plex account',
   'error.plex_account_taken': 'This Plex profile is already connected to another user.',
+  'tracking.title': 'What do you want to track?',
+  'tracking.later': 'You can change this later in Settings → Tracking.',
+  'tracking.types': 'Types of titles',
+  'tracking.atLeastOne': 'At least one type stays on.',
+  'tracking.continue': 'Continue',
+  'tracking.saving': 'Saving…',
+  'settings.section.tracking': 'Tracking',
+  'settings.tracking': 'Tracking',
+  'settings.trackingHint': 'A type you turn off is hidden everywhere: the menu, search, Home and the suggestions from Plex. Nothing is deleted: turn it on again and it is all there.',
+  'tracking.offMovies': 'Movies are turned off',
+  'tracking.offSeries': 'Series are turned off',
+  'tracking.offText': 'Your list is kept. Turn them on in Settings → Tracking to see it again.',
+  'tracking.offAction': 'Open Tracking settings',
+  'search.placeholderMovies': 'Find a movie…',
+  'search.placeholderSeries': 'Find a series…',
 } as const
 
 export type MessageKey = keyof typeof en

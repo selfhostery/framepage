@@ -28,6 +28,16 @@ A native app for phones that talks to a Framepage server through the same API as
 - **Library → Movies** (My list): posters in three columns (two with a large font), the status chips with their counts, the filters by kind and by media server and the sort as on the website; pull to refresh.
 - **Settings**: the account and the server, the language, the theme, the website's pages that the app doesn't have (the password, media servers, API & MCP, and the administration for an administrator) opened in a Custom Tab, signing out, the app's version and TMDB's notice.
 
+### Tracked types (not built in the app yet)
+
+The server keeps the user's **tracked types** (GLOSSARY.md): `trackedTypes` and `trackedTypesChosen` in the user (`GET /api/me`, the sign-in's answer), changed with `PATCH /api/me` `{trackedTypes}` (at least one type; `manga` and `book` come later and start turned off). The website asks "What do you want to track?" once, before anything else, and has them in Settings → Tracking. The app does not read them yet and must, in a part of its own:
+
+- **Navigation:** the bottom bar and the menu's drawer show only the tracked types (Manga and Books stay "Soon"); Library never opens a type that is off (the section chosen last falls back to one that is on).
+- **Search:** with one type left there is no choice of type, and `type` is never a type that is off (the server answers `422` `not_allowed`; `all` already searches only the tracked types).
+- **Home:** Continue watching asks only the lists of the tracked types (`GET /api/list?type=…` of a type that is off is `422` `not_allowed`).
+- **Lists:** the same for Library → Movies and TV Series.
+- **The question and the setting:** an account with `trackedTypesChosen` false (a new one) should be asked first, as on the website, or sent there; Settings may offer the same switches, or link to the website's Tracking section like the other pages the app doesn't have.
+
 ## Plan
 
 The app is built in six parts, each one pull request (or a few small ones):
