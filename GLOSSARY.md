@@ -50,11 +50,11 @@ One sign-in to an account in a browser or in the app; it lasts until the user si
 
 ### Media servers
 
-**Media account**:
-An account on a media service such as Plex
-
 **Media server**:
 A server that holds a person's movies and series, such as a Plex Media Server. It is shared: the accounts of several users can open the same one.
+
+**Media account**:
+An account on a media service such as Plex
 
 **Media server library**:
 A section of a media server that holds one sort of files, movies or series
