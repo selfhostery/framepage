@@ -22,8 +22,9 @@ type watchBody struct {
 	Entry *struct {
 		Status string `json:"status"`
 	} `json:"entry"`
-	Progress   progressBody `json:"progress"`
-	AllWatched bool         `json:"allWatched"`
+	Progress      progressBody `json:"progress"`
+	AllWatched    bool         `json:"allWatched"`
+	NotAllWatched bool         `json:"notAllWatched"`
 }
 
 // expectValidation checks a 422 and returns its fields.
@@ -170,6 +171,20 @@ func TestTickingMovesTheStatus(t *testing.T) {
 	resp.Body.Close()
 	if got = watch(t, user, http.MethodPut, episodePath(aot, "1", "1"), nil); got.Entry.Status != "completed" || got.AllWatched {
 		t.Fatalf("completed: %s, allWatched %v", got.Entry.Status, got.AllWatched)
+	}
+	// Unticking in a Watched series leaves the status and offers Watching
+	// (notAllWatched); it is not offered to one that isn't Watched.
+	if got = watch(t, user, http.MethodDelete, episodePath(aot, "1", "1"), nil); got.Entry.Status != "completed" || !got.NotAllWatched || got.AllWatched {
+		t.Fatalf("unticked in a watched series: %s, notAllWatched %v", got.Entry.Status, got.NotAllWatched)
+	}
+	if got = watch(t, user, http.MethodDelete, episodePath(aot, "1", "1"), nil); !got.NotAllWatched {
+		t.Fatalf("still not all watched: %+v", got)
+	}
+	resp = user.do(t, http.MethodPatch, "/api/list/"+aot, map[string]any{"status": "watching"})
+	expectStatus(t, resp, http.StatusOK)
+	resp.Body.Close()
+	if got = watch(t, user, http.MethodDelete, episodePath(aot, "1", "1"), nil); got.Entry.Status != "watching" || got.NotAllWatched {
+		t.Fatalf("unticked in a series being watched: %s, notAllWatched %v", got.Entry.Status, got.NotAllWatched)
 	}
 	// A series still airing never offers it.
 	if got = watch(t, user, http.MethodPut, episodePath(id, "1", "3"), nil); got.AllWatched {

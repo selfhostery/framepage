@@ -138,6 +138,8 @@ export interface WatchResult {
   progress: Progress
   /** Ended series, every regular episode watched, status not Watched: the status is the user's to set (see useOfferWatched). */
   allWatched: boolean
+  /** Unmarked a Watched series so that not all aired episodes are watched: the status is the user's to set (see useOfferWatching). */
+  notAllWatched: boolean
 }
 
 /** What to mark: one episode, a whole season, or everything up to an episode. */

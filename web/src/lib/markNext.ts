@@ -38,6 +38,28 @@ export function useOfferWatched(seriesId: string, title: string, onAccept?: () =
 }
 
 /**
+ * After unmarking: when that left a Watched series with an aired episode
+ * unwatched, offers the status Watching in a toast (it never changes by
+ * itself). Returns whether it offered.
+ */
+export function useOfferWatching(seriesId: string, title: string) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const entry = useUpdateSeriesEntry(seriesId, locale)
+  const toast = useToast()
+  return (res: WatchResult): boolean => {
+    if (!res.notAllWatched) return false
+    toast.show(t('series.offerWatching', { title }), {
+      label: t('series.offerWatchingAction'),
+      onClick: () => {
+        entry.mutateAsync({ patch: { status: 'watching' } }).catch((err: unknown) => toast.show(t('series.offerWatchingFailed', { title, reason: seriesErrorMessage(t, err) })))
+      },
+    })
+    return true
+  }
+}
+
+/**
  * Marking a series' next episode watched, with a toast that offers to take it
  * back (the series page, its phone bar and Home). onUndo runs as Undo is
  * pressed: the toast goes away with the keyboard on it, and the caller says
@@ -50,6 +72,7 @@ export function useMarkNext(seriesId: string, title: string, opts: { onUndo?: ()
   const toast = useToast()
   const code = useEpisodeCode()
   const offer = useOfferWatched(seriesId, title, opts.onAccept)
+  const offerWatching = useOfferWatching(seriesId, title)
   return {
     pending: watch.isPending,
     error: watch.error,
@@ -58,7 +81,10 @@ export function useMarkNext(seriesId: string, title: string, opts: { onUndo?: ()
       // Undo may run after the card is gone (Home drops a series that got finished): a failure says so and offers it again.
       const undo = () => {
         opts.onUndo?.()
-        watch.mutateAsync({ target, watched: false }).catch((err: unknown) =>
+        watch
+          .mutateAsync({ target, watched: false })
+          .then((res) => offerWatching(res))
+          .catch((err: unknown) =>
           toast.show(t('series.unmarkFailed', { code: code(n), reason: seriesErrorMessage(t, err) }), { label: t('toast.undo'), onClick: undo }),
         )
       }

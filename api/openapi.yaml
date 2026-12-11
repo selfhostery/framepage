@@ -2700,7 +2700,7 @@ paths:
         `paused` or `dropped` to `watching`; it never becomes `completed` by itself:
         when every known regular episode of an ended or canceled series has aired
         and is watched, the answer has `allWatched: true` and the client offers
-        the status (`updateEntry`). Unmarking never changes the status. It never imports a
+        the status (`updateEntry`). Unmarking never changes the status either: when it leaves a `completed` series with an aired episode unwatched, the answer has `notAllWatched: true`. It never imports a
         series (`getSeries` does). Marks are private and stay when the series
         leaves the list.
       security:
@@ -2716,6 +2716,7 @@ paths:
                 entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
                 allWatched: false
+                notAllWatched: false
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
@@ -2750,6 +2751,7 @@ paths:
                 entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
                 allWatched: false
+                notAllWatched: false
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
@@ -2783,7 +2785,7 @@ paths:
         `paused` or `dropped` to `watching`; it never becomes `completed` by itself:
         when every known regular episode of an ended or canceled series has aired
         and is watched, the answer has `allWatched: true` and the client offers
-        the status (`updateEntry`). Unmarking never changes the status. It never imports a
+        the status (`updateEntry`). Unmarking never changes the status either: when it leaves a `completed` series with an aired episode unwatched, the answer has `notAllWatched: true`. It never imports a
         series (`getSeries` does). Marks are private and stay when the series
         leaves the list.
       security:
@@ -2799,6 +2801,7 @@ paths:
                 entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
                 allWatched: false
+                notAllWatched: false
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
@@ -2833,6 +2836,7 @@ paths:
                 entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
                 allWatched: false
+                notAllWatched: false
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
@@ -2863,7 +2867,7 @@ paths:
         `paused` or `dropped` to `watching`; it never becomes `completed` by itself:
         when every known regular episode of an ended or canceled series has aired
         and is watched, the answer has `allWatched: true` and the client offers
-        the status (`updateEntry`). Unmarking never changes the status. It never imports a
+        the status (`updateEntry`). Unmarking never changes the status either: when it leaves a `completed` series with an aired episode unwatched, the answer has `notAllWatched: true`. It never imports a
         series (`getSeries` does). Marks are private and stay when the series
         leaves the list.
       security:
@@ -2891,6 +2895,7 @@ paths:
                 entry: { status: watching, rating: null, addedAt: "2026-12-02T20:15:00.000Z", updatedAt: "2026-12-02T20:15:00.000Z" }
                 progress: { watched: 1, aired: 19, total: 19, upNext: { season: 1, episode: 2, name: Example episode, airDate: "2022-02-18", stillPath: null } }
                 allWatched: false
+                notAllWatched: false
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4655,7 +4660,7 @@ components:
 
     WatchResult:
       type: object
-      required: [entry, progress, allWatched]
+      required: [entry, progress, allWatched, notAllWatched]
       additionalProperties: false
       description: After marking episodes, the user's entry (it may have been created or moved to `watching`) and progress.
       properties:
@@ -4665,6 +4670,11 @@ components:
             True when the series is ended or canceled, every known regular episode has aired and is
             watched, and the status is not `completed` yet. The status is not changed: the client
             offers it to the user.
+        notAllWatched:
+          type: boolean
+          description: |
+            True after unmarking when the series is `completed` but some aired episode is not
+            watched now. The status is not changed: the client offers `watching`.
         entry:
           oneOf:
             - $ref: "#/components/schemas/Entry"

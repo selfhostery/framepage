@@ -85,6 +85,9 @@ type WatchResult struct {
 	// AllWatched: the series is over and the user has watched every regular
 	// episode, but it isn't completed (only after marking).
 	AllWatched bool
+	// NotAllWatched: the series is Watched, but after unmarking some aired
+	// episode is not (only after unmarking).
+	NotAllWatched bool
 }
 
 // SeriesProgress is the user's entry and progress for a series in the catalog.
@@ -120,7 +123,9 @@ func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (Wa
 //   - the status never becomes completed by itself: when every known regular
 //     episode of an ended or canceled series has aired and is watched,
 //     AllWatched is set and the client offers it to the user;
-//   - unmarking never changes the status.
+//   - unmarking never changes the status either: when it leaves a Watched
+//     series with an aired episode unwatched, NotAllWatched is set and the
+//     client offers Watching.
 //
 // An episode that hasn't aired can't be marked (ErrNotAired); marking a
 // season marks its aired episodes. It never imports: ErrNotFound for a series
@@ -145,7 +150,14 @@ func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string,
 			return WatchResult{}, err
 		}
 		s.resuggest(ctx, userID, titleID)
-		return s.SeriesProgress(ctx, userID, titleID)
+		res, err := s.SeriesProgress(ctx, userID, titleID)
+		if err != nil {
+			return WatchResult{}, err
+		}
+		// A Watched series that has aired episodes unwatched again stays
+		// Watched; the client offers Watching.
+		res.NotAllWatched = res.Entry != nil && res.Entry.Status == store.StatusCompleted && res.Progress.Watched < res.Progress.Aired
+		return res, nil
 	}
 	if _, err := s.Store.MarkWatched(ctx, userID, titleID, ids, now); err != nil {
 		return WatchResult{}, err

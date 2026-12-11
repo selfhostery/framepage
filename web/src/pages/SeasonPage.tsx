@@ -12,7 +12,7 @@ import { ShortPlexProgress } from '../components/WatchBits'
 import { FormError } from '../components/ui/FormError'
 import { cn } from '@/lib/utils'
 import { seriesErrorMessage } from '../lib/errors'
-import { useOfferWatched } from '../lib/markNext'
+import { useOfferWatched, useOfferWatching } from '../lib/markNext'
 import { longDate } from '../lib/format'
 import { returnFocus, useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
@@ -51,6 +51,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const locale = useLocale()
   const watch = useWatch(s.id, locale)
   const offer = useOfferWatched(s.id, s.title)
+  const offerWatching = useOfferWatching(s.id, s.title)
   const [open, setOpen] = useState<Episode | null>(null)
   const aired = season.episodes.filter((e) => hasAired(e.airDate))
   const allWatched = aired.length > 0 && aired.every((e) => e.watchedAt)
@@ -61,7 +62,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
     if (!stale)
       watch
         .mutateAsync({ target, watched })
-        .then((res) => watched && offer(res))
+        .then((res) => (watched ? offer(res) : offerWatching(res)))
         .catch(() => {})
   }
 

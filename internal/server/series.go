@@ -301,6 +301,9 @@ type watchResultJSON struct {
 	// AllWatched: the series is over and every episode is watched, but its
 	// status is not Watched yet; the client offers it.
 	AllWatched bool `json:"allWatched"`
+	// NotAllWatched: the series is Watched, but not every aired episode is
+	// after unmarking; the client offers Watching.
+	NotAllWatched bool `json:"notAllWatched"`
 }
 
 // writeWatch marks or unmarks the target and answers with the result.
@@ -325,7 +328,7 @@ func (s *server) writeWatch(w http.ResponseWriter, r *http.Request, tgt catalog.
 	if len(res.Episodes) > 0 {
 		next = &res.Episodes[0]
 	}
-	writeJSON(w, http.StatusOK, watchResultJSON{Entry: optEntryJSON(res.Entry), Progress: toProgressJSON(res.Progress, next, langOf(r)), AllWatched: res.AllWatched})
+	writeJSON(w, http.StatusOK, watchResultJSON{Entry: optEntryJSON(res.Entry), Progress: toProgressJSON(res.Progress, next, langOf(r)), AllWatched: res.AllWatched, NotAllWatched: res.NotAllWatched})
 }
 
 // numberParam reads a season or episode number from the address; -1 when it

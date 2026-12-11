@@ -301,3 +301,31 @@ test('the last episode of a finished series offers Watched on its page and on it
   await expect(offer).toBeHidden()
   await expect.poll(status).toBe('completed')
 })
+
+test('unticking in a Watched series offers Watching; ignored it stays Watched, accepted it is Watching', async ({ page }) => {
+  await signInAs(page, 'seriesBack')
+  await page.request.patch('/api/me', { data: { locale: 'en' } })
+  const id = seriesPath(TITAN).replace('/series/', '')
+  const status = async () => ((await (await page.request.get(`/api/series/${id}?lang=en`)).json()) as { entry: { status: string } }).entry.status
+  const offer = page.getByRole('status').filter({ hasText: 'Not all episodes are watched now. Mark Attack on Titan as Watching?' })
+  // Watched, every episode ticked (opening the page imports the series first).
+  await page.goto(seriesPath(TITAN))
+  await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
+  expect((await page.request.put(`/api/series/${id}/seasons/1/watched`, { headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
+  expect((await page.request.patch(`/api/list/${id}`, { data: { status: 'completed' }, headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
+
+  await page.goto(`${seriesPath(TITAN)}/seasons/1`)
+  await page.getByRole('button', { name: 'Unmark season' }).click()
+  await expect(offer).toBeVisible()
+  expect(await status()).toBe('completed')
+  await page.reload()
+  expect(await status()).toBe('completed')
+
+  // Ticking again and unticking one episode; Mark watching sets the status.
+  await page.getByRole('button', { name: 'Mark season watched' }).click()
+  await tick(page, 'S1 E1').click()
+  await expect(offer).toBeVisible()
+  await offer.getByRole('button', { name: 'Mark watching' }).click()
+  await expect(offer).toBeHidden()
+  await expect.poll(status).toBe('watching')
+})
