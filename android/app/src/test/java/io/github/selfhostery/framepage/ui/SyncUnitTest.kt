@@ -127,4 +127,26 @@ class SyncUnitTest {
         c.listChanges.changed("m1", null)
         awaitUntil { fake.requests.count { it.url.encodedPath == "/api/me/notifications" } > before }
     }
+
+    @Test
+    fun moreAnswersThanTheServerTakesGoInSeveralRequests() {
+        signIn()
+        fake.suggestionsFirst = true
+        fake.suggestionsPageSize = 6000
+        for (i in 1..5001) {
+            fake.catalog += Title("x$i", "Title $i", 2000)
+            fake.suggestions += FakeSuggestion(i.toLong(), "x$i", "list", status = "completed")
+        }
+        val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges, c.bell)
+        awaitUntil(20_000) { vm.state.value.complete && vm.state.value.rows.size == 5001 }
+        vm.selectAll()
+        vm.sync()
+        awaitUntil(20_000) { fake.requests.count { it.url.encodedPath == "/api/me/media/suggestions/apply" } == 2 && !vm.state.value.answering }
+        val sent = fake.requests.filter { it.url.encodedPath == "/api/me/media/suggestions/apply" }.map { it.body!!.utf8() }
+        assertEquals(5000, Regex("\"id\"").findAll(sent[0]).count())
+        assertFalse(sent[0].contains("declineRest"))
+        // The last one carries the first connection's "decline the rest".
+        assertTrue(sent[1], sent[1].startsWith("""{"accept":[{"id":5001,"version":1}],"declineRest":true"""))
+        assertTrue(fake.suggestions.isEmpty())
+    }
 }

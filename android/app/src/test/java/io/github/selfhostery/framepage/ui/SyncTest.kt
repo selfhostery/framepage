@@ -2,6 +2,9 @@ package io.github.selfhostery.framepage.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,7 +49,17 @@ class SyncTest : AppTestBase() {
 
     private fun applied() = fake.lastRequest("/api/me/media/suggestions/apply")?.body?.utf8()
 
+    /** Scrolls the list to [text]: a row below the screen is not composed until then. */
+    private fun scrollTo(text: String) {
+        waitFor("the list", 5_000) { compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
+        waitFor("text \"$text\" in the list", 5_000) {
+            runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text)) }.isSuccess
+        }
+        waitForText(text)
+    }
+
     private fun tick(row: String) {
+        scrollTo(row)
         waitForText(row).performScrollTo().performClick()
     }
 
@@ -61,10 +74,10 @@ class SyncTest : AppTestBase() {
         waitForText("What happened in Plex since you last looked", substring = true)
         assertTrue(exists("Not in your list"))
         assertTrue(exists("Dark (2017)"))
-        waitForText("Status").performScrollTo()
-        waitForText("Past Lives (2023)")
-        waitForText("Ratings").performScrollTo()
-        waitForText("Arrival (2016)").performScrollTo()
+        scrollTo("Status")
+        scrollTo("Past Lives (2023)")
+        scrollTo("Ratings")
+        scrollTo("Arrival (2016)")
         waitForText("Different here")
         waitForText("Nothing selected")
         waitForText("Unticked rows stay open")
@@ -74,7 +87,8 @@ class SyncTest : AppTestBase() {
     fun everyPageIsRead() {
         fake.suggestionsPageSize = 2
         openSync()
-        waitForText("Arrival (2016)", timeoutMs = 10_000)
+        waitFor("every page", 10_000) { fake.requests.count { it.url.encodedPath == "/api/me/media/suggestions" } >= 2 }
+        scrollTo("Arrival (2016)")
         val pages = fake.requests.filter { it.url.encodedPath == "/api/me/media/suggestions" }
         assertEquals(listOf("0", "2"), pages.map { it.url.queryParameter("offset") })
         // The next pages are read as of the first one's moment.
@@ -95,7 +109,7 @@ class SyncTest : AppTestBase() {
         assertEquals("completed", fake.movies.first { it.id == "m7" }.status)
         assertEquals(8.0, fake.movies.first { it.id == "m1" }.rating)
         waitUntilGone("Inception (2010)")
-        waitForText("2 of 2 suggestions shown · 2 titles")
+        scrollTo("2 of 2 suggestions shown · 2 titles")
         // The bell follows.
         compose.onNodeWithContentDescription("Back").performClick()
         waitForDescription("Notifications, 2 waiting")
@@ -183,6 +197,13 @@ class SyncTest : AppTestBase() {
         waitForText("Inception (2010)")
         compose.onNodeWithContentDescription("Open Inception (2010)").performClick()
         waitForText("You watched it on Example Home. Add it as Watched?")
+        // Answered on the title's page: the screen kept underneath reads its list again.
+        waitForText("No thanks").performScrollTo().performClick()
+        waitForText("Declined. It comes back only if something new happens in Plex.")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForText("Sync with Plex")
+        waitUntilGone("Inception (2010)")
+        waitForText("Dark (2017)")
     }
 
     @Test

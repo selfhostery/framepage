@@ -106,12 +106,19 @@ class SyncViewModel(
     val state: StateFlow<SyncState> = _state.asStateFlow()
     private var job: Job? = null
 
+    /** The next change of the list is this screen's own answer (it reads the list again by itself). */
+    private var ownChange = false
+
     /** The moment the list is read as of: kept for other filters, a new one after an answer. */
     private var asOf: String? = null
 
     init {
         load()
         loadServers()
+        // A change of the list made elsewhere (a suggestion answered on a title's page opened from a row): read again.
+        viewModelScope.launch {
+            listChanges.changes.collect { if (!_state.value.answering && !ownChange) reread() else ownChange = false }
+        }
         // After signing in again (the session had ended) the list is read anew.
         viewModelScope.launch {
             session.state.map { it.generation }.distinctUntilChanged().drop(1).collect { reread() }
@@ -234,8 +241,12 @@ class SyncViewModel(
         val s = _state.value
         if (s.picked.isEmpty() && !s.first) return
         val first = s.first
+        val asOf = s.head?.asOf
+        // On the first connection the last request declines the rest too.
         answer(
-            if (first) SuggestionAnswers(accept = refs(), declineRest = true, asOf = s.head?.asOf) else SuggestionAnswers(accept = refs()),
+            batches(refs()) { part, last ->
+                if (first && last) SuggestionAnswers(accept = part.ifEmpty { null }, declineRest = true, asOf = asOf) else SuggestionAnswers(accept = part)
+            },
             gone = { if (first) true else it.id in s.picked },
         ) { r, res ->
             val parts = listOfNotNull(
@@ -252,7 +263,7 @@ class SyncViewModel(
     fun decline() {
         val s = _state.value
         if (s.picked.isEmpty()) return
-        answer(SuggestionAnswers(decline = refs()), gone = { it.id in s.picked }) { r, res ->
+        answer(batches(refs()) { part, _ -> SuggestionAnswers(decline = part) }, gone = { it.id in s.picked }) { r, res ->
             res.getQuantityString(R.plurals.sync_declined, r.declined, r.declined)
         }
     }
@@ -262,19 +273,27 @@ class SyncViewModel(
         val s = _state.value
         _state.update { it.copy(confirmDeclineAll = false) }
         val at = s.head?.asOf ?: return
-        answer(SuggestionAnswers(declineRest = true, asOf = at), gone = { true }, clearsStale = true) { _, res ->
+        answer(listOf(SuggestionAnswers(declineRest = true, asOf = at)), gone = { true }, clearsStale = true) { _, res ->
             res.getString(R.string.sync_all_declined)
         }
     }
 
+    /** The answers in requests the server takes (at most [MAX_ANSWERS] each), in their order; one when there are none. */
+    private fun batches(refs: List<SuggestionRef>, make: (List<SuggestionRef>, Boolean) -> SuggestionAnswers): List<SuggestionAnswers> {
+        val parts = refs.chunked(MAX_ANSWERS).ifEmpty { listOf(emptyList()) }
+        return parts.mapIndexed { i, part -> make(part, i == parts.lastIndex) }
+    }
+
     /**
-     * Sends [answers]: the rows they take away ([gone]) go at once and the
-     * ticks with them; when the server refuses, they come back with the
-     * reason. After the answer the list is read again, as of now, with nothing
-     * ticked; what wasn't applied is named and marked.
+     * Sends [answers], one request after another: the rows they take away
+     * ([gone]) go at once and the ticks with them; when the server refuses the
+     * first request, they come back with the reason (after a later one, the
+     * list is read again: some were applied). After the answer the list is
+     * read again, as of now, with nothing ticked; what wasn't applied is named
+     * and marked.
      */
     private fun answer(
-        answers: SuggestionAnswers,
+        answers: List<SuggestionAnswers>,
         gone: (SuggestionRow) -> Boolean,
         clearsStale: Boolean = false,
         done: (SuggestionsApplied, android.content.res.Resources) -> String,
@@ -286,10 +305,28 @@ class SyncViewModel(
         job?.cancel()
         _state.update { s -> s.copy(rows = s.rows.filterNot(gone), picked = emptyMap(), answering = true, loading = false, pageFailure = null) }
         viewModelScope.launch {
-            val result = apiCall(network) { server.applySuggestions(answers) }
-            when (result) {
-                is ApiResult.Ok -> {
-                    val r = result.value
+            var total = SuggestionsApplied()
+            var failure: ApiFailure? = null
+            // A later request failed after the first ones were applied.
+            var partly = false
+            for ((i, batch) in answers.withIndex()) {
+                when (val result = apiCall(network) { server.applySuggestions(batch) }) {
+                    is ApiResult.Err -> {
+                        failure = result.failure
+                        partly = i > 0
+                    }
+                    is ApiResult.Ok -> {
+                        val r = result.value
+                        total = SuggestionsApplied(
+                            total.added + r.added, total.changed + r.changed, total.rated + r.rated, total.declined + r.declined, total.skipped + r.skipped,
+                        )
+                    }
+                }
+                if (failure != null) break
+            }
+            when (failure) {
+                null -> {
+                    val r = total
                     val skipped = r.skipped
                     messages.show { res ->
                         val text = done(r, res)
@@ -303,14 +340,28 @@ class SyncViewModel(
                     }
                     _state.update { it.copy(answering = false, stale = stale) }
                     // The lists and the pages underneath follow what was accepted; the bell its count.
-                    if (r.added + r.changed + r.rated > 0) listChanges.changedOnServer() else bell.refresh()
+                    if (r.added + r.changed + r.rated > 0) {
+                        ownChange = true
+                        listChanges.changedOnServer()
+                    } else {
+                        bell.refresh()
+                    }
                     reread()
                 }
-                is ApiResult.Err -> {
-                    _state.update { it.copy(rows = before.rows, picked = before.picked, answering = false, complete = before.complete) }
-                    if (result.failure != ApiFailure.SessionExpired) {
+                else -> {
+                    val refused: ApiFailure = failure
+                    if (!partly) {
+                        _state.update { it.copy(rows = before.rows, picked = before.picked, answering = false, complete = before.complete) }
+                    } else {
+                        // Some requests were applied: the list, the screens underneath and the bell follow.
+                        _state.update { it.copy(answering = false) }
+                        ownChange = true
+                        listChanges.changedOnServer()
+                        reread()
+                    }
+                    if (refused != ApiFailure.SessionExpired) {
                         val name = session.state.value.server?.let(ServerAddress::display).orEmpty()
-                        messages.show { res -> failureText(res, result.failure, name) }
+                        messages.show { res -> failureText(res, refused, name) }
                     }
                 }
             }
@@ -326,5 +377,8 @@ class SyncViewModel(
 
     private companion object {
         const val SEARCH_DELAY_MS = 300L
+
+        /** The most answers the server takes in one request (api/openapi.yaml). */
+        const val MAX_ANSWERS = 5000
     }
 }
