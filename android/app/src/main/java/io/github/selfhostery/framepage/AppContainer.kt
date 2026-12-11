@@ -20,6 +20,7 @@ import io.github.selfhostery.framepage.platform.CustomTabsBrowser
 import io.github.selfhostery.framepage.platform.SystemAppLanguage
 import io.github.selfhostery.framepage.platform.deviceName
 import io.github.selfhostery.framepage.ui.common.Messages
+import io.github.selfhostery.framepage.ui.series.EpisodeMarks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,6 +52,9 @@ class AppContainer(
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val messages = Messages()
     val listChanges = ListChanges()
+
+    /** Marking episodes, with the offers of a status and Undo; it outlives the screens too. */
+    val episodeMarks = EpisodeMarks(api, session, network, language, messages, listChanges, appScope)
 
     /** Posters come from the server with the session's key, through the API's client. */
     val imageLoader: ImageLoader = ImageLoader.Builder(context)

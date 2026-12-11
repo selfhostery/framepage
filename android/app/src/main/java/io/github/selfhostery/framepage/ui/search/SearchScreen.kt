@@ -84,7 +84,7 @@ fun SearchScreen(vm: SearchViewModel) {
 
     val open: (SearchItem, Boolean) -> Unit = { item, fromTmdb ->
         focus.clearFocus()
-        if (item.isSeries) shell.openSeries(item.id) else shell.openMovie(item.id, item.title, fromTmdb)
+        if (item.isSeries) shell.openSeries(item.id, item.title, fromTmdb) else shell.openMovie(item.id, item.title, fromTmdb)
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {

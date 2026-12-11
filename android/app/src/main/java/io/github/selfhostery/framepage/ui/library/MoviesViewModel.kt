@@ -7,6 +7,8 @@ import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
+import io.github.selfhostery.framepage.data.api.FramepageApi
+import io.github.selfhostery.framepage.data.api.ListCounts
 import io.github.selfhostery.framepage.data.api.MovieList
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
@@ -21,7 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The filters of My list, as the API names them (`GET /api/list`). */
+/** The filters of a list, as the API names them (`GET /api/list`). */
 data class MovieFilters(
     val status: String = "all",
     val kind: String = "all",
@@ -29,9 +31,9 @@ data class MovieFilters(
     val sort: String = "added",
 )
 
-data class MoviesState(
+data class ListState<L : ListCounts>(
     val filters: MovieFilters = MovieFilters(),
-    val list: MovieList? = null,
+    val list: L? = null,
     /** The first load (nothing to show yet) or a change of filters. */
     val loading: Boolean = true,
     /** "Pull to refresh": the list stays while it reloads. */
@@ -42,27 +44,38 @@ data class MoviesState(
     val refreshFailure: ApiFailure? = null,
 )
 
-/** Library → Movies: the user's movies with the web app's filters and sorting. */
-class MoviesViewModel(
-    private val api: ApiClient,
-    private val session: SessionRepository,
-    private val network: NetworkMonitor,
-    private val language: AppLanguage,
+typealias MoviesState = ListState<MovieList>
+
+/**
+ * A list of one type of the Library with the web app's filters and sorting.
+ * It follows changes made on other screens (a title's page, Search).
+ */
+abstract class ListViewModel<L : ListCounts>(
+    protected val api: ApiClient,
+    protected val session: SessionRepository,
+    protected val network: NetworkMonitor,
+    protected val language: AppLanguage,
     listChanges: ListChanges,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(MoviesState())
-    val state: StateFlow<MoviesState> = _state.asStateFlow()
+    private val _state = MutableStateFlow(ListState<L>())
+    val state: StateFlow<ListState<L>> = _state.asStateFlow()
     private var job: Job? = null
 
     init {
-        load()
         // After signing in again (the session had ended) the list is loaded anew.
         viewModelScope.launch {
             session.state.map { it.generation }.distinctUntilChanged().drop(1).collect { load() }
         }
-        // A movie added, changed or removed on its page or in Search: the list follows.
-        viewModelScope.launch { listChanges.changes.collect { load() } }
+        // A title added, changed or removed on its page or in Search: the list follows, without a spinner.
+        viewModelScope.launch { listChanges.changes.collect { load(quiet = true) } }
     }
+
+    /** The subclass calls it once its own fields are set. */
+    protected fun start() = load()
+
+    protected abstract suspend fun fetch(server: FramepageApi, f: MovieFilters, lang: String): L
+
+    protected fun updateList(change: (L) -> L) = _state.update { s -> s.copy(list = s.list?.let(change)) }
 
     fun setStatus(status: String) = setFilters(_state.value.filters.copy(status = status))
 
@@ -96,23 +109,34 @@ class MoviesViewModel(
     }
 
     private var loadedLanguage: String? = null
+    private var jobQuiet = false
+    private var reloadAfter = false
 
-    private fun load(pull: Boolean = false) {
+    /** [pull]: pulled to refresh. [quiet]: the list stays as it is while it loads, and a failure keeps it. */
+    protected fun load(pull: Boolean = false, quiet: Boolean = false) {
         val server = api.api() ?: return
         val f = _state.value.filters
         val lang = language.current()
         loadedLanguage = lang
+        // A quiet reload never cuts a load of new filters short: it comes after it, as the list may have changed meanwhile.
+        if (quiet && job?.isActive == true && !jobQuiet) {
+            reloadAfter = true
+            return
+        }
         job?.cancel()
-        _state.update { if (pull) it.copy(refreshing = true) else it.copy(loading = true) }
+        jobQuiet = quiet
+        reloadAfter = false
+        val keep = quiet && _state.value.list != null && _state.value.failure == null
+        _state.update { if (pull) it.copy(refreshing = true) else if (keep) it else it.copy(loading = true) }
         job = viewModelScope.launch {
-            val result = apiCall(network) {
-                server.movies(status = f.status, kind = f.kind, onServer = f.server, sort = f.sort, lang = lang)
-            }
+            val result = apiCall(network) { fetch(server, f, lang) }
             _state.update {
                 when (result) {
                     is ApiResult.Ok -> it.copy(list = result.value, loading = false, refreshing = false, failure = null)
                     is ApiResult.Err ->
-                        if (pull && it.list != null && it.failure == null) {
+                        if (keep) {
+                            it
+                        } else if (pull && it.list != null && it.failure == null) {
                             // An ended session has its own dialog; the list stays under it.
                             val message = result.failure.takeUnless { f -> f == ApiFailure.SessionExpired }
                             it.copy(refreshing = false, refreshFailure = message)
@@ -121,6 +145,27 @@ class MoviesViewModel(
                         }
                 }
             }
+            if (reloadAfter) {
+                // This load is over: the guard above must not take it for one still running.
+                job = null
+                load(quiet = true)
+            }
         }
     }
+}
+
+/** Library → Movies: the user's movies. */
+class MoviesViewModel(
+    api: ApiClient,
+    session: SessionRepository,
+    network: NetworkMonitor,
+    language: AppLanguage,
+    listChanges: ListChanges,
+) : ListViewModel<MovieList>(api, session, network, language, listChanges) {
+    init {
+        start()
+    }
+
+    override suspend fun fetch(server: FramepageApi, f: MovieFilters, lang: String): MovieList =
+        server.movies(status = f.status, kind = f.kind, onServer = f.server, sort = f.sort, lang = lang)
 }

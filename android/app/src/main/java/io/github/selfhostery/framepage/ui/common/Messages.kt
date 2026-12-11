@@ -7,10 +7,16 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
-/** A short message at the bottom of the app (a snackbar), maybe with an action such as Undo. */
+/**
+ * A short message at the bottom of the app (a snackbar), maybe with an action
+ * such as Undo, and maybe a second one beside it ("Mark watched" and "Undo").
+ */
 class Message(
     val text: (Resources) -> String,
     val actionLabel: Int? = null,
+    val secondLabel: Int? = null,
+    val onSecond: (() -> Unit)? = null,
+    // Last, so that a trailing lambda is the action.
     val onAction: (() -> Unit)? = null,
 )
 
@@ -44,6 +50,10 @@ fun failureText(res: Resources, failure: ApiFailure, server: String): String = w
         "movie_not_found" -> res.getString(R.string.error_movie_not_found)
         "series_not_found" -> res.getString(R.string.error_series_not_found)
         "not_in_list" -> res.getString(R.string.error_not_in_list)
+        "season_not_found" -> res.getString(R.string.error_season_not_found)
+        "episode_not_found" -> res.getString(R.string.error_episode_not_found)
+        "validation_failed" ->
+            if (failure.fields["episode"] == "not_allowed") res.getString(R.string.error_not_aired) else res.getString(R.string.error_server_text)
         else -> res.getString(R.string.error_server_text)
     }
     ApiFailure.Unexpected -> res.getString(R.string.error_server_text)
