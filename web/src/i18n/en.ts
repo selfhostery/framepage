@@ -24,7 +24,7 @@ export const en = {
   'home.continueWatching': 'Continue watching',
   'home.nothingStarted': 'Nothing in progress. Movies and series you are watching show up here, with the episode that comes next.',
   'home.welcomeTitle': 'Welcome to Framepage',
-  'home.welcomeText': 'Keep the movies and series you want to see and the ones you have seen in one place. Two steps to start:',
+  'home.welcomeText': 'Keep the movies and series you want to see and the ones you have seen in one place. To start:',
   'home.stepFindTitle': 'Find a movie or a series',
   'home.stepFindText': 'Search for it and add it to your list with a status: Plan to watch, Watching or Watched.',
   'home.stepFindAction': 'Search',

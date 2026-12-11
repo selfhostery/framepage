@@ -9,6 +9,7 @@ import { signInAs } from './fixtures'
 // Each test signs in as an account of its own: lists are per account.
 
 const INCEPTION = 27205
+const INTERSTELLAR = 157336
 const ARRIVAL = 329865
 const SEVERANCE = 95396
 
@@ -64,6 +65,18 @@ test('a new user is welcomed with the first steps: find a title, connect Plex', 
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Главная' })).toBeAttached()
   await expect(page.getByRole('region', { name: 'Добро пожаловать во Framepage' }).getByRole('link', { name: 'Медиасерверы' })).toBeVisible()
+
+  // With Plex connected, the welcome has only the first step.
+  expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
+  await page.route('**/api/me/media', (route) =>
+    route.fulfill({
+      json: { accounts: [{ id: 1, kind: 'plex', name: 'Example', linkedAt: '2026-12-01T10:00:00Z', checkedAt: '2026-12-01T10:00:00Z', syncedAt: '2026-12-01T10:05:00Z' }], syncing: false, unmatched: 0 },
+    }),
+  )
+  await page.goto('/')
+  const linked = page.getByRole('region', { name: 'Welcome to Framepage' })
+  await expect(linked.getByRole('heading', { level: 3 })).toHaveText(['Find a movie or a series'])
+  await expect(linked.getByRole('link', { name: 'Media servers' })).toHaveCount(0)
 })
 
 test('a list with nothing being watched: a short note with the way to My list and My series', async ({ page }) => {
@@ -109,6 +122,15 @@ test('continue watching: the movies and series being watched, the next episode t
   await expect(card).toContainText('Next: S1 E1 · 5 left')
   const series = (await (await page.request.get(`${seriesPath(SEVERANCE).replace('/series/', '/api/series/')}?lang=en`)).json()) as { progress: { watched: number } }
   expect(series.progress.watched).toBe(0)
+
+  // The last action first: a movie started later comes before Inception, until Inception is rated.
+  await add(page, movieId(INTERSTELLAR), 'watching')
+  await page.reload()
+  await expect(movies).toHaveText([/Interstellar/, /Inception/])
+  const rated = await page.request.patch(`/api/list/${movieId(INCEPTION)}`, { data: { rating: 8 }, headers: JSON_HEADERS })
+  expect(rated.status()).toBe(200)
+  await page.reload()
+  await expect(movies).toHaveText([/Inception/, /Interstellar/])
 
   // A card opens its title.
   await movies.first().getByRole('link', { name: /Inception/ }).click()

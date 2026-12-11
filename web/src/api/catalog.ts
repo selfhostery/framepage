@@ -287,6 +287,8 @@ export function useMovie(id: string | null, lang: Language) {
 
 export type ListStatusFilter = 'all' | MovieStatus
 export type ListSort = 'added' | 'title' | 'year' | 'rating'
+/** The orders the server knows: My list's choices, and the last action first (Home). */
+export type ListOrder = ListSort | 'activity'
 export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
 /** A movie in the user's list, with its kinds and its play in progress on their media servers (null when none). */
@@ -308,7 +310,7 @@ export interface MyList {
 }
 
 /** The user's list filtered by kind, server and status and sorted (the server does all of it). */
-export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListSort = 'added', kind: KindFilter = 'all', server: ServerFilter = 'any') {
+export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListOrder = 'added', kind: KindFilter = 'all', server: ServerFilter = 'any') {
   return useQuery({
     queryKey: ['list', lang, status, sort, kind, server],
     queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&kind=${kind}&onServer=${server}`),

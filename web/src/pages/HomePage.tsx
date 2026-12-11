@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
 import { useMyList, type MyListItem } from '../api/catalog'
+import { useMedia } from '../api/media'
 import { useMySeries, type SeriesListItem } from '../api/series'
 import { Poster } from '../components/Poster'
 import { OnServerMark } from '../components/ServerBits'
@@ -28,7 +29,8 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5'
 
 /**
  * Continue watching: the movies and the series with the status Watching, each
- * from its own list request, shown as soon as it arrives. Another type joins
+ * from its own list request (the last action first, `sort=activity`), shown as
+ * soon as it arrives. Another type joins
  * as one more block here (and books or manga as a group of their own,
  * Continue reading). A new user gets the first steps instead; a user with a
  * list but nothing in progress, a short note.
@@ -36,8 +38,8 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5'
 function Home() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const movies = useMyList(locale, 'watching', 'added')
-  const series = useMySeries(locale, 'watching', 'added')
+  const movies = useMyList(locale, 'watching', 'activity')
+  const series = useMySeries(locale, 'watching', 'activity')
 
   // Only answers that are current: a failed refresh keeps the old data, and its block must show the error.
   const loaded = movies.isSuccess && series.isSuccess && movies.data && series.data
@@ -157,9 +159,12 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
 const linkButton =
   'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-raised px-4 text-sm font-bold transition-[background-color] duration-150 hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--raised))] active:bg-[color-mix(in_srgb,var(--text)_22%,var(--raised))] motion-reduce:transition-none [@media(any-pointer:coarse)]:min-h-11'
 
-/** A new user's Home: what Framepage is for and the first two steps. */
+/** A new user's Home: what Framepage is for and the first steps; connecting Plex only while no Plex account is linked. */
 function Welcome() {
   const { t } = useTranslation()
+  const media = useMedia()
+  // Shown once the answer says there is none (not while it loads, so it doesn't flash away); also when it can't be asked.
+  const plexLinked = media.data ? media.data.accounts.length > 0 : !media.isError
   return (
     <section aria-labelledby="home-welcome" className="flex max-w-2xl flex-col gap-5">
       <div className="flex flex-col gap-2">
@@ -175,12 +180,14 @@ function Welcome() {
             {t('home.stepFindAction')}
           </Button>
         </Step>
-        <Step n={2} title={t('home.stepPlexTitle')} text={t('home.stepPlexText')}>
-          <Link to="/settings/media" className={linkButton}>
-            <Server aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
-            {t('home.stepPlexAction')}
-          </Link>
-        </Step>
+        {!plexLinked && (
+          <Step n={2} title={t('home.stepPlexTitle')} text={t('home.stepPlexText')}>
+            <Link to="/settings/media" className={linkButton}>
+              <Server aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
+              {t('home.stepPlexAction')}
+            </Link>
+          </Step>
+        )}
       </ol>
     </section>
   )

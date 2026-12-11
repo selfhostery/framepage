@@ -23,6 +23,15 @@ func (l listStore) MediaOnServerTitles(context.Context, int64, string) (map[int6
 	return map[int64]bool{}, false, nil
 }
 
+// No action since adding: every item's activity is its added time.
+func (l listStore) ListActivity(context.Context, int64, string) (map[int64]time.Time, error) {
+	out := map[int64]time.Time{}
+	for _, it := range l.items {
+		out[it.TitleID] = it.AddedAt
+	}
+	return out, nil
+}
+
 // Nothing is in progress on a media server either.
 func (l listStore) MovieServerProgress(context.Context, int64) (map[int]store.ServerProgress, error) {
 	return map[int]store.ServerProgress{}, nil

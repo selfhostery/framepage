@@ -449,7 +449,7 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 
 type listIn struct {
 	Status string `json:"status,omitempty" jsonschema:"all (default), planning, watching, completed or dropped"`
-	Sort   string `json:"sort,omitempty" jsonschema:"added (default, newest first), title, year or rating (highest first)"`
+	Sort   string `json:"sort,omitempty" jsonschema:"added (default, newest first), title, year, rating (highest first) or activity (the last action first: a change, an episode ticked, a play on a media server)"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"how many movies, 1 to 100 (default 50)"`
 	Offset int    `json:"offset,omitempty" jsonschema:"how many movies to skip, for the next page"`
 }

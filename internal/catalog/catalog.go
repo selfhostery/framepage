@@ -87,6 +87,7 @@ type Store interface {
 	TitleServerInfo(ctx context.Context, userID int64, titleType string, tmdbID int) (store.TitleServerInfo, error)
 	EpisodeServerProgress(ctx context.Context, userID int64, seriesTMDBID, season int) (map[int]store.ServerProgress, error)
 	MovieServerProgress(ctx context.Context, userID int64) (map[int]store.ServerProgress, error)
+	ListActivity(ctx context.Context, userID int64, typ string) (map[int64]time.Time, error)
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
@@ -701,10 +702,13 @@ const (
 	SortTitle  = "title"  // by title in the requested language, A→Z
 	SortYear   = "year"   // newest year first, no year last
 	SortRating = "rating" // my rating high→low, unrated last
+	// SortActivity: the user's last action with the title first (a change
+	// of the entry, an episode ticked, a play on a media server).
+	SortActivity = "activity"
 )
 
 // Sorts are the accepted values of ListOptions.Sort.
-var Sorts = []string{SortAdded, SortTitle, SortYear, SortRating}
+var Sorts = []string{SortAdded, SortTitle, SortYear, SortRating, SortActivity}
 
 // StatusAll is the "no filter" value of ListOptions.Status.
 const StatusAll = "all"
@@ -819,7 +823,16 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 			items = append(items, it)
 		}
 	}
-	sortItems(items, o.Sort, o.Lang)
+	if o.Sort == SortActivity {
+		at, err := s.Store.ListActivity(ctx, userID, o.Type)
+		if err != nil {
+			return ListResult{}, err
+		}
+		// Stable: equal times keep the newest added first.
+		slices.SortStableFunc(items, func(a, b store.ListItem) int { return at[b.TitleID].Compare(at[a.TitleID]) })
+	} else {
+		sortItems(items, o.Sort, o.Lang)
+	}
 	res.Items = items
 	if o.Type == store.TitleTypeSeries {
 		if err := s.listProgress(ctx, userID, &res); err != nil {

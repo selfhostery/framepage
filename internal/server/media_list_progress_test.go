@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +43,69 @@ func listProgress(t *testing.T, c *client, query string) (listProgressBody, []ma
 		t.Fatal(err)
 	}
 	return b, fields.Items
+}
+
+// ids lists the items' ids in the answer's order.
+// titanID is Attack on Titan in the fake TMDB: one episode, ended.
+const titanID = 1429
+
+func ids(b listProgressBody) []string {
+	out := make([]string, len(b.Items))
+	for i, it := range b.Items {
+		out[i] = it.ID
+	}
+	return out
+}
+
+func TestMyListSortsByLastActivity(t *testing.T) {
+	env, _, anna, boris := serverEnv(t)
+	step := func() { env.advance(time.Minute) }
+	addToList(t, anna, arrivalID, "watching", http.StatusCreated)
+	step()
+	addToList(t, anna, inceptionID, "watching", http.StatusCreated)
+	step()
+	addToList(t, anna, recallID, "watching", http.StatusCreated)
+	step()
+	order := func(query string, want ...string) {
+		t.Helper()
+		b, _ := listProgress(t, anna, query)
+		if got := ids(b); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("%s: %v, want %v", query, got, want)
+		}
+	}
+	arrival, inception, recall := pidOf(arrivalID), pidOf(inceptionID), pidOf(recallID)
+	// Nothing done since adding: the newest added first, as "added".
+	order("sort=activity", recall, inception, arrival)
+
+	// A rating is an action.
+	patchEntry(t, anna, arrival, map[string]any{"rating": 7}, http.StatusOK)
+	step()
+	order("sort=activity", arrival, recall, inception)
+	order("sort=added", recall, inception, arrival)
+
+	// A play in Plex is one too (its own time, newer than the rating).
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, env.now())
+	env.syncNow(t, anna)
+	step()
+	order("sort=activity", inception, arrival, recall)
+	order("sort=activity&status=watching", inception, arrival, recall)
+
+	// A series: ticking an episode moves it to the top.
+	for _, id := range []int{severanceID, titanID} {
+		resp := anna.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": seriesPid(id), "status": "watching"})
+		expectStatus(t, resp, http.StatusCreated)
+		step()
+	}
+	order("type=series&sort=activity", seriesPid(titanID), seriesPid(severanceID))
+	resp := anna.do(t, http.MethodPut, "/api/series/"+seriesPid(severanceID)+"/seasons/1/episodes/1/watched", nil)
+	expectStatus(t, resp, http.StatusOK)
+	order("type=series&sort=activity", seriesPid(severanceID), seriesPid(titanID))
+
+	// Someone else's actions don't count.
+	addToList(t, boris, arrivalID, "watching", http.StatusCreated)
+	step()
+	patchEntry(t, boris, arrival, map[string]any{"rating": 3}, http.StatusOK)
+	order("sort=activity", inception, arrival, recall)
 }
 
 func TestMyListCarriesPlexProgressOfMovies(t *testing.T) {
