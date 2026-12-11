@@ -14,10 +14,16 @@ The type of a title; each title has exactly one of these:
 - **Manga**: comics in the manga tradition: Japanese manga, Korean manhwa, Chinese manhua and others like them, read in chapters and volumes
 - **Book**: a book to read: fiction or non-fiction, light novels included
 
-### Catalog
+**Category**:
+What sort of title it is within its type; each title type has its own set of categories, and a title has one or more of them:
+- **Movie**: live action, animation, anime, documentary
+- **Series**: live action, animation, anime, documentary
+- **Manga**: manga, manhwa, manhua, manfra, OEL manga
+- **Book**: fiction, non-fiction, light novel
 
-**Kind**:
-What sort of picture a title is: Live action, Animation, Anime or Documentary. A title has one or more, set automatically and editable by the administrator. It is not the title's type and not a TMDB genre.
+Categories are set automatically and can be changed by the administrator; a category is not a genre.
+
+### Catalog
 
 **Catalog**:
 The collection of titles and persons shared by every user, filled from TMDB. It holds whatever anyone has opened or added; My list holds only what one user chose.
