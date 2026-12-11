@@ -997,7 +997,9 @@ paths:
         on the first connection, where the rows left unticked are declined.
         Suggestions opened or changed after `asOf` stay open. It also ends the
         first connection's `sync_ready` notification, as does any answer
-        after which nothing of the types the user tracks is left open.
+        after which no suggestion is left open. Suggestions of a type the user
+        doesn't track count as open: they keep the notification, which the
+        bell hides until that type is tracked again.
       security:
         - session: []
         - deviceSession: []
