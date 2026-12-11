@@ -135,8 +135,8 @@ export function useMedia() {
     queryFn: async () => {
       const before = qc.getQueryData<MediaState>(mediaKey)
       const now = await api<MediaState>('/me/media')
-      // A sync that ended may have brought suggestions.
-      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, syncKey, ['movie'], ['series']]) void qc.invalidateQueries({ queryKey })
+      // A sync that ended may have brought suggestions, and changed what is on the user's servers.
+      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, syncKey, ['movie'], ['series'], ['list']]) void qc.invalidateQueries({ queryKey })
       return now
     },
     refetchInterval: (q) => (q.state.data?.syncing ? SYNC_POLL_MS : false),

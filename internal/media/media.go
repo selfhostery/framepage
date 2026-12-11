@@ -501,9 +501,10 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, tok
 }
 
 // CheckAgain ("Check again") asks the background sync to read the servers
-// and libraries of the user's accounts again, also when their sync runs
-// right now; like connecting, it doesn't wait for it (checking the addresses
-// can take long). ErrNotFound: the user has no such account.
+// and libraries of the user's accounts again, as "Sync now" does (a sync of
+// the user that runs right now reads them already, so pressing again doesn't
+// queue another); like connecting, it doesn't wait for it (checking the
+// addresses can take long). ErrNotFound: the user has no such account.
 func (s *Service) CheckAgain(ctx context.Context, userID, accountID int64) error {
 	_, err := s.Store.MediaAccountToken(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -512,7 +513,7 @@ func (s *Service) CheckAgain(ctx context.Context, userID, accountID int64) error
 	if err != nil {
 		return err
 	}
-	s.syncAgain(userID)
+	s.SyncNow(userID)
 	return nil
 }
 

@@ -959,8 +959,8 @@ paths:
       summary: Read a connected account's servers and libraries again
       description: |
         "Check again": asks the background sync to read the user's accounts
-        again and answers at once, as "Sync now" does (also while a sync of
-        the user runs: another one follows it). The sync asks plex.tv for the
+        again and answers at once, as "Sync now" does (a sync of the user
+        that runs already reads them). The sync asks plex.tv for the
         servers and checks each one at its addresses, as after the sign-in;
         servers and libraries the account can no longer open are dropped.
         When plex.tv refuses the account's sign-in, the account gets `error:

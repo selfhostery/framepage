@@ -101,8 +101,8 @@ func (s *Service) SyncNow(userID int64) {
 }
 
 // syncAgain is SyncNow that queues the user also while their sync runs:
-// what changed since it began (a new sign-in, "Check again") is read in a
-// sync of its own right after it.
+// an account connected since it began is read in a sync of its own right
+// after it.
 func (s *Service) syncAgain(userID int64) {
 	s.queueSync(userID, true)
 }
