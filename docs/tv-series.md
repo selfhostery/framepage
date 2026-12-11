@@ -80,7 +80,7 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 - unticking never changes the status either: when it leaves a **`completed`** series with an aired episode unticked (any way: an episode, a season, Undo), the answer carries `notAllWatched` and the web shows a toast, *Not all episodes are watched now. Mark <title> as Watching?*, with **Mark watching** (sets `watching`; the series is back on Home). Ignored, it stays `completed`; the user can always set any status by hand;
 - **Specials (season 0) don't count** toward progress or "completed", but can be ticked.
 
-Quick actions: tick one episode, **tick a whole season**, **"watched up to here"** (every earlier episode too), and **"Mark next watched"** on the series page and in My movies. **Up next** is the first unwatched aired regular episode by season and number (Specials left out), so an episode skipped earlier comes up before the later ones.
+Quick actions: tick one episode, **tick a whole season**, **"watched up to here"** (every earlier episode too), and **"Mark next watched"** on the series page and in My series. **Up next** is the first unwatched aired regular episode by season and number (Specials left out), so an episode skipped earlier comes up before the later ones.
 
 **Rating:** one rating for the series (half stars, as for movies; not while `planning`). Season and episode ratings are not in the first version (an open question below).
 
