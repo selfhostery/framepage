@@ -70,6 +70,8 @@ import io.github.selfhostery.framepage.ui.common.ServerImage
 import io.github.selfhostery.framepage.ui.common.decimal
 import io.github.selfhostery.framepage.ui.common.imageUrl
 import io.github.selfhostery.framepage.ui.common.longDate
+import io.github.selfhostery.framepage.ui.title.NotTracked
+import io.github.selfhostery.framepage.ui.title.tracksType
 import java.util.Locale
 
 /**
@@ -129,6 +131,8 @@ fun SeasonScreen(vm: SeasonViewModel, onBack: () -> Unit) {
 private fun Episodes(season: Season, seriesPoster: String, vm: SeasonViewModel, locale: Locale, onOpen: (Int) -> Unit) {
     val aired = season.episodes.count { hasAired(it.airDate) }
     val allWatched = aired > 0 && season.episodes.filter { hasAired(it.airDate) }.all { it.watchedAt != null }
+    // Series turned off: the season shows, but nothing in it can be ticked.
+    val tracked = tracksType("series")
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "header") {
             val name = seasonLabel(season)
@@ -152,7 +156,7 @@ private fun Episodes(season: Season, seriesPoster: String, vm: SeasonViewModel, 
                         }
                     }
                 }
-                if (aired > 0) {
+                if (aired > 0 && tracked) {
                     val label = stringResource(if (allWatched) R.string.unmark_season else R.string.mark_season)
                     if (allWatched) {
                         OutlinedButton(onClick = vm::toggleSeason, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -174,8 +178,9 @@ private fun Episodes(season: Season, seriesPoster: String, vm: SeasonViewModel, 
                 }
             }
         }
+        if (!tracked) item(key = "not-tracked") { NotTracked("series") }
         items(season.episodes, key = { it.number }) { e ->
-            EpisodeRow(season, e, vm, locale, onOpen = { onOpen(e.number) })
+            EpisodeRow(season, e, vm, locale, tracked, onOpen = { onOpen(e.number) })
         }
         item(key = "end") { Spacer(Modifier.height(24.dp)) }
     }
@@ -195,7 +200,7 @@ private fun whenText(e: Episode, locale: Locale): String {
 }
 
 @Composable
-private fun EpisodeRow(season: Season, e: Episode, vm: SeasonViewModel, locale: Locale, onOpen: () -> Unit) {
+private fun EpisodeRow(season: Season, e: Episode, vm: SeasonViewModel, locale: Locale, tracked: Boolean, onOpen: () -> Unit) {
     val aired = hasAired(e.airDate)
     val code = stringResource(R.string.episode_code, season.number, e.number)
     val name = e.name ?: stringResource(R.string.episode_n, e.number)
@@ -226,14 +231,16 @@ private fun EpisodeRow(season: Season, e: Episode, vm: SeasonViewModel, locale: 
                 }
             }
         }
-        EpisodeTick(
-            watched = e.watchedAt != null,
-            aired = aired,
-            enabled = true,
-            description = stringResource(R.string.tick_episode, code),
-            onClick = { vm.toggle(e.number) },
-            toggle = true,
-        )
+        if (tracked) {
+            EpisodeTick(
+                watched = e.watchedAt != null,
+                aired = aired,
+                enabled = true,
+                description = stringResource(R.string.tick_episode, code),
+                onClick = { vm.toggle(e.number) },
+                toggle = true,
+            )
+        }
         Box {
             IconButton(onClick = { menu = true }, enabled = aired) {
                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_for, code))
@@ -247,7 +254,7 @@ private fun EpisodeRow(season: Season, e: Episode, vm: SeasonViewModel, locale: 
                     },
                 )
                 // Specials have no order to mark up to.
-                if (season.number > 0) {
+                if (season.number > 0 && tracked) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.watched_up_to)) },
                         leadingIcon = { Icon(Icons.Filled.DoneAll, contentDescription = null) },
@@ -282,6 +289,7 @@ private fun kindLabel(kind: String?): String? = when (kind) {
 private fun EpisodeSheet(season: Season, e: Episode, vm: SeasonViewModel, locale: Locale, onDismiss: () -> Unit) {
     val aired = hasAired(e.airDate)
     val watched = e.watchedAt != null
+    val tracked = tracksType("series")
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
@@ -305,7 +313,7 @@ private fun EpisodeSheet(season: Season, e: Episode, vm: SeasonViewModel, locale
             e.watchedAt?.let {
                 Text(stringResource(R.string.episode_watched_on, longDate(it, locale)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (aired) {
+            if (aired && tracked) {
                 if (watched) {
                     OutlinedButton(onClick = { vm.toggle(e.number) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.episode_unmark))

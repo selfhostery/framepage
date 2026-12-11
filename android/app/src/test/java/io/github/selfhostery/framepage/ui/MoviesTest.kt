@@ -26,7 +26,7 @@ class MoviesTest : AppTestBase() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.sampleMovies()
         fake.hasServers = hasServers
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForDescription("Arrival", substring = true)
     }
 
@@ -95,7 +95,7 @@ class MoviesTest : AppTestBase() {
     fun nothingForTheFiltersOffersShowAll() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.sampleMovies().filter { it.status != "watching" }
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForText("Watching  0").performClick()
         waitForText("No movies match these filters.")
         node("Show all").performClick()
@@ -105,7 +105,7 @@ class MoviesTest : AppTestBase() {
 
     @Test
     fun emptyList() {
-        launchSignedIn(fake.addAccount("anna@example.com"))
+        launchInLibrary(fake.addAccount("anna@example.com"))
         waitForText("Your list is empty")
         // Movies added on the website meanwhile come with a pull.
         fake.movies += FakeFramepage.sampleMovies()
@@ -118,7 +118,7 @@ class MoviesTest : AppTestBase() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.sampleMovies()
         app.serverDown = true
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForText("Can’t reach your server")
         app.serverDown = false
         node("Try again").performClick()
@@ -130,7 +130,7 @@ class MoviesTest : AppTestBase() {
         val anna = fake.addAccount("anna@example.com")
         app.serverDown = true
         app.network.online = false
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForText("No connection", timeoutMs = 15_000)
     }
 

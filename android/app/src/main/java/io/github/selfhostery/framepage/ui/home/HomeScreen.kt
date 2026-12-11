@@ -1,0 +1,379 @@
+package io.github.selfhostery.framepage.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.data.LibrarySection
+import io.github.selfhostery.framepage.data.ServerAddress
+import io.github.selfhostery.framepage.data.api.ApiFailure
+import io.github.selfhostery.framepage.data.api.MovieListItem
+import io.github.selfhostery.framepage.data.api.SeriesListItem
+import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.ui.LocalAppContainer
+import io.github.selfhostery.framepage.ui.common.ErrorState
+import io.github.selfhostery.framepage.ui.common.Logo
+import io.github.selfhostery.framepage.ui.common.MessageState
+import io.github.selfhostery.framepage.ui.common.PosterImage
+import io.github.selfhostery.framepage.ui.common.PrimaryButton
+import io.github.selfhostery.framepage.ui.series.EpisodeTick
+import io.github.selfhostery.framepage.ui.series.ProgressLine
+import io.github.selfhostery.framepage.ui.shell.LocalShell
+import io.github.selfhostery.framepage.ui.shell.ScreenTitle
+import io.github.selfhostery.framepage.ui.title.PlexProgress
+
+/**
+ * Home: Continue watching (the movies and the series the user is watching,
+ * the last action first, each type's block as soon as it comes). A new user
+ * gets a welcome with the first steps; a user with a list but nothing in
+ * progress, a short note with the way to the Library.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(vm: HomeViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val container = LocalAppContainer.current
+    val session by container.session.state.collectAsStateWithLifecycle()
+    val user = session.user ?: return
+    val serverName = session.server?.let(ServerAddress::display).orEmpty()
+    val locale = LocalConfiguration.current.locales[0]
+    LaunchedEffect(locale) { vm.languageMaybeChanged() }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenTitle(stringResource(R.string.nav_home), Modifier.semantics { heading() })
+        val failure = state.failure
+        when {
+            failure != null -> ErrorState(failure, serverName, onRetry = vm::retry)
+            state.newUser -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+                Welcome(user, state.plexLinked == false)
+            }
+            state.nothingStarted -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+                NothingStarted(user)
+            }
+            else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+                ContinueWatching(state, vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatching(state: HomeState, vm: HomeViewModel) {
+    val shell = LocalShell.current
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
+        item(key = "heading") {
+            Text(
+                stringResource(R.string.home_continue_watching),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).semantics { heading() },
+            )
+        }
+        state.movies?.let { block ->
+            block("movies", R.string.nav_movies, block.list?.items, block.failure, vm::retry, { it.id }) { m: MovieListItem ->
+                MovieRow(m) { shell.openMovie(m.id) }
+            }
+        }
+        state.series?.let { block ->
+            block("series", R.string.nav_series, block.list?.items, block.failure, vm::retry, { it.id }) { s: SeriesListItem ->
+                SeriesRow(s, busy = s.id in state.marking, onOpen = { shell.openSeries(s.id) }, onTick = { vm.markNext(s) })
+            }
+        }
+    }
+}
+
+/** One type's block: its heading, then its rows, its loading or its error; nothing when it has no title. */
+private fun <T : Any> LazyListScope.block(
+    key: String,
+    title: Int,
+    items: List<T>?,
+    failure: ApiFailure?,
+    onRetry: () -> Unit,
+    id: (T) -> String,
+    row: @Composable (T) -> Unit,
+) {
+    if (failure == null && items != null && items.isEmpty()) return
+    item(key = "h-$key") {
+        Text(
+            stringResource(title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+        )
+    }
+    when {
+        failure != null -> item(key = "e-$key") { BlockFailure(failure, onRetry) }
+        items == null -> item(key = "l-$key") { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) }
+        else -> items(items, key = { "$key-${id(it)}" }) { row(it) }
+    }
+}
+
+/** A block that couldn't be loaded while the other one could: a line with "Try again". */
+@Composable
+private fun BlockFailure(failure: ApiFailure, onRetry: () -> Unit) {
+    val text = when (failure) {
+        ApiFailure.Offline -> stringResource(R.string.error_offline_title)
+        ApiFailure.Unreachable -> stringResource(R.string.error_unreachable_title)
+        else -> stringResource(R.string.error_server_title)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+        TextButton(onClick = onRetry) {
+            Icon(Icons.Outlined.Refresh, contentDescription = null, Modifier.size(18.dp))
+            Text(stringResource(R.string.retry), modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+/** A movie in progress: the poster, the title and year, and how far Plex got when it knows. */
+@Composable
+private fun MovieRow(m: MovieListItem, onOpen: () -> Unit) {
+    val progress = m.serverProgress
+    val description = listOfNotNull(
+        m.title,
+        m.year?.toString(),
+        progress?.let { stringResource(R.string.in_plex_percent, it.percent) },
+    ).joinToString(", ")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+            }
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PosterImage(m.posterPath, m.title, Modifier.width(60.dp), corner = 6.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(m.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            m.year?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            PlexProgress(progress)
+        }
+        Spacer(Modifier.width(48.dp))
+    }
+}
+
+/** A series in progress: the next episode with its name and the tick for it (with Undo), or "You're up to date". */
+@Composable
+private fun SeriesRow(s: SeriesListItem, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
+    val p = s.progress
+    val next = p.upNext
+    val code = next?.let { stringResource(R.string.episode_code, it.season, it.episode) }
+    val line = if (next != null && code != null) {
+        code + " · " + (next.name ?: stringResource(R.string.episode_n, next.episode))
+    } else {
+        stringResource(R.string.up_to_date)
+    }
+    val count = if (p.aired > 0) {
+        pluralStringResource(R.plurals.progress_episodes, p.aired, p.watched, p.aired) +
+            (if (p.left > 0) " · " + pluralStringResource(R.plurals.episodes_left, p.left, p.left) else "")
+    } else {
+        null
+    }
+    val description = listOfNotNull(s.title, line, count).joinToString(", ")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen)
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                }
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PosterImage(s.posterPath, s.title, Modifier.width(60.dp), corner = 6.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (next != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (p.aired > 0) ProgressLine(p.watched, p.aired)
+                count?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+        if (next != null && code != null) {
+            EpisodeTick(
+                watched = false,
+                aired = true,
+                enabled = !busy,
+                description = stringResource(R.string.mark_episode_watched, code),
+                onClick = onTick,
+            )
+        } else {
+            Spacer(Modifier.size(48.dp))
+        }
+        Spacer(Modifier.width(4.dp))
+    }
+}
+
+/** A new user's Home: what Framepage is for and the first steps; connecting Plex only while none is connected. */
+@Composable
+private fun Welcome(user: User, offerPlex: Boolean) {
+    val shell = LocalShell.current
+    val container = LocalAppContainer.current
+    val session by container.session.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val only = user.onlyType
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Logo(52)
+            Text(stringResource(R.string.home_welcome_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        }
+        Text(
+            stringResource(
+                when (only) {
+                    "movie" -> R.string.home_welcome_text_movies
+                    "series" -> R.string.home_welcome_text_series
+                    else -> R.string.home_welcome_text
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Step(
+            1,
+            stringResource(
+                when (only) {
+                    "movie" -> R.string.home_step_find_title_movies
+                    "series" -> R.string.home_step_find_title_series
+                    else -> R.string.home_step_find_title
+                },
+            ),
+            stringResource(R.string.home_step_find_text),
+        ) {
+            PrimaryButton(stringResource(R.string.home_step_find_action), onClick = shell.openSearch, icon = Icons.Filled.Search, modifier = Modifier.fillMaxWidth())
+        }
+        if (offerPlex) {
+            Step(2, stringResource(R.string.home_step_plex_title), stringResource(R.string.home_step_plex_text)) {
+                OutlinedButton(
+                    onClick = { session.server?.let { container.browser.open(context, it.resolve("settings/media").toString()) } },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, Modifier.size(20.dp))
+                    Text(stringResource(R.string.open_in_browser), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step(n: Int, title: String, text: String, action: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(n.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            action()
+        }
+    }
+}
+
+/** A list, but nothing Watching: a short note and the way to the lists of the types the user tracks. */
+@Composable
+private fun NothingStarted(user: User) {
+    val shell = LocalShell.current
+    val movies = user.tracks("movie")
+    val series = user.tracks("series")
+    MessageState(
+        icon = Icons.Outlined.PlayCircle,
+        title = stringResource(R.string.home_continue_watching),
+        text = stringResource(
+            when {
+                movies && series -> R.string.home_nothing_started
+                movies -> R.string.home_nothing_started_movies
+                else -> R.string.home_nothing_started_series
+            },
+        ),
+        action = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (movies) {
+                    OutlinedButton(onClick = { shell.chooseSection(LibrarySection.MOVIES) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Movie, contentDescription = null, Modifier.size(20.dp))
+                        Text(stringResource(R.string.nav_movies), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (series) {
+                    OutlinedButton(onClick = { shell.chooseSection(LibrarySection.SERIES) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Tv, contentDescription = null, Modifier.size(20.dp))
+                        Text(stringResource(R.string.nav_series), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+    )
+}

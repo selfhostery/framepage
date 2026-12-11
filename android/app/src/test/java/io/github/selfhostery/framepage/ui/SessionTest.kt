@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -29,7 +30,7 @@ class SessionTest : AppTestBase() {
     fun expiredSessionSignsInAgainAndComesBack() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.sampleMovies()
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForDescription("Arrival", substring = true)
         // Go to a filter, so "the same screen" is more than the start.
         waitForText("Plan to watch", substring = true).performClick()
@@ -55,11 +56,13 @@ class SessionTest : AppTestBase() {
 
         // Back on My list with the filter it had, loaded with the new key.
         waitUntilGone("Your session on this server has ended")
+        // (Home, kept underneath, loads its own lists again too.)
         waitFor("the list loaded with the new key", 5_000) {
             val token = app.container.session.state.value.token
-            token != oldToken && fake.lastRequest("/api/list")?.headers?.get("Authorization") == "Bearer $token"
+            token != oldToken && fake.requests.any {
+                it.url.encodedPath == "/api/list" && it.url.queryParameter("status") == "planning" && it.headers["Authorization"] == "Bearer $token"
+            }
         }
-        assertEquals("planning", fake.lastRequest("/api/list")!!.url.queryParameter("status"))
         waitForDescription("Past Lives", substring = true)
     }
 
@@ -70,7 +73,7 @@ class SessionTest : AppTestBase() {
         val token = app.container.session.state.value.token
         tab("Menu").performClick()
         waitForText("Settings").performClick()
-        waitForText("From ${ServerAddress.display(fake.url)} on this phone").performClick()
+        waitForText("From ${ServerAddress.display(fake.url)} on this phone").performScrollTo().performClick()
 
         waitForText("Sign out?")
         lastOf("Sign out").performClick()
@@ -90,7 +93,7 @@ class SessionTest : AppTestBase() {
         launchSignedIn(anna)
         tab("Menu").performClick()
         waitForText("Settings").performClick()
-        waitForText("on this phone", substring = true).performClick()
+        waitForText("on this phone", substring = true).performScrollTo().performClick()
         waitForText("Sign out?")
         app.serverDown = true
         app.network.online = false

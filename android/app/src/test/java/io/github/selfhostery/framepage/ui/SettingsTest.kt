@@ -1,6 +1,7 @@
 package io.github.selfhostery.framepage.ui
 
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.ThemeMode
 import kotlinx.coroutines.flow.first
@@ -33,9 +34,9 @@ class SettingsTest : AppTestBase() {
     @Test
     fun websitePagesOpenInTheBrowser() {
         openSettings()
-        node("Password").performClick()
-        node("Media servers").performClick()
-        node("API & MCP").performClick()
+        node("Password").performScrollTo().performClick()
+        node("Media servers").performScrollTo().performClick()
+        node("API & MCP").performScrollTo().performClick()
         val base = fake.url.toString()
         assertEquals(listOf("${base}settings/security", "${base}settings/media", "${base}settings/api"), app.browser.opened.toList())
         // Administration is for administrators only.
@@ -45,7 +46,7 @@ class SettingsTest : AppTestBase() {
     @Test
     fun administratorsGetAdministration() {
         openSettings(role = "admin")
-        waitForText("Administration").performClick()
+        waitForText("Administration").performScrollTo().performClick()
         assertEquals("${fake.url}server", app.browser.opened.last())
     }
 

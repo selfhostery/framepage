@@ -23,6 +23,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -65,6 +68,15 @@ class SearchViewModel(
     private var job: Job? = null
 
     init {
+        // Other tracked types (Settings, the website): a type turned off is never searched for (the choice goes
+        // back to all), and the query shown is searched again, as `all` now covers other types.
+        viewModelScope.launch {
+            session.state.map { it.user?.trackedTypes }.distinctUntilChanged().drop(1).collect {
+                val type = _state.value.type
+                if (type != allowedType(type)) _state.update { it.copy(type = "all") }
+                search(now = true)
+            }
+        }
         // A title added, changed or removed on its page shows its new status here too.
         viewModelScope.launch {
             listChanges.changes.collect { change ->
@@ -82,9 +94,19 @@ class SearchViewModel(
         search()
     }
 
+    /**
+     * [type] when the user may search it: a type turned off is refused by the
+     * server, and with one type left there is no choice (`all` searches only
+     * the types the user tracks).
+     */
+    private fun allowedType(type: String): String {
+        val user = session.state.value.user ?: return type
+        return if (type == "all" || (user.tracks(type) && user.onlyType == null)) type else "all"
+    }
+
     fun setType(type: String) {
-        if (type == _state.value.type) return
-        _state.update { it.copy(type = type) }
+        if (allowedType(type) == _state.value.type) return
+        _state.update { it.copy(type = allowedType(type)) }
         search()
     }
 

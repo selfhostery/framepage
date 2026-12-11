@@ -19,15 +19,15 @@ class NavigationTest : AppTestBase() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.sampleMovies()
         FakeFramepage.addSampleSeries(fake)
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForDescription("Arrival", substring = true)
     }
 
     @Test
-    fun bottomBarOpensTheLaterScreens() {
+    fun bottomBarOpensTheScreens() {
         signedIn()
         tab("Home").performClick()
-        waitForText("Coming in a later version")
+        waitForText("Continue watching")
         tab("Search").performClick()
         waitForText("Your server’s catalog first, then TMDB.", substring = true)
         tab("Library").performClick()

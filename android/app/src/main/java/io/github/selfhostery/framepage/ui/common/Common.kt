@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -130,17 +129,6 @@ fun ErrorState(failure: ApiFailure, server: String, onRetry: () -> Unit, modifie
         text = text,
         modifier = modifier,
         action = { PrimaryButton(stringResource(R.string.retry), onRetry, icon = Icons.Outlined.Refresh) },
-    )
-}
-
-/** The screens of later parts of the app: not in a release, only between steps. */
-@Composable
-fun ComingLater(modifier: Modifier = Modifier) {
-    MessageState(
-        icon = Icons.Outlined.HourglassEmpty,
-        title = stringResource(R.string.later_title),
-        text = stringResource(R.string.later_text),
-        modifier = modifier,
     )
 }
 

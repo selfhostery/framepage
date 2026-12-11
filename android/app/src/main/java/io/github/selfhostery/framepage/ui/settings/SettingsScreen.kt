@@ -67,6 +67,9 @@ import io.github.selfhostery.framepage.ui.library.Option
 import io.github.selfhostery.framepage.ui.library.SheetTitle
 import io.github.selfhostery.framepage.ui.shell.ScreenTitle
 import androidx.compose.runtime.remember
+import io.github.selfhostery.framepage.ui.tracking.TrackedTypesPicker
+import io.github.selfhostery.framepage.ui.tracking.TrackingFailure
+import io.github.selfhostery.framepage.ui.tracking.trackingViewModel
 
 private enum class SettingsSheet { LANGUAGE, THEME }
 
@@ -130,6 +133,17 @@ fun SettingsScreen() {
             ) { sheet = SettingsSheet.LANGUAGE }
             Divider()
             Item(Icons.Outlined.DarkMode, stringResource(R.string.settings_theme), themeLabel(theme)) { sheet = SettingsSheet.THEME }
+        }
+
+        SectionTitle(stringResource(R.string.settings_tracking))
+        Group {
+            val tracking = trackingViewModel()
+            val trackingState by tracking.state.collectAsStateWithLifecycle()
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.settings_tracking_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TrackingFailure(trackingState.failure)
+                TrackedTypesPicker(trackingState.types, enabled = true, onToggle = tracking::toggle)
+            }
         }
 
         SectionTitle(stringResource(R.string.settings_in_browser))

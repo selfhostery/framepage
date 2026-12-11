@@ -59,8 +59,6 @@
     <string name="nav_settings">Настройки</string>
     <string name="soon_message">%1$s — появятся позже.</string>
     <string name="library_switch">%1$s, сменить раздел библиотеки</string>
-    <string name="later_title">Будет в следующей версии</string>
-    <string name="later_text">Эта часть приложения ещё не готова.</string>
 
     <string name="error_offline_title">Нет связи</string>
     <string name="error_offline_text">Телефон не подключён к интернету. Подключитесь и попробуйте снова.</string>
@@ -353,4 +351,38 @@
         <item quantity="many">спецвыпуски %1$s</item>
         <item quantity="other">спецвыпуски %1$s</item>
     </plurals>
+    <!-- Home: Continue watching -->
+    <string name="home_continue_watching">Продолжить просмотр</string>
+    <string name="home_nothing_started">Сейчас ничего не смотрите. Здесь появятся фильмы и сериалы, которые вы смотрите, — со следующей серией.</string>
+    <string name="home_nothing_started_movies">Сейчас ничего не смотрите. Здесь появятся фильмы, которые вы смотрите.</string>
+    <string name="home_nothing_started_series">Сейчас ничего не смотрите. Здесь появятся сериалы, которые вы смотрите, — со следующей серией.</string>
+    <string name="home_welcome_title">Добро пожаловать во Framepage</string>
+    <string name="home_welcome_text">Фильмы и сериалы, которые хотите посмотреть и которые уже посмотрели, — в одном месте. С чего начать:</string>
+    <string name="home_welcome_text_movies">Фильмы, которые хотите посмотреть и которые уже посмотрели, — в одном месте. С чего начать:</string>
+    <string name="home_welcome_text_series">Сериалы, которые хотите посмотреть и которые уже посмотрели, — в одном месте. С чего начать:</string>
+    <string name="home_step_find_title">Найдите фильм или сериал</string>
+    <string name="home_step_find_title_movies">Найдите фильм</string>
+    <string name="home_step_find_title_series">Найдите сериал</string>
+    <string name="home_step_find_text">Найдите его в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено».</string>
+    <string name="home_step_find_action">Поиск</string>
+    <string name="home_step_plex_title">Подключите Plex</string>
+    <string name="home_step_plex_text">Тогда Framepage увидит, что вы смотрите на своих серверах Plex, и предложит изменения в вашем списке. Plex подключается на сайте.</string>
+    <string name="home_watching_movie">Смотрю</string>
+    <!-- Tracked types -->
+    <string name="tracking_title">Что вы хотите отслеживать?</string>
+    <string name="tracking_later">Это можно изменить позже в Настройках → Отслеживание.</string>
+    <string name="tracking_at_least_one">Хотя бы один тип остаётся включённым.</string>
+    <string name="tracking_continue">Продолжить</string>
+    <string name="tracking_saving">Сохранение…</string>
+    <string name="settings_tracking">Отслеживание</string>
+    <string name="settings_tracking_hint">Выключенный тип скрыт везде: в меню, поиске, на главной и в предложениях из Plex. Ничего не удаляется: включите его снова — и всё на месте.</string>
+    <string name="tracking_not_tracked_movies">Вы не отслеживаете фильмы.</string>
+    <string name="tracking_not_tracked_series">Вы не отслеживаете сериалы.</string>
+    <string name="tracking_turn_on">Включить в Настройках → Отслеживание</string>
+    <string name="search_hint_movies">Найти фильм…</string>
+    <string name="search_hint_series">Найти сериал…</string>
+    <string name="search_label_movies">Поиск фильмов</string>
+    <string name="search_label_series">Поиск сериалов</string>
+    <string name="search_no_key_admin_movies">Ищем только в каталоге: ключ TMDB не задан, поэтому фильмы, которых ещё нет в каталоге, не находятся. Ключ добавляется в настройках сервера на сайте.</string>
+    <string name="search_no_key_admin_series">Ищем только в каталоге: ключ TMDB не задан, поэтому сериалы, которых ещё нет в каталоге, не находятся. Ключ добавляется в настройках сервера на сайте.</string>
 </resources>

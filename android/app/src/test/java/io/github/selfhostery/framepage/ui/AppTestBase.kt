@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.printToString
@@ -57,10 +58,18 @@ abstract class AppTestBase {
             val session = app.container.session
             session.load()
             session.setServer(fake.url)
-            val user = io.github.selfhostery.framepage.data.api.User(account.id, account.email, account.name, account.role)
+            val user = io.github.selfhostery.framepage.data.api.User(
+                account.id, account.email, account.name, account.role, account.trackedTypes, account.trackedTypesChosen,
+            )
             session.signedIn(fake.url, fake.sessionFor(account), user, account.email)
         }
         launch()
+    }
+
+    /** Starts signed in, then opens Library (the app starts on Home). */
+    fun launchInLibrary(account: FakeFramepage.Account) {
+        launchSignedIn(account)
+        tab("Library").performClick()
     }
 
     /** Waits for [condition]; on a timeout the error shows what the screen had, to see why. */
@@ -95,6 +104,9 @@ abstract class AppTestBase {
 
     /** An item of the bottom bar (the closed menu has some of the same words). */
     fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    /** A button with [label] (the closed menu and the bottom bar have some of the same words). */
+    fun button(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
 
     /** A choice in a sheet, chosen by its click action (the sheet may still be sliding in). */
     fun choose(label: String) {

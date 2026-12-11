@@ -8,6 +8,7 @@ import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiResult
 import io.github.selfhostery.framepage.data.api.apiCall
+import io.github.selfhostery.framepage.data.session.SessionRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,11 +20,12 @@ import kotlinx.coroutines.launch
 /** The sizes of the user's lists, next to the sections in the menu; null until known. */
 data class LibraryCounts(val movies: Int? = null, val series: Int? = null)
 
-/** The menu and the library section: which one is open, and the counts beside them. */
+/** The menu and the library section: which one is open, and the counts beside them; the account kept up to date. */
 class ShellViewModel(
     private val api: ApiClient,
     private val network: NetworkMonitor,
     private val prefs: DevicePrefs,
+    private val session: SessionRepository,
 ) : ViewModel() {
     private val _counts = MutableStateFlow(LibraryCounts())
     val counts: StateFlow<LibraryCounts> = _counts.asStateFlow()
@@ -35,18 +37,42 @@ class ShellViewModel(
         viewModelScope.launch { prefs.setLibrarySection(section) }
     }
 
-    /** Asked whenever the menu opens, so the numbers follow the lists. A failure keeps the old ones. */
+    /**
+     * Asked whenever the menu opens, so the numbers follow the lists; only of
+     * the types the user tracks (the server refuses the others' lists). A
+     * failure keeps the old ones.
+     */
     fun refreshCounts() {
         val server = api.api() ?: return
+        val user = session.state.value.user ?: return
         viewModelScope.launch {
-            val movies = async { apiCall(network) { server.listTotal("movie").total } }
-            val series = async { apiCall(network) { server.listTotal("series").total } }
+            val movies = async { if (user.tracks("movie")) apiCall(network) { server.listTotal("movie").total } else null }
+            val series = async { if (user.tracks("series")) apiCall(network) { server.listTotal("series").total } else null }
             val m = movies.await()
             val s = series.await()
             _counts.value = LibraryCounts(
                 movies = (m as? ApiResult.Ok)?.value ?: _counts.value.movies,
                 series = (s as? ApiResult.Ok)?.value ?: _counts.value.series,
             )
+        }
+    }
+
+    /**
+     * The account again (`GET /api/me`) whenever the app comes to the front:
+     * the tracked types (or the role) may have changed on the website. A
+     * failure keeps what the phone has.
+     */
+    fun refreshUser() {
+        val server = api.api() ?: return
+        val before = session.state.value
+        viewModelScope.launch {
+            val me = apiCall(network) { server.me() }
+            // An answer that comes after another sign-in belongs to the session before it; and when the account
+            // changed on the phone meanwhile (Settings → Tracking), the answer may be older than that change.
+            val now = session.state.value
+            if (me is ApiResult.Ok && now.generation == before.generation && now.user == before.user && now.user?.id == me.value.id && now.user != me.value) {
+                session.updateUser(me.value)
+            }
         }
     }
 }

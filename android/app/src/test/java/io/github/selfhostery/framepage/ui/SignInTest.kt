@@ -34,7 +34,7 @@ class SignInTest : AppTestBase() {
     }
 
     @Test
-    fun connectsSignsInAndShowsMyList() {
+    fun connectsSignsInAndShowsHome() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += io.github.selfhostery.framepage.testing.FakeFramepage.sampleMovies()
         launch()
@@ -47,7 +47,7 @@ class SignInTest : AppTestBase() {
 
         waitForText(ServerAddress.display(fake.url))
         signIn("Anna@example.com", anna.password)
-        waitForDescription("Arrival", substring = true)
+        waitForDescription("Oppenheimer", substring = true)
 
         val request = fake.lastRequest("/api/auth/sessions")!!
         val body = request.body!!.utf8()
@@ -162,7 +162,7 @@ class SignInTest : AppTestBase() {
         connect()
         waitForText("Sign in")
         signIn("anna@example.com", anna.password)
-        waitForDescription("Arrival", substring = true)
+        waitForDescription("Oppenheimer", substring = true)
         val token = app.container.session.state.value.token!!
         val stored = app.dir.walkTopDown().filter { it.isFile }.joinToString("") { it.readText(Charsets.ISO_8859_1) }
         assertTrue("the key is not stored in the clear", !stored.contains(token))
