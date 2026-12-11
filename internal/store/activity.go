@@ -32,8 +32,8 @@ func (s *Store) ListActivity(ctx context.Context, userID int64, typ string) (map
 		JOIN list_entries e ON e.user_id = a.user_id AND e.title_id = t.id
 		WHERE a.user_id = ?1 AND st.last_viewed_at IS NOT NULL
 			AND i.type = CASE ?2 WHEN 'series' THEN 'episode' ELSE 'movie' END
-			-- The state is counted only while it is shown (the plays stay above).
-			AND `+stateReadable, userID, typ)
+			-- A play in progress counts only while it is shown (finished plays count above).
+			AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable, userID, typ)
 	if err != nil {
 		return nil, fmt.Errorf("list activity: %w", err)
 	}
