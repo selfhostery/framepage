@@ -40,6 +40,13 @@ A user's own data about a title from the catalog: its status and the user's rati
 **Rating**:
 The mark out of 10 that a user gives a title
 
+**Status**:
+Where a title stands for the user; each title type has its own set of statuses, and a library entry has exactly one of them:
+- **Movie**: plan to watch, watching, watched, dropped
+- **Series**: plan to watch, watching, paused, watched, dropped
+- **Manga**: plan to read, reading, paused, read, dropped
+- **Book**: plan to read, reading, paused, read, dropped
+
 ### Accounts
 
 **Account**:
@@ -61,26 +68,6 @@ An account on a media service such as Plex
 
 **Media server item**:
 A movie, a series or an episode on a media server
-
-### Statuses
-
-**Status**:
-Where a title stands for the user, kept in its library entry. The statuses a title can have depend on its type: a movie has four, a series has five (it adds Paused).
-
-**Plan to watch**:
-The user intends to watch the title. A library entry with this status has no rating.
-
-**Watching**:
-The user has started the title and has not finished it
-
-**Paused**:
-The user has stopped a series for now and means to come back. Series only.
-
-**Watched**:
-The user has finished the title. For a series that has ended, this follows when every regular episode is watched.
-
-**Dropped**:
-The user started the title and will not finish it
 
 ### People
 
