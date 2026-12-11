@@ -28,7 +28,8 @@ export function useOfferWatched(seriesId: string, title: string, onAccept?: () =
       label: t('series.offerAction'),
       onClick: () => {
         onAccept?.()
-        entry.mutate({ patch: { status: 'completed' } }, { onError: (err) => toast.show(t('series.offerFailed', { title, reason: seriesErrorMessage(t, err) })) })
+        // A promise: a failure is said also when the user has left the page meanwhile.
+        entry.mutateAsync({ patch: { status: 'completed' } }).catch((err: unknown) => toast.show(t('series.offerFailed', { title, reason: seriesErrorMessage(t, err) })))
       },
       extra,
     })

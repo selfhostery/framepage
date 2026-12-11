@@ -328,7 +328,12 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
       void qc.invalidateQueries({ queryKey: ['list'] })
     },
   })
-  return { ...m, mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
+  return {
+    ...m,
+    mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o),
+    // A promise still settles after the component that started it is gone.
+    mutateAsync: (v: { patch: EntryPatch }) => m.mutateAsync({ ...v, account: accountOf(qc) }),
+  }
 }
 
 /** The series' page on themoviedb.org, a link the user opens on purpose. */

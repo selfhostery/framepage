@@ -57,7 +57,12 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const name = seasonLabel(t, season)
   const toAir = season.episodes.length - aired.length
   const mark = (target: WatchTarget, watched: boolean) => {
-    if (!stale) watch.mutate({ target, watched }, { onSuccess: (res) => watched && offer(res) })
+    if (!stale) // A promise, so the offer comes also when the user has left the page meanwhile; a failure shows in the error line.
+    if (!stale)
+      watch
+        .mutateAsync({ target, watched })
+        .then((res) => watched && offer(res))
+        .catch(() => {})
   }
 
   return (
