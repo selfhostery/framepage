@@ -17,7 +17,10 @@ import io.github.selfhostery.framepage.ui.common.Message
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.common.failureText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
@@ -49,10 +52,17 @@ class EpisodeMarks(
 ) {
     private val serverName: String get() = session.state.value.server?.let(ServerAddress::display).orEmpty()
 
-    private suspend fun send(seriesId: String, target: WatchTarget, watched: Boolean): ApiResult<WatchResult> {
-        val server = api.api() ?: return ApiResult.Err(ApiFailure.SessionExpired)
+    /**
+     * Marks go to the server one at a time, in the order they were made: a tick
+     * and its quick untick must not arrive the other way round. The mutex is fair,
+     * and the coroutines that send start at once, so they queue in call order.
+     */
+    private val order = Mutex()
+
+    private suspend fun send(seriesId: String, target: WatchTarget, watched: Boolean): ApiResult<WatchResult> = order.withLock {
+        val server = api.api() ?: return@withLock ApiResult.Err(ApiFailure.SessionExpired)
         val lang = language.current()
-        return apiCall(network) {
+        apiCall(network) {
             when (target) {
                 is WatchTarget.Episode ->
                     if (watched) {
@@ -80,7 +90,7 @@ class EpisodeMarks(
      */
     fun mark(seriesId: String, title: String, target: WatchTarget, watched: Boolean, onDone: (WatchResult?) -> Unit = {}) {
         val generation = session.state.value.generation
-        appScope.launch {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = send(seriesId, target, watched)
             if (session.state.value.generation != generation) return@launch onDone(null)
             when (result) {
@@ -106,7 +116,7 @@ class EpisodeMarks(
     fun markNext(seriesId: String, title: String, next: UpNext, onDone: (WatchResult?) -> Unit = {}) {
         val generation = session.state.value.generation
         val target = WatchTarget.Episode(next.season, next.episode)
-        appScope.launch {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = send(seriesId, target, true)
             if (session.state.value.generation != generation) return@launch onDone(null)
             when (result) {
@@ -140,7 +150,7 @@ class EpisodeMarks(
 
     private fun undo(seriesId: String, title: String, next: UpNext, generation: Int) {
         if (session.state.value.generation != generation) return
-        appScope.launch {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = send(seriesId, WatchTarget.Episode(next.season, next.episode), false)
             if (session.state.value.generation != generation) return@launch
             when (result) {

@@ -269,6 +269,15 @@ class ViewModelTest {
         awaitUntil { "s2/1/2" in fake.watchedEpisodes }
         assertTrue("s2/1/3" !in fake.watchedEpisodes)
 
+        // A tick and a quick untick reach the server in that order.
+        vm.toggle(1)
+        vm.toggle(1)
+        awaitUntil { fake.requests.count { it.url.encodedPath == "/api/series/s2/seasons/1/episodes/1/watched" } == 3 }
+        val sent = fake.requests.filter { it.url.encodedPath == "/api/series/s2/seasons/1/episodes/1/watched" }.map { it.method }
+        assertEquals(listOf("PUT", "DELETE", "PUT"), sent)
+        awaitUntil { vm.state.value.season!!.episodes.first().watchedAt != null }
+        assertTrue("s2/1/1" in fake.watchedEpisodes)
+
         vm.choose(2)
         awaitUntil { vm.state.value.failure != null }
         assertEquals("season_not_found", (vm.state.value.failure as ApiFailure.Server).code)
