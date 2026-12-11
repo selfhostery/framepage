@@ -51,7 +51,7 @@ One sign-in to an account in a browser or in the app; it lasts until the user si
 ### Media servers
 
 **Media account**:
-An account on a media service, such as a plex.tv account. **Plex account** is one on Plex; a profile of a **Plex Home** (a household's shared Plex account with one profile per person, some managed and some with a PIN) counts as a Plex account of its own.
+An account on a media service such as Plex
 
 **Media account link**:
 The tie between one user and one media account that lets Framepage read that account's watch history, made by the user: a code entered on plex.tv/link by whoever is signed in to the right Plex account (the user, or the owner of their Plex Home), then the user's own profile when the Plex Home has several. One media account has at most one link.
