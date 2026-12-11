@@ -323,6 +323,7 @@ test('unticking in a Watched series offers Watching; ignored it stays Watched, a
 
   // Ticking again and unticking one episode; Mark watching sets the status.
   await page.getByRole('button', { name: 'Mark season watched' }).click()
+  await expect(tick(page, 'S1 E1')).toHaveAttribute('aria-pressed', 'true')
   await tick(page, 'S1 E1').click()
   await expect(offer).toBeVisible()
   await offer.getByRole('button', { name: 'Mark watching' }).click()
