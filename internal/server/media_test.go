@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -36,13 +37,16 @@ type mediaServerBody struct {
 }
 
 type mediaAccountBody struct {
-	ID        int64             `json:"id"`
-	Kind      string            `json:"kind"`
-	Name      string            `json:"name"`
-	LinkedAt  *string           `json:"linkedAt"`
-	CheckedAt *string           `json:"checkedAt"`
-	Error     *string           `json:"error"`
-	Servers   []mediaServerBody `json:"servers"`
+	ID        int64   `json:"id"`
+	Kind      string  `json:"kind"`
+	Name      string  `json:"name"`
+	LinkedAt  *string `json:"linkedAt"`
+	CheckedAt *string `json:"checkedAt"`
+	Error     *string `json:"error"`
+	FirstRead *struct {
+		Step string `json:"step"`
+	} `json:"firstRead"`
+	Servers []mediaServerBody `json:"servers"`
 }
 
 // plexSecrets are every token and id of the fake Plex that must never
@@ -140,7 +144,35 @@ func connectPlexProfile(t *testing.T, c *client, profileID int) int64 {
 	if s.State != "linked" || s.AccountID == nil {
 		t.Fatalf("check: %+v", s)
 	}
+	readServers(t, c, *s.AccountID)
 	return *s.AccountID
+}
+
+// readServers reads the account's servers and libraries at once, as its
+// first sync would in the background (the rest of the sync is left to the
+// test).
+func readServers(t *testing.T, c *client, accountID int64) {
+	t.Helper()
+	var me userBody
+	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &me)
+	if err := c.env.media.Refresh(context.Background(), me.ID, accountID); err != nil {
+		t.Fatalf("reading the servers: %v", err)
+	}
+}
+
+// checkAgain presses "Check again": the answer comes at once, the sync reads
+// the servers in the background (here: env.sync).
+func checkAgain(t *testing.T, c *client, accountID int64) {
+	t.Helper()
+	resp := c.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(accountID, 10)+"/refresh", nil)
+	expectStatus(t, resp, http.StatusAccepted)
+	var b struct {
+		Syncing bool `json:"syncing"`
+	}
+	if err := json.Unmarshal(readMediaBody(t, resp), &b); err != nil || !b.Syncing {
+		t.Fatalf("check again: syncing %v %v", b.Syncing, err)
+	}
+	c.env.sync(t)
 }
 
 func myMedia(t *testing.T, c *client) []mediaAccountBody {
@@ -219,7 +251,14 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	// The sign-in is finished.
 	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p.ID, nil), http.StatusNotFound, "pin_not_found")
 
+	// Connected at once: the servers are read by the first sync, in the background.
 	accounts := myMedia(t, anna)
+	if len(accounts) != 1 || accounts[0].CheckedAt != nil || len(accounts[0].Servers) != 0 ||
+		accounts[0].FirstRead == nil || accounts[0].FirstRead.Step != "waiting" {
+		t.Fatalf("before the first sync: %+v", accounts)
+	}
+	env.sync(t)
+	accounts = myMedia(t, anna)
 	if len(accounts) != 1 {
 		t.Fatalf("accounts: %+v", accounts)
 	}
@@ -300,9 +339,11 @@ func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 	// The friend has no Plex Home: connected at once, no profiles to pick.
 	env.plex.SignInAs("friend")
 	p := startPIN(t, boris)
-	if s := checkPIN(t, boris, p.ID); s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
+	s := checkPIN(t, boris, p.ID)
+	if s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
 		t.Fatalf("without a Home: %+v", s)
 	}
+	readServers(t, boris, *s.AccountID)
 
 	a := myMedia(t, boris)[0]
 	if a.Name != "friend" || len(a.Servers) != 2 {
@@ -419,9 +460,7 @@ func TestPlexServerProblemsAreShown(t *testing.T) {
 		}
 		return list
 	})
-	resp := anna.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(a.ID, 10)+"/refresh", nil)
-	expectStatus(t, resp, http.StatusOK)
-	readMediaBody(t, resp)
+	checkAgain(t, anna, a.ID)
 	for _, sv := range myMedia(t, anna)[0].Servers {
 		if sv.Error == nil || *sv.Error != "unreachable" {
 			t.Fatalf("unreachable: %+v", sv)
@@ -430,13 +469,60 @@ func TestPlexServerProblemsAreShown(t *testing.T) {
 
 	// A check that works again brings the libraries back.
 	env.setPlexHook(nil)
-	resp = anna.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(a.ID, 10)+"/refresh", nil)
-	expectStatus(t, resp, http.StatusOK)
-	readMediaBody(t, resp)
+	checkAgain(t, anna, a.ID)
 	for _, sv := range myMedia(t, anna)[0].Servers {
 		if sv.Error != nil || len(sv.Libraries) == 0 {
 			t.Fatalf("again: %+v", sv)
 		}
+	}
+}
+
+// A real Plex lists many addresses per server, and one that doesn't answer
+// costs identityTimeout (5 s): they are asked at once, and the best one that
+// answers is still the one kept.
+func TestPlexAddressesOfAServerAreCheckedAtOnce(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	id := connectPlex(t, anna)
+
+	// Three addresses that never answer come before the one that does.
+	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(hang.Close)
+	env.rewriteResources(t, func(list []map[string]any) []map[string]any {
+		for _, sv := range list {
+			if sv["clientIdentifier"] != plexfake.HomeMachineID {
+				continue
+			}
+			conns, _ := sv["connections"].([]any)
+			good := conns[1].(map[string]any)
+			out := []any{conns[0]}
+			for i := range 3 {
+				c := map[string]any{}
+				for k, v := range good {
+					c[k] = v
+				}
+				c["uri"] = hang.URL + "/plex/home/" + strconv.Itoa(i)
+				out = append(out, c)
+			}
+			sv["connections"] = append(out, good)
+		}
+		return list
+	})
+	start := time.Now()
+	readServers(t, anna, id)
+	if took := time.Since(start); took >= 10*time.Second {
+		t.Fatalf("reading the servers took %v: the addresses were asked one after another", took)
+	}
+	for _, sv := range myMedia(t, anna)[0].Servers {
+		if sv.Error != nil || sv.Connection == nil || sv.Connection.Type != "local" || len(sv.Libraries) == 0 {
+			t.Fatalf("server: %+v", sv)
+		}
+	}
+	var conn string
+	if err := env.db.QueryRow(`SELECT a.connection FROM media_server_access a JOIN media_servers s ON s.id = a.server_id
+		WHERE s.machine_id = ?`, plexfake.HomeMachineID).Scan(&conn); err != nil || strings.HasPrefix(conn, hang.URL) {
+		t.Fatalf("the address kept: %q %v", conn, err)
 	}
 }
 
@@ -457,7 +543,7 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 		}
 		return out
 	})
-	expectStatus(t, anna.do(t, http.MethodPost, path, nil), http.StatusOK)
+	checkAgain(t, anna, id)
 	a := myMedia(t, anna)[0]
 	if len(a.Servers) != 1 || a.Servers[0].Name != "Example Home" {
 		t.Fatalf("after unsharing: %+v", a.Servers)
@@ -475,7 +561,7 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return true
 	})
-	expectStatus(t, anna.do(t, http.MethodPost, path, nil), http.StatusOK)
+	checkAgain(t, anna, id)
 	a = myMedia(t, anna)[0]
 	if a.Error == nil || *a.Error != "token_invalid" || len(a.Servers) != 1 {
 		t.Fatalf("refused: %+v", a)
@@ -492,7 +578,19 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return true
 	})
-	expectError(t, anna.do(t, http.MethodPost, path, nil), http.StatusBadGateway, "plex_unavailable")
+	// "Check again" doesn't ask plex.tv itself: it answers at once, and the
+	// sync keeps what was read.
+	start := time.Now()
+	resp := anna.do(t, http.MethodPost, path, nil)
+	expectStatus(t, resp, http.StatusAccepted)
+	readMediaBody(t, resp)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("check again took %v", took)
+	}
+	env.sync(t)
+	if a = myMedia(t, anna)[0]; a.Error != nil || len(a.Servers) != 2 {
+		t.Fatalf("plex.tv down: %+v", a)
+	}
 	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin", nil), http.StatusBadGateway, "plex_unavailable")
 }
 
@@ -639,6 +737,7 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 		t.Fatalf("kid: %+v %v", s, err)
 	}
 	expectError(t, chooseProfile(t, anna, p.ID, plexfake.KidID, nil), http.StatusNotFound, "pin_not_found")
+	readServers(t, anna, *s.AccountID)
 	a := myMedia(t, anna)
 	if len(a) != 1 || a[0].Name != "Kid" || len(a[0].Servers) != 1 {
 		t.Fatalf("kid's account: %+v", a)
@@ -716,7 +815,11 @@ func TestPlexHomeProfileWithAPIN(t *testing.T) {
 	right := plexfake.TeenPIN
 	resp := chooseProfile(t, anna, p.ID, plexfake.TeenID, &right)
 	expectStatus(t, resp, http.StatusOK)
-	readMediaBody(t, resp)
+	var s pinStateBody
+	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.AccountID == nil {
+		t.Fatalf("teen: %+v %v", s, err)
+	}
+	readServers(t, anna, *s.AccountID)
 	a := myMedia(t, anna)
 	if len(a) != 1 || a[0].Name != "Teen" || len(a[0].Servers) != 1 || libraryTitles(a[0].Servers[0]) != "Movies/movie, TV Shows/show" {
 		t.Fatalf("teen's account: %+v", a)
@@ -749,6 +852,64 @@ func TestPlexHomeProfileBelongsToOneUser(t *testing.T) {
 	}
 	if got := myMedia(t, anna); len(got) != 1 || got[0].Name != "Kid" {
 		t.Fatalf("anna keeps the Kid: %+v", got)
+	}
+}
+
+// Checking a server's addresses can take minutes on a real Plex (each one
+// that doesn't answer costs seconds): connecting doesn't wait for it, the
+// first sync reads the servers in the background.
+func TestPlexConnectDoesNotWaitForTheServers(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	const delay = 2 * time.Second
+	if err := env.plex.Slow(plexfake.Control{Delay: int(delay / time.Millisecond)}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = env.plex.Slow(plexfake.Control{}) })
+	quick := func(what string, start time.Time) {
+		t.Helper()
+		if took := time.Since(start); took >= delay {
+			t.Fatalf("%s took %v: it waited for the servers", what, took)
+		}
+	}
+
+	// A Plex Home profile.
+	p := startPIN(t, anna)
+	if s := checkPIN(t, anna, p.ID); s.State != "choose_profile" {
+		t.Fatalf("check: %+v", s)
+	}
+	start := time.Now()
+	resp := chooseProfile(t, anna, p.ID, plexfake.OwnerID, nil)
+	expectStatus(t, resp, http.StatusOK)
+	readMediaBody(t, resp)
+	quick("the choice of a profile", start)
+
+	// An account without a Plex Home, connected by the check of its code.
+	env.plex.SignInAs("friend")
+	p = startPIN(t, boris)
+	start = time.Now()
+	if s := checkPIN(t, boris, p.ID); s.State != "linked" {
+		t.Fatalf("friend: %+v", s)
+	}
+	quick("the check of the code", start)
+
+	for _, c := range []*client{anna, boris} {
+		a := myMedia(t, c)
+		if len(a) != 1 || a[0].CheckedAt != nil || a[0].FirstRead == nil || a[0].FirstRead.Step != "waiting" {
+			t.Fatalf("before the first sync: %+v", a)
+		}
+	}
+	if err := env.plex.Slow(plexfake.Control{}); err != nil {
+		t.Fatal(err)
+	}
+	env.sync(t)
+	for _, c := range []*client{anna, boris} {
+		a := myMedia(t, c)
+		if len(a) != 1 || a[0].CheckedAt == nil || a[0].FirstRead != nil || len(a[0].Servers) != 2 {
+			t.Fatalf("after the first sync: %+v", a)
+		}
 	}
 }
 
