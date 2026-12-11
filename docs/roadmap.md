@@ -75,3 +75,4 @@ Books, then manga: progress in pages, volumes or chapters; data from book and ma
 - Readable movie addresses with the title in them (`/movies/1423191-resident-evil`), with the old ones still working.
 - An API reference page in the app, built from `api/openapi.yaml`.
 - Downloading the server log from the administrator's settings, with secrets removed.
+
