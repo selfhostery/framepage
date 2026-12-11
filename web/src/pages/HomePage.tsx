@@ -267,7 +267,7 @@ function NothingStarted() {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="home-watching" className="flex flex-col gap-4">
-      <h2 id="home-watching" className="text-fluid-xl font-extrabold tracking-tight">
+      <h2 id="home-watching" tabIndex={-1} className="text-fluid-xl font-extrabold tracking-tight focus:outline-none">
         {t('home.continueWatching')}
       </h2>
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">

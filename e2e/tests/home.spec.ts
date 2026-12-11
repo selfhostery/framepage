@@ -185,6 +185,16 @@ test('from the keyboard: ticking and Undo keep the keyboard on the card, or on t
   await expect(watching(page).getByRole('heading', { level: 2, name: 'Continue watching' })).toBeFocused()
 })
 
+test('from the keyboard: finishing the only series being watched leaves the keyboard on the note that nothing is', async ({ page }) => {
+  await freshAccount(page, 'homeKeyboardLast')
+  await addSeries(page, TITAN)
+  await page.goto('/')
+  await watching(page).getByRole('button', { name: /^Mark S1 E\d+ watched$/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(watching(page)).toContainText('Nothing in progress.')
+  await expect(watching(page).getByRole('heading', { level: 2, name: 'Continue watching' })).toBeFocused()
+})
+
 test('old My list links open /movies with the same filters', async ({ page }) => {
   await freshAccount(page, 'homeOldLinks')
   await add(page, movieId(ARRIVAL), 'completed')
