@@ -25,15 +25,18 @@ export function useMarkNext(seriesId: string) {
     error: watch.error,
     mark: (n: UpNext) => {
       const target = { kind: 'episode' as const, season: n.season, episode: n.episode }
-      watch.mutate(
-        { target, watched: true },
-        {
-          onSuccess: () =>
-            toast.show(t('series.markNext', { code: code(n) }), { label: t('toast.undo'), onClick: () => watch.mutate({ target, watched: false }) }),
-          // Not every place has an error line of its own: the toast says it as well.
-          onError: (err) => toast.show(seriesErrorMessage(t, err)),
-        },
-      )
+      // Undo may run after the card is gone (Home drops a series that got finished): a failure says so and offers it again.
+      const undo = () => {
+        watch.mutateAsync({ target, watched: false }).catch((err: unknown) =>
+          toast.show(t('series.unmarkFailed', { code: code(n), reason: seriesErrorMessage(t, err) }), { label: t('toast.undo'), onClick: undo }),
+        )
+      }
+      // Promises, not mutate's callbacks: the toast comes also when the user has left the page meanwhile.
+      watch
+        .mutateAsync({ target, watched: true })
+        .then(() => toast.show(t('series.markNext', { code: code(n) }), { label: t('toast.undo'), onClick: undo }))
+        // Not every place has an error line of its own: the toast says it as well.
+        .catch((err: unknown) => toast.show(seriesErrorMessage(t, err)))
     },
   }
 }

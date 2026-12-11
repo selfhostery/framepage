@@ -646,6 +646,7 @@ export const en = {
   'series.upNext': 'Up next',
   'series.markWatched': 'Mark {{code}} watched',
   'series.markNext': '{{code}} watched',
+  'series.unmarkFailed': '{{code}} is still marked watched. {{reason}}',
   'series.upToDate': 'You’re up to date.',
   'series.nextAirs': 'The next episode airs {{date}}.',
   'series.notInList': 'This series isn’t in your list. Ticking an episode adds it as Watching.',

@@ -39,7 +39,8 @@ function Home() {
   const movies = useMyList(locale, 'watching', 'added')
   const series = useMySeries(locale, 'watching', 'added')
 
-  const loaded = movies.data && series.data
+  // Only answers that are current: a failed refresh keeps the old data, and its block must show the error.
+  const loaded = movies.isSuccess && series.isSuccess && movies.data && series.data
   const noList = loaded && movies.data.total === 0 && series.data.total === 0
   const nothingStarted = loaded && movies.data.items.length === 0 && series.data.items.length === 0
 

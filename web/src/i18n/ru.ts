@@ -887,6 +887,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'series.upNext': 'Дальше',
   'series.markWatched': 'Отметить {{code}}',
   'series.markNext': '{{code}} просмотрена',
+  'series.unmarkFailed': '{{code}} осталась отмеченной. {{reason}}',
   'series.upToDate': 'Вы посмотрели всё, что вышло.',
   'series.nextAirs': 'Следующая серия выйдет {{date}}.',
   'series.notInList': 'Этого сериала нет в вашем списке. Отметьте серию — и он добавится как «Смотрю».',

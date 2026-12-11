@@ -115,6 +115,29 @@ test('continue watching: the movies and series being watched, the next episode t
   await expect(page).toHaveURL(new RegExp(`${moviePath(INCEPTION)}$`))
 })
 
+test('an Undo the server refuses says so and can be tried again', async ({ page }) => {
+  await freshAccount(page, 'homeUndoFails')
+  await addSeries(page, SEVERANCE)
+  await page.goto('/')
+  const card = watching(page).getByRole('list', { name: 'TV Series' }).getByRole('listitem').filter({ hasText: 'Severance' })
+  await card.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(card).toContainText('Next: S1 E2 · 4 left')
+
+  // The first unmark fails, the second goes through.
+  let refused = false
+  await page.route('**/api/series/*/seasons/1/episodes/1/watched', (route) => {
+    if (route.request().method() !== 'DELETE' || refused) return route.fallback()
+    refused = true
+    return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal error' } } })
+  })
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  const failed = page.getByRole('status').filter({ hasText: 'S1 E1 is still marked watched.' })
+  await expect(failed).toBeVisible()
+  await expect(card).toContainText('Next: S1 E2 · 4 left')
+  await failed.getByRole('button', { name: 'Undo' }).click()
+  await expect(card).toContainText('Next: S1 E1 · 5 left')
+})
+
 test('old My list links open /movies with the same filters', async ({ page }) => {
   await freshAccount(page, 'homeOldLinks')
   await add(page, movieId(ARRIVAL), 'completed')
