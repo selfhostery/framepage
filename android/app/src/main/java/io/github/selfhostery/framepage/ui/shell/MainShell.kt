@@ -271,7 +271,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         composable<HomeRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
-                HomeViewModel(container.api, container.session, container.network, container.language, container.listChanges, container.episodeMarks)
+                HomeViewModel(container.api, container.session, container.network, container.language, container.listChanges, container.episodeMarks, container.messages)
             }
             HomeScreen(vm)
         }

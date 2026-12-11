@@ -2,7 +2,10 @@ package io.github.selfhostery.framepage.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.ServerAddress
+import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
@@ -71,7 +74,11 @@ class HomeViewModel(
     private val language: AppLanguage,
     listChanges: ListChanges,
     private val marks: EpisodeMarks,
+    private val messages: Messages,
 ) : ViewModel() {
+    /** Why the last pull to refresh failed, while what was shown stays. */
+    private var refreshFailure: ApiFailure? = null
+
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
     private var moviesJob: Job? = null
@@ -93,11 +100,17 @@ class HomeViewModel(
     /** Pulled to refresh: what is shown stays while it loads. */
     fun refresh() {
         _state.update { it.copy(refreshing = true) }
+        refreshFailure = null
         load(quiet = true)
         val jobs = listOfNotNull(moviesJob, seriesJob)
         viewModelScope.launch {
             jobs.forEach { it.join() }
             _state.update { it.copy(refreshing = false) }
+            // What was shown stays; a short message says the pull didn't work (an ended session has its own dialog).
+            val failure = refreshFailure?.takeUnless { it == ApiFailure.SessionExpired } ?: return@launch
+            refreshFailure = null
+            val server = session.state.value.server?.let(ServerAddress::display).orEmpty()
+            messages.show { res -> res.getString(if (failure == ApiFailure.Offline) R.string.refresh_failed_offline else R.string.refresh_failed, server) }
         }
     }
 
@@ -148,7 +161,12 @@ class HomeViewModel(
             val next = when (result) {
                 is ApiResult.Ok -> HomeBlock<L>(result.value, loading = false)
                 // A quiet reload that failed keeps the list shown.
-                is ApiResult.Err -> if (block.list != null && block.failure == null) block.copy(loading = false) else HomeBlock<L>(null, false, result.failure)
+                is ApiResult.Err -> if (block.list != null && block.failure == null) {
+                    refreshFailure = result.failure
+                    block.copy(loading = false)
+                } else {
+                    HomeBlock<L>(null, false, result.failure)
+                }
             }
             set(s, next)
         }

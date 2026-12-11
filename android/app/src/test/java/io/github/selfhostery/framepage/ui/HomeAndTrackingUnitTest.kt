@@ -94,7 +94,7 @@ class HomeAndTrackingUnitTest {
         fake.movies += FakeFramepage.sampleMovies()
         FakeFramepage.addSampleSeries(fake)
         signIn(listOf("movie"))
-        val vm = HomeViewModel(c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks)
+        val vm = HomeViewModel(c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks, c.messages)
         awaitUntil { vm.state.value.movies?.list != null }
         assertNull(vm.state.value.series)
         assertEquals(listOf("Oppenheimer"), vm.state.value.movies!!.list!!.items.map { it.title })
@@ -127,13 +127,20 @@ class HomeAndTrackingUnitTest {
 
     @Test
     fun searchNeverAsksForATypeTurnedOff() {
-        signIn()
+        val anna = signIn()
+        fake.movies += FakeFramepage.sampleMovies()
+        FakeFramepage.addSampleSeries(fake)
         val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges)
+        vm.setQuery("ar")
+        awaitUntil { vm.state.value.catalog?.any { it.title == "Dark" } == true }
         vm.setType("series")
         assertEquals("series", vm.state.value.type)
+        anna.trackedTypes = listOf("movie")
         val user = c.session.state.value.user!!
         runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie"))) }
         awaitUntil { vm.state.value.type == "all" }
+        // The query is searched again: the series are gone from the results.
+        awaitUntil { vm.state.value.catalog?.let { r -> r.isNotEmpty() && r.none { it.title == "Dark" } } == true }
         // With one type left there is no choice.
         vm.setType("movie")
         assertEquals("all", vm.state.value.type)

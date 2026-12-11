@@ -64,12 +64,13 @@ class ShellViewModel(
      */
     fun refreshUser() {
         val server = api.api() ?: return
-        val generation = session.state.value.generation
+        val before = session.state.value
         viewModelScope.launch {
             val me = apiCall(network) { server.me() }
-            // An answer that comes after another sign-in belongs to the session before it.
+            // An answer that comes after another sign-in belongs to the session before it; and when the account
+            // changed on the phone meanwhile (Settings → Tracking), the answer may be older than that change.
             val now = session.state.value
-            if (me is ApiResult.Ok && now.generation == generation && now.user?.id == me.value.id && now.user != me.value) {
+            if (me is ApiResult.Ok && now.generation == before.generation && now.user == before.user && now.user?.id == me.value.id && now.user != me.value) {
                 session.updateUser(me.value)
             }
         }

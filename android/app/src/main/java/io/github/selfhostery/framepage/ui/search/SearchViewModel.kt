@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,14 +68,13 @@ class SearchViewModel(
     private var job: Job? = null
 
     init {
-        // A type turned off (Settings, the website) is never searched for: the choice goes back to all.
+        // Other tracked types (Settings, the website): a type turned off is never searched for (the choice goes
+        // back to all), and the query shown is searched again, as `all` now covers other types.
         viewModelScope.launch {
-            session.state.map { it.user?.trackedTypes }.distinctUntilChanged().collect {
+            session.state.map { it.user?.trackedTypes }.distinctUntilChanged().drop(1).collect {
                 val type = _state.value.type
-                if (type != allowedType(type)) {
-                    _state.update { it.copy(type = "all") }
-                    search(now = true)
-                }
+                if (type != allowedType(type)) _state.update { it.copy(type = "all") }
+                search(now = true)
             }
         }
         // A title added, changed or removed on its page shows its new status here too.
