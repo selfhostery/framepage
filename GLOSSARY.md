@@ -37,6 +37,16 @@ A user's own titles of every type, with their statuses and ratings; each user ha
 **Library entry**:
 A user's own data about a title from the catalog: its status and the user's rating. A library is made of library entries.
 
+**Rating**:
+The mark out of 10 that a user gives a title
+
+**Status**:
+Where a title stands for the user; each title type has its own set of statuses, and a library entry has exactly one of them:
+- **Movie**: plan to watch, watching, watched, dropped
+- **Series**: plan to watch, watching, paused, watched, dropped
+- **Manga**: plan to read, reading, paused, read, dropped
+- **Book**: plan to read, reading, paused, read, dropped
+
 ### Accounts
 
 **Account**:
@@ -44,6 +54,9 @@ A user's record in Framepage: their e-mail, password, settings and role. The lib
 
 **User**:
 A person who has an account in Framepage
+
+**Administrator**:
+A user whose account has the administrator role: they manage the server's settings, the catalog and the other accounts
 
 **Session**:
 One sign-in to an account in a browser or in the app; it lasts until the user signs out there
@@ -53,123 +66,16 @@ One sign-in to an account in a browser or in the app; it lasts until the user si
 **Media server**:
 A server that stores movies and series and streams them to its viewers, such as Plex Media Server
 
-**Media account**:
+**Media server account**:
 An account on a media service such as Plex
 
-**Media item**:
-A movie, a series or an episode on a media server. It is a record of what the server holds, not a title of the catalog.
-
-**Matched media item**:
-A media item for which Framepage has found the title of the catalog it stands for. The sync does the matching; the user does not choose it.
-
-**Unmatched media item**:
-A media item for which Framepage could not find the title it stands for, for example because the server has no ids for it. Framepage keeps it and lists it as not matched, but it brings no suggestions and gets no "On your server" mark.
-
-### Suggestions
-
-**Sync**:
-Framepage reading a media server: its libraries, and what each linked media account watched, started and rated. The screen where the results are reviewed is the **Sync screen**.
-
-**Suggestion**:
-One proposed change to the library based on what a user watched or rated on a media server: add a title, change its status, tick episodes or copy a rating. The user accepts or declines it.
-
-**Bell**:
-The counter in the interface that gathers what waits for the user's decision, such as suggestions and problems with a media server that last
-
-**Sync screen**:
-The screen where the user ticks which suggestions to accept
-
-### Ratings
-
-**Rating**:
-The mark out of 10 that a user gives a title in Framepage. It is kept in the library entry; a library entry with the status Plan to watch has none.
-
-**Plex rating**:
-The mark a user gave the same title in Plex. Framepage shows it and can offer it as a suggestion, but it never becomes the rating by itself.
-
-**TMDB rating**:
-The average mark a title has on TMDB, with its number of votes. It does not depend on the user.
-
-### Series
-
-**Season**:
-A numbered part of a series. **Specials** is the extra season 0 with bonus episodes; it does not count towards progress.
-
-**Episode**:
-One installment of a season
-
-**Aired episode**:
-An episode that has already come out. Progress counts only these; an episode that has not come out is "not aired yet".
-
-**Watched episode**:
-An episode the user has ticked as watched
-
-**Progress**:
-How many of a series' aired episodes the user has watched
-
-### Statuses
-
-**Status**:
-Where a title stands for the user, kept in its library entry. The statuses a title can have depend on its type: a movie has four, a series has five (it adds Paused).
-
-**Plan to watch**:
-The user intends to watch the title. A library entry with this status has no rating.
-
-**Watching**:
-The user has started the title and has not finished it
-
-**Paused**:
-The user has stopped a series for now and means to come back. Series only.
-
-**Watched**:
-The user has finished the title. For a series that has ended, this follows when every regular episode is watched.
-
-**Dropped**:
-The user started the title and will not finish it
+**Media server item**:
+A movie, a series or an episode on a media server
 
 ### People
 
 **Person**:
-An actor or a member of the crew of a title, with a page of their own
-
-**Cast**:
-The actors of a title. **Crew** is everyone else who worked on it, such as the director and the writers.
+Someone who worked on a title, such as an actor, a director or an author, with a page of their own
 
 **Credit**:
-One tie between a person and a title: the character they played or the job they did on it
-
-**Filmography**:
-Every title a person has a credit on, including titles not yet in the catalog, grouped by job
-
-### Administration
-
-**Administrator**:
-A user who manages the server: its settings, the TMDB key, the other users and the refresh of the catalog. The first user of a new server is created as the administrator.
-
-**Block**:
-Stopping a user from using Framepage without deleting anything: they are signed out everywhere, cannot sign in, and their access tokens stop working until the administrator unblocks them
-
-**Delete (a User)**:
-Removing a user together with their list, ratings and linked media accounts for good
-
-### AI assistants
-
-**Access token**:
-A personal key a user creates in Settings so an AI assistant can use their library through MCP, and nothing else of theirs. It has a name and a permission level, may have an expiry, and is shown once. Deleting it revokes it at once.
-
-**Read only / Read and change**:
-The two permission levels of an access token. Read only lets the assistant look things up; Read and change also lets it change the library. For now assistants work with movies only.
-
-### Watching on a media server
-
-**Play**:
-One viewing of a title or an episode on a media server, with its date and server. A replay is a new play.
-
-**Watch history**:
-All the plays of a user on the media servers their linked media accounts can open
-
-**Playback position**:
-The point where a user stopped a title or an episode on a media server, shown as a percentage and a time. It is not progress, which belongs to a series in the library.
-
-**On your server**:
-The mark on a title that a matched media item for it sits on a media server one of the user's media accounts can open. The library can be filtered by it.
+One tie between a person and a title: the role they played or the job they did on it
