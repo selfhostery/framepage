@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { CircleSlash, Link2, Lock, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
+import { CircleSlash, Link2, LoaderCircle, Lock, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../api/client'
 import {
   useBell,
@@ -168,7 +168,15 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
   // The first read: its progress instead of the servers until it is done.
   const firstRead = account.error === null ? account.firstRead : null
 
-  const checkAgain = () => refresh.mutate(account.id)
+  // "Check again" only starts the check: the background sync does it, and
+  // the button says so until that sync ended.
+  const [checkAsked, setCheckAsked] = useState(false)
+  if (checkAsked && !busy && !refresh.isPending) setCheckAsked(false)
+  const checking = refresh.isPending || (checkAsked && busy)
+  const checkAgain = () => {
+    setCheckAsked(true)
+    refresh.mutate(account.id)
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -197,9 +205,9 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
             </Button>
           )}
           {troubled && account.error === null && firstRead === null && (
-            <Button variant="secondary" onClick={checkAgain} disabled={refresh.isPending}>
-              <RefreshCw aria-hidden="true" className={refresh.isPending ? 'motion-safe:animate-spin' : undefined} />
-              {refresh.isPending ? t('media.checking') : t('media.checkAgain')}
+            <Button variant="secondary" onClick={checkAgain} disabled={checking}>
+              <RefreshCw aria-hidden="true" className={checking ? 'motion-safe:animate-spin' : undefined} />
+              {checking ? t('media.checking') : t('media.checkAgain')}
             </Button>
           )}
           <Button variant="ghost" className={`text-danger ${SOFT_TINT}`} onClick={() => setAsking(true)} disabled={disconnect.isPending}>
@@ -263,6 +271,7 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
 // Spelled out so TypeScript checks that every key exists.
 const FIRST_READ_STEPS = {
   waiting: 'media.firstRead.waiting',
+  servers: 'media.firstRead.servers',
   libraries: 'media.firstRead.libraries',
   matching: 'media.firstRead.matching',
   watched: 'media.firstRead.watched',
@@ -419,7 +428,11 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
     beginNow()
   }, [])
 
-  const ask = (id: string) => {
+  // The user pressed "Code entered": the button shows that it connects (the
+  // checks every two seconds don't).
+  const [pressed, setPressed] = useState(false)
+  const ask = (id: string, byUser = false) => {
+    if (byUser) setPressed(true)
     if (checking.current) return
     checking.current = true
     check.mutate(id, {
@@ -432,6 +445,7 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
       },
       onSettled: () => {
         checking.current = false
+        setPressed(false)
       },
     })
   }
@@ -534,8 +548,9 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
                 {t('media.startAgain')}
               </Button>
             ) : (
-              <Button onClick={() => pin && ask(pin.id)} disabled={!pin || check.isPending}>
-                {t('media.allowed')}
+              <Button onClick={() => pin && ask(pin.id, true)} disabled={!pin || check.isPending}>
+                {pressed && check.isPending && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
+                {pressed && check.isPending ? t('media.connecting') : t('media.allowed')}
               </Button>
             )}
           </div>
@@ -663,6 +678,7 @@ function ProfilePicker({
           </Button>
         )}
         <Button type="submit" disabled={!profile || choose.isPending || (pinStep && code.trim() === '')}>
+          {choose.isPending && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
           {choose.isPending ? t('media.connecting') : t('media.connectProfile')}
         </Button>
       </div>

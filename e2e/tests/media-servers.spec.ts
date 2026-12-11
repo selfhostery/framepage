@@ -81,7 +81,10 @@ test.describe('media servers', () => {
       await who.getByRole('button', { name: 'Connect' }).click()
       await expect(who).toBeHidden({ timeout: 3000 })
       await expect(page.getByText('Plex connected.')).toBeVisible()
-      await expect(s.getByRole('group', { name: 'First read' })).toBeVisible()
+      // Right after it: the first read says it checks the servers.
+      const reading = s.getByRole('group', { name: 'First read' })
+      await expect(reading).toBeVisible()
+      await expect(reading.getByText('Checking your Plex servers…')).toBeVisible()
     } finally {
       expect((await fake('slow', { delay: 0 })).status()).toBe(204)
     }
@@ -223,14 +226,64 @@ test.describe('media servers', () => {
     await expect(s.getByRole('button', { name: 'Connect again' })).toBeVisible()
   })
 
+  test('"Check again" answers at once and shows the check until the background sync ends', async ({ page }) => {
+    await freshAccount(page, 'plexProblems')
+    const account = (error: string | null, syncedAt: string | null) => ({
+      id: 1,
+      kind: 'plex',
+      name: 'cabin',
+      linkedAt: NOW,
+      checkedAt: NOW,
+      syncedAt,
+      firstRead: null,
+      error: null,
+      servers: [
+        {
+          id: 11,
+          kind: 'plex',
+          name: 'Example Garage',
+          owned: true,
+          connection: error ? null : { secure: true, type: 'remote' },
+          checkedAt: NOW,
+          syncedAt,
+          error,
+          libraries: error ? [] : [{ key: '1', title: 'Films', type: 'movie', items: 3, syncedAt }],
+        },
+      ],
+    })
+    let state = { accounts: [account('unreachable', null)], syncing: false, unmatched: 0 }
+    await page.route('**/api/me/media', (route) => route.fulfill({ json: state }))
+    let asked = 0
+    await page.route('**/api/me/media/accounts/1/refresh', (route) => {
+      asked++
+      state = { ...state, syncing: true }
+      return route.fulfill({ status: 202, json: state })
+    })
+    await page.goto('/settings/media')
+    const s = section(page)
+    await expect(s.getByText('The server doesn’t answer')).toBeVisible()
+    await s.getByRole('button', { name: 'Check again' }).click()
+    // The answer came at once; the check runs in the background and the button says so.
+    await expect(s.getByRole('button', { name: 'Checking…' })).toBeDisabled()
+    expect(asked).toBe(1)
+    // The sync ends: the settings show what it read.
+    state = { accounts: [account(null, NOW)], syncing: false, unmatched: 0 }
+    await expect(s.getByText('3 movies')).toBeVisible({ timeout: 15_000 })
+    await expect(s.getByRole('button', { name: /^(Check again|Checking…)$/ })).toHaveCount(0)
+  })
+
   test('the connect dialog waits for the code and closes with Escape', async ({ page }) => {
     await freshAccount(page, 'plexDialog')
     await page.route('**/api/me/media/plex/pin', (route) =>
       route.fulfill({ status: 201, json: { id: 'abc', code: 'X7KQ', linkUrl: 'https://plex.tv/link', expiresAt: NOW } }),
     )
     let checks = 0
-    await page.route('**/api/me/media/plex/pin/abc', (route) => {
+    // Held answers stand for a slow plex.tv while the button is pressed.
+    let hold: Promise<void> | null = null
+    let release = () => {}
+    await page.route('**/api/me/media/plex/pin/abc', async (route) => {
       checks++
+      if (hold) await hold
       return route.fulfill({ json: { state: 'waiting', accountId: null, profiles: null } })
     })
     await page.goto('/settings/media')
@@ -241,7 +294,14 @@ test.describe('media servers', () => {
     const dialog = page.getByRole('dialog', { name: 'Connect Plex' })
     await expect(dialog.getByLabel('Code')).toHaveText('X7KQ')
     await expect(dialog.getByText('Waiting for the code to be entered on plex.tv/link…')).toBeVisible()
+    // While the check the user asked for runs, the button says so.
+    hold = new Promise((resolve) => (release = resolve))
     await dialog.getByRole('button', { name: 'Code entered' }).click()
+    const connecting = dialog.getByRole('button', { name: 'Connecting to Plex…' })
+    await expect(connecting).toBeDisabled()
+    hold = null
+    release()
+    await expect(dialog.getByRole('button', { name: 'Code entered' })).toBeEnabled()
     await expect.poll(() => checks).toBeGreaterThan(0)
     await expect(dialog).toBeVisible()
 
@@ -350,8 +410,11 @@ test.describe('media servers', () => {
     await freshAccount(page, 'plexKid')
     // The server connects the profile, but its answer never reaches the browser (a proxy's timeout, a dropped connection).
     let chosen = 0
+    let release = () => {}
+    const hold = new Promise<void>((resolve) => (release = resolve))
     await page.route('**/api/me/media/plex/pin/*/profile', async (route) => {
       chosen++
+      await hold
       const res = await route.fetch()
       expect(res.status()).toBe(200)
       await route.abort('connectionreset')
@@ -361,6 +424,9 @@ test.describe('media servers', () => {
     const who = page.getByRole('dialog', { name: 'Who are you?' })
     await who.getByRole('group', { name: 'Plex profiles' }).getByRole('radio', { name: /^Kid/ }).check()
     await who.getByRole('button', { name: 'Connect' }).click()
+    // While it connects, the button says so.
+    await expect(who.getByRole('button', { name: 'Connecting to Plex…' })).toBeDisabled()
+    release()
     await expect(who).toBeHidden()
     await expect(page.getByText('Plex connected.')).toBeVisible()
     const s = section(page)
@@ -870,7 +936,7 @@ test.describe('media servers', () => {
       await expect(reading).toBeVisible({ timeout: 10_000 })
       await expect(reading.getByRole('progressbar')).toBeVisible()
       await expect(reading).toContainText('the bell tells you when the suggestions are ready')
-      await expect(reading.getByText(/^(Reading Plex(: [\d,]+ of [\d,]+|…)|Matching to the catalog…|Reading what you watched and rated…|Preparing suggestions: \d+ of \d+ titles)$/)).toBeVisible()
+      await expect(reading.getByText(/^(Checking your Plex servers…|Reading Plex(: [\d,]+ of [\d,]+|…)|Matching to the catalog…|Reading what you watched and rated…|Preparing suggestions: \d+ of \d+ titles)$/)).toBeVisible()
     } finally {
       expect((await fake('slow', { delay: 0 })).status()).toBe(204)
     }

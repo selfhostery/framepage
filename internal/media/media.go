@@ -496,11 +496,28 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, tok
 	}
 	// A sign-in again ends the problem of a refused one in the bell.
 	s.syncProblems(ctx)
-	s.SyncNow(userID)
+	s.syncAgain(userID)
 	return accountID, nil
 }
 
-// Refresh reads the servers and libraries of the user's account again.
+// CheckAgain ("Check again") asks the background sync to read the servers
+// and libraries of the user's accounts again, also when their sync runs
+// right now; like connecting, it doesn't wait for it (checking the addresses
+// can take long). ErrNotFound: the user has no such account.
+func (s *Service) CheckAgain(ctx context.Context, userID, accountID int64) error {
+	_, err := s.Store.MediaAccountToken(ctx, userID, accountID)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	s.syncAgain(userID)
+	return nil
+}
+
+// Refresh reads the servers and libraries of the user's account now, in
+// the caller's request (the API tests use it to read them at once).
 func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
 	sealed, err := s.Store.MediaAccountToken(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -628,15 +645,36 @@ func (s *Service) inspect(ctx context.Context, info plex.ClientInfo, sv plextv.S
 			problem = p
 		}
 	}
-	for _, c := range cands {
-		cl, err := plex.New(c.URI, sv.AccessToken, plex.Options{Info: info, MachineID: sv.MachineID, AppURL: s.PlexAppURL})
-		if err != nil {
+	// Every address is asked for its identity at once: one after another,
+	// each address that doesn't answer would cost identityTimeout, and a
+	// real Plex lists many. The answers are then taken in the order of
+	// preference (plex.Candidates), so the best address that answers wins
+	// as before, and the token goes only to an address whose identity
+	// matched, one at a time.
+	probes := make([]chan probe, len(cands))
+	pctx, stop := context.WithCancel(ctx)
+	defer stop()
+	for i, c := range cands {
+		probes[i] = make(chan probe, 1)
+		go func() {
+			cl, err := plex.New(c.URI, sv.AccessToken, plex.Options{Info: info, MachineID: sv.MachineID, AppURL: s.PlexAppURL})
+			if err != nil {
+				probes[i] <- probe{}
+				return
+			}
+			ictx, cancel := context.WithTimeout(pctx, identityTimeout)
+			id, err := cl.Identity(ictx)
+			cancel()
+			probes[i] <- probe{cl: cl, id: id, err: err}
+		}()
+	}
+	for i, c := range cands {
+		pr := <-probes[i]
+		cl, id, err := pr.cl, pr.id, pr.err
+		if cl == nil {
 			worse("address_not_allowed")
 			continue
 		}
-		ictx, cancel := context.WithTimeout(ctx, identityTimeout)
-		id, err := cl.Identity(ictx)
-		cancel()
 		switch {
 		case errors.Is(err, mediaserver.ErrWrongServer):
 			// Checked on the new connection itself, before the token went there.
@@ -691,6 +729,13 @@ func (s *Service) inspect(ctx context.Context, info plex.ClientInfo, sv plextv.S
 	}
 	out.Error = problem
 	return out, nil
+}
+
+// probe is the identity one address of a server answered.
+type probe struct {
+	cl  *plex.Client // nil: the address is not allowed
+	id  plex.Identity
+	err error
 }
 
 func connectionType(c plex.Connection) string {

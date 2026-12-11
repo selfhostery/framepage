@@ -57,7 +57,7 @@ export interface MediaAccount {
  * (`suggestions`); 0 of 0 for the other steps.
  */
 export interface FirstRead {
-  step: 'waiting' | 'libraries' | 'matching' | 'watched' | 'suggestions'
+  step: 'waiting' | 'servers' | 'libraries' | 'matching' | 'watched' | 'suggestions'
   done: number
   total: number
 }

@@ -275,21 +275,23 @@ func mediaAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-// POST /api/me/media/accounts/{id}/refresh → {accounts}: reads the servers
-// and libraries of the user's account again (from plex.tv and the servers).
-// A sign-in plex.tv refuses is marked on the account (error token_invalid)
-// and answered like any other state.
+// POST /api/me/media/accounts/{id}/refresh → 202 {accounts, syncing,
+// unmatched}: "Check again". It asks the background sync to read the
+// servers and libraries of the user's accounts again (from plex.tv and the
+// servers) and answers at once, as "Sync now" does: checking the addresses
+// can take longer than a request may wait. The web app reads GET
+// /api/me/media until syncing is false.
 func (s *server) handleRefreshMediaAccount(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	id, ok := mediaAccountID(w, r)
 	if !ok {
 		return
 	}
-	if err := s.media.Refresh(r.Context(), u.ID, id); err != nil && !errors.Is(err, media.ErrTokenInvalid) {
+	if err := s.media.CheckAgain(r.Context(), u.ID, id); err != nil {
 		s.mediaError(w, r, err)
 		return
 	}
-	s.writeMediaAccounts(w, r, u.ID)
+	s.writeMediaAccountsStatus(w, r, u.ID, http.StatusAccepted)
 }
 
 // DELETE /api/me/media/accounts/{id} → 204: disconnects the user's account;

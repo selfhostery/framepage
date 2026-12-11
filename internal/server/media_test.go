@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -147,13 +148,31 @@ func connectPlexProfile(t *testing.T, c *client, profileID int) int64 {
 	return *s.AccountID
 }
 
-// readServers reads the account's servers and libraries ("Check again"), as
-// its first sync would in the background.
+// readServers reads the account's servers and libraries at once, as its
+// first sync would in the background (the rest of the sync is left to the
+// test).
 func readServers(t *testing.T, c *client, accountID int64) {
 	t.Helper()
+	var me userBody
+	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &me)
+	if err := c.env.media.Refresh(context.Background(), me.ID, accountID); err != nil {
+		t.Fatalf("reading the servers: %v", err)
+	}
+}
+
+// checkAgain presses "Check again": the answer comes at once, the sync reads
+// the servers in the background (here: env.sync).
+func checkAgain(t *testing.T, c *client, accountID int64) {
+	t.Helper()
 	resp := c.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(accountID, 10)+"/refresh", nil)
-	expectStatus(t, resp, http.StatusOK)
-	readMediaBody(t, resp)
+	expectStatus(t, resp, http.StatusAccepted)
+	var b struct {
+		Syncing bool `json:"syncing"`
+	}
+	if err := json.Unmarshal(readMediaBody(t, resp), &b); err != nil || !b.Syncing {
+		t.Fatalf("check again: syncing %v %v", b.Syncing, err)
+	}
+	c.env.sync(t)
 }
 
 func myMedia(t *testing.T, c *client) []mediaAccountBody {
@@ -441,9 +460,7 @@ func TestPlexServerProblemsAreShown(t *testing.T) {
 		}
 		return list
 	})
-	resp := anna.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(a.ID, 10)+"/refresh", nil)
-	expectStatus(t, resp, http.StatusOK)
-	readMediaBody(t, resp)
+	checkAgain(t, anna, a.ID)
 	for _, sv := range myMedia(t, anna)[0].Servers {
 		if sv.Error == nil || *sv.Error != "unreachable" {
 			t.Fatalf("unreachable: %+v", sv)
@@ -452,13 +469,60 @@ func TestPlexServerProblemsAreShown(t *testing.T) {
 
 	// A check that works again brings the libraries back.
 	env.setPlexHook(nil)
-	resp = anna.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(a.ID, 10)+"/refresh", nil)
-	expectStatus(t, resp, http.StatusOK)
-	readMediaBody(t, resp)
+	checkAgain(t, anna, a.ID)
 	for _, sv := range myMedia(t, anna)[0].Servers {
 		if sv.Error != nil || len(sv.Libraries) == 0 {
 			t.Fatalf("again: %+v", sv)
 		}
+	}
+}
+
+// A real Plex lists many addresses per server, and one that doesn't answer
+// costs identityTimeout (5 s): they are asked at once, and the best one that
+// answers is still the one kept.
+func TestPlexAddressesOfAServerAreCheckedAtOnce(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	id := connectPlex(t, anna)
+
+	// Three addresses that never answer come before the one that does.
+	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(hang.Close)
+	env.rewriteResources(t, func(list []map[string]any) []map[string]any {
+		for _, sv := range list {
+			if sv["clientIdentifier"] != plexfake.HomeMachineID {
+				continue
+			}
+			conns, _ := sv["connections"].([]any)
+			good := conns[1].(map[string]any)
+			out := []any{conns[0]}
+			for i := range 3 {
+				c := map[string]any{}
+				for k, v := range good {
+					c[k] = v
+				}
+				c["uri"] = hang.URL + "/plex/home/" + strconv.Itoa(i)
+				out = append(out, c)
+			}
+			sv["connections"] = append(out, good)
+		}
+		return list
+	})
+	start := time.Now()
+	readServers(t, anna, id)
+	if took := time.Since(start); took >= 10*time.Second {
+		t.Fatalf("reading the servers took %v: the addresses were asked one after another", took)
+	}
+	for _, sv := range myMedia(t, anna)[0].Servers {
+		if sv.Error != nil || sv.Connection == nil || sv.Connection.Type != "local" || len(sv.Libraries) == 0 {
+			t.Fatalf("server: %+v", sv)
+		}
+	}
+	var conn string
+	if err := env.db.QueryRow(`SELECT a.connection FROM media_server_access a JOIN media_servers s ON s.id = a.server_id
+		WHERE s.machine_id = ?`, plexfake.HomeMachineID).Scan(&conn); err != nil || strings.HasPrefix(conn, hang.URL) {
+		t.Fatalf("the address kept: %q %v", conn, err)
 	}
 }
 
@@ -479,7 +543,7 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 		}
 		return out
 	})
-	expectStatus(t, anna.do(t, http.MethodPost, path, nil), http.StatusOK)
+	checkAgain(t, anna, id)
 	a := myMedia(t, anna)[0]
 	if len(a.Servers) != 1 || a.Servers[0].Name != "Example Home" {
 		t.Fatalf("after unsharing: %+v", a.Servers)
@@ -497,7 +561,7 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return true
 	})
-	expectStatus(t, anna.do(t, http.MethodPost, path, nil), http.StatusOK)
+	checkAgain(t, anna, id)
 	a = myMedia(t, anna)[0]
 	if a.Error == nil || *a.Error != "token_invalid" || len(a.Servers) != 1 {
 		t.Fatalf("refused: %+v", a)
@@ -514,7 +578,19 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return true
 	})
-	expectError(t, anna.do(t, http.MethodPost, path, nil), http.StatusBadGateway, "plex_unavailable")
+	// "Check again" doesn't ask plex.tv itself: it answers at once, and the
+	// sync keeps what was read.
+	start := time.Now()
+	resp := anna.do(t, http.MethodPost, path, nil)
+	expectStatus(t, resp, http.StatusAccepted)
+	readMediaBody(t, resp)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("check again took %v", took)
+	}
+	env.sync(t)
+	if a = myMedia(t, anna)[0]; a.Error != nil || len(a.Servers) != 2 {
+		t.Fatalf("plex.tv down: %+v", a)
+	}
 	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin", nil), http.StatusBadGateway, "plex_unavailable")
 }
 
