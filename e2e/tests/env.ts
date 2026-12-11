@@ -255,6 +255,10 @@ export const ACCOUNT_KEYS = [
   'homeUndoFails',
   'homeKeyboard',
   'homeKeyboardLast',
+  'homeOffer',
+  'seriesOffer',
+  'seriesBack',
+  'seriesSheetToast',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

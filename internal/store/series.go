@@ -439,13 +439,13 @@ func idArgs(ids []int64) ([]any, string) {
 // the series in the same transaction, so the marks and the status never part
 // (and a status saved meanwhile by another request is read, not overwritten):
 //   - no entry: the series is added as watching;
-//   - planning, paused or dropped: it becomes watching;
-//   - when complete is not empty and the user has now watched every one of
-//     those episodes (the caller passes them only for a series that is over,
-//     every regular episode aired), it becomes completed.
+//   - planning, paused or dropped: it becomes watching.
+//
+// It never makes the entry completed: the last episode of a finished series
+// only offers it to the user (docs/tv-series.md).
 //
 // An episode already marked keeps its time.
-func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs, complete []int64, now time.Time) (Entry, error) {
+func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs []int64, now time.Time) (Entry, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Entry{}, err
@@ -474,17 +474,6 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 	next := status
 	if status == StatusPlanning || status == StatusPaused || status == StatusDropped {
 		next = StatusWatching
-	}
-	if len(complete) > 0 && next != StatusCompleted {
-		args, marks := idArgs(complete)
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM episode_watches WHERE user_id = ? AND episode_id IN (`+marks+`)`,
-			append([]any{userID}, args...)...).Scan(&n); err != nil {
-			return Entry{}, err
-		}
-		if n == len(complete) {
-			next = StatusCompleted
-		}
 	}
 	if next != status {
 		if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET status = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,

@@ -47,7 +47,7 @@ function UpNextBlock({ series: s }: { series: Series }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const code = useCode()
-  const next = useMarkNext(s.id)
+  const next = useMarkNext(s.id, s.title)
   const n = s.progress.upNext
   if (!n) {
     if (s.progress.watched === 0) return null
@@ -243,7 +243,7 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
   const { t } = useTranslation()
   const bar = useRef<HTMLDivElement>(null)
   const code = useCode()
-  const next = useMarkNext(s.id)
+  const next = useMarkNext(s.id, s.title)
   useEffect(() => {
     const el = bar.current
     if (!el) return

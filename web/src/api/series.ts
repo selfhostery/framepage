@@ -136,6 +136,10 @@ export interface MySeriesList {
 export interface WatchResult {
   entry: Entry | null
   progress: Progress
+  /** Ended series, every regular episode watched, status not Watched: the status is the user's to set (see useOfferWatched). */
+  allWatched: boolean
+  /** Unmarked a Watched series so that not all aired episodes are watched: the status is the user's to set (see useOfferWatching). */
+  notAllWatched: boolean
 }
 
 /** What to mark: one episode, a whole season, or everything up to an episode. */
@@ -326,7 +330,12 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
       void qc.invalidateQueries({ queryKey: ['list'] })
     },
   })
-  return { ...m, mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
+  return {
+    ...m,
+    mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o),
+    // A promise still settles after the component that started it is gone.
+    mutateAsync: (v: { patch: EntryPatch }) => m.mutateAsync({ ...v, account: accountOf(qc) }),
+  }
 }
 
 /** The series' page on themoviedb.org, a link the user opens on purpose. */

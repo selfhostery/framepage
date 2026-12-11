@@ -111,7 +111,7 @@ func TestMarkWatchedMovesTheEntry(t *testing.T) {
 	eps, _ := s.EpisodesOf(ctx, saved.ID, 1)
 	all := []int64{eps[0].ID, eps[1].ID}
 
-	e, err := s.MarkWatched(ctx, u.ID, saved.ID, all[:1], all, now)
+	e, err := s.MarkWatched(ctx, u.ID, saved.ID, all[:1], now)
 	if err != nil || e.Status != StatusWatching {
 		t.Fatalf("first mark adds it as watching: %+v %v", e, err)
 	}
@@ -119,11 +119,11 @@ func TestMarkWatchedMovesTheEntry(t *testing.T) {
 	if _, err := s.UpdateEntry(ctx, u.ID, saved.ID, EntryPatch{Status: &paused}, now); err != nil {
 		t.Fatal(err)
 	}
-	if e, err = s.MarkWatched(ctx, u.ID, saved.ID, all[:1], nil, now.Add(time.Hour)); err != nil || e.Status != StatusWatching {
+	if e, err = s.MarkWatched(ctx, u.ID, saved.ID, all[:1], now.Add(time.Hour)); err != nil || e.Status != StatusWatching {
 		t.Fatalf("paused → watching: %+v %v", e, err)
 	}
-	if e, err = s.MarkWatched(ctx, u.ID, saved.ID, all[1:], all, now); err != nil || e.Status != StatusCompleted {
-		t.Fatalf("all watched → completed: %+v %v", e, err)
+	if e, err = s.MarkWatched(ctx, u.ID, saved.ID, all[1:], now); err != nil || e.Status != StatusWatching {
+		t.Fatalf("all watched stays watching (the user is offered the status): %+v %v", e, err)
 	}
 	w, _ := s.WatchedOf(ctx, u.ID, []int64{saved.ID})
 	if len(w[saved.ID]) != 2 || !w[saved.ID][eps[0].ID].Equal(now) {

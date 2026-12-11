@@ -3,15 +3,15 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
 import { LIST_SORTS, SERIES_STATUSES, type ListSort, type ServerFilter, type Status } from '../api/catalog'
-import { useMySeries, useWatch, type SeriesListItem } from '../api/series'
+import { useMySeries, type SeriesListItem } from '../api/series'
 import { KindFilterControl } from '../components/KindBits'
 import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
-import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { errorMessage } from '../lib/errors'
+import { useMarkNext } from '../lib/markNext'
 import { kindFilterOf, type KindFilter } from '../lib/kinds'
 import { serverFilterOf } from '../lib/serverFilter'
-import { useToast } from '../lib/toast'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 
@@ -141,9 +141,7 @@ export function SeriesListPage() {
 /** A series in the grid: the poster and title link to it; under them the status, progress and the next episode's tick. */
 function SeriesCard({ item: s }: { item: SeriesListItem }) {
   const { t } = useTranslation()
-  const locale = useLocale()
-  const watch = useWatch(s.id, locale)
-  const toast = useToast()
+  const next = useMarkNext(s.id, s.title)
   const n = s.progress.upNext
   const code = n ? t('series.code', { s: n.season, e: n.episode }) : ''
   const left = s.progress.aired - s.progress.watched
@@ -167,13 +165,8 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
       {n && (
         <button
           type="button"
-          disabled={watch.isPending}
-          onClick={() =>
-            watch.mutate(
-              { target: { kind: 'episode', season: n.season, episode: n.episode }, watched: true },
-              { onError: (err) => toast.show(movieErrorMessage(t, err)) },
-            )
-          }
+          disabled={next.pending}
+          onClick={() => next.mark(n)}
           className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-lg border border-line px-2.5 text-xs font-semibold hover:border-status-watch hover:text-status-watch [@media(pointer:coarse)]:min-h-11"
         >
           <Check aria-hidden="true" strokeWidth={2.5} className="size-4" />

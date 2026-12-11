@@ -8,6 +8,7 @@ import { signInAs } from './fixtures'
 
 const SEVERANCE = 95396
 const UPCOMING = 63
+const TITAN = 1429 // one episode, ended
 
 const mine = (page: Page) => page.getByRole('region', { name: 'Mine' })
 const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'watched' })
@@ -273,4 +274,88 @@ test('a series new to the catalog is imported when its page opens, and nobody ge
   } finally {
     await api.dispose()
   }
+})
+
+test('the last episode of a finished series offers Watched on its page and on its season, and never sets it by itself', async ({ page }) => {
+  await signInAs(page, 'seriesOffer')
+  await page.request.patch('/api/me', { data: { locale: 'en' } })
+  const id = seriesPath(TITAN).replace('/series/', '')
+  const status = async () => ((await (await page.request.get(`/api/series/${id}?lang=en`)).json()) as { entry: { status: string } }).entry.status
+  const offer = page.getByRole('status').filter({ hasText: 'All episodes watched. Mark Attack on Titan as Watched?' })
+
+  // The series page: the next-episode tick offers it, with Undo beside it.
+  await page.goto(seriesPath(TITAN))
+  await mine(page).getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(offer).toBeVisible()
+  expect(await status()).toBe('watching')
+  await offer.getByRole('button', { name: 'Undo' }).click()
+  await expect(mine(page)).toContainText('0 of 1 episodes')
+  expect(await status()).toBe('watching')
+
+  // The season page: Mark season watched offers it too; Mark watched sets it.
+  await page.goto(`${seriesPath(TITAN)}/seasons/1`)
+  await page.getByRole('button', { name: 'Mark season watched' }).click()
+  await expect(offer).toBeVisible()
+  expect(await status()).toBe('watching')
+  await offer.getByRole('button', { name: 'Mark watched' }).click()
+  await expect(offer).toBeHidden()
+  await expect.poll(status).toBe('completed')
+})
+
+test('unticking in a Watched series offers Watching; ignored it stays Watched, accepted it is Watching', async ({ page }) => {
+  await signInAs(page, 'seriesBack')
+  await page.request.patch('/api/me', { data: { locale: 'en' } })
+  const id = seriesPath(TITAN).replace('/series/', '')
+  const status = async () => ((await (await page.request.get(`/api/series/${id}?lang=en`)).json()) as { entry: { status: string } }).entry.status
+  const offer = page.getByRole('status').filter({ hasText: 'Not all episodes are watched now. Mark Attack on Titan as Watching?' })
+  // Watched, every episode ticked (opening the page imports the series first).
+  await page.goto(seriesPath(TITAN))
+  await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
+  expect((await page.request.put(`/api/series/${id}/seasons/1/watched`, { headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
+  expect((await page.request.patch(`/api/list/${id}`, { data: { status: 'completed' }, headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
+
+  await page.goto(`${seriesPath(TITAN)}/seasons/1`)
+  await page.getByRole('button', { name: 'Unmark season' }).click()
+  await expect(offer).toBeVisible()
+  expect(await status()).toBe('completed')
+  await page.reload()
+  expect(await status()).toBe('completed')
+
+  // Ticking again and unticking one episode; Mark watching sets the status.
+  await page.getByRole('button', { name: 'Mark season watched' }).click()
+  await expect(tick(page, 'S1 E1')).toHaveAttribute('aria-pressed', 'true')
+  await tick(page, 'S1 E1').click()
+  await expect(offer).toBeVisible()
+  await offer.getByRole('button', { name: 'Mark watching' }).click()
+  await expect(offer).toBeHidden()
+  await expect.poll(status).toBe('watching')
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('a toast is above the episode sheet and can be pressed there', async ({ page }) => {
+    await signInAs(page, 'seriesSheetToast')
+    await page.request.patch('/api/me', { data: { locale: 'en' } })
+    const id = seriesPath(TITAN).replace('/series/', '')
+    const json = { 'Content-Type': 'application/json' }
+    await page.goto(seriesPath(TITAN))
+    await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
+    expect((await page.request.put(`/api/series/${id}/seasons/1/watched`, { headers: json })).status()).toBe(200)
+    expect((await page.request.patch(`/api/list/${id}`, { data: { status: 'completed' }, headers: json })).status()).toBe(200)
+    const season = (await (await page.request.get(`/api/series/${id}/seasons/1?lang=en`)).json()) as { episodes: { name: string }[] }
+
+    await page.goto(`${seriesPath(TITAN)}/seasons/1`)
+    await page.getByRole('button', { name: season.episodes[0].name }).first().click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Watched: S1 E1' }).click()
+    // The offer is on top of the sheet: a tap at its button reaches it.
+    // (An open sheet hides the rest of the page from the accessibility tree, so the toast is found by its markup.)
+    const offer = page.locator('[role="status"]').filter({ hasText: 'Not all episodes are watched now' })
+    await expect(offer).toBeVisible()
+    await offer.locator('button', { hasText: 'Mark watching' }).click()
+    await expect(offer).toBeHidden()
+    await expect
+      .poll(async () => ((await (await page.request.get(`/api/series/${id}?lang=en`)).json()) as { entry: { status: string } }).entry.status)
+      .toBe('watching')
+  })
 })
