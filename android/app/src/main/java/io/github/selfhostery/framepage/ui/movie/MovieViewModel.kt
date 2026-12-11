@@ -77,6 +77,12 @@ class MovieViewModel(
         viewModelScope.launch {
             session.state.map { it.generation }.distinctUntilChanged().drop(1).collect { load(quiet = _state.value.movie != null) }
         }
+        // A change made elsewhere (an Undo started on an earlier copy of this page) shows here too.
+        viewModelScope.launch {
+            listChanges.changes.collect { change ->
+                if (change.id == id) _state.update { s -> s.copy(movie = s.movie?.copy(entry = change.entry)) }
+            }
+        }
     }
 
     fun retry() = load()
@@ -188,13 +194,17 @@ class MovieViewModel(
         val movie = _state.value.movie ?: return
         val before = movie.entry ?: return
         _state.update { s -> s.copy(movie = s.movie?.copy(entry = null)) }
+        // The answer and its Undo belong to the session that removed: after signing in again they are dropped.
+        val generation = session.state.value.generation
         // appScope: a removal answered after the page was left still updates the lists and offers Undo.
         appScope.launch {
-            when (val result = apiCall(network) { server.removeEntry(id) }) {
+            val result = apiCall(network) { server.removeEntry(id) }
+            if (session.state.value.generation != generation) return@launch
+            when (result) {
                 is ApiResult.Ok -> {
                     setEntry(null)
                     val removed = result.value
-                    messages.show(Message({ res -> res.getString(R.string.removed, movie.title) }, R.string.undo) { restore(movie.title, removed) })
+                    messages.show(Message({ res -> res.getString(R.string.removed, movie.title) }, R.string.undo) { restore(movie.title, removed, generation) })
                 }
                 is ApiResult.Err -> {
                     _state.update { s -> s.copy(movie = s.movie?.copy(entry = before)) }
@@ -205,7 +215,8 @@ class MovieViewModel(
     }
 
     /** Undo of a removal: the entry as the server answered it, back. */
-    private fun restore(title: String, removed: Entry) {
+    private fun restore(title: String, removed: Entry, generation: Int) {
+        if (session.state.value.generation != generation) return
         val server = api.api() ?: return
         appScope.launch {
             val result = apiCall(network) {
@@ -223,7 +234,7 @@ class MovieViewModel(
                         val server = serverName
                         messages.show(
                             Message({ res -> res.getString(R.string.undo_failed, title, failureText(res, failure, server)) }, R.string.undo) {
-                                restore(title, removed)
+                                restore(title, removed, generation)
                             },
                         )
                     }
