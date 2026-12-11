@@ -145,7 +145,11 @@ abstract class ListViewModel<L : ListCounts>(
                         }
                 }
             }
-            if (reloadAfter) load(quiet = true)
+            if (reloadAfter) {
+                // This load is over: the guard above must not take it for one still running.
+                job = null
+                load(quiet = true)
+            }
         }
     }
 }

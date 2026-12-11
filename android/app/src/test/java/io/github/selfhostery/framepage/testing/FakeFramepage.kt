@@ -104,6 +104,9 @@ class FakeFramepage : Dispatcher() {
 
     /** Marks fail with this status (and `internal`) while set. */
     @Volatile var marksFailWith: Int? = null
+
+    /** Marks are answered this much later. */
+    @Volatile var marksDelayMs = 0L
     var hasServers = false
 
     /** Seconds of a sign-in lock: every sign-in is answered 429 while set. */
@@ -454,7 +457,7 @@ class FakeFramepage : Dispatcher() {
 
     // ---- Series ----
 
-    private val today: String get() = java.time.LocalDate.now().toString()
+    private val today: String get() = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
 
     private fun aired(e: FakeEpisode) = e.airDate != null && e.airDate <= today
 
@@ -492,6 +495,7 @@ class FakeFramepage : Dispatcher() {
         if (t == null || t.type != "series") return error(404, "series_not_found")
         val data = seriesData[id] ?: FakeSeries(id, episodes = emptyList()).also { seriesData[id] = it }
         val rest = parts.drop(1)
+        if (request.method != "GET" && marksDelayMs > 0) Thread.sleep(marksDelayMs)
         if (request.method != "GET" && marksFailWith != null) return error(marksFailWith!!, "internal")
         return when {
             rest.isEmpty() && request.method == "GET" -> json(200, seriesJson(t, data))

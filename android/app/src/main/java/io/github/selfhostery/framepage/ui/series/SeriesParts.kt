@@ -36,10 +36,11 @@ import io.github.selfhostery.framepage.data.api.SeasonSummary
 import io.github.selfhostery.framepage.data.api.Series
 import io.github.selfhostery.framepage.ui.theme.LocalExtraColors
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 
-/** Has this day (YYYY-MM-DD) come, by the phone's clock? A missing date has not. */
-fun hasAired(date: String?, today: LocalDate = LocalDate.now()): Boolean {
+/** Has this day (YYYY-MM-DD) come? The day is UTC's, as the server's; a missing date has not. */
+fun hasAired(date: String?, today: LocalDate = LocalDate.now(ZoneOffset.UTC)): Boolean {
     if (date.isNullOrBlank()) return false
     return try {
         !LocalDate.parse(date.take(10)).isAfter(today)

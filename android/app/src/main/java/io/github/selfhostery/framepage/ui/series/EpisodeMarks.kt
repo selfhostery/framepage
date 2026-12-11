@@ -59,7 +59,9 @@ class EpisodeMarks(
      */
     private val order = Mutex()
 
-    private suspend fun send(seriesId: String, target: WatchTarget, watched: Boolean): ApiResult<WatchResult> = order.withLock {
+    private suspend fun send(seriesId: String, target: WatchTarget, watched: Boolean, generation: Int): ApiResult<WatchResult> = order.withLock {
+        // A mark queued by a session that has ended since is not sent with the next session's key.
+        if (session.state.value.generation != generation) return@withLock ApiResult.Err(ApiFailure.SessionExpired)
         val server = api.api() ?: return@withLock ApiResult.Err(ApiFailure.SessionExpired)
         val lang = language.current()
         apiCall(network) {
@@ -91,7 +93,7 @@ class EpisodeMarks(
     fun mark(seriesId: String, title: String, target: WatchTarget, watched: Boolean, onDone: (WatchResult?) -> Unit = {}) {
         val generation = session.state.value.generation
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val result = send(seriesId, target, watched)
+            val result = send(seriesId, target, watched, generation)
             if (session.state.value.generation != generation) return@launch onDone(null)
             when (result) {
                 is ApiResult.Ok -> {
@@ -117,7 +119,7 @@ class EpisodeMarks(
         val generation = session.state.value.generation
         val target = WatchTarget.Episode(next.season, next.episode)
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val result = send(seriesId, target, true)
+            val result = send(seriesId, target, true, generation)
             if (session.state.value.generation != generation) return@launch onDone(null)
             when (result) {
                 is ApiResult.Ok -> {
@@ -151,7 +153,7 @@ class EpisodeMarks(
     private fun undo(seriesId: String, title: String, next: UpNext, generation: Int) {
         if (session.state.value.generation != generation) return
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val result = send(seriesId, WatchTarget.Episode(next.season, next.episode), false)
+            val result = send(seriesId, WatchTarget.Episode(next.season, next.episode), false, generation)
             if (session.state.value.generation != generation) return@launch
             when (result) {
                 is ApiResult.Ok -> {
