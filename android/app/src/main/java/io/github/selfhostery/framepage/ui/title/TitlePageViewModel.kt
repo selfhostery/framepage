@@ -91,8 +91,8 @@ abstract class TitlePageViewModel<T : Any>(
                 when {
                     !change.concerns(id) -> Unit
                     change.known -> onListChange(change)
-                    // Changed on the server (an accepted suggestion of Plex): asked again.
-                    else -> load(quiet = true)
+                    // Changed on the server (an accepted suggestion of Plex): asked again, unless this page's own answer reads it already.
+                    else -> if (!_state.value.answering) load(quiet = true)
                 }
             }
         }
@@ -287,6 +287,8 @@ abstract class TitlePageViewModel<T : Any>(
                         else -> R.string.suggest_declined
                     }
                     messages.show { res -> res.getString(text) }
+                    // At once, not after the page is read again: the page may be left before that (the sync screen, Home and the bell follow).
+                    listChanges.changedOnServer()
                     reloadAfterAnswer(server)
                 }
                 is ApiResult.Err -> {
@@ -297,13 +299,10 @@ abstract class TitlePageViewModel<T : Any>(
         }
     }
 
-    /** An accepted suggestion changed the list: the page and the screens underneath follow. */
+    /** An accepted suggestion changed the list: the page shows what it has now (the screens underneath were told already). */
     private suspend fun reloadAfterAnswer(server: FramepageApi) {
         val result = apiCall(network) { fetch(server, language.current()) }
         _state.update { it.copy(answering = false) }
-        if (result is ApiResult.Ok) {
-            _state.update { it.copy(title = result.value) }
-            listChanges.changed(id, entryOf(result.value))
-        }
+        if (result is ApiResult.Ok) _state.update { it.copy(title = result.value) }
     }
 }
