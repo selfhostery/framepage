@@ -26,12 +26,14 @@ func (s *Store) ListActivity(ctx context.Context, userID int64, typ string) (map
 		WHERE we.user_id = ?1 AND we.title_type = ?2
 		UNION ALL
 		SELECT e.title_id, st.last_viewed_at FROM media_item_states st
-		JOIN media_accounts a ON a.id = st.account_id
+		JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 		JOIN media_items i ON i.id = st.item_id LEFT JOIN media_items sh ON sh.id = i.show_item_id
 		JOIN titles t ON t.type = ?2 AND t.tmdb_id = CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END
 		JOIN list_entries e ON e.user_id = a.user_id AND e.title_id = t.id
 		WHERE a.user_id = ?1 AND st.last_viewed_at IS NOT NULL
-			AND i.type = CASE ?2 WHEN 'series' THEN 'episode' ELSE 'movie' END`, userID, typ)
+			AND i.type = CASE ?2 WHEN 'series' THEN 'episode' ELSE 'movie' END
+			-- The state is counted only while it is shown (the plays stay above).
+			AND `+stateReadable, userID, typ)
 	if err != nil {
 		return nil, fmt.Errorf("list activity: %w", err)
 	}
