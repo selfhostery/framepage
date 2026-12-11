@@ -26,13 +26,13 @@ Categories are set automatically and can be changed by the administrator; a cate
 **Catalog**:
 The collection of titles and people on the server
 
+**Home**:
+The first screen the user sees after signing in: a personal overview of what matters to them right now
+
 ### My list
 
 **My list**:
 A user's own list of titles, as a whole
-
-**Home**:
-The first screen of the app: what the user is in the middle of. Today it holds only Continue watching; My list of movies has its own address (`/movies`).
 
 **Continue watching**:
 The part of Home with the titles whose status is Watching, a series with its next episode. Books and manga would get a Continue reading of their own.
