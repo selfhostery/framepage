@@ -21,6 +21,8 @@ jobs:
   # Each check is its own job, so a pull request shows which one failed.
   go-lint:
     name: "Go: lint"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -41,6 +43,8 @@ jobs:
 
   go-unit:
     name: "Go: unit tests"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -55,6 +59,8 @@ jobs:
 
   go-api:
     name: "Go: API tests"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -70,6 +76,8 @@ jobs:
 
   go-mcp:
     name: "Go: MCP tests"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -84,6 +92,8 @@ jobs:
 
   web-lint:
     name: "Web: lint"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -103,6 +113,8 @@ jobs:
 
   web-build:
     name: "Web: build"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -121,29 +133,42 @@ jobs:
       - name: Type check and build
         run: npm run build
 
-  # Whether a change touches the Android app, so its job runs only then.
+  # What a change touches: `code` is false when a pull request changes only
+  # documentation (Markdown files), so the checks and tests are skipped (a job
+  # skipped by `if` counts as passed for the required checks); `android` is
+  # true only when the Android app, the API description or this workflow
+  # changed. A push to main always runs everything.
   changes:
     name: Changed parts
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      code: ${{ steps.filter.outputs.code }}
       android: ${{ steps.filter.outputs.android }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # The files changed by the pull request, or by the push to main; when
-      # that can't be told (a first push), the Android job runs.
+      # The files changed by the pull request; when that can't be told (or on
+      # a push to main), everything runs.
       - id: filter
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if files=$(git diff --name-only "$BASE" HEAD 2>/dev/null) \
-            && ! grep -qE '^(android/|api/openapi\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
-            echo "android=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "android=true" >> "$GITHUB_OUTPUT"
+          code=true
+          android=true
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only --no-renames "$BASE" HEAD 2>/dev/null); then
+            # Only Markdown files changed: documentation, nothing runs.
+            if [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files"; then
+              code=false
+              android=false
+            elif ! grep -qE '^(android/|api/openapi\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+              android=false
+            fi
           fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
 
   android:
     name: "Android: build and test"
@@ -183,6 +208,8 @@ jobs:
 
   e2e:
     name: UI tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
