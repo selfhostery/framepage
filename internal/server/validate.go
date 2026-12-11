@@ -24,6 +24,7 @@ const (
 const (
 	emailMax       = 254
 	displayNameMax = 64
+	deviceNameMax  = 64 // the sessions.device column checks it too
 	passwordMin    = 10
 	passwordMax    = 256
 )
@@ -56,6 +57,21 @@ func checkEmail(e string) string {
 func checkDisplayName(n string) string {
 	if utf8.RuneCountInString(n) > displayNameMax {
 		return problemTooLong
+	}
+	return ""
+}
+
+// checkDeviceName: the name of the device an app signs in on ("Android ·
+// Pixel 8"), required, at most deviceNameMax characters, no control
+// characters; the caller trims it first.
+func checkDeviceName(n string) string {
+	switch {
+	case n == "":
+		return problemRequired
+	case utf8.RuneCountInString(n) > deviceNameMax:
+		return problemTooLong
+	case !utf8.ValidString(n) || strings.ContainsFunc(n, unicode.IsControl):
+		return problemInvalid
 	}
 	return ""
 }

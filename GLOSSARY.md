@@ -42,6 +42,14 @@ _Avoid_: list item, record
 A person with a sign-in to Framepage.
 _Avoid_: account, member
 
+**Session**:
+One sign-in of a User on a browser or an app; it lasts 30 days and ends when they sign out there, change their password elsewhere, or are blocked.
+_Avoid_: login, access token
+
+**Device session**:
+A Session of an app (Android): the app signs in with the e-mail and password, keeps the Session's key and sends it with every request. It carries the name of the device and has the same rights as a Session in the browser; it is not an Access token.
+_Avoid_: app token, API key
+
 **Media account**:
 An account on a media service, such as a plex.tv account. **Plex account** is one on Plex; a profile of a **Plex Home** (a household's shared Plex account with one profile per person, some managed and some with a PIN) counts as a Plex account of its own.
 _Avoid_: user (for the media side)
