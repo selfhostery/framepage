@@ -71,10 +71,17 @@ class TrackingViewModel(
         val server = api.api() ?: return
         job?.cancel()
         _state.update { it.copy(saving = true, failure = null) }
+        val before = session.state.value
         job = viewModelScope.launch {
             val result = apiCall(network) { server.updateTrackedTypes(TrackedTypesUpdate(types)) }
             when (result) {
                 is ApiResult.Ok -> {
+                    // An answer that comes after another sign-in (the session ended meanwhile) is of the account before it.
+                    val now = session.state.value
+                    if (now.generation != before.generation || now.user?.id != result.value.id) {
+                        _state.update { it.copy(saving = false) }
+                        return@launch
+                    }
                     session.updateUser(result.value)
                     _state.update { it.copy(saving = false, types = result.value.trackedTypes) }
                 }

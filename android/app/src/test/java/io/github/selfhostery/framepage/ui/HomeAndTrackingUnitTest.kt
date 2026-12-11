@@ -117,6 +117,21 @@ class HomeAndTrackingUnitTest {
     }
 
     @Test
+    fun aSaveAnsweredAfterAnotherSignInIsNotKept() {
+        signIn()
+        val vm = TrackingViewModel(c.api, c.session, c.network)
+        fake.meDelayMs = 500
+        vm.toggle("series", false)
+        // The session ends and someone else signs in on this phone while the save is on its way.
+        val bob = fake.addAccount("bob@example.com")
+        runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), User(bob.id, bob.email, bob.name, bob.role), bob.email) }
+        awaitUntil { !vm.state.value.saving }
+        val user = c.session.state.value.user!!
+        assertEquals("bob@example.com", user.email)
+        assertEquals(listOf("movie", "series"), user.trackedTypes)
+    }
+
+    @Test
     fun theAccountIsAskedAgainForTheTrackedTypes() {
         val anna = signIn()
         val vm = ShellViewModel(c.api, c.network, c.prefs, c.session)

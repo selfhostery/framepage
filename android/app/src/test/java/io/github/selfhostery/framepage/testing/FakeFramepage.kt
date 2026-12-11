@@ -129,6 +129,9 @@ class FakeFramepage : Dispatcher() {
     /** `PATCH /api/me` fails with this status (and `internal`) while set. */
     @Volatile var meFailsWith: Int? = null
 
+    /** `PATCH /api/me` is answered this much later. */
+    @Volatile var meDelayMs = 0L
+
     /** Seconds of a sign-in lock: every sign-in is answered 429 while set. */
     @Volatile var lockedSeconds: Long? = null
 
@@ -456,6 +459,7 @@ class FakeFramepage : Dispatcher() {
 
     /** `PATCH /api/me` with `trackedTypes`: at least one, of the known types. */
     private fun updateMe(a: Account, request: RecordedRequest): MockResponse {
+        if (meDelayMs > 0) Thread.sleep(meDelayMs)
         meFailsWith?.let { return error(it, "internal") }
         val b = body(request)
         val types = b["trackedTypes"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("body", "required")
