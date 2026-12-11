@@ -1,6 +1,6 @@
 # Framepage
 
-A self-hosted tracker of what you watch and read: each user keeps a private list of titles (movies, series, manga and books) with their own statuses and ratings and links their media servers if they wish.
+A self-hosted tracker of what you watch and read: each user keeps a private list of titles (movies, series, manga and books) with their own statuses and ratings and links their media servers if they wish
 
 ## Language
 
@@ -21,7 +21,7 @@ The collection of Titles and Persons shared by every User, filled from TMDB. It 
 _Avoid_: library, database
 
 **Import**:
-The first fetch of a Title or a Person from TMDB, when it is not yet in the Catalog.\
+The first fetch of a Title or a Person from TMDB, when it is not yet in the Catalog\
 _Avoid_: fetch, download
 
 **Refresh**:
@@ -31,7 +31,7 @@ _Avoid_: update, sync
 ### My list
 
 **My list**:
-A user's own list of Titles, as a whole.\
+A user's own list of Titles, as a whole\
 _Avoid_: watchlist, library, collection
 
 **Home**:
@@ -49,11 +49,11 @@ _Avoid_: list item, record
 ### Users and media accounts
 
 **User**:
-A person with a sign-in to Framepage.\
+A person with a sign-in to Framepage\
 _Avoid_: account, member
 
 **Session**:
-One sign-in of a User on a browser or an app; it lasts 30 days and ends when they sign out there, change their password elsewhere, or are blocked.\
+One sign-in of a User on a browser or an app; it lasts 30 days and ends when they sign out there, change their password elsewhere, or are blocked\
 _Avoid_: login, access token
 
 **Device session**:
@@ -75,7 +75,7 @@ A server that holds a person's movies and series, such as a Plex Media Server. I
 _Avoid_: source, Plex (when any media server is meant)
 
 **Media server library**:
-A section of a Media server that holds one sort of files, movies or series.\
+A section of a Media server that holds one sort of files, movies or series\
 _Avoid_: library on its own (the "Library" group in the navigation is not a Media server library), collection, folder
 
 **Media item**:
@@ -101,11 +101,11 @@ One proposed change to My list based on what a User watched or rated on a Media 
 _Avoid_: recommendation, proposal
 
 **Bell**:
-The counter in the interface that gathers what waits for the User's decision, such as Suggestions and problems with a Media server that last.\
+The counter in the interface that gathers what waits for the User's decision, such as Suggestions and problems with a Media server that last\
 _Avoid_: notifications (a separate item kept for the User)
 
 **Sync screen**:
-The screen where the User ticks which Suggestions to accept.\
+The screen where the User ticks which Suggestions to accept\
 _Avoid_: sync page, inbox
 
 ### Ratings
@@ -129,7 +129,7 @@ A numbered part of a Series. **Specials** is the extra season 0 with bonus episo
 _Avoid_: part
 
 **Episode**:
-One installment of a Season.\
+One installment of a Season\
 _Avoid_: chapter
 
 **Aired episode**:
@@ -137,11 +137,11 @@ An Episode that has already come out. Progress counts only these; an Episode tha
 _Avoid_: released
 
 **Watched episode**:
-An Episode the User has ticked as watched.\
+An Episode the User has ticked as watched\
 _Avoid_: seen episode
 
 **Progress**:
-How many of a Series' Aired episodes the User has watched.\
+How many of a Series' Aired episodes the User has watched\
 _Avoid_: completion
 
 ### Statuses
@@ -155,7 +155,7 @@ The User intends to watch the Title. A List entry with this status has no Rating
 _Avoid_: planned, watchlist
 
 **Watching**:
-The User has started the Title and has not finished it.\
+The User has started the Title and has not finished it\
 _Avoid_: in progress
 
 **Paused**:
@@ -167,13 +167,13 @@ The User has finished the Title. For a Series that has ended, this follows when 
 _Avoid_: completed, finished, seen
 
 **Dropped**:
-The User started the Title and will not finish it.\
+The User started the Title and will not finish it\
 _Avoid_: abandoned
 
 ### People
 
 **Person**:
-An actor or a member of the crew of a Title, with a page of their own.\
+An actor or a member of the crew of a Title, with a page of their own\
 _Avoid_: actor, celebrity
 
 **Cast**:
@@ -181,11 +181,11 @@ The actors of a Title. **Crew** is everyone else who worked on it, such as the d
 _Avoid_: actors, staff
 
 **Credit**:
-One tie between a Person and a Title: the character they played or the job they did on it.\
+One tie between a Person and a Title: the character they played or the job they did on it\
 _Avoid_: role, appearance
 
 **Filmography**:
-Every Title a Person has a Credit on, including Titles not yet in the catalog, grouped by job.\
+Every Title a Person has a Credit on, including Titles not yet in the catalog, grouped by job\
 _Avoid_: works, portfolio
 
 ### Administration
@@ -195,11 +195,11 @@ A User who manages the server: its settings, the TMDB key, the other Users and t
 _Avoid_: admin, owner, superuser
 
 **Block**:
-Stopping a User from using Framepage without deleting anything: they are signed out everywhere, cannot sign in, and their access tokens stop working until the Administrator unblocks them.\
+Stopping a User from using Framepage without deleting anything: they are signed out everywhere, cannot sign in, and their access tokens stop working until the Administrator unblocks them\
 _Avoid_: ban, disable, suspend, deactivate
 
 **Delete (a User)**:
-Removing a User together with their list, Ratings and Media account links for good.\
+Removing a User together with their list, Ratings and Media account links for good\
 _Avoid_: remove, deactivate
 
 ### AI assistants
@@ -219,7 +219,7 @@ One viewing of a Title or an Episode on a Media server, with its date and server
 _Avoid_: view, watch, event
 
 **Watch history**:
-All the Plays of a User on the Media servers their Media account links reach.\
+All the Plays of a User on the Media servers their Media account links reach\
 _Avoid_: log, activity
 
 **Playback position**:
