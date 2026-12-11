@@ -102,6 +102,6 @@ test('regular users have no catalog page', async ({ page }) => {
   for (const path of ['/catalog', '/catalog/series']) {
     await page.goto(path)
     await expect(page).toHaveURL(/\/$/)
-    await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   }
 })

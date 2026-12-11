@@ -85,7 +85,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 ### `list_my_movies`
 
-- **Input:** `status` (`all` (default), `planning`, `watching`, `completed`, `dropped`), `sort` (`added` (default, newest first), `title`, `year`, `rating`), `limit` (1–100, default 50), `offset`.
+- **Input:** `status` (`all` (default), `planning`, `watching`, `completed`, `dropped`), `sort` (`added` (default, newest first), `title`, `year`, `rating`, `activity` (the last action first)), `limit` (1–100, default 50), `offset`.
 - **Output:** `items` (`id`, `title`, `year`, `status`, `rating`, `added_at`), `total` (matching the filter) and `counts` per status over the whole list — so "how many movies have I watched?" needs no paging.
 
 ### `add_to_my_list`

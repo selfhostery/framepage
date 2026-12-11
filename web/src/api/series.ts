@@ -266,7 +266,12 @@ export function useWatch(id: string, lang: Language) {
     onSettled: () => invalidateSeries(qc),
   })
   // The account is taken when the change is made, not when it is sent.
-  return { ...m, mutate: (v: { target: WatchTarget; watched: boolean }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
+  return {
+    ...m,
+    mutate: (v: { target: WatchTarget; watched: boolean }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o),
+    // A promise still settles after the component that started it is gone (mutate's own callbacks would not run then).
+    mutateAsync: (v: { target: WatchTarget; watched: boolean }) => m.mutateAsync({ ...v, account: accountOf(qc) }),
+  }
 }
 
 /** Adds a series to the list with a status. */

@@ -13,12 +13,14 @@ test.describe('expanded', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
   test('the sidebar has the library, the soon items are disabled, and Movies is the current one', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/movies')
     const nav = page.getByRole('navigation', { name: 'Main navigation' })
     await expect(nav).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/')
     const library = nav.getByRole('group', { name: 'Library' })
+    await expect(library.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0)
     const movies = library.getByRole('link', { name: 'Movies', exact: true })
-    await expect(movies).toHaveAttribute('href', '/')
+    await expect(movies).toHaveAttribute('href', '/movies')
     await expect(movies).toHaveAttribute('aria-current', 'page')
     for (const name of SOON) {
       const item = library.getByRole('button', { name: new RegExp(`^${name}`) })
@@ -145,8 +147,9 @@ test.describe('medium', () => {
   test.use({ viewport: { width: 800, height: 800 } })
 
   test('the sidebar becomes an icon rail with short labels', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/movies')
     const nav = page.getByRole('navigation', { name: 'Main navigation' })
+    await expect(nav.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/')
     await expect(nav.getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
     // A short label on screen, the full one as the link's name.
     const series = nav.getByRole('link', { name: 'TV Series', exact: true })
@@ -232,12 +235,14 @@ test.describe('medium', () => {
 test.describe('compact', () => {
   test.use({ viewport: { width: 390, height: 800 } })
 
-  test('there is no sidebar: the bottom bar has Movies, Series, Search and Menu', async ({ page }) => {
-    await page.goto('/')
+  test('there is no sidebar: the bottom bar has Home, Movies, Series, Search and Menu', async ({ page }) => {
+    await page.goto('/movies')
     await expect(page.getByRole('complementary')).toBeHidden()
     const bar = page.getByRole('navigation', { name: 'Quick navigation' })
     await expect(bar).toBeVisible()
+    await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
     await expect(bar.getByRole('link', { name: 'Movies' })).toHaveAttribute('aria-current', 'page')
+    await expect(bar.getByRole('link', { name: 'Movies' })).toHaveAttribute('href', '/movies')
     await expect(bar.getByRole('link', { name: 'Series' })).toHaveAttribute('href', '/series')
     await expect(bar.getByRole('button', { name: 'Search' })).toBeVisible()
     await expect(bar.getByRole('button', { name: 'Menu' })).toBeVisible()
@@ -255,7 +260,7 @@ test.describe('compact', () => {
   })
 
   test('Menu opens a drawer with the whole menu; Escape closes it and focus returns', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/movies')
     const menuButton = page.getByRole('navigation', { name: 'Quick navigation' }).getByRole('button', { name: 'Menu' })
     await menuButton.click()
     const drawer = page.getByRole('dialog', { name: 'Menu' })

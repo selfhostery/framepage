@@ -36,7 +36,7 @@ async function expectTMDB(f: Locator) {
 test('every page ends with Powered by Framepage, the version and TMDB’s attribution', async ({ page }) => {
   const version = await serverVersion(page)
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   const f = footer(page)
   await expectPoweredBy(f)
   await expect(f).toContainText(`Version ${version}`)
@@ -87,7 +87,7 @@ test('on a short page the footer sits at the bottom, also on a phone', async ({ 
   await signInAs(page, 'footerUser') // its list stays empty: a short page
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 })
-    await page.goto('/')
+    await page.goto('/movies')
     await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
     const f = (await footer(page).boundingBox())!
     expect(f.y + f.height, `${width}: the footer ends where the window does`).toBeGreaterThanOrEqual(843)
@@ -104,7 +104,7 @@ test('on a short page the footer sits at the bottom, also on a phone', async ({ 
 test('on a phone the footer is not hidden behind the bottom bar or the action bar', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const pages = [
-    { open: () => page.goto('/'), bar: null },
+    { open: () => page.goto('/movies'), bar: null },
     { open: () => gotoMovie(page, INTERSTELLAR), bar: 'My movie' },
     { open: () => page.goto(seriesPath(SEVERANCE)), bar: 'My series' },
   ]

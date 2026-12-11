@@ -43,7 +43,7 @@ async function rate(page: Page, name: string) {
 
 test('opens from my list and shows the details', async ({ page }) => {
   await start(page, 'movieDetails', 157336, 'completed')
-  await page.goto('/')
+  await page.goto('/movies')
   await page.getByRole('list', { name: 'My list' }).getByRole('link', { name: /Interstellar/ }).click()
 
   await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
@@ -114,7 +114,7 @@ test('rating with halves: pick 7.5, keep after reload, show it in my list, clear
   await page.reload()
   await expect(stars(page)).toHaveAttribute('aria-valuetext', '7.5 out of 10')
 
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByRole('list', { name: 'My list' })).toContainText('★ 7.5')
   await gotoMovie(page, 27205)
   await saved(page, () => rate(page, '10'))
@@ -306,7 +306,7 @@ test('removed for good: the page offers to add it again', async ({ page }) => {
   await gotoMovie(page, 157336)
   await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
   await expect(mine(page)).toContainText('This movie isn’t in your list.')
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByText('Your list is empty')).toBeVisible()
 
   await gotoMovie(page, 157336)
@@ -440,7 +440,7 @@ test('the movie page works in Russian', async ({ page }) => {
   await saved(page, () => moi.getByTitle('6,5 из 10', { exact: true }).click())
   await expect(moi.getByText('6,5', { exact: true })).toBeVisible()
   await expect(moi.getByRole('slider', { name: 'Моя оценка' })).toHaveAttribute('aria-valuetext', '6,5 из 10')
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByRole('list', { name: 'Мой список' })).toContainText('★ 6,5')
 })
 

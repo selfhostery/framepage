@@ -60,8 +60,8 @@ function ProgressLine({ percent, className }: { percent: number; className?: str
   )
 }
 
-/** An episode's progress in Plex, in a season's list (inside the episode's button, so only phrasing content). */
-export function EpisodePlexProgress({ progress: p }: { progress: ServerProgress | null }) {
+/** A short progress in Plex: an episode's in a season's list (inside the episode's button, so only phrasing content), a movie's on Home. */
+export function ShortPlexProgress({ progress: p }: { progress: ServerProgress | null }) {
   const { t } = useTranslation()
   if (!p) return null
   return (

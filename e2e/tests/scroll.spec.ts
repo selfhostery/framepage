@@ -41,7 +41,7 @@ test('changing the list filter keeps the scroll position', async ({ page }) => {
     const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdb), status } })
     expect(res.status(), await res.text()).toBe(201)
   }
-  await page.goto('/')
+  await page.goto('/movies')
   const filter = page.getByRole('group', { name: 'Filter by status' })
   await expect(filter).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 40))

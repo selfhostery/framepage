@@ -1,11 +1,11 @@
 import type { ComponentType, ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Book, Clapperboard, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
+import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
 import type { User } from '../api/auth'
 import { cn } from '@/lib/utils'
-import { isLibraryPath, isSeriesPath } from '../lib/navPaths'
+import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { activeNavClass } from '../lib/navStyles'
 import { Logo } from './Logo'
 
@@ -135,11 +135,18 @@ export function NavMenu({ user, touch = false, onNavigate }: { user: User; touch
   const path = useLocation().pathname
   return (
     <nav aria-label={t('nav.label')} className="px-3 pb-3">
+      <ul className="mb-4">
+        <li>
+          <NavItem to="/" icon={House} active={isHomePath(path)} touch={touch} onNavigate={onNavigate}>
+            {t('nav.home')}
+          </NavItem>
+        </li>
+      </ul>
       <div role="group" aria-labelledby="nav-library">
         <GroupTitle id="nav-library">{t('nav.library')}</GroupTitle>
         <ul className="space-y-0.5">
           <li>
-            <NavItem to="/" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
+            <NavItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
               {t('nav.movies')}
             </NavItem>
           </li>
@@ -225,7 +232,12 @@ export function Rail({ user }: { user: User }) {
       <nav aria-label={t('nav.label')} className="min-h-0 w-full flex-1 overflow-y-auto px-1">
         <ul className="space-y-0.5">
           <li>
-            <RailItem to="/" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
+            <RailItem to="/" icon={House} active={isHomePath(path)} label={t('nav.home')}>
+              {t('nav.home')}
+            </RailItem>
+          </li>
+          <li>
+            <RailItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
               {t('nav.movies')}
             </RailItem>
           </li>

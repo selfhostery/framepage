@@ -211,7 +211,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 			t.Fatalf("list: %v", items)
 		}
 		for _, it := range items {
-			wantKeys(t, "list item", it.(map[string]any), append(slices.Clone(summaryKeys), "kinds", "onServer")...)
+			wantKeys(t, "list item", it.(map[string]any), append(slices.Clone(summaryKeys), "kinds", "onServer", "serverProgress")...)
 			checkEntryField(t, "list item", it.(map[string]any), true)
 		}
 	}

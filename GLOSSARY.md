@@ -32,6 +32,14 @@ _Avoid_: update, sync
 A user's own list of Titles, as a whole.
 _Avoid_: watchlist, library, collection
 
+**Home**:
+The first screen of the app: what the User is in the middle of. Today it holds only Continue watching; My list of Movies has its own address (`/movies`).
+_Avoid_: dashboard, start page
+
+**Continue watching**:
+The part of Home with the Titles whose Status is Watching, a Series with its next Episode. Books and manga would get a Continue reading of their own.
+_Avoid_: in progress, recently watched
+
 **List entry**:
 One Title in My list, with its status and the user's rating.
 _Avoid_: list item, record

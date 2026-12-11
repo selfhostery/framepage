@@ -243,6 +243,16 @@ export const ACCOUNT_KEYS = [
   // media-servers.spec.ts: a Plex Home profile with a PIN, and an account without a Plex Home.
   'plexTeen',
   'plexFriend',
+  // home.spec.ts: Home's Continue watching. Each test has its own lists.
+  'homeWelcome',
+  'homeNothing',
+  'homeWatching',
+  'homeOldLinks',
+  'homeNav',
+  'homePhone',
+  'homeUndoFails',
+  'homeKeyboard',
+  'homeKeyboardLast',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

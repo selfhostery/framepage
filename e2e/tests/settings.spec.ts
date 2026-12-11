@@ -274,7 +274,7 @@ test.describe('with their own account', () => {
     await expect(device.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await signInWithForm(device, a.email, a.password)
     await expect(html(device)).toHaveAttribute('lang', 'ru')
-    await expect(device.getByRole('heading', { level: 1, name: 'Мой список' })).toBeVisible()
+    await expect(device.getByRole('heading', { level: 1, name: 'Главная' })).toBeVisible()
     await other.close()
 
     // And back.

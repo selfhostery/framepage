@@ -11,7 +11,7 @@ import { fillAccountForm, startOwnSession } from './fixtures'
 // - no other test may depend on the switch: they play the server's answer
 //   with page.route instead (the second block here, and auth.spec.ts).
 
-const start = (page: Page) => page.getByRole('heading', { level: 1, name: 'My list' })
+const start = (page: Page) => page.getByRole('heading', { level: 1, name: 'Home' })
 
 // A fresh address per run, in case the stand's server is reused.
 const VISITOR = {

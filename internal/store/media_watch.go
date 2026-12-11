@@ -732,6 +732,46 @@ func (s *Store) TitleServerInfo(ctx context.Context, userID int64, titleType str
 	return out, rows.Err()
 }
 
+// MovieServerProgress reads the user's plays of movies in progress on their
+// media servers, by the movie's TMDB id: the newest one of each, the same one
+// TitleServerInfo shows on the movie's page. From the local database only.
+func (s *Store) MovieServerProgress(ctx context.Context, userID int64) (map[int]ServerProgress, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.tmdb_id, st.view_offset, st.duration, st.last_viewed_at, sv.name, st.view_count
+		FROM media_items i JOIN media_item_states st ON st.item_id = i.id JOIN media_accounts a ON a.id = st.account_id
+		JOIN users u ON u.id = a.user_id JOIN media_servers sv ON sv.id = i.server_id
+		WHERE i.type = 'movie' AND i.tmdb_id IS NOT NULL AND `+matchedItem+`
+			AND a.user_id = ? AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
+		ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int]ServerProgress{}
+	for rows.Next() {
+		var tmdbID int
+		var offset, duration int64
+		var at sql.NullString
+		var count int
+		var p ServerProgress
+		if err := rows.Scan(&tmdbID, &offset, &duration, &at, &p.Server, &count); err != nil {
+			return nil, err
+		}
+		if _, ok := out[tmdbID]; ok {
+			continue // a newer one is kept
+		}
+		p.Rewatch = count > 0
+		p.Offset, p.Duration = time.Duration(offset)*time.Millisecond, time.Duration(duration)*time.Millisecond
+		if at.Valid {
+			if p.At, err = parseTime(at.String); err != nil {
+				return nil, err
+			}
+		}
+		out[tmdbID] = p
+	}
+	return out, rows.Err()
+}
+
 // EpisodeServerProgress reads the user's plays in progress of a season's
 // episodes on their media servers (the series by its TMDB id), by episode
 // number: the newest one of each.
