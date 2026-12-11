@@ -243,6 +243,8 @@ export const ACCOUNT_KEYS = [
   // media-servers.spec.ts: a Plex Home profile with a PIN, and an account without a Plex Home.
   'plexTeen',
   'plexFriend',
+  // media-servers.spec.ts: the answer of the profile's choice is lost, the profile is connected anyway.
+  'plexKid',
   // home.spec.ts: Home's Continue watching. Each test has its own lists.
   'homeWelcome',
   'homeNothing',

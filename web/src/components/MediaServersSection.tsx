@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { CircleSlash, Link2, Lock, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
+import { CircleSlash, Link2, LoaderCircle, Lock, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../api/client'
 import {
   useBell,
@@ -168,7 +168,15 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
   // The first read: its progress instead of the servers until it is done.
   const firstRead = account.error === null ? account.firstRead : null
 
-  const checkAgain = () => refresh.mutate(account.id)
+  // "Check again" only starts the check: the background sync does it, and
+  // the button says so until that sync ended.
+  const [checkAsked, setCheckAsked] = useState(false)
+  if (checkAsked && !busy && !refresh.isPending) setCheckAsked(false)
+  const checking = refresh.isPending || (checkAsked && busy)
+  const checkAgain = () => {
+    setCheckAsked(true)
+    refresh.mutate(account.id)
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -197,9 +205,9 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
             </Button>
           )}
           {troubled && account.error === null && firstRead === null && (
-            <Button variant="secondary" onClick={checkAgain} disabled={refresh.isPending}>
-              <RefreshCw aria-hidden="true" className={refresh.isPending ? 'motion-safe:animate-spin' : undefined} />
-              {refresh.isPending ? t('media.checking') : t('media.checkAgain')}
+            <Button variant="secondary" onClick={checkAgain} disabled={checking}>
+              <RefreshCw aria-hidden="true" className={checking ? 'motion-safe:animate-spin' : undefined} />
+              {checking ? t('media.checking') : t('media.checkAgain')}
             </Button>
           )}
           <Button variant="ghost" className={`text-danger ${SOFT_TINT}`} onClick={() => setAsking(true)} disabled={disconnect.isPending}>
@@ -263,6 +271,7 @@ function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccou
 // Spelled out so TypeScript checks that every key exists.
 const FIRST_READ_STEPS = {
   waiting: 'media.firstRead.waiting',
+  servers: 'media.firstRead.servers',
   libraries: 'media.firstRead.libraries',
   matching: 'media.firstRead.matching',
   watched: 'media.firstRead.watched',
@@ -419,7 +428,11 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
     beginNow()
   }, [])
 
-  const ask = (id: string) => {
+  // The user pressed "Code entered": the button shows that it connects (the
+  // checks every two seconds don't).
+  const [pressed, setPressed] = useState(false)
+  const ask = (id: string, byUser = false) => {
+    if (byUser) setPressed(true)
     if (checking.current) return
     checking.current = true
     check.mutate(id, {
@@ -432,6 +445,7 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
       },
       onSettled: () => {
         checking.current = false
+        setPressed(false)
       },
     })
   }
@@ -534,8 +548,9 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
                 {t('media.startAgain')}
               </Button>
             ) : (
-              <Button onClick={() => pin && ask(pin.id)} disabled={!pin || check.isPending}>
-                {t('media.allowed')}
+              <Button onClick={() => pin && ask(pin.id, true)} disabled={!pin || check.isPending}>
+                {pressed && check.isPending && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
+                {pressed && check.isPending ? t('media.connecting') : t('media.allowed')}
               </Button>
             )}
           </div>
@@ -547,8 +562,9 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
 
 /**
  * "Who are you?": the profiles of the Plex Home of the account that entered
- * the code, the owner among them. A profile with a PIN asks for it; a wrong
- * PIN can be tried again.
+ * the code, the owner among them. The user picks theirs and presses Connect;
+ * a profile with a PIN then asks for it in a step of its own (Back returns to
+ * the list), and a wrong PIN can be tried again.
  */
 function ProfilePicker({
   profiles,
@@ -563,8 +579,15 @@ function ProfilePicker({
 }) {
   const { t } = useTranslation()
   const [picked, setPicked] = useState<number | null>(null)
+  const [askPin, setAskPin] = useState(false)
   const [code, setCode] = useState('')
   const profile = profiles.find((p) => p.id === picked) ?? null
+  const pinStep = askPin && profile !== null
+  const back = () => {
+    setAskPin(false)
+    setCode('')
+    choose.reset()
+  }
   const pinError =
     choose.error instanceof ApiError && choose.error.code === 'validation_failed'
       ? choose.error.fields.pin === 'invalid'
@@ -579,52 +602,65 @@ function ProfilePicker({
       className="mt-3 flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (profile) onPick(profile.id, profile.protected ? code.trim() : null)
+        if (!profile) return
+        // A profile with a PIN asks for it first; the others connect at once.
+        if (!profile.protected) onPick(profile.id, null)
+        else if (!pinStep) setAskPin(true)
+        else onPick(profile.id, code.trim())
       }}
     >
-      <p>{t('media.whoText')}</p>
-      {/* Fixed while a profile is being connected: its answer closes the dialog. */}
-      <fieldset className="flex flex-col gap-2" disabled={choose.isPending}>
-        <legend className="sr-only">{t('media.profiles')}</legend>
-        {profiles.map((p) => (
-          <label key={p.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 has-checked:border-accent">
-            <input
-              type="radio"
-              name="plex-profile"
-              checked={picked === p.id}
-              onChange={() => {
-                setPicked(p.id)
-                setCode('')
-                choose.reset()
+      {pinStep ? (
+        <>
+          <p>{t('media.pinText', { name: profile.name })}</p>
+          {/* Fixed while the profile is being connected: its answer closes the dialog. */}
+          <fieldset className="flex flex-col gap-2" disabled={choose.isPending}>
+            <TextField
+              label={t('media.pinLabel', { name: profile.name })}
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              maxLength={16}
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value)
+                if (!choose.isPending) choose.reset()
               }}
+              error={pinError}
+              required
             />
-            <span className="min-w-0 flex-1 font-semibold break-words">{p.name}</span>
-            {p.admin && <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">{t('media.profile.owner')}</span>}
-            {p.managed && <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">{t('media.profile.managed')}</span>}
-            {p.protected && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">
-                <Lock aria-hidden="true" className="size-3" />
-                {t('media.profile.pin')}
-              </span>
-            )}
-          </label>
-        ))}
-      </fieldset>
-      {profile?.protected && (
-        <TextField
-          label={t('media.pinLabel', { name: profile.name })}
-          type="password"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={16}
-          value={code}
-          onChange={(e) => {
-            setCode(e.target.value)
-            if (!choose.isPending) choose.reset()
-          }}
-          error={pinError}
-          required
-        />
+          </fieldset>
+        </>
+      ) : (
+        <>
+          <p>{t('media.whoText')}</p>
+          {/* Fixed while a profile is being connected: its answer closes the dialog. */}
+          <fieldset className="flex flex-col gap-2" disabled={choose.isPending}>
+            <legend className="sr-only">{t('media.profiles')}</legend>
+            {profiles.map((p) => (
+              <label key={p.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 has-checked:border-accent">
+                <input
+                  type="radio"
+                  name="plex-profile"
+                  checked={picked === p.id}
+                  onChange={() => {
+                    setPicked(p.id)
+                    choose.reset()
+                  }}
+                />
+                <span className="min-w-0 flex-1 font-semibold break-words">{p.name}</span>
+                {p.admin && <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">{t('media.profile.owner')}</span>}
+                {p.managed && <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">{t('media.profile.managed')}</span>}
+                {p.protected && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-raised px-2 py-0.5 text-xs font-semibold text-muted">
+                    <Lock aria-hidden="true" className="size-3" />
+                    {t('media.profile.pin')}
+                  </span>
+                )}
+              </label>
+            ))}
+          </fieldset>
+        </>
       )}
       {otherError && (
         <p role="alert" className="text-sm font-semibold text-status-drop">
@@ -632,10 +668,17 @@ function ProfilePicker({
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          {t('common.cancel')}
-        </Button>
-        <Button type="submit" disabled={!profile || choose.isPending || (profile.protected && code.trim() === '')}>
+        {pinStep ? (
+          <Button type="button" variant="ghost" onClick={back} disabled={choose.isPending}>
+            {t('media.back')}
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            {t('common.cancel')}
+          </Button>
+        )}
+        <Button type="submit" disabled={!profile || choose.isPending || (pinStep && code.trim() === '')}>
+          {choose.isPending && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
           {choose.isPending ? t('media.connecting') : t('media.connectProfile')}
         </Button>
       </div>

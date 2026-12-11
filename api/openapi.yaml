@@ -673,14 +673,16 @@ paths:
         user at once and `state` is `linked`.
 
         Connecting: a Plex account or profile belongs to one Framepage user
-        (signing in again renews it); its servers are read from plex.tv, each
-        is checked at its addresses (https; plain http only inside the user's
-        own networks; the server must answer with its own identity before the
-        token is sent) and the libraries it can open are stored. A server that
-        can't be read is stored with its problem (see `MediaServer.error`);
-        when plex.tv itself fails while the servers are read, the account
-        stays connected and the settings offer to check again. After `linked`
-        the sign-in is finished and its `id` is unknown.
+        (signing in again renews it). The answer comes as soon as the account
+        is connected: its servers are read by its first sync, in the
+        background (`firstRead` in `GET /api/me/media`), since checking a
+        server's addresses can take minutes. There its servers are read from
+        plex.tv, each is checked at its addresses (https; plain http only
+        inside the user's own networks; the server must answer with its own
+        identity before the token is sent) and the libraries it can open are
+        stored. A server that can't be read is stored with its problem (see
+        `MediaServer.error`). After `linked` the sign-in is finished and its
+        `id` is unknown.
 
         The token of the account that entered the code is kept only in the
         server's memory while the user picks a profile (ten minutes at most),
@@ -736,9 +738,11 @@ paths:
         plex.tv (with `pin` when the profile has one) and connects the
         profile as its own account: its token, its servers and libraries, its
         watch history, ratings and progress, as for any Plex account. The
-        token of the account that entered the code is then forgotten. A
-        wrong PIN can be tried again; a profile already connected to another
-        user finishes the sign-in.
+        token of the account that entered the code is then forgotten. The
+        answer comes once the profile is connected; its servers are read by
+        its first sync, in the background, as described for the check of the
+        sign-in. A wrong PIN can be tried again; a profile already connected
+        to another user finishes the sign-in.
       security:
         - session: []
         - deviceSession: []
@@ -1070,28 +1074,30 @@ paths:
       operationId: refreshMediaAccount
       summary: Read a connected account's servers and libraries again
       description: |
-        Asks plex.tv for the account's servers and checks each one again, as
-        after the sign-in; servers and libraries the account can no longer open
-        are dropped. When plex.tv refuses the account's sign-in, the account
-        gets `error: token_invalid` (sign in again) and the answer is the same
-        list. Only the user's own accounts. No body, but `Content-Type` must
-        still be `application/json`.
+        "Check again": asks the background sync to read the user's accounts
+        again and answers at once, as "Sync now" does (a sync of the user
+        that runs already reads them). The sync asks plex.tv for the
+        servers and checks each one at its addresses, as after the sign-in;
+        servers and libraries the account can no longer open are dropped.
+        When plex.tv refuses the account's sign-in, the account gets `error:
+        token_invalid` (sign in again). The web app reads `GET /api/me/media`
+        until `syncing` is `false`. Only the user's own accounts. No body, but
+        `Content-Type` must still be `application/json`.
       security:
         - session: []
         - deviceSession: []
       responses:
-        "200":
-          description: The user's accounts, as `GET /api/me/media` answers them.
+        "202":
+          description: The check waits or runs; the user's accounts, as `GET /api/me/media` answers them.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MediaAccounts" }
-              example: { accounts: [], syncing: false, unmatched: 0 }
+              example: { accounts: [], syncing: true, unmatched: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/MediaAccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
-        "502": { $ref: "#/components/responses/PlexUnavailable" }
 
   /api/me/media/accounts/{id}:
     parameters:
@@ -5234,7 +5240,7 @@ components:
         kind: { type: string, enum: [plex] }
         name: { type: string, description: "The name of the Plex Home profile the user picked; without a choice (no Plex Home), the Plex user name (or its shown name when it has none)." }
         linkedAt: { type: string, format: date-time, description: "When it was connected (the first sign-in)." }
-        checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
+        checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (its first sync reads them, or plex.tv didn't answer)." }
         syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching), or when all its libraries were last read if that is later (another user's sync may read them); `null`: never." }
         firstRead:
           description: |
@@ -5243,7 +5249,8 @@ components:
             whole (its libraries, the matching, what it watched and rated, the
             titles its suggestions need) no suggestion is made for the user;
             then they all come at once and the bell says so (`sync_ready`).
-            `step`: `waiting` (its turn hasn't come), `libraries` (items read,
+            `step`: `waiting` (its turn hasn't come), `servers` (its servers
+            are read from plex.tv and checked at their addresses), `libraries` (items read,
             `done` of `total`), `matching`, `watched`, `suggestions` (titles
             prepared, `done` of `total`); `done` and `total` are 0 for the
             other steps. While it runs, `syncing` is `true`.
@@ -5253,7 +5260,7 @@ components:
               required: [step, done, total]
               additionalProperties: false
               properties:
-                step: { type: string, enum: [waiting, libraries, matching, watched, suggestions] }
+                step: { type: string, enum: [waiting, servers, libraries, matching, watched, suggestions] }
                 done: { type: integer, minimum: 0 }
                 total: { type: integer, minimum: 0 }
         error:

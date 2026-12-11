@@ -11,17 +11,25 @@ import (
 // serverRoutes serves one fake Plex Media Server under /plex/{name}.
 func (f *Fake) serverRoutes(mux *http.ServeMux, name string) {
 	p := "/plex/" + name
+	// wait holds an answer for the delay Slow set; false: the client left.
+	wait := func(r *http.Request) bool {
+		f.mu.Lock()
+		delay := f.delay
+		f.mu.Unlock()
+		if delay <= 0 {
+			return true
+		}
+		select {
+		case <-time.After(delay):
+			return true
+		case <-r.Context().Done():
+			return false
+		}
+	}
 	handle := func(pattern string, h func(w http.ResponseWriter, r *http.Request, s *server, account string)) {
 		mux.HandleFunc("GET "+p+pattern, func(w http.ResponseWriter, r *http.Request) {
-			f.mu.Lock()
-			delay := f.delay
-			f.mu.Unlock()
-			if delay > 0 {
-				select {
-				case <-time.After(delay):
-				case <-r.Context().Done():
-					return
-				}
+			if !wait(r) {
+				return
 			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -34,8 +42,12 @@ func (f *Fake) serverRoutes(mux *http.ServeMux, name string) {
 			h(w, r, s, account)
 		})
 	}
-	// /identity answers without a token, as Plex does.
+	// /identity answers without a token, as Plex does; late too under Slow,
+	// as an address that is slow to answer.
 	mux.HandleFunc("GET "+p+"/identity", func(w http.ResponseWriter, r *http.Request) {
+		if !wait(r) {
+			return
+		}
 		writeJSON(w, http.StatusOK, container(map[string]any{
 			"size": 0, "claimed": true, "machineIdentifier": f.servers[name].machineID, "version": "1.43.5.11079-b3b13e506"}))
 	})

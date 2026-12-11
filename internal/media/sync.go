@@ -43,6 +43,7 @@ type Suggester interface {
 // The steps of an account's first read, as the settings show them.
 const (
 	FirstReadWaiting     = "waiting"     // its turn hasn't come yet
+	FirstReadServers     = "servers"     // reading its servers from plex.tv and checking their addresses
 	FirstReadLibraries   = "libraries"   // reading the libraries: items done of total
 	FirstReadMatching    = "matching"    // matching the new items to TMDB
 	FirstReadWatched     = "watched"     // reading what the account watched and rated
@@ -96,9 +97,20 @@ func (s *Service) syncInit() {
 // SyncNow asks the loop to sync the user's accounts as soon as it can. A
 // user whose sync is waiting or running already is not queued again.
 func (s *Service) SyncNow(userID int64) {
+	s.queueSync(userID, false)
+}
+
+// syncAgain is SyncNow that queues the user also while their sync runs:
+// an account connected since it began is read in a sync of its own right
+// after it.
+func (s *Service) syncAgain(userID int64) {
+	s.queueSync(userID, true)
+}
+
+func (s *Service) queueSync(userID int64, again bool) {
 	s.syncInit()
 	s.mu.Lock()
-	if s.running[userID] {
+	if s.running[userID] && !again {
 		s.mu.Unlock()
 		return
 	}
@@ -232,6 +244,9 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 	if err != nil {
 		log.Error("media sync", "err", err)
 		return
+	}
+	if a.FirstRead {
+		s.setFirstRead(a.ID, &FirstReadProgress{Step: FirstReadServers})
 	}
 	switch err := s.readServers(ctx, tv, info, a.ID, token, a.TokenSealed); {
 	case errors.Is(err, ErrTokenInvalid):

@@ -32,7 +32,8 @@ type Control struct {
 	GUIDs []string `json:"guids"`
 	Year  *int     `json:"year"`
 	// Slow: how long, in milliseconds, the servers wait before they answer
-	// a request with a token (0: at once), so a test can watch a sync run.
+	// (0: at once), so a test can watch a sync run or check that connecting
+	// doesn't wait for the servers.
 	Delay int `json:"delay"`
 }
 
@@ -272,8 +273,8 @@ func (f *Fake) Forget(Control) error {
 	return nil
 }
 
-// Slow makes the servers wait c.Delay milliseconds before they answer a
-// request with a token; 0 makes them answer at once again.
+// Slow makes the servers wait c.Delay milliseconds before they answer any
+// request, their identity too; 0 makes them answer at once again.
 func (f *Fake) Slow(c Control) error {
 	if c.Delay < 0 || c.Delay > 10_000 {
 		return errors.New("delay is 0 to 10000 ms")
