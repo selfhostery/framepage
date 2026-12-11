@@ -133,7 +133,7 @@ func (s *server) handleApplySuggestions(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	answers := store.SuggestionAnswers{Accept: accept, Decline: decline, DeclineRest: req.DeclineRest}
+	answers := store.SuggestionAnswers{Accept: accept, Decline: decline, DeclineRest: req.DeclineRest, Types: u.TrackedTypes}
 	if req.AsOf != nil {
 		answers.AsOf = *req.AsOf
 	}
@@ -188,7 +188,7 @@ type bellJSON struct {
 // handleNotifications is the bell: what waits for the user's decision.
 func (s *server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	b, err := s.movies.Bell(r.Context(), u.ID)
+	b, err := s.movies.Bell(r.Context(), u.ID, u.TrackedTypes)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -280,7 +280,7 @@ func (s *server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := r.URL.Query()
 	p := problems{}
-	f := store.SuggestionFilter{Limit: suggestionPageSize, Type: q.Get("type"), Group: q.Get("group"),
+	f := store.SuggestionFilter{Limit: suggestionPageSize, Types: u.TrackedTypes, Type: q.Get("type"), Group: q.Get("group"),
 		Query: q.Get("q"), LibraryKey: q.Get("library")}
 	if v := q.Get("offset"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -298,6 +298,8 @@ func (s *server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.Type != "" && f.Type != store.TitleTypeMovie && f.Type != store.TitleTypeSeries {
 		p.add("type", problemInvalid)
+	} else if f.Type != "" && !u.Tracks(f.Type) {
+		p.add("type", problemNotAllowed)
 	}
 	if f.Group != "" && !slices.Contains(store.SuggestionGroups, f.Group) {
 		p.add("group", problemInvalid)

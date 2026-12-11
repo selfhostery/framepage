@@ -526,8 +526,8 @@ func TestPasswordHashNeverReturned(t *testing.T) {
 	} {
 		var raw map[string]any
 		decode(t, resp, &raw)
-		if len(raw) != 5 {
-			t.Fatalf("user = %v, want exactly id, email, displayName, role, preferences", raw)
+		if len(raw) != 7 {
+			t.Fatalf("user = %v, want exactly id, email, displayName, role, preferences, trackedTypes, trackedTypesChosen", raw)
 		}
 		for k := range raw {
 			if l := strings.ToLower(k); strings.Contains(l, "password") || strings.Contains(l, "hash") {

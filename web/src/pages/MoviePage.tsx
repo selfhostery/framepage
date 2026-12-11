@@ -3,7 +3,9 @@ import { useParams } from 'react-router'
 import { isMovieId, useMovie, type Movie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { FranchiseStrip } from '../components/FranchiseStrip'
+import { tracks, useUser } from '../api/auth'
 import { MineCard } from '../components/MineCard'
+import { NotTrackedNote } from '../components/NotTrackedNote'
 import { MovieCredits } from '../components/MovieCredits'
 import { MovieFacts } from '../components/MovieFacts'
 import { MovieHero, MovieHeroFrame } from '../components/MovieHero'
@@ -51,7 +53,9 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
   const player = useVideoPlayer()
   const playTrailer = () => m.trailer && player.play(m.trailer)
   const ratings = <RatingsCard movie={m} />
-  const mine = <MineCard movie={m} />
+  // Movies turned off (Settings → Tracking): the page as usual, without Mine.
+  const tracked = tracks(useUser(), 'movie')
+  const mine = tracked ? <MineCard movie={m} /> : <NotTrackedNote type="movie" />
   const facts = hasFacts(m) ? <MovieFacts movie={m} /> : null
   const main = (
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">
@@ -84,7 +88,7 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
       )}
       <PlayerOverlay player={player} />
       {/* The footer's bottom padding keeps the page's end clear of the bar (AppShell). */}
-      {phone && <MyMovieBar movie={m} onPlayTrailer={playTrailer} />}
+      {phone && (tracked || m.trailer) && <MyMovieBar movie={m} onPlayTrailer={playTrailer} tracked={tracked} />}
     </div>
   )
 }

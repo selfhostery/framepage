@@ -372,7 +372,7 @@ test('Arrow keys and Enter never use TMDB results that are not on screen', async
   await page.route('**/api/search/tmdb?*', async (route) => {
     if (new URL(route.request().url()).searchParams.get('q') === 'zeta') {
       return route.fulfill({
-        json: { available: true, results: [{ id: movieId(900001), title: 'Phantom Result', originalTitle: 'Phantom Result', year: 2020, posterPath: '', entry: null }] },
+        json: { available: true, results: [{ id: movieId(900001), type: 'movie', title: 'Phantom Result', originalTitle: 'Phantom Result', year: 2020, posterPath: '', entry: null }] },
       })
     }
     await gate // the second search stays "loading"
@@ -396,7 +396,7 @@ test('catalog results show at once; more results are added below without moving 
   await signInAs(page, 'searcher')
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), title, originalTitle: title, year: 2020, posterPath: '', entry: null })
+  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), type: 'movie', title, originalTitle: title, year: 2020, posterPath: '', entry: null })
   await page.route('**/api/search?*', (route) => route.fulfill({ json: { results: [movie(900011, 'Omega Saved')] } }))
   await page.route('**/api/search/tmdb?*', async (route) => {
     await gate
@@ -416,7 +416,7 @@ test('rows found elsewhere wait for the catalog, even when they come first', asy
   await signInAs(page, 'searcher')
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), title, originalTitle: title, year: 2020, posterPath: '', entry: null })
+  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), type: 'movie', title, originalTitle: title, year: 2020, posterPath: '', entry: null })
   await page.route('**/api/search?*', async (route) => {
     await gate
     return route.fulfill({ json: { results: [movie(900031, 'Kappa Saved')] } })
@@ -440,7 +440,7 @@ test('when part of the search fails, what was found is still shown', async ({ pa
     route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is not reachable right now' } } }),
   )
   await page.route('**/api/search?*', (route) =>
-    route.fulfill({ json: { results: [{ id: movieId(900021), title: 'Sigma Saved', originalTitle: 'Sigma Saved', year: 2020, posterPath: '', entry: null }] } }),
+    route.fulfill({ json: { results: [{ id: movieId(900021), type: 'movie', title: 'Sigma Saved', originalTitle: 'Sigma Saved', year: 2020, posterPath: '', entry: null }] } }),
   )
   await page.goto('/')
   await search(page).fill('sigma')

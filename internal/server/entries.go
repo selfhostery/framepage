@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"framepage/internal/catalog"
+	"framepage/internal/publicid"
 	"framepage/internal/store"
 )
 
@@ -40,6 +41,18 @@ func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bo
 
 // listTitleIDParam is titleIDParam for the list's endpoints, which take a
 // movie or a series.
+// trackedOr422 refuses a change to the list of a title whose type the user
+// has turned off (Settings → Tracking): 422 with `type: not_allowed`. What is
+// already in the list stays as it is; reading it is not refused.
+func trackedOr422(w http.ResponseWriter, u store.User, publicID string) bool {
+	k, _, ok := publicid.Parse(publicID)
+	if ok && (k.Type == store.TitleTypeMovie || k.Type == store.TitleTypeSeries) && !u.Tracks(k.Type) {
+		writeValidation(w, problems{"type": problemNotAllowed})
+		return false
+	}
+	return true
+}
+
 func (s *server) listTitleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return s.idParam(w, r, s.movies.ListTitleID)
 }
@@ -114,6 +127,9 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
+	if !trackedOr422(w, u, r.PathValue("id")) {
+		return
+	}
 	titleID, ok := s.listTitleIDParam(w, r)
 	if !ok {
 		return
@@ -165,6 +181,9 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 // The movie stays in the shared catalog.
 func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
+	if !trackedOr422(w, u, r.PathValue("id")) {
+		return
+	}
 	titleID, ok := s.listTitleIDParam(w, r)
 	if !ok {
 		return
@@ -182,6 +201,9 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 // Never replaces: an existing entry is 409 already_in_list and stays as it is.
 func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
+	if !trackedOr422(w, u, r.PathValue("id")) {
+		return
+	}
 	titleID, ok := s.listTitleIDParam(w, r)
 	if !ok {
 		return

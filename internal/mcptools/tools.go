@@ -41,12 +41,25 @@ type tools struct {
 	baseURL string
 }
 
+// MoviesOff is what an assistant is told when the user doesn't track movies:
+// every tool is about movies, so there are none.
+const MoviesOff = "The user has turned Movies off in Framepage (Settings → Tracking), and the tools work with movies only, so there are no tools. Turning Movies on again brings them back with the user's list as it was."
+
 // New builds the MCP server for one user. The write tools exist only when
-// canWrite is set, so a read-only token never sees them.
+// canWrite is set, so a read-only token never sees them; and no tool exists
+// while the user doesn't track movies (the tools offer nothing else yet).
 func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp.Server {
 	t := &tools{svc: svc, user: u, lang: "en", baseURL: strings.TrimRight(baseURL, "/")}
 	if u.Locale != nil && slices.Contains(catalog.Languages, *u.Locale) {
 		t.lang = *u.Locale
+	}
+	if !u.Tracks(store.TitleTypeMovie) {
+		// The tools capability stays, so tools/list answers with no tools
+		// instead of an error.
+		return mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, &mcp.ServerOptions{
+			Instructions: MoviesOff,
+			Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
+		})
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, nil)
 

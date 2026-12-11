@@ -310,9 +310,11 @@ export interface MyList {
 }
 
 /** The user's list filtered by kind, server and status and sorted (the server does all of it). */
-export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListOrder = 'added', kind: KindFilter = 'all', server: ServerFilter = 'any') {
+export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListOrder = 'added', kind: KindFilter = 'all', server: ServerFilter = 'any', enabled = true) {
   return useQuery({
     queryKey: ['list', lang, status, sort, kind, server],
+    // Not asked while the user has movies turned off (the server would refuse).
+    enabled,
     queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&kind=${kind}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })

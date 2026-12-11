@@ -122,7 +122,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system } }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: false }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "409":
@@ -194,7 +194,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system } }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
           description: "Wrong e-mail or password (`invalid_credentials`)."
@@ -267,7 +267,7 @@ paths:
               example:
                 token: "<session key>"
                 expiresAt: "2026-02-01T10:00:00Z"
-                user: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system } }
+                user: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
           description: "Wrong e-mail or password (`invalid_credentials`)."
@@ -346,18 +346,24 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system } }
+              example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: true }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
     patch:
       tags: [accounts]
       operationId: updateMe
-      summary: Change the signed-in user's name, language or theme
+      summary: Change the signed-in user's name, language, theme or tracked types
       description: |
         Send only what changes: the other fields keep their values. The name is
         trimmed and `""` clears it. The language and the theme belong to the
         account, so they apply on every device the user signs in on. An empty
         object is refused: send at least one field.
+
+        `trackedTypes` replaces the whole set of the user's tracked types (see
+        `User.trackedTypes`) and answers "What do you want to track?"
+        (`trackedTypesChosen` becomes `true`, also when the set doesn't change).
+        At least one type stays on: an empty list is refused. Turning a type off
+        deletes nothing.
       security:
         - session: []
         - deviceSession: []
@@ -366,14 +372,14 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ProfileUpdate" }
-            example: { displayName: Anna, locale: en, theme: dark }
+            example: { displayName: Anna, locale: en, theme: dark, trackedTypes: [movie] }
       responses:
         "200":
           description: The updated user.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 2, email: anna@example.com, displayName: Anna, role: user, preferences: { locale: en, theme: dark } }
+              example: { id: 2, email: anna@example.com, displayName: Anna, role: user, preferences: { locale: en, theme: dark }, trackedTypes: [movie], trackedTypesChosen: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -382,7 +388,11 @@ paths:
           description: |
             A field is wrong (`validation_failed`). `displayName`: `too_long`
             (over 64 characters). `locale` and `theme`: `invalid` (not one of the
-            listed values). `body`: `required` (no field was sent).
+            listed values). `trackedTypes`: `required` (an empty list: the last
+            type can't be turned off), `not_allowed` (a type that comes later:
+            `manga`, `book`) or `invalid` (an unknown type, or `null`; a value
+            that is not a list at all is `400` `bad_request`).
+            `body`: `required` (no field was sent).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -876,7 +886,9 @@ paths:
         the list), `status` (only the status changes), `episodes` (episodes to
         tick, maybe with the status), `rating` — in that order, the newest
         events first. Each row has what the user has now (`current`) beside
-        what it proposes. Read from the database only.
+        what it proposes. Only titles of the types the user tracks are listed and
+        counted (the others wait unseen until the type is turned on again).
+        Read from the database only.
 
         The list is read as of one moment, `asOf`: the first page gives it,
         the next pages send it back, so suggestions opened later don't slip in
@@ -947,7 +959,7 @@ paths:
                 next: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "A filter or a page parameter that is not valid (`invalid`), `library` without `server` (`server`: `required`), `q` over 200 characters (`too_long`)."
+          description: "A filter or a page parameter that is not valid (`invalid`), `type` of a type the user has turned off (`not_allowed`), `library` without `server` (`server`: `required`), `q` over 200 characters (`too_long`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -972,8 +984,9 @@ paths:
         only when something new happens on the server for that title.
 
         Each answer names the suggestion and the `version` the user saw. A
-        suggestion that changed since (another version), is no longer open or
-        isn't the user's is left as it is and listed in `skipped` with
+        suggestion that changed since (another version), is no longer open,
+        isn't the user's or is of a type the user has turned off (it is not
+        declined by `declineRest` either) is left as it is and listed in `skipped` with
         `changed`; so is a rating the list doesn't allow now (the title is not
         in the list or is *Plan to watch*) with `not_allowed`.
 
@@ -984,7 +997,9 @@ paths:
         on the first connection, where the rows left unticked are declined.
         Suggestions opened or changed after `asOf` stay open. It also ends the
         first connection's `sync_ready` notification, as does any answer
-        after which nothing is left open.
+        after which no suggestion is left open. Suggestions of a type the user
+        doesn't track count as open: they keep the notification, which the
+        bell hides until that type is tracked again.
       security:
         - session: []
         - deviceSession: []
@@ -1027,7 +1042,8 @@ paths:
         a server the user reads can't be reached for more than a day). The
         last two are one per problem and go by themselves when the problem is
         gone.
-        `count` is both together. Read from the database only.
+        `count` is both together. Only titles of the types the user tracks are
+        counted and named. Read from the database only.
       security:
         - session: []
         - deviceSession: []
@@ -2178,7 +2194,7 @@ paths:
                   - { id: 4kq7c1m8rz, type: series, title: Example series, originalTitle: Example series, year: 2022, posterPath: /example-series.jpg, entry: null }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `all`, `movie` or `series` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `all`, `movie` or `series` (`invalid`), or is a type the user has turned off (`not_allowed`; `all` then searches the types the user tracks) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2227,7 +2243,7 @@ paths:
                   - { id: n8q90q3jgz, type: movie, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null, voteAverage: 8.4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `all`, `movie` or `series` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `all`, `movie` or `series` (`invalid`), or is a type the user has turned off (`not_allowed`; `all` then searches the types the user tracks) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2734,7 +2750,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: episode_not_found, message: no such episode } }
         "422":
-          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`) (`validation_failed`)."
+          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2768,6 +2784,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: episode_not_found, message: no such episode } }
+        "422": { $ref: "#/components/responses/TypeNotTracked" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/series/{id}/seasons/{number}/watched:
@@ -2819,7 +2836,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: season_not_found, message: no such season } }
         "422":
-          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`) (`validation_failed`)."
+          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2853,6 +2870,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: season_not_found, message: no such season } }
+        "422": { $ref: "#/components/responses/TypeNotTracked" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/series/{id}/watched-up-to:
@@ -2914,7 +2932,7 @@ paths:
               example: { error: { code: episode_not_found, message: no such episode } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`season` or `episode` is missing (`required`) or not a number of the right range (`invalid`), or the episode hasn't aired yet (`episode`: `not_allowed`) (`validation_failed`)."
+          description: "`season` or `episode` is missing (`required`) or not a number of the right range (`invalid`), or the episode hasn't aired yet (`episode`: `not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3217,7 +3235,7 @@ paths:
                 kindCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `movie` or `series`, `kind` is not `all` or a kind, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `movie` or `series`, or is a type the user has turned off (`not_allowed`: the list is kept but not shown), `kind` is not `all` or a kind, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3283,7 +3301,7 @@ paths:
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`id` or `status` is missing (`required`), `id` is not an id or `status` is not a status of the title's type (`invalid`) (`validation_failed`)."
+          description: "`id` or `status` is missing (`required`), `id` is not an id or `status` is not a status of the title's type (`invalid`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3343,7 +3361,7 @@ paths:
             status, or `null`). `rating`: `invalid` (not a number from 0.5 to 10 in steps
             of 0.5), or `not_allowed` (the movie is, or would become,
             `planning`: a movie the user only plans to watch has no rating).
-            `body`: `required` (no field was sent).
+            `body`: `required` (no field was sent). `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3374,6 +3392,7 @@ paths:
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/NotInList" }
         "415": { $ref: "#/components/responses/JSONRequired" }
+        "422": { $ref: "#/components/responses/TypeNotTracked" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/list/{id}/restore:
@@ -3426,7 +3445,7 @@ paths:
               example: { error: { code: already_in_list, message: this movie is already in your list } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `rating` is given with the status `planning` (`not_allowed`) (`validation_failed`)."
+          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `rating` is given with the status `planning` (`not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3555,7 +3574,7 @@ paths:
         "404": { $ref: "#/components/responses/NotInList" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`path` is missing (`required`) or not a poster file name (`invalid`) (`validation_failed`)."
+          description: "`path` is missing (`required`) or not a poster file name (`invalid`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3646,7 +3665,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-              example: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system } }
+              example: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: false }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403":
           description: "Registration is closed (`registration_closed`), the new account was blocked before its first session (`account_blocked`, a race of milliseconds; the account exists), or the request looks cross-site (`cross_site`)."
@@ -5063,7 +5082,7 @@ components:
 
     User:
       type: object
-      required: [id, email, displayName, role, preferences]
+      required: [id, email, displayName, role, preferences, trackedTypes, trackedTypesChosen]
       additionalProperties: false
       description: An account. The password hash never leaves the server.
       properties:
@@ -5076,6 +5095,37 @@ components:
           description: '"" until the user sets a name; clients then show the e-mail.'
         role: { type: string, enum: [admin, user] }
         preferences: { $ref: "#/components/schemas/Preferences" }
+        trackedTypes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/TrackedType" }
+          description: |
+            The types of titles the user tracks, in this order: `movie`, `series`.
+            Never empty. A type that is not here is turned off for the user: clients
+            hide it everywhere (navigation, search, Home, the sync screen), and the
+            server refuses it where a type is asked for (`type`: `not_allowed` in
+            `GET /api/list`, `/api/search`, `/api/search/tmdb` and
+            `/api/me/media/suggestions`), leaves it out of `type=all` searches,
+            Plex's suggestions and the bell, and offers no MCP tools for it. The
+            user's data of that type stays and is all there again once the type is
+            turned back on. A new account tracks `movie` and `series`; a type added
+            in the future starts turned off. The administrator's screens of the
+            catalog don't depend on it.
+          example: [movie, series]
+        trackedTypesChosen:
+          type: boolean
+          description: |
+            `false` until the user has answered "What do you want to track?" (sending
+            `trackedTypes` in `PATCH /api/me`). Clients ask it before anything else:
+            after sign-up, and at the first sign-in of an account made otherwise (the
+            first administrator). Accounts made before the choice existed have it
+            `true`.
+
+    TrackedType:
+      type: string
+      enum: [movie, series]
+      description: A type of titles a user can track. `manga` and `book` come later.
 
     Preferences:
       type: object
@@ -5341,6 +5391,13 @@ components:
           description: 'Shown instead of the e-mail. `""` clears it. Up to 64 characters after trimming (`too_long` otherwise).'
         locale: { type: string, enum: [ru, en] }
         theme: { type: string, enum: [system, light, dark] }
+        trackedTypes:
+          type: array
+          items: { type: string }
+          description: |
+            The types to track, at least one (`movie`, `series`); repeats count
+            once. Replaces the whole set and marks "What do you want to track?"
+            answered.
 
     Error:
       type: object
@@ -5520,6 +5577,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: not_in_list, message: this movie is not in your list } }
+    TypeNotTracked:
+      description: "`type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationError" }
+          example: { error: { code: validation_failed, message: some fields are invalid, fields: { type: not_allowed } } }
     TMDBKeyMissing:
       description: "The server has no TMDB key (`tmdb_key_missing`); the administrator adds it in the server settings."
       content:

@@ -204,9 +204,11 @@ export function useSeason(id: string | null, season: number, lang: Language) {
 }
 
 /** The user's series with their progress, filtered by status and sorted by the server. */
-export function useMySeries(lang: Language, status: 'all' | Status, sort: string, kind: KindFilter = 'all', server: ServerFilter = 'any') {
+export function useMySeries(lang: Language, status: 'all' | Status, sort: string, kind: KindFilter = 'all', server: ServerFilter = 'any', enabled = true) {
   return useQuery({
     queryKey: ['list', 'series', lang, status, sort, kind, server],
+    // Not asked while the user has series turned off (the server would refuse).
+    enabled,
     queryFn: () => api<MySeriesList>(`/list?type=series&lang=${lang}&status=${status}&sort=${sort}&kind=${kind}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })

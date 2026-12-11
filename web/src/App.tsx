@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router'
-import { useMe, useSetupStatus } from './api/auth'
+import { tracks, useMe, useSetupStatus } from './api/auth'
 import { AppShell } from './components/AppShell'
 import { safeNext } from './lib/redirect'
 import { CreditsPage } from './pages/CreditsPage'
@@ -17,7 +17,9 @@ import { ServerSettingsPage } from './pages/ServerSettingsPage'
 import { SeasonPage } from './pages/SeasonPage'
 import { SeriesListPage } from './pages/SeriesListPage'
 import { SeriesPage } from './pages/SeriesPage'
-import { ApiSettings, MediaSettings, PreferencesSection, ProfileSection, SecuritySettings, SettingsPage } from './pages/SettingsPage'
+import { ApiSettings, MediaSettings, PreferencesSection, ProfileSection, SecuritySettings, SettingsPage, TrackingSection } from './pages/SettingsPage'
+import { TrackingStepPage } from './pages/TrackingStepPage'
+import { TypeOffPage } from './pages/TypeOffPage'
 import { SetupPage } from './pages/SetupPage'
 import { UsersPage } from './pages/UsersPage'
 import { UnmatchedMediaPage } from './pages/UnmatchedMediaPage'
@@ -29,6 +31,7 @@ import { Splash } from './pages/Splash'
  * - server without accounts → first-run setup (whatever the URL);
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
+ * - signed in, but "What do you want to track?" not answered yet → that question first (whatever the URL);
  * - signed in → the app: Home at /, My list at /movies, /settings and its sections for everyone, /server, /catalog and /users only for administrators.
  */
 export function App() {
@@ -52,6 +55,8 @@ export function App() {
   const user = me.data
   const next = new URLSearchParams(location.search).get('next')
   const loginTarget = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
+  // Asked once, before anything else; then the app opens at the same address.
+  if (user && !user.trackedTypesChosen && location.pathname !== '/reset-password') return <TrackingStepPage user={user} />
 
   return (
     <Routes>
@@ -60,13 +65,13 @@ export function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={user ? <AppShell user={user} /> : <Navigate to={loginTarget} replace />}>
         <Route index element={<HomePage />} />
-        <Route path="movies" element={<MyListPage />} />
+        <Route path="movies" element={user && !tracks(user, 'movie') ? <TypeOffPage type="movie" /> : <MyListPage />} />
         <Route path="movies/:id" element={<MoviePage />} />
         <Route path="movies/:id/credits" element={<CreditsPage />} />
         <Route path="movies/:id/videos" element={<VideosPage />} />
         <Route path="people/:id" element={<PersonPage />} />
         <Route path="franchises/:id" element={<FranchisePage />} />
-        <Route path="series" element={<SeriesListPage />} />
+        <Route path="series" element={user && !tracks(user, 'series') ? <TypeOffPage type="series" /> : <SeriesListPage />} />
         <Route path="series/:id" element={<SeriesPage />} />
         <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
         {user && (
@@ -75,6 +80,7 @@ export function App() {
             <Route index element={null} />
             <Route path="profile" element={<ProfileSection user={user} />} />
             <Route path="preferences" element={<PreferencesSection user={user} />} />
+            <Route path="tracking" element={<TrackingSection user={user} />} />
             <Route path="security" element={<SecuritySettings user={user} />} />
             <Route path="media" element={<MediaSettings />} />
             <Route path="media/unmatched" element={<UnmatchedMediaPage />} />

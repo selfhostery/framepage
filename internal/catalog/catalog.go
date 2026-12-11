@@ -104,7 +104,7 @@ type Store interface {
 	SaveSuggestion(ctx context.Context, w store.SuggestionWrite, now time.Time) (bool, error)
 	ApplySuggestions(ctx context.Context, userID int64, a store.SuggestionAnswers, now time.Time) (store.ApplyResult, error)
 	ListRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error)
-	BellOf(ctx context.Context, userID int64, limit int) (store.Bell, error)
+	BellOf(ctx context.Context, userID int64, types []string, limit int) (store.Bell, error)
 	SuggestionsPage(ctx context.Context, userID int64, f store.SuggestionFilter) (store.SuggestionPage, error)
 	MediaFirstReading(ctx context.Context, userID int64) (bool, error)
 }

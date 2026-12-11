@@ -491,9 +491,9 @@ func (s *Service) ApplySuggestions(ctx context.Context, userID int64, a store.Su
 }
 
 // Bell is what waits for the user: the titles with suggestions (the newest
-// few named) and the notifications.
-func (s *Service) Bell(ctx context.Context, userID int64) (store.Bell, error) {
-	b, err := s.Store.BellOf(ctx, userID, bellTitles)
+// few named) of the types the user tracks, and the notifications.
+func (s *Service) Bell(ctx context.Context, userID int64, types []string) (store.Bell, error) {
+	b, err := s.Store.BellOf(ctx, userID, types, bellTitles)
 	if err != nil {
 		return b, err
 	}

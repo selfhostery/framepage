@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Clapperboard, House, Menu, Search, Tv, X } from 'lucide-react'
-import type { User } from '../api/auth'
+import { tracks, type User } from '../api/auth'
 import { focusSearch } from '../lib/search'
 import { cn } from '@/lib/utils'
 import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
@@ -33,20 +33,28 @@ export function BottomBar({ user }: { user: User }) {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <nav
         aria-label={t('nav.quick')}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden"
+        className={cn(
+          'fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden',
+          // Home, Search and Menu, and one item per type the user tracks.
+          user.trackedTypes.length === 1 ? 'grid-cols-4' : 'grid-cols-5',
+        )}
       >
         <Link to="/" aria-current={home ? 'page' : undefined} className={cn(barItem, home ? 'text-accent-text' : 'text-muted')}>
           <House strokeWidth={1.75} aria-hidden="true" />
           {t('nav.home')}
         </Link>
-        <Link to="/movies" aria-current={library ? 'page' : undefined} className={cn(barItem, library ? 'text-accent-text' : 'text-muted')}>
-          <Clapperboard strokeWidth={1.75} aria-hidden="true" />
-          {t('nav.movies')}
-        </Link>
-        <Link to="/series" aria-current={series ? 'page' : undefined} className={cn(barItem, series ? 'text-accent-text' : 'text-muted')}>
-          <Tv strokeWidth={1.75} aria-hidden="true" />
-          {t('nav.seriesShort')}
-        </Link>
+        {tracks(user, 'movie') && (
+          <Link to="/movies" aria-current={library ? 'page' : undefined} className={cn(barItem, library ? 'text-accent-text' : 'text-muted')}>
+            <Clapperboard strokeWidth={1.75} aria-hidden="true" />
+            {t('nav.movies')}
+          </Link>
+        )}
+        {tracks(user, 'series') && (
+          <Link to="/series" aria-current={series ? 'page' : undefined} className={cn(barItem, series ? 'text-accent-text' : 'text-muted')}>
+            <Tv strokeWidth={1.75} aria-hidden="true" />
+            {t('nav.seriesShort')}
+          </Link>
+        )}
         <button
           type="button"
           onClick={focusSearch}

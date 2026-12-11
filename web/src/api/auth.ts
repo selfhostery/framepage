@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Theme } from '../lib/theme'
 import { ApiError, api, post } from './client'
@@ -10,6 +10,12 @@ export interface Preferences {
   theme: Theme
 }
 
+/** A type of titles a user can track today (manga and books come later). */
+export type TrackedType = 'movie' | 'series'
+
+/** Every type a user can track, in their order. */
+export const TRACKED_TYPES: readonly TrackedType[] = ['movie', 'series']
+
 export interface User {
   id: number
   email: string
@@ -17,6 +23,20 @@ export interface User {
   displayName: string
   role: 'admin' | 'user'
   preferences: Preferences
+  /** The types the user tracks, never empty; the others are hidden everywhere. */
+  trackedTypes: TrackedType[]
+  /** False until the user has answered "What do you want to track?" (asked before anything else). */
+  trackedTypesChosen: boolean
+}
+
+/** The one type the user tracks, or null when there are more. */
+export function onlyType(user: Pick<User, 'trackedTypes'>): TrackedType | null {
+  return user.trackedTypes.length === 1 ? (user.trackedTypes[0] ?? null) : null
+}
+
+/** Whether the user tracks titles of the type. */
+export function tracks(user: Pick<User, 'trackedTypes'>, type: TrackedType): boolean {
+  return user.trackedTypes.includes(type)
 }
 
 /** What a user can change about their own account; only the fields given are changed. */
@@ -24,6 +44,8 @@ export interface MePatch {
   displayName?: string
   locale?: Language
   theme?: Theme
+  /** Replaces the tracked types (at least one) and answers "What do you want to track?". */
+  trackedTypes?: TrackedType[]
 }
 
 /** Body of first-run setup and sign-in. */
@@ -87,6 +109,13 @@ export function useSetupStatus() {
     queryFn: () => api<SetupStatus>('/setup'),
     staleTime: Infinity,
   })
+}
+
+/** The signed-in user, inside the app's pages (they are shown only to a signed-in user). */
+export function useUser(): User {
+  const { data } = useMe()
+  if (!data) throw new Error('useUser outside the signed-in app')
+  return data
 }
 
 /** The signed-in user, or null when signed out. */
@@ -158,6 +187,9 @@ export interface SaveHandlers {
   onFailed?: (error: unknown, patch: MePatch) => void
 }
 
+/** Every query of the signed-in account's data (not the server's setup state or the sign-in). */
+const accountData = (q: Query) => q.queryKey[0] !== 'setup' && q.queryKey[0] !== 'auth'
+
 export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
   const qc = useQueryClient()
   const mutation = useMutation({
@@ -179,11 +211,16 @@ export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
       // Only while the same account is still signed in: an answer that arrives
       // after signing out (null) or into another account is dropped.
       qc.setQueryData<User | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
+      // Other tracked types change what lists, searches, suggestions and the
+      // bell hold: everything of the account is asked again when next shown.
+      if (patch.trackedTypes) void qc.invalidateQueries({ predicate: accountData })
       handlers.onSaved?.(saved, patch)
     },
     onError: (error, { patch }) => {
-      // The server may have saved it although the answer was lost: ask again.
+      // The server may have saved it although the answer was lost: ask again
+      // (and, for tracked types, everything that depends on them).
       void qc.invalidateQueries({ queryKey: meKey })
+      if (patch.trackedTypes) void qc.invalidateQueries({ predicate: accountData })
       handlers.onFailed?.(error, patch)
     },
   })
