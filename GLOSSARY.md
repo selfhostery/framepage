@@ -4,7 +4,7 @@ A self-hosted tracker of what you watch and read: each user keeps a private list
 
 ## Language
 
-_Avoid_ lists words not to use for a term in code, docs and pull requests, so one thing always has one name.
+**_Avoid_**: words not to use for a term in code, docs and pull requests, so one thing always has one name
 
 ### Catalog
 
