@@ -222,6 +222,7 @@ class MovieViewModel(
             val result = apiCall(network) {
                 server.restoreEntry(id, EntryRestore(removed.status, removed.rating, removed.addedAt))
             }
+            if (session.state.value.generation != generation) return@launch
             when (result) {
                 is ApiResult.Ok -> setEntry(result.value)
                 is ApiResult.Err -> {
