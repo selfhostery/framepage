@@ -26,13 +26,13 @@ Categories are set automatically and can be changed by the administrator; a cate
 ### Catalog
 
 **Catalog**:
-The collection of titles and persons shared by every user, filled from TMDB. It holds whatever anyone has opened or added; My list holds only what one user chose.
+The collection of titles and persons shared by every user. It holds whatever anyone has opened or added; My list holds only what one user chose.
 
 **Import**:
-The first fetch of a title or a person from TMDB, when it is not yet in the catalog
+The first fetch of a title or a person from its source, when it is not yet in the catalog
 
 **Refresh**:
-Bringing an already imported title up to date from TMDB on a schedule. It leaves a user's own data (My list, ratings, watched episodes) alone, except that an episode TMDB has removed is deleted together with its watched marks.
+Bringing an already imported title up to date from its source on a schedule. It leaves a user's own data (My list, ratings, watched episodes) alone, except that an episode its source has removed is deleted together with its watched marks.
 
 ### My list
 
