@@ -326,11 +326,9 @@ func (s *Service) stale(p *pending) bool {
 // CheckPIN asks plex.tv once whether the code was entered. Not yet:
 // SignInWaiting. Entered by an account with a Plex Home that has other
 // profiles: SignInChooseProfile with the profiles (asked again, it answers
-// them from memory). Otherwise the account is connected to the user, its
-// servers and libraries are read, and SignInLinked comes back. A server
-// that can't be read is stored with its problem; plex.tv not answering while
-// the servers are read leaves the account connected and answers
-// SignInLinked with ErrUnavailable.
+// them from memory). Otherwise the account is connected to the user and
+// SignInLinked comes back at once; its servers and libraries are read by
+// its first sync, in the background.
 func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn, error) {
 	p, err := s.take(userID, id)
 	if p == nil {
@@ -342,7 +340,7 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 		return SignIn{State: SignInChooseProfile, Profiles: p.profiles}, nil
 	}
 
-	tv, info, err := s.plexTV(ctx)
+	tv, _, err := s.plexTV(ctx)
 	if err != nil {
 		return SignIn{}, err
 	}
@@ -393,14 +391,14 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 		// Replaced or expired meanwhile: nothing is connected.
 		return SignIn{}, ErrPINNotFound
 	}
-	accountID, err := s.link(ctx, tv, info, userID, p.signedIn, "")
+	accountID, err := s.link(ctx, tv, userID, p.signedIn, "")
 	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
 		done = true
 	}
-	if accountID == 0 {
+	if err != nil {
 		return SignIn{}, err
 	}
-	return SignIn{State: SignInLinked, AccountID: accountID}, err
+	return SignIn{State: SignInLinked, AccountID: accountID}, nil
 }
 
 // ChooseProfile connects the Plex Home profile the user picked (pin is its
@@ -409,7 +407,8 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 // profile is connected; the profile's own token is what is stored.
 // ErrProfileNotFound: no such profile in the list; ErrProfilePINRequired
 // and ErrProfilePIN: the PIN is missing or wrong (the user may try again).
-// Like CheckPIN, a failure to read the servers comes with the account's id.
+// Like CheckPIN, it answers once the profile is connected; its servers are
+// read in the background.
 func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, profileID int, pin string) (int64, error) {
 	p, err := s.take(userID, id)
 	if p == nil {
@@ -439,7 +438,7 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 	if !prof.Protected {
 		pin = ""
 	}
-	tv, info, err := s.plexTV(ctx)
+	tv, _, err := s.plexTV(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -454,7 +453,7 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 		// Replaced or expired meanwhile: nothing is connected.
 		return 0, ErrPINNotFound
 	}
-	accountID, err := s.link(ctx, tv, info, userID, token, prof.Name)
+	accountID, err := s.link(ctx, tv, userID, token, prof.Name)
 	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
 		// The profile is connected (or is someone else's): the account's
 		// token is forgotten either way.
@@ -464,11 +463,13 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 }
 
 // link connects the Plex account (or Home profile) whose token this is to
-// the user, then reads its servers and libraries and starts its first sync.
-// profile is the name of the Plex Home profile picked ("" without a choice:
-// the account's plex.tv user name is shown). The account's id comes back
-// also when only reading the servers failed.
-func (s *Service) link(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, userID int64, token, profile string) (int64, error) {
+// the user and starts its first sync, which reads its servers and libraries
+// in the background: checking a server's addresses one after another can
+// take minutes (each address that doesn't answer costs identityTimeout),
+// far longer than a request may wait. profile is the name of the Plex Home
+// profile picked ("" without a choice: the account's plex.tv user name is
+// shown).
+func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, token, profile string) (int64, error) {
 	u, err := tv.User(ctx, token)
 	if err != nil {
 		return 0, plexTVError(err)
@@ -493,10 +494,10 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, info plex.ClientI
 	if err != nil {
 		return 0, err
 	}
-	err = s.readServers(ctx, tv, info, accountID, token, sealed)
-	// The first sync reads the libraries right away.
+	// A sign-in again ends the problem of a refused one in the bell.
+	s.syncProblems(ctx)
 	s.SyncNow(userID)
-	return accountID, err
+	return accountID, nil
 }
 
 // Refresh reads the servers and libraries of the user's account again.

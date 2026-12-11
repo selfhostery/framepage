@@ -72,11 +72,21 @@ test.describe('media servers', () => {
     await expect(profiles.getByRole('radio')).toHaveCount(3)
     await expect(profiles.getByText('Managed')).toHaveCount(2)
     await profiles.getByRole('radio', { name: /^Owner/ }).check()
-    await who.getByRole('button', { name: 'Connect' }).click()
-    await expect(who).toBeHidden()
-    await expect(page.getByText('Plex connected.')).toBeVisible()
+    // A profile without a PIN connects at once, and connecting doesn't wait
+    // for the servers: the fake's servers answer late meanwhile, as addresses
+    // that don't answer do, and the first sync reads them in the background.
+    const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
+    expect((await fake('slow', { delay: 4000 })).status()).toBe(204)
+    try {
+      await who.getByRole('button', { name: 'Connect' }).click()
+      await expect(who).toBeHidden({ timeout: 3000 })
+      await expect(page.getByText('Plex connected.')).toBeVisible()
+      await expect(s.getByRole('group', { name: 'First read' })).toBeVisible()
+    } finally {
+      expect((await fake('slow', { delay: 0 })).status()).toBe(204)
+    }
     // The first sync starts by itself and the settings follow it.
-    await expect(s.getByText(/^Last sync /).first()).toBeVisible({ timeout: 20_000 })
+    await expect(s.getByText(/^Last sync /).first()).toBeVisible({ timeout: 40_000 })
 
     const check = async () => {
       await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toBeVisible()
@@ -277,8 +287,19 @@ test.describe('media servers', () => {
     const profiles = who.getByRole('group', { name: 'Plex profiles' })
     const connect = who.getByRole('button', { name: 'Connect' })
     await expect(connect).toBeDisabled()
+    // The PIN is asked only after Connect, in a step of its own; Back returns to the profiles.
     await profiles.getByRole('radio', { name: /^Teen/ }).check()
     const pin = who.getByLabel('PIN of Teen')
+    await expect(pin).toHaveCount(0)
+    await connect.click()
+    await expect(who.getByText('The profile Teen has a PIN. Enter it to connect the profile.')).toBeVisible()
+    await expect(pin).toBeFocused()
+    await expect(profiles).toBeHidden()
+    await expect(connect).toBeDisabled()
+    await who.getByRole('button', { name: 'Back' }).click()
+    await expect(pin).toHaveCount(0)
+    await expect(profiles.getByRole('radio', { name: /^Teen/ })).toBeChecked()
+    await connect.click()
     await pin.fill(wrong)
     await connect.click()
     await expect(who.getByText('Wrong PIN. Try again.')).toBeVisible()
@@ -288,15 +309,16 @@ test.describe('media servers', () => {
     await expect(page.getByText('Plex connected.')).toBeVisible()
     const s = section(page)
     await expect(s.getByRole('heading', { name: 'Plex account Teen' })).toBeVisible()
-    // What Teen can open on the owner's server.
+    // What Teen can open on the owner's server, once the first sync read it.
     const home = s.getByRole('list', { name: 'Servers and libraries you can open' }).getByRole('listitem', { name: 'Example Home' })
-    await expect(home.getByText('Shared with you')).toBeVisible()
+    await expect(home.getByText('Shared with you')).toBeVisible({ timeout: 30_000 })
 
     // Another user can't connect the same profile.
     await freshAccount(page, 'plexFailed')
     await page.goto('/settings/media')
     await openCodeDialog(page)
     await profiles.getByRole('radio', { name: /^Teen/ }).check()
+    await connect.click()
     await who.getByLabel('PIN of Teen').fill(tokens.teenPin)
     await connect.click()
     // The sign-in ends: a new code is needed to try another profile.
@@ -322,6 +344,30 @@ test.describe('media servers', () => {
     } finally {
       await codeEnteredBy(page, 'owner')
     }
+  })
+
+  test('when the answer of the profile choice is lost, the dialog finds the connected profile instead of an error', async ({ page }) => {
+    await freshAccount(page, 'plexKid')
+    // The server connects the profile, but its answer never reaches the browser (a proxy's timeout, a dropped connection).
+    let chosen = 0
+    await page.route('**/api/me/media/plex/pin/*/profile', async (route) => {
+      chosen++
+      const res = await route.fetch()
+      expect(res.status()).toBe(200)
+      await route.abort('connectionreset')
+    })
+    await page.goto('/settings/media')
+    await openCodeDialog(page)
+    const who = page.getByRole('dialog', { name: 'Who are you?' })
+    await who.getByRole('group', { name: 'Plex profiles' }).getByRole('radio', { name: /^Kid/ }).check()
+    await who.getByRole('button', { name: 'Connect' }).click()
+    await expect(who).toBeHidden()
+    await expect(page.getByText('Plex connected.')).toBeVisible()
+    const s = section(page)
+    await expect(s.getByRole('heading', { name: 'Plex account Kid' })).toBeVisible()
+    expect(chosen).toBe(1)
+    // Free the Kid profile again.
+    await freshAccount(page, 'plexKid')
   })
 
   test('an administrator has no Media servers screen of their own: Plex is connected in their settings', async ({ page }) => {

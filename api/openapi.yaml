@@ -568,14 +568,16 @@ paths:
         user at once and `state` is `linked`.
 
         Connecting: a Plex account or profile belongs to one Framepage user
-        (signing in again renews it); its servers are read from plex.tv, each
-        is checked at its addresses (https; plain http only inside the user's
-        own networks; the server must answer with its own identity before the
-        token is sent) and the libraries it can open are stored. A server that
-        can't be read is stored with its problem (see `MediaServer.error`);
-        when plex.tv itself fails while the servers are read, the account
-        stays connected and the settings offer to check again. After `linked`
-        the sign-in is finished and its `id` is unknown.
+        (signing in again renews it). The answer comes as soon as the account
+        is connected: its servers are read by its first sync, in the
+        background (`firstRead` in `GET /api/me/media`), since checking a
+        server's addresses can take minutes. There its servers are read from
+        plex.tv, each is checked at its addresses (https; plain http only
+        inside the user's own networks; the server must answer with its own
+        identity before the token is sent) and the libraries it can open are
+        stored. A server that can't be read is stored with its problem (see
+        `MediaServer.error`). After `linked` the sign-in is finished and its
+        `id` is unknown.
 
         The token of the account that entered the code is kept only in the
         server's memory while the user picks a profile (ten minutes at most),
@@ -630,9 +632,11 @@ paths:
         plex.tv (with `pin` when the profile has one) and connects the
         profile as its own account: its token, its servers and libraries, its
         watch history, ratings and progress, as for any Plex account. The
-        token of the account that entered the code is then forgotten. A
-        wrong PIN can be tried again; a profile already connected to another
-        user finishes the sign-in.
+        token of the account that entered the code is then forgotten. The
+        answer comes once the profile is connected; its servers are read by
+        its first sync, in the background, as described for the check of the
+        sign-in. A wrong PIN can be tried again; a profile already connected
+        to another user finishes the sign-in.
       security:
         - session: []
       requestBody:
@@ -4998,7 +5002,7 @@ components:
         kind: { type: string, enum: [plex] }
         name: { type: string, description: "The name of the Plex Home profile the user picked; without a choice (no Plex Home), the Plex user name (or its shown name when it has none)." }
         linkedAt: { type: string, format: date-time, description: "When it was connected (the first sign-in)." }
-        checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
+        checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (its first sync reads them, or plex.tv didn't answer)." }
         syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching), or when all its libraries were last read if that is later (another user's sync may read them); `null`: never." }
         firstRead:
           description: |

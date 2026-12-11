@@ -40,7 +40,7 @@ export interface MediaAccount {
   kind: 'plex'
   name: string
   linkedAt: string
-  /** null: the servers weren't read yet (plex.tv didn't answer). */
+  /** null: the servers weren’t read yet (its first sync reads them, or plex.tv didn’t answer). */
   checkedAt: string | null
   /** When its last sync ended; null: never. */
   syncedAt: string | null
@@ -178,7 +178,7 @@ export function useStartPlexSignIn() {
 export function useCheckPlexSignIn() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<PlexSignInState>(`/me/media/plex/pin/${encodeURIComponent(id)}`, post()),
+    mutationFn: (id: string) => linkedAnyway(qc, () => api<PlexSignInState>(`/me/media/plex/pin/${encodeURIComponent(id)}`, post())),
     onSuccess: (s) => {
       if (s.state === 'linked') void qc.invalidateQueries({ queryKey: mediaKey })
     },
@@ -190,11 +190,42 @@ export function useChoosePlexProfile() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (v: { id: string; profileId: number; pin: string | null }) =>
-      api<PlexSignInState>(`/me/media/plex/pin/${encodeURIComponent(v.id)}/profile`, post({ profileId: v.profileId, pin: v.pin })),
+      linkedAnyway(qc, () =>
+        api<PlexSignInState>(`/me/media/plex/pin/${encodeURIComponent(v.id)}/profile`, post({ profileId: v.profileId, pin: v.pin })),
+      ),
     onSuccess: (s) => {
       if (s.state === 'linked') void qc.invalidateQueries({ queryKey: mediaKey })
     },
   })
+}
+
+/** Answers that say for sure that nothing was connected. */
+const NOT_LINKED = new Set(['validation_failed', 'plex_account_taken', 'plex_profile_not_found'])
+
+/**
+ * Runs a sign-in request; when it fails, reads the accounts again: the
+ * server may have connected the account although its answer was lost (a
+ * dropped connection, a proxy's timeout, or the retry of a sign-in that is
+ * already finished). An account that is new since, or no longer refused,
+ * is answered as "linked".
+ */
+async function linkedAnyway(qc: QueryClient, request: () => Promise<PlexSignInState>): Promise<PlexSignInState> {
+  const before = qc.getQueryData<MediaState>(mediaKey)
+  try {
+    return await request()
+  } catch (e) {
+    if (!before || (e instanceof ApiError && NOT_LINKED.has(e.code))) throw e
+    let now: MediaState
+    try {
+      now = await api<MediaState>('/me/media')
+    } catch {
+      throw e
+    }
+    const was = new Map(before.accounts.map((a) => [a.id, a]))
+    const linked = now.accounts.find((a) => a.error === null && (!was.has(a.id) || was.get(a.id)?.error !== null))
+    if (!linked) throw e
+    return { state: 'linked', accountId: linked.id, profiles: null }
+  }
 }
 
 /** Reads an account's servers and libraries again (asks plex.tv and the servers). */

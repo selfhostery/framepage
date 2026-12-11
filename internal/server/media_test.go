@@ -36,13 +36,16 @@ type mediaServerBody struct {
 }
 
 type mediaAccountBody struct {
-	ID        int64             `json:"id"`
-	Kind      string            `json:"kind"`
-	Name      string            `json:"name"`
-	LinkedAt  *string           `json:"linkedAt"`
-	CheckedAt *string           `json:"checkedAt"`
-	Error     *string           `json:"error"`
-	Servers   []mediaServerBody `json:"servers"`
+	ID        int64   `json:"id"`
+	Kind      string  `json:"kind"`
+	Name      string  `json:"name"`
+	LinkedAt  *string `json:"linkedAt"`
+	CheckedAt *string `json:"checkedAt"`
+	Error     *string `json:"error"`
+	FirstRead *struct {
+		Step string `json:"step"`
+	} `json:"firstRead"`
+	Servers []mediaServerBody `json:"servers"`
 }
 
 // plexSecrets are every token and id of the fake Plex that must never
@@ -140,7 +143,17 @@ func connectPlexProfile(t *testing.T, c *client, profileID int) int64 {
 	if s.State != "linked" || s.AccountID == nil {
 		t.Fatalf("check: %+v", s)
 	}
+	readServers(t, c, *s.AccountID)
 	return *s.AccountID
+}
+
+// readServers reads the account's servers and libraries ("Check again"), as
+// its first sync would in the background.
+func readServers(t *testing.T, c *client, accountID int64) {
+	t.Helper()
+	resp := c.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(accountID, 10)+"/refresh", nil)
+	expectStatus(t, resp, http.StatusOK)
+	readMediaBody(t, resp)
 }
 
 func myMedia(t *testing.T, c *client) []mediaAccountBody {
@@ -219,7 +232,14 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	// The sign-in is finished.
 	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p.ID, nil), http.StatusNotFound, "pin_not_found")
 
+	// Connected at once: the servers are read by the first sync, in the background.
 	accounts := myMedia(t, anna)
+	if len(accounts) != 1 || accounts[0].CheckedAt != nil || len(accounts[0].Servers) != 0 ||
+		accounts[0].FirstRead == nil || accounts[0].FirstRead.Step != "waiting" {
+		t.Fatalf("before the first sync: %+v", accounts)
+	}
+	env.sync(t)
+	accounts = myMedia(t, anna)
 	if len(accounts) != 1 {
 		t.Fatalf("accounts: %+v", accounts)
 	}
@@ -300,9 +320,11 @@ func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 	// The friend has no Plex Home: connected at once, no profiles to pick.
 	env.plex.SignInAs("friend")
 	p := startPIN(t, boris)
-	if s := checkPIN(t, boris, p.ID); s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
+	s := checkPIN(t, boris, p.ID)
+	if s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
 		t.Fatalf("without a Home: %+v", s)
 	}
+	readServers(t, boris, *s.AccountID)
 
 	a := myMedia(t, boris)[0]
 	if a.Name != "friend" || len(a.Servers) != 2 {
@@ -639,6 +661,7 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 		t.Fatalf("kid: %+v %v", s, err)
 	}
 	expectError(t, chooseProfile(t, anna, p.ID, plexfake.KidID, nil), http.StatusNotFound, "pin_not_found")
+	readServers(t, anna, *s.AccountID)
 	a := myMedia(t, anna)
 	if len(a) != 1 || a[0].Name != "Kid" || len(a[0].Servers) != 1 {
 		t.Fatalf("kid's account: %+v", a)
@@ -716,7 +739,11 @@ func TestPlexHomeProfileWithAPIN(t *testing.T) {
 	right := plexfake.TeenPIN
 	resp := chooseProfile(t, anna, p.ID, plexfake.TeenID, &right)
 	expectStatus(t, resp, http.StatusOK)
-	readMediaBody(t, resp)
+	var s pinStateBody
+	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.AccountID == nil {
+		t.Fatalf("teen: %+v %v", s, err)
+	}
+	readServers(t, anna, *s.AccountID)
 	a := myMedia(t, anna)
 	if len(a) != 1 || a[0].Name != "Teen" || len(a[0].Servers) != 1 || libraryTitles(a[0].Servers[0]) != "Movies/movie, TV Shows/show" {
 		t.Fatalf("teen's account: %+v", a)
@@ -749,6 +776,64 @@ func TestPlexHomeProfileBelongsToOneUser(t *testing.T) {
 	}
 	if got := myMedia(t, anna); len(got) != 1 || got[0].Name != "Kid" {
 		t.Fatalf("anna keeps the Kid: %+v", got)
+	}
+}
+
+// Checking a server's addresses can take minutes on a real Plex (each one
+// that doesn't answer costs seconds): connecting doesn't wait for it, the
+// first sync reads the servers in the background.
+func TestPlexConnectDoesNotWaitForTheServers(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	const delay = 2 * time.Second
+	if err := env.plex.Slow(plexfake.Control{Delay: int(delay / time.Millisecond)}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = env.plex.Slow(plexfake.Control{}) })
+	quick := func(what string, start time.Time) {
+		t.Helper()
+		if took := time.Since(start); took >= delay {
+			t.Fatalf("%s took %v: it waited for the servers", what, took)
+		}
+	}
+
+	// A Plex Home profile.
+	p := startPIN(t, anna)
+	if s := checkPIN(t, anna, p.ID); s.State != "choose_profile" {
+		t.Fatalf("check: %+v", s)
+	}
+	start := time.Now()
+	resp := chooseProfile(t, anna, p.ID, plexfake.OwnerID, nil)
+	expectStatus(t, resp, http.StatusOK)
+	readMediaBody(t, resp)
+	quick("the choice of a profile", start)
+
+	// An account without a Plex Home, connected by the check of its code.
+	env.plex.SignInAs("friend")
+	p = startPIN(t, boris)
+	start = time.Now()
+	if s := checkPIN(t, boris, p.ID); s.State != "linked" {
+		t.Fatalf("friend: %+v", s)
+	}
+	quick("the check of the code", start)
+
+	for _, c := range []*client{anna, boris} {
+		a := myMedia(t, c)
+		if len(a) != 1 || a[0].CheckedAt != nil || a[0].FirstRead == nil || a[0].FirstRead.Step != "waiting" {
+			t.Fatalf("before the first sync: %+v", a)
+		}
+	}
+	if err := env.plex.Slow(plexfake.Control{}); err != nil {
+		t.Fatal(err)
+	}
+	env.sync(t)
+	for _, c := range []*client{anna, boris} {
+		a := myMedia(t, c)
+		if len(a) != 1 || a[0].CheckedAt == nil || a[0].FirstRead != nil || len(a[0].Servers) != 2 {
+			t.Fatalf("after the first sync: %+v", a)
+		}
 	}
 }
 

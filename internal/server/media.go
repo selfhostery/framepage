@@ -208,30 +208,24 @@ func writeSignIn(w http.ResponseWriter, si media.SignIn) {
 // until the code was entered on plex.tv/link; then, for an account whose
 // Plex Home has other profiles, "choose_profile" with the profiles (the
 // user picks theirs with POST …/profile); otherwise the account is
-// connected, its servers and libraries are read, and the answer is "linked"
-// with its accountId. Each call asks plex.tv at most once (an explicit
-// action of the open dialog).
+// connected and the answer is "linked" with its accountId: its servers and
+// libraries are read by its first sync, in the background. Each call asks
+// plex.tv at most once (an explicit action of the open dialog).
 func (s *server) handleCheckPlexPIN(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	si, err := s.media.CheckPIN(r.Context(), u.ID, r.PathValue("id"))
-	if si.AccountID != 0 {
-		s.linked(u.ID, si.AccountID, err)
-		writeSignIn(w, si)
-		return
-	}
 	if err != nil {
 		s.mediaError(w, r, err)
 		return
 	}
+	if si.AccountID != 0 {
+		s.linked(u.ID, si.AccountID)
+	}
 	writeSignIn(w, si)
 }
 
-// linked logs a new connection; err is a failure to read its servers (the
-// settings show it with "Check again").
-func (s *server) linked(userID, accountID int64, err error) {
-	if err != nil {
-		s.Logger.Warn("plex: reading the servers of a new account failed", "user_id", userID, "account_id", accountID, "err", err)
-	}
+// linked logs a new connection.
+func (s *server) linked(userID, accountID int64) {
 	s.Logger.Info("plex account connected", "user_id", userID, "account_id", accountID)
 }
 
@@ -239,7 +233,9 @@ func (s *server) linked(userID, accountID int64, err error) {
 // "linked", accountId}: connects the Plex Home profile the user picked
 // (pin: its PIN, for a profile that has one). Framepage switches to the
 // profile on plex.tv and keeps only the profile's own token; the token of
-// the account that entered the code is forgotten.
+// the account that entered the code is forgotten. It answers once the
+// profile is connected: the servers are read by the first sync, in the
+// background.
 func (s *server) handleChoosePlexProfile(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	var in struct {
@@ -262,12 +258,12 @@ func (s *server) handleChoosePlexProfile(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	accountID, err := s.media.ChooseProfile(r.Context(), u.ID, r.PathValue("id"), *in.ProfileID, pin)
-	if accountID != 0 {
-		s.linked(u.ID, accountID, err)
-		writeSignIn(w, media.SignIn{State: media.SignInLinked, AccountID: accountID})
+	if err != nil {
+		s.mediaError(w, r, err)
 		return
 	}
-	s.mediaError(w, r, err)
+	s.linked(u.ID, accountID)
+	writeSignIn(w, media.SignIn{State: media.SignInLinked, AccountID: accountID})
 }
 
 func mediaAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
