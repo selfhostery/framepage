@@ -68,6 +68,7 @@ import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.ui.LocalAppContainer
+import io.github.selfhostery.framepage.ui.bell.BellButton
 import io.github.selfhostery.framepage.ui.common.Logo
 import io.github.selfhostery.framepage.ui.home.HomeScreen
 import io.github.selfhostery.framepage.ui.home.HomeViewModel
@@ -93,6 +94,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.settings.SettingsScreen
+import io.github.selfhostery.framepage.ui.sync.SyncScreen
+import io.github.selfhostery.framepage.ui.sync.SyncViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -114,6 +117,9 @@ import kotlinx.serialization.Serializable
 /** A season of a series with its episodes; the other seasons are its tabs. */
 @Serializable data class SeasonRoute(val seriesId: String, val number: Int)
 
+/** The sync screen: Plex's suggestions, opened from the bell. */
+@Serializable object SyncRoute
+
 /** What the screens inside the shell may ask of it. */
 class ShellActions(
     val openMenu: () -> Unit,
@@ -128,6 +134,8 @@ class ShellActions(
     fun openSeries(id: String, title: String? = null, importing: Boolean = false) = openRoute(SeriesRoute(id, title, importing))
 
     fun openSeason(seriesId: String, number: Int) = openRoute(SeasonRoute(seriesId, number))
+
+    fun openSync() = openRoute(SyncRoute)
 }
 
 val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
@@ -147,6 +155,8 @@ fun MainShell() {
     // The account may have changed on the website (the tracked types): asked again whenever the app comes back.
     LifecycleResumeEffect(vm) {
         vm.refreshUser()
+        // The bell's count too: suggestions may have come while the app was away.
+        container.bell.refresh()
         onPauseOrDispose {}
     }
     val user = session.user
@@ -317,6 +327,13 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             SeasonScreen(vm, onBack = { nav.popBackStack() })
         }
+        composable<SyncRoute> {
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                SyncViewModel(container.api, container.session, container.network, container.language, container.messages, container.listChanges, container.bell)
+            }
+            SyncScreen(vm, onBack = { nav.popBackStack() })
+        }
     }
 }
 
@@ -354,6 +371,15 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.headlineSmall,
         modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp),
     )
+}
+
+/** The top of a main screen: its title (or another control) and the bell at the right. */
+@Composable
+fun TopRow(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        content()
+        BellButton()
+    }
 }
 
 @Composable

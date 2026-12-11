@@ -129,6 +129,22 @@ interface FramepageApi {
     @POST("api/list/{id}/restore")
     suspend fun restoreEntry(@Path("id") id: String, @Body body: EntryRestore): Entry
 
+    /** The bell: the titles with suggestions (the newest named in [lang]) and the notifications. */
+    @GET("api/me/notifications")
+    suspend fun notifications(@Query("lang") lang: String): Bell
+
+    /** One page of the sync screen; the filters left null are not sent. */
+    @GET("api/me/media/suggestions")
+    suspend fun suggestions(
+        @Query("type") type: String?,
+        @Query("server") server: Long?,
+        @Query("library") library: String?,
+        @Query("q") q: String?,
+        @Query("asOf") asOf: String?,
+        @Query("offset") offset: Int,
+        @Query("lang") lang: String,
+    ): SuggestionsPage
+
     @POST("api/me/media/suggestions/apply")
     suspend fun applySuggestions(@Body body: SuggestionAnswers): SuggestionsApplied
 }

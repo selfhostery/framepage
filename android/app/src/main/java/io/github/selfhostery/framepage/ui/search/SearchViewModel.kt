@@ -80,6 +80,8 @@ class SearchViewModel(
         // A title added, changed or removed on its page shows its new status here too.
         viewModelScope.launch {
             listChanges.changes.collect { change ->
+                // Titles changed on the server (accepted suggestions of Plex): the results are asked again.
+                if (!change.known) return@collect search(now = true)
                 _state.update { s ->
                     fun List<SearchItem>?.with() = this?.map { if (it.id == change.id) it.copy(entry = change.entry) else it }
                     s.copy(catalog = s.catalog.with(), tmdb = s.tmdb.with())

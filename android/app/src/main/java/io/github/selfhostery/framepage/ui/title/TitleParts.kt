@@ -493,7 +493,7 @@ fun numberRanges(numbers: List<Int>): String {
 
 /** "episodes 1–5 of season 1, special 1": what a suggestion ticks, by season. */
 @Composable
-private fun episodesText(episodes: List<EpisodeRef>): String =
+fun episodesText(episodes: List<EpisodeRef>): String =
     episodes.groupBy { it.season }.map { (season, list) ->
         val numbers = numberRanges(list.map { it.number })
         if (season == 0) {

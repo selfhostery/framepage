@@ -66,6 +66,7 @@ import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.library.Option
 import io.github.selfhostery.framepage.ui.library.SheetTitle
 import io.github.selfhostery.framepage.ui.shell.ScreenTitle
+import io.github.selfhostery.framepage.ui.shell.TopRow
 import androidx.compose.runtime.remember
 import io.github.selfhostery.framepage.ui.tracking.TrackedTypesPicker
 import io.github.selfhostery.framepage.ui.tracking.TrackingFailure
@@ -93,7 +94,7 @@ fun SettingsScreen() {
     val open = { path: String -> container.browser.open(context, server.resolve(path).toString()) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
-        ScreenTitle(stringResource(R.string.nav_settings), Modifier.semantics { heading() })
+        TopRow { ScreenTitle(stringResource(R.string.nav_settings), Modifier.weight(1f).semantics { heading() }) }
 
         Group {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

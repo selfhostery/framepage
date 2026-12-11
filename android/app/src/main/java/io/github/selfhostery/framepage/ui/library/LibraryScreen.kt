@@ -3,6 +3,7 @@ package io.github.selfhostery.framepage.ui.library
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,7 @@ import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.api.User
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.shell.LocalShell
+import io.github.selfhostery.framepage.ui.shell.TopRow
 
 /**
  * Library: the section chosen last (Movies or TV Series), switched by its
@@ -61,12 +63,15 @@ fun LibraryScreen() {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val switchLabel = stringResource(R.string.library_switch, title)
-        TextButton(
-            onClick = { picking = true },
-            modifier = Modifier.padding(start = 8.dp, top = 6.dp).semantics { contentDescription = switchLabel },
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        TopRow {
+            TextButton(
+                onClick = { picking = true },
+                modifier = Modifier.padding(start = 8.dp, top = 6.dp).semantics { contentDescription = switchLabel },
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.weight(1f))
         }
         when (current) {
             LibrarySection.MOVIES -> {

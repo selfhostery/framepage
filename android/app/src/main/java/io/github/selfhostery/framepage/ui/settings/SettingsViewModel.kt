@@ -40,8 +40,13 @@ class SettingsViewModel(
         // The role may have changed since sign-in (Administration is for administrators only).
         viewModelScope.launch {
             val server = api.api() ?: return@launch
+            val before = session.state.value
             val me = apiCall(network) { server.me() }
-            if (me is ApiResult.Ok) session.updateUser(me.value)
+            // An answer older than a change made meanwhile (Settings → Tracking) or than another sign-in is dropped.
+            val now = session.state.value
+            if (me is ApiResult.Ok && now.generation == before.generation && now.user == before.user && now.user?.id == me.value.id) {
+                session.updateUser(me.value)
+            }
         }
     }
 

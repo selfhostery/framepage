@@ -84,7 +84,13 @@ class FakeFramepage : Dispatcher() {
         val rating: Double? = null,
         val version: Int = 1,
         val server: String = "Example Home",
+        /** The title's library on [server] (`Movies` or `TV Shows` on Example Home). */
+        val library: String = "Movies",
+        val eventAt: String = "2026-12-02T20:15:00Z",
     )
+
+    /** A notification of the bell: `sync_ready`, `plex_signin` or `server_down`. */
+    data class FakeNotification(val id: Long, val kind: String, val server: String? = null, val account: String? = null)
 
     val server = MockWebServer()
     val accounts = CopyOnWriteArrayList<Account>()
@@ -123,8 +129,30 @@ class FakeFramepage : Dispatcher() {
     @Volatile var marksDelayMs = 0L
     var hasServers = false
 
-    /** A Plex account is connected (`GET /api/me/media`). */
+    /** A Plex account is connected (`GET /api/me/media`), with Example Home (id 3: Movies "1", TV Shows "2"). */
     @Volatile var plexLinked = false
+
+    /** The bell's notifications besides the suggestions. */
+    val notifications = CopyOnWriteArrayList<FakeNotification>()
+
+    /** The bell (`GET /api/me/notifications`) fails with this status while set. */
+    @Volatile var bellFailsWith: Int? = null
+
+    /** The sync screen's list fails with this status while set. */
+    @Volatile var suggestionsFailWith: Int? = null
+
+    /** Answers to suggestions fail with this status while set. */
+    @Volatile var applyFailsWith: Int? = null
+
+    /** The first connection's suggestions wait (`first`), or the account is still read (`reading`). */
+    @Volatile var suggestionsFirst = false
+    @Volatile var suggestionsReading = false
+
+    /** The size of a page of the sync screen's list. */
+    @Volatile var suggestionsPageSize = 200
+
+    /** The moment the sync screen's list is read as of. */
+    val asOf = "2026-12-11T10:00:00.000Z"
 
     /** `PATCH /api/me` fails with this status (and `internal`) while set. */
     @Volatile var meFailsWith: Int? = null
@@ -183,9 +211,11 @@ class FakeFramepage : Dispatcher() {
             request.method != "GET" && request.headers["Content-Type"]?.startsWith("application/json") != true -> error(415, "json_required")
             path == "/api/me" && request.method == "PATCH" -> withUser(request) { updateMe(it, request) }
             path == "/api/me" -> withUser(request) { json(200, userJson(it)) }
+            path == "/api/me/notifications" -> withUser(request) { bell(it) }
+            path == "/api/me/media/suggestions" -> withUser(request) { suggestionsPage(it, request) }
             path == "/api/me/media" -> withUser(request) {
                 json(200, buildJsonObject {
-                    put("accounts", JsonArray(if (plexLinked) listOf(buildJsonObject { put("id", 1); put("kind", "plex"); put("name", "example_user") }) else emptyList()))
+                    put("accounts", JsonArray(if (plexLinked) listOf(mediaAccountJson()) else emptyList()))
                     put("syncing", false)
                     put("unmatched", 0)
                 })
@@ -196,7 +226,9 @@ class FakeFramepage : Dispatcher() {
             path == "/api/search/tmdb" -> withUser(request) { searchTmdb(it, request) }
             path.startsWith("/api/movies/") -> withUser(request) { movie(path.removePrefix("/api/movies/")) }
             path.startsWith("/api/series/") -> withUser(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
-            path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withUser(request) { apply(request) }
+            path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withUser(request) { a ->
+                applyFailsWith?.let { error(it, "internal") } ?: apply(a, request)
+            }
             path.startsWith("/api/list/") && path.endsWith("/restore") && request.method == "POST" ->
                 withUser(request) { restore(path.removePrefix("/api/list/").removeSuffix("/restore"), request) }
             path.startsWith("/api/list/") && request.method == "PATCH" -> withUser(request) { patch(path.removePrefix("/api/list/"), request) }
@@ -367,7 +399,7 @@ class FakeFramepage : Dispatcher() {
         return json(201, entryJson(m))
     }
 
-    private fun apply(request: RecordedRequest): MockResponse {
+    private fun apply(account: Account, request: RecordedRequest): MockResponse {
         val b = body(request)
         fun refs(key: String) = b[key]?.jsonArray.orEmpty().map { it.jsonObject["id"]!!.jsonPrimitive.long to it.jsonObject["version"]!!.jsonPrimitive.int }
         val skipped = mutableListOf<JsonObject>()
@@ -408,12 +440,128 @@ class FakeFramepage : Dispatcher() {
             suggestions.remove(s)
             declined++
         }
+        // Decline all, or Sync on the first connection: the rest of what the screen showed (of the tracked types).
+        if (b["declineRest"]?.jsonPrimitive?.content == "true") {
+            if (b["asOf"] == null) return validation("asOf", "required")
+            for (s in suggestions.filter { titleType(it) in account.trackedTypes }) {
+                suggestions.remove(s)
+                declined++
+            }
+            suggestionsFirst = false
+        }
+        if (suggestions.isEmpty()) notifications.removeIf { it.kind == "sync_ready" }
         return json(200, buildJsonObject {
             put("added", addedCount)
             put("changed", changed)
             put("rated", rated)
             put("declined", declined)
             put("skipped", JsonArray(skipped))
+        })
+    }
+
+    private fun titleRef(id: String): Title? =
+        catalog.firstOrNull { it.id == id } ?: entryOf(id)?.let { Title(it.id, it.title, it.year, it.type) }
+
+    private fun titleType(s: FakeSuggestion): String = titleRef(s.titleId)?.type ?: "movie"
+
+    private fun titleRefJson(t: Title) = buildJsonObject {
+        put("id", t.id)
+        put("type", t.type)
+        put("title", t.title)
+        put("year", t.year)
+        put("posterPath", "")
+    }
+
+    private fun mediaAccountJson() = buildJsonObject {
+        put("id", 1)
+        put("kind", "plex")
+        put("name", "example_user")
+        put("servers", JsonArray(listOf(buildJsonObject {
+            put("id", 3)
+            put("kind", "plex")
+            put("name", "Example Home")
+            put("libraries", JsonArray(listOf(
+                buildJsonObject { put("key", "1"); put("title", "Movies"); put("type", "movie") },
+                buildJsonObject { put("key", "2"); put("title", "TV Shows"); put("type", "show") },
+            )))
+        })))
+    }
+
+    /** The bell: the titles with suggestions (of the tracked types) and the notifications, both counted. */
+    private fun bell(a: Account): MockResponse {
+        bellFailsWith?.let { return error(it, "internal") }
+        val titles = if (suggestionsReading) emptyList() else suggestions.filter { titleType(it) in a.trackedTypes }.map { it.titleId }.distinct()
+        return json(200, buildJsonObject {
+            put("count", titles.size + notifications.size)
+            put("suggestions", buildJsonObject {
+                put("titles", titles.size)
+                put("recent", JsonArray(titles.take(5).mapNotNull { titleRef(it)?.let(::titleRefJson) }))
+            })
+            put("notifications", JsonArray(notifications.map { n ->
+                buildJsonObject {
+                    put("id", n.id)
+                    put("kind", n.kind)
+                    put("createdAt", "2026-12-09T09:00:00.000Z")
+                    put("server", n.server)
+                    put("account", n.account)
+                }
+            }))
+        })
+    }
+
+    /** The group of a suggestion on the sync screen. */
+    private fun groupOf(s: FakeSuggestion): String = when {
+        s.kind == "rating" -> "rating"
+        entryOf(s.titleId) == null -> "add"
+        else -> "status"
+    }
+
+    /** One page of the sync screen, with the filters of api/openapi.yaml. */
+    private fun suggestionsPage(a: Account, request: RecordedRequest): MockResponse {
+        suggestionsFailWith?.let { return error(it, "internal") }
+        val u = request.url
+        val type = u.queryParameter("type")
+        if (type != null && type !in a.trackedTypes) return validation("type", "not_allowed")
+        val server = u.queryParameter("server")?.toLong()
+        val library = u.queryParameter("library")
+        if (library != null && server == null) return validation("server", "required")
+        val q = u.queryParameter("q").orEmpty().lowercase()
+        val offset = u.queryParameter("offset")?.toInt() ?: 0
+        val groups = listOf("add", "status", "episodes", "rating")
+        val all = if (suggestionsReading) emptyList() else suggestions.filter { titleType(it) in a.trackedTypes }
+        val matching = all.filter { s ->
+            (type == null || titleType(s) == type) &&
+                (server == null || (server == 3L && s.server == "Example Home")) &&
+                (library == null || (library == "1" && s.library == "Movies") || (library == "2" && s.library == "TV Shows")) &&
+                (q.isEmpty() || titleRef(s.titleId)?.title?.lowercase()?.contains(q) == true)
+        }.sortedBy { groups.indexOf(groupOf(it)) }
+        val page = matching.drop(offset).take(suggestionsPageSize)
+        val next = offset + page.size
+        return json(200, buildJsonObject {
+            put("asOf", asOf)
+            put("first", suggestionsFirst)
+            put("reading", suggestionsReading)
+            put("total", all.size)
+            put("titles", all.map { it.titleId }.distinct().size)
+            put("matching", matching.size)
+            put("groups", buildJsonObject { for (g in groups) put(g, matching.count { groupOf(it) == g }) })
+            put("items", JsonArray(page.map { s ->
+                val m = entryOf(s.titleId)
+                buildJsonObject {
+                    suggestionJson(s).forEach { (k, v) -> put(k, v) }
+                    put("eventAt", s.eventAt)
+                    put("group", groupOf(s))
+                    put("title", titleRef(s.titleId)?.let(::titleRefJson) ?: JsonNull)
+                    put("current", buildJsonObject {
+                        put("status", m?.status)
+                        put("rating", m?.rating)
+                    })
+                    put("library", s.library)
+                    put("removedAt", JsonNull)
+                    put("progress", JsonNull)
+                }
+            }))
+            if (next < matching.size) put("next", next) else put("next", JsonNull)
         })
     }
 
