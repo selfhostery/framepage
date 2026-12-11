@@ -9,6 +9,7 @@ import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage, movieErrorMessage } from '../lib/errors'
+import { useOfferWatched } from '../lib/markNext'
 import { kindFilterOf, type KindFilter } from '../lib/kinds'
 import { serverFilterOf } from '../lib/serverFilter'
 import { useToast } from '../lib/toast'
@@ -143,6 +144,7 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const watch = useWatch(s.id, locale)
+  const offer = useOfferWatched(s.id, s.title)
   const toast = useToast()
   const n = s.progress.upNext
   const code = n ? t('series.code', { s: n.season, e: n.episode }) : ''
@@ -171,7 +173,7 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
           onClick={() =>
             watch.mutate(
               { target: { kind: 'episode', season: n.season, episode: n.episode }, watched: true },
-              { onError: (err) => toast.show(movieErrorMessage(t, err)) },
+              { onSuccess: (res) => offer(res), onError: (err) => toast.show(movieErrorMessage(t, err)) },
             )
           }
           className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-lg border border-line px-2.5 text-xs font-semibold hover:border-status-watch hover:text-status-watch [@media(pointer:coarse)]:min-h-11"

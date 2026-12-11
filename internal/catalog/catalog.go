@@ -91,7 +91,7 @@ type Store interface {
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
-	MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs, complete []int64, now time.Time) (store.Entry, error)
+	MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs []int64, now time.Time) (store.Entry, error)
 	NextDueTitle(ctx context.Context, now time.Time) (store.TitleRef, bool, error)
 	RecordRefreshFailure(ctx context.Context, titleID int64, code string, at, nextDue time.Time) error
 	RefreshCountsAt(ctx context.Context, now time.Time) (store.RefreshCounts, error)

@@ -8,6 +8,7 @@ import { signInAs } from './fixtures'
 
 const SEVERANCE = 95396
 const UPCOMING = 63
+const TITAN = 1429 // one episode, ended
 
 const mine = (page: Page) => page.getByRole('region', { name: 'Mine' })
 const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'watched' })
@@ -273,4 +274,30 @@ test('a series new to the catalog is imported when its page opens, and nobody ge
   } finally {
     await api.dispose()
   }
+})
+
+test('the last episode of a finished series offers Watched on its page and on its season, and never sets it by itself', async ({ page }) => {
+  await signInAs(page, 'seriesOffer')
+  await page.request.patch('/api/me', { data: { locale: 'en' } })
+  const id = seriesPath(TITAN).replace('/series/', '')
+  const status = async () => ((await (await page.request.get(`/api/series/${id}?lang=en`)).json()) as { entry: { status: string } }).entry.status
+  const offer = page.getByRole('status').filter({ hasText: 'All episodes watched. Mark Attack on Titan as Watched?' })
+
+  // The series page: the next-episode tick offers it, with Undo beside it.
+  await page.goto(seriesPath(TITAN))
+  await mine(page).getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(offer).toBeVisible()
+  expect(await status()).toBe('watching')
+  await offer.getByRole('button', { name: 'Undo' }).click()
+  await expect(mine(page)).toContainText('0 of 1 episodes')
+  expect(await status()).toBe('watching')
+
+  // The season page: Mark season watched offers it too; Mark watched sets it.
+  await page.goto(`${seriesPath(TITAN)}/seasons/1`)
+  await page.getByRole('button', { name: 'Mark season watched' }).click()
+  await expect(offer).toBeVisible()
+  expect(await status()).toBe('watching')
+  await offer.getByRole('button', { name: 'Mark watched' }).click()
+  await expect(offer).toBeHidden()
+  await expect.poll(status).toBe('completed')
 })

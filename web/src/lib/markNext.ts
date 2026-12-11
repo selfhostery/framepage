@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { useWatch, type UpNext } from '../api/series'
+import { useUpdateSeriesEntry, useWatch, type UpNext, type WatchResult } from '../api/series'
 import { seriesErrorMessage } from './errors'
-import { useToast } from './toast'
+import { useToast, type ToastAction } from './toast'
 import { useLocale } from './useLocale'
 
 /** "S2 E5" in the interface language. */
@@ -11,17 +11,44 @@ export function useEpisodeCode() {
 }
 
 /**
+ * After marking: when that was the last episode of a finished series, offers
+ * the status Watched in a toast (it never changes by itself). Returns whether
+ * it offered, so the caller can leave its own message out. extra is a second
+ * button of the toast ("Undo"). onAccept runs as "Mark watched" is pressed (a
+ * card that leaves with the status says where the keyboard goes).
+ */
+export function useOfferWatched(seriesId: string, title: string, onAccept?: () => void) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const entry = useUpdateSeriesEntry(seriesId, locale)
+  const toast = useToast()
+  return (res: WatchResult, extra?: ToastAction): boolean => {
+    if (!res.allWatched) return false
+    toast.show(t('series.offerWatched', { title }), {
+      label: t('series.offerAction'),
+      onClick: () => {
+        onAccept?.()
+        entry.mutate({ patch: { status: 'completed' } }, { onError: (err) => toast.show(t('series.offerFailed', { title, reason: seriesErrorMessage(t, err) })) })
+      },
+      extra,
+    })
+    return true
+  }
+}
+
+/**
  * Marking a series' next episode watched, with a toast that offers to take it
  * back (the series page, its phone bar and Home). onUndo runs as Undo is
  * pressed: the toast goes away with the keyboard on it, and the caller says
  * where it goes.
  */
-export function useMarkNext(seriesId: string, opts: { onUndo?: () => void } = {}) {
+export function useMarkNext(seriesId: string, title: string, opts: { onUndo?: () => void; onAccept?: () => void } = {}) {
   const { t } = useTranslation()
   const locale = useLocale()
   const watch = useWatch(seriesId, locale)
   const toast = useToast()
   const code = useEpisodeCode()
+  const offer = useOfferWatched(seriesId, title, opts.onAccept)
   return {
     pending: watch.isPending,
     error: watch.error,
@@ -37,7 +64,11 @@ export function useMarkNext(seriesId: string, opts: { onUndo?: () => void } = {}
       // Promises, not mutate's callbacks: the toast comes also when the user has left the page meanwhile.
       watch
         .mutateAsync({ target, watched: true })
-        .then(() => toast.show(t('series.markNext', { code: code(n) }), { label: t('toast.undo'), onClick: undo }))
+        .then((res) => {
+          const action = { label: t('toast.undo'), onClick: undo }
+          // The last episode of a finished series offers the status; Undo stays beside it.
+          if (!offer(res, action)) toast.show(t('series.markNext', { code: code(n) }), action)
+        })
         // Not every place has an error line of its own: the toast says it as well.
         .catch((err: unknown) => toast.show(seriesErrorMessage(t, err)))
     },

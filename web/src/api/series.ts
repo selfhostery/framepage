@@ -136,6 +136,8 @@ export interface MySeriesList {
 export interface WatchResult {
   entry: Entry | null
   progress: Progress
+  /** Ended series, every regular episode watched, status not Watched: the status is the user's to set (see useOfferWatched). */
+  allWatched: boolean
 }
 
 /** What to mark: one episode, a whole season, or everything up to an episode. */

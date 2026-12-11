@@ -34,6 +34,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 >
                   {toast.action.label}
                 </button>
+                {toast.action.extra && (
+                  <button
+                    type="button"
+                    className="font-bold text-amber hover:underline"
+                    onClick={() => {
+                      toast.action?.extra?.onClick()
+                      setToast(null)
+                    }}
+                  >
+                    {toast.action.extra.label}
+                  </button>
+                )}
                 <button type="button" aria-label={t('toast.dismiss')} className="-mr-1 text-lg leading-none opacity-70 hover:opacity-100" onClick={() => setToast(null)}>
                   ×
                 </button>

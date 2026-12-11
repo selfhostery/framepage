@@ -298,6 +298,9 @@ func (s *server) handleSeriesVideos(w http.ResponseWriter, r *http.Request) {
 type watchResultJSON struct {
 	Entry    *entryJSON    `json:"entry"`
 	Progress *progressJSON `json:"progress"`
+	// AllWatched: the series is over and every episode is watched, but its
+	// status is not Watched yet; the client offers it.
+	AllWatched bool `json:"allWatched"`
 }
 
 // writeWatch marks or unmarks the target and answers with the result.
@@ -322,7 +325,7 @@ func (s *server) writeWatch(w http.ResponseWriter, r *http.Request, tgt catalog.
 	if len(res.Episodes) > 0 {
 		next = &res.Episodes[0]
 	}
-	writeJSON(w, http.StatusOK, watchResultJSON{Entry: optEntryJSON(res.Entry), Progress: toProgressJSON(res.Progress, next, langOf(r))})
+	writeJSON(w, http.StatusOK, watchResultJSON{Entry: optEntryJSON(res.Entry), Progress: toProgressJSON(res.Progress, next, langOf(r)), AllWatched: res.AllWatched})
 }
 
 // numberParam reads a season or episode number from the address; -1 when it
