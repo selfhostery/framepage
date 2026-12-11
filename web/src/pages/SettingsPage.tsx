@@ -6,7 +6,6 @@ import { ChevronLeft, ChevronRight, HardDrive, Plug, ShieldCheck, SlidersHorizon
 import { useShownPreferences, useUpdateMe, type User } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
-import { AdminLinksSection } from '../components/AdminLinksSection'
 import { MediaServersSection } from '../components/MediaServersSection'
 import { PasswordSection } from '../components/PasswordSection'
 import { TokensSection } from '../components/TokensSection'
@@ -158,14 +157,9 @@ function SectionList() {
   )
 }
 
-/** Settings → Media servers: the user's own Plex accounts and the links an administrator offered. */
+/** Settings → Media servers: the user's Plex accounts. */
 export function MediaSettings() {
-  return (
-    <>
-      <MediaServersSection />
-      <AdminLinksSection />
-    </>
-  )
+  return <MediaServersSection />
 }
 
 /** Settings → Security: the user's own password. */

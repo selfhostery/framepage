@@ -1,7 +1,7 @@
 // Package plextv talks to plex.tv, Plex's account service: signing in with a
-// PIN, checking and keeping a token alive, the servers an account can open
-// (with their tokens and addresses), what the owner of a server shares with
-// whom, and Plex Home users.
+// PIN entered on plex.tv/link, checking and keeping a token alive, the
+// servers an account can open (with their tokens and addresses), and the
+// profiles of a Plex Home with the switch to one of them.
 //
 // None of it is checked on a real account yet: the requests follow Plex's
 // forum post "Authenticating with Plex" and python-plexapi (myplex.py)
@@ -29,8 +29,9 @@ import (
 
 // Default addresses.
 const (
-	DefaultURL    = "https://plex.tv"
-	DefaultAppURL = plex.DefaultAppURL
+	DefaultURL = "https://plex.tv"
+	// LinkURL is the plex.tv page where a PIN's code is entered.
+	LinkURL = "https://plex.tv/link"
 )
 
 // Errors callers can check with errors.Is.
@@ -53,22 +54,18 @@ const maxBody = 8 << 20
 
 // Client calls plex.tv.
 type Client struct {
-	base, app string
-	info      plex.ClientInfo
-	http      *http.Client
+	base string
+	info plex.ClientInfo
+	http *http.Client
 }
 
-// New returns a client for plex.tv at baseURL (DefaultURL) whose sign-in
-// pages are at appURL (DefaultAppURL). Empty addresses mean the defaults.
-func New(baseURL, appURL string, info plex.ClientInfo) *Client {
+// New returns a client for plex.tv at baseURL (DefaultURL when empty).
+func New(baseURL string, info plex.ClientInfo) *Client {
 	if baseURL == "" {
 		baseURL = DefaultURL
 	}
-	if appURL == "" {
-		appURL = DefaultAppURL
-	}
 	return &Client{
-		base: strings.TrimRight(baseURL, "/"), app: strings.TrimRight(appURL, "/"), info: info,
+		base: strings.TrimRight(baseURL, "/"), info: info,
 		http: mediaserver.NewHTTPClient(20 * time.Second),
 	}
 }
@@ -142,11 +139,13 @@ type pinJS struct {
 	AuthToken *string `json:"authToken"`
 }
 
-// CreatePIN starts a sign-in: the user opens AuthURL, signs in to Plex and
-// allows Framepage; CheckPIN then gets the token.
+// CreatePIN starts a sign-in: someone signed in to Plex enters the PIN's
+// code on LinkURL; CheckPIN then gets that account's token. Without
+// "strong" plex.tv makes the short code (four characters) that
+// plex.tv/link takes, as for a TV app.
 func (c *Client) CreatePIN(ctx context.Context) (PIN, error) {
 	var p pinJS
-	if err := c.do(ctx, http.MethodPost, "/api/v2/pins", url.Values{"strong": {"true"}}, "", &p); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/api/v2/pins", nil, "", &p); err != nil {
 		return PIN{}, err
 	}
 	if p.ID == 0 || p.Code == "" {
@@ -154,18 +153,6 @@ func (c *Client) CreatePIN(ctx context.Context) (PIN, error) {
 	}
 	exp, _ := time.Parse(time.RFC3339, p.ExpiresAt)
 	return PIN{ID: p.ID, Code: p.Code, ExpiresAt: exp}, nil
-}
-
-// AuthURL is the plex.tv page where the user allows the PIN; forwardURL
-// ("" for none) is where Plex sends them afterwards.
-func (c *Client) AuthURL(pin PIN, forwardURL string) string {
-	// The parameters live after the "#", in Plex's own order.
-	s := c.app + "/auth#?clientID=" + url.QueryEscape(c.info.ID) + "&code=" + url.QueryEscape(pin.Code) +
-		"&" + url.QueryEscape("context[device][product]") + "=" + url.QueryEscape(c.info.Product)
-	if forwardURL != "" {
-		s += "&forwardUrl=" + url.QueryEscape(forwardURL)
-	}
-	return s
 }
 
 // CheckPIN asks whether the user allowed the PIN: the account's token once
@@ -280,46 +267,6 @@ func hasWord(list, word string) bool {
 		}
 	}
 	return false
-}
-
-// Share is what the owner of a server shares with one friend.
-type Share struct {
-	UserID      int // the friend's plex.tv id
-	Username    string
-	AccessToken string // the friend's token for this server
-	// LibraryKeys are the keys of the libraries shared with them.
-	LibraryKeys []string
-}
-
-// SharedServers lists, for the owner of a server, every friend it is shared
-// with and the libraries they can open (an old XML endpoint).
-func (c *Client) SharedServers(ctx context.Context, token, machineID string) ([]Share, error) {
-	var mc struct {
-		Shared []struct {
-			UserID      int    `xml:"userID,attr"`
-			Username    string `xml:"username,attr"`
-			AccessToken string `xml:"accessToken,attr"`
-			Sections    []struct {
-				Key    string `xml:"key,attr"`
-				Shared string `xml:"shared,attr"`
-			} `xml:"Section"`
-		} `xml:"SharedServer"`
-	}
-	path := "/api/servers/" + url.PathEscape(machineID) + "/shared_servers"
-	if err := c.do(ctx, http.MethodGet, path, nil, token, &mc); err != nil {
-		return nil, err
-	}
-	out := make([]Share, 0, len(mc.Shared))
-	for _, s := range mc.Shared {
-		sh := Share{UserID: s.UserID, Username: s.Username, AccessToken: s.AccessToken}
-		for _, sec := range s.Sections {
-			if sec.Shared == "1" {
-				sh.LibraryKeys = append(sh.LibraryKeys, sec.Key)
-			}
-		}
-		out = append(out, sh)
-	}
-	return out, nil
 }
 
 // HomeUser is a member of the account's Plex Home.

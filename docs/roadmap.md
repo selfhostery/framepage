@@ -33,9 +33,9 @@ The plan — what Plex offers, data, sync rules, screens and the order of the pu
 Done for Plex:
 
 - **Plex never changes your list by itself:** what it would change comes as suggestions you accept or decline — on the title's page, behind a bell in the navigation, and on a sync screen that previews the changes (also on the first connection).
-- **Linking:** you connect your own Plex account, or the administrator who owns a Plex server offers to link an account on it to you, and you accept or decline. When the administrator disconnects their Plex, those links pause (they are warned first, and you are told in the bell) and resume by themselves when they connect it again.
+- **Connecting:** you get a short code to enter on plex.tv/link, as on a TV; if your profile is in someone else's Plex Home, its owner enters the code for you, and you pick your profile (with its PIN). The owner's sign-in is never kept.
 - **What you have:** a title page says when the title is on a server you can open, and opens it there; My list filters by it — kept up to date by an hourly library scan, never asked while a page opens.
-- **What you watched:** plays, episodes and ratings in Plex become suggestions within five minutes (polling, no webhooks); Plex's rating and progress are shown beside yours; every play Plex reports is kept with its date and server (for an account the administrator linked, finished plays only). Movies get the *Watching* status, also by hand.
+- **What you watched:** plays, episodes and ratings in Plex become suggestions within five minutes (polling, no webhooks); Plex's rating and progress are shown beside yours; every play Plex reports is kept with its date and server (a replay after marking a title unwatched in Plex is seen only when the server's owner is connected). Movies get the *Watching* status, also by hand.
 - **Nothing slips through:** once a day each account reads everything again and catches what the five-minute poll missed; problems that last (Plex refused the sign-in, a server down for more than a day) wait in the bell until they are gone.
 
 Still to do:

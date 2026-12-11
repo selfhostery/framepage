@@ -45,7 +45,7 @@ func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]Title
 			CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END
 		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 		JOIN media_items i ON i.id = st.item_id LEFT JOIN media_items sh ON sh.id = i.show_item_id
-		WHERE a.user_id = ? AND (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountCounts+`
+		WHERE a.user_id = ? AND (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+`
 			AND CASE WHEN i.type = 'episode' THEN sh.match ELSE i.match END IN ('ids', 'found', 'search')
 			AND CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END IS NOT NULL
 		ORDER BY 1, 2`, userID)
@@ -69,7 +69,7 @@ func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]Title
 func (s *Store) UsersWithPendingSuggestions(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT a.user_id FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
-		WHERE (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountCounts+` ORDER BY 1`)
+		WHERE (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+` ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 			st.view_count, st.view_offset, st.last_viewed_at, st.list_event_at, st.rating_event_at
 		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 		JOIN (SELECT i.* FROM `+from+`) i ON i.id = st.item_id
-		WHERE a.user_id = ? AND `+mediaAccountCounts+`
+		WHERE a.user_id = ? AND `+mediaAccountUsable+`
 		ORDER BY st.item_id, st.account_id`, append(args, userID)...)
 	if err != nil {
 		return f, err
@@ -752,9 +752,8 @@ type Notification struct {
 	Kind      string
 	RefID     int64
 	CreatedAt time.Time
-	// For a media server's problem: the server's name (server_down,
-	// link_paused) and the Plex account's (plex_signin, link_paused); "" when
-	// none or gone.
+	// For a media server's problem: the server's name (server_down) and the
+	// Plex account's (plex_signin); "" when none or gone.
 	Server, Account string
 }
 
@@ -802,9 +801,8 @@ func (s *Store) BellOf(ctx context.Context, userID int64, limit int) (Bell, erro
 				WHEN '`+NotificationServerDown+`' THEN (SELECT sv.name FROM media_servers sv WHERE sv.id = n.ref_id
 					AND EXISTS (SELECT 1 FROM media_server_access x JOIN media_accounts ma ON ma.id = x.account_id
 						WHERE x.server_id = sv.id AND ma.user_id = n.user_id))
-				WHEN '`+NotificationLinkPaused+`' THEN (SELECT sv.name FROM media_server_access x JOIN media_servers sv ON sv.id = x.server_id
-					JOIN media_accounts ma ON ma.id = x.account_id WHERE x.account_id = n.ref_id AND ma.user_id = n.user_id ORDER BY sv.id LIMIT 1) END, ''),
-			COALESCE(CASE WHEN n.kind IN ('`+NotificationPlexSignIn+`', '`+NotificationLinkPaused+`')
+				END, ''),
+			COALESCE(CASE WHEN n.kind = '`+NotificationPlexSignIn+`'
 				THEN (SELECT name FROM media_accounts WHERE id = n.ref_id AND user_id = n.user_id) END, '')
 		FROM notifications n
 		WHERE n.user_id = ? AND n.done_at IS NULL ORDER BY n.created_at DESC, n.id DESC`, userID)

@@ -40,7 +40,7 @@ const DefaultMDBListAPIURL = "https://api.mdblist.com"
 // FRAMEPAGE_PLEX_TV_URL is empty.
 const DefaultPlexTVURL = "https://plex.tv"
 
-// DefaultPlexAppURL is Plex's web app (the sign-in page, links to items),
+// DefaultPlexAppURL is Plex's web app (links to items),
 // used when FRAMEPAGE_PLEX_APP_URL is empty.
 const DefaultPlexAppURL = "https://app.plex.tv"
 

@@ -63,13 +63,15 @@ CREATE UNIQUE INDEX media_suggestions_open ON media_suggestions(user_id, title_i
 -- The newest decided one tells what is new since.
 CREATE INDEX media_suggestions_decided ON media_suggestions(user_id, title_id, kind, event_at) WHERE state <> 'open';
 
--- Something else that waits for the user in the bell: an administrator's
--- offer to link a Plex account (ref_id: the media_accounts row), "your Plex
--- is read, the suggestions are ready" (ref_id: the account).
+-- Something else that waits for the user in the bell: "your Plex is read,
+-- the suggestions are ready" (sync_ready; ref_id the account), plex.tv
+-- refused the sign-in of a connected Plex account (plex_signin; ref_id the
+-- account), a server unreachable for more than a day (server_down; ref_id
+-- the server). The problems are written from 0029 on.
 CREATE TABLE notifications (
     id         INTEGER PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    kind       TEXT NOT NULL CHECK (kind IN ('link_offer', 'sync_ready')),
+    kind       TEXT NOT NULL CHECK (kind IN ('sync_ready', 'plex_signin', 'server_down')),
     ref_id     INTEGER,
     created_at TEXT NOT NULL,
     done_at    TEXT

@@ -121,8 +121,6 @@ export function SyncPage() {
   const toggleRow = useMemo(() => (row: SuggestionRow, on: boolean) => toggle([row], on), [])
 
   const first = head?.first ?? false
-  // Only administrators' links (no own one) and no ratings waiting: Plex's ratings aren't read, only the plays.
-  const playsOnly = media.data !== undefined && !media.data.accounts.some((a) => a.link === 'self') && (head?.groups.rating ?? 0) === 0
   const totals = selectedTotals(picked)
   const total = head?.total ?? 0
   // The list's changes before the ratings: a rating may need its title in the list.
@@ -207,7 +205,7 @@ export function SyncPage() {
           <p className="max-w-[68ch] text-muted">
             {first ? (
               <>
-                {playsOnly ? t('sync.aboutFirstPlays') : t('sync.aboutFirst')} <b className="text-text">{t('sync.aboutFirstDeclined')}</b> {t('sync.aboutFirstEnd')}
+                {t('sync.aboutFirst')} <b className="text-text">{t('sync.aboutFirstDeclined')}</b> {t('sync.aboutFirstEnd')}
               </>
             ) : (
               t('sync.aboutLater')

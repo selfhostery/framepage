@@ -10,11 +10,13 @@ import (
 )
 
 // Control is the body of the test controls (POST /fake/plex/play, /rate,
-// /unwatch, /delete, /match, /clear-history, /forget, /slow, as JSON).
+// /unwatch, /delete, /match, /clear-history, /forget, /slow, /sign-in-as, as JSON).
 type Control struct {
-	Server  string `json:"server"`  // "home" or "other"
-	Account string `json:"account"` // "owner" or "friend" (plex.tv accounts); not for delete
-	Key     string `json:"key"`     // the item's ratingKey
+	Server string `json:"server"` // "home" or "other"
+	// "owner" or "friend" (plex.tv accounts); not for delete. Sign-in-as:
+	// the account that enters the next codes ("owner", "friend", "kid").
+	Account string `json:"account"`
+	Key     string `json:"key"` // the item's ratingKey
 	// Play: how far it was played, 0 to 1; 0 or 1 is a finished play.
 	Progress float64 `json:"progress"`
 	// Play: a manual "mark as watched": counts, but no history row.
@@ -61,6 +63,14 @@ func (f *Fake) controls(mux *http.ServeMux) {
 	control("match", (*Fake).Match)
 	control("forget", (*Fake).Forget)
 	control("slow", (*Fake).Slow)
+	control("sign-in-as", func(f *Fake, c Control) error {
+		switch c.Account {
+		case "owner", "friend", "kid":
+			f.SignInAs(c.Account)
+			return nil
+		}
+		return errors.New("unknown account")
+	})
 }
 
 // controlError answers a refused control in the project's error shape.

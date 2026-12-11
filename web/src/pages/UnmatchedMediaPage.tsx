@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Info, Server } from 'lucide-react'
-import { useAdminMedia, useAdminUnmatched } from '../api/admin-media'
 import { useMedia, useUnmatchedMedia, type UnmatchedItem } from '../api/media'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
@@ -21,30 +20,14 @@ const withYear = (title: string, year: number | null) => (year ? `${title} (${ye
 /**
  * /settings/media/unmatched — the movies and series of the user's libraries
  * that Framepage couldn't match to TMDB, by server and library, with why and
- * what to do in Plex; /media-servers/unmatched (admin) the same for every
- * library of the administrator's servers. Read from Framepage's database only.
+ * what to do in Plex. Read from Framepage's database only.
  */
-export function UnmatchedMediaPage({ admin = false }: { admin?: boolean }) {
-  return admin ? <AdminUnmatched /> : <UserUnmatched />
-}
-
-function UserUnmatched() {
-  // Follows a sync that is still running, and reloads the list when it ends.
-  useMedia()
-  return <UnmatchedList admin={false} list={useUnmatchedMedia()} />
-}
-
-function AdminUnmatched() {
-  useAdminMedia()
-  return <UnmatchedList admin list={useAdminUnmatched()} />
-}
-
-function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeof useUnmatchedMedia> }) {
+export function UnmatchedMediaPage() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const Heading = admin ? 'h1' : 'h2'
-  // The libraries sit one level under the page's heading.
-  const LibraryHeading = admin ? 'h2' : 'h3'
+  // Follows a sync that is still running, and reloads the list when it ends.
+  useMedia()
+  const list = useUnmatchedMedia()
 
   const groups = new Map<string, { server: string; library: string; items: UnmatchedItem[] }>()
   for (const it of list.data?.items ?? []) {
@@ -57,16 +40,16 @@ function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeo
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <Link to={admin ? '/media-servers' : '/settings/media'} className="self-start text-sm font-semibold text-accent-text hover:underline">
-          {admin ? t('unmatched.adminBack') : t('unmatched.back')}
+        <Link to="/settings/media" className="self-start text-sm font-semibold text-accent-text hover:underline">
+          {t('unmatched.back')}
         </Link>
         {/* In the settings the page title is theirs (h1); this is a section of it. */}
-        <Heading className={admin ? 'text-3xl font-extrabold tracking-tight' : 'text-2xl font-extrabold tracking-tight'}>{t('unmatched.title')}</Heading>
-        <p className="text-muted">{admin ? t('unmatched.adminAbout') : t('unmatched.about')}</p>
+        <h2 className="text-2xl font-extrabold tracking-tight">{t('unmatched.title')}</h2>
+        <p className="text-muted">{t('unmatched.about')}</p>
       </div>
       <p className="flex gap-2.5 rounded-xl border border-line bg-raised/50 px-4 py-3 text-sm">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
-        <span>{admin ? t('unmatched.adminFixInPlex') : t('unmatched.fixInPlex')}</span>
+        <span>{t('unmatched.fixInPlex')}</span>
       </p>
 
       {list.isPending && (
@@ -84,20 +67,20 @@ function UnmatchedList({ admin, list }: { admin: boolean; list: ReturnType<typeo
       )}
       {list.data && list.data.pending > 0 && <p className="text-sm text-muted">{t('unmatched.pending', { count: list.data.pending, n: new Intl.NumberFormat(locale).format(list.data.pending) })}</p>}
       {list.data && groups.size === 0 && list.data.pending === 0 && (
-        <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">{admin ? t('unmatched.adminEmpty') : t('unmatched.empty')}</p>
+        <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">{t('unmatched.empty')}</p>
       )}
 
       {[...groups.entries()].map(([key, g]) => {
         const headingId = `unmatched-${key.replace('/', '-')}`
         return (
           <section key={key} aria-labelledby={headingId} className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <LibraryHeading id={headingId} className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-4 py-3 font-bold">
+            <h3 id={headingId} className="flex flex-wrap items-center gap-2 border-b border-line bg-raised/50 px-4 py-3 font-bold">
               <Server aria-hidden="true" className="size-4 text-muted" />
               <span className="break-words">
                 {g.server} · {g.library}
               </span>
               <span className="font-medium text-muted">· {g.items.length}</span>
-            </LibraryHeading>
+            </h3>
             <ul className="divide-y divide-line">
               {g.items.map((it) => (
                 <Item key={it.id} item={it} />

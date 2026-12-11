@@ -470,7 +470,8 @@ paths:
       operationId: getMyMedia
       summary: The user's media accounts with their servers and libraries
       description: |
-        Every Plex account linked to the signed-in user, with the servers it can
+        Every Plex account (or Plex Home profile) connected to the signed-in
+        user, with the servers it can
         open and, on each, the libraries of movies and shows it can open, with
         when they were last synced and how many movies or shows each has; whether
         a sync the user asked for ("Sync now") waits or runs; and how many items
@@ -491,16 +492,11 @@ paths:
                   - id: 1
                     kind: plex
                     name: example_user
-                    link: self
-                    state: accepted
                     linkedAt: "2026-12-08T09:00:00.000Z"
                     checkedAt: "2026-12-08T09:00:02.000Z"
                     syncedAt: "2026-12-08T09:00:09.000Z"
                     firstRead: null
-                    offer: null
                     error: null
-                    paused: null
-                    linkedUsers: 1
                     servers:
                       - { id: 4, kind: plex, name: "Example Remote", owned: false, connection: null, checkedAt: "2026-12-08T09:00:02.000Z", syncedAt: null, error: unreachable, libraries: [] }
                       - id: 3
@@ -525,21 +521,24 @@ paths:
       operationId: startPlexSignIn
       summary: Start a sign-in to Plex
       description: |
-        Asks plex.tv for a PIN and answers where the user signs in: the web app
-        opens `authUrl` (plex.tv) in a new tab, the user signs in there and
-        allows Framepage, and the web app checks the sign-in by its `id`
-        (`POST /api/me/media/plex/pin/{id}`) until it is linked. The `id` is
-        Framepage's own, valid only for this user; no token is in the answer.
-        No body, but `Content-Type` must still be `application/json`.
+        Asks plex.tv for a PIN, as a TV app does, and answers its short `code`
+        (four characters) and `linkUrl` (https://plex.tv/link). Whoever is
+        signed in to the right Plex account enters the code there: the user
+        themselves, or the owner of the Plex Home the user has a profile in
+        (the user sends them the code). The web app then checks the sign-in by
+        its `id` (`POST /api/me/media/plex/pin/{id}`). The `id` is Framepage's
+        own, valid only for this user; starting a new sign-in forgets the
+        user's earlier ones. No token is in the answer. No body, but
+        `Content-Type` must still be `application/json`.
       security:
         - session: []
       responses:
         "201":
-          description: The sign-in, waiting for the user on plex.tv.
+          description: The sign-in, waiting for its code on plex.tv/link.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PlexSignIn" }
-              example: { id: 9f2c4e1a7b3d5f60a1b2c3d4e5f60718, authUrl: "https://app.plex.tv/auth#?clientID=framepage-0a1b&code=<code>&context%5Bdevice%5D%5Bproduct%5D=Framepage", expiresAt: "2026-12-08T09:15:00Z" }
+              example: { id: 9f2c4e1a7b3d5f60a1b2c3d4e5f60718, code: X7KQ, linkUrl: "https://plex.tv/link", expiresAt: "2026-12-08T09:15:00Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
@@ -558,28 +557,48 @@ paths:
       operationId: checkPlexSignIn
       summary: Check a sign-in to Plex
       description: |
-        Asks plex.tv once whether the user allowed Framepage (the web app asks
+        Asks plex.tv once whether the code was entered (the web app asks
         every few seconds while its dialog is open). Until then `state` is
-        `waiting`. Once allowed, the Plex account is linked to the user (a
-        Plex account belongs to one Framepage user; signing in again renews
-        the link), its servers are read from plex.tv, each is checked at its
-        addresses (https; plain http only inside the user's own networks; the
-        server must answer with its own identity before the token is sent) and
-        the libraries the account can open are stored; `state` is `linked`.
-        A server that can't be read is stored with its problem (see
-        `MediaServer.error`); when plex.tv itself fails while the servers are
-        read, the link stays and the settings offer to check again. After
-        `linked` the sign-in is finished and its `id` is unknown.
-        No body, but `Content-Type` must still be `application/json`.
+        `waiting`. Once it was entered, Framepage asks plex.tv for the Plex
+        Home of the account that entered it: when the Home has other profiles
+        than that account, `state` is `choose_profile` with the `profiles`
+        (the owner among them), and the user picks theirs with `POST
+        /api/me/media/plex/pin/{id}/profile`; asked again, the same list comes
+        from memory. Without other profiles, that account is connected to the
+        user at once and `state` is `linked`.
+
+        Connecting: a Plex account or profile belongs to one Framepage user
+        (signing in again renews it); its servers are read from plex.tv, each
+        is checked at its addresses (https; plain http only inside the user's
+        own networks; the server must answer with its own identity before the
+        token is sent) and the libraries it can open are stored. A server that
+        can't be read is stored with its problem (see `MediaServer.error`);
+        when plex.tv itself fails while the servers are read, the account
+        stays connected and the settings offer to check again. After `linked`
+        the sign-in is finished and its `id` is unknown.
+
+        The token of the account that entered the code is kept only in the
+        server's memory while the user picks a profile (ten minutes at most),
+        never stored. No body, but `Content-Type` must still be
+        `application/json`.
       security:
         - session: []
       responses:
         "200":
-          description: Waiting, or linked.
+          description: Waiting, the profiles to pick from, or connected.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PlexSignInState" }
-              example: { state: linked, accountId: 1 }
+              examples:
+                profiles:
+                  value:
+                    state: choose_profile
+                    accountId: null
+                    profiles:
+                      - { id: 31337001, name: Example Owner, admin: true, managed: false, protected: false }
+                      - { id: 31337003, name: Example Kid, admin: false, managed: true, protected: true }
+                linked:
+                  value: { state: linked, accountId: 1, profiles: null }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
@@ -588,19 +607,76 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: pin_not_found, message: "no such Plex sign-in" } }
-        "409":
-          description: "This Plex account is linked to another Framepage user (`plex_account_taken`). The sign-in is finished."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: plex_account_taken, message: "this Plex account is linked to another user" } }
-        "410":
-          description: "The sign-in took too long (`pin_expired`); start a new one."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: pin_expired, message: "the Plex sign-in expired; start again" } }
+        "409": { $ref: "#/components/responses/PlexAccountTaken" }
+        "410": { $ref: "#/components/responses/PlexSignInExpired" }
         "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/PlexUnavailable" }
+
+  /api/me/media/plex/pin/{id}/profile:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+        description: The sign-in's `id` from `POST /api/me/media/plex/pin`.
+    post:
+      tags: [media]
+      operationId: choosePlexProfile
+      summary: Pick the Plex Home profile to connect
+      description: |
+        After `choose_profile`: connects the Plex Home profile the user picked
+        (`profileId`, from `profiles`). Framepage switches to the profile on
+        plex.tv (with `pin` when the profile has one) and connects the
+        profile as its own account: its token, its servers and libraries, its
+        watch history, ratings and progress, as for any Plex account. The
+        token of the account that entered the code is then forgotten. A
+        wrong PIN can be tried again; a profile already connected to another
+        user finishes the sign-in.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profileId]
+              additionalProperties: false
+              properties:
+                profileId: { type: integer, description: "The profile's `id` from `profiles`." }
+                pin: { type: [string, "null"], maxLength: 16, description: "The profile's PIN, for a `protected` profile (ignored otherwise)." }
+            example: { profileId: 31337003, pin: "<pin>" }
+      responses:
+        "200":
+          description: Connected.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlexSignInState" }
+              example: { state: linked, accountId: 2, profiles: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404":
+          description: "No such sign-in for this user (`pin_not_found`: unknown, someone else's, or finished), or no such profile in it (`plex_profile_not_found`: the code wasn't entered yet, the account has no other profiles, or the id isn't in `profiles`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: plex_profile_not_found, message: "no such Plex Home profile in this sign-in" } }
+        "409":
+          description: "The profile is already connected to another Framepage user (`plex_account_taken`; the sign-in is finished), or another request of this sign-in is asking plex.tv right now (`pin_busy`; try again)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: plex_account_taken, message: "this Plex profile is already connected to another user" } }
+        "410": { $ref: "#/components/responses/PlexSignInExpired" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`profileId` is missing (`required`), or the profile's PIN is missing (`pin: required`), too long (`too_long`) or refused by plex.tv (`pin: invalid`; try again)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { pin: invalid } } }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/PlexUnavailable" }
 
@@ -839,14 +915,12 @@ paths:
       description: |
         What waits for the user's decision: the titles with open suggestions
         from their media servers (counted per title, the newest five named)
-        and the notifications (`link_offer`: an administrator offers to link a
-        Plex account; `sync_ready`: the first sync's suggestions are ready;
-        `plex_signin`: plex.tv refused the sign-in of the user's own Plex
-        account, which must be connected again; `server_down`: a server the
-        user reads can't be reached for more than a day; `link_paused`: the
-        owner of an administrator's link's server disconnected Plex, so the
-        link isn't read until they connect it again). The last three are
-        one per problem and go by themselves when the problem is gone.
+        and the notifications (`sync_ready`: the first sync's suggestions are
+        ready; `plex_signin`: plex.tv refused the sign-in of the user's Plex
+        account, which must be connected again with a new code; `server_down`:
+        a server the user reads can't be reached for more than a day). The
+        last two are one per problem and go by themselves when the problem is
+        gone.
         `count` is both together. Read from the database only.
       security:
         - session: []
@@ -857,23 +931,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Bell" }
               example:
-                count: 4
+                count: 3
                 suggestions:
                   titles: 2
                   recent:
                     - { id: n8q90q3jgz, type: movie, title: Example movie, year: 2014, posterPath: /example.jpg }
                     - { id: s3w8k1d0pa, type: series, title: Example series, year: 2017, posterPath: "" }
                 notifications:
-                  - id: 7
-                    kind: link_offer
-                    createdAt: "2026-12-08T09:00:00.000Z"
-                    offer: { accountId: 5, account: example_friend, server: Example Home, by: Example Admin }
-                    server: null
-                    account: null
                   - id: 8
                     kind: server_down
                     createdAt: "2026-12-09T09:00:00.000Z"
-                    offer: null
                     server: Example Home
                     account: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -885,14 +952,14 @@ paths:
     post:
       tags: [media]
       operationId: refreshMediaAccount
-      summary: Read a linked account's servers and libraries again
+      summary: Read a connected account's servers and libraries again
       description: |
         Asks plex.tv for the account's servers and checks each one again, as
         after the sign-in; servers and libraries the account can no longer open
         are dropped. When plex.tv refuses the account's sign-in, the account
         gets `error: token_invalid` (sign in again) and the answer is the same
-        list. Only the user's own links. No body, but `Content-Type` must still
-        be `application/json`.
+        list. Only the user's own accounts. No body, but `Content-Type` must
+        still be `application/json`.
       security:
         - session: []
       responses:
@@ -915,18 +982,12 @@ paths:
     delete:
       tags: [media]
       operationId: disconnectMediaAccount
-      summary: Disconnect a linked Plex account
+      summary: Disconnect a connected Plex account
       description: |
-        Removes the user's own link with its tokens and its access to servers
+        Removes the user's account with its tokens and its access to servers
         and libraries; servers no one else can open are forgotten. The list,
         ratings and plays stay. Nothing is sent to plex.tv. No body, but
         `Content-Type` must still be `application/json`.
-
-        Administrators' links to accounts on the servers it owned stay with
-        their users but pause (`paused: owner_disconnected`, a `link_paused`
-        notification); connecting the same Plex account again resumes them,
-        and what was played meanwhile comes as suggestions. The account's
-        `linkedUsers` tells how many users that is.
       security:
         - session: []
       responses:
@@ -934,79 +995,6 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/MediaAccountNotFound" }
-        "415": { $ref: "#/components/responses/JSONRequired" }
-        "500": { $ref: "#/components/responses/Internal" }
-
-  /api/me/media/accounts/{id}/accept:
-    parameters:
-      - $ref: "#/components/parameters/MediaAccountId"
-    post:
-      tags: [media]
-      operationId: acceptMediaOffer
-      summary: Accept an administrator's link
-      description: |
-        Accepts an administrator's offer to link a Plex account on their
-        server, or a link the user declined or turned off before. Its first
-        read starts (`firstRead`, `syncing: true`): the owner's history of the
-        account is read whole (finished plays only: no progress, ratings or
-        manual marks), and its plays come to the sync screen as suggestions,
-        all at once, with the bell's `sync_ready`. Then new plays come as
-        suggestions like any link's. The offer's notification is done.
-        Only the user's administrator's links (`link: admin`); answering
-        with the state the link has changes nothing. No body, but
-        `Content-Type` must still be `application/json`.
-      security:
-        - session: []
-      responses:
-        "200":
-          description: The user's accounts, as `GET /api/me/media` answers them.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/MediaAccounts" }
-              example: { accounts: [], syncing: true, unmatched: 0 }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/CrossSite" }
-        "404":
-          description: "No such administrator's link among the user's (`media_account_not_found`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: media_account_not_found, message: "no such media account" } }
-        "415": { $ref: "#/components/responses/JSONRequired" }
-        "500": { $ref: "#/components/responses/Internal" }
-
-  /api/me/media/accounts/{id}/decline:
-    parameters:
-      - $ref: "#/components/parameters/MediaAccountId"
-    post:
-      tags: [media]
-      operationId: declineMediaOffer
-      summary: Decline an administrator's link, or turn it off
-      description: |
-        Declines an administrator's offer, or turns an accepted link off.
-        Nothing is read for it any more (what was stored stays); the
-        administrator can't offer it again, and nothing is sent to them. The
-        user can still accept it. The offer's notification is done.
-        Only the user's administrator's links (`link: admin`); answering
-        with the state the link has changes nothing. No body, but
-        `Content-Type` must still be `application/json`.
-      security:
-        - session: []
-      responses:
-        "200":
-          description: The user's accounts, as `GET /api/me/media` answers them.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/MediaAccounts" }
-              example: { accounts: [], syncing: false, unmatched: 0 }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/CrossSite" }
-        "404":
-          description: "No such administrator's link among the user's (`media_account_not_found`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: media_account_not_found, message: "no such media account" } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -1738,217 +1726,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
-        "500": { $ref: "#/components/responses/Internal" }
-
-  /api/admin/media/servers:
-    get:
-      tags: [media]
-      operationId: getAdminMediaServers
-      summary: The administrator's media servers
-      description: |
-        Administrators only. The Plex servers the administrator's own linked
-        Plex account owns (empty when they linked none, or it owns none), by
-        name: the owner's connection and problem, every library with its count
-        of movies or shows and of those not matched, and the Plex accounts on
-        the server as the owner's sharing tells them (read from plex.tv with
-        every sync: the owner, the friends it is shared with, the owner's Plex
-        Home) with their links: `none`, `self` (linked by the user), or an
-        administrator's link `offered`, `accepted` or `declined` with its user
-        and date. `users` are the accounts a link may be offered to (not
-        blocked). `syncing`: the administrator's sync ("Sync now") waits or
-        runs. Read from the database only; no token, address or e-mail of a
-        Plex account in it.
-      security:
-        - session: []
-      responses:
-        "200":
-          description: The servers.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AdminMediaServers" }
-              example:
-                servers:
-                  - id: 3
-                    kind: plex
-                    name: Example Home
-                    connection: { secure: true, type: local }
-                    checkedAt: "2026-12-08T09:00:02.000Z"
-                    syncedAt: "2026-12-08T09:00:08.000Z"
-                    error: null
-                    unmatched: 2
-                    libraries:
-                      - { key: "1", title: Movies, type: movie, items: 412, unmatched: 2, syncedAt: "2026-12-08T09:00:05.000Z" }
-                    accounts:
-                      - { id: "31337001", name: example_owner, kind: owner, link: self, user: { id: 1, name: Example Admin, blocked: false }, changedAt: "2026-12-01T09:00:00.000Z" }
-                      - { id: "31337002", name: example_friend, kind: friend, link: offered, user: { id: 2, name: Example User, blocked: false }, changedAt: "2026-12-08T09:00:00.000Z" }
-                      - { id: "31337003", name: Kid, kind: home, link: none, user: null, changedAt: null }
-                users:
-                  - { id: 2, name: Example User }
-                syncing: false
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403":
-          description: "Not an administrator (`forbidden`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: forbidden, message: administrators only } }
-        "500": { $ref: "#/components/responses/Internal" }
-
-  /api/admin/media/servers/{id}/sync:
-    parameters:
-      - $ref: "#/components/parameters/AdminMediaServerId"
-    post:
-      tags: [media]
-      operationId: syncAdminMediaServer
-      summary: Sync now (a server of the administrator)
-      description: |
-        Administrators only. Asks the background sync to read the
-        administrator's own links again (their servers, the accounts on them,
-        every library, the plays), as `POST /api/me/media/sync` does; it does
-        not wait. The answer is `GET /api/admin/media/servers`' as it is
-        then: `syncing` is usually `true`, or `false` when a short sync is
-        over already. No body, but `Content-Type` must still be
-        `application/json`.
-      security:
-        - session: []
-      responses:
-        "202":
-          description: The sync is asked for.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AdminMediaServers" }
-              example: { servers: [], users: [], syncing: true }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403":
-          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: forbidden, message: administrators only } }
-        "404": { $ref: "#/components/responses/MediaServerNotFound" }
-        "415": { $ref: "#/components/responses/JSONRequired" }
-        "500": { $ref: "#/components/responses/Internal" }
-
-  /api/admin/media/servers/{id}/accounts/{accountId}:
-    parameters:
-      - $ref: "#/components/parameters/AdminMediaServerId"
-      - name: accountId
-        in: path
-        required: true
-        schema: { type: string }
-        description: "The Plex account's `id` from `GET /api/admin/media/servers` (its plex.tv id)."
-    put:
-      tags: [media]
-      operationId: offerMediaLink
-      summary: Offer a link to a user
-      description: |
-        Administrators only. Offers to link the Plex account on the
-        administrator's server to a Framepage user: it waits in the user's
-        bell and settings (`link_offer`), and nothing is read for it until the
-        user accepts. One Plex account has one link at most: an account linked
-        already (by its user, or an offer waiting or accepted) is
-        `plex_account_taken`; one whose user declined it, or turned it off, is
-        `offer_declined` (only the user can accept it now). The server's
-        owner can't be offered (`offer_owner`). The user must exist, not be
-        blocked and not be the administrator (who has their own link).
-      security:
-        - session: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [userId]
-              additionalProperties: false
-              properties:
-                userId: { type: integer, format: int64 }
-            example: { userId: 2 }
-      responses:
-        "201":
-          description: Offered; the servers as `GET /api/admin/media/servers` answers them.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AdminMediaServers" }
-              example: { servers: [], users: [], syncing: false }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403":
-          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: forbidden, message: administrators only } }
-        "404": { $ref: "#/components/responses/AdminMediaAccountNotFound" }
-        "409":
-          description: "The account is linked or offered already (`plex_account_taken`), its user declined it (`offer_declined`), or it is the server's owner (`offer_owner`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: offer_declined, message: "the user declined this link; it can't be offered again" } }
-        "415": { $ref: "#/components/responses/JSONRequired" }
-        "422":
-          description: "`userId` is missing (`required`), no such user or the administrator themselves (`invalid`), or the user is blocked (`not_allowed`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ValidationError" }
-              example: { error: { code: validation_failed, message: some fields are invalid, fields: { userId: not_allowed } } }
-        "500": { $ref: "#/components/responses/Internal" }
-    delete:
-      tags: [media]
-      operationId: withdrawMediaOffer
-      summary: Withdraw an offer
-      description: |
-        Administrators only. Takes back an offer the user hasn't answered: the
-        link and its notification go. An answered one can't be withdrawn
-        (`offer_decided`). No body, but `Content-Type` must still be
-        `application/json`.
-      security:
-        - session: []
-      responses:
-        "204": { description: Withdrawn. }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403":
-          description: "Not an administrator (`forbidden`), or the request looks cross-site (`cross_site`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: forbidden, message: administrators only } }
-        "404": { $ref: "#/components/responses/AdminMediaAccountNotFound" }
-        "409":
-          description: "The user answered the offer already (`offer_decided`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: offer_decided, message: "the user answered this offer already" } }
-        "415": { $ref: "#/components/responses/JSONRequired" }
-        "500": { $ref: "#/components/responses/Internal" }
-
-  /api/admin/media/unmatched:
-    get:
-      tags: [media]
-      operationId: getAdminUnmatchedMedia
-      summary: Items of the administrator's servers that are not matched
-      description: |
-        Administrators only. As `GET /api/me/media/unmatched`, for every
-        library of the servers the administrator's own linked Plex account
-        owns. Read from the database only.
-      security:
-        - session: []
-      responses:
-        "200":
-          description: The items that are not matched.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/UnmatchedMedia" }
-              example: { items: [], pending: 0 }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403":
-          description: "Not an administrator (`forbidden`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: forbidden, message: administrators only } }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/admin/users:
@@ -4380,26 +4157,14 @@ components:
           type: array
           items:
             type: object
-            required: [id, kind, createdAt, offer, server, account]
+            required: [id, kind, createdAt, server, account]
             additionalProperties: false
             properties:
               id: { type: integer }
-              kind: { type: string, enum: [link_offer, sync_ready, plex_signin, server_down, link_paused] }
-              server: { type: [string, "null"], description: "The server's name: `server_down`, `link_paused`; `null` for other kinds (or when it is gone)." }
-              account: { type: [string, "null"], description: "The Plex account's name: `plex_signin`, `link_paused`; `null` for other kinds (or when it is gone)." }
+              kind: { type: string, enum: [sync_ready, plex_signin, server_down] }
+              server: { type: [string, "null"], description: "The server's name: `server_down`; `null` for other kinds (or when it is gone)." }
+              account: { type: [string, "null"], description: "The Plex account's name: `plex_signin`; `null` for other kinds (or when it is gone)." }
               createdAt: { type: string, format: date-time }
-              offer:
-                description: "`link_offer`: the administrator's link to answer (`accountId`, see `POST /api/me/media/accounts/{id}/accept`), the Plex account, its server and who offered it (`null`: no display name). `null` for other kinds."
-                oneOf:
-                  - type: "null"
-                  - type: object
-                    required: [accountId, account, server, by]
-                    additionalProperties: false
-                    properties:
-                      accountId: { type: integer, format: int64 }
-                      account: { type: string }
-                      server: { type: string }
-                      by: { type: [string, "null"] }
 
     OnServerFlag:
       type: boolean
@@ -5169,87 +4934,6 @@ components:
         syncing: { type: boolean, description: 'A sync the user asked for ("Sync now", or the first one after connecting) waits or runs.' }
         unmatched: { type: integer, minimum: 0, description: "How many movies and shows of the user's libraries are not matched to TMDB (`GET /api/me/media/unmatched`)." }
 
-    AdminMediaServers:
-      type: object
-      required: [servers, users, syncing]
-      additionalProperties: false
-      properties:
-        servers:
-          type: array
-          items:
-            type: object
-            required: [id, kind, name, connection, checkedAt, syncedAt, error, unmatched, libraries, accounts]
-            additionalProperties: false
-            properties:
-              id: { type: integer, format: int64 }
-              kind: { type: string, enum: [plex] }
-              name: { type: string }
-              connection:
-                description: "How the server answered its owner; `null` while it can't be reached."
-                oneOf:
-                  - type: "null"
-                  - type: object
-                    required: [secure, type]
-                    additionalProperties: false
-                    properties:
-                      secure: { type: boolean }
-                      type: { type: string, enum: [local, remote, relay] }
-              checkedAt: { type: string, format: date-time }
-              syncedAt: { type: [string, "null"], format: date-time, description: "When every library was last read (the oldest of them); `null` when one never was." }
-              error:
-                type: [string, "null"]
-                enum: [unreachable, address_not_allowed, wrong_server, token_refused, null]
-                description: "Why the owner can't read the server now (as `MediaServer.error`)."
-              unmatched: { type: integer, minimum: 0, description: "Movies and shows not matched, in every library (`GET /api/admin/media/unmatched`)." }
-              libraries:
-                type: array
-                items:
-                  type: object
-                  required: [key, title, type, items, unmatched, syncedAt]
-                  additionalProperties: false
-                  properties:
-                    key: { type: string }
-                    title: { type: string }
-                    type: { type: string, enum: [movie, show] }
-                    items: { type: integer, minimum: 0 }
-                    unmatched: { type: integer, minimum: 0 }
-                    syncedAt: { type: [string, "null"], format: date-time }
-              accounts:
-                type: array
-                description: "The Plex accounts on the server: the owner first, then the friends and the Home members by name."
-                items:
-                  type: object
-                  required: [id, name, kind, link, user, changedAt]
-                  additionalProperties: false
-                  properties:
-                    id: { type: string, description: "The account's plex.tv id." }
-                    name: { type: string }
-                    kind: { type: string, enum: [owner, friend, home], description: "The server's owner, a friend it is shared with, or a member of the owner's Plex Home." }
-                    link: { type: string, enum: [none, self, offered, accepted, declined] }
-                    user:
-                      description: "The Framepage user of the link (their display name, or e-mail when they have none); `null` without a link. `blocked`: the administrator blocked the user, so nothing is read for the link."
-                      oneOf:
-                        - type: "null"
-                        - type: object
-                          required: [id, name, blocked]
-                          additionalProperties: false
-                          properties:
-                            id: { type: integer, format: int64 }
-                            name: { type: string }
-                            blocked: { type: boolean }
-                    changedAt: { type: [string, "null"], format: date-time, description: "When it was offered (`offered`), answered or linked." }
-        users:
-          type: array
-          description: "The users a link may be offered to: every account that is not blocked, by name, except the administrator (who has their own link)."
-          items:
-            type: object
-            required: [id, name]
-            additionalProperties: false
-            properties:
-              id: { type: integer, format: int64 }
-              name: { type: string }
-        syncing: { type: boolean, description: "The administrator's sync waits or runs." }
-
     UnmatchedMedia:
       type: object
       required: [items, pending]
@@ -5305,33 +4989,15 @@ components:
         pending: { type: integer, minimum: 0, description: "Movies and shows that still wait to be matched." }
 
     MediaAccount:
-      description: A media account (a plex.tv account) linked to the user.
+      description: A Plex account, or a profile of a Plex Home, connected to the user.
       type: object
-      required: [id, kind, name, link, state, linkedAt, checkedAt, syncedAt, firstRead, error, servers, offer, paused, linkedUsers]
+      required: [id, kind, name, linkedAt, checkedAt, syncedAt, firstRead, error, servers]
       additionalProperties: false
       properties:
         id: { type: integer, format: int64 }
         kind: { type: string, enum: [plex] }
-        name: { type: string, description: "The account's Plex user name (or its shown name when it has none)." }
-        link:
-          type: string
-          enum: [self, admin]
-          description: |
-            `self`: the user signed in themselves; `admin`: an administrator
-            who owns a Plex server offered to link an account on it (see
-            `offer`). An administrator's link has no token of its own: only
-            the plays of the account (the owner's history of it) are read, and
-            only while it is `accepted`.
-        state:
-          type: string
-          enum: [offered, accepted, declined]
-          description: |
-            A self link is always `accepted`. An administrator's link is
-            `offered` until the user answers (`POST
-            /api/me/media/accounts/{id}/accept` or `…/decline`); `declined`
-            also after the user turned an accepted link off. A declined link
-            can still be accepted by the user, never offered again.
-        linkedAt: { type: [string, "null"], format: date-time, description: "When the link was made (the first sign-in), or when the user last answered an administrator's offer." }
+        name: { type: string, description: "The name of the Plex Home profile the user picked; without a choice (no Plex Home), the Plex user name (or its shown name when it has none)." }
+        linkedAt: { type: string, format: date-time, description: "When it was connected (the first sign-in)." }
         checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (plex.tv didn't answer)." }
         syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching), or when all its libraries were last read if that is later (another user's sync may read them); `null`: never." }
         firstRead:
@@ -5357,41 +5023,10 @@ components:
         error:
           type: [string, "null"]
           enum: [token_invalid, null]
-          description: "`token_invalid`: plex.tv refused the sign-in; the user signs in again."
+          description: "`token_invalid`: plex.tv refused the sign-in (for a profile: also when it was removed from the Plex Home or its token revoked); the user connects again with a new code."
         servers:
           type: array
-          description: "For an administrator's link: the server it is on (no connection; libraries only those the owner shares with the account, while it is `accepted`)."
           items: { $ref: "#/components/schemas/MediaServer" }
-        offer:
-          description: "An administrator's link: who offered it (their display name; `null` when they have none or the account is gone), when, and the server's name. `null` for a self link."
-          oneOf:
-            - type: "null"
-            - type: object
-              required: [by, at, server]
-              additionalProperties: false
-              properties:
-                by: { type: [string, "null"] }
-                at: { type: [string, "null"], format: date-time }
-                server: { type: string }
-        paused:
-          type: [string, "null"]
-          enum: [owner_disconnected, owner_unavailable, null]
-          description: |
-            An accepted administrator's link that isn't read now, and why:
-            `owner_disconnected` — the server's owner disconnected their Plex
-            in Framepage (the bell says so too); it resumes by itself when
-            they connect the same Plex account again, and what was played
-            meanwhile comes as suggestions. `owner_unavailable` — the owner's
-            Plex can't be read now (plex.tv refused its sign-in). `null`
-            otherwise.
-        linkedUsers:
-          type: integer
-          minimum: 0
-          description: |
-            For the user's own link: how many other users read an accepted
-            administrator's link through a server this account owns. Their
-            reading pauses when it is disconnected (the web app warns first).
-            0 for an administrator's link.
 
     MediaServer:
       description: A server the account can open.
@@ -5441,20 +5076,36 @@ components:
 
     PlexSignIn:
       type: object
-      required: [id, authUrl, expiresAt]
+      required: [id, code, linkUrl, expiresAt]
       additionalProperties: false
       properties:
         id: { type: string, description: "Framepage's id of the sign-in (not plex.tv's)." }
-        authUrl: { type: string, format: uri, description: "The plex.tv page where the user signs in and allows Framepage." }
+        code: { type: string, description: "The short code to enter on `linkUrl` (four characters)." }
+        linkUrl: { type: string, format: uri, description: "The plex.tv page where the code is entered: https://plex.tv/link." }
         expiresAt: { type: string, format: date-time }
 
     PlexSignInState:
       type: object
-      required: [state, accountId]
+      required: [state, accountId, profiles]
       additionalProperties: false
       properties:
-        state: { type: string, enum: [waiting, linked] }
-        accountId: { type: [integer, "null"], format: int64, description: "The linked account; `null` while waiting." }
+        state: { type: string, enum: [waiting, choose_profile, linked] }
+        accountId: { type: [integer, "null"], format: int64, description: "The connected account; `null` until `linked`." }
+        profiles:
+          description: "`choose_profile`: the profiles of the Plex Home of the account that entered the code, in Plex's order; `null` otherwise."
+          oneOf:
+            - type: "null"
+            - type: array
+              items:
+                type: object
+                required: [id, name, admin, managed, protected]
+                additionalProperties: false
+                properties:
+                  id: { type: integer, description: "plex.tv's id of the profile." }
+                  name: { type: string }
+                  admin: { type: boolean, description: "The Home's owner." }
+                  managed: { type: boolean, description: "A managed user: a profile without a plex.tv account of its own." }
+                  protected: { type: boolean, description: "Picking it needs the profile's PIN." }
 
     ProfileUpdate:
       type: object
@@ -5551,12 +5202,6 @@ components:
       schema: { type: integer, format: int64, minimum: 1 }
       description: The account's id (`id` in the list of users).
 
-    AdminMediaServerId:
-      name: id
-      in: path
-      required: true
-      schema: { type: integer, format: int64, minimum: 1 }
-      description: "The server's `id` from `GET /api/admin/media/servers`."
     MediaAccountId:
       name: id
       in: path
@@ -5628,24 +5273,20 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: plex_unavailable, message: "plex.tv is not reachable right now" } }
-    MediaServerNotFound:
-      description: "No such server among those the administrator's own Plex account owns (`media_server_not_found`)."
+    PlexAccountTaken:
+      description: "This Plex account or Plex Home profile is already connected to another Framepage user (`plex_account_taken`). The sign-in is finished."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { code: media_server_not_found, message: "no such media server" } }
-    AdminMediaAccountNotFound:
-      description: "No such server among the administrator's, no such Plex account on it, the server's owner, or (withdrawing) no offer for it (`media_account_not_found`); a server id that is not a number (`media_server_not_found`)."
+          example: { error: { code: plex_account_taken, message: "this Plex profile is already connected to another user" } }
+    PlexSignInExpired:
+      description: "The sign-in took too long (`pin_expired`; also when a profile wasn't picked within ten minutes); start a new one."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          examples:
-            account:
-              value: { error: { code: media_account_not_found, message: "no such Plex account on the administrator's server" } }
-            server:
-              value: { error: { code: media_server_not_found, message: "no such media server" } }
+          example: { error: { code: pin_expired, message: "the Plex sign-in expired; start again" } }
     MediaAccountNotFound:
-      description: "No such media account among the user's own links (`media_account_not_found`)."
+      description: "No such media account among the user's (`media_account_not_found`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

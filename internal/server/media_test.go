@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,8 +39,6 @@ type mediaAccountBody struct {
 	ID        int64             `json:"id"`
 	Kind      string            `json:"kind"`
 	Name      string            `json:"name"`
-	Link      string            `json:"link"`
-	State     string            `json:"state"`
 	LinkedAt  *string           `json:"linkedAt"`
 	CheckedAt *string           `json:"checkedAt"`
 	Error     *string           `json:"error"`
@@ -50,7 +49,7 @@ type mediaAccountBody struct {
 // reach an answer or be stored in the clear.
 func plexSecrets() []string {
 	k := plexfake.KnownTokens()
-	return []string{k.Owner, k.Friend, k.Kid, k.FriendHome, k.OwnerOther}
+	return []string{k.Owner, k.Friend, k.Kid, k.Teen, k.FriendHome, k.KidHome, k.TeenHome, k.OwnerOther}
 }
 
 // readMediaBody reads an answer and fails when it carries a Plex token.
@@ -70,7 +69,8 @@ func readMediaBody(t *testing.T, resp *http.Response) []byte {
 
 type pinBody struct {
 	ID        string `json:"id"`
-	AuthURL   string `json:"authUrl"`
+	Code      string `json:"code"`
+	LinkURL   string `json:"linkUrl"`
 	ExpiresAt string `json:"expiresAt"`
 }
 
@@ -85,9 +85,18 @@ func startPIN(t *testing.T, c *client) pinBody {
 	return p
 }
 
+type plexProfileBody struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Admin     bool   `json:"admin"`
+	Managed   bool   `json:"managed"`
+	Protected bool   `json:"protected"`
+}
+
 type pinStateBody struct {
-	State     string `json:"state"`
-	AccountID *int64 `json:"accountId"`
+	State     string            `json:"state"`
+	AccountID *int64            `json:"accountId"`
+	Profiles  []plexProfileBody `json:"profiles"`
 }
 
 func checkPIN(t *testing.T, c *client, id string) pinStateBody {
@@ -101,12 +110,33 @@ func checkPIN(t *testing.T, c *client, id string) pinStateBody {
 	return s
 }
 
+// chooseProfile picks a Plex Home profile of the sign-in.
+func chooseProfile(t *testing.T, c *client, id string, profileID int, pin *string) *http.Response {
+	t.Helper()
+	return c.do(t, http.MethodPost, "/api/me/media/plex/pin/"+id+"/profile", map[string]any{"profileId": profileID, "pin": pin})
+}
+
 // connectPlex signs the client's user in to the fake Plex (it allows the PIN
-// on the first check) and answers the linked account's id.
+// on the first check) and answers the connected account's id. When the
+// account has a Plex Home, the user picks its owner's profile.
 func connectPlex(t *testing.T, c *client) int64 {
+	t.Helper()
+	return connectPlexProfile(t, c, plexfake.OwnerID)
+}
+
+// connectPlexProfile is connectPlex picking that Plex Home profile (one
+// without a PIN).
+func connectPlexProfile(t *testing.T, c *client, profileID int) int64 {
 	t.Helper()
 	p := startPIN(t, c)
 	s := checkPIN(t, c, p.ID)
+	if s.State == "choose_profile" {
+		resp := chooseProfile(t, c, p.ID, profileID, nil)
+		expectStatus(t, resp, http.StatusOK)
+		if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if s.State != "linked" || s.AccountID == nil {
 		t.Fatalf("check: %+v", s)
 	}
@@ -171,14 +201,20 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	if got := myMedia(t, anna); len(got) != 0 {
 		t.Fatalf("before: %+v", got)
 	}
+	// A code for plex.tv/link: four characters, as a TV app gets.
 	p := startPIN(t, anna)
-	if p.ID == "" || !strings.HasPrefix(p.AuthURL, env.plexSrv.URL+"/plexapp/auth#?clientID=framepage-") ||
-		!strings.Contains(p.AuthURL, "&code=") || p.ExpiresAt == "" {
+	if p.ID == "" || len(p.Code) != 4 || p.LinkURL != "https://plex.tv/link" || p.ExpiresAt == "" {
 		t.Fatalf("pin: %+v", p)
 	}
+	// The owner's Plex Home has other profiles: the user says who they are.
 	s := checkPIN(t, anna, p.ID)
-	if s.State != "linked" || s.AccountID == nil {
+	if s.State != "choose_profile" || s.AccountID != nil || len(s.Profiles) != 3 {
 		t.Fatalf("check: %+v", s)
+	}
+	resp := chooseProfile(t, anna, p.ID, plexfake.OwnerID, nil)
+	expectStatus(t, resp, http.StatusOK)
+	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
+		t.Fatalf("chosen: %+v %v", s, err)
 	}
 	// The sign-in is finished.
 	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p.ID, nil), http.StatusNotFound, "pin_not_found")
@@ -187,8 +223,9 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	if len(accounts) != 1 {
 		t.Fatalf("accounts: %+v", accounts)
 	}
+	// Named after the Plex Home profile picked (not the plex.tv user name).
 	a := accounts[0]
-	if a.ID != *s.AccountID || a.Kind != "plex" || a.Name != "owner" || a.Link != "self" || a.State != "accepted" ||
+	if a.ID != *s.AccountID || a.Kind != "plex" || a.Name != "Owner" ||
 		a.LinkedAt == nil || a.CheckedAt == nil || a.Error != nil || len(a.Servers) != 2 {
 		t.Fatalf("account: %+v", a)
 	}
@@ -260,8 +297,12 @@ func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	// The friend has no Plex Home: connected at once, no profiles to pick.
 	env.plex.SignInAs("friend")
-	connectPlex(t, boris)
+	p := startPIN(t, boris)
+	if s := checkPIN(t, boris, p.ID); s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
+		t.Fatalf("without a Home: %+v", s)
+	}
 
 	a := myMedia(t, boris)[0]
 	if a.Name != "friend" || len(a.Servers) != 2 {
@@ -294,6 +335,7 @@ func TestPlexAccountBelongsToOneUser(t *testing.T) {
 	admin := env.setupAdmin(t)
 	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
 	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	env.plex.SignInAs("friend")
 	connectPlex(t, anna)
 
 	p := startPIN(t, boris)
@@ -505,9 +547,284 @@ func TestMediaNeedsSignIn(t *testing.T) {
 		{http.MethodGet, "/api/me/media"},
 		{http.MethodPost, "/api/me/media/plex/pin"},
 		{http.MethodPost, "/api/me/media/plex/pin/x"},
+		{http.MethodPost, "/api/me/media/plex/pin/x/profile"},
 		{http.MethodPost, "/api/me/media/accounts/1/refresh"},
 		{http.MethodDelete, "/api/me/media/accounts/1"},
 	} {
 		expectError(t, c.do(t, r.method, r.path, nil), http.StatusUnauthorized, "unauthenticated")
+	}
+}
+
+// plexStored fails when a table of the database holds one of the tokens in
+// the clear.
+func plexStored(t *testing.T, env *testEnv, tokens ...string) {
+	t.Helper()
+	for _, table := range []string{"media_accounts", "media_servers", "media_server_access", "media_libraries", "media_library_access",
+		"app_settings", "notifications"} {
+		rows, err := env.db.Query(`SELECT * FROM ` + table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols, _ := rows.Columns()
+		for rows.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				t.Fatal(err)
+			}
+			for _, v := range vals {
+				text, _ := v.(string)
+				for _, tok := range tokens {
+					if strings.Contains(text, tok) {
+						t.Fatalf("%s holds a plain token", table)
+					}
+				}
+			}
+		}
+		rows.Close()
+	}
+}
+
+func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+
+	// The owner of the Plex Home enters Anna's code: Anna sees the profiles.
+	p := startPIN(t, anna)
+	s := checkPIN(t, anna, p.ID)
+	want := []plexProfileBody{
+		{ID: plexfake.OwnerID, Name: "Owner", Admin: true},
+		{ID: plexfake.KidID, Name: "Kid", Managed: true},
+		{ID: plexfake.TeenID, Name: "Teen", Managed: true, Protected: true},
+	}
+	if s.State != "choose_profile" || len(s.Profiles) != len(want) {
+		t.Fatalf("profiles: %+v", s)
+	}
+	for i := range want {
+		if s.Profiles[i] != want[i] {
+			t.Fatalf("profile %d: %+v, want %+v", i, s.Profiles[i], want[i])
+		}
+	}
+	// Asked again, the same list comes from memory: plex.tv isn't asked.
+	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+		t.Errorf("plex.tv asked: %s", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+		return true
+	})
+	if again := checkPIN(t, anna, p.ID); again.State != "choose_profile" || len(again.Profiles) != 3 {
+		t.Fatalf("again: %+v", again)
+	}
+	env.setPlexHook(nil)
+	// Nothing is stored before the choice: not the account, not its token.
+	var n int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_accounts`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("accounts before the choice: %d %v", n, err)
+	}
+
+	// A profile that isn't in the list, and a body without one.
+	expectError(t, chooseProfile(t, anna, p.ID, 42, nil), http.StatusNotFound, "plex_profile_not_found")
+	e := expectValidation(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p.ID+"/profile", map[string]any{}))
+	if e["profileId"] != "required" {
+		t.Fatalf("no profile: %+v", e)
+	}
+
+	// Anna is the managed Kid: no PIN, the profile's own token is stored.
+	resp := chooseProfile(t, anna, p.ID, plexfake.KidID, nil)
+	expectStatus(t, resp, http.StatusOK)
+	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.State != "linked" || s.AccountID == nil {
+		t.Fatalf("kid: %+v %v", s, err)
+	}
+	expectError(t, chooseProfile(t, anna, p.ID, plexfake.KidID, nil), http.StatusNotFound, "pin_not_found")
+	a := myMedia(t, anna)
+	if len(a) != 1 || a[0].Name != "Kid" || len(a[0].Servers) != 1 {
+		t.Fatalf("kid's account: %+v", a)
+	}
+	// The owner's server, with what the Kid can open there.
+	if sv := a[0].Servers[0]; sv.Name != "Example Home" || sv.Owned || sv.Error != nil || libraryTitles(sv) != "Family Movies/movie" {
+		t.Fatalf("kid's server: %+v", sv)
+	}
+	var sealed string
+	if err := env.db.QueryRow(`SELECT token_sealed FROM media_accounts WHERE id = ?`, *s.AccountID).Scan(&sealed); err != nil {
+		t.Fatal(err)
+	}
+	if tok, err := env.box.Open(sealed); err != nil || tok != plexfake.KidToken {
+		t.Fatalf("the profile's own token is kept: %v", err)
+	}
+	// The owner's token is nowhere: not in the database (not even sealed),
+	// not in the server's log.
+	var external string
+	if err := env.db.QueryRow(`SELECT external_id FROM media_accounts`).Scan(&external); err != nil || external != strconv.Itoa(plexfake.KidID) {
+		t.Fatalf("external id: %q %v", external, err)
+	}
+	plexStored(t, env, plexSecrets()...)
+	rows, err := env.db.Query(`SELECT token_sealed FROM media_accounts UNION ALL SELECT COALESCE(token_sealed, '') FROM media_server_access`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		if v == "" {
+			continue
+		}
+		if tok, err := env.box.Open(v); err != nil || tok == plexfake.OwnerToken {
+			t.Fatalf("the owner's token is stored: %v", err)
+		}
+	}
+	rows.Close()
+	for _, tok := range plexSecrets() {
+		if strings.Contains(env.logs.String(), tok) {
+			t.Fatal("a Plex token is in the log")
+		}
+	}
+	if !strings.Contains(env.logs.String(), "plex account connected") {
+		t.Fatalf("log: %s", env.logs.String())
+	}
+}
+
+func TestPlexHomeProfileWithAPIN(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	p := startPIN(t, anna)
+	if s := checkPIN(t, anna, p.ID); s.State != "choose_profile" {
+		t.Fatalf("check: %+v", s)
+	}
+	// Without the PIN, plex.tv isn't asked.
+	e := expectValidation(t, chooseProfile(t, anna, p.ID, plexfake.TeenID, nil))
+	if e["pin"] != "required" {
+		t.Fatalf("no PIN: %+v", e)
+	}
+	empty := ""
+	if e = expectValidation(t, chooseProfile(t, anna, p.ID, plexfake.TeenID, &empty)); e["pin"] != "required" {
+		t.Fatalf("empty PIN: %+v", e)
+	}
+	// A wrong PIN: plex.tv refuses the switch; the user may try again.
+	wrong := strings.Map(func(r rune) rune { return '0' + (r-'0'+1)%10 }, plexfake.TeenPIN)
+	if e = expectValidation(t, chooseProfile(t, anna, p.ID, plexfake.TeenID, &wrong)); e["pin"] != "invalid" {
+		t.Fatalf("wrong PIN: %+v", e)
+	}
+	if got := myMedia(t, anna); len(got) != 0 {
+		t.Fatalf("after a wrong PIN: %+v", got)
+	}
+	right := plexfake.TeenPIN
+	resp := chooseProfile(t, anna, p.ID, plexfake.TeenID, &right)
+	expectStatus(t, resp, http.StatusOK)
+	readMediaBody(t, resp)
+	a := myMedia(t, anna)
+	if len(a) != 1 || a[0].Name != "Teen" || len(a[0].Servers) != 1 || libraryTitles(a[0].Servers[0]) != "Movies/movie, TV Shows/show" {
+		t.Fatalf("teen's account: %+v", a)
+	}
+	plexStored(t, env, plexSecrets()...)
+}
+
+func TestPlexHomeProfileBelongsToOneUser(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	connectPlexProfile(t, anna, plexfake.KidID)
+
+	// The owner enters Boris's code; Boris picks the Kid too.
+	p := startPIN(t, boris)
+	if s := checkPIN(t, boris, p.ID); s.State != "choose_profile" {
+		t.Fatalf("check: %+v", s)
+	}
+	resp := chooseProfile(t, boris, p.ID, plexfake.KidID, nil)
+	expectError(t, resp, http.StatusConflict, "plex_account_taken")
+	if got := myMedia(t, boris); len(got) != 0 {
+		t.Fatalf("boris: %+v", got)
+	}
+	// The sign-in is over (the owner's token forgotten): Boris starts again.
+	expectError(t, chooseProfile(t, boris, p.ID, plexfake.OwnerID, nil), http.StatusNotFound, "pin_not_found")
+	// Another profile of the same Home is his to take.
+	if id := connectPlexProfile(t, boris, plexfake.OwnerID); id == 0 {
+		t.Fatal("owner's profile")
+	}
+	if got := myMedia(t, anna); len(got) != 1 || got[0].Name != "Kid" {
+		t.Fatalf("anna keeps the Kid: %+v", got)
+	}
+}
+
+func TestPlexProfileNeedsAChoiceToMake(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	p := startPIN(t, anna)
+	// Before the code was entered there is nothing to choose.
+	expectError(t, chooseProfile(t, anna, p.ID, plexfake.KidID, nil), http.StatusNotFound, "plex_profile_not_found")
+	if s := checkPIN(t, anna, p.ID); s.State != "choose_profile" {
+		t.Fatalf("check: %+v", s)
+	}
+	// Someone else's sign-in.
+	expectError(t, chooseProfile(t, boris, p.ID, plexfake.KidID, nil), http.StatusNotFound, "pin_not_found")
+	// The choice waits a few minutes at most: then the token is forgotten.
+	env.advance(11 * time.Minute)
+	expectError(t, chooseProfile(t, anna, p.ID, plexfake.KidID, nil), http.StatusGone, "pin_expired")
+	// A new sign-in forgets the old one.
+	p1 := startPIN(t, anna)
+	p2 := startPIN(t, anna)
+	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p1.ID, nil), http.StatusNotFound, "pin_not_found")
+	if s := checkPIN(t, anna, p2.ID); s.State != "choose_profile" {
+		t.Fatalf("new sign-in: %+v", s)
+	}
+	// Only the fields the request knows.
+	expectError(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p2.ID+"/profile", map[string]any{"profileId": plexfake.KidID, "unexpected": true}), http.StatusBadRequest, "bad_request")
+}
+
+// A sign-in replaced while its check still asks plex.tv for the Plex Home
+// can't be used when that check ends.
+func TestPlexSignInReplacedWhileItIsChecked(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	p1 := startPIN(t, anna)
+	plex := env.plex.Handler()
+	asking, goOn := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/plextv/api/home/users" {
+			once.Do(func() { close(asking); <-goOn })
+		}
+		plex.ServeHTTP(w, r)
+		return true
+	})
+	defer env.setPlexHook(nil)
+	checked := make(chan *http.Response)
+	go func() { checked <- anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p1.ID, nil) }()
+	<-asking
+	p2 := startPIN(t, anna)
+	close(goOn)
+	expectError(t, <-checked, http.StatusNotFound, "pin_not_found")
+	expectError(t, chooseProfile(t, anna, p1.ID, plexfake.KidID, nil), http.StatusNotFound, "pin_not_found")
+	if s := checkPIN(t, anna, p2.ID); s.State != "choose_profile" {
+		t.Fatalf("new sign-in: %+v", s)
+	}
+}
+
+func TestAdministratorsPlexLinksAreGone(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	for _, r := range []struct{ method, path string }{
+		{http.MethodGet, "/api/admin/media/servers"},
+		{http.MethodPost, "/api/admin/media/servers/1/sync"},
+		{http.MethodPut, "/api/admin/media/servers/1/accounts/1"},
+		{http.MethodDelete, "/api/admin/media/servers/1/accounts/1"},
+		{http.MethodGet, "/api/admin/media/unmatched"},
+		{http.MethodPost, "/api/me/media/accounts/1/accept"},
+		{http.MethodPost, "/api/me/media/accounts/1/decline"},
+	} {
+		resp := admin.do(t, r.method, r.path, nil)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s: %d", r.method, r.path, resp.StatusCode)
+		}
+		resp.Body.Close()
 	}
 }

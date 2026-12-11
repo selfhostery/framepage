@@ -43,11 +43,11 @@ A person with a sign-in to Framepage.
 _Avoid_: account, member
 
 **Media account**:
-An account on a media service, such as a plex.tv account. **Plex account** is one on Plex.
+An account on a media service, such as a plex.tv account. **Plex account** is one on Plex; a profile of a **Plex Home** (a household's shared Plex account with one profile per person, some managed and some with a PIN) counts as a Plex account of its own.
 _Avoid_: user (for the media side)
 
 **Media account link**:
-The tie between one User and one Media account that lets Framepage read that account's watch history. It is either an **own link**, made by the User signing in to the service, or an **administrator's link**, made by an administrator and active only once the User accepts the offer.
+The tie between one User and one Media account that lets Framepage read that account's watch history, made by the User: a code entered on plex.tv/link by whoever is signed in to the right Plex account (the User, or the owner of their Plex Home), then the User's own profile when the Plex Home has several. One Media account has at most one link.
 _Avoid_: connection, binding, "link" on its own
 
 ### Media servers
@@ -75,7 +75,7 @@ _Avoid_: orphan, linked, mapped
 ### Suggestions
 
 **Sync**:
-Framepage reading a Media server: its libraries, and what each linked Media account watched, started and rated (an administrator's link gives finished Plays only, no Playback position or Plex rating). The screen where the results are reviewed is the **Sync screen**.
+Framepage reading a Media server: its libraries, and what each linked Media account watched, started and rated. The screen where the results are reviewed is the **Sync screen**.
 _Avoid_: import, refresh (that word belongs to the catalog)
 
 **Suggestion**:
@@ -83,7 +83,7 @@ One proposed change to My list based on what a User watched or rated on a Media 
 _Avoid_: recommendation, proposal
 
 **Bell**:
-The counter in the interface that gathers what waits for the User's decision, such as Suggestions and an administrator's link offer.
+The counter in the interface that gathers what waits for the User's decision, such as Suggestions and problems with a Media server that last.
 _Avoid_: notifications (a separate item kept for the User)
 
 **Sync screen**:

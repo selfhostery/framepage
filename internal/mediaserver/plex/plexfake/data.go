@@ -15,9 +15,17 @@ var (
 	// FriendToken is the plex.tv token of a friend: the home server is
 	// shared with them, and they own the other server.
 	FriendToken = fakeToken("friend")
-	// KidToken is the token of a managed user of the owner's Plex Home
-	// (SwitchHomeUser gives it). plex.tv knows it; the servers don't.
-	KidToken = fakeToken("kid")
+	// KidToken is the plex.tv token of a managed user of the owner's Plex
+	// Home without a PIN (the switch to the profile gives it), and
+	// KidHomeToken their access token for the home server (Family Movies).
+	KidToken     = fakeToken("kid")
+	KidHomeToken = fakeToken("kid on home server")
+	// TeenToken is the plex.tv token of a managed user of the owner's Plex
+	// Home whose profile has a PIN (TeenPIN), and TeenHomeToken their access
+	// token for the home server (Movies and TV Shows).
+	TeenToken     = fakeToken("teen")
+	TeenHomeToken = fakeToken("teen on home server")
+	TeenPIN       = fakePIN("teen")
 	// FriendHomeToken is the friend's access token for the home server.
 	FriendHomeToken = fakeToken("friend on home server")
 	// OwnerOtherToken is the owner's access token for the friend's server.
@@ -27,6 +35,16 @@ var (
 	HomeMachineID  = fakeID("home server")
 	OtherMachineID = fakeID("other server")
 )
+
+// fakePIN is a Plex Home PIN: four digits.
+func fakePIN(phrase string) string {
+	d := sha256.Sum256([]byte("framepage fake plex home pin: " + phrase))
+	b := make([]byte, 4)
+	for i := range b {
+		b[i] = '0' + d[i]%10
+	}
+	return string(b)
+}
 
 // Plex tokens are 20 characters.
 func fakeToken(phrase string) string {
@@ -44,6 +62,7 @@ const (
 	OwnerID  = 31337001
 	FriendID = 31337002
 	KidID    = 31337003
+	TeenID   = 31337004
 )
 
 // The servers, as the paths they are served under (/plex/home, /plex/other).

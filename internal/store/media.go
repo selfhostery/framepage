@@ -15,8 +15,8 @@ import (
 // (docs/media-servers.md). Tokens come in and go out only sealed
 // (internal/secret); the store never sees one in the clear.
 
-// ErrMediaAccountTaken: the media account is already linked to another
-// Framepage user by their own sign-in.
+// ErrMediaAccountTaken: the media account (a Plex account or Plex Home
+// profile) is already connected to another Framepage user.
 var ErrMediaAccountTaken = errors.New("store: the media account belongs to another user")
 
 const settingPlexClientID = "plex_client_id"
@@ -38,7 +38,7 @@ func (s *Store) PlexClientID(ctx context.Context) (string, error) {
 	return v, err
 }
 
-// MediaLink is a user's own sign-in to a media account.
+// MediaLink is a user's sign-in to a media account.
 type MediaLink struct {
 	UserID      int64
 	Kind        string // "plex"
@@ -48,29 +48,22 @@ type MediaLink struct {
 	At          time.Time
 }
 
-// SaveMediaLink links the account to the user (a self link, accepted at
-// once), or renews the sign-in of an account the user already linked: a new
-// token and no error. An account another user linked by signing in is
-// ErrMediaAccountTaken; one an administrator offered to someone becomes this
-// user's own link. It answers the account's id.
+// SaveMediaLink connects the account to the user, or renews the sign-in of
+// an account the user already connected: a new token and no error. An
+// account another user connected is ErrMediaAccountTaken. It answers the
+// account's id.
 func (s *Store) SaveMediaLink(ctx context.Context, l MediaLink) (int64, error) {
 	at := formatTime(l.At)
 	// One statement, so the write lock is taken at once: the WHERE keeps
-	// another user's own link as it is (no row comes back then).
+	// another user's account as it is (no row comes back then). A new
+	// sign-in of the same user's account keeps what was read.
 	var id int64
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO media_accounts (kind, external_id, name, user_id, link, link_state, decided_at, token_sealed, error, created_at, first_read)
-		VALUES (?, ?, ?, ?, 'self', 'accepted', ?, ?, NULL, ?, 1)
+		INSERT INTO media_accounts (kind, external_id, name, user_id, linked_at, token_sealed, error, created_at, first_read)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1)
 		ON CONFLICT (kind, external_id) DO UPDATE SET
-			-- A new sign-in of the same user's link keeps what was read; a
-			-- link that becomes this user's starts with a first read.
-			first_read = CASE WHEN media_accounts.user_id IS excluded.user_id AND media_accounts.link = 'self'
-				THEN media_accounts.first_read ELSE 1 END,
-			name = excluded.name, user_id = excluded.user_id, link = 'self', link_state = 'accepted',
-			decided_at = CASE WHEN media_accounts.user_id = excluded.user_id AND media_accounts.link = 'self'
-				THEN media_accounts.decided_at ELSE excluded.decided_at END,
-			token_sealed = excluded.token_sealed, error = NULL
-		WHERE media_accounts.user_id IS NULL OR media_accounts.user_id = excluded.user_id OR media_accounts.link <> 'self'
+			name = excluded.name, token_sealed = excluded.token_sealed, error = NULL
+		WHERE media_accounts.user_id = excluded.user_id
 		RETURNING id`,
 		l.Kind, l.ExternalID, l.Name, l.UserID, at, l.TokenSealed, at).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -79,16 +72,16 @@ func (s *Store) SaveMediaLink(ctx context.Context, l MediaLink) (int64, error) {
 	return id, err
 }
 
-// MediaAccountToken is the sealed token of the user's own link.
-// ErrNotFound when the user has no such account or no token for it.
+// MediaAccountToken is the sealed token of the user's account.
+// ErrNotFound when the user has no such account.
 func (s *Store) MediaAccountToken(ctx context.Context, userID, accountID int64) (string, error) {
-	var tok sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT token_sealed FROM media_accounts WHERE id = ? AND user_id = ? AND link = 'self'`,
+	var tok string
+	err := s.db.QueryRowContext(ctx, `SELECT token_sealed FROM media_accounts WHERE id = ? AND user_id = ?`,
 		accountID, userID).Scan(&tok)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !tok.Valid) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
-	return tok.String, err
+	return tok, err
 }
 
 // SetMediaAccountError marks an account (error "" clears the mark), but only
@@ -109,9 +102,6 @@ type MediaLibrary struct {
 	// many movies or shows it has.
 	SyncedAt *time.Time
 	Items    int
-	// Unmatched is how many of them are not matched (the administrator's
-	// servers only).
-	Unmatched int
 }
 
 // MediaServerSeen is a server as an account sees it now.
@@ -246,7 +236,7 @@ func deleteUnusedMedia(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// DeleteMediaAccount disconnects the user's own link: the account goes with
+// DeleteMediaAccount disconnects the user's account: the account goes with
 // its tokens and its access to servers and libraries (the list, ratings and
 // plays stay). Servers and libraries no account can open any more go too.
 // ErrNotFound when the user has no such link.
@@ -256,7 +246,7 @@ func (s *Store) DeleteMediaAccount(ctx context.Context, userID, accountID int64)
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `DELETE FROM media_accounts WHERE id = ? AND user_id = ? AND link = 'self'`, accountID, userID)
+	res, err := tx.ExecContext(ctx, `DELETE FROM media_accounts WHERE id = ? AND user_id = ?`, accountID, userID)
 	if err != nil {
 		return err
 	}
@@ -269,14 +259,13 @@ func (s *Store) DeleteMediaAccount(ctx context.Context, userID, accountID int64)
 	return tx.Commit()
 }
 
-// MediaAccount is a user's link to a media account, with what it sees.
+// MediaAccount is a user's media account, with what it sees.
 type MediaAccount struct {
-	ID        int64
-	Kind      string
-	Name      string
-	Link      string // "self" or "admin"
-	State     string // "offered", "accepted", "declined"
-	DecidedAt *time.Time
+	ID       int64
+	Kind     string
+	Name     string
+	LinkedAt time.Time
+	// CheckedAt: when its servers were last read; nil: never.
 	CheckedAt *time.Time
 	SyncedAt  *time.Time // the end of the last sync; nil: never
 	// FirstRead: the account is being read for the first time (its
@@ -285,40 +274,7 @@ type MediaAccount struct {
 	Error      string
 	Servers    []MediaServer
 	ExternalID string
-	// Paused: an accepted administrator's link that can't be read now, and
-	// why (PausedOwnerDisconnected, PausedOwnerUnavailable); "" otherwise.
-	Paused string
-	// LinkedUsers: for the user's own link, how many other users read an
-	// accepted administrator's link through a server it owns (they stop
-	// when it is disconnected).
-	LinkedUsers int
 }
-
-// Why an administrator's link is paused.
-const (
-	// PausedOwnerDisconnected: the server's owner disconnected their Plex in
-	// Framepage; the link resumes when they connect the same account again.
-	PausedOwnerDisconnected = "owner_disconnected"
-	// PausedOwnerUnavailable: the owner's Plex can't be read now (plex.tv
-	// refused its sign-in, or the owner is blocked).
-	PausedOwnerUnavailable = "owner_unavailable"
-)
-
-// pausedSQL is why the administrator's link a is paused, empty when it isn't.
-const pausedSQL = `CASE WHEN a.link <> 'admin' OR a.link_state <> 'accepted' THEN ''
-	WHEN EXISTS (SELECT 1 FROM media_server_access px JOIN media_servers psv ON psv.id = px.server_id
-		WHERE px.account_id = a.id AND psv.owner_account_id IS NULL) THEN '` + PausedOwnerDisconnected + `'
-	WHEN EXISTS (SELECT 1 FROM media_server_access px JOIN media_servers psv ON psv.id = px.server_id
-		JOIN media_accounts poa ON poa.id = psv.owner_account_id JOIN users pou ON pou.id = poa.user_id
-		WHERE px.account_id = a.id AND NOT (poa.link = 'self' AND poa.link_state = 'accepted' AND poa.token_sealed IS NOT NULL
-			AND poa.error IS NULL AND pou.blocked_at IS NULL)) THEN '` + PausedOwnerUnavailable + `'
-	ELSE '' END`
-
-// linkedUsersSQL counts the other users, not blocked, whose accepted
-// administrator's links are on servers the account a owns.
-const linkedUsersSQL = `(SELECT COUNT(DISTINCT l.user_id) FROM media_servers lsv
-	JOIN media_server_access lx ON lx.server_id = lsv.id JOIN media_accounts l ON l.id = lx.account_id JOIN users lu ON lu.id = l.user_id
-	WHERE lsv.owner_account_id = a.id AND l.link = 'admin' AND l.link_state = 'accepted' AND l.user_id IS NOT a.user_id AND lu.blocked_at IS NULL)`
 
 // MediaServer is a server as one account sees it.
 type MediaServer struct {
@@ -336,13 +292,13 @@ type MediaServer struct {
 	Libraries []MediaLibrary
 }
 
-// MediaAccounts lists the user's links, each with the servers and libraries
+// MediaAccounts lists the user's accounts, each with the servers and libraries
 // it can open, in a stable order (accounts as linked, servers and libraries
 // by name). Nothing secret comes out.
 func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.kind, a.external_id, a.name, a.link, a.link_state, a.decided_at, a.checked_at, a.synced_at, a.first_read = 1,
-			COALESCE(a.error, ''), `+pausedSQL+`, `+linkedUsersSQL+`
+		SELECT a.id, a.kind, a.external_id, a.name, a.linked_at, a.checked_at, a.synced_at, a.first_read = 1,
+			COALESCE(a.error, '')
 		FROM media_accounts a WHERE a.user_id = ? ORDER BY a.id`, userID)
 	if err != nil {
 		return nil, err
@@ -350,12 +306,13 @@ func (s *Store) MediaAccounts(ctx context.Context, userID int64) ([]MediaAccount
 	var out []MediaAccount
 	for rows.Next() {
 		var a MediaAccount
-		var decided, checked, synced sql.NullString
-		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &a.Link, &a.State, &decided, &checked, &synced, &a.FirstRead, &a.Error, &a.Paused, &a.LinkedUsers); err != nil {
+		var linked string
+		var checked, synced sql.NullString
+		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &linked, &checked, &synced, &a.FirstRead, &a.Error); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if a.DecidedAt, err = parseNullTime(decided); err != nil {
+		if a.LinkedAt, err = parseTime(linked); err != nil {
 			rows.Close()
 			return nil, err
 		}

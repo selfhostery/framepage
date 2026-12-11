@@ -19,7 +19,6 @@ import { SeriesPage } from './pages/SeriesPage'
 import { ApiSettings, MediaSettings, PreferencesSection, ProfileSection, SecuritySettings, SettingsPage } from './pages/SettingsPage'
 import { SetupPage } from './pages/SetupPage'
 import { UsersPage } from './pages/UsersPage'
-import { AdminMediaPage } from './pages/AdminMediaPage'
 import { UnmatchedMediaPage } from './pages/UnmatchedMediaPage'
 import { SyncPage } from './pages/SyncPage'
 import { Splash } from './pages/Splash'
@@ -29,7 +28,7 @@ import { Splash } from './pages/Splash'
  * - server without accounts → first-run setup (whatever the URL);
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
- * - signed in → the app (/settings and its sections for everyone, /server, /catalog, /users and /media-servers only for administrators).
+ * - signed in → the app (/settings and its sections for everyone, /server, /catalog and /users only for administrators).
  */
 export function App() {
   const setup = useSetupStatus()
@@ -87,8 +86,6 @@ export function App() {
         {user?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
         {user?.role === 'admin' && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
         {user?.role === 'admin' && <Route path="users" element={<UsersPage me={user} />} />}
-        {user?.role === 'admin' && <Route path="media-servers" element={<AdminMediaPage />} />}
-        {user?.role === 'admin' && <Route path="media-servers/unmatched" element={<UnmatchedMediaPage admin />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
