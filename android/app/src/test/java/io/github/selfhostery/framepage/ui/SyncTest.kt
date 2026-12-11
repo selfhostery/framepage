@@ -241,6 +241,8 @@ class SyncTest : AppTestBase() {
         waitForText("Inception (2010)")
         assertFalse(exists("Dark (2017)"))
         assertFalse(exists("All"))
+        // The filters come with the servers, read after the suggestions.
+        waitForDescription("Plex library: All Plex libraries")
         compose.onNodeWithContentDescription("Plex library: All Plex libraries").performClick()
         choose("Movies")
         assertFalse(exists("TV Shows"))
