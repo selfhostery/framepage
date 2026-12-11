@@ -37,6 +37,9 @@ A user's own titles of every type, with their statuses and ratings; each user ha
 **Library entry**:
 A user's own data about a title from the catalog: its status and the user's rating. A library is made of library entries.
 
+**Rating**:
+The mark out of 10 that a user gives a title
+
 ### Accounts
 
 **Account**:
@@ -58,48 +61,6 @@ An account on a media service such as Plex
 
 **Media server item**:
 A movie, a series or an episode on a media server
-
-### Suggestions
-
-**Sync**:
-Framepage reading a media server: its libraries, and what each linked media server account watched, started and rated. The screen where the results are reviewed is the **Sync screen**.
-
-**Suggestion**:
-One proposed change to the library based on what a user watched or rated on a media server: add a title, change its status, tick episodes or copy a rating. The user accepts or declines it.
-
-**Bell**:
-The counter in the interface that gathers what waits for the user's decision, such as suggestions and problems with a media server that last
-
-**Sync screen**:
-The screen where the user ticks which suggestions to accept
-
-### Ratings
-
-**Rating**:
-The mark out of 10 that a user gives a title in Framepage. It is kept in the library entry; a library entry with the status Plan to watch has none.
-
-**Plex rating**:
-The mark a user gave the same title in Plex. Framepage shows it and can offer it as a suggestion, but it never becomes the rating by itself.
-
-**TMDB rating**:
-The average mark a title has on TMDB, with its number of votes. It does not depend on the user.
-
-### Series
-
-**Season**:
-A numbered part of a series. **Specials** is the extra season 0 with bonus episodes; it does not count towards progress.
-
-**Episode**:
-One installment of a season
-
-**Aired episode**:
-An episode that has already come out. Progress counts only these; an episode that has not come out is "not aired yet".
-
-**Watched episode**:
-An episode the user has ticked as watched
-
-**Progress**:
-How many of a series' aired episodes the user has watched
 
 ### Statuses
 
@@ -163,7 +124,7 @@ One viewing of a title or an episode on a media server, with its date and server
 All the plays of a user on the media servers their linked media server accounts can open
 
 **Playback position**:
-The point where a user stopped a title or an episode on a media server, shown as a percentage and a time. It is not progress, which belongs to a series in the library.
+The point where a user stopped a title or an episode on a media server, shown as a percentage and a time.
 
 **On your server**:
 The mark on a title that it is on a media server one of the user's media server accounts can open. The library can be filtered by it.
