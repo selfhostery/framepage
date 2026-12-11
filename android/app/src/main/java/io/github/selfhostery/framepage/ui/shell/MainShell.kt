@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -33,8 +35,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -59,6 +63,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.ServerAddress
@@ -66,7 +71,12 @@ import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.ComingLater
 import io.github.selfhostery.framepage.ui.common.Logo
 import io.github.selfhostery.framepage.ui.library.LibraryScreen
+import io.github.selfhostery.framepage.ui.movie.MovieScreen
+import io.github.selfhostery.framepage.ui.movie.MovieViewModel
+import io.github.selfhostery.framepage.ui.search.SearchScreen
+import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.settings.SettingsScreen
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -78,17 +88,24 @@ import kotlinx.serialization.Serializable
 
 @Serializable object SettingsRoute
 
-@Serializable data class MovieRoute(val id: String)
+/** A movie's page; [importing]: opened from TMDB's results, so the first open may wait for its import. */
+@Serializable data class MovieRoute(val id: String, val title: String? = null, val importing: Boolean = false)
+
+/** A series' page: part 3 of the plan, a placeholder until then. */
+@Serializable data class SeriesRoute(val id: String)
 
 /** What the screens inside the shell may ask of it. */
 class ShellActions(
     val openMenu: () -> Unit,
     val chooseSection: (LibrarySection) -> Unit,
-    val openMovie: (String) -> Unit,
+    private val openMovieRoute: (MovieRoute) -> Unit,
+    val openSeries: (String) -> Unit,
     val openSearch: () -> Unit,
     /** "Manga" or "Books": not there yet. */
     val comingLater: (String) -> Unit,
-)
+) {
+    fun openMovie(id: String, title: String? = null, importing: Boolean = false) = openMovieRoute(MovieRoute(id, title, importing))
+}
 
 val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
 
@@ -116,6 +133,20 @@ fun MainShell() {
 
     LaunchedEffect(drawer.currentValue) { if (drawer.currentValue == DrawerValue.Open) vm.refreshCounts() }
 
+    // The app's messages (added, removed with Undo, why a change failed): the newest replaces the one shown.
+    LaunchedEffect(Unit) {
+        container.messages.messages.collectLatest { m ->
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = m.text(resources),
+                actionLabel = m.actionLabel?.let(resources::getString),
+                withDismissAction = m.onAction != null,
+                duration = if (m.onAction != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) m.onAction?.invoke()
+        }
+    }
+
     fun goTo(route: Any) {
         nav.navigate(route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -137,7 +168,8 @@ fun MainShell() {
                 vm.chooseSection(s)
                 goTo(LibraryRoute)
             },
-            openMovie = { id -> nav.navigate(MovieRoute(id)) },
+            openMovieRoute = { route -> nav.navigate(route) },
+            openSeries = { id -> nav.navigate(SeriesRoute(id)) },
             openSearch = { goTo(SearchRoute) },
             comingLater = comingLater,
         )
@@ -192,9 +224,33 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
     NavHost(nav, startDestination = LibraryRoute, modifier = modifier) {
         composable<HomeRoute> { StubScreen(stringResource(R.string.nav_home)) }
         composable<LibraryRoute> { LibraryScreen() }
-        composable<SearchRoute> { StubScreen(stringResource(R.string.nav_search)) }
+        composable<SearchRoute> {
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                SearchViewModel(container.api, container.session, container.network, container.language, container.messages, container.listChanges)
+            }
+            SearchScreen(vm)
+        }
         composable<SettingsRoute> { SettingsScreen() }
-        composable<MovieRoute> { StubScreen("") }
+        composable<MovieRoute> { entry ->
+            val route = entry.toRoute<MovieRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                MovieViewModel(
+                    route.id, container.api, container.session, container.network, container.language,
+                    container.messages, container.listChanges, container.appScope,
+                )
+            }
+            MovieScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
+        }
+        composable<SeriesRoute> {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                IconButton(onClick = { nav.popBackStack() }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                }
+                ComingLater()
+            }
+        }
     }
 }
 

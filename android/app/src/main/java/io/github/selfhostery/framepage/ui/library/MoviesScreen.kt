@@ -1,5 +1,6 @@
 package io.github.selfhostery.framepage.ui.library
 
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
@@ -72,7 +71,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.ApiFailure
@@ -81,10 +79,12 @@ import io.github.selfhostery.framepage.data.api.MovieListItem
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.MessageState
+import io.github.selfhostery.framepage.ui.common.PosterImage
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.theme.LocalExtraColors
 
 val MOVIE_STATUSES = listOf("planning", "watching", "completed", "dropped")
+val SERIES_STATUSES = listOf("planning", "watching", "paused", "completed", "dropped")
 val KINDS = listOf("live_action", "animation", "anime", "documentary")
 val SORTS = listOf("added", "title", "year", "rating")
 val SERVER_FILTERS = listOf("any", "yes", "no")
@@ -290,26 +290,7 @@ private fun MovieCard(movie: MovieListItem, onClick: () -> Unit) {
 private fun stringResourceText(id: Int, vararg args: Any): String = stringResource(id, *args)
 
 @Composable
-private fun Poster(movie: MovieListItem) {
-    val container = LocalAppContainer.current
-    val session by container.session.state.collectAsStateWithLifecycle()
-    val shape = RoundedCornerShape(10.dp)
-    val modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
-    val server = session.server
-    if (movie.posterPath.isNotEmpty() && server != null) {
-        AsyncImage(
-            model = server.resolve("api/images/w342${movie.posterPath}")?.toString(),
-            imageLoader = container.imageLoader,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
-    } else {
-        Box(modifier.padding(8.dp), contentAlignment = Alignment.BottomStart) {
-            Text(movie.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
-        }
-    }
-}
+private fun Poster(movie: MovieListItem) = PosterImage(movie.posterPath, movie.title)
 
 @Composable
 fun StatusPill(status: String) {
@@ -391,16 +372,18 @@ fun Option(label: String, sub: String?, selected: Boolean, onClick: () -> Unit) 
     )
 }
 
+fun statusRes(status: String): Int = when (status) {
+    "planning" -> R.string.status_planning
+    "watching" -> R.string.status_watching
+    "completed" -> R.string.status_completed
+    "dropped" -> R.string.status_dropped
+    else -> R.string.status_paused
+}
+
 @Composable
-fun statusLabel(status: String): String = stringResource(
-    when (status) {
-        "planning" -> R.string.status_planning
-        "watching" -> R.string.status_watching
-        "completed" -> R.string.status_completed
-        "dropped" -> R.string.status_dropped
-        else -> R.string.status_paused
-    },
-)
+fun statusLabel(status: String): String = stringResource(statusRes(status))
+
+fun statusText(res: Resources, status: String): String = res.getString(statusRes(status))
 
 @Composable
 fun kindLabel(kind: String): String = stringResource(

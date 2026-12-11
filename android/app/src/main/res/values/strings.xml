@@ -105,12 +105,123 @@
     <string name="on_server">on your server</string>
     <string name="my_rating">my rating %1$s</string>
     <string name="list_empty_title">Your list is empty</string>
-    <string name="list_empty_text">Add movies on the website for now, then pull down here to see them.</string>
+    <string name="list_empty_text">Find movies in Search and add them to your list; they show up here.</string>
     <string name="list_nothing">Nothing here yet</string>
     <string name="list_nothing_text">No movies match these filters.</string>
     <string name="kind_empty">Nothing of this kind in your list yet.</string>
     <string name="server_nothing">Nothing here for this server filter.</string>
     <string name="show_all">Show all</string>
+
+    <!-- Changes that failed -->
+    <string name="action_offline">No connection. Nothing was changed.</string>
+    <string name="action_unreachable">Can’t reach %1$s. Nothing was changed.</string>
+    <string name="error_tmdb_unavailable">Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.</string>
+    <string name="error_not_set_up">Movies can’t be loaded: the server isn’t set up for that yet. Tell the server’s administrator.</string>
+    <string name="error_movie_not_found">There is no such movie.</string>
+    <string name="error_series_not_found">There is no such series.</string>
+    <string name="error_not_in_list">This movie is no longer in your list.</string>
+
+    <!-- Search -->
+    <string name="search_hint">Find a movie or series…</string>
+    <string name="search_label">Search movies and series</string>
+    <string name="search_clear">Clear the search</string>
+    <string name="search_type">What to search</string>
+    <string name="search_all">All</string>
+    <string name="search_movies">Movies</string>
+    <string name="search_series">Series</string>
+    <string name="search_start_title">Search movies and series</string>
+    <string name="search_start_text">Your server’s catalog first, then TMDB. Add a title with a status right from the results.</string>
+    <string name="search_in_catalog">In the catalog</string>
+    <string name="search_from_tmdb">From TMDB</string>
+    <string name="search_searching">Searching…</string>
+    <string name="search_nothing_title">Nothing found</string>
+    <string name="search_nothing_text">Try another spelling, or the original title.</string>
+    <string name="search_partial">Not everything could be searched right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.</string>
+    <string name="search_no_key_admin">Only the catalog is searched: no TMDB key is set, so movies and series that aren’t in the catalog yet can’t be found. Add the key in the server settings on the website.</string>
+    <string name="badge_movie">Movie</string>
+    <string name="badge_series">Series</string>
+    <string name="add">Add</string>
+    <string name="add_named">Add %1$s to my list</string>
+    <string name="adding">Adding…</string>
+    <string name="add_to_list">Add to my list</string>
+    <string name="added">“%1$s” added to your list: %2$s</string>
+
+    <!-- The movie page -->
+    <string name="back">Back</string>
+    <string name="more_options">More options</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="importing_title">Getting “%1$s” from TMDB…</string>
+    <string name="importing_text">The first time anyone on your server opens it. Next time it opens at once.</string>
+    <string name="movie_loading">Loading the movie…</string>
+    <string name="runtime">%1$dh %2$dm</string>
+    <string name="mine">Mine</string>
+    <string name="status">Status</string>
+    <string name="history_open">Expanded</string>
+    <string name="history_closed">Collapsed</string>
+    <string name="status_change">Status: %1$s. Change</string>
+    <string name="my_rating_label">My rating</string>
+    <string name="rating_clear">Clear</string>
+    <string name="rate_after_watching">You can rate it once you’ve watched it.</string>
+    <string name="rating_value">%1$s out of 10</string>
+    <string name="no_rating">No rating</string>
+    <string name="planning_question">Remove your rating?</string>
+    <string name="planning_explain">“%1$s” will move to Plan to watch, and your rating of %2$s will be removed.</string>
+    <string name="planning_confirm">Remove rating</string>
+    <string name="added_on">Added on %1$s</string>
+    <string name="remove_from_list">Remove from my list</string>
+    <string name="removed">“%1$s” removed from your list</string>
+    <string name="undo">Undo</string>
+    <string name="already_in_list">“%1$s” is already in your list.</string>
+    <string name="undo_failed">“%1$s” was not restored. %2$s</string>
+    <string name="not_in_list">This movie isn’t in your list.</string>
+    <string name="on_your_server">On your server</string>
+    <string name="on_server_open">On your server: %1$s. Opens in Plex</string>
+    <string name="plex_rating">Plex ★ %1$s</string>
+    <string name="plex_rating_desc">Your rating in Plex: %1$s (%2$s)</string>
+    <string name="plex_progress">In Plex: %1$d%% · stopped at %2$s of %3$s</string>
+    <string name="plex_rewatching">Rewatching in Plex: %1$d%% · stopped at %2$s of %3$s</string>
+    <string name="plex_progress_label">Progress in Plex</string>
+    <string name="watched_on">Watched %1$s on %2$s</string>
+    <plurals name="watch_times">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d times</item>
+    </plurals>
+    <plurals name="watch_earlier">
+        <item quantity="one">and %d earlier play</item>
+        <item quantity="other">and %d earlier plays</item>
+    </plurals>
+    <string name="watch_play">%1$s · %2$s</string>
+    <string name="suggest_from">From Plex</string>
+    <string name="suggest_watched_add">You watched it on %1$s. Add it as %2$s?</string>
+    <string name="suggest_started_add">You started it on %1$s. Add it as %2$s?</string>
+    <string name="suggest_change">%1$s → %2$s?</string>
+    <string name="suggest_rating_copy">In Plex you rated it %1$s. Copy?</string>
+    <string name="suggest_rating_update">In Plex you rated it %1$s, here %2$s. Update yours?</string>
+    <string name="suggest_rating_remove">Removed in Plex. Remove your rating here too?</string>
+    <string name="suggest_rating_waits">A rating needs a status other than Plan to watch.</string>
+    <string name="suggest_accept">Accept</string>
+    <string name="suggest_decline">No thanks</string>
+    <string name="suggest_accepted">Accepted.</string>
+    <string name="suggest_declined">Declined. It comes back only if something new happens in Plex.</string>
+    <string name="suggest_changed">The suggestion changed meanwhile. Have another look.</string>
+    <string name="ratings_label">Ratings</string>
+    <plurals name="votes">
+        <item quantity="one">%s vote</item>
+        <item quantity="other">%s votes</item>
+    </plurals>
+    <string name="ratings_critics">critics</string>
+    <string name="ratings_audience">audience</string>
+    <string name="ratings_users">users</string>
+    <string name="overview">Overview</string>
+    <string name="cast">Cast</string>
+    <string name="facts">Facts</string>
+    <string name="release_date">Release date</string>
+    <string name="countries">Countries</string>
+    <string name="original_language">Original language</string>
+    <string name="studios">Studios</string>
+    <string name="budget">Budget</string>
+    <string name="box_office">Box office</string>
+    <string name="data_from_tmdb">Data from TMDB.</string>
 
     <!-- Settings -->
     <string name="settings_preferences">Preferences</string>
