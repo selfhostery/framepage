@@ -2750,7 +2750,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: episode_not_found, message: no such episode } }
         "422":
-          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`) (`validation_failed`)."
+          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2784,6 +2784,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: episode_not_found, message: no such episode } }
+        "422": { $ref: "#/components/responses/TypeNotTracked" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/series/{id}/seasons/{number}/watched:
@@ -2835,7 +2836,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: season_not_found, message: no such season } }
         "422":
-          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`) (`validation_failed`)."
+          description: "The episode hasn't aired yet, or the season has no aired episode (`episode`: `not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2869,6 +2870,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: season_not_found, message: no such season } }
+        "422": { $ref: "#/components/responses/TypeNotTracked" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/series/{id}/watched-up-to:
@@ -2930,7 +2932,7 @@ paths:
               example: { error: { code: episode_not_found, message: no such episode } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`season` or `episode` is missing (`required`) or not a number of the right range (`invalid`), or the episode hasn't aired yet (`episode`: `not_allowed`) (`validation_failed`)."
+          description: "`season` or `episode` is missing (`required`) or not a number of the right range (`invalid`), or the episode hasn't aired yet (`episode`: `not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3299,7 +3301,7 @@ paths:
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`id` or `status` is missing (`required`), `id` is not an id or `status` is not a status of the title's type (`invalid`) (`validation_failed`)."
+          description: "`id` or `status` is missing (`required`), `id` is not an id or `status` is not a status of the title's type (`invalid`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3359,7 +3361,7 @@ paths:
             status, or `null`). `rating`: `invalid` (not a number from 0.5 to 10 in steps
             of 0.5), or `not_allowed` (the movie is, or would become,
             `planning`: a movie the user only plans to watch has no rating).
-            `body`: `required` (no field was sent).
+            `body`: `required` (no field was sent). `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3390,6 +3392,7 @@ paths:
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/NotInList" }
         "415": { $ref: "#/components/responses/JSONRequired" }
+        "422": { $ref: "#/components/responses/TypeNotTracked" }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/list/{id}/restore:
@@ -3442,7 +3445,7 @@ paths:
               example: { error: { code: already_in_list, message: this movie is already in your list } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `rating` is given with the status `planning` (`not_allowed`) (`validation_failed`)."
+          description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `rating` is given with the status `planning` (`not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3571,7 +3574,7 @@ paths:
         "404": { $ref: "#/components/responses/NotInList" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`path` is missing (`required`) or not a poster file name (`invalid`) (`validation_failed`)."
+          description: "`path` is missing (`required`) or not a poster file name (`invalid`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -5574,6 +5577,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: not_in_list, message: this movie is not in your list } }
+    TypeNotTracked:
+      description: "`type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationError" }
+          example: { error: { code: validation_failed, message: some fields are invalid, fields: { type: not_allowed } } }
     TMDBKeyMissing:
       description: "The server has no TMDB key (`tmdb_key_missing`); the administrator adds it in the server settings."
       content:

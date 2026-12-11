@@ -239,7 +239,8 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
  * The series page's action bar on a phone: the status, the next episode's
  * tick and the trailer, fixed above the bottom navigation bar (like the movie's).
  */
-export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlayTrailer: () => void }) {
+/** With `tracked` false (series turned off in Settings → Tracking) it holds only the trailer. */
+export function SeriesBar({ series: s, onPlayTrailer, tracked = true }: { series: Series; onPlayTrailer: () => void; tracked?: boolean }) {
   const { t } = useTranslation()
   const bar = useRef<HTMLDivElement>(null)
   const code = useCode()
@@ -267,8 +268,8 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
       aria-label={t('series.mySeries')}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
-      {s.entry ? <BarStatus series={s} entry={s.entry} /> : <BarAdd series={s} />}
-      {n && s.entry && (
+      {!tracked ? <span className="flex-1" /> : s.entry ? <BarStatus series={s} entry={s.entry} /> : <BarAdd series={s} />}
+      {tracked && n && s.entry && (
         <Button disabled={next.pending} onClick={() => next.mark(n)} className="min-h-11 shrink-0 gap-1.5">
           <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />
           {t('series.markNext', { code: code(n) })}

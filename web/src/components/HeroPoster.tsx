@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMe } from '../api/auth'
+import { tracks, useMe } from '../api/auth'
 import { useSetPoster, useUndoPoster, type Movie } from '../api/catalog'
 import type { Language } from '../i18n'
 import { errorMessage } from '../lib/errors'
@@ -19,9 +19,11 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
-  const id = m.entry ? m.id : undefined
+  const me = useMe().data
+  // A personal poster is part of the list's entry: not while movies are turned off.
+  const id = m.entry && me && tracks(me, 'movie') ? m.id : undefined
   const set = useSetPoster(id)
-  const userId = useMe().data?.id ?? 0
+  const userId = me?.id ?? 0
   const [viewer, setViewer] = useState(false)
   const [picker, setPicker] = useState(false)
   // Read in the save's continuation, which outlives the render it started in.

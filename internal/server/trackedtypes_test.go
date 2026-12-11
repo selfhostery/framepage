@@ -170,6 +170,57 @@ func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
 	}
 }
 
+// A title of a type the user turned off still opens, with what the list has
+// of it, but nothing of the list changes for it: adding, the status and the
+// rating, removing and restoring, the poster, ticks. On again, it all works.
+func TestTrackedTypesRefuseListChanges(t *testing.T) {
+	_, _, user := movieEnv(t)
+	sev := seriesPid(95396)
+	getSeries(t, user, sev, "en")
+	getSeries(t, user, seriesPid(456), "en")
+	expectStatus(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": sev, "status": "watching"}), http.StatusCreated)
+	addToList(t, user, 157336, "watching", http.StatusCreated)
+
+	setTracked(t, user, "movie")
+	refused := []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPost, "/api/list", map[string]any{"id": seriesPid(456), "status": "planning"}},
+		{http.MethodPatch, "/api/list/" + sev, map[string]any{"status": "completed"}},
+		{http.MethodPatch, "/api/list/" + sev, map[string]any{"rating": 8}},
+		{http.MethodDelete, "/api/list/" + sev, nil},
+		{http.MethodPost, "/api/list/" + sev + "/restore", map[string]any{"status": "watching"}},
+		{http.MethodPut, "/api/list/" + sev + "/poster", map[string]any{"path": nil}},
+		{http.MethodPut, "/api/series/" + sev + "/seasons/1/episodes/1/watched", nil},
+		{http.MethodPut, "/api/series/" + sev + "/seasons/1/watched", nil},
+		{http.MethodDelete, "/api/series/" + sev + "/seasons/1/watched", nil},
+		{http.MethodPost, "/api/series/" + sev + "/watched-up-to", map[string]any{"season": 1, "episode": 2}},
+	}
+	for _, c := range refused {
+		if e := expectValidation(t, user.do(t, c.method, c.path, c.body)); e["type"] != "not_allowed" {
+			t.Fatalf("%s %s: %+v", c.method, c.path, e)
+		}
+	}
+	// The page still opens, with the entry as it was.
+	resp := user.do(t, http.MethodGet, "/api/series/"+sev, nil)
+	expectStatus(t, resp, http.StatusOK)
+	var page struct {
+		Entry *struct{ Status string } `json:"entry"`
+	}
+	decode(t, resp, &page)
+	if page.Entry == nil || page.Entry.Status != "watching" {
+		t.Fatalf("the series page: %+v", page.Entry)
+	}
+	// Movies are tracked: their list changes as before.
+	expectStatus(t, user.do(t, http.MethodPatch, "/api/list/"+pidOf(157336), map[string]any{"rating": 9}), http.StatusOK)
+
+	setTracked(t, user, "movie", "series")
+	expectStatus(t, user.do(t, http.MethodPatch, "/api/list/"+sev, map[string]any{"rating": 8}), http.StatusOK)
+	expectStatus(t, user.do(t, http.MethodPut, "/api/series/"+sev+"/seasons/1/episodes/1/watched", nil), http.StatusOK)
+	expectStatus(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": seriesPid(456), "status": "planning"}), http.StatusCreated)
+}
+
 // Plex's suggestions of a type the user turned off are not listed, counted
 // or answered, and the bell doesn't count them; they wait for the type to
 // come back.

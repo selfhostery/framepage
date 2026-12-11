@@ -6,6 +6,8 @@ import { Check, ChevronLeft, MoreVertical, X } from 'lucide-react'
 import { imageUrl, isMovieId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { browseOrder, hasAired, seasonLabel, useSeason, useSeries, useWatch, type Episode, type Season, type Series, type WatchTarget } from '../api/series'
+import { tracks, useUser } from '../api/auth'
+import { NotTrackedNote } from '../components/NotTrackedNote'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
 import { ShortPlexProgress } from '../components/WatchBits'
@@ -53,6 +55,8 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const offer = useOfferWatched(s.id, s.title)
   const offerWatching = useOfferWatching(s.id, s.title)
   const [open, setOpen] = useState<Episode | null>(null)
+  // Series turned off (Settings → Tracking): the episodes without their ticks.
+  const tracked = tracks(useUser(), 'series')
   const aired = season.episodes.filter((e) => hasAired(e.airDate))
   const allWatched = aired.length > 0 && aired.every((e) => e.watchedAt)
   const name = seasonLabel(t, season)
@@ -92,7 +96,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
               </div>
             </div>
           )}
-          {aired.length > 0 && (
+          {tracked && aired.length > 0 && (
             <Button
               variant={allWatched ? 'secondary' : 'primary'}
               disabled={watch.isPending || stale}
@@ -122,6 +126,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
         ))}
       </nav>
 
+      {!tracked && <NotTrackedNote type="series" />}
       <FormError>{watch.error ? seriesErrorMessage(t, watch.error) : null}</FormError>
       {season.overview && <p className="max-w-prose text-sm text-muted">{season.overview}</p>}
       {season.episodes.length === 0 ? (
@@ -129,7 +134,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
       ) : (
         <ol aria-label={name} className={cn('flex flex-col', stale && 'opacity-60')}>
           {season.episodes.map((e) => (
-            <EpisodeRow key={e.number} season={season} episode={e} busy={watch.isPending || stale} onOpen={() => setOpen(e)} onMark={mark} />
+            <EpisodeRow key={e.number} season={season} episode={e} busy={watch.isPending || stale} onOpen={() => setOpen(e)} onMark={tracked ? mark : undefined} />
           ))}
         </ol>
       )}
@@ -140,7 +145,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
           // The open episode as the season has it now, so its tick follows the list.
           episode={season.episodes.find((e) => e.number === open.number) ?? open}
           error={watch.error ? seriesErrorMessage(t, watch.error) : null}
-          onMark={mark}
+          onMark={tracked ? mark : undefined}
           onClose={() => setOpen(null)}
         />
       )}
@@ -161,7 +166,8 @@ function useEpisodeText(season: Season, e: Episode) {
   return { code, name, aired, when, kind }
 }
 
-function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Season; episode: Episode; busy: boolean; onOpen: () => void; onMark: Mark }) {
+/** Without onMark (series not tracked) the row has no tick and no menu. */
+function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Season; episode: Episode; busy: boolean; onOpen: () => void; onMark?: Mark }) {
   const { t } = useTranslation()
   const x = useEpisodeText(season, e)
   const still = imageUrl(e.stillPath, 'w342')
@@ -182,53 +188,55 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
         {e.overview && <span className="mt-1.5 line-clamp-2 hidden max-w-prose text-[13px] text-muted min-[600px]:block">{e.overview}</span>}
         <ShortPlexProgress progress={e.serverProgress} />
       </button>
-      <div className="flex flex-col items-center gap-0.5">
-        <button
-          type="button"
-          aria-pressed={watched}
-          aria-label={t('series.tick', { code: x.code })}
-          disabled={!x.aired || busy}
-          onClick={() => onMark({ kind: 'episode', season: season.number, episode: e.number }, !watched)}
-          className={cn(
-            'grid size-11 place-items-center rounded-full border-2 transition-colors motion-reduce:transition-none',
-            watched ? 'border-status-done bg-status-done text-brand' : 'border-line text-muted hover:border-status-watch hover:text-status-watch',
-            !x.aired && 'border-dashed opacity-45',
-          )}
-        >
-          <Check aria-hidden="true" strokeWidth={2.5} className="size-5" />
-        </button>
-        {x.aired && season.number > 0 && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild disabled={busy}>
-              <button ref={more} type="button" aria-label={t('series.moreFor', { code: x.code })} className="grid h-9 w-11 place-items-center rounded-lg text-muted hover:bg-raised">
-                <MoreVertical aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                align="end"
-                sideOffset={4}
-                // "Watched up to here" disables the button while it is saved, so Radix can't give the focus back to it.
-                onCloseAutoFocus={(ev) => {
-                  ev.preventDefault()
-                  returnFocus(more.current)
-                }}
-                className="z-50 min-w-52 rounded-xl border border-line bg-overlay p-1.5 text-text shadow-xl"
-              >
-                <DropdownMenu.Item onSelect={onOpen} className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset">
-                  {t('series.episodeDetails')}
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onSelect={() => onMark({ kind: 'upTo', season: season.number, episode: e.number }, true)}
-                  className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset"
+      {onMark && (
+        <div className="flex flex-col items-center gap-0.5">
+          <button
+            type="button"
+            aria-pressed={watched}
+            aria-label={t('series.tick', { code: x.code })}
+            disabled={!x.aired || busy}
+            onClick={() => onMark({ kind: 'episode', season: season.number, episode: e.number }, !watched)}
+            className={cn(
+              'grid size-11 place-items-center rounded-full border-2 transition-colors motion-reduce:transition-none',
+              watched ? 'border-status-done bg-status-done text-brand' : 'border-line text-muted hover:border-status-watch hover:text-status-watch',
+              !x.aired && 'border-dashed opacity-45',
+            )}
+          >
+            <Check aria-hidden="true" strokeWidth={2.5} className="size-5" />
+          </button>
+          {x.aired && season.number > 0 && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild disabled={busy}>
+                <button ref={more} type="button" aria-label={t('series.moreFor', { code: x.code })} className="grid h-9 w-11 place-items-center rounded-lg text-muted hover:bg-raised">
+                  <MoreVertical aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="end"
+                  sideOffset={4}
+                  // "Watched up to here" disables the button while it is saved, so Radix can't give the focus back to it.
+                  onCloseAutoFocus={(ev) => {
+                    ev.preventDefault()
+                    returnFocus(more.current)
+                  }}
+                  className="z-50 min-w-52 rounded-xl border border-line bg-overlay p-1.5 text-text shadow-xl"
                 >
-                  {t('series.watchedUpTo')}
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        )}
-      </div>
+                  <DropdownMenu.Item onSelect={onOpen} className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset">
+                    {t('series.episodeDetails')}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={() => onMark({ kind: 'upTo', season: season.number, episode: e.number }, true)}
+                    className="flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-raised data-highlighted:ring-2 data-highlighted:ring-focus data-highlighted:ring-inset"
+                  >
+                    {t('series.watchedUpTo')}
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          )}
+        </div>
+      )}
     </li>
   )
 }
@@ -250,7 +258,7 @@ function EpisodeSheet({
   episode: Episode
   /** A failed tick: the page behind the sheet can't be read while it is open. */
   error: string | null
-  onMark: Mark
+  onMark?: Mark
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -294,7 +302,7 @@ function EpisodeSheet({
               </p>
             )}
             <FormError>{error}</FormError>
-            {x.aired && (
+            {onMark && x.aired && (
               <div className="flex flex-wrap gap-2">
                 <Button variant={watched ? 'secondary' : 'primary'} onClick={() => onMark({ kind: 'episode', season: season.number, episode: e.number }, !watched)}>
                   <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />

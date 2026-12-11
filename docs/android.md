@@ -36,6 +36,7 @@ The server keeps the user's **tracked types** (GLOSSARY.md): `trackedTypes` and 
 - **Search:** with one type left there is no choice of type, and `type` is never a type that is off (the server answers `422` `not_allowed`; `all` already searches only the tracked types).
 - **Home:** Continue watching asks only the lists of the tracked types (`GET /api/list?type=…` of a type that is off is `422` `not_allowed`).
 - **Lists:** the same for Library → Movies and TV Series.
+- **A title's page:** it still opens for a type that is off, but without Mine: adding, the status, the rating, ticks and an own poster are refused (`422` `type: not_allowed`); the website shows "You don't track series. Turn them on in Settings → Tracking" in its place.
 - **The question and the setting:** an account with `trackedTypesChosen` false (a new one) should be asked first, as on the website, or sent there; Settings may offer the same switches, or link to the website's Tracking section like the other pages the app doesn't have.
 
 ## Plan

@@ -976,6 +976,9 @@ export const en = {
   'tracking.offSeries': 'Series are turned off',
   'tracking.offText': 'Your list is kept. Turn them on in Settings → Tracking to see it again.',
   'tracking.offAction': 'Open Tracking settings',
+  'tracking.notTrackedMovies': "You don't track movies.",
+  'tracking.notTrackedSeries': "You don't track series.",
+  'tracking.turnOn': 'Turn them on in Settings → Tracking',
   'search.placeholderMovies': 'Find a movie…',
   'search.placeholderSeries': 'Find a series…',
 } as const

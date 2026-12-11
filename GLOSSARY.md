@@ -33,7 +33,7 @@ The first screen of the app: what the user is in the middle of. Today it holds o
 The part of Home with the titles whose status is Watching, a series with its next episode. Books and manga would get a Continue reading of their own.
 
 **Tracked types**:
-The types of titles a user follows, chosen in Settings → Tracking and asked once at the start. A type that is not tracked is hidden from the navigation, search, Home, suggestions, the bell and the AI assistants' tools, but none of the user's data is deleted. At least one type is always tracked, and a type added later starts not tracked. The administrator's catalog screens ignore it.
+The types of titles a user follows, chosen in Settings → Tracking and asked once at the start. A type that is not tracked is hidden from the navigation, search, Home, suggestions, the bell and the AI assistants' tools, and can't be added or changed in My list, but none of the user's data is deleted. Titles themselves still open for everyone. At least one type is always tracked, and a type added later starts not tracked. The administrator's catalog screens ignore it.
 
 **List entry**:
 A user's own data about a title from the catalog: its status and the user's rating. My list is made of list entries.

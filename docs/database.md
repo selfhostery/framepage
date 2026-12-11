@@ -473,7 +473,7 @@ Example rows:
 
 ### `user_tracked_types` — the types each user tracks
 
-Added in `0031_tracked_types.sql` (GLOSSARY.md, *Tracked types*). A row per type of titles the user tracks; a type without a row is turned off for that user: the server leaves it out of their searches (`type=all`), refuses their list and search of it (`not_allowed`), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
+Added in `0031_tracked_types.sql` (GLOSSARY.md, *Tracked types*). A row per type of titles the user tracks; a type without a row is turned off for that user: the server leaves it out of their searches (`type=all`), refuses their list and search of it and any change to their list entries of it (`not_allowed`), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
 
 A new account gets `movie` and `series` from the trigger `users_track_default` (`AFTER INSERT ON users`), whichever way it is made; a type added to the `CHECK` later is not in the trigger, so it starts turned off for everyone. The accounts that existed before `0031` got both types and `tracked_types_chosen` = 1.
 

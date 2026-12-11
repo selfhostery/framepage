@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { seriesPath, movieId, type AccountKey } from './env'
+import { moviePath, seriesPath, movieId, type AccountKey } from './env'
 import { signInAs } from './fixtures'
 
 // The tracked types: "What do you want to track?" before anything else for an
@@ -132,6 +132,22 @@ test('series turned off leave the menu, the search and Home, and come back with 
   await page.getByRole('link', { name: 'Open Tracking settings' }).click()
   await expect(page).toHaveURL('/settings/tracking')
 
+  // A series' own page still opens, without Mine: the list can't change for it.
+  await page.goto(seriesPath(SEVERANCE))
+  await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
+  await expect(page.getByText("You don't track series.")).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^S\d+ E\d+ watched$/ })).toHaveCount(0)
+  await page.goto(seriesPath(SEVERANCE) + '/seasons/1')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Season 1')
+  await expect(page.getByRole('button', { name: 'Watched: S1 E1' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Mark season watched' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Turn them on in Settings → Tracking' }).click()
+  await expect(page).toHaveURL('/settings/tracking')
+  // The server refuses it as well.
+  const tick = await page.request.put(`/api${seriesPath(SEVERANCE)}/seasons/1/episodes/1/watched`, { headers: JSON_HEADERS })
+  expect(tick.status()).toBe(422)
+
   // On again: everything is there.
   await box(page, 'TV Series').check()
   await expect(tracking(page).getByRole('status')).toHaveText('✓ Saved')
@@ -158,6 +174,15 @@ test('movies turned off leave the menu and Home; their address says so', async (
   await expect(watching.getByRole('list', { name: 'Movies' })).toHaveCount(0)
   await page.goto('/movies')
   await expect(page.getByRole('heading', { level: 1, name: 'Movies are turned off' })).toBeVisible()
+
+  // A movie's page without Mine and without a poster of one's own; adding is refused.
+  await page.goto(moviePath(INTERSTELLAR))
+  await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
+  await expect(page.getByText("You don't track movies.")).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change poster' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
+  const adding = await page.request.post('/api/list', { data: { id: movieId(27205), status: 'planning' }, headers: JSON_HEADERS })
+  expect(adding.status()).toBe(422)
 })
 
 test('the last type stays on, in the settings and on the server', async ({ page }) => {
@@ -197,6 +222,10 @@ test('on a phone: Tracking in the list of settings, and the bottom bar without t
   const bar = page.getByRole('navigation', { name: 'Quick navigation' })
   await expect(bar.getByRole('link')).toHaveText(['Home', 'Movies'])
   await expect(bar.getByRole('button')).toHaveText(['Search', 'Menu'])
+  // A series' page has no list controls in its bar now.
+  await page.goto(seriesPath(SEVERANCE))
+  await expect(page.getByText("You don't track series.")).toBeVisible()
+  await expect(page.getByRole('toolbar', { name: 'My series' }).getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
   await bar.getByRole('button', { name: 'Menu' }).click()
   const drawer = page.getByRole('dialog', { name: 'Menu' })
   await expect(drawer.getByRole('link', { name: 'TV Series' })).toHaveCount(0)

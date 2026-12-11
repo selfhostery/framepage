@@ -1063,6 +1063,9 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'tracking.offSeries': 'Сериалы выключены',
   'tracking.offText': 'Ваш список сохранён. Включите их в Настройки → Отслеживание, чтобы снова его видеть.',
   'tracking.offAction': 'Открыть настройки отслеживания',
+  'tracking.notTrackedMovies': 'Вы не отслеживаете фильмы.',
+  'tracking.notTrackedSeries': 'Вы не отслеживаете сериалы.',
+  'tracking.turnOn': 'Включить в Настройки → Отслеживание',
   'search.placeholderMovies': 'Найти фильм…',
   'search.placeholderSeries': 'Найти сериал…',
 }

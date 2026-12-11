@@ -576,6 +576,9 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
+	if !trackedOr422(w, u, req.ID) {
+		return
+	}
 	e, t, created, err := s.movies.Add(r.Context(), u.ID, req.ID, req.Status)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):

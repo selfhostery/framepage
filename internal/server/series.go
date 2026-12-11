@@ -309,6 +309,9 @@ type watchResultJSON struct {
 // writeWatch marks or unmarks the target and answers with the result.
 func (s *server) writeWatch(w http.ResponseWriter, r *http.Request, tgt catalog.WatchTarget, watched bool) {
 	u, _ := currentUser(r)
+	if !trackedOr422(w, u, r.PathValue("id")) {
+		return
+	}
 	res, err := s.movies.SetWatched(r.Context(), u.ID, r.PathValue("id"), tgt, watched)
 	switch {
 	case errors.Is(err, catalog.ErrNoSeason):

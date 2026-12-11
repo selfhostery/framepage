@@ -63,6 +63,9 @@ func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
 // No TMDB call.
 func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
+	if !trackedOr422(w, u, r.PathValue("id")) {
+		return
+	}
 	titleID, ok := s.titleIDParam(w, r)
 	if !ok {
 		return

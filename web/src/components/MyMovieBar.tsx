@@ -23,7 +23,8 @@ import { FormError } from './ui/FormError'
  * that is not: "Add to my list". It sits in the document's body (a portal), outside
  * the page's layout.
  */
-export function MyMovieBar({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTrailer: () => void }) {
+// With `tracked` false (movies turned off in Settings → Tracking) it holds only the trailer.
+export function MyMovieBar({ movie: m, onPlayTrailer, tracked = true }: { movie: Movie; onPlayTrailer: () => void; tracked?: boolean }) {
   const { t } = useTranslation()
   // While the bar is on screen, notifications (Toast) rise above it, by its real
   // height (it grows when it shows an error).
@@ -50,7 +51,7 @@ export function MyMovieBar({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTr
       aria-label={t('movie.myMovie')}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
-      {m.entry ? <EntryControls key={m.id} entry={m.entry} movie={m} /> : <AddControls movie={m} />}
+      {!tracked ? <span className="flex-1" /> : m.entry ? <EntryControls key={m.id} entry={m.entry} movie={m} /> : <AddControls movie={m} />}
       {m.trailer && <TrailerButton onClick={onPlayTrailer} />}
     </div>,
     document.body,
