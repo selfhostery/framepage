@@ -157,9 +157,9 @@ private fun BellItems(bell: Bell, close: () -> Unit) {
     }
     for (n in bell.notifications) {
         if (n.kind !in PROBLEMS) continue
-        val server = container.session.state.value.server
         Problem(n) {
             close()
+            val server = container.session.state.value.server
             if (server != null) container.browser.open(context, server.resolve("settings/media").toString())
         }
     }
