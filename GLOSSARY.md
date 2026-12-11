@@ -5,7 +5,7 @@ A self-hosted tracker of what you watch and read: each user keeps a private list
 ## Language
 
 **Title**:
-Anything a user can track: a movie, a series, a manga or a book. Title is the common word for all of them.
+Anything a user can track: a movie, a series, a manga or a book. **Title** is the common word for all of them.
 
 ### Catalog
 
