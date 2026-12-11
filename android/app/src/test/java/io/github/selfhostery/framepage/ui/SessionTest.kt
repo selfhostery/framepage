@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -72,7 +73,7 @@ class SessionTest : AppTestBase() {
         val token = app.container.session.state.value.token
         tab("Menu").performClick()
         waitForText("Settings").performClick()
-        waitForText("From ${ServerAddress.display(fake.url)} on this phone").performClick()
+        waitForText("From ${ServerAddress.display(fake.url)} on this phone").performScrollTo().performClick()
 
         waitForText("Sign out?")
         lastOf("Sign out").performClick()
@@ -92,7 +93,7 @@ class SessionTest : AppTestBase() {
         launchSignedIn(anna)
         tab("Menu").performClick()
         waitForText("Settings").performClick()
-        waitForText("on this phone", substring = true).performClick()
+        waitForText("on this phone", substring = true).performScrollTo().performClick()
         waitForText("Sign out?")
         app.serverDown = true
         app.network.online = false

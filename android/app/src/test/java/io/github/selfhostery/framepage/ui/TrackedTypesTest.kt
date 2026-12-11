@@ -52,7 +52,8 @@ class TrackedTypesTest : AppTestBase() {
         waitForText("Manga")
         assertFalse(exists("TV Series"))
         waitForText("6")
-        node("Movies").performClick()
+        // The menu's items, like the bottom bar's, are tabs.
+        tab("Movies").performClick()
         waitForDescription("Arrival", substring = true)
         compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
         waitForText("Books")
@@ -115,6 +116,7 @@ class TrackedTypesTest : AppTestBase() {
     fun aMovieOfATypeTurnedOffOpensWithoutMine() {
         signedIn()
         tab("Library").performClick()
+        waitForDescription("Arrival", substring = true)
         compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
         waitForText("Mine")
         val user = app.container.session.state.value.user!!
@@ -151,14 +153,16 @@ class TrackedTypesTest : AppTestBase() {
         waitForText("Settings").performClick()
         waitForText("Tracking")
         box("TV Series").performScrollTo().performClick()
-        waitFor("series turned off", 5_000) { anna.trackedTypes == listOf("movie") }
+        waitFor("series turned off", 5_000) { app.container.session.state.value.user!!.trackedTypes == listOf("movie") }
+        assertEquals(listOf("movie"), anna.trackedTypes)
         box("Movies").performScrollTo().assertIsNotEnabled()
 
         // Home follows: only the movies.
         tab("Home").performClick()
         waitForDescription("Oppenheimer", substring = true)
-        compose.waitForIdle()
-        assertFalse(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Dark,", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        waitFor("the series gone from Home", 5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Dark,", substring = true)).fetchSemanticsNodes().isEmpty()
+        }
 
         tab("Menu").performClick()
         waitForText("Settings").performClick()

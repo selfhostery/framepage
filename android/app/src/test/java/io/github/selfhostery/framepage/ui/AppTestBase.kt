@@ -105,6 +105,9 @@ abstract class AppTestBase {
     /** An item of the bottom bar (the closed menu has some of the same words). */
     fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 
+    /** A button with [label] (the closed menu and the bottom bar have some of the same words). */
+    fun button(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+
     /** A choice in a sheet, chosen by its click action (the sheet may still be sliding in). */
     fun choose(label: String) {
         waitFor("choice \"$label\"", 5_000) { compose.onAllNodes(option(label)).fetchSemanticsNodes().isNotEmpty() }

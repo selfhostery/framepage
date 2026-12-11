@@ -99,6 +99,7 @@ class HomeAndTrackingUnitTest {
         assertNull(vm.state.value.series)
         assertEquals(listOf("Oppenheimer"), vm.state.value.movies!!.list!!.items.map { it.title })
 
+        fake.accounts[0].trackedTypes = listOf("movie", "series")
         val user = c.session.state.value.user!!
         runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie", "series"))) }
         awaitUntil { vm.state.value.series?.list != null }

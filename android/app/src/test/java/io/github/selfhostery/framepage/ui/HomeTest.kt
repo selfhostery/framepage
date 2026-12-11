@@ -68,6 +68,8 @@ class HomeTest : AppTestBase() {
     @Test
     fun theNextEpisodeIsTickedWithUndo() {
         FakeFramepage.addSampleSeries(fake)
+        // Severance is one episode further, so Dark has the only "Mark S1 E1 watched".
+        fake.watchedEpisodes += "s2/1/1"
         signedIn()
         waitForDescription("Dark, S1 E1 · Episode name 1-1, 0 of 6 episodes · 6 left")
         compose.onNodeWithContentDescription("Mark S1 E1 watched").performClick()
@@ -107,7 +109,7 @@ class HomeTest : AppTestBase() {
         node("Open in browser").performClick()
         assertTrue(app.browser.opened.last(), app.browser.opened.last().endsWith("/settings/media"))
 
-        node("Search").performClick()
+        button("Search").performClick()
         waitForText("Your server’s catalog first, then TMDB.", substring = true)
     }
 
@@ -128,7 +130,7 @@ class HomeTest : AppTestBase() {
         fake.movies.replaceAll { if (it.status == "watching") it.copy(status = "paused") else it }
         signedIn()
         waitForText("Nothing in progress.", substring = true)
-        node("TV Series").performClick()
+        button("TV Series").performClick()
         waitForDescription("Dark, Paused", substring = true)
     }
 
