@@ -43,18 +43,68 @@ data class MovieListItem(
     val year: Int? = null,
     val posterPath: String = "",
     val entry: Entry,
-    val kinds: List<String> = emptyList(),
+    val categories: List<String> = emptyList(),
     val onServer: Boolean = false,
 )
 
 @Serializable
 data class MovieList(
     val items: List<MovieListItem>,
-    val total: Int,
-    val hasServers: Boolean,
-    val counts: Map<String, Int>,
-    val kindCounts: Map<String, Int>,
+    override val total: Int,
+    override val hasServers: Boolean,
+    override val counts: Map<String, Int>,
+    override val categoryCounts: Map<String, Int>,
+) : ListCounts
+
+/** What a list's answer has besides its items: the counts of the filters. */
+interface ListCounts {
+    val total: Int
+    val hasServers: Boolean
+    val counts: Map<String, Int>
+    val categoryCounts: Map<String, Int>
+}
+
+/** The first aired regular episode the user hasn't watched. */
+@Serializable
+data class UpNext(
+    val season: Int,
+    val episode: Int,
+    val name: String? = null,
+    val airDate: String? = null,
+    val stillPath: String? = null,
 )
+
+/** The user's progress in a series: regular episodes only (Specials don't count). */
+@Serializable
+data class Progress(
+    val watched: Int = 0,
+    val aired: Int = 0,
+    val total: Int = 0,
+    val upNext: UpNext? = null,
+) {
+    val left: Int get() = (aired - watched).coerceAtLeast(0)
+}
+
+@Serializable
+data class SeriesListItem(
+    val id: String,
+    val title: String,
+    val year: Int? = null,
+    val posterPath: String = "",
+    val entry: Entry,
+    val categories: List<String> = emptyList(),
+    val onServer: Boolean = false,
+    val progress: Progress = Progress(),
+)
+
+@Serializable
+data class SeriesList(
+    val items: List<SeriesListItem>,
+    override val total: Int,
+    override val hasServers: Boolean,
+    override val counts: Map<String, Int>,
+    override val categoryCounts: Map<String, Int>,
+) : ListCounts
 
 /** Only the size of a list (`total`), for the counts in the menu. */
 @Serializable
@@ -104,7 +154,7 @@ data class Movie(
     val releaseDate: String? = null,
     val runtime: Int? = null,
     val genres: List<String> = emptyList(),
-    val kinds: List<String> = emptyList(),
+    val categories: List<String> = emptyList(),
     val countries: List<String> = emptyList(),
     val originalLanguage: String? = null,
     val budget: Long? = null,
@@ -223,3 +273,108 @@ data class ErrorDetail(
     val fields: Map<String, String> = emptyMap(),
     val retryAfter: Long? = null,
 )
+
+@Serializable
+data class SeriesCast(val person: Person, val character: String? = null, val episodes: Int? = null)
+
+@Serializable
+data class AgeRating(val country: String = "", val rating: String = "")
+
+@Serializable
+data class SeasonSummary(
+    val number: Int,
+    val name: String? = null,
+    val posterPath: String? = null,
+    val airDate: String? = null,
+    val episodeCount: Int = 0,
+    val watchedCount: Int = 0,
+)
+
+/** A series with its details (`GET /api/series/{id}`): the parts its page shows. */
+@Serializable
+data class Series(
+    val id: String,
+    val title: String,
+    val originalTitle: String = "",
+    val year: Int? = null,
+    val posterPath: String = "",
+    val backdropPath: String? = null,
+    val firstAirDate: String? = null,
+    val lastAirDate: String? = null,
+    val nextAirDate: String? = null,
+    val status: String? = null,
+    val seasonCount: Int = 0,
+    val episodeRuntime: Int? = null,
+    val genres: List<String> = emptyList(),
+    val categories: List<String> = emptyList(),
+    val countries: List<String> = emptyList(),
+    val originalLanguage: String? = null,
+    val networks: List<String> = emptyList(),
+    val companies: List<String> = emptyList(),
+    val ageRating: AgeRating? = null,
+    val overview: String? = null,
+    val voteAverage: Double? = null,
+    val voteCount: Long? = null,
+    val cast: List<SeriesCast> = emptyList(),
+    val makers: List<Maker> = emptyList(),
+    val seasons: List<SeasonSummary> = emptyList(),
+    val progress: Progress = Progress(),
+    val onServers: List<OnServer> = emptyList(),
+    val serverRating: ServerRating? = null,
+    val serverProgress: ServerProgress? = null,
+    val watches: Watches = Watches(),
+    val suggestions: List<Suggestion> = emptyList(),
+    val entry: Entry? = null,
+) {
+    val creators: List<String> get() = makers.filter { "Creator" in it.jobs }.map { it.person.name }
+
+    /** Ended or canceled: no new episodes are coming. */
+    val isOver: Boolean get() = status == "Ended" || status == "Canceled"
+}
+
+@Serializable
+data class SeriesRef(val id: String, val title: String)
+
+@Serializable
+data class Episode(
+    val number: Int,
+    val name: String? = null,
+    val overview: String? = null,
+    val airDate: String? = null,
+    val runtime: Int? = null,
+    val stillPath: String? = null,
+    val voteAverage: Double? = null,
+    val kind: String? = null,
+    val watchedAt: String? = null,
+    val serverProgress: ServerProgress? = null,
+)
+
+/** One season with its episodes (`GET /api/series/{id}/seasons/{n}`). */
+@Serializable
+data class Season(
+    val series: SeriesRef,
+    val number: Int,
+    val name: String? = null,
+    val posterPath: String? = null,
+    val airDate: String? = null,
+    val episodeCount: Int = 0,
+    val watchedCount: Int = 0,
+    val overview: String? = null,
+    val episodes: List<Episode> = emptyList(),
+)
+
+/**
+ * After marking or unmarking episodes: the entry (a mark may have added the
+ * series or moved it to Watching) and the progress. `allWatched` and
+ * `notAllWatched` ask the app to offer a status; the server never sets it.
+ */
+@Serializable
+data class WatchResult(
+    val entry: Entry? = null,
+    val progress: Progress = Progress(),
+    val allWatched: Boolean = false,
+    val notAllWatched: Boolean = false,
+)
+
+@Serializable
+data class WatchedUpTo(val season: Int, val episode: Int)

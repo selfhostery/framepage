@@ -77,13 +77,13 @@
     <string name="status_paused">На паузе</string>
     <string name="status_completed">Просмотрено</string>
     <string name="status_dropped">Брошено</string>
-    <string name="kind_label">Вид</string>
-    <string name="kind_filter">Фильтр по виду</string>
-    <string name="kind_all">Все</string>
-    <string name="kind_live_action">Игровое</string>
-    <string name="kind_animation">Мультфильм</string>
-    <string name="kind_anime">Аниме</string>
-    <string name="kind_documentary">Документальное</string>
+    <string name="category_label">Категория</string>
+    <string name="category_filter">Фильтр по категории</string>
+    <string name="category_all">Все</string>
+    <string name="category_live_action">Игровое</string>
+    <string name="category_animation">Мультфильм</string>
+    <string name="category_anime">Аниме</string>
+    <string name="category_documentary">Документальное</string>
     <plurals name="titles">
         <item quantity="one">%d название</item>
         <item quantity="few">%d названия</item>
@@ -105,7 +105,8 @@
     <string name="list_empty_text">Найдите фильмы в поиске и добавьте их в список — они появятся здесь.</string>
     <string name="list_nothing">Здесь пока ничего нет</string>
     <string name="list_nothing_text">Нет фильмов под эти фильтры.</string>
-    <string name="kind_empty">В списке пока нет ничего такого вида.</string>
+    <string name="series_nothing_text">Нет сериалов под эти фильтры.</string>
+    <string name="category_empty">В списке пока нет ничего из этой категории.</string>
     <string name="server_nothing">Ничего нет по этому фильтру сервера.</string>
     <string name="show_all">Показать все</string>
 
@@ -248,4 +249,108 @@
     <string name="sign_out_text">Вы выйдете из %1$s на этом телефоне. Ваш список останется на сервере.</string>
     <string name="settings_version">Framepage для Android %1$s</string>
     <string name="tmdb_attribution">Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.</string>
+
+    <!-- Series -->
+    <string name="close">Закрыть</string>
+    <string name="series_list_empty_title">Сериалов пока нет</string>
+    <string name="series_list_empty_text">Здесь появятся сериалы, которые вы добавили или начали смотреть, и серия, которую смотреть дальше.</string>
+    <string name="series_loading">Загружаем сериал…</string>
+    <string name="series_not_in_list">Этого сериала нет в вашем списке. Отметьте серию — и он добавится как «Смотрю».</string>
+    <string name="episode_code">С%1$d Э%2$d</string>
+    <string name="episode_n">Серия %1$d</string>
+    <string name="season_n">Сезон %1$d</string>
+    <string name="specials">Спецвыпуски</string>
+    <string name="seasons">Сезоны</string>
+    <string name="mark_episode_watched">Отметить %1$s</string>
+    <string name="episode_marked">%1$s просмотрена</string>
+    <string name="next_short">Дальше: %1$s</string>
+    <plurals name="episodes_left">
+        <item quantity="one">осталась %d</item>
+        <item quantity="few">осталось %d</item>
+        <item quantity="many">осталось %d</item>
+        <item quantity="other">осталось %d</item>
+    </plurals>
+    <string name="up_to_date">Вы посмотрели всё, что вышло.</string>
+    <string name="next_airs">Следующая серия выйдет %1$s.</string>
+    <string name="up_next">Дальше</string>
+    <plurals name="progress_episodes">
+        <item quantity="one">%1$d из %2$d серии</item>
+        <item quantity="few">%1$d из %2$d серий</item>
+        <item quantity="many">%1$d из %2$d серий</item>
+        <item quantity="other">%1$d из %2$d серии</item>
+    </plurals>
+    <string name="season_progress">Просмотрено %1$d из %2$d</string>
+    <plurals name="episodes_count">
+        <item quantity="one">%d серия</item>
+        <item quantity="few">%d серии</item>
+        <item quantity="many">%d серий</item>
+        <item quantity="other">%d серии</item>
+    </plurals>
+    <plurals name="seasons_count">
+        <item quantity="one">%d сезон</item>
+        <item quantity="few">%d сезона</item>
+        <item quantity="many">%d сезонов</item>
+        <item quantity="other">%d сезона</item>
+    </plurals>
+    <plurals name="still_to_air">
+        <item quantity="one">ещё %d выйдет</item>
+        <item quantity="few">ещё %d выйдут</item>
+        <item quantity="many">ещё %d выйдут</item>
+        <item quantity="other">ещё %d выйдут</item>
+    </plurals>
+    <string name="offer_watched">Все серии просмотрены. Отметить «%1$s» как просмотренный?</string>
+    <string name="offer_watched_action">Отметить просмотренным</string>
+    <string name="offer_watched_failed">«%1$s» не удалось отметить просмотренным. %2$s</string>
+    <string name="offer_watching">Не все серии просмотрены. Вернуть «%1$s» в «Смотрю»?</string>
+    <string name="offer_watching_action">Вернуть в «Смотрю»</string>
+    <string name="offer_watching_failed">«%1$s» не удалось вернуть в «Смотрю». %2$s</string>
+    <string name="unmark_failed">%1$s осталась отмеченной. %2$s</string>
+    <string name="mark_season">Отметить сезон</string>
+    <string name="unmark_season">Снять отметки сезона</string>
+    <string name="watched_up_to">Посмотрел до этой серии</string>
+    <string name="tick_episode">Просмотрена: %1$s</string>
+    <string name="airs_on">Выйдет %1$s</string>
+    <string name="not_aired">Ещё не вышла</string>
+    <string name="finale">Финал сезона</string>
+    <string name="mid_season">Финал полусезона</string>
+    <string name="minutes_short">%1$d мин</string>
+    <string name="more_for">Ещё для %1$s</string>
+    <string name="episode_details">О серии</string>
+    <string name="episode_mark">Отметить просмотренной</string>
+    <string name="episode_unmark">Снять отметку</string>
+    <string name="episode_watched_on">Просмотрена %1$s</string>
+    <string name="in_plex_percent">В Plex: %1$d%%</string>
+    <string name="tmdb_rating">TMDB %1$s</string>
+    <string name="no_episodes">В TMDB пока нет серий этого сезона.</string>
+    <string name="series_state">Статус</string>
+    <string name="series_state_returning">Продолжается</string>
+    <string name="series_state_returning_next">Продолжается — следующая серия %1$s</string>
+    <string name="series_state_ended">Завершён</string>
+    <string name="series_state_canceled">Закрыт</string>
+    <string name="series_state_production">В производстве</string>
+    <string name="series_state_planned">Запланирован</string>
+    <string name="series_state_pilot">Пилот</string>
+    <string name="first_aired">Первый эфир</string>
+    <string name="last_aired">Последний эфир</string>
+    <string name="network">Канал</string>
+    <string name="created_by">Создатели</string>
+    <string name="episode_length">Длительность серии</string>
+    <string name="error_season_not_found">У этого сериала нет такого сезона.</string>
+    <string name="error_episode_not_found">У этого сериала нет такой серии.</string>
+    <string name="error_not_aired">Эта серия ещё не вышла.</string>
+    <string name="suggest_add_tick">Добавить со статусом «%1$s» и отметить %2$s?</string>
+    <string name="suggest_change_tick">«%1$s» → «%2$s», отметить %3$s?</string>
+    <string name="suggest_tick">Отметить %1$s?</string>
+    <plurals name="suggest_episodes">
+        <item quantity="one">серию %1$s сезона %2$d</item>
+        <item quantity="few">серии %1$s сезона %2$d</item>
+        <item quantity="many">серии %1$s сезона %2$d</item>
+        <item quantity="other">серии %1$s сезона %2$d</item>
+    </plurals>
+    <plurals name="suggest_specials">
+        <item quantity="one">спецвыпуск %1$s</item>
+        <item quantity="few">спецвыпуски %1$s</item>
+        <item quantity="many">спецвыпуски %1$s</item>
+        <item quantity="other">спецвыпуски %1$s</item>
+    </plurals>
 </resources>

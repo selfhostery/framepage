@@ -74,6 +74,20 @@ import io.github.selfhostery.framepage.ui.library.LibraryScreen
 import io.github.selfhostery.framepage.ui.movie.MovieScreen
 import io.github.selfhostery.framepage.ui.movie.MovieViewModel
 import io.github.selfhostery.framepage.ui.search.SearchScreen
+import io.github.selfhostery.framepage.ui.series.SeasonScreen
+import io.github.selfhostery.framepage.ui.series.SeasonViewModel
+import io.github.selfhostery.framepage.ui.series.SeriesScreen
+import io.github.selfhostery.framepage.ui.series.SeriesViewModel
+import io.github.selfhostery.framepage.ui.common.Message
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.settings.SettingsScreen
 import kotlinx.coroutines.flow.collectLatest
@@ -91,20 +105,26 @@ import kotlinx.serialization.Serializable
 /** A movie's page; [importing]: opened from TMDB's results, so the first open may wait for its import. */
 @Serializable data class MovieRoute(val id: String, val title: String? = null, val importing: Boolean = false)
 
-/** A series' page: part 3 of the plan, a placeholder until then. */
-@Serializable data class SeriesRoute(val id: String)
+/** A series' page; [importing] as for a movie. */
+@Serializable data class SeriesRoute(val id: String, val title: String? = null, val importing: Boolean = false)
+
+/** A season of a series with its episodes; the other seasons are its tabs. */
+@Serializable data class SeasonRoute(val seriesId: String, val number: Int)
 
 /** What the screens inside the shell may ask of it. */
 class ShellActions(
     val openMenu: () -> Unit,
     val chooseSection: (LibrarySection) -> Unit,
-    private val openMovieRoute: (MovieRoute) -> Unit,
-    val openSeries: (String) -> Unit,
+    private val openRoute: (Any) -> Unit,
     val openSearch: () -> Unit,
     /** "Manga" or "Books": not there yet. */
     val comingLater: (String) -> Unit,
 ) {
-    fun openMovie(id: String, title: String? = null, importing: Boolean = false) = openMovieRoute(MovieRoute(id, title, importing))
+    fun openMovie(id: String, title: String? = null, importing: Boolean = false) = openRoute(MovieRoute(id, title, importing))
+
+    fun openSeries(id: String, title: String? = null, importing: Boolean = false) = openRoute(SeriesRoute(id, title, importing))
+
+    fun openSeason(seriesId: String, number: Int) = openRoute(SeasonRoute(seriesId, number))
 }
 
 val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
@@ -134,9 +154,12 @@ fun MainShell() {
     LaunchedEffect(drawer.currentValue) { if (drawer.currentValue == DrawerValue.Open) vm.refreshCounts() }
 
     // The app's messages (added, removed with Undo, why a change failed): the newest replaces the one shown.
+    // The message shown, for its second action (the snackbar itself knows one).
+    var shown by remember { mutableStateOf<Message?>(null) }
     LaunchedEffect(Unit) {
         container.messages.messages.collectLatest { m ->
             snackbar.currentSnackbarData?.dismiss()
+            shown = m
             val result = snackbar.showSnackbar(
                 message = m.text(resources),
                 actionLabel = m.actionLabel?.let(resources::getString),
@@ -168,8 +191,7 @@ fun MainShell() {
                 vm.chooseSection(s)
                 goTo(LibraryRoute)
             },
-            openMovieRoute = { route -> nav.navigate(route) },
-            openSeries = { id -> nav.navigate(SeriesRoute(id)) },
+            openRoute = { route -> nav.navigate(route) },
             openSearch = { goTo(SearchRoute) },
             comingLater = comingLater,
         )
@@ -201,7 +223,20 @@ fun MainShell() {
             },
         ) {
             Scaffold(
-                snackbarHost = { SnackbarHost(snackbar) },
+                snackbarHost = {
+                    SnackbarHost(snackbar) { data ->
+                        val m = shown
+                        val second = m?.secondLabel
+                        if (m != null && second != null && m.onSecond != null && data.visuals.message == m.text(resources)) {
+                            TwoActionSnackbar(data, stringResource(second)) {
+                                data.dismiss()
+                                m.onSecond.invoke()
+                            }
+                        } else {
+                            Snackbar(data)
+                        }
+                    }
+                },
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
                     NavigationBar {
@@ -243,12 +278,53 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             MovieScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
         }
-        composable<SeriesRoute> {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                IconButton(onClick = { nav.popBackStack() }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+        composable<SeriesRoute> { entry ->
+            val route = entry.toRoute<SeriesRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                SeriesViewModel(
+                    route.id, container.api, container.session, container.network, container.language,
+                    container.messages, container.listChanges, container.appScope, container.episodeMarks,
+                )
+            }
+            SeriesScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
+        }
+        composable<SeasonRoute> { entry ->
+            val route = entry.toRoute<SeasonRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                SeasonViewModel(
+                    route.seriesId, route.number, container.api, container.session, container.network, container.language,
+                    container.listChanges, container.episodeMarks,
+                )
+            }
+            SeasonScreen(vm, onBack = { nav.popBackStack() })
+        }
+    }
+}
+
+/** A snackbar with two actions: the message's own (its result is the snackbar's) and a second one beside it. */
+@Composable
+private fun TwoActionSnackbar(data: SnackbarData, secondLabel: String, onSecond: () -> Unit) {
+    Snackbar(
+        modifier = Modifier.padding(12.dp),
+        dismissAction = {
+            IconButton(onClick = { data.dismiss() }) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
+            }
+        },
+    ) {
+        Column {
+            Text(data.visuals.message)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onSecond, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) {
+                    Text(secondLabel)
                 }
-                ComingLater()
+                data.visuals.actionLabel?.let { label ->
+                    TextButton(onClick = { data.performAction() }, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) {
+                        Text(label)
+                    }
+                }
             }
         }
     }

@@ -41,7 +41,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.ui.LocalAppContainer
-import io.github.selfhostery.framepage.ui.common.ComingLater
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 
 /**
@@ -72,7 +71,12 @@ fun LibraryScreen() {
                 }
                 MoviesScreen(vm)
             }
-            LibrarySection.SERIES -> ComingLater()
+            LibrarySection.SERIES -> {
+                val vm = viewModel {
+                    SeriesListViewModel(container.api, container.session, container.network, container.language, container.listChanges, container.episodeMarks)
+                }
+                SeriesListScreen(vm)
+            }
         }
     }
     if (picking) SectionSheet(current, onDismiss = { picking = false })

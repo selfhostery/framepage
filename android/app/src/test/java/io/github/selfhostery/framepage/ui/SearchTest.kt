@@ -114,11 +114,12 @@ class SearchTest : AppTestBase() {
     }
 
     @Test
-    fun aSeriesOpensItsPlaceholder() {
+    fun aSeriesOpensItsPage() {
         openSearch()
         type("rrivals")
         waitForText("Arrivals").performClick()
-        waitForText("Coming in a later version")
+        waitForText("Mine")
+        waitForText("This series isn’t in your list.", substring = true)
         compose.onNodeWithContentDescription("Back").performClick()
         waitForText("Arrivals")
     }

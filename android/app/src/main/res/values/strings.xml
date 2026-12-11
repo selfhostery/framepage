@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Framepage</string>
     <string name="app_version">Framepage for Android · %1$s</string>
     <string name="clear">Clear</string>
@@ -82,13 +82,13 @@
     <string name="status_paused">Paused</string>
     <string name="status_completed">Watched</string>
     <string name="status_dropped">Dropped</string>
-    <string name="kind_label">Kind</string>
-    <string name="kind_filter">Filter by kind</string>
-    <string name="kind_all">All</string>
-    <string name="kind_live_action">Live action</string>
-    <string name="kind_animation">Animation</string>
-    <string name="kind_anime">Anime</string>
-    <string name="kind_documentary">Documentary</string>
+    <string name="category_label">Category</string>
+    <string name="category_filter">Filter by category</string>
+    <string name="category_all">All</string>
+    <string name="category_live_action">Live action</string>
+    <string name="category_animation">Animation</string>
+    <string name="category_anime">Anime</string>
+    <string name="category_documentary">Documentary</string>
     <plurals name="titles">
         <item quantity="one">%d title</item>
         <item quantity="other">%d titles</item>
@@ -108,7 +108,8 @@
     <string name="list_empty_text">Find movies in Search and add them to your list; they show up here.</string>
     <string name="list_nothing">Nothing here yet</string>
     <string name="list_nothing_text">No movies match these filters.</string>
-    <string name="kind_empty">Nothing of this kind in your list yet.</string>
+    <string name="series_nothing_text">No series match these filters.</string>
+    <string name="category_empty">Nothing in this category in your list yet.</string>
     <string name="server_nothing">Nothing here for this server filter.</string>
     <string name="show_all">Show all</string>
 
@@ -249,4 +250,94 @@
     <string name="sign_out_text">You’ll sign out of %1$s on this phone. Your list stays on the server.</string>
     <string name="settings_version">Framepage for Android %1$s</string>
     <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+
+    <!-- Series -->
+    <string name="close">Close</string>
+    <string name="series_list_empty_title">No series yet</string>
+    <string name="series_list_empty_text">Series you add or start watching show up here, with the episode you watch next.</string>
+    <string name="series_loading">Loading the series…</string>
+    <string name="series_not_in_list">This series isn’t in your list. Ticking an episode adds it as Watching.</string>
+    <string name="episode_code">S%1$d E%2$d</string>
+    <string name="episode_n">Episode %1$d</string>
+    <string name="season_n">Season %1$d</string>
+    <string name="specials">Specials</string>
+    <string name="seasons">Seasons</string>
+    <string name="mark_episode_watched">Mark %1$s watched</string>
+    <string name="episode_marked">%1$s watched</string>
+    <string name="next_short">Next: %1$s</string>
+    <plurals name="episodes_left">
+        <item quantity="one">%d left</item>
+        <item quantity="other">%d left</item>
+    </plurals>
+    <string name="up_to_date">You’re up to date.</string>
+    <string name="next_airs">The next episode airs %1$s.</string>
+    <string name="up_next">Up next</string>
+    <plurals name="progress_episodes">
+        <item quantity="one">%1$d of %2$d episode</item>
+        <item quantity="other">%1$d of %2$d episodes</item>
+    </plurals>
+    <string name="season_progress" tools:ignore="PluralsCandidate">%1$d of %2$d watched</string>
+    <plurals name="episodes_count">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <plurals name="seasons_count">
+        <item quantity="one">%d season</item>
+        <item quantity="other">%d seasons</item>
+    </plurals>
+    <plurals name="still_to_air">
+        <item quantity="one">%d still to air</item>
+        <item quantity="other">%d still to air</item>
+    </plurals>
+    <string name="offer_watched">All episodes watched. Mark %1$s as Watched?</string>
+    <string name="offer_watched_action">Mark watched</string>
+    <string name="offer_watched_failed">“%1$s” was not marked as Watched. %2$s</string>
+    <string name="offer_watching">Not all episodes are watched now. Mark %1$s as Watching?</string>
+    <string name="offer_watching_action">Mark watching</string>
+    <string name="offer_watching_failed">“%1$s” was not marked as Watching. %2$s</string>
+    <string name="unmark_failed">%1$s is still marked watched. %2$s</string>
+    <string name="mark_season">Mark season watched</string>
+    <string name="unmark_season">Unmark season</string>
+    <string name="watched_up_to">Watched up to here</string>
+    <string name="tick_episode">Watched: %1$s</string>
+    <string name="airs_on">Airs %1$s</string>
+    <string name="not_aired">Not aired yet</string>
+    <string name="finale">Season finale</string>
+    <string name="mid_season">Mid-season finale</string>
+    <string name="minutes_short">%1$d min</string>
+    <string name="more_for">More for %1$s</string>
+    <string name="episode_details">Episode details</string>
+    <string name="episode_mark">Mark watched</string>
+    <string name="episode_unmark">Unmark</string>
+    <string name="episode_watched_on">Watched on %1$s</string>
+    <string name="in_plex_percent">In Plex: %1$d%%</string>
+    <string name="tmdb_rating">TMDB %1$s</string>
+    <string name="no_episodes">TMDB has no episodes for this season yet.</string>
+    <string name="series_state">Status</string>
+    <string name="series_state_returning">Returning</string>
+    <string name="series_state_returning_next">Returning — next episode %1$s</string>
+    <string name="series_state_ended">Ended</string>
+    <string name="series_state_canceled">Canceled</string>
+    <string name="series_state_production">In production</string>
+    <string name="series_state_planned">Planned</string>
+    <string name="series_state_pilot">Pilot</string>
+    <string name="first_aired">First aired</string>
+    <string name="last_aired">Last aired</string>
+    <string name="network">Network</string>
+    <string name="created_by">Created by</string>
+    <string name="episode_length">Episode length</string>
+    <string name="error_season_not_found">This series has no such season.</string>
+    <string name="error_episode_not_found">This series has no such episode.</string>
+    <string name="error_not_aired">This episode hasn’t aired yet.</string>
+    <string name="suggest_add_tick">Add it as %1$s, tick %2$s?</string>
+    <string name="suggest_change_tick">%1$s → %2$s, tick %3$s?</string>
+    <string name="suggest_tick">Tick %1$s?</string>
+    <plurals name="suggest_episodes">
+        <item quantity="one">episode %1$s of season %2$d</item>
+        <item quantity="other">episodes %1$s of season %2$d</item>
+    </plurals>
+    <plurals name="suggest_specials">
+        <item quantity="one">special %1$s</item>
+        <item quantity="other">specials %1$s</item>
+    </plurals>
 </resources>
