@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import type { Language } from '../i18n'
-import type { Kind, KindFilter } from '../lib/kinds'
+import type { Category, CategoryFilter } from '../lib/categories'
 import { useLocale } from '../lib/useLocale'
 import { api, post } from './client'
 
@@ -12,8 +12,8 @@ export interface CatalogItem {
   originalTitle: string
   year: number | null
   posterPath: string
-  /** Its kinds, in their fixed order. */
-  kinds: Kind[]
+  /** Its categories, in their fixed order. */
+  categories: Category[]
   addedAt: string
   refreshedAt: string
   /** When the catalog refresh brings it up to date next; a time in the past means it is due now. */
@@ -43,14 +43,14 @@ type CatalogItemOf<K extends CatalogType> = K extends 'series' ? CatalogSeriesIt
 
 export const CATALOG_PAGE_SIZE = 50
 
-/** Administrator: the whole catalog of one type (of one kind, or every kind), newest first, a page at a time ("Show more"). */
-export function useAdminCatalog<K extends CatalogType>(type: K, q: string, lang: Language, kind: KindFilter = 'all') {
+/** Administrator: the whole catalog of one type (of one category, or every category), newest first, a page at a time ("Show more"). */
+export function useAdminCatalog<K extends CatalogType>(type: K, q: string, lang: Language, category: CategoryFilter = 'all') {
   return useInfiniteQuery({
-    queryKey: ['admin', 'catalog', type, lang, q, kind],
+    queryKey: ['admin', 'catalog', type, lang, q, category],
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ type, lang, offset: String(pageParam), limit: String(CATALOG_PAGE_SIZE) })
       if (q) p.set('q', q)
-      if (kind !== 'all') p.set('kind', kind)
+      if (category !== 'all') p.set('category', category)
       return api<CatalogPage<CatalogItemOf<K>>>(`/admin/catalog?${p}`)
     },
     initialPageParam: 0,

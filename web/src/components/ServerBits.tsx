@@ -86,7 +86,7 @@ const SERVER_TEXT = {
   no: 'server.filterOff',
 } as const
 
-/** The list's server filter: any server, on my server, not on my server. A segmented control like the kinds. */
+/** The list's server filter: any server, on my server, not on my server. A segmented control like the categories. */
 export function ServerFilterControl({ value, onChange }: { value: ServerFilter; onChange: (v: ServerFilter) => void }) {
   const { t } = useTranslation()
   return (

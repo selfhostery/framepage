@@ -211,10 +211,11 @@ export const ACCOUNT_KEYS = [
   'seriesOpenNew',
   'seriesAddMenu',
   'seriesPhoneAdd',
-  // kinds.spec.ts
-  'kindsList',
-  'kindsSeries',
-  'kindsUser',
+  // categories.spec.ts
+  'categoriesList',
+  'categoriesSeries',
+  'categoriesUser',
+  'categoriesOldLink',
   // dialog-focus.spec.ts
   'focusMovie',
   'focusAdd',

@@ -215,7 +215,7 @@ class ApiClientTest {
     fun theSeriesListASeriesAndASeason() {
         signIn()
         FakeFramepage.addSampleSeries(fake)
-        val list = runBlocking { client.api()!!.seriesList(status = "all", kind = "all", onServer = "any", sort = "added", lang = "ru") }
+        val list = runBlocking { client.api()!!.seriesList(status = "all", category = "all", onServer = "any", sort = "added", lang = "ru") }
         val request = fake.lastRequest("/api/list")!!
         assertEquals("series", request.url.queryParameter("type"))
         assertEquals("ru", request.url.queryParameter("lang"))

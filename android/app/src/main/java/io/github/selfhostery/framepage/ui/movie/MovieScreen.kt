@@ -94,7 +94,7 @@ private fun MovieContent(m: Movie, state: MovieState, vm: MovieViewModel, locale
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         val runtime = m.runtime?.takeIf { it > 0 }?.let { stringResource(R.string.runtime, it / 60, it % 60) }
         val meta = listOfNotNull(m.year?.toString(), m.release?.certification?.takeIf { it.isNotBlank() }, runtime, m.directors.firstOrNull())
-        Hero(m.title, m.originalTitle, m.posterPath, m.backdropPath, meta, m.kinds, m.genres)
+        Hero(m.title, m.originalTitle, m.posterPath, m.backdropPath, meta, m.categories, m.genres)
         MineCard(m, state, vm, locale)
         RatingsBlock(m.voteAverage, m.voteCount, m.ratings, locale)
         Overview(m.overview)

@@ -122,7 +122,7 @@ private fun SeriesContent(s: Series, state: TitleState<Series>, vm: SeriesViewMo
             s.seasonCount.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.seasons_count, it, it) },
             s.networks.firstOrNull(),
         )
-        Hero(s.title, s.originalTitle, s.posterPath, s.backdropPath, meta, s.kinds, s.genres)
+        Hero(s.title, s.originalTitle, s.posterPath, s.backdropPath, meta, s.categories, s.genres)
         MineCard(s, state, vm, locale)
         Seasons(s)
         RatingsBlock(s.voteAverage, s.voteCount, null, locale)

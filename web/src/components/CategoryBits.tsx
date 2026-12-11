@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Pencil, X } from 'lucide-react'
 import { useMe } from '../api/auth'
-import { useSetKinds } from '../api/kinds'
+import { useSetCategories } from '../api/categories'
 import { errorMessage } from '../lib/errors'
-import { KIND_FILTERS, KIND_HINT, KIND_TEXT, KINDS, labelledKinds, type Kind, type KindFilter } from '../lib/kinds'
+import { CATEGORY_FILTERS, CATEGORY_HINT, CATEGORY_TEXT, CATEGORIES, labelledCategories, type Category, type CategoryFilter } from '../lib/categories'
 import { useToast } from '../lib/toast'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/Button'
@@ -13,24 +13,24 @@ import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 
 /**
- * The kind filter (All · Live action · Animation · Anime · Documentary): a
+ * The category filter (All · Live action · Animation · Anime · Documentary): a
  * segmented control, one choice at a time; it scrolls sideways on a phone.
- * counts, when given, are shown beside each kind.
+ * counts, when given, are shown beside each category.
  */
-export function KindFilterControl({
+export function CategoryFilterControl({
   value,
   onChange,
   counts,
 }: {
-  value: KindFilter
-  onChange: (k: KindFilter) => void
-  counts?: Partial<Record<KindFilter, number>>
+  value: CategoryFilter
+  onChange: (k: CategoryFilter) => void
+  counts?: Partial<Record<CategoryFilter, number>>
 }) {
   const { t } = useTranslation()
   return (
     <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
-      <div role="group" aria-label={t('kind.filter')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
-        {KIND_FILTERS.map((k) => (
+      <div role="group" aria-label={t('category.filter')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
+        {CATEGORY_FILTERS.map((k) => (
           <button
             key={k}
             type="button"
@@ -41,7 +41,7 @@ export function KindFilterControl({
               value === k ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text',
             )}
           >
-            {k === 'all' ? t('kind.all') : t(KIND_TEXT[k])}
+            {k === 'all' ? t('category.all') : t(CATEGORY_TEXT[k])}
             {counts?.[k] !== undefined && <span className="text-xs font-medium tabular-nums opacity-80">{counts[k]}</span>}
           </button>
         ))}
@@ -51,29 +51,29 @@ export function KindFilterControl({
 }
 
 /**
- * A title's kinds as small labels; live action alone gets none (it is the
+ * A title's categories as small labels; live action alone gets none (it is the
  * ordinary case). A list on a page; inline (plain spans) inside a row of a
  * list, where a nested list would read as more rows.
  */
-export function KindLabels({ kinds, className, inline }: { kinds: Kind[]; className?: string; inline?: boolean }) {
+export function CategoryLabels({ categories, className, inline }: { categories: Category[]; className?: string; inline?: boolean }) {
   const { t } = useTranslation()
-  const shown = labelledKinds(kinds)
+  const shown = labelledCategories(categories)
   if (!shown.length) return null
   if (inline)
     return (
       <span className="flex flex-wrap gap-1.5">
         {shown.map((k) => (
           <span key={k} className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', className ?? 'bg-amber/20 text-text')}>
-            {t(KIND_TEXT[k])}
+            {t(CATEGORY_TEXT[k])}
           </span>
         ))}
       </span>
     )
   return (
-    <ul aria-label={t('kind.label')} className="flex flex-wrap gap-1.5">
+    <ul aria-label={t('category.label')} className="flex flex-wrap gap-1.5">
       {shown.map((k) => (
         <li key={k} className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', className ?? 'bg-amber/20 text-text')}>
-          {t(KIND_TEXT[k])}
+          {t(CATEGORY_TEXT[k])}
         </li>
       ))}
     </ul>
@@ -81,48 +81,48 @@ export function KindLabels({ kinds, className, inline }: { kinds: Kind[]; classN
 }
 
 /**
- * The kinds in a title's hero: the labels and, for an administrator, the
- * "Edit kinds" button with its dialog (a bottom sheet on a phone) and a note
- * when the kinds were set by hand.
+ * The categories in a title's hero: the labels and, for an administrator, the
+ * "Edit categories" button with its dialog (a bottom sheet on a phone) and a note
+ * when the categories were set by hand.
  */
-export function HeroKinds({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; kindsManual: boolean }) {
+export function HeroCategories({ id, categories, categoriesManual }: { id: string; categories: Category[]; categoriesManual: boolean }) {
   const { t } = useTranslation()
   const me = useMe()
   const admin = me.data?.role === 'admin'
-  if (!admin) return <KindLabels kinds={kinds} className="bg-amber text-brand" />
+  if (!admin) return <CategoryLabels categories={categories} className="bg-amber text-brand" />
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
-        <KindLabels kinds={kinds} className="bg-amber text-brand" />
-        {/* Not keyed by the kinds: a save must not draw the button anew, or the focus is lost when the dialog closes. Opening takes a fresh draft. */}
-        <KindsDialog id={id} kinds={kinds} kindsManual={kindsManual} />
+        <CategoryLabels categories={categories} className="bg-amber text-brand" />
+        {/* Not keyed by the categories: a save must not draw the button anew, or the focus is lost when the dialog closes. Opening takes a fresh draft. */}
+        <CategoriesDialog id={id} categories={categories} categoriesManual={categoriesManual} />
       </div>
-      {kindsManual && <p className="text-xs text-white/80">{t('kind.byHand')}</p>}
+      {categoriesManual && <p className="text-xs text-white/80">{t('category.byHand')}</p>}
     </div>
   )
 }
 
-function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; kindsManual: boolean }) {
+function CategoriesDialog({ id, categories, categoriesManual }: { id: string; categories: Category[]; categoriesManual: boolean }) {
   const { t } = useTranslation()
   const toast = useToast()
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<Kind[]>(kinds)
-  const save = useSetKinds(id)
+  const [draft, setDraft] = useState<Category[]>(categories)
+  const save = useSetCategories(id)
   const none = draft.length === 0
 
   function change(open: boolean) {
     // A save still on its way keeps its state (and its error, if it fails).
     if (open && !save.isPending) {
-      setDraft(kinds)
+      setDraft(categories)
       save.reset()
     }
     setOpen(open)
   }
-  function submit(next: Kind[] | null) {
+  function submit(next: Category[] | null) {
     save.mutate(next, {
       onSuccess: () => {
         setOpen(false)
-        toast.show(t(next === null ? 'kind.resetDone' : 'kind.saved'))
+        toast.show(t(next === null ? 'category.resetDone' : 'category.saved'))
       },
     })
   }
@@ -135,7 +135,7 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
           className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-white/25 active:bg-white/35 [@media(pointer:coarse)]:min-h-11"
         >
           <Pencil aria-hidden="true" strokeWidth={1.75} className="size-3.5" />
-          {t('kind.edit')}
+          {t('category.edit')}
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -150,9 +150,9 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <Dialog.Title className="text-fluid-lg font-bold">{t('kind.dialogTitle')}</Dialog.Title>
+              <Dialog.Title className="text-fluid-lg font-bold">{t('category.dialogTitle')}</Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted">
-                {t(kindsManual ? 'kind.dialogManual' : 'kind.dialogAuto')}
+                {t(categoriesManual ? 'category.dialogManual' : 'category.dialogAuto')}
               </Dialog.Description>
             </div>
             <Dialog.Close aria-label={t('movie.closeSheet')} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-text">
@@ -160,32 +160,32 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
             </Dialog.Close>
           </div>
           <fieldset className="flex flex-col">
-            <legend className="sr-only">{t('kind.dialogTitle')}</legend>
-            {KINDS.map((k) => (
+            <legend className="sr-only">{t('category.dialogTitle')}</legend>
+            {CATEGORIES.map((k) => (
               <label key={k} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-raised">
                 <input
                   type="checkbox"
                   checked={draft.includes(k)}
-                  onChange={(e) => setDraft((d) => (e.target.checked ? KINDS.filter((x) => x === k || d.includes(x)) : d.filter((x) => x !== k)))}
+                  onChange={(e) => setDraft((d) => (e.target.checked ? CATEGORIES.filter((x) => x === k || d.includes(x)) : d.filter((x) => x !== k)))}
                   className="mt-0.5 size-5 shrink-0 accent-amber"
                 />
                 <span className="flex flex-col font-semibold">
-                  {t(KIND_TEXT[k])}
-                  <span className="text-sm font-normal text-muted">{t(KIND_HINT[k])}</span>
+                  {t(CATEGORY_TEXT[k])}
+                  <span className="text-sm font-normal text-muted">{t(CATEGORY_HINT[k])}</span>
                 </span>
               </label>
             ))}
           </fieldset>
           {none && (
             <p role="alert" className="text-sm font-semibold text-status-drop">
-              {t('kind.needOne')}
+              {t('category.needOne')}
             </p>
           )}
           {save.isError && <FormError>{errorMessage(t, save.error)}</FormError>}
           <div className="flex flex-wrap items-center gap-2">
-            {kindsManual && (
+            {categoriesManual && (
               <Button variant="ghost" className={`px-3 py-2 text-accent-text ring-0 ${SOFT_TINT}`} disabled={save.isPending} onClick={() => submit(null)}>
-                {t('kind.reset')}
+                {t('category.reset')}
               </Button>
             )}
             <span className="flex-1" />
@@ -195,7 +195,7 @@ function KindsDialog({ id, kinds, kindsManual }: { id: string; kinds: Kind[]; ki
               </Button>
             </Dialog.Close>
             <Button className="px-4 py-2" disabled={none || save.isPending} onClick={() => submit(draft)}>
-              {t('kind.save')}
+              {t('category.save')}
             </Button>
           </div>
         </Dialog.Content>

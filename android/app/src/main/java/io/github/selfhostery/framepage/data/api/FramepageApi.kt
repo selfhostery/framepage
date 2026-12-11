@@ -35,7 +35,7 @@ interface FramepageApi {
     suspend fun movies(
         @Query("type") type: String = "movie",
         @Query("status") status: String,
-        @Query("kind") kind: String,
+        @Query("category") category: String,
         @Query("onServer") onServer: String,
         @Query("sort") sort: String,
         @Query("lang") lang: String,
@@ -44,7 +44,7 @@ interface FramepageApi {
     @GET("api/list")
     suspend fun seriesList(
         @Query("status") status: String,
-        @Query("kind") kind: String,
+        @Query("category") category: String,
         @Query("onServer") onServer: String,
         @Query("sort") sort: String,
         @Query("lang") lang: String,

@@ -39,7 +39,7 @@ class FakeFramepage : Dispatcher() {
         val year: Int?,
         val status: String,
         val rating: Double? = null,
-        val kinds: List<String> = listOf("live_action"),
+        val categories: List<String> = listOf("live_action"),
         val onServer: Boolean = false,
         val addedOrder: Int = 0,
         /** "movie" or "series": the list holds both, as the real one does. */
@@ -251,7 +251,7 @@ class FakeFramepage : Dispatcher() {
             put("releaseDate", t.year?.let { "$it-11-05" })
             put("runtime", 116)
             put("genres", JsonArray(listOf(JsonPrimitive("Drama"))))
-            put("kinds", JsonArray(listOf(JsonPrimitive("live_action"))))
+            put("categories", JsonArray(listOf(JsonPrimitive("live_action"))))
             put("countries", JsonArray(listOf(JsonPrimitive("US"))))
             put("overview", "A short example.")
             put("backdropPath", JsonNull)
@@ -425,13 +425,13 @@ class FakeFramepage : Dispatcher() {
         val url = request.url
         val type = url.queryParameter("type") ?: "movie"
         val status = url.queryParameter("status") ?: "all"
-        val kind = url.queryParameter("kind") ?: "all"
+        val category = url.queryParameter("category") ?: "all"
         val onServer = url.queryParameter("onServer") ?: "any"
         val sort = url.queryParameter("sort") ?: "added"
         val ofType = movies.filter { it.type == type }
         val byServer = ofType.filter { onServer == "any" || (onServer == "yes") == it.onServer }
-        val byKind = byServer.filter { kind == "all" || kind in it.kinds }
-        val shown = byKind.filter { status == "all" || it.status == status }.let { l ->
+        val byCategory = byServer.filter { category == "all" || category in it.categories }
+        val shown = byCategory.filter { status == "all" || it.status == status }.let { l ->
             when (sort) {
                 "title" -> l.sortedBy { it.title }
                 "year" -> l.sortedByDescending { it.year ?: Int.MIN_VALUE }
@@ -444,12 +444,12 @@ class FakeFramepage : Dispatcher() {
             put("total", ofType.size)
             put("hasServers", hasServers)
             put("counts", buildJsonObject {
-                put("all", byKind.size)
-                for (s in listOf("planning", "watching", "paused", "completed", "dropped")) put(s, byKind.count { it.status == s })
+                put("all", byCategory.size)
+                for (s in listOf("planning", "watching", "paused", "completed", "dropped")) put(s, byCategory.count { it.status == s })
             })
-            put("kindCounts", buildJsonObject {
+            put("categoryCounts", buildJsonObject {
                 put("all", byServer.size)
-                for (k in listOf("live_action", "animation", "anime", "documentary")) put(k, byServer.count { k in it.kinds })
+                for (k in listOf("live_action", "animation", "anime", "documentary")) put(k, byServer.count { k in it.categories })
             })
         }
         return json(200, answer)
@@ -535,7 +535,7 @@ class FakeFramepage : Dispatcher() {
         put("episodeCount", data.episodes.count { it.season > 0 })
         put("episodeRuntime", 50)
         put("genres", JsonArray(listOf(JsonPrimitive("Drama"))))
-        put("kinds", JsonArray(listOf(JsonPrimitive("live_action"))))
+        put("categories", JsonArray(listOf(JsonPrimitive("live_action"))))
         put("countries", JsonArray(listOf(JsonPrimitive("DE"))))
         put("originalLanguage", "de")
         put("networks", JsonArray(listOf(JsonPrimitive("Example Network"))))
@@ -654,7 +654,7 @@ class FakeFramepage : Dispatcher() {
         put("originalTitle", m.title)
         put("year", m.year)
         put("posterPath", "")
-        put("kinds", kotlinx.serialization.json.JsonArray(m.kinds.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        put("categories", kotlinx.serialization.json.JsonArray(m.categories.map { kotlinx.serialization.json.JsonPrimitive(it) }))
         put("onServer", m.onServer)
         put("entry", buildJsonObject {
             put("status", m.status)
@@ -715,10 +715,10 @@ class FakeFramepage : Dispatcher() {
             """,
         ).jsonObject
 
-        /** A few movies of every status and kind, for the list's filters. */
+        /** A few movies of every status and category, for the list's filters. */
         fun sampleMovies() = listOf(
             Movie("m1", "Arrival", 2016, "completed", rating = 9.0, addedOrder = 1),
-            Movie("m2", "Spirited Away", 2001, "completed", rating = 10.0, kinds = listOf("animation", "anime"), onServer = true, addedOrder = 2),
+            Movie("m2", "Spirited Away", 2001, "completed", rating = 10.0, categories = listOf("animation", "anime"), onServer = true, addedOrder = 2),
             Movie("m3", "Past Lives", 2023, "planning", addedOrder = 3),
             Movie("m4", "Oppenheimer", 2023, "watching", onServer = true, addedOrder = 4),
             Movie("m5", "Paddington 2", 2017, "planning", rating = null, addedOrder = 5),

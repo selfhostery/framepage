@@ -86,7 +86,8 @@ import io.github.selfhostery.framepage.ui.theme.LocalExtraColors
 
 val MOVIE_STATUSES = listOf("planning", "watching", "completed", "dropped")
 val SERIES_STATUSES = listOf("planning", "watching", "paused", "completed", "dropped")
-val KINDS = listOf("live_action", "animation", "anime", "documentary")
+/** The categories of movies and series, in the server's order (each title type has its own set; these two share one). */
+val CATEGORIES = listOf("live_action", "animation", "anime", "documentary")
 val SORTS = listOf("added", "title", "year", "rating")
 val SERVER_FILTERS = listOf("any", "yes", "no")
 
@@ -289,13 +290,13 @@ fun statusLabel(status: String): String = stringResource(statusRes(status))
 fun statusText(res: Resources, status: String): String = res.getString(statusRes(status))
 
 @Composable
-fun kindLabel(kind: String): String = stringResource(
-    when (kind) {
-        "live_action" -> R.string.kind_live_action
-        "animation" -> R.string.kind_animation
-        "anime" -> R.string.kind_anime
-        "documentary" -> R.string.kind_documentary
-        else -> R.string.kind_all
+fun categoryLabel(category: String): String = stringResource(
+    when (category) {
+        "live_action" -> R.string.category_live_action
+        "animation" -> R.string.category_animation
+        "anime" -> R.string.category_anime
+        "documentary" -> R.string.category_documentary
+        else -> R.string.category_all
     },
 )
 

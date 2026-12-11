@@ -16,7 +16,7 @@ import { focusSearch } from '../lib/search'
 import { useLocale } from '../lib/useLocale'
 
 /** The filters My list kept in the address when it lived at /: such an old link opens /movies with them. */
-const OLD_LIST_PARAMS = ['status', 'sort', 'kind', 'server']
+const OLD_LIST_PARAMS = ['status', 'sort', 'category', 'kind', 'server']
 
 /** / — Home: what the user is in the middle of. An old My list link (/?status=…) goes on to /movies. */
 export function HomePage() {

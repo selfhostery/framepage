@@ -20,26 +20,26 @@ import (
 
 // A movie as the API returns it (search rows, previews and list cards).
 type movieBody struct {
-	ID            string      `json:"id"`
-	TMDBID        int         `json:"tmdbId"`      // detail answers only
-	Kinds         []string    `json:"kinds"`       // detail answers only
-	KindsManual   bool        `json:"kindsManual"` // detail answers only
-	Title         string      `json:"title"`
-	OriginalTitle string      `json:"originalTitle"`
-	Year          *int        `json:"year"`
-	Runtime       *int        `json:"runtime"`
-	Cast          []castBody  `json:"cast"`
-	Makers        []makerBody `json:"makers"`
-	CastCount     int         `json:"castCount"`
-	CrewCount     int         `json:"crewCount"`
-	Genres        []string    `json:"genres"`
-	Countries     []string    `json:"countries"`
-	Overview      string      `json:"overview"`
-	PosterPath    string      `json:"posterPath"`
-	BackdropPath  string      `json:"backdropPath"`
-	VoteAverage   *float64    `json:"voteAverage"`
-	VoteCount     *int        `json:"voteCount"`
-	Entry         *entryBody  `json:"entry"`
+	ID               string      `json:"id"`
+	TMDBID           int         `json:"tmdbId"`           // detail answers only
+	Categories       []string    `json:"categories"`       // detail answers only
+	CategoriesManual bool        `json:"categoriesManual"` // detail answers only
+	Title            string      `json:"title"`
+	OriginalTitle    string      `json:"originalTitle"`
+	Year             *int        `json:"year"`
+	Runtime          *int        `json:"runtime"`
+	Cast             []castBody  `json:"cast"`
+	Makers           []makerBody `json:"makers"`
+	CastCount        int         `json:"castCount"`
+	CrewCount        int         `json:"crewCount"`
+	Genres           []string    `json:"genres"`
+	Countries        []string    `json:"countries"`
+	Overview         string      `json:"overview"`
+	PosterPath       string      `json:"posterPath"`
+	BackdropPath     string      `json:"backdropPath"`
+	VoteAverage      *float64    `json:"voteAverage"`
+	VoteCount        *int        `json:"voteCount"`
+	Entry            *entryBody  `json:"entry"`
 }
 
 // st is the status in the user's entry, "" when the movie is not in their list.

@@ -33,9 +33,9 @@ import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.api.ListCounts
 import io.github.selfhostery.framepage.ui.common.MessageState
 
-enum class FilterSheet { KIND, SERVER, SORT }
+enum class FilterSheet { CATEGORY, SERVER, SORT }
 
-/** The status chips with their counts, then Kind, the media server and the sort, as in the web app. */
+/** The status chips with their counts, then Category, the media server and the sort, as in the web app. */
 @Composable
 fun ListFilters(statuses: List<String>, f: MovieFilters, list: ListCounts, vm: ListViewModel<*>, onSheet: (FilterSheet) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -47,11 +47,11 @@ fun ListFilters(statuses: List<String>, f: MovieFilters, list: ListCounts, vm: L
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DropChip(
-                label = if (f.kind == "all") stringResource(R.string.kind_label) else kindLabel(f.kind),
-                on = f.kind != "all",
+                label = if (f.category == "all") stringResource(R.string.category_label) else categoryLabel(f.category),
+                on = f.category != "all",
                 icon = null,
-                description = stringResource(R.string.kind_filter),
-            ) { onSheet(FilterSheet.KIND) }
+                description = stringResource(R.string.category_filter),
+            ) { onSheet(FilterSheet.CATEGORY) }
             // Only for someone who can open a server's library, or while the filter is on.
             if (list.hasServers || f.server != "any") {
                 DropChip(
@@ -76,7 +76,7 @@ fun ListFilters(statuses: List<String>, f: MovieFilters, list: ListCounts, vm: L
 fun NothingMatches(f: MovieFilters, list: ListCounts, vm: ListViewModel<*>, text: Int = R.string.list_nothing_text) {
     val why = when {
         f.server != "any" && (list.counts["all"] ?: 0) == 0 -> R.string.server_nothing
-        f.kind != "all" && (list.counts["all"] ?: 0) == 0 -> R.string.kind_empty
+        f.category != "all" && (list.counts["all"] ?: 0) == 0 -> R.string.category_empty
         else -> text
     }
     MessageState(
@@ -120,16 +120,16 @@ fun FilterSheetView(sheet: FilterSheet, f: MovieFilters, list: ListCounts, vm: L
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             when (sheet) {
-                FilterSheet.KIND -> {
-                    SheetTitle(stringResource(R.string.kind_label))
-                    for (k in listOf("all") + KINDS) {
-                        val n = list.kindCounts[k] ?: 0
+                FilterSheet.CATEGORY -> {
+                    SheetTitle(stringResource(R.string.category_label))
+                    for (k in listOf("all") + CATEGORIES) {
+                        val n = list.categoryCounts[k] ?: 0
                         Option(
-                            label = if (k == "all") stringResource(R.string.kind_all) else kindLabel(k),
+                            label = if (k == "all") stringResource(R.string.category_all) else categoryLabel(k),
                             sub = pluralStringResource(R.plurals.titles, n, n),
-                            selected = f.kind == k,
+                            selected = f.category == k,
                         ) {
-                            vm.setKind(k)
+                            vm.setCategory(k)
                             onDismiss()
                         }
                     }

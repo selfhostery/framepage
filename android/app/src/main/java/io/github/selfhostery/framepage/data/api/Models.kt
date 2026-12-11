@@ -43,7 +43,7 @@ data class MovieListItem(
     val year: Int? = null,
     val posterPath: String = "",
     val entry: Entry,
-    val kinds: List<String> = emptyList(),
+    val categories: List<String> = emptyList(),
     val onServer: Boolean = false,
 )
 
@@ -53,7 +53,7 @@ data class MovieList(
     override val total: Int,
     override val hasServers: Boolean,
     override val counts: Map<String, Int>,
-    override val kindCounts: Map<String, Int>,
+    override val categoryCounts: Map<String, Int>,
 ) : ListCounts
 
 /** What a list's answer has besides its items: the counts of the filters. */
@@ -61,7 +61,7 @@ interface ListCounts {
     val total: Int
     val hasServers: Boolean
     val counts: Map<String, Int>
-    val kindCounts: Map<String, Int>
+    val categoryCounts: Map<String, Int>
 }
 
 /** The first aired regular episode the user hasn't watched. */
@@ -92,7 +92,7 @@ data class SeriesListItem(
     val year: Int? = null,
     val posterPath: String = "",
     val entry: Entry,
-    val kinds: List<String> = emptyList(),
+    val categories: List<String> = emptyList(),
     val onServer: Boolean = false,
     val progress: Progress = Progress(),
 )
@@ -103,7 +103,7 @@ data class SeriesList(
     override val total: Int,
     override val hasServers: Boolean,
     override val counts: Map<String, Int>,
-    override val kindCounts: Map<String, Int>,
+    override val categoryCounts: Map<String, Int>,
 ) : ListCounts
 
 /** Only the size of a list (`total`), for the counts in the menu. */
@@ -154,7 +154,7 @@ data class Movie(
     val releaseDate: String? = null,
     val runtime: Int? = null,
     val genres: List<String> = emptyList(),
-    val kinds: List<String> = emptyList(),
+    val categories: List<String> = emptyList(),
     val countries: List<String> = emptyList(),
     val originalLanguage: String? = null,
     val budget: Long? = null,
@@ -306,7 +306,7 @@ data class Series(
     val seasonCount: Int = 0,
     val episodeRuntime: Int? = null,
     val genres: List<String> = emptyList(),
-    val kinds: List<String> = emptyList(),
+    val categories: List<String> = emptyList(),
     val countries: List<String> = emptyList(),
     val originalLanguage: String? = null,
     val networks: List<String> = emptyList(),

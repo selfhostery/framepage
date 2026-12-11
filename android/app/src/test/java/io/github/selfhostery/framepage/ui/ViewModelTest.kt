@@ -103,7 +103,7 @@ class ViewModelTest {
         awaitUntil { !vm.state.value.loading }
         assertEquals(listOf("Paddington 2", "Past Lives"), vm.state.value.list!!.items.map { it.title })
 
-        vm.setKind("anime")
+        vm.setCategory("anime")
         awaitUntil { !vm.state.value.loading }
         assertEquals("all", vm.state.value.filters.status)
         assertEquals(listOf("Spirited Away"), vm.state.value.list!!.items.map { it.title })

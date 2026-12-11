@@ -77,13 +77,13 @@
     <string name="status_paused">На паузе</string>
     <string name="status_completed">Просмотрено</string>
     <string name="status_dropped">Брошено</string>
-    <string name="kind_label">Вид</string>
-    <string name="kind_filter">Фильтр по виду</string>
-    <string name="kind_all">Все</string>
-    <string name="kind_live_action">Игровое</string>
-    <string name="kind_animation">Мультфильм</string>
-    <string name="kind_anime">Аниме</string>
-    <string name="kind_documentary">Документальное</string>
+    <string name="category_label">Категория</string>
+    <string name="category_filter">Фильтр по категории</string>
+    <string name="category_all">Все</string>
+    <string name="category_live_action">Игровое</string>
+    <string name="category_animation">Мультфильм</string>
+    <string name="category_anime">Аниме</string>
+    <string name="category_documentary">Документальное</string>
     <plurals name="titles">
         <item quantity="one">%d название</item>
         <item quantity="few">%d названия</item>
@@ -106,7 +106,7 @@
     <string name="list_nothing">Здесь пока ничего нет</string>
     <string name="list_nothing_text">Нет фильмов под эти фильтры.</string>
     <string name="series_nothing_text">Нет сериалов под эти фильтры.</string>
-    <string name="kind_empty">В списке пока нет ничего такого вида.</string>
+    <string name="category_empty">В списке пока нет ничего из этой категории.</string>
     <string name="server_nothing">Ничего нет по этому фильтру сервера.</string>
     <string name="show_all">Показать все</string>
 

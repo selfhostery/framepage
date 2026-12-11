@@ -36,7 +36,7 @@ erDiagram
     titles ||--o{ poster_choices : "has own posters"
     titles ||--o{ list_entries : "is listed in"
     titles ||--o{ title_texts : "has texts in"
-    titles ||--|{ title_kinds : "is of kinds"
+    titles ||--|{ title_categories : "is of categories"
     titles ||--|| titles_fts : "is searched by"
     titles ||--o{ title_ratings : "is rated by"
     titles ||--o{ credits : "has"
@@ -120,14 +120,14 @@ erDiagram
         TEXT releases "JSON: country to date and age rating"
         TEXT facts_checked_at "NULL = facts never fetched"
         TEXT videos_checked_at "NULL = videos never fetched"
-        TEXT kinds_set_at "NULL = kinds follow the rule"
+        TEXT categories_set_at "NULL = categories follow the rule"
         TEXT refresh_due_at "next catalog refresh"
         TEXT refresh_error "'' = last refresh worked"
         TEXT refresh_failed_at "NULL = last refresh worked"
     }
-    title_kinds {
+    title_categories {
         INTEGER title_id PK, FK
-        TEXT kind PK "live_action | animation | anime | documentary"
+        TEXT category PK "live_action | animation | anime | documentary"
     }
     series {
         INTEGER title_id PK, FK
@@ -430,7 +430,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_kinds` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's list waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the list (`list_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's list waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the list (`list_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -589,14 +589,14 @@ Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it
 | `releases` | TEXT | not null, default `'{}'` | a JSON object: country code → `{"date": "YYYY-MM-DD", "certification": "16+"}`, either key may be missing. The date is the earliest theatrical release in that country (else limited theatrical, premiere, digital), the certification the first theatrical one (else the first there is). Added in `0015` |
 | `facts_checked_at` | TEXT | nullable | when the movie was fetched with the four columns above (at import or a refresh); `NULL` = never (imported by an older version). Added in `0015`; a movie with no facts at all has a value here and empty ones |
 | `videos_checked_at` | TEXT | nullable | when the movie was fetched with its videos (at import or a refresh); `NULL` = never. Added in `0016`; a movie with no videos has a value here and no rows in `title_videos`. An import of a movie whose request for the original language's videos failed leaves it `NULL` and the stored videos as they were; a series is saved with its Russian and English videos instead (so its first open has trailers) and the other language's come back with the next refresh, which is due at once |
-| `kinds_set_at` | TEXT | nullable | when an administrator set the title's kinds by hand (`title_kinds`); `NULL` = they follow the automatic rule. Added in `0019` |
+| `categories_set_at` | TEXT | nullable | when an administrator set the title's categories by hand (`title_categories`); `NULL` = they follow the automatic rule. Added in `0019` as `kinds_set_at`, renamed in `0032` |
 | `refresh_due_at` | TEXT | not null, default `''`, indexed | when the catalog refresh fetches the title from TMDB again ([catalog-refresh.md](catalog-refresh.md)): set by the import and every refresh from the title's own data (a movie by its release date, a series by its status and its last and next episodes: in a day, a week or a month). The background job takes the titles whose time has come, earliest first. Added in `0021`, which set it to `refreshed_at` for every title already saved, so each is refreshed (and filled in) once after the update, the oldest first |
 | `refresh_error` | TEXT | not null, default `''` | why the last refresh of this title failed: `not_found` (TMDB no longer has it) or `wrong_answer` (TMDB answered about another title); `''` when it worked. The title keeps its data, and `refresh_due_at` is set to its usual interval. A refresh that works clears it. Added in `0021` |
 | `refresh_failed_at` | TEXT | nullable | when that refresh failed; `NULL` when `refresh_error` is `''`. Added in `0021` |
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at | kinds_set_at | refresh_due_at | refresh_error | refresh_failed_at |
+| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at | categories_set_at | refresh_due_at | refresh_error | refresh_failed_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` | `NULL` | `2026-12-31T10:00:00.140Z` | `''` | `NULL` |
 
@@ -765,18 +765,18 @@ Example rows:
 | 1 | `en` | `Example movie` | `A short example.` | `["Drama"]` | `/example.jpg` | `/example-bg.jpg` |
 | 1 | `ru` | `Пример` | `Короткий пример.` | `["драма"]` | `/example-ru.jpg` | `/example-bg.jpg` |
 
-### `title_kinds` — what sort of picture a title is
+### `title_categories` — what sort of title it is
 
-Added in `0019_title_kinds.sql`. One row per title and kind: **live action**, **animation**, **anime** or **documentary** — an axis apart from the type (`titles.type`) and from TMDB's genres; a title has one or more ([title-kinds.md](title-kinds.md)). Unless an administrator set them by hand (`titles.kinds_set_at`), they follow a rule over data the title already has (`store.AutoKinds`): the English genre `Animation` (in `title_texts` of `en`) makes it `anime` when `titles.original_language` is `ja`, else `animation`; the genre `Documentary` adds `documentary`; neither makes it `live_action`. The rule never puts `anime` with `animation` or `live_action` with anything; such mixes are set by hand. The rows are written in the transaction that saves the title, so every import and refresh applies the rule again; a title set by hand keeps its rows. The migration filled them for the titles already in the catalog with the same rule. Deleting the title deletes them.
+Added in `0019_title_kinds.sql` as `title_kinds`, renamed in `0032_title_categories.sql`. One row per title and category — an axis apart from the type (`titles.type`) and from TMDB's genres; a title has one or more of its type's set ([title-categories.md](title-categories.md)). Each title type has its own set (`store.CategoriesOf`); movies and series share **live action**, **animation**, **anime** and **documentary**, the only codes the `CHECK` takes today. Unless an administrator set them by hand (`titles.categories_set_at`), they follow a rule over data the title already has (`store.AutoCategories`): the English genre `Animation` (in `title_texts` of `en`) makes it `anime` when `titles.original_language` is `ja`, else `animation`; the genre `Documentary` adds `documentary`; neither makes it `live_action`. The rule never puts `anime` with `animation` or `live_action` with anything; such mixes are set by hand. The rows are written in the transaction that saves the title, so every import and refresh applies the rule again; a title set by hand keeps its rows. The migration filled them for the titles already in the catalog with the same rule. Deleting the title deletes them.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `title_id` | INTEGER | primary key with `kind`, → `titles.id`, `ON DELETE CASCADE` | the title |
-| `kind` | TEXT | primary key with `title_id`; one of `live_action`, `animation`, `anime`, `documentary`; indexed with `title_id` (`title_kinds_kind`) for the filters | the kind |
+| `title_id` | INTEGER | primary key with `category`, → `titles.id`, `ON DELETE CASCADE` | the title |
+| `category` | TEXT | primary key with `title_id`; one of `live_action`, `animation`, `anime`, `documentary`; indexed with `title_id` (`title_categories_category`) for the filters | the category |
 
 Example rows (an animated documentary):
 
-| title_id | kind |
+| title_id | category |
 |---|---|
 | 5 | `animation` |
 | 5 | `documentary` |
@@ -1395,3 +1395,4 @@ Example rows on a fresh database:
 | `0029_daily_check.sql` | `media_server_access.full_checked_at` (the daily check) and `error_since` (since when a server can't be reached) |
 | `0030_device_sessions.sql` | `sessions.device` (the device an app signed in on) |
 | `0031_tracked_types.sql` | `user_tracked_types` with the trigger `users_track_default` (a new account tracks movies and series), `users.tracked_types_chosen`; the accounts that existed track both types and are not asked |
+| `0032_title_categories.sql` | `title_kinds` becomes `title_categories` (its column `kind` → `category`, its index `title_categories_category`) and `titles.kinds_set_at` becomes `categories_set_at`: kinds are called categories now; the data stays |
