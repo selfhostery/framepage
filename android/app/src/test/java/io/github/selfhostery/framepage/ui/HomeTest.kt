@@ -118,7 +118,7 @@ class HomeTest : AppTestBase() {
         fake.plexLinked = true
         signedIn()
         waitForText("Welcome to Framepage")
-        waitFor("the media accounts asked", 5_000) { fake.lastRequest("/api/me/media") != null }
+        waitFor("the media server accounts asked", 5_000) { fake.lastRequest("/api/me/media") != null }
         compose.waitForIdle()
         assertFalse(exists("Connect Plex"))
     }

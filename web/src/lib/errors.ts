@@ -33,7 +33,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'last_admin') return t('error.last_admin')
   if (err instanceof ApiError && err.code === 'reset_link_invalid') return t('error.reset_link_invalid')
   if (err instanceof ApiError && err.code === 'plex_unavailable') return t('error.plex_unavailable')
-  if (err instanceof ApiError && err.code === 'media_account_not_found') return t('error.media_account_not_found')
+  if (err instanceof ApiError && err.code === 'media_server_account_not_found') return t('error.media_server_account_not_found')
   if (err instanceof ApiError && err.code === 'plex_account_taken') return t('error.plex_account_taken')
   return t('error.generic')
 }

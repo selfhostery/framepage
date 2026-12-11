@@ -11,17 +11,17 @@ erDiagram
     users ||--o{ access_tokens : "creates"
     users ||--o| password_resets : "may reset with"
     users ||--o{ library_entries : "keeps in the library"
-    users ||--o{ media_accounts : "links"
-    media_accounts ||--o{ media_server_access : "opens"
+    users ||--o{ media_server_accounts : "links"
+    media_server_accounts ||--o{ media_server_access : "opens"
     media_servers ||--o{ media_server_access : "is opened by"
-    media_accounts |o--o{ media_servers : "owns"
+    media_server_accounts |o--o{ media_servers : "owns"
     media_servers ||--o{ media_libraries : "has"
     media_server_access ||--o{ media_library_access : "with"
     media_libraries ||--o{ media_library_access : "opened through"
-    media_libraries ||--o{ media_items : "holds"
-    media_items |o--o{ media_items : "show of"
-    media_accounts ||--o{ media_item_states : "did"
-    media_items ||--o{ media_item_states : "done with"
+    media_libraries ||--o{ media_server_items : "holds"
+    media_server_items |o--o{ media_server_items : "show of"
+    media_server_accounts ||--o{ media_server_item_states : "did"
+    media_server_items ||--o{ media_server_item_states : "done with"
     users ||--o{ watch_events : "watched"
     media_servers |o--o{ watch_events : "played on"
     users ||--o{ library_removals : "removed"
@@ -284,7 +284,7 @@ erDiagram
         TEXT window_start
         TEXT locked_until "NULL = not locked"
     }
-    media_accounts {
+    media_server_accounts {
         INTEGER id PK
         TEXT kind "plex"
         TEXT external_id "plex.tv user or profile id"
@@ -337,7 +337,7 @@ erDiagram
         TEXT library_key PK, FK
         INTEGER account_id PK, FK
     }
-    media_items {
+    media_server_items {
         INTEGER id PK
         INTEGER server_id FK "unique with external_key"
         TEXT library_key FK
@@ -360,7 +360,7 @@ erDiagram
         TEXT added_at
         TEXT seen_at
     }
-    media_item_states {
+    media_server_item_states {
         INTEGER account_id PK, FK
         INTEGER item_id PK, FK
         INTEGER view_count
@@ -430,7 +430,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a library entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a library entry links one user to one work. A user may link media server accounts (`media_server_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_server_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_server_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -1016,9 +1016,9 @@ Example rows (the limit for an e-mail is 5):
 | `email:anna@example.com` | 5 | `2026-11-29T16:02:10.114Z` | `2026-11-29T16:17:44.902Z` |
 | `ip:127.0.0.1` | 6 | `2026-11-29T16:02:10.114Z` | `NULL` |
 
-### `media_accounts` — linked media server accounts
+### `media_server_accounts` — linked media server accounts
 
-Added in `0022_media_servers.sql`. An account on a media service — a plex.tv account or a profile of a Plex Home — and the Framepage user who connected it with a code ([media-servers.md](media-servers.md#connecting-plex)). One account belongs to one user: connecting an account or profile another user connected is refused (`plex_account_taken`). The token of the account that entered the code is stored only when it is the one connected; when the user picked another profile of its Plex Home, it was kept in the server's memory only, never here.
+Added in `0022_media_servers.sql` (as `media_accounts`; renamed in `0034_media_server_terms.sql`). An account on a media service — a plex.tv account or a profile of a Plex Home — and the Framepage user who connected it with a code ([media-servers.md](media-servers.md#connecting-plex)). One account belongs to one user: connecting an account or profile another user connected is refused (`plex_account_taken`). The token of the account that entered the code is stored only when it is the one connected; when the user picked another profile of its Plex Home, it was kept in the server's memory only, never here.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1035,7 +1035,7 @@ Added in `0022_media_servers.sql`. An account on a media service — a plex.tv a
 | `synced_at` | TEXT | | when its last sync ended (servers, libraries, matching; hourly and "Sync now"); `NULL` = never. Added in `0024_media_items.sql` |
 | `first_read` | INTEGER | not null, `0` \| `1`, default `0` | `1` from the first connection until the end of its first sync: meanwhile no suggestions are made for the user, then all of them at once and the bell says they are ready (`notifications.kind` `sync_ready`). Signing in again to the same account keeps it. Added in `0028_first_read.sql` |
 
-Indexes: `media_accounts_external` (unique) on `kind, external_id`; `media_accounts_user` on `user_id`.
+Indexes: `media_server_accounts_external` (unique) on `kind, external_id`; `media_server_accounts_user` on `user_id`.
 
 The sync reads only accounts with no `error`, of a user who is not blocked (`users.blocked_at`).
 
@@ -1056,7 +1056,7 @@ Added in `0022_media_servers.sql`. A server any linked account can open; shared,
 | `kind` | TEXT | not null, `plex` | |
 | `machine_id` | TEXT | not null, unique with `kind` | Plex's `machineIdentifier`, the server's stable id |
 | `name` | TEXT | not null | its latest name |
-| `owner_account_id` | INTEGER | → `media_accounts.id`, `ON DELETE SET NULL` | the linked account that owns it; `NULL` while its owner isn't linked |
+| `owner_account_id` | INTEGER | → `media_server_accounts.id`, `ON DELETE SET NULL` | the linked account that owns it; `NULL` while its owner isn't linked |
 | `last_seen_at` | TEXT | | when any account last reached it |
 
 Example row:
@@ -1072,7 +1072,7 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `server_id` | INTEGER | primary key with `account_id`, → `media_servers.id`, `ON DELETE CASCADE` | |
-| `account_id` | INTEGER | → `media_accounts.id`, `ON DELETE CASCADE` | |
+| `account_id` | INTEGER | → `media_server_accounts.id`, `ON DELETE CASCADE` | |
 | `token_sealed` | TEXT | | the server's `accessToken` for the account (for a shared server it is not the account's own), **encrypted** like the account's |
 | `connection` | TEXT | | the address that answered with the server's own identity; `NULL` while none did. Never shown in the API |
 | `connection_type` | TEXT | `local` \| `remote` \| `relay` | where that address is |
@@ -1133,9 +1133,9 @@ Example row:
 |---|---|---|
 | 3 | `1` | 1 |
 
-### `media_items` — what is on the servers
+### `media_server_items` — what is on the servers
 
-Added in `0024_media_items.sql`. Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show), unless the library changed while it was read (its total moved between pages, or the pages ended before it: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
+Added in `0024_media_items.sql` (as `media_items`; renamed in `0034_media_server_terms.sql`). Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show), unless the library changed while it was read (its total moved between pages, or the pages ended before it: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1149,7 +1149,7 @@ Added in `0024_media_items.sql`. Every movie, show and episode of the libraries 
 | `imdb_id`, `tvdb_id` | TEXT, INTEGER | | the server's other ids |
 | `title`, `year` | TEXT, INTEGER | `title` not null | as the server gives them; `year` `NULL` when unknown |
 | `file` | TEXT | | a movie's file on the server (shown when it is not matched) |
-| `show_item_id` | INTEGER | → `media_items.id`, `ON DELETE CASCADE` | an episode's show; `NULL` for a movie or a show |
+| `show_item_id` | INTEGER | → `media_server_items.id`, `ON DELETE CASCADE` | an episode's show; `NULL` for a movie or a show |
 | `season` | INTEGER | | an episode's season; `NULL` for a movie or a show |
 | `number` | INTEGER | | an episode's number in its season; `NULL` for a movie or a show |
 | `match` | TEXT | `NULL` \| `ids` \| `found` \| `search` \| `none` | how a movie or show was matched: the server's TMDB id; its IMDb or TVDB id through TMDB's `find`; a TMDB search by title and type, linked only when exactly one title fits its year (±1); not matched. `NULL`: not tried yet (no TMDB key, TMDB down), and always for an episode |
@@ -1161,9 +1161,9 @@ Added in `0024_media_items.sql`. Every movie, show and episode of the libraries 
 
 When the server says something new about an item (its guid, ids, title or year), its match is dropped and done again; otherwise an item is matched once and TMDB is not asked again.
 
-Indexes: `media_items_library` on `server_id, library_key`; `media_items_show` on `show_item_id` (episodes only); `media_items_to_match` on `id` where `match` is `NULL` and the item is not an episode; `media_items_tmdb` on `type, tmdb_id` where `tmdb_id` is not `NULL` (added in `0025_media_items_tmdb.sql`).
+Indexes: `media_server_items_library` on `server_id, library_key`; `media_server_items_show` on `show_item_id` (episodes only); `media_server_items_to_match` on `id` where `match` is `NULL` and the item is not an episode; `media_server_items_tmdb` on `type, tmdb_id` where `tmdb_id` is not `NULL` (added in `0025_media_items_tmdb.sql`).
 
-**"On your server"** is read from this table and nothing else: a title is on a server for a user when a movie or show item with its TMDB id (`titles.tmdb_id`; a series is a `show` item) and `match` `ids`, `found` or `search` sits in a library the user can open now. That is a library with a `media_library_access` row for a usable account of the user (connected, no `token_invalid`, a user who isn't blocked) on a server whose `media_server_access.error` is `NULL`. A server that didn't answer, refused the token (`token_refused` also forgets the access rows), or was never read gives no label; so does an item that is not matched. The same title twice on one server counts once; the link opens the lowest `media_items.id`.
+**"On your server"** is read from this table and nothing else: a title is on a server for a user when a movie or show item with its TMDB id (`titles.tmdb_id`; a series is a `show` item) and `match` `ids`, `found` or `search` sits in a library the user can open now. That is a library with a `media_library_access` row for a usable account of the user (connected, no `token_invalid`, a user who isn't blocked) on a server whose `media_server_access.error` is `NULL`. A server that didn't answer, refused the token (`token_refused` also forgets the access rows), or was never read gives no label; so does an item that is not matched. The same title twice on one server counts once; the link opens the lowest `media_server_items.id`.
 
 Example rows:
 
@@ -1173,14 +1173,14 @@ Example rows:
 | 6 | 3 | `1` | `6` | `movie` | `local://6` | `NULL` | `NULL` | `NULL` | `Solaris` | `NULL` | `/media/movies/Solaris/Solaris.mkv` | `NULL` | `NULL` | `NULL` | `none` | `no_year` | `[{"title":"Solaris","year":1972},{"title":"Solaris","year":2002}]` | `2026-12-08T09:00:06.000Z` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:03.000Z` |
 | 12 | 3 | `3` | `12` | `episode` | `plex://episode/…` | 62085 | `NULL` | 349232 | `Pilot` | `NULL` | `NULL` | 11 | 1 | 1 | `NULL` | `NULL` | `NULL` | `NULL` | `2026-12-08T08:00:00.000Z` | `2026-12-08T09:00:04.000Z` |
 
-### `media_item_states` — what an account did with an item
+### `media_server_item_states` — what an account did with an item
 
-Added in `0026_watch_history.sql`. One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the library. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches of a page: the states of the stored items in one transaction; an item the poll meets before the library scan saw it (in the state or in the history) is then stored in `media_items` (an episode with its show), and its state in another transaction. An item whose library isn't stored yet waits: the cursor stays at its time, so the next poll reads it again from there. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
+Added in `0026_watch_history.sql` (as `media_item_states`; renamed in `0034_media_server_terms.sql`). One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the library. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches of a page: the states of the stored items in one transaction; an item the poll meets before the library scan saw it (in the state or in the history) is then stored in `media_server_items` (an episode with its show), and its state in another transaction. An item whose library isn't stored yet waits: the cursor stays at its time, so the next poll reads it again from there. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `account_id` | INTEGER | primary key with `item_id`, → `media_accounts.id`, `ON DELETE CASCADE` | |
-| `item_id` | INTEGER | → `media_items.id`, `ON DELETE CASCADE` | a movie, an episode, or a show (only its rating) |
+| `account_id` | INTEGER | primary key with `item_id`, → `media_server_accounts.id`, `ON DELETE CASCADE` | |
+| `item_id` | INTEGER | → `media_server_items.id`, `ON DELETE CASCADE` | a movie, an episode, or a show (only its rating) |
 | `view_count` | INTEGER | not null, default 0 | how many times it counts as watched (Plex's own threshold); back to 0 when marked unwatched |
 | `last_viewed_at` | TEXT | | the last play, finished or not, or mark |
 | `view_offset` | INTEGER | not null, default 0 | where a play in progress stopped, in ms; 0 when none |
@@ -1195,7 +1195,7 @@ The two event columns are set by the poll in the same writes (a newer event keep
 
 **Plex's rating** of a title for a user is the rating of a matched movie or show item (by `type` and `tmdb_id`, as "On your server") over the user's usable accounts that can open its library now (a server that refused the token shows nothing), the one rated last. **Plex's progress** is, under the same condition, the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a show (`show_item_id`); for a season's episodes, the newest per episode number.
 
-Indexes: `media_item_states_item` on `item_id`; `media_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check); `media_item_states_events` on `account_id` where an event column is not `NULL` (the suggestions to make).
+Indexes: `media_server_item_states_item` on `item_id`; `media_server_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check); `media_server_item_states_events` on `account_id` where an event column is not `NULL` (the suggestions to make).
 
 Example rows:
 
@@ -1210,7 +1210,7 @@ Added in `0026_watch_history.sql`. One row per play a media server reported, fro
 
 How plays are found ([media-servers.md](media-servers.md#sync-rules)), so that one play is one row whatever reads it, and however often:
 
-- **from the history:** the server owner's token reads the server's history (`/status/sessions/history/all`, every account; the first time all of it). A row belongs to the user whose usable account it names (`accountID` `1` is the owner, the others are plex.tv ids = `media_accounts.external_id`); other accounts, blocked users and rows whose item is gone are left out. Its key is `h:<history row id>`. A row that was already counted from that account's state (an `rk:` row of the same item at or after it, the oldest first; a minute's slack) becomes this row: it takes the key and the time.
+- **from the history:** the server owner's token reads the server's history (`/status/sessions/history/all`, every account; the first time all of it). A row belongs to the user whose usable account it names (`accountID` `1` is the owner, the others are plex.tv ids = `media_server_accounts.external_id`); other accounts, blocked users and rows whose item is gone are left out. Its key is `h:<history row id>`. A row that was already counted from that account's state (an `rk:` row of the same item at or after it, the oldest first; a minute's slack) becomes this row: it takes the key and the time.
 - **from the state:** when an item's `view_count` grows, the plays it counts are added at `last_viewed_at` with the key `rk:<ratingKey>:<viewCount>` and that number in `play_number` — except the ones the history already brought since the state was last read (`h:` rows of the item after the stored `last_viewed_at`, a minute's slack). That leaves manual marks (the history doesn't list them) and accounts without the owner's history. A `play_number` that is already stored (marked unwatched and watched again) is not added again.
 - **a history cleared on the server:** only the count and the last date are known, so that many plays are stored, all at that date.
 
@@ -1258,10 +1258,10 @@ Example row:
 
 ### `media_suggestions` — what Plex would change
 
-Added in `0027_media_suggestions.sql`. One change a media server suggests for one title in the catalog: Plex never changes a library by itself, the user accepts or declines ([media-servers.md](media-servers.md#sync-rules)). **Private.** `catalog.Service` makes them from what the poll found new (`media_item_states.library_event_at`, `rating_event_at`), importing a title the catalog lacks first, in the background:
+Added in `0027_media_suggestions.sql`. One change a media server suggests for one title in the catalog: Plex never changes a library by itself, the user accepts or declines ([media-servers.md](media-servers.md#sync-rules)). **Private.** `catalog.Service` makes them from what the poll found new (`media_server_item_states.library_event_at`, `rating_event_at`), importing a title the catalog lacks first, in the background:
 
 - **`library`:** a movie started → *Watching*, finished (Plex's own threshold, `view_count` > 0 or a play in `watch_events`) → *Watched*; a series' episodes watched → tick them, with the status the series' rules give (ticking moves *Plan to watch*, *Paused* and *Dropped* to *Watching*; an ended series with every aired regular episode ticked becomes *Watched*); an episode only started → *Watching*, nothing ticked. A title not in the library is added; one removed is added again only for a play newer than the removal. **Never backwards:** nothing goes from *Watched* to *Watching*, nothing is unticked. A user's other value (*Dropped*, *Paused*) is not hidden: the suggestion shows both.
-- **`rating`:** the Plex rating shown (the newest over all servers) when it differs from the user's: copy, change or remove (`null`). It needs a status that allows a rating — the user's, or the one the open `library` suggestion brings; until then it waits (its event stays in `media_item_states`).
+- **`rating`:** the Plex rating shown (the newest over all servers) when it differs from the user's: copy, change or remove (`null`). It needs a status that allows a rating — the user's, or the one the open `library` suggestion brings; until then it waits (its event stays in `media_server_item_states`).
 
 **At most one open row per user, title and kind:** a new event updates it (the episodes of a *Dropped* series are one row) and raises `version` when the proposal changes; a proposal that is done or would go backwards now (the user changed the library by hand, removed the title) deletes the open row. **Declined stays declined:** a new row opens only for an event newer than the newest decided row's `event_at` (for a rating, not for the same value rated no later). Accepting applies the proposal in one transaction (`Store.ApplySuggestions`: ticks, the status — a finished title never goes back to *Watching* — or the rating, library rows first) and marks the row `accepted`; an answer to another `version` is not applied. Suggestions don't expire. Goes with the user and the title; the server is kept as `NULL` when it is gone.
 
@@ -1397,3 +1397,4 @@ Example rows on a fresh database:
 | `0031_tracked_types.sql` | `user_tracked_types` with the trigger `users_track_default` (a new account tracks movies and series), `users.tracked_types_chosen`; the accounts that existed track both types and are not asked |
 | `0032_title_categories.sql` | `title_kinds` becomes `title_categories` (its column `kind` → `category`, its index `title_categories_category`) and `titles.kinds_set_at` becomes `categories_set_at`: kinds are called categories now; the data stays |
 | `0033_library.sql` | the list becomes the library: `list_entries` → `library_entries` (and its index `library_entries_user_added`), `list_removals` → `library_removals`, `media_item_states.list_event_at` → `library_event_at`; `media_suggestions` is rebuilt (ids kept) so its `kind` is `library` instead of `list`; the data stays |
+| `0034_media_server_terms.sql` | media accounts and media items are called media server accounts and media server items now: `media_accounts` → `media_server_accounts`, `media_items` → `media_server_items`, `media_item_states` → `media_server_item_states`, with their indexes under the new names (`media_server_accounts_external`, `media_server_items_tmdb`, `media_server_item_states_events`, …); the foreign keys follow, the data stays |

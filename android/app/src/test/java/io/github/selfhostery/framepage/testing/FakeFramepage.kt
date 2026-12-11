@@ -215,7 +215,7 @@ class FakeFramepage : Dispatcher() {
             path == "/api/me/media/suggestions" -> withUser(request) { suggestionsPage(it, request) }
             path == "/api/me/media" -> withUser(request) {
                 json(200, buildJsonObject {
-                    put("accounts", JsonArray(if (plexLinked) listOf(mediaAccountJson()) else emptyList()))
+                    put("accounts", JsonArray(if (plexLinked) listOf(mediaServerAccountJson()) else emptyList()))
                     put("syncing", false)
                     put("unmatched", 0)
                 })
@@ -472,7 +472,7 @@ class FakeFramepage : Dispatcher() {
         put("posterPath", "")
     }
 
-    private fun mediaAccountJson() = buildJsonObject {
+    private fun mediaServerAccountJson() = buildJsonObject {
         put("id", 1)
         put("kind", "plex")
         put("name", "example_user")

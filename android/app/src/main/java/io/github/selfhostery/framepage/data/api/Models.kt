@@ -43,12 +43,12 @@ val TRACKED_TYPES = listOf("movie", "series")
 @Serializable
 data class TrackedTypesUpdate(val trackedTypes: List<String>)
 
-/** `GET /api/me/media`: the connected media accounts, with the servers and libraries the sync screen filters by. */
+/** `GET /api/me/media`: the connected media server accounts, with the servers and libraries the sync screen filters by. */
 @Serializable
-data class MediaAccounts(val accounts: List<MediaAccount> = emptyList())
+data class MediaServerAccounts(val accounts: List<MediaServerAccount> = emptyList())
 
 @Serializable
-data class MediaAccount(val id: Long, val servers: List<MediaServer> = emptyList())
+data class MediaServerAccount(val id: Long, val servers: List<MediaServer> = emptyList())
 
 @Serializable
 data class MediaServer(val id: Long, val name: String, val libraries: List<MediaLibrary> = emptyList())

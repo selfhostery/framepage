@@ -70,7 +70,7 @@ func TestMigrationRenamesListToLibrary(t *testing.T) {
 		t.Fatal("kind list must be refused")
 	}
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE name IN ('library_entries_user_added', 'media_item_states_events', 'media_suggestions_open', 'media_suggestions_decided')`).Scan(&n); err != nil || n != 4 {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE name IN ('library_entries_user_added', 'media_server_item_states_events', 'media_suggestions_open', 'media_suggestions_decided')`).Scan(&n); err != nil || n != 4 {
 		t.Fatalf("indexes: %d, %v", n, err)
 	}
 }

@@ -16,7 +16,7 @@ import (
 // on each server it can read is asked again from its cursors — what it
 // started, finished or marked watched, and what it rated — and the server
 // owner also reads the server's history of every account. That keeps the
-// information up to date: Plex's rating and progress (media_item_states) and
+// information up to date: Plex's rating and progress (media_server_item_states) and
 // the watch history (watch_events). The hourly check reads again the items
 // whose stored state still has a rating or a progress, since a removed
 // rating or an unmarked play leaves no time the poll could ask by. Nothing
@@ -63,7 +63,7 @@ func (s *Service) pollEvery() time.Duration {
 // a poll interval (half of it, so a tick a little early still polls). Tests
 // call it directly.
 func (s *Service) PollDue(ctx context.Context, log *slog.Logger) {
-	accounts, err := s.Store.MediaAccountsToSync(ctx, 0, s.now().Add(time.Hour))
+	accounts, err := s.Store.MediaServerAccountsToSync(ctx, 0, s.now().Add(time.Hour))
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Error("media poll: the accounts", "err", err)
@@ -82,7 +82,7 @@ func (s *Service) PollDue(ctx context.Context, log *slog.Logger) {
 // pollAccount polls the account's servers not polled since polledBefore;
 // check also reads again what still has a rating or a progress.
 func (s *Service) pollAccount(ctx context.Context, log *slog.Logger, a store.MediaSyncAccount, polledBefore time.Time, check bool) {
-	switch ok, err := s.Store.MediaAccountSyncable(ctx, a.ID, a.TokenSealed); {
+	switch ok, err := s.Store.MediaServerAccountSyncable(ctx, a.ID, a.TokenSealed); {
 	case err != nil:
 		log.Error("media poll", "err", err)
 		return
@@ -527,7 +527,7 @@ func (s *Service) storeItems(ctx context.Context, cl *plex.Client, serverID int6
 		all = append(all, shows...)
 	}
 	all = append(all, items...)
-	byLibrary := map[string][]store.MediaItemSeen{}
+	byLibrary := map[string][]store.MediaServerItemSeen{}
 	var libraries []string
 	for _, it := range all {
 		if it.LibraryKey == "" {
@@ -536,14 +536,14 @@ func (s *Service) storeItems(ctx context.Context, cl *plex.Client, serverID int6
 		if _, ok := byLibrary[it.LibraryKey]; !ok {
 			libraries = append(libraries, it.LibraryKey)
 		}
-		byLibrary[it.LibraryKey] = append(byLibrary[it.LibraryKey], store.MediaItemSeen{
+		byLibrary[it.LibraryKey] = append(byLibrary[it.LibraryKey], store.MediaServerItemSeen{
 			Key: it.Key, Type: string(it.Type), GUID: it.GUID, TMDB: it.IDs.TMDB, IMDb: it.IDs.IMDb, TVDB: it.IDs.TVDB,
 			Title: it.Title, Year: it.Year, File: it.File, ShowKey: it.ShowKey, Season: it.Season, Number: it.Number,
 			AddedAt: it.AddedAt,
 		})
 	}
 	for _, lib := range libraries { // shows first, in each library
-		if err := s.Store.SaveMediaItems(ctx, serverID, lib, byLibrary[lib], s.now()); err != nil {
+		if err := s.Store.SaveMediaServerItems(ctx, serverID, lib, byLibrary[lib], s.now()); err != nil {
 			return storeError{err}
 		}
 	}

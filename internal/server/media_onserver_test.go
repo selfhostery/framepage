@@ -194,11 +194,11 @@ func TestOnServersIsHiddenWhenAccessIsNotKnownForSure(t *testing.T) {
 	}
 
 	// The account itself can't be used: the plex.tv token was refused.
-	state(`UPDATE media_accounts SET error = 'token_invalid'`)
+	state(`UPDATE media_server_accounts SET error = 'token_invalid'`)
 	if got := movieServers(t, boris, arrivalID); len(got) != 0 {
 		t.Fatalf("token_invalid: %+v", got)
 	}
-	state(`UPDATE media_accounts SET error = NULL`)
+	state(`UPDATE media_server_accounts SET error = NULL`)
 
 	// No access row for the library (not known to be open): no label.
 	state(`DELETE FROM media_library_access`)
@@ -210,7 +210,7 @@ func TestOnServersIsHiddenWhenAccessIsNotKnownForSure(t *testing.T) {
 func TestOnServersNeedsAMatchAndALinkedUser(t *testing.T) {
 	env, admin, anna, _ := serverEnv(t)
 	// An item that isn't matched to a title gives nothing, even with ids left over.
-	if _, err := env.db.Exec(`UPDATE media_items SET match = 'none' WHERE tmdb_id = ?`, arrivalID); err != nil {
+	if _, err := env.db.Exec(`UPDATE media_server_items SET match = 'none' WHERE tmdb_id = ?`, arrivalID); err != nil {
 		t.Fatal(err)
 	}
 	if got := movieServers(t, anna, arrivalID); len(got) != 0 {
@@ -224,7 +224,7 @@ func TestOnServersNeedsAMatchAndALinkedUser(t *testing.T) {
 	if got := movieServers(t, anna, inceptionID); len(got) != 1 {
 		t.Fatalf("before: %+v", got)
 	}
-	resp := anna.do(t, http.MethodDelete, "/api/me/media/accounts/"+strconv.FormatInt(accountOf(t, anna), 10), nil)
+	resp := anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/"+strconv.FormatInt(accountOf(t, anna), 10), nil)
 	expectStatus(t, resp, http.StatusNoContent)
 	if got := movieServers(t, anna, inceptionID); len(got) != 0 {
 		t.Fatalf("after disconnecting: %+v", got)

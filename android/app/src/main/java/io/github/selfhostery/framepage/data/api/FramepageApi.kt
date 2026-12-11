@@ -35,7 +35,7 @@ interface FramepageApi {
     suspend fun updateTrackedTypes(@Body body: TrackedTypesUpdate): User
 
     @GET("api/me/media")
-    suspend fun myMedia(): MediaAccounts
+    suspend fun myMedia(): MediaServerAccounts
 
     @GET("api/library")
     suspend fun movies(

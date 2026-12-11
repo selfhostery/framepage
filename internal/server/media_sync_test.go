@@ -117,7 +117,7 @@ func (e *testEnv) sync(t *testing.T) {
 func (e *testEnv) homeItems(t *testing.T) []string {
 	t.Helper()
 	rows, err := e.db.Query(`SELECT i.external_key, i.type, COALESCE(i.match, '-'), COALESCE(i.tmdb_id, 0)
-		FROM media_items i JOIN media_servers s ON s.id = i.server_id WHERE s.machine_id = ?`, plexfake.HomeMachineID)
+		FROM media_server_items i JOIN media_servers s ON s.id = i.server_id WHERE s.machine_id = ?`, plexfake.HomeMachineID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestMediaSyncAgainUpdatesInPlace(t *testing.T) {
 	env.sync(t)
 	first := env.homeItems(t)
 	var ids1 []int64
-	rows, err := env.db.Query(`SELECT id FROM media_items ORDER BY id`)
+	rows, err := env.db.Query(`SELECT id FROM media_server_items ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestMediaSyncAgainUpdatesInPlace(t *testing.T) {
 		t.Fatalf("a second sync changed the items:\n%v\n%v", first, again)
 	}
 	var n int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_items`).Scan(&n); err != nil || n != len(ids1) {
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_server_items`).Scan(&n); err != nil || n != len(ids1) {
 		t.Fatalf("%d items after the second sync, want %d (%v)", n, len(ids1), err)
 	}
 	if asked := tmdbfake.Requests.Load() - before; asked != 0 {
@@ -392,11 +392,11 @@ func TestMediaSyncSkipsBlockedUsers(t *testing.T) {
 	}
 	env.sync(t)
 	var n int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_items`).Scan(&n); err != nil || n != 0 {
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_server_items`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("a blocked user's servers were read: %d items (%v)", n, err)
 	}
 	var synced *string
-	if err := env.db.QueryRow(`SELECT synced_at FROM media_accounts`).Scan(&synced); err != nil || synced != nil {
+	if err := env.db.QueryRow(`SELECT synced_at FROM media_server_accounts`).Scan(&synced); err != nil || synced != nil {
 		t.Fatalf("a blocked user's account was synced: %v %v", synced, err)
 	}
 
@@ -405,7 +405,7 @@ func TestMediaSyncSkipsBlockedUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.sync(t)
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_items`).Scan(&n); err != nil || n == 0 {
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_server_items`).Scan(&n); err != nil || n == 0 {
 		t.Fatalf("after unblocking: %d items (%v)", n, err)
 	}
 }
@@ -434,7 +434,7 @@ func TestMediaSyncDatabaseErrors(t *testing.T) {
 	for _, tc := range []struct{ method, verb, path string }{
 		{"MediaUnmatchedCount", http.MethodGet, "/api/me/media"},
 		{"MediaUnmatchedCount", http.MethodPost, "/api/me/media/sync"},
-		{"UnmatchedMediaItems", http.MethodGet, "/api/me/media/unmatched"},
+		{"UnmatchedMediaServerItems", http.MethodGet, "/api/me/media/unmatched"},
 	} {
 		t.Run(tc.method+" "+tc.verb+" "+tc.path, func(t *testing.T) {
 			env, fs := newFlakyEnv(t)
@@ -456,7 +456,7 @@ func TestMediaSyncAccountFreshFromOthersReads(t *testing.T) {
 	connectPlex(t, anna)
 	env.sync(t)
 	own := "2026-12-01T09:00:00.000Z"
-	if _, err := env.db.Exec(`UPDATE media_accounts SET synced_at = ?`, own); err != nil {
+	if _, err := env.db.Exec(`UPDATE media_server_accounts SET synced_at = ?`, own); err != nil {
 		t.Fatal(err)
 	}
 	st := mediaStatus(t, anna)

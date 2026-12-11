@@ -481,7 +481,7 @@ func TestATitleTheCatalogCantImportWaits(t *testing.T) {
 		t.Fatalf("the bell: %+v", g)
 	}
 	var waiting int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_item_states WHERE library_event_at IS NOT NULL`).Scan(&waiting); err != nil {
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_server_item_states WHERE library_event_at IS NOT NULL`).Scan(&waiting); err != nil {
 		t.Fatal(err)
 	}
 	if waiting == 0 {
@@ -524,7 +524,7 @@ func TestNoSuggestionsForABlockedUser(t *testing.T) {
 	}
 	for _, q := range []string{
 		`DELETE FROM media_suggestions`,
-		`UPDATE media_item_states SET library_event_at = last_viewed_at WHERE view_count > 0`,
+		`UPDATE media_server_item_states SET library_event_at = last_viewed_at WHERE view_count > 0`,
 		`UPDATE users SET blocked_at = '2026-10-02T00:00:00.000Z' WHERE email = 'anna@example.com'`,
 	} {
 		if _, err := env.db.Exec(q); err != nil {

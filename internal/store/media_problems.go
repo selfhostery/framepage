@@ -33,10 +33,10 @@ const downErrors = `('unreachable', 'wrong_server', 'address_not_allowed')`
 // (user_id, kind, ref_id). Its argument: the time before which an error
 // started for a server to count as down.
 const mediaProblemsSQL = `
-	SELECT a.user_id AS user_id, '` + NotificationPlexSignIn + `' AS kind, a.id AS ref_id FROM media_accounts a JOIN users u ON u.id = a.user_id
+	SELECT a.user_id AS user_id, '` + NotificationPlexSignIn + `' AS kind, a.id AS ref_id FROM media_server_accounts a JOIN users u ON u.id = a.user_id
 	WHERE a.error = 'token_invalid' AND u.blocked_at IS NULL
 	UNION
-	SELECT a.user_id, '` + NotificationServerDown + `', x.server_id FROM media_accounts a JOIN users u ON u.id = a.user_id
+	SELECT a.user_id, '` + NotificationServerDown + `', x.server_id FROM media_server_accounts a JOIN users u ON u.id = a.user_id
 	JOIN media_server_access x ON x.account_id = a.id
 	WHERE a.error IS NULL AND u.blocked_at IS NULL AND x.error IN ` + downErrors + ` AND x.error_since <= ?1
 `

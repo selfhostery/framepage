@@ -802,7 +802,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'error.too_many_tokens': 'У вас уже 25 токенов доступа — больше нельзя. Сначала удалите старый.',
   'error.network': 'Нет связи с сервером. Проверьте, что он запущен, и повторите.',
   'error.plex_unavailable': 'plex.tv сейчас не отвечает. Повторите через минуту.',
-  'error.media_account_not_found': 'Этот аккаунт Plex уже не подключён. Обновите страницу.',
+  'error.media_server_account_not_found': 'Этот аккаунт Plex уже не подключён. Обновите страницу.',
   'error.generic': 'Что-то пошло не так. Повторите.',
 
   'person.loading': 'Загружаем человека…',

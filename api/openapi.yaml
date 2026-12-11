@@ -572,7 +572,7 @@ paths:
     get:
       tags: [media]
       operationId: getMyMedia
-      summary: The user's media accounts with their servers and libraries
+      summary: The user's media server accounts with their servers and libraries
       description: |
         Every Plex account (or Plex Home profile) connected to the signed-in
         user, with the servers it can
@@ -591,7 +591,7 @@ paths:
           description: The accounts (empty when none is linked).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              schema: { $ref: "#/components/schemas/MediaServerAccounts" }
               example:
                 accounts:
                   - id: 1
@@ -814,7 +814,7 @@ paths:
           description: The sync is asked for; the user's accounts as `GET /api/me/media` answers them.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              schema: { $ref: "#/components/schemas/MediaServerAccounts" }
               example: { accounts: [], syncing: true, unmatched: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -1069,12 +1069,12 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/me/media/accounts/{id}/refresh:
+  /api/me/media/server-accounts/{id}/refresh:
     parameters:
-      - $ref: "#/components/parameters/MediaAccountId"
+      - $ref: "#/components/parameters/MediaServerAccountId"
     post:
       tags: [media]
-      operationId: refreshMediaAccount
+      operationId: refreshMediaServerAccount
       summary: Read a connected account's servers and libraries again
       description: |
         "Check again": asks the background sync to read the user's accounts
@@ -1094,20 +1094,20 @@ paths:
           description: The check waits or runs; the user's accounts, as `GET /api/me/media` answers them.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/MediaAccounts" }
+              schema: { $ref: "#/components/schemas/MediaServerAccounts" }
               example: { accounts: [], syncing: true, unmatched: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
-        "404": { $ref: "#/components/responses/MediaAccountNotFound" }
+        "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/me/media/accounts/{id}:
+  /api/me/media/server-accounts/{id}:
     parameters:
-      - $ref: "#/components/parameters/MediaAccountId"
+      - $ref: "#/components/parameters/MediaServerAccountId"
     delete:
       tags: [media]
-      operationId: disconnectMediaAccount
+      operationId: disconnectMediaServerAccount
       summary: Disconnect a connected Plex account
       description: |
         Removes the user's account with its tokens and its access to servers
@@ -1121,7 +1121,7 @@ paths:
         "204": { description: Disconnected. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
-        "404": { $ref: "#/components/responses/MediaAccountNotFound" }
+        "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -5197,14 +5197,14 @@ components:
           enum: [30, 90, 365, null]
           description: "Days until the token expires; `null` never. Left out: 90."
 
-    MediaAccounts:
+    MediaServerAccounts:
       type: object
       required: [accounts, syncing, unmatched]
       additionalProperties: false
       properties:
         accounts:
           type: array
-          items: { $ref: "#/components/schemas/MediaAccount" }
+          items: { $ref: "#/components/schemas/MediaServerAccount" }
         syncing: { type: boolean, description: 'A sync the user asked for ("Sync now", or the first one after connecting) waits or runs.' }
         unmatched: { type: integer, minimum: 0, description: "How many movies and shows of the user's libraries are not matched to TMDB (`GET /api/me/media/unmatched`)." }
 
@@ -5262,7 +5262,7 @@ components:
                     year: { type: [integer, "null"] }
         pending: { type: integer, minimum: 0, description: "Movies and shows that still wait to be matched." }
 
-    MediaAccount:
+    MediaServerAccount:
       description: A Plex account, or a profile of a Plex Home, connected to the user.
       type: object
       required: [id, kind, name, linkedAt, checkedAt, syncedAt, firstRead, error, servers]
@@ -5484,7 +5484,7 @@ components:
       schema: { type: integer, format: int64, minimum: 1 }
       description: The account's id (`id` in the list of users).
 
-    MediaAccountId:
+    MediaServerAccountId:
       name: id
       in: path
       required: true
@@ -5567,12 +5567,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: pin_expired, message: "the Plex sign-in expired; start again" } }
-    MediaAccountNotFound:
-      description: "No such media account among the user's (`media_account_not_found`)."
+    MediaServerAccountNotFound:
+      description: "No such media server account among the user's (`media_server_account_not_found`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { code: media_account_not_found, message: "no such media account" } }
+          example: { error: { code: media_server_account_not_found, message: "no such media server account" } }
     NotInLibrary:
       description: "The movie is not in the user's library, or the address is not a movie id (`not_in_library`)."
       content:

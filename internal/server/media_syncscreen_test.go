@@ -436,7 +436,7 @@ func TestAFirstReadThatBringsNothingNewSaysNothing(t *testing.T) {
 		t.Fatalf("a later suggestion: %+v", p)
 	}
 	// She disconnects and connects again; nobody used Plex since.
-	resp := anna.do(t, http.MethodDelete, "/api/me/media/accounts/"+strconv.FormatInt(myMedia(t, anna)[0].ID, 10), nil)
+	resp := anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/"+strconv.FormatInt(myMedia(t, anna)[0].ID, 10), nil)
 	expectStatus(t, resp, http.StatusNoContent)
 	resp.Body.Close()
 	if err := env.plex.Forget(plexfake.Control{}); err != nil {
@@ -512,7 +512,7 @@ func TestAnOlderScreenDoesNotAnswerANewerFirstRead(t *testing.T) {
 		t.Fatalf("a later suggestion: %+v", old)
 	}
 	// Connected again, with something new in Plex: a first read with its notice.
-	resp := anna.do(t, http.MethodDelete, "/api/me/media/accounts/"+strconv.FormatInt(myMedia(t, anna)[0].ID, 10), nil)
+	resp := anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/"+strconv.FormatInt(myMedia(t, anna)[0].ID, 10), nil)
 	expectStatus(t, resp, http.StatusNoContent)
 	resp.Body.Close()
 	env.advance(time.Minute)

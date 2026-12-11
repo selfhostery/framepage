@@ -35,7 +35,7 @@ export interface MediaServer {
 }
 
 /** A Plex account (or a profile of a Plex Home) connected to the user. */
-export interface MediaAccount {
+export interface MediaServerAccount {
   id: number
   kind: 'plex'
   name: string
@@ -92,7 +92,7 @@ export interface PlexSignInState {
 
 /** What Settings → Media servers shows. */
 export interface MediaState {
-  accounts: MediaAccount[]
+  accounts: MediaServerAccount[]
   /** A sync the user asked for ("Sync now", or the first one) waits or runs. */
   syncing: boolean
   /** How many movies and shows of the user's libraries are not matched. */
@@ -234,10 +234,10 @@ function invalidateMedia(qc: QueryClient) {
   return Promise.all([mediaKey, ['movie'], ['series'], ['library']].map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
-export function useRefreshMediaAccount() {
+export function useRefreshMediaServerAccount() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<MediaState>(`/me/media/accounts/${id}/refresh`, post()),
+    mutationFn: (id: number) => api<MediaState>(`/me/media/server-accounts/${id}/refresh`, post()),
     // Refetch rather than write the answer: it may be older than a disconnect
     // made meanwhile, or belong to an account that has signed out since.
     onSuccess: () => invalidateMedia(qc),
@@ -433,10 +433,10 @@ export function useSyncAnswers() {
 }
 
 /** Disconnects a connected account (its tokens are deleted; the list stays). */
-export function useDisconnectMediaAccount() {
+export function useDisconnectMediaServerAccount() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => api<void>(`/me/media/accounts/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: number) => api<void>(`/me/media/server-accounts/${id}`, { method: 'DELETE' }),
     onSettled: () => invalidateMedia(qc),
   })
 }

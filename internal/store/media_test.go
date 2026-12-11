@@ -30,10 +30,10 @@ func TestLateCheckWithAnOldTokenChangesNothing(t *testing.T) {
 	if err := s.SaveMediaServers(ctx, id, "sealed-old", []MediaServerSeen{server}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetMediaAccountError(ctx, id, "sealed-old", "token_invalid"); err != nil {
+	if err := s.SetMediaServerAccountError(ctx, id, "sealed-old", "token_invalid"); err != nil {
 		t.Fatal(err)
 	}
-	accounts, err := s.MediaAccounts(ctx, u.ID)
+	accounts, err := s.MediaServerAccounts(ctx, u.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +44,10 @@ func TestLateCheckWithAnOldTokenChangesNothing(t *testing.T) {
 	if err := s.SaveMediaServers(ctx, id, "sealed-new", []MediaServerSeen{server}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetMediaAccountError(ctx, id, "sealed-new", "token_invalid"); err != nil {
+	if err := s.SetMediaServerAccountError(ctx, id, "sealed-new", "token_invalid"); err != nil {
 		t.Fatal(err)
 	}
-	accounts, err = s.MediaAccounts(ctx, u.ID)
+	accounts, err = s.MediaServerAccounts(ctx, u.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
