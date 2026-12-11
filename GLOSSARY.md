@@ -4,10 +4,10 @@ A self-hosted tracker of what you watch and read: each user keeps a private list
 
 ## Language
 
-### Catalog
-
 **Title**:
-Anything a user can track: a movie or a series today, a manga or a book later. **Movie**, **Series**, **Manga** and **Book** are its types; every title has exactly one.
+Anything a user can track: a movie, a series, a manga or a book. **Title** is the common word for all of them.
+
+### Catalog
 
 **Kind**:
 What sort of picture a title is: Live action, Animation, Anime or Documentary. A title has one or more, set automatically and editable by the administrator. It is not the title's type and not a TMDB genre.
