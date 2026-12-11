@@ -29,13 +29,13 @@ The collection of titles and people on the server
 **Home**:
 The first screen the user sees after signing in: a personal overview of what matters to them right now
 
-**Continue watching**:
-The part of Home with the titles whose status is Watching, a series with its next episode. Books and manga would get a Continue reading of their own.
-
 ### My list
 
 **My list**:
 A user's own list of titles, as a whole
+
+**Continue watching**:
+The part of Home with the titles whose status is Watching, a series with its next episode. Books and manga would get a Continue reading of their own.
 
 **Tracked types**:
 The types of titles a user follows, chosen in Settings → Tracking and asked once at the start. A type that is not tracked is hidden from the navigation, search, Home, suggestions, the bell and the AI assistants' tools, and can't be added or changed in My list, but none of the user's data is deleted. Titles themselves still open for everyone. At least one type is always tracked, and a type added later starts not tracked. The administrator's catalog screens ignore it.
