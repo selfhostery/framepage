@@ -135,11 +135,15 @@ class SeasonViewModel(
     private fun send(target: WatchTarget, watched: Boolean) {
         val before = _state.value.season ?: return
         val title = _state.value.series?.title ?: before.series.title
+        val generation = session.state.value.generation
         showMarks(target, watched)
         pending++
         marks.mark(seriesId, title, target, watched) { result ->
             pending--
-            if (result == null && _state.value.season?.number == before.number) {
+            if (session.state.value.generation != generation) {
+                // Another session: what it has is read again, not this one's old marks.
+                stale = true
+            } else if (result == null && _state.value.season?.number == before.number) {
                 // Refused: the marks go back to what the server has.
                 _state.update { it.copy(season = before) }
                 stale = true

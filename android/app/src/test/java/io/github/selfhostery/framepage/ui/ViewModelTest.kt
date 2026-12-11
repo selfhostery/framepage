@@ -245,13 +245,14 @@ class ViewModelTest {
         signInAnna()
         FakeFramepage.addSampleSeries(fake)
         fake.marksDelayMs = 500
-        c.episodeMarks.mark("s1", "Dark", io.github.selfhostery.framepage.ui.series.WatchTarget.Episode(1, 1), true)
-        c.episodeMarks.mark("s1", "Dark", io.github.selfhostery.framepage.ui.series.WatchTarget.Episode(1, 2), true)
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        c.episodeMarks.mark("s1", "Dark", io.github.selfhostery.framepage.ui.series.WatchTarget.Episode(1, 1), true) { done.incrementAndGet() }
+        c.episodeMarks.mark("s1", "Dark", io.github.selfhostery.framepage.ui.series.WatchTarget.Episode(1, 2), true) { done.incrementAndGet() }
         // Another account signs in while the second mark waits for the first.
         val bob = fake.addAccount("bob@example.com")
         runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), User(bob.id, bob.email, "", "user"), bob.email) }
-        awaitUntil { "s1/1/1" in fake.watchedEpisodes }
-        Thread.sleep(800)
+        // Both are answered: the first by the server, the second dropped after its wait.
+        awaitUntil { done.get() == 2 }
         assertEquals(1, fake.requests.count { it.method == "PUT" })
         assertTrue("s1/1/2" !in fake.watchedEpisodes)
     }
