@@ -1,0 +1,130 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"framepage/internal/mediaserver/plex/plexfake"
+	"framepage/internal/tmdb/tmdbfake"
+)
+
+// listProgressBody is the part of GET /api/list a client reads for Home's
+// Continue watching: a movie's play in progress in Plex, a series' next episode.
+type listProgressBody struct {
+	Items []struct {
+		ID             string           `json:"id"`
+		ServerProgress *json.RawMessage `json:"serverProgress"`
+		Progress       *struct {
+			UpNext *struct {
+				Season  int     `json:"season"`
+				Episode int     `json:"episode"`
+				Name    *string `json:"name"`
+			} `json:"upNext"`
+		} `json:"progress"`
+	} `json:"items"`
+}
+
+func listProgress(t *testing.T, c *client, query string) (listProgressBody, []map[string]json.RawMessage) {
+	t.Helper()
+	resp := c.do(t, http.MethodGet, "/api/list?"+query, nil)
+	expectStatus(t, resp, http.StatusOK)
+	raw := readMediaBody(t, resp)
+	var b listProgressBody
+	if err := json.Unmarshal(raw, &b); err != nil {
+		t.Fatal(err)
+	}
+	var fields struct {
+		Items []map[string]json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	return b, fields.Items
+}
+
+func TestMyListCarriesPlexProgressOfMovies(t *testing.T) {
+	env, _, anna, boris := serverEnv(t)
+	addToList(t, anna, recallID, "watching", http.StatusCreated)
+	addToList(t, anna, arrivalID, "watching", http.StatusCreated)
+	addToList(t, boris, recallID, "watching", http.StatusCreated)
+
+	// Nothing in progress yet: every movie says null, not a missing field.
+	_, items := listProgress(t, anna, "status=watching")
+	if len(items) != 2 {
+		t.Fatalf("items: %d", len(items))
+	}
+	for _, it := range items {
+		if v, ok := it["serverProgress"]; !ok || string(v) != "null" {
+			t.Fatalf("before any play: %s", v)
+		}
+	}
+
+	played := time.Date(2026, 3, 12, 20, 15, 0, 0, time.UTC)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyTotalRecall, 0.4, played)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, played.Add(time.Hour)) // finished: no progress
+	env.syncNow(t, anna)
+
+	b, _ := listProgress(t, anna, "status=watching")
+	got := map[string]*json.RawMessage{}
+	for _, it := range b.Items {
+		got[it.ID] = it.ServerProgress
+	}
+	var p struct {
+		Percent  int     `json:"percent"`
+		Position int     `json:"position"`
+		Duration int     `json:"duration"`
+		Server   string  `json:"server"`
+		At       *string `json:"at"`
+		Season   *int    `json:"season"`
+		Rewatch  bool    `json:"rewatch"`
+	}
+	raw := got[pidOf(recallID)]
+	if raw == nil {
+		t.Fatalf("Total Recall has no progress: %+v", got)
+	}
+	if err := json.Unmarshal(*raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Percent != 40 || p.Position != 48 || p.Duration != 120 || p.Server != "Example Home" || p.At == nil || p.Season != nil || p.Rewatch {
+		t.Fatalf("Total Recall's progress: %+v", p)
+	}
+	if got[pidOf(arrivalID)] != nil {
+		t.Fatalf("a finished play has no progress: %s", *got[pidOf(arrivalID)])
+	}
+	// The same as the movie's page shows.
+	if m := movieInfo(t, anna, recallID); m.ServerProgress == nil || m.ServerProgress.Percent != p.Percent {
+		t.Fatalf("the movie's page: %+v", m.ServerProgress)
+	}
+
+	// Boris has the same movie in his list: Anna's Plex is not his.
+	if b, _ := listProgress(t, boris, "status=watching"); len(b.Items) != 1 || b.Items[0].ServerProgress != nil {
+		t.Fatalf("someone else's progress: %+v", b.Items)
+	}
+
+	// A series item has its progress (with the next episode) and no serverProgress.
+	resp := anna.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": seriesPid(severanceID), "status": "watching"})
+	expectStatus(t, resp, http.StatusCreated)
+	sb, sitems := listProgress(t, anna, "type=series&status=watching")
+	if len(sb.Items) != 1 || sb.Items[0].Progress == nil || sb.Items[0].Progress.UpNext == nil ||
+		sb.Items[0].Progress.UpNext.Season != 1 || sb.Items[0].Progress.UpNext.Episode != 1 || sb.Items[0].Progress.UpNext.Name == nil {
+		t.Fatalf("the series' next episode: %+v", sb.Items)
+	}
+	if _, ok := sitems[0]["serverProgress"]; ok {
+		t.Fatalf("a series item carries serverProgress: %v", sitems[0])
+	}
+
+	// The list reads only the database.
+	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+		t.Errorf("the list asked Plex: %s %s", r.Method, r.URL.Path)
+		return false
+	})
+	defer env.setPlexHook(nil)
+	before := tmdbfake.Requests.Load()
+	listProgress(t, anna, "status=watching")
+	listProgress(t, anna, "type=series&status=watching")
+	if n := tmdbfake.Requests.Load() - before; n != 0 {
+		t.Errorf("the list asked TMDB %d times", n)
+	}
+}

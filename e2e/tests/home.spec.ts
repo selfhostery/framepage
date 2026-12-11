@@ -1,0 +1,189 @@
+import { expect, test, type Page } from '@playwright/test'
+import { moviePath, movieId, seriesPath, type AccountKey } from './env'
+import { signInAs } from './fixtures'
+
+// Home (/): Continue watching — the movies and series with the status
+// Watching, a series with its next episode and a tick for it — the first
+// steps for a new user, and the note for a list with nothing in progress.
+// My list itself lives at /movies; old links to / with its filters go there.
+// Each test signs in as an account of its own: lists are per account.
+
+const INCEPTION = 27205
+const ARRIVAL = 329865
+const SEVERANCE = 95396
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
+
+/** Signs in as the account and empties its lists, so a rerun on the same stand starts the same. */
+async function freshAccount(page: Page, key: AccountKey) {
+  await signInAs(page, key)
+  expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
+  for (const type of ['movie', 'series']) {
+    const res = await page.request.get(`/api/list?type=${type}`)
+    const { items } = (await res.json()) as { items: { id: string }[] }
+    for (const it of items) expect((await page.request.delete(`/api/list/${it.id}`, { headers: JSON_HEADERS })).status()).toBe(200)
+  }
+}
+
+async function add(page: Page, id: string, status: string) {
+  const res = await page.request.post('/api/list?lang=en', { data: { id, status }, headers: JSON_HEADERS })
+  expect(res.status(), await res.text()).toBe(201)
+}
+
+/** Adds a series as Watching with no episode ticked (ticks outlive a removal from the list). */
+async function addSeries(page: Page, tmdbId: number) {
+  await add(page, seriesId(tmdbId), 'watching')
+  const untick = await page.request.delete(`/api/series/${seriesId(tmdbId)}/seasons/1/watched`, { headers: JSON_HEADERS })
+  expect(untick.status(), await untick.text()).toBe(200)
+}
+
+const seriesId = (tmdbId: number) => seriesPath(tmdbId).replace('/series/', '')
+const watching = (page: Page) => page.getByRole('region', { name: 'Continue watching' })
+const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'watched' })
+
+test('a new user is welcomed with the first steps: find a title, connect Plex', async ({ page }) => {
+  await freshAccount(page, 'homeWelcome')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeAttached()
+  const welcome = page.getByRole('region', { name: 'Welcome to Framepage' })
+  await expect(welcome).toBeVisible()
+  await expect(welcome.getByRole('heading', { level: 3 })).toHaveText(['Find a movie or a series', 'Connect Plex'])
+  await expect(watching(page)).toHaveCount(0)
+
+  // The first step puts the keyboard in the search.
+  await welcome.getByRole('button', { name: 'Search' }).click()
+  await expect(page.getByRole('combobox', { name: 'Search movies' })).toBeFocused()
+
+  // The second opens Settings → Media servers.
+  await welcome.getByRole('link', { name: 'Media servers' }).click()
+  await expect(page).toHaveURL(/\/settings\/media$/)
+  await expect(page.getByRole('region', { name: 'Media servers' })).toBeVisible()
+
+  // In Russian too.
+  expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Главная' })).toBeAttached()
+  await expect(page.getByRole('region', { name: 'Добро пожаловать во Framepage' }).getByRole('link', { name: 'Медиасерверы' })).toBeVisible()
+})
+
+test('a list with nothing being watched: a short note with the way to My list and My series', async ({ page }) => {
+  await freshAccount(page, 'homeNothing')
+  await add(page, movieId(ARRIVAL), 'planning')
+  await page.goto('/')
+  await expect(watching(page)).toContainText('Nothing in progress.')
+  await expect(page.getByRole('region', { name: 'Welcome to Framepage' })).toHaveCount(0)
+
+  await watching(page).getByRole('link', { name: 'My list' }).click()
+  await expect(page).toHaveURL(/\/movies$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await page.goBack()
+  await watching(page).getByRole('link', { name: 'My series' }).click()
+  await expect(page).toHaveURL(/\/series$/)
+})
+
+test('continue watching: the movies and series being watched, the next episode ticked from Home and taken back', async ({ page }) => {
+  await freshAccount(page, 'homeWatching')
+  await add(page, movieId(INCEPTION), 'watching')
+  await add(page, movieId(ARRIVAL), 'completed')
+  await addSeries(page, SEVERANCE)
+  await page.goto('/')
+
+  // Only what is being watched; without Plex, a movie has no progress.
+  const movies = watching(page).getByRole('list', { name: 'Movies' }).getByRole('listitem')
+  await expect(movies).toHaveCount(1)
+  await expect(movies.first()).toContainText('Inception')
+  await expect(movies.first().getByRole('progressbar')).toHaveCount(0)
+
+  // A series says which episode comes next, with its name.
+  const card = watching(page).getByRole('list', { name: 'TV Series' }).getByRole('listitem').filter({ hasText: 'Severance' })
+  await expect(card).toContainText('Next: S1 E1 · 5 left')
+  await expect(card).toContainText('Good News About Hell')
+
+  // Ticked from Home, it moves on to the next one...
+  await card.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(toast(page)).toContainText('S1 E1 watched')
+  await expect(card).toContainText('Next: S1 E2 · 4 left')
+  await expect(card).toContainText('Half Loop')
+  // ...and Undo takes it back.
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(card).toContainText('Next: S1 E1 · 5 left')
+  const series = (await (await page.request.get(`${seriesPath(SEVERANCE).replace('/series/', '/api/series/')}?lang=en`)).json()) as { progress: { watched: number } }
+  expect(series.progress.watched).toBe(0)
+
+  // A card opens its title.
+  await movies.first().getByRole('link', { name: /Inception/ }).click()
+  await expect(page).toHaveURL(new RegExp(`${moviePath(INCEPTION)}$`))
+})
+
+test('old My list links open /movies with the same filters', async ({ page }) => {
+  await freshAccount(page, 'homeOldLinks')
+  await add(page, movieId(ARRIVAL), 'completed')
+  await add(page, movieId(INCEPTION), 'planning')
+
+  await page.goto('/?status=completed&sort=title')
+  await expect(page).toHaveURL(/\/movies\?status=completed&sort=title$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('list', { name: 'My list' }).getByRole('listitem')).toHaveText([/Arrival/])
+
+  await page.goto('/?kind=animation&server=no')
+  await expect(page).toHaveURL(/\/movies\?kind=animation&server=no$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+
+  // Back does not return to the old link: the redirect replaced it.
+  await page.goto('/movies?sort=year')
+  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await page.goto('/?status=planning')
+  await expect(page).toHaveURL(/\/movies\?status=planning$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/movies\?sort=year$/)
+})
+
+test('navigation: Home comes first in the sidebar and the rail, and Movies opens My list', async ({ page }) => {
+  await freshAccount(page, 'homeNav')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/movies')
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  await expect(nav.getByRole('link').first()).toHaveText('Home')
+  await expect(nav.getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(nav.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current', 'page')
+
+  await nav.getByRole('link', { name: 'Home' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  await expect(nav.getByRole('link', { name: 'Movies', exact: true })).not.toHaveAttribute('aria-current', 'page')
+  await nav.getByRole('link', { name: 'Movies', exact: true }).click()
+  await expect(page).toHaveURL(/\/movies$/)
+
+  // The rail (600–1023 px): Home first as well.
+  await page.setViewportSize({ width: 800, height: 900 })
+  await page.goto('/')
+  const rail = page.getByRole('navigation', { name: 'Main navigation' })
+  await expect(rail.getByRole('link').first()).toHaveAccessibleName('Home')
+  await expect(rail.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('on a phone: Home first in the bottom bar, the cards fit, and the next episode is ticked from there', async ({ page }) => {
+  await freshAccount(page, 'homePhone')
+  await addSeries(page, SEVERANCE)
+  await add(page, movieId(INCEPTION), 'watching')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  const bar = page.getByRole('navigation', { name: 'Quick navigation' })
+  await expect(bar.getByRole('link')).toHaveText(['Home', 'Movies', 'Series'])
+  await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+
+  const card = watching(page).getByRole('list', { name: 'TV Series' }).getByRole('listitem').filter({ hasText: 'Severance' })
+  await expect(card).toContainText('Next: S1 E1 · 5 left')
+  await expect(watching(page).getByRole('list', { name: 'Movies' }).getByRole('listitem')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  await card.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(toast(page)).toContainText('S1 E1 watched')
+  await expect(card).toContainText('Next: S1 E2 · 4 left')
+
+  await bar.getByRole('link', { name: 'Movies' }).click()
+  await expect(page).toHaveURL(/\/movies$/)
+  await expect(bar.getByRole('link', { name: 'Movies' })).toHaveAttribute('aria-current', 'page')
+})

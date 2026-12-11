@@ -3,6 +3,7 @@
 export const en = {
   'nav.label': 'Main navigation',
   'nav.quick': 'Quick navigation',
+  'nav.home': 'Home',
   'nav.library': 'Library',
   'nav.administration': 'Administration',
   'nav.movies': 'Movies',
@@ -18,6 +19,18 @@ export const en = {
   'nav.search': 'Search',
   'nav.menu': 'Menu',
   'nav.menuClose': 'Close menu',
+
+  'home.title': 'Home',
+  'home.continueWatching': 'Continue watching',
+  'home.nothingStarted': 'Nothing in progress. Movies and series you are watching show up here, with the episode that comes next.',
+  'home.welcomeTitle': 'Welcome to Framepage',
+  'home.welcomeText': 'Keep the movies and series you want to see and the ones you have seen in one place. Two steps to start:',
+  'home.stepFindTitle': 'Find a movie or a series',
+  'home.stepFindText': 'Search for it and add it to your list with a status: Plan to watch, Watching or Watched.',
+  'home.stepFindAction': 'Search',
+  'home.stepPlexTitle': 'Connect Plex',
+  'home.stepPlexText': 'Framepage then sees what you watch on your Plex servers and suggests changes to your list.',
+  'home.stepPlexAction': 'Media servers',
 
   'list.title': 'My list',
   'list.count': 'Movies: {{n}}',

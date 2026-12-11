@@ -602,6 +602,13 @@ type listItemJSON struct {
 	OnServer bool `json:"onServer"`
 }
 
+// movieListItemJSON is a movie of the list: with its play in progress on
+// the user's media servers (null when none).
+type movieListItemJSON struct {
+	listItemJSON
+	ServerProgress *serverProgressJSON `json:"serverProgress"`
+}
+
 // GET /api/list?lang=…&type=movie|series&kind=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
 // {"items": [...], "counts": {"all": N, "planning": n, …}, "kindCounts": {"all": N, "anime": n, …}, "total": N, "hasServers": bool}.
 // Counts cover the chosen kind and server filter, kindCounts the server filter
@@ -638,7 +645,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	out := make([]listItemJSON, 0, len(res.Items))
+	out := make([]any, 0, len(res.Items))
 	for _, it := range res.Items {
 		e := it.Entry
 		item := listItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e), Kinds: nonNil(it.Title.Kinds),
@@ -651,6 +658,14 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			item.Progress = toProgressJSON(p, next, opts.Lang)
+		}
+		if opts.Type == store.TitleTypeMovie {
+			var progress *serverProgressJSON
+			if p, ok := res.ServerProgress[it.TitleID]; ok {
+				progress = toServerProgressJSON(&p)
+			}
+			out = append(out, movieListItemJSON{listItemJSON: item, ServerProgress: progress})
+			continue
 		}
 		out = append(out, item)
 	}

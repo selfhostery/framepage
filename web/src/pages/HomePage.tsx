@@ -1,154 +1,226 @@
-import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
-import { LIST_SORTS, MOVIE_STATUSES, useMyList, type ListSort, type ListStatusFilter, type ServerFilter } from '../api/catalog'
-import { KindFilterControl } from '../components/KindBits'
+import { Link, Navigate, useLocation } from 'react-router'
+import { Check, Search, Server } from 'lucide-react'
+import { useMyList, type MyListItem } from '../api/catalog'
+import { useMySeries, type SeriesListItem } from '../api/series'
 import { Poster } from '../components/Poster'
-import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
-import { StatusChip } from '../components/StatusChip'
+import { OnServerMark } from '../components/ServerBits'
+import { ShortPlexProgress } from '../components/WatchBits'
+import { Button } from '../components/ui/Button'
 import { errorMessage } from '../lib/errors'
-import { kindFilterOf, type KindFilter } from '../lib/kinds'
-import { serverFilterOf } from '../lib/serverFilter'
-import { formatRating } from '../lib/rating'
-import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
+import { useEpisodeCode, useMarkNext } from '../lib/markNext'
+import { focusSearch } from '../lib/search'
 import { useLocale } from '../lib/useLocale'
 
-const FILTERS: ListStatusFilter[] = ['all', ...MOVIE_STATUSES]
+/** The filters My list kept in the address when it lived at /: such an old link opens /movies with them. */
+const OLD_LIST_PARAMS = ['status', 'sort', 'kind', 'server']
 
-/** "My list": everything the user added, with a kind and a status filter and sorting kept in the URL (?kind=…&status=…&sort=…). */
+/** / — Home: what the user is in the middle of. An old My list link (/?status=…) goes on to /movies. */
 export function HomePage() {
+  const { search } = useLocation()
+  const params = new URLSearchParams(search)
+  if (OLD_LIST_PARAMS.some((p) => params.has(p))) return <Navigate to={{ pathname: '/movies', search }} replace />
+  return <Home />
+}
+
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5'
+
+/**
+ * Continue watching: the movies and the series with the status Watching, each
+ * from its own list request, shown as soon as it arrives. Another type joins
+ * as one more block here (and books or manga as a group of their own,
+ * Continue reading). A new user gets the first steps instead; a user with a
+ * list but nothing in progress, a short note.
+ */
+function Home() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const [params, setParams] = useSearchParams()
-  const statusParam = params.get('status')
-  const sortParam = params.get('sort')
-  const status = FILTERS.find((f) => f === statusParam) ?? 'all'
-  const sort = LIST_SORTS.find((s) => s === sortParam) ?? 'added'
-  const kind = kindFilterOf(params.get('kind'))
-  const server = serverFilterOf(params.get('server'))
-  const list = useMyList(locale, status, sort, kind, server)
-  const items = list.data?.items ?? []
-  const counts = list.data?.counts
-  const kindCounts = list.data?.kindCounts
-  // The whole list, whatever the filters: an empty filter is not an empty list.
-  const total = list.data?.total ?? 0
+  const movies = useMyList(locale, 'watching', 'added')
+  const series = useMySeries(locale, 'watching', 'added')
 
-  // Defaults stay out of the URL; every change is a new history entry (Back returns to the previous choice).
-  // React Router hands every update the URL of the last render, so a second
-  // quick choice (a filter, then a sort, before the first is drawn) would
-  // drop the first: build on the URL that is on its way instead.
-  const pending = useRef<URLSearchParams | null>(null)
-  // Kept until the URL it was made for is drawn (router updates are transitions,
-  // so a render in between doesn't mean it has arrived); Back or Forward drops it.
-  const location = useLocation()
-  const navigation = useNavigationType()
-  useEffect(() => {
-    if (pending.current && (navigation === 'POP' || pending.current.toString() === params.toString())) pending.current = null
-  }, [params, location.key, navigation])
-  function update(next: { status?: ListStatusFilter; sort?: ListSort; kind?: KindFilter; server?: ServerFilter }) {
-    const prev = pending.current ?? params
-    const k = next.kind ?? kindFilterOf(prev.get('kind'))
-    const v = next.server ?? serverFilterOf(prev.get('server'))
-    const s = next.status ?? FILTERS.find((f) => f === prev.get('status')) ?? 'all'
-    const o = next.sort ?? LIST_SORTS.find((x) => x === prev.get('sort')) ?? 'added'
-    const q = new URLSearchParams()
-    if (k !== 'all') q.set('kind', k)
-    if (v !== 'any') q.set('server', v)
-    if (s !== 'all') q.set('status', s)
-    if (o !== 'added') q.set('sort', o)
-    pending.current = q
-    setParams(q)
-  }
+  const loaded = movies.data && series.data
+  const noList = loaded && movies.data.total === 0 && series.data.total === 0
+  const nothingStarted = loaded && movies.data.items.length === 0 && series.data.items.length === 0
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-baseline gap-3">
-        <h1 className="text-3xl font-extrabold tracking-tight">{t('list.title')}</h1>
-        {total > 0 && <span className="text-muted">{t('list.count', { n: total })}</span>}
-      </div>
-      {list.isError ? (
-        <p role="alert" className="text-status-drop">
-          {errorMessage(t, list.error)}
-        </p>
-      ) : list.isPending ? (
-        <p className="text-muted">{t('common.loading')}</p>
-      ) : total === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-16 text-center">
-          <h2 className="text-lg font-bold">{t('list.emptyTitle')}</h2>
-          <p className="max-w-prose text-muted">{t('list.emptyText')}</p>
-        </div>
+      <h1 className="sr-only">{t('home.title')}</h1>
+      {noList ? (
+        <Welcome />
+      ) : nothingStarted ? (
+        <NothingStarted />
       ) : (
-        <>
-          <KindFilterControl value={kind} counts={kindCounts} onChange={(k) => update({ kind: k, status: 'all' })} />
-          <div className="-mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
-              {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={status === f}
-                  onClick={() => update({ status: f })}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
-                    status === f ? 'border-primary bg-primary text-primary-fg' : 'border-line bg-surface hover:border-muted'
-                  }`}
-                >
-                  {f === 'all' ? t('list.filterAll') : t(STATUS_TEXT[f])}
-                  <span className={`text-xs font-medium ${status === f ? 'opacity-80' : 'text-muted'}`}>{counts?.[f] ?? 0}</span>
-                </button>
-              ))}
-            </div>
-            {/* Only for someone who can open a server's library (or while a server filter is set, so it can be switched off). */}
-            {(list.data?.hasServers || server !== 'any') && <ServerFilterControl value={server} onChange={(v) => update({ server: v })} />}
-            <div className="flex items-center gap-2">
-              <label htmlFor="list-sort" className="text-sm text-muted">
-                {t('list.sort')}
-              </label>
-              <select
-                id="list-sort"
-                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm"
-                value={sort}
-                onChange={(e) => update({ sort: LIST_SORTS.find((s) => s === e.target.value) ?? 'added' })}
-              >
-                {LIST_SORTS.map((s) => (
-                  <option key={s} value={s}>
-                    {t(SORT_TEXT[s])}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          {list.isPlaceholderData ? (
-            // A new filter or sort is on its way: don't show the old selection under it.
-            <p className="py-10 text-center text-muted">{t('common.loading')}</p>
-          ) : items.length === 0 ? (
-            <p className="py-10 text-center text-muted">
-              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : kind !== 'all' && counts?.all === 0 ? 'list.kindEmpty' : 'list.nothing')}
-            </p>
-          ) : (
-            <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
-              {items.map((m) => (
-                <li key={m.id}>
-                  <Link to={`/movies/${m.id}`} className="group flex w-full flex-col gap-2 text-left">
-                    <Poster path={m.posterPath} title={m.title} className="transition group-hover:ring-3 group-hover:ring-amber/60">
-                      {m.onServer && <OnServerMark />}
-                    </Poster>
-                    <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>
-                    <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
-                      {m.year}
-                      <StatusChip status={m.entry.status} />
-                      {m.entry.rating !== null && (
-                        <span className="font-semibold text-text">
-                          <span className="text-star">★</span> {formatRating(locale, m.entry.rating)}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+        <section aria-labelledby="home-watching" className="flex flex-col gap-6">
+          <h2 id="home-watching" className="text-fluid-xl font-extrabold tracking-tight">
+            {t('home.continueWatching')}
+          </h2>
+          <Block id="home-movies" title={t('nav.movies')} query={movies}>
+            {(items: MyListItem[]) => items.map((m) => <MovieCard key={m.id} item={m} />)}
+          </Block>
+          <Block id="home-series" title={t('nav.series')} query={series}>
+            {(items: SeriesListItem[]) => items.map((s) => <SeriesCard key={s.id} item={s} />)}
+          </Block>
+        </section>
       )}
     </div>
+  )
+}
+
+/** One type's part of Continue watching: its heading and cards, its own loading and error; nothing when it has none. */
+function Block<T>({ id, title, query, children }: {
+  id: string
+  title: string
+  query: { data?: { items: T[] }; isPending: boolean; isError: boolean; error: unknown }
+  children: (items: T[]) => ReactNode
+}) {
+  const { t } = useTranslation()
+  const items = query.data?.items ?? []
+  if (!query.isPending && !query.isError && items.length === 0) return null
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h3 id={id} className="text-fluid-lg font-bold">
+        {title}
+      </h3>
+      {query.isError ? (
+        <p role="alert" className="text-status-drop">
+          {errorMessage(t, query.error)}
+        </p>
+      ) : query.isPending ? (
+        <p className="text-muted">{t('common.loading')}</p>
+      ) : (
+        <ul aria-labelledby={id} className={GRID}>
+          {children(items)}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** A movie in progress: its poster and title, and how far Plex got when it knows. */
+function MovieCard({ item: m }: { item: MyListItem }) {
+  return (
+    <li>
+      <Link to={`/movies/${m.id}`} className="group flex flex-col gap-2">
+        <Poster path={m.posterPath} title={m.title} className="transition group-hover:ring-3 group-hover:ring-amber/60">
+          {m.onServer && <OnServerMark />}
+        </Poster>
+        <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>
+        {m.year && <span className="text-sm text-muted">{m.year}</span>}
+        <ShortPlexProgress progress={m.serverProgress} />
+      </Link>
+    </li>
+  )
+}
+
+/** A series in progress: its poster and title, the next episode with its name, and the tick for it (with Undo). */
+function SeriesCard({ item: s }: { item: SeriesListItem }) {
+  const { t } = useTranslation()
+  const code = useEpisodeCode()
+  const next = useMarkNext(s.id)
+  const n = s.progress.upNext
+  const left = s.progress.aired - s.progress.watched
+  return (
+    <li className="flex flex-col gap-2">
+      <Link to={`/series/${s.id}`} className="group flex flex-col gap-2">
+        <Poster path={s.posterPath} title={s.title} className="transition group-hover:ring-3 group-hover:ring-amber/60">
+          {s.onServer && <OnServerMark />}
+        </Poster>
+        <span className="line-clamp-2 font-bold leading-snug">{s.title}</span>
+      </Link>
+      {n ? (
+        <>
+          <span className="flex flex-col text-sm">
+            <span className="text-xs text-muted tabular-nums">
+              {t('series.nextShort', { code: code(n) })} · {t('series.left', { count: left })}
+            </span>
+            <span className="line-clamp-2">{n.name ?? t('series.episode', { n: n.episode })}</span>
+          </span>
+          <button
+            type="button"
+            disabled={next.pending}
+            onClick={() => next.mark(n)}
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-line px-2.5 text-xs font-semibold hover:border-status-watch hover:text-status-watch disabled:cursor-default disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+          >
+            <Check aria-hidden="true" strokeWidth={2.5} className="size-4" />
+            {t('series.markWatched', { code: code(n) })}
+          </button>
+        </>
+      ) : (
+        <span className="text-xs text-muted">{t('series.upToDate')}</span>
+      )}
+    </li>
+  )
+}
+
+const linkButton =
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-raised px-4 text-sm font-bold transition-[background-color] duration-150 hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--raised))] active:bg-[color-mix(in_srgb,var(--text)_22%,var(--raised))] motion-reduce:transition-none [@media(any-pointer:coarse)]:min-h-11'
+
+/** A new user's Home: what Framepage is for and the first two steps. */
+function Welcome() {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="home-welcome" className="flex max-w-2xl flex-col gap-5">
+      <div className="flex flex-col gap-2">
+        <h2 id="home-welcome" className="text-fluid-xl font-extrabold tracking-tight text-balance">
+          {t('home.welcomeTitle')}
+        </h2>
+        <p className="max-w-prose text-muted">{t('home.welcomeText')}</p>
+      </div>
+      <ol className="flex flex-col gap-3">
+        <Step n={1} title={t('home.stepFindTitle')} text={t('home.stepFindText')}>
+          <Button variant="primary" onClick={focusSearch}>
+            <Search aria-hidden="true" strokeWidth={2} className="size-4.5" />
+            {t('home.stepFindAction')}
+          </Button>
+        </Step>
+        <Step n={2} title={t('home.stepPlexTitle')} text={t('home.stepPlexText')}>
+          <Link to="/settings/media" className={linkButton}>
+            <Server aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
+            {t('home.stepPlexAction')}
+          </Link>
+        </Step>
+      </ol>
+    </section>
+  )
+}
+
+function Step({ n, title, text, children }: { n: number; title: string; text: string; children: ReactNode }) {
+  return (
+    <li className="flex gap-4 rounded-2xl border border-line bg-surface p-5">
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-sm font-bold text-accent-text tabular-nums">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-col items-start gap-3">
+        <div className="flex flex-col gap-1">
+          <h3 className="font-bold">{title}</h3>
+          <p className="text-sm text-muted">{text}</p>
+        </div>
+        {children}
+      </div>
+    </li>
+  )
+}
+
+/** Someone with a list but nothing they are watching right now. */
+function NothingStarted() {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="home-watching" className="flex flex-col gap-4">
+      <h2 id="home-watching" className="text-fluid-xl font-extrabold tracking-tight">
+        {t('home.continueWatching')}
+      </h2>
+      <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">
+        <p className="max-w-prose text-muted">{t('home.nothingStarted')}</p>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/movies" className={linkButton}>
+            {t('list.title')}
+          </Link>
+          <Link to="/series" className={linkButton}>
+            {t('series.myList')}
+          </Link>
+        </div>
+      </div>
+    </section>
   )
 }

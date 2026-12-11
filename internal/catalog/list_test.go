@@ -23,6 +23,11 @@ func (l listStore) MediaOnServerTitles(context.Context, int64, string) (map[int6
 	return map[int64]bool{}, false, nil
 }
 
+// Nothing is in progress on a media server either.
+func (l listStore) MovieServerProgress(context.Context, int64) (map[int]store.ServerProgress, error) {
+	return map[int]store.ServerProgress{}, nil
+}
+
 func intp(n int) *int { return &n }
 
 // item builds a list item; ids grow with "added" time, items are given newest first.

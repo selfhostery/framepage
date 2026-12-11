@@ -5,8 +5,9 @@ import { useIsMutating } from '@tanstack/react-query'
 import { Check, Play, Trash2 } from 'lucide-react'
 import { SERIES_STATUSES, imageUrl, useRemoveEntry, useRestoreEntry, type Entry, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
-import { useUpdateSeriesEntry, useWatch, type Series, type UpNext } from '../api/series'
+import { useUpdateSeriesEntry, type Series } from '../api/series'
 import { seriesErrorMessage } from '../lib/errors'
+import { useEpisodeCode as useCode, useMarkNext } from '../lib/markNext'
 import { formatRating } from '../lib/rating'
 import { useAddSeriesEntry } from '../lib/entryEditing'
 import { useToast } from '../lib/toast'
@@ -21,37 +22,6 @@ import { StatusSelect } from './StatusSelect'
 import { PlexProgress, PlexRating, WatchHistory } from './WatchBits'
 import { Button } from './ui/Button'
 import { FormError } from './ui/FormError'
-
-/** "S2 E5" in the interface language. */
-function useCode() {
-  const { t } = useTranslation()
-  return (n: { season: number; episode: number }) => t('series.code', { s: n.season, e: n.episode })
-}
-
-/** Marking the next episode, with a toast that offers to take it back. */
-function useMarkNext(s: Series) {
-  const { t } = useTranslation()
-  const locale = useLocale()
-  const watch = useWatch(s.id, locale)
-  const toast = useToast()
-  const code = useCode()
-  return {
-    pending: watch.isPending,
-    error: watch.error,
-    mark: (n: UpNext) => {
-      const target = { kind: 'episode' as const, season: n.season, episode: n.episode }
-      watch.mutate(
-        { target, watched: true },
-        {
-          onSuccess: () =>
-            toast.show(t('series.markNext', { code: code(n) }), { label: t('toast.undo'), onClick: () => watch.mutate({ target, watched: false }) }),
-          // The phone's bar has no error line; the Mine card shows it as well.
-          onError: (err) => toast.show(seriesErrorMessage(t, err)),
-        },
-      )
-    },
-  }
-}
 
 /** The progress bar: "4 of 19 episodes", with the share of the aired ones watched. */
 function ProgressBar({ series: s }: { series: Series }) {
@@ -77,7 +47,7 @@ function UpNextBlock({ series: s }: { series: Series }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const code = useCode()
-  const next = useMarkNext(s)
+  const next = useMarkNext(s.id)
   const n = s.progress.upNext
   if (!n) {
     if (s.progress.watched === 0) return null
@@ -273,7 +243,7 @@ export function SeriesBar({ series: s, onPlayTrailer }: { series: Series; onPlay
   const { t } = useTranslation()
   const bar = useRef<HTMLDivElement>(null)
   const code = useCode()
-  const next = useMarkNext(s)
+  const next = useMarkNext(s.id)
   useEffect(() => {
     const el = bar.current
     if (!el) return

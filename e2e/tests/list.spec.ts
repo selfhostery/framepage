@@ -45,7 +45,7 @@ const titles = (page: Page) => ({
 
 test('shows the filter buttons with counts and the total', async ({ page }) => {
   await seed(page, 'listCounts')
-  await page.goto('/')
+  await page.goto('/movies')
 
   await expect(page.getByText('Movies: 5')).toBeVisible()
   const group = filters(page)
@@ -58,10 +58,10 @@ test('shows the filter buttons with counts and the total', async ({ page }) => {
 
 test('filters by status, counts stay the same, URL follows', async ({ page }) => {
   await seed(page, 'listFilter')
-  await page.goto('/')
+  await page.goto('/movies')
 
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
-  await expect(page).toHaveURL(/\/\?status=completed$/)
+  await expect(page).toHaveURL(/\/movies\?status=completed$/)
   await titles(page).toHaveText(['Inception', 'Interstellar'])
   await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(filters(page).getByRole('button')).toHaveText(['All5', 'Plan to watch2', 'Watching0', 'Watched2', 'Dropped1'])
@@ -76,43 +76,43 @@ test('filters by status, counts stay the same, URL follows', async ({ page }) =>
   // "All" is the default and leaves the URL.
   await filters(page).getByRole('button', { name: /^All/ }).click()
   await titles(page).toHaveText(NEWEST)
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/movies$/)
 })
 
 test('sorts: by title, year and my rating', async ({ page }) => {
   await seed(page, 'listSorts')
-  await page.goto('/')
+  await page.goto('/movies')
 
   await sortSelect(page).selectOption({ label: 'By title' })
-  await expect(page).toHaveURL(/\/\?sort=title$/)
+  await expect(page).toHaveURL(/\/movies\?sort=title$/)
   await titles(page).toHaveText(['Arrival', 'Inception', 'Interstellar', 'Parasite', 'Spirited Away'])
 
   await sortSelect(page).selectOption({ label: 'By year' })
-  await expect(page).toHaveURL(/\/\?sort=year$/)
+  await expect(page).toHaveURL(/\/movies\?sort=year$/)
   await titles(page).toHaveText(['Parasite', 'Arrival', 'Interstellar', 'Inception', 'Spirited Away'])
 
   // Equal ratings: the newer one first; unrated ones go last.
   await sortSelect(page).selectOption({ label: 'By my rating' })
-  await expect(page).toHaveURL(/\/\?sort=rating$/)
+  await expect(page).toHaveURL(/\/movies\?sort=rating$/)
   await titles(page).toHaveText(['Inception', 'Interstellar', 'Spirited Away', 'Parasite', 'Arrival'])
 
   await sortSelect(page).selectOption({ label: 'Recently added' })
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/movies$/)
   await titles(page).toHaveText(NEWEST)
 })
 
 test('filter and sort work together and the URL holds both', async ({ page }) => {
   await seed(page, 'listBoth')
-  await page.goto('/')
+  await page.goto('/movies')
   await filters(page).getByRole('button', { name: /^Plan to watch/ }).click()
   await sortSelect(page).selectOption('title')
-  await expect(page).toHaveURL(/\/\?status=planning&sort=title$/)
+  await expect(page).toHaveURL(/\/movies\?status=planning&sort=title$/)
   await titles(page).toHaveText(['Arrival', 'Parasite'])
 })
 
 test('reload and a direct link keep the choice', async ({ page }) => {
   await seed(page, 'listReload')
-  await page.goto('/?status=completed&sort=title')
+  await page.goto('/movies?status=completed&sort=title')
   await titles(page).toHaveText(['Inception', 'Interstellar'])
   await expect(sortSelect(page)).toHaveValue('title')
   await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
@@ -123,14 +123,14 @@ test('reload and a direct link keep the choice', async ({ page }) => {
   await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
 
   // Nonsense in the URL falls back to the defaults.
-  await page.goto('/?status=bogus&sort=bogus')
+  await page.goto('/movies?status=bogus&sort=bogus')
   await titles(page).toHaveText(NEWEST)
   await expect(sortSelect(page)).toHaveValue('added')
 })
 
 test('Back returns to the previous filter', async ({ page }) => {
   await seed(page, 'listBack')
-  await page.goto('/')
+  await page.goto('/movies')
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
   await filters(page).getByRole('button', { name: /^Dropped/ }).click()
   await titles(page).toHaveText(['Spirited Away'])
@@ -140,7 +140,7 @@ test('Back returns to the previous filter', async ({ page }) => {
   await titles(page).toHaveText(['Inception', 'Interstellar'])
   await expect(filters(page).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
   await page.goBack()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/movies$/)
   await titles(page).toHaveText(NEWEST)
   await page.goForward()
   await titles(page).toHaveText(['Inception', 'Interstellar'])
@@ -150,7 +150,7 @@ test('a filter with no movies says so and keeps the filters', async ({ page }) =
   await signInAs(page, 'listNothing')
   const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status()).toBe(201)
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch1', 'Watching0', 'Watched0', 'Dropped0'])
 
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
@@ -166,7 +166,7 @@ test('a filter with no movies says so and keeps the filters', async ({ page }) =
 
 test('an empty list has no filters or sorting', async ({ page }) => {
   await signInAs(page, 'listEmpty')
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
   await expect(filters(page)).toHaveCount(0)
   await expect(sortSelect(page)).toHaveCount(0)
@@ -174,7 +174,7 @@ test('an empty list has no filters or sorting', async ({ page }) => {
 
 test('changing a movie updates the counts and the filtered list', async ({ page }) => {
   await seed(page, 'listChange')
-  await page.goto('/?status=dropped')
+  await page.goto('/movies?status=dropped')
   await titles(page).toHaveText(['Spirited Away'])
 
   // Like a person: open the movie, change its status there, come back by the link
@@ -207,7 +207,7 @@ test('a movie set to Watching shows under the Watching filter, and can be taken 
   await pick(/^Watching/)
   await expect(status).toContainText('Watching')
 
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch0', 'Watching1', 'Watched0', 'Dropped0'])
   await filters(page).getByRole('button', { name: /^Watching/ }).click()
   await expect(page).toHaveURL(/\?status=watching$/)
@@ -215,14 +215,14 @@ test('a movie set to Watching shows under the Watching filter, and can be taken 
 
   await page.goto(`/movies/${movieId(157336)}`)
   await pick(/^Watched/)
-  await page.goto('/?status=watching')
+  await page.goto('/movies?status=watching')
   await expect(page.getByText('Nothing here yet')).toBeVisible()
 })
 
 test('in Russian: labels and title order', async ({ page }) => {
   await seed(page, 'listRussian')
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
-  await page.goto('/')
+  await page.goto('/movies')
 
   await expect(page.getByText('Фильмов: 5')).toBeVisible()
   await expect(page.getByRole('group', { name: 'Фильтр по статусу' })).toBeVisible()
@@ -234,7 +234,7 @@ test('in Russian: labels and title order', async ({ page }) => {
   await titles(page).toHaveText(['Интерстеллар', 'Начало', 'Паразиты', 'Прибытие', 'Унесённые призраками'])
 
   await filters(page).getByRole('button', { name: /^Брошено/ }).click()
-  await expect(page).toHaveURL(/\/\?status=dropped&sort=title$/)
+  await expect(page).toHaveURL(/\/movies\?status=dropped&sort=title$/)
   await titles(page).toHaveText(['Унесённые призраками'])
   await filters(page).getByRole('button', { name: /^Просмотрено/ }).click()
   await filters(page).getByRole('button', { name: /^Хочу/ }).click()
@@ -244,7 +244,7 @@ test('in Russian: labels and title order', async ({ page }) => {
 test('on a narrow phone screen the controls wrap without page scroll', async ({ page }) => {
   await seed(page, 'listNarrow')
   await page.setViewportSize({ width: 360, height: 740 })
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(filters(page)).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
@@ -252,7 +252,7 @@ test('on a narrow phone screen the controls wrap without page scroll', async ({ 
 
 test('while a new filter loads, the old selection is not shown under it', async ({ page }) => {
   await seed(page, 'listLoading')
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(cards(page)).toHaveCount(5)
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))

@@ -141,7 +141,7 @@ test('creating the administrator signs you in and opens the app', async ({ page 
   await fillAccountForm(page, 'Admin@Example.com', password)
   await createButton(page).click()
 
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   await expect(page).toHaveURL('/')
   expect(body).toEqual({ email: 'Admin@Example.com', password: password })
   await page.getByRole('button', { name: 'Account menu' }).click()

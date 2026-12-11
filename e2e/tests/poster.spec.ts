@@ -63,7 +63,7 @@ test('change the poster from a tile: hero, toast, my list, reload', async ({ pag
   await expect(toast(page)).toContainText('Poster changed')
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
   await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
@@ -207,7 +207,7 @@ test('TMDB is asked for posters only when the picker opens', async ({ page }) =>
   await start(page, 'posterAsks', 157336)
   await gotoMovie(page, 157336)
   await expect(heroImg(page)).toBeVisible()
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
   await gotoMovie(page, 157336)
   await hero(page).getByRole('button', { name: 'View full poster' }).click()
@@ -280,7 +280,7 @@ test('the choice is separate for each language', async ({ page }) => {
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 })
 
@@ -446,7 +446,7 @@ test('undo restores the language the choice was made in, not the current one', a
 
 test("a movie's poster saves go to the server one after another, and the picker waits for a running Undo", async ({ page }) => {
   await start(page, 'posterOrder', 157336)
-  await page.goto('/')
+  await page.goto('/movies')
   await page.getByRole('link', { name: /Interstellar/ }).click()
   await openPicker(page)
   await tiles(page).nth(1).click()
@@ -516,7 +516,7 @@ test('undo restores what the server replaced, even when an earlier undo was stil
 
 test('a save finished after leaving the page still shows its toast, and Undo works', async ({ page }) => {
   await start(page, 'posterLeft', 157336)
-  await page.goto('/')
+  await page.goto('/movies')
   await page.getByRole('link', { name: /Interstellar/ }).click()
   await openPicker(page)
 
@@ -544,7 +544,7 @@ test('a save finished after leaving the page still shows its toast, and Undo wor
 
 test('a failed save after leaving the page is told in a toast', async ({ page }) => {
   await start(page, 'posterLeftFails', 157336)
-  await page.goto('/')
+  await page.goto('/movies')
   await page.getByRole('link', { name: /Interstellar/ }).click()
   await openPicker(page)
 
@@ -681,7 +681,7 @@ test('a movie with a default poster has no "no poster" button', async ({ page })
 
 test("an Undo keeps its own movie's order after the user went to another movie and back", async ({ page }) => {
   await start(page, 'posterUndoScope', 157336, 129)
-  await page.goto('/')
+  await page.goto('/movies')
   await page.getByRole('link', { name: /Interstellar/ }).click()
   await openPicker(page)
   await tiles(page).nth(1).click()

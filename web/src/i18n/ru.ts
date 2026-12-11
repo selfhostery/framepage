@@ -5,6 +5,7 @@ import type { MessageKey } from './en'
 export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `${string}_many`, string>> = {
   'nav.label': 'Основная навигация',
   'nav.quick': 'Быстрая навигация',
+  'nav.home': 'Главная',
   'nav.library': 'Библиотека',
   'nav.administration': 'Администрирование',
   'nav.movies': 'Фильмы',
@@ -20,6 +21,18 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'nav.search': 'Поиск',
   'nav.menu': 'Меню',
   'nav.menuClose': 'Закрыть меню',
+
+  'home.title': 'Главная',
+  'home.continueWatching': 'Продолжить просмотр',
+  'home.nothingStarted': 'Сейчас ничего не смотрите. Здесь появятся фильмы и сериалы, которые вы смотрите, — со следующей серией.',
+  'home.welcomeTitle': 'Добро пожаловать во Framepage',
+  'home.welcomeText': 'Фильмы и сериалы, которые хотите посмотреть и которые уже посмотрели, — в одном месте. Начните с двух шагов:',
+  'home.stepFindTitle': 'Найдите фильм или сериал',
+  'home.stepFindText': 'Найдите его в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено».',
+  'home.stepFindAction': 'Поиск',
+  'home.stepPlexTitle': 'Подключите Plex',
+  'home.stepPlexText': 'Тогда Framepage увидит, что вы смотрите на своих серверах Plex, и предложит изменения в вашем списке.',
+  'home.stepPlexAction': 'Медиасерверы',
 
   'list.title': 'Мой список',
   'list.count': 'Фильмов: {{n}}',

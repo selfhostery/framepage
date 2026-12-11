@@ -86,6 +86,7 @@ type Store interface {
 	MediaOnServerTitles(ctx context.Context, userID int64, titleType string) (map[int64]bool, bool, error)
 	TitleServerInfo(ctx context.Context, userID int64, titleType string, tmdbID int) (store.TitleServerInfo, error)
 	EpisodeServerProgress(ctx context.Context, userID int64, seriesTMDBID, season int) (map[int]store.ServerProgress, error)
+	MovieServerProgress(ctx context.Context, userID int64) (map[int]store.ServerProgress, error)
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
@@ -750,6 +751,9 @@ type ListResult struct {
 	// can open; HasServers tells whether they can open any library at all.
 	OnServer   map[int64]bool
 	HasServers bool
+	// ServerProgress is each movie's play in progress on the user's media
+	// servers, by title id (movie lists only; a movie with none is missing).
+	ServerProgress map[int64]store.ServerProgress
 }
 
 // List returns the user's list filtered by kind and status and sorted. Counts
@@ -821,8 +825,29 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 		if err := s.listProgress(ctx, userID, &res); err != nil {
 			return ListResult{}, err
 		}
+	} else if err := s.listServerProgress(ctx, userID, &res); err != nil {
+		return ListResult{}, err
 	}
 	return res, nil
+}
+
+// listServerProgress fills a movie list's plays in progress on the user's
+// media servers.
+func (s *Service) listServerProgress(ctx context.Context, userID int64, res *ListResult) error {
+	res.ServerProgress = map[int64]store.ServerProgress{}
+	if len(res.Items) == 0 {
+		return nil
+	}
+	byTMDB, err := s.Store.MovieServerProgress(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, it := range res.Items {
+		if p, ok := byTMDB[it.Title.TMDBID]; ok {
+			res.ServerProgress[it.TitleID] = p
+		}
+	}
+	return nil
 }
 
 // listProgress fills a series list's progress and up next episodes.

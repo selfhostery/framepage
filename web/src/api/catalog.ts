@@ -289,8 +289,8 @@ export type ListStatusFilter = 'all' | MovieStatus
 export type ListSort = 'added' | 'title' | 'year' | 'rating'
 export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
-/** A movie in the user's list, with its kinds. */
-export type MyListItem = ListedMovie & { kinds: Kind[]; onServer: boolean }
+/** A movie in the user's list, with its kinds and its play in progress on their media servers (null when none). */
+export type MyListItem = ListedMovie & { kinds: Kind[]; onServer: boolean; serverProgress: ServerProgress | null }
 
 /**
  * The user's list. counts (per status) cover the chosen kind and server filter,

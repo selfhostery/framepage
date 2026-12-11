@@ -2947,7 +2947,9 @@ paths:
       description: |
         The user's list of one type (`type`: movies when missing), filtered by
         `kind` and `status` and ordered by `sort`; by default everything, the most
-        recently added first. A series item also carries the user's `progress`. Titles and posters follow
+        recently added first. A series item also carries the user's `progress`
+        (with the next episode), a movie item its play in progress on the user's
+        media servers (`serverProgress`, read from the database). Titles and posters follow
         `lang`. `counts` covers the titles of the chosen kind and server filter
         (the whole list when none is chosen) and `kindCounts` the list narrowed by
         the server filter, both whatever the status filter (`kindCounts` also whatever the kind), so a client can show the number next to every filter. Sorting by title uses
@@ -3041,7 +3043,7 @@ paths:
                       dropped: { type: integer, minimum: 0 }
               example:
                 items:
-                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, kinds: [live_action], onServer: false, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
+                  - { id: n8q90q3jgz, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, kinds: [live_action], onServer: false, serverProgress: null, entry: { status: planning, rating: null, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T14:20:07.518Z" } }
                 total: 1
                 hasServers: false
                 counts: { all: 1, planning: 1, watching: 0, completed: 0, dropped: 0 }
@@ -3702,11 +3704,12 @@ components:
 
     MovieListItem:
       type: object
-      required: [id, title, originalTitle, year, posterPath, entry, kinds, onServer]
+      required: [id, title, originalTitle, year, posterPath, entry, kinds, onServer, serverProgress]
       additionalProperties: false
       description: A movie in the user's list (`getMyList`).
       properties:
         onServer: { $ref: "#/components/schemas/OnServerFlag" }
+        serverProgress: { $ref: "#/components/schemas/ServerProgress" }
         id: { $ref: "#/components/schemas/MovieId" }
         title: { type: string }
         originalTitle: { type: string }

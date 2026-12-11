@@ -132,7 +132,7 @@ test.describe('changing the password', () => {
     const device = await other.newPage()
     await device.goto('/login')
     await signInWithForm(device, a.email, a.password)
-    await expect(device.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+    await expect(device.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 
     await page.goto('/settings/security')
     const region = page.getByRole('region', { name: 'Change password' })
@@ -185,7 +185,7 @@ test.describe('changing the password', () => {
     await signInWithForm(device, a.email, a.password)
     await expect(device.getByText('Wrong e-mail or password.')).toBeVisible()
     await signInWithForm(device, a.email, next)
-    await expect(device.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+    await expect(device.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     await other.close()
   })
 })
