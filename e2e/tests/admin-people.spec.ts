@@ -149,5 +149,5 @@ test('regular users have no people tab', async ({ page }) => {
   await signInAs(page, 'searcher')
   await page.goto('/catalog/people')
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 })

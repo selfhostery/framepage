@@ -98,7 +98,7 @@ test('typing shows results right under the field, in one list', async ({ page })
 
 test('adding from the results puts the movie into my list', async ({ page }) => {
   await signInAs(page, 'adder')
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByText('Your list is empty')).toBeVisible()
   await search(page).fill('arrival')
   await row(page, 'Arrival').getByRole('button', { name: '+ Add' }).click()
@@ -189,7 +189,7 @@ test('a movie someone else added shows up from the catalog, without anyone\'s st
   }
 
   await signInAs(page, 'catalogReader')
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page.getByText('Your list is empty')).toBeVisible()
   await search(page).fill('inception')
   await expect(row(page, 'Inception')).toBeVisible()
@@ -204,7 +204,7 @@ test('the Russian interface searches and shows Russian titles', async ({ page })
   await signInAs(page, 'searchRu')
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Мой список' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Главная' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Поиск фильмов' }).fill('унесенные')
   const found = page.getByRole('listbox', { name: 'Результаты поиска' }).getByRole('option').filter({ hasText: 'Унесённые призраками' })
   await expect(found).toBeVisible()
@@ -212,7 +212,7 @@ test('the Russian interface searches and shows Russian titles', async ({ page })
   await expect(page.getByRole('heading', { level: 1, name: 'Унесённые призраками' })).toBeVisible()
   await page.getByRole('region', { name: 'Моё' }).getByRole('button', { name: 'Добавить в список' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'добавлен в список: Хочу посмотреть' })).toBeVisible()
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(myList(page, 'Мой список')).toContainText('Унесённые призраками')
 })
 
@@ -223,7 +223,7 @@ test('names and posters follow the interface language after adding', async ({ pa
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
   const added = await page.request.post('/api/list?lang=ru', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status(), await added.text()).toBe(201)
-  await page.goto('/')
+  await page.goto('/movies')
   const card = myList(page, 'Мой список').getByRole('link', { name: /Интерстеллар/ })
   await expect(card.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar-ru.jpg')
 
@@ -262,7 +262,7 @@ test('says so when adding fails, and the button works again', async ({ page }) =
       ? route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is not reachable right now' } } })
       : route.fallback(),
   )
-  await page.goto('/')
+  await page.goto('/movies')
   await search(page).fill('arrival')
   const add = row(page, 'Arrival').getByRole('button', { name: '+ Add' })
   await add.click()
@@ -468,6 +468,6 @@ test('opening a movie puts it in the shared catalog', async ({ page, playwright,
     await api.dispose()
   }
   // Opening it doesn't put it in the reader's list.
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(myList(page)).toHaveCount(0)
 })

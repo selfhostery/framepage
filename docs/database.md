@@ -71,10 +71,11 @@ erDiagram
         TEXT expires_at
     }
     sessions {
-        TEXT id PK "SHA-256 of the cookie token"
+        TEXT id PK "SHA-256 of the cookie token or the app's key"
         INTEGER user_id FK
         TEXT created_at
         TEXT expires_at
+        TEXT device "an app's device; NULL for a browser"
     }
     access_tokens {
         INTEGER id PK
@@ -463,9 +464,9 @@ Example rows:
 | 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` | `NULL` |
 | 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` | `NULL` | `2026-12-08T18:20:11.502Z` |
 
-### `sessions` — signed-in browsers
+### `sessions` — signed-in browsers and apps
 
-Added in `0002_accounts.sql`. One row per sign-in. The browser keeps a random token in the `framepage_session` cookie; the table stores only its SHA-256, so the tokens can't be read from a copy of the database.
+Added in `0002_accounts.sql`. One row per sign-in. The browser keeps a random token in the `framepage_session` cookie; an app (a device session, `POST /api/auth/sessions`) gets the same kind of token in the answer and sends it as `Authorization: Bearer`. The table stores only its SHA-256, so the tokens can't be read from a copy of the database. Both kinds end the same way (signing out, expiry, a password change or reset, blocking, deleting the account).
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -473,14 +474,16 @@ Added in `0002_accounts.sql`. One row per sign-in. The browser keeps a random to
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose session it is; deleting the account deletes its sessions |
 | `created_at` | TEXT | not null | when the user signed in |
 | `expires_at` | TEXT | not null | 30 days after sign-in; an expired session no longer signs anyone in |
+| `device` | TEXT | 1–64 characters (`CHECK`) | the name of the device an app signed in on, as the app sent it (`Android · Pixel 8`); `NULL` for a browser's session. Kept for a future list of the user's sessions. Added in `0030_device_sessions.sql` |
 
 Index `sessions_user_id` on `user_id` — finding all sessions of an account.
 
 Example row:
 
-| id | user_id | created_at | expires_at |
-|---|---|---|---|
-| `9f86d081884c7d65…` (64 hex) | 1 | `2026-11-29T14:05:31.311Z` | `2026-12-29T14:05:31.311Z` |
+| id | user_id | created_at | expires_at | device |
+|---|---|---|---|---|
+| `9f86d081884c7d65…` (64 hex) | 1 | `2026-11-29T14:05:31.311Z` | `2026-12-29T14:05:31.311Z` | `NULL` |
+| `3c2e1f0a7b9d4e58…` (64 hex) | 2 | `2026-12-08T18:20:11.502Z` | `2027-01-07T18:20:11.502Z` | `Android · Pixel 8` |
 
 Signing out deletes the row.
 
@@ -1362,3 +1365,4 @@ Example rows on a fresh database:
 | `0028_first_read.sql` | `media_accounts.first_read` (the account's first sync is not over: no suggestions yet) |
 | `0027_media_suggestions.sql` | `media_suggestions` (what Plex would change, waiting for the user), `list_removals`, `notifications` (the bell: `sync_ready`, `plex_signin`, `server_down`); `media_item_states.list_event_at` and `rating_event_at` (what is new for the suggestions; set for the states read before) |
 | `0029_daily_check.sql` | `media_server_access.full_checked_at` (the daily check) and `error_since` (since when a server can't be reached) |
+| `0030_device_sessions.sql` | `sessions.device` (the device an app signed in on) |

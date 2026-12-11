@@ -7,6 +7,7 @@ import { VideosPage } from './pages/VideosPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MoviePage } from './pages/MoviePage'
+import { MyListPage } from './pages/MyListPage'
 import { FranchisePage } from './pages/FranchisePage'
 import { PersonPage } from './pages/PersonPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -28,7 +29,7 @@ import { Splash } from './pages/Splash'
  * - server without accounts → first-run setup (whatever the URL);
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
- * - signed in → the app (/settings and its sections for everyone, /server, /catalog and /users only for administrators).
+ * - signed in → the app: Home at /, My list at /movies, /settings and its sections for everyone, /server, /catalog and /users only for administrators.
  */
 export function App() {
   const setup = useSetupStatus()
@@ -59,6 +60,7 @@ export function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={user ? <AppShell user={user} /> : <Navigate to={loginTarget} replace />}>
         <Route index element={<HomePage />} />
+        <Route path="movies" element={<MyListPage />} />
         <Route path="movies/:id" element={<MoviePage />} />
         <Route path="movies/:id/credits" element={<CreditsPage />} />
         <Route path="movies/:id/videos" element={<VideosPage />} />

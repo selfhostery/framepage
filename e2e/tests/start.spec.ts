@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SIGNED_OUT } from './env'
 
-// The start page ("My list") and the app around it. Language and theme live in the
+// My list (and the start page, Home, it grew out of) and the app around it. Language and theme live in the
 // settings (settings.spec.ts); search and adding movies are in search.spec.ts.
 // Tests start signed in as the administrator (see global.setup.ts). The
 // administrator's list is never filled by any test, so it is empty here.
@@ -10,7 +10,7 @@ const html = (page: Page) => page.locator('html')
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'My list' })
 
 test('the start page is my list, empty until a movie is added', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(page).toHaveTitle('Framepage')
   await expect(heading(page)).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
@@ -43,7 +43,7 @@ test('says so when the list cannot be loaded', async ({ page }) => {
   await page.route('**/api/list?*', (route) =>
     route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
   )
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(heading(page)).toBeVisible()
   await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
   await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
@@ -56,7 +56,7 @@ test('shows that the list is loading, not an empty list', async ({ page }) => {
     await gate
     await route.continue()
   })
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(heading(page)).toBeVisible()
   await expect(page.getByText('Loading…')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
@@ -67,7 +67,7 @@ test('shows that the list is loading, not an empty list', async ({ page }) => {
 
 test('an address the app does not have leads to the start page', async ({ page }) => {
   await page.goto('/no/such/page')
-  await expect(heading(page)).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   await expect(page).toHaveURL('/')
 })
 
@@ -76,7 +76,7 @@ test.describe('with a Russian browser', () => {
 
   // The administrator has not chosen a language, so the browser's one is used.
   test('the interface starts in Russian', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/movies')
     await expect(html(page)).toHaveAttribute('lang', 'ru')
     await expect(page.getByRole('heading', { level: 1, name: 'Мой список' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Список пока пуст' })).toBeVisible()
@@ -85,7 +85,7 @@ test.describe('with a Russian browser', () => {
 })
 
 test('language and theme are not in the page header any more: they are in the settings', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(heading(page)).toBeVisible()
   // The only combobox is the search field.
   await expect(page.getByRole('combobox')).toHaveCount(1)
@@ -98,6 +98,6 @@ test('language and theme are not in the page header any more: they are in the se
 test('the saved theme is applied before the app loads', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('framepage.theme', 'dark'))
   await page.route('**/assets/*.js', (route) => route.abort())
-  await page.goto('/')
+  await page.goto('/movies')
   await expect(html(page)).toHaveAttribute('data-theme', 'dark')
 })

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_version">Framepage для Android · %1$s</string>
+    <string name="clear">Очистить</string>
+    <string name="cancel">Отмена</string>
+    <string name="retry">Повторить</string>
+
+    <string name="connect_title">Подключитесь к своему Framepage</string>
+    <string name="connect_lead">Framepage работает на сервере, который держите вы или ваши друзья. Введите его адрес, чтобы войти.</string>
+    <string name="connect_address">Адрес сервера</string>
+    <string name="connect_hint">Адрес, по которому вы открываете Framepage в браузере, например framepage.example.com</string>
+    <string name="connect_http_warning">Обычный http: подходит для домашней сети или VPN, но пароль передаётся незашифрованным. Лучше https.</string>
+    <string name="connect_invalid">Это не похоже на веб-адрес. Введите тот, по которому открываете Framepage в браузере.</string>
+    <string name="connect_offline">Нет связи. Проверьте подключение телефона и попробуйте снова.</string>
+    <string name="connect_unreachable">%1$s не отвечает. Проверьте адрес и что сервер работает. Домашнему серверу может понадобиться домашний Wi-Fi или его VPN.</string>
+    <string name="connect_not_framepage">По этому адресу кто-то отвечает, но это не сервер Framepage. Введите адрес, по которому открываете Framepage в браузере.</string>
+    <string name="connect_continue">Продолжить</string>
+    <string name="connect_checking">Проверяем…</string>
+
+    <string name="signin_title">Вход</string>
+    <string name="signin_server">Сервер</string>
+    <string name="signin_change">Изменить</string>
+    <string name="signin_email">E-mail</string>
+    <string name="signin_password">Пароль</string>
+    <string name="signin_show_password">Показать пароль</string>
+    <string name="signin_hide_password">Скрыть пароль</string>
+    <string name="signin_button">Войти</string>
+    <string name="signin_progress">Входим…</string>
+    <string name="signin_wrong">Неверный e-mail или пароль.</string>
+    <string name="signin_locked">Слишком много неудачных попыток. Попробуйте через %1$s.</string>
+    <string name="signin_blocked">Ваш аккаунт заблокирован. Обратитесь к администратору сервера.</string>
+    <string name="signin_offline">Нет связи с %1$s. Проверьте подключение и попробуйте снова.</string>
+    <string name="signin_unreachable">%1$s не отвечает. Проверьте, что сервер работает; домашнему серверу может понадобиться домашний Wi-Fi или его VPN.</string>
+    <string name="signin_expired">Ваша сессия на этом сервере закончилась. Войдите снова, чтобы продолжить с того же места.</string>
+    <string name="signin_no_account">Нет аккаунта?</string>
+    <string name="signin_register">Зарегистрироваться в браузере</string>
+    <string name="signin_forgot">Забыли пароль? Попросите у администратора сервера ссылку для сброса.</string>
+    <plurals name="minutes">
+        <item quantity="one">%d минуту</item>
+        <item quantity="few">%d минуты</item>
+        <item quantity="many">%d минут</item>
+        <item quantity="other">%d минуты</item>
+    </plurals>
+
+    <string name="expired_title">Вы вышли</string>
+    <string name="expired_text">Ваша сессия на %1$s закончилась — возможно, из неё вышли на сайте или аккаунт изменился. Войдите снова — вы вернётесь сюда же.</string>
+    <string name="expired_short">Войдите снова, чтобы продолжить.</string>
+    <string name="expired_action">Войти</string>
+
+    <string name="nav_home">Главная</string>
+    <string name="nav_library">Библиотека</string>
+    <string name="nav_search">Поиск</string>
+    <string name="nav_menu">Меню</string>
+    <string name="nav_movies">Фильмы</string>
+    <string name="nav_series">Сериалы</string>
+    <string name="nav_manga">Манга</string>
+    <string name="nav_books">Книги</string>
+    <string name="nav_soon">Скоро</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="soon_message">%1$s — появятся позже.</string>
+    <string name="library_switch">%1$s, сменить раздел библиотеки</string>
+    <string name="later_title">Будет в следующей версии</string>
+    <string name="later_text">Эта часть приложения ещё не готова.</string>
+
+    <string name="error_offline_title">Нет связи</string>
+    <string name="error_offline_text">Телефон не подключён к интернету. Подключитесь и попробуйте снова.</string>
+    <string name="error_unreachable_title">Сервер не отвечает</string>
+    <string name="error_unreachable_text">%1$s не отвечает. Проверьте подключение; домашнему серверу может понадобиться домашний Wi-Fi или его VPN.</string>
+    <string name="error_server_title">Что-то пошло не так</string>
+    <string name="error_server_text">Сервер не смог это сделать. Попробуйте чуть позже.</string>
+    <string name="refresh_failed">%1$s не отвечает. Список остался прежним.</string>
+    <string name="refresh_failed_offline">Нет связи. Список остался прежним.</string>
+
+    <string name="status_all">Все</string>
+    <string name="status_planning">Хочу посмотреть</string>
+    <string name="status_watching">Смотрю</string>
+    <string name="status_paused">На паузе</string>
+    <string name="status_completed">Просмотрено</string>
+    <string name="status_dropped">Брошено</string>
+    <string name="kind_label">Вид</string>
+    <string name="kind_filter">Фильтр по виду</string>
+    <string name="kind_all">Все</string>
+    <string name="kind_live_action">Игровое</string>
+    <string name="kind_animation">Мультфильм</string>
+    <string name="kind_anime">Аниме</string>
+    <string name="kind_documentary">Документальное</string>
+    <plurals name="titles">
+        <item quantity="one">%d название</item>
+        <item quantity="few">%d названия</item>
+        <item quantity="many">%d названий</item>
+        <item quantity="other">%d названия</item>
+    </plurals>
+    <string name="server_filter">Медиасервер</string>
+    <string name="server_any">Любой сервер</string>
+    <string name="server_yes">На моём сервере</string>
+    <string name="server_no">Нет на моём сервере</string>
+    <string name="sort_title">Сортировка</string>
+    <string name="sort_added">Недавно добавленные</string>
+    <string name="sort_by_title">По названию</string>
+    <string name="sort_by_year">По году</string>
+    <string name="sort_by_rating">По моей оценке</string>
+    <string name="on_server">есть у вас на сервере</string>
+    <string name="my_rating">моя оценка %1$s</string>
+    <string name="list_empty_title">Список пока пуст</string>
+    <string name="list_empty_text">Пока добавляйте фильмы на сайте, а здесь потяните экран вниз, чтобы их увидеть.</string>
+    <string name="list_nothing">Здесь пока ничего нет</string>
+    <string name="list_nothing_text">Нет фильмов под эти фильтры.</string>
+    <string name="kind_empty">В списке пока нет ничего такого вида.</string>
+    <string name="server_nothing">Ничего нет по этому фильтру сервера.</string>
+    <string name="show_all">Показать все</string>
+
+    <string name="settings_preferences">Предпочтения</string>
+    <string name="settings_language">Язык</string>
+    <string name="language_system">Как в системе</string>
+    <string name="language_system_now">Как в системе (%1$s)</string>
+    <string name="settings_theme">Тема</string>
+    <string name="theme_system">Как в системе</string>
+    <string name="theme_system_sub">Следует за телефоном</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="settings_in_browser">В браузере</string>
+    <string name="opens_in_browser">Открывается в браузере</string>
+    <string name="settings_password">Пароль</string>
+    <string name="settings_password_sub">Сменить на сайте</string>
+    <string name="settings_media">Медиасерверы</string>
+    <string name="settings_media_sub">Подключить Plex, что не распознано</string>
+    <string name="settings_api">API и MCP</string>
+    <string name="settings_api_sub">Токены доступа для ИИ-ассистентов</string>
+    <string name="settings_admin">Администрирование</string>
+    <string name="settings_admin_sub">Пользователи, каталог, настройки сервера</string>
+    <string name="sign_out">Выйти</string>
+    <string name="sign_out_sub">Из %1$s на этом телефоне</string>
+    <string name="sign_out_title">Выйти?</string>
+    <string name="sign_out_text">Вы выйдете из %1$s на этом телефоне. Ваш список останется на сервере.</string>
+    <string name="settings_version">Framepage для Android %1$s</string>
+    <string name="tmdb_attribution">Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.</string>
+</resources>

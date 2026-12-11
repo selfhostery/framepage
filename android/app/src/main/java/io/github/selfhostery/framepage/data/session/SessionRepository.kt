@@ -1,0 +1,119 @@
+package io.github.selfhostery.framepage.data.session
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.selfhostery.framepage.data.api.ApiClient
+import io.github.selfhostery.framepage.data.api.User
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/** Where the app stands: which server, whether signed in, and as whom. */
+data class SessionState(
+    val loaded: Boolean = false,
+    val server: HttpUrl? = null,
+    /** The last e-mail signed in with, to fill in the sign-in form. */
+    val email: String = "",
+    val token: String? = null,
+    val user: User? = null,
+    /** The server refused the key (401): the session ended elsewhere or ran out. */
+    val expired: Boolean = false,
+    /** Grows with every sign-in, so screens know to load their data again. */
+    val generation: Int = 0,
+)
+
+/**
+ * The server's address, the session's key (sealed by [TokenCipher]) and the
+ * signed-in user, kept on the phone. The key is held in memory while the app
+ * runs, so every request can carry it without reading storage.
+ */
+class SessionRepository(
+    private val store: DataStore<Preferences>,
+    private val cipher: TokenCipher,
+) {
+    private val _state = MutableStateFlow(SessionState())
+    val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    suspend fun load() {
+        if (_state.value.loaded) return
+        val prefs = store.data.first()
+        val server = prefs[SERVER]?.toHttpUrlOrNull()
+        val token = prefs[TOKEN]?.let(cipher::decrypt)
+        val user = prefs[USER]?.let { runCatching { ApiClient.json.decodeFromString(User.serializer(), it) }.getOrNull() }
+        val signedIn = server != null && token != null && user != null
+        _state.value = SessionState(
+            loaded = true,
+            server = server,
+            email = prefs[EMAIL].orEmpty(),
+            token = if (signedIn) token else null,
+            user = if (signedIn) user else null,
+        )
+    }
+
+    /** Changes of the server and sign-ins one at a time, so a key is never kept for another server. */
+    private val serverLock = Mutex()
+
+    suspend fun setServer(server: HttpUrl) = serverLock.withLock {
+        val changed = server != _state.value.server
+        store.edit {
+            it[SERVER] = server.toString()
+            if (changed) {
+                it.remove(TOKEN)
+                it.remove(USER)
+                it.remove(EMAIL)
+            }
+        }
+        _state.update { s ->
+            if (changed) s.copy(server = server, token = null, user = null, email = "", expired = false) else s
+        }
+    }
+
+    /**
+     * Keeps the key [server] gave. If another server was chosen while the
+     * sign-in was on its way, the key is dropped: it belongs to the old one.
+     */
+    suspend fun signedIn(server: HttpUrl, token: String, user: User, email: String): Boolean = serverLock.withLock {
+        if (_state.value.server != server) return@withLock false
+        store.edit {
+            it[TOKEN] = cipher.encrypt(token)
+            it[USER] = ApiClient.json.encodeToString(User.serializer(), user)
+            it[EMAIL] = email
+        }
+        _state.update { it.copy(token = token, user = user, email = email, expired = false, generation = it.generation + 1) }
+        true
+    }
+
+    suspend fun updateUser(user: User) {
+        store.edit { it[USER] = ApiClient.json.encodeToString(User.serializer(), user) }
+        _state.update { it.copy(user = user) }
+    }
+
+    /** The server refused this key; a newer key (signed in since) is left alone. */
+    fun markExpired(token: String) {
+        _state.update { if (it.token == token && !it.expired) it.copy(expired = true) else it }
+    }
+
+    /** Forgets the key and the user; the server and the e-mail stay for the next sign-in. */
+    suspend fun signOut() {
+        store.edit {
+            it.remove(TOKEN)
+            it.remove(USER)
+        }
+        _state.update { it.copy(token = null, user = null, expired = false) }
+    }
+
+    private companion object {
+        val SERVER = stringPreferencesKey("server")
+        val EMAIL = stringPreferencesKey("email")
+        val TOKEN = stringPreferencesKey("session_key")
+        val USER = stringPreferencesKey("user")
+    }
+}

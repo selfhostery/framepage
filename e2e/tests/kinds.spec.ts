@@ -28,13 +28,13 @@ test('My list filters by kind, and the status counts follow the kind', async ({ 
   await addAll(page, 'kindsList', [27205, 129, 812, 515042, 8885].map(movieId))
   const done = await page.request.patch(`/api/list/${movieId(812)}`, { data: { status: 'completed' } })
   expect(done.status()).toBe(200)
-  await page.goto('/')
+  await page.goto('/movies')
 
   await expect(kindFilter(page).getByRole('button')).toHaveText(['All5', 'Live action1', 'Animation2', 'Anime1', 'Documentary2'])
   await expect(kindFilter(page).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
 
   await kindFilter(page).getByRole('button', { name: /^Animation/ }).click()
-  await expect(page).toHaveURL(/\/\?kind=animation$/)
+  await expect(page).toHaveURL(/\/movies\?kind=animation$/)
   await expect(cards(page)).toHaveText([/^Waltz with Bashir/, /^Aladdin/])
   await expect(statusFilter(page).getByRole('button')).toHaveText(['All2', 'Plan to watch1', 'Watching0', 'Watched1', 'Dropped0'])
   // The kind counts stay those of the whole list.
@@ -42,14 +42,14 @@ test('My list filters by kind, and the status counts follow the kind', async ({ 
 
   // The status filter works inside the kind, and both are kept in the address.
   await statusFilter(page).getByRole('button', { name: /^Watched/ }).click()
-  await expect(page).toHaveURL(/\/\?kind=animation&status=completed$/)
+  await expect(page).toHaveURL(/\/movies\?kind=animation&status=completed$/)
   await expect(cards(page)).toHaveText([/^Aladdin/])
   await page.reload()
   await expect(cards(page)).toHaveText([/^Aladdin/])
 
   // A new kind starts from every status.
   await kindFilter(page).getByRole('button', { name: /^Documentary/ }).click()
-  await expect(page).toHaveURL(/\/\?kind=documentary$/)
+  await expect(page).toHaveURL(/\/movies\?kind=documentary$/)
   await expect(cards(page)).toHaveText([/^Waltz with Bashir/, /^Free Solo/])
   await kindFilter(page).getByRole('button', { name: /^Anime/ }).click()
   await expect(cards(page)).toHaveText([/^Spirited Away/])
@@ -57,7 +57,7 @@ test('My list filters by kind, and the status counts follow the kind', async ({ 
   await page.goBack()
   await expect(cards(page)).toHaveText([/^Waltz with Bashir/, /^Free Solo/])
   await kindFilter(page).getByRole('button', { name: /^All/ }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/movies$/)
   await expect(cards(page)).toHaveCount(5)
 })
 

@@ -29,7 +29,7 @@ setup('first run: create the administrator and keep the session', async ({ page,
     // Not a fresh server (a stand that was reused): sign in as the same administrator.
     await signInWithForm(page, ADMIN.email, ADMIN.password)
   }
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 
   // Only the cookies: the page's own storage (language, theme) must not leak into other tests.
   const { cookies } = await page.context().storageState()

@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
-import { Clapperboard, Menu, Search, Tv, X } from 'lucide-react'
+import { Clapperboard, House, Menu, Search, Tv, X } from 'lucide-react'
 import type { User } from '../api/auth'
-import { SEARCH_INPUT_ID } from '../lib/search'
+import { focusSearch } from '../lib/search'
 import { cn } from '@/lib/utils'
-import { isLibraryPath, isSeriesPath } from '../lib/navPaths'
+import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { Brand, NavMenu } from './AppNav'
 
 const barItem = 'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold [&_svg]:size-5'
@@ -16,6 +16,7 @@ export function BottomBar({ user }: { user: User }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
   const [open, setOpen] = useState(false)
+  const home = isHomePath(path)
   const library = isLibraryPath(path)
   const series = isSeriesPath(path)
   // The drawer belongs to the phone layout: once the window is wide enough for
@@ -32,9 +33,13 @@ export function BottomBar({ user }: { user: User }) {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <nav
         aria-label={t('nav.quick')}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden"
       >
-        <Link to="/" aria-current={library ? 'page' : undefined} className={cn(barItem, library ? 'text-accent-text' : 'text-muted')}>
+        <Link to="/" aria-current={home ? 'page' : undefined} className={cn(barItem, home ? 'text-accent-text' : 'text-muted')}>
+          <House strokeWidth={1.75} aria-hidden="true" />
+          {t('nav.home')}
+        </Link>
+        <Link to="/movies" aria-current={library ? 'page' : undefined} className={cn(barItem, library ? 'text-accent-text' : 'text-muted')}>
           <Clapperboard strokeWidth={1.75} aria-hidden="true" />
           {t('nav.movies')}
         </Link>
@@ -44,11 +49,7 @@ export function BottomBar({ user }: { user: User }) {
         </Link>
         <button
           type="button"
-          onClick={() => {
-            const input = document.getElementById(SEARCH_INPUT_ID)
-            input?.focus()
-            input?.scrollIntoView({ block: 'nearest' })
-          }}
+          onClick={focusSearch}
           className={cn(barItem, 'text-muted')}
         >
           <Search strokeWidth={1.75} aria-hidden="true" />

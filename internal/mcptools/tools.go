@@ -152,6 +152,14 @@ func fail[Out any](msg string, zero Out) (*mcp.CallToolResult, Out, error) {
 	return &mcp.CallToolResult{IsError: true, Content: text(msg)}, zero, nil
 }
 
+// oneOf lists the accepted values for a message: "a, b or c".
+func oneOf(values []string) string {
+	if len(values) < 2 {
+		return strings.Join(values, "")
+	}
+	return strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
+}
+
 func ok[Out any](summary string, out Out) (*mcp.CallToolResult, Out, error) {
 	return &mcp.CallToolResult{Content: text(summary)}, out, nil
 }
@@ -449,7 +457,7 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 
 type listIn struct {
 	Status string `json:"status,omitempty" jsonschema:"all (default), planning, watching, completed or dropped"`
-	Sort   string `json:"sort,omitempty" jsonschema:"added (default, newest first), title, year or rating (highest first)"`
+	Sort   string `json:"sort,omitempty" jsonschema:"added (default, newest first), title, year, rating (highest first) or activity (the last action first: a change, an episode ticked, a play on a media server)"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"how many movies, 1 to 100 (default 50)"`
 	Offset int    `json:"offset,omitempty" jsonschema:"how many movies to skip, for the next page"`
 }
@@ -478,7 +486,7 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lis
 		return fail("status must be all, planning, watching, completed or dropped.", listOut{Items: []listItem{}, Counts: map[string]int{}})
 	}
 	if in.Sort != "" && !slices.Contains(catalog.Sorts, in.Sort) {
-		return fail("sort must be added, title, year or rating.", listOut{Items: []listItem{}, Counts: map[string]int{}})
+		return fail("sort must be "+oneOf(catalog.Sorts)+".", listOut{Items: []listItem{}, Counts: map[string]int{}})
 	}
 	limit := in.Limit
 	switch {
