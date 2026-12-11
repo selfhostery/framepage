@@ -22,6 +22,7 @@ class SignInTest : AppTestBase() {
     private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
 
     private fun connect(address: String = fake.url.toString()) {
+        waitForText("Connect to your Framepage")
         field("Server address").performTextReplacement(address)
         node("Continue").performClick()
     }

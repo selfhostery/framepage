@@ -8,6 +8,7 @@ import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.selfhostery.framepage.data.AndroidNetworkMonitor
 import io.github.selfhostery.framepage.data.DevicePrefs
+import io.github.selfhostery.framepage.data.ListChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.session.KeystoreTokenCipher
@@ -18,6 +19,10 @@ import io.github.selfhostery.framepage.platform.Browser
 import io.github.selfhostery.framepage.platform.CustomTabsBrowser
 import io.github.selfhostery.framepage.platform.SystemAppLanguage
 import io.github.selfhostery.framepage.platform.deviceName
+import io.github.selfhostery.framepage.ui.common.Messages
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import java.io.File
 
@@ -41,6 +46,11 @@ class AppContainer(
     val session = SessionRepository(dataStore("session"), cipher)
     val prefs = DevicePrefs(dataStore("device"))
     val api = ApiClient(session, baseHttpClient)
+
+    /** For work that outlives a screen, such as "Undo" after the movie page was left. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val messages = Messages()
+    val listChanges = ListChanges()
 
     /** Posters come from the server with the session's key, through the API's client. */
     val imageLoader: ImageLoader = ImageLoader.Builder(context)

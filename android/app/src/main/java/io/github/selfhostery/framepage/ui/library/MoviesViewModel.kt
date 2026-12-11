@@ -2,6 +2,7 @@ package io.github.selfhostery.framepage.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.selfhostery.framepage.data.ListChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
@@ -47,6 +48,7 @@ class MoviesViewModel(
     private val session: SessionRepository,
     private val network: NetworkMonitor,
     private val language: AppLanguage,
+    listChanges: ListChanges,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MoviesState())
     val state: StateFlow<MoviesState> = _state.asStateFlow()
@@ -58,6 +60,8 @@ class MoviesViewModel(
         viewModelScope.launch {
             session.state.map { it.generation }.distinctUntilChanged().drop(1).collect { load() }
         }
+        // A movie added, changed or removed on its page or in Search: the list follows.
+        viewModelScope.launch { listChanges.changes.collect { load() } }
     }
 
     fun setStatus(status: String) = setFilters(_state.value.filters.copy(status = status))

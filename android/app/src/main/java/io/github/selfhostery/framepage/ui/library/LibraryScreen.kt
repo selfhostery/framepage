@@ -68,7 +68,7 @@ fun LibraryScreen() {
         when (current) {
             LibrarySection.MOVIES -> {
                 val vm = viewModel {
-                    MoviesViewModel(container.api, container.session, container.network, container.language)
+                    MoviesViewModel(container.api, container.session, container.network, container.language, container.listChanges)
                 }
                 MoviesScreen(vm)
             }

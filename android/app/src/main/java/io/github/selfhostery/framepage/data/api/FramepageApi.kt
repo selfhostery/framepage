@@ -5,7 +5,10 @@ import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.HTTP
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 /**
@@ -39,4 +42,31 @@ interface FramepageApi {
 
     @GET("api/list")
     suspend fun listTotal(@Query("type") type: String): ListTotal
+
+    @GET("api/search")
+    suspend fun search(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): CatalogSearch
+
+    @GET("api/search/tmdb")
+    suspend fun searchTmdb(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): TmdbSearch
+
+    @POST("api/list")
+    suspend fun addToList(@Body body: AddRequest, @Query("lang") lang: String): AddedTitle
+
+    /** The first open of a movie the catalog doesn't have waits for its import from TMDB. */
+    @GET("api/movies/{id}")
+    suspend fun movie(@Path("id") id: String, @Query("lang") lang: String): Movie
+
+    /** Only what changes; `"rating": null` removes the rating, so the body is built by hand. */
+    @PATCH("api/list/{id}")
+    suspend fun updateEntry(@Path("id") id: String, @Body body: JsonObject): Entry
+
+    /** The server wants JSON with every change, so the removal sends `{}`. */
+    @HTTP(method = "DELETE", path = "api/list/{id}", hasBody = true)
+    suspend fun removeEntry(@Path("id") id: String, @Body body: JsonObject = JsonObject(emptyMap())): Entry
+
+    @POST("api/list/{id}/restore")
+    suspend fun restoreEntry(@Path("id") id: String, @Body body: EntryRestore): Entry
+
+    @POST("api/me/media/suggestions/apply")
+    suspend fun applySuggestions(@Body body: SuggestionAnswers): SuggestionsApplied
 }

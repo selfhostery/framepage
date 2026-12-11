@@ -146,4 +146,68 @@ class ApiClientTest {
         assertEquals("Bearer $token", request.headers["Authorization"])
         assertTrue(request.headers["Content-Type"]!!.startsWith("application/json"))
     }
+
+    @Test
+    fun searchAsksTheCatalogAndTmdbWithTheTypeAndLanguage() {
+        signIn()
+        fake.catalog += FakeFramepage.Title("m1", "Arrival", 2016)
+        fake.tmdb += FakeFramepage.Title("t1", "Arrival Day", 1999)
+        val catalog = runBlocking { client.api()!!.search("arr", "movie", "ru") }
+        assertEquals(listOf("m1"), catalog.results.map { it.id })
+        assertEquals("movie", fake.lastRequest("/api/search")!!.url.queryParameter("type"))
+        assertEquals("ru", fake.lastRequest("/api/search")!!.url.queryParameter("lang"))
+        val tmdb = runBlocking { client.api()!!.searchTmdb("arr", "all", "en") }
+        assertTrue(tmdb.available)
+        assertEquals(setOf("m1", "t1"), tmdb.results.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aMovieIsReadWithItsPlexData() {
+        signIn()
+        fake.catalog += FakeFramepage.Title("m1", "Arrival", 2016)
+        fake.details["m1"] = FakeFramepage.plexDetails()
+        fake.suggestions += FakeFramepage.FakeSuggestion(12, "m1", "rating", rating = null)
+        val movie = runBlocking { client.api()!!.movie("m1", "en") }
+        assertEquals("Example Home", movie.onServers.single().name)
+        assertEquals(8.0, movie.serverRating!!.value, 0.0)
+        assertEquals(42, movie.serverProgress!!.percent)
+        assertEquals(3, movie.watches.count)
+        assertEquals(2, movie.watches.plays.size)
+        val suggestion = movie.suggestions.single()
+        assertEquals("rating", suggestion.kind)
+        assertNull(suggestion.rating)
+        assertNull(movie.entry)
+    }
+
+    @Test
+    fun aRatingIsRemovedWithAnExplicitNull() {
+        signIn()
+        fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 9.0)
+        val entry = runBlocking {
+            client.api()!!.updateEntry("m1", kotlinx.serialization.json.buildJsonObject { put("rating", kotlinx.serialization.json.JsonNull) })
+        }
+        assertNull(entry.rating)
+        assertEquals("""{"rating":null}""", fake.lastRequest("/api/list/m1")!!.body!!.utf8())
+    }
+
+    @Test
+    fun aRemovalSendsJsonAndAnswersTheEntryForUndo() {
+        signIn()
+        fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 7.5)
+        val removed = runBlocking { client.api()!!.removeEntry("m1") }
+        val request = fake.lastRequest("/api/list/m1")!!
+        assertEquals("DELETE", request.method)
+        assertTrue(request.headers["Content-Type"]!!.startsWith("application/json"))
+        assertEquals("completed", removed.status)
+        assertEquals(7.5, removed.rating!!, 0.0)
+        assertEquals("2026-11-29T14:20:07Z", removed.addedAt)
+        val restored = runBlocking {
+            client.api()!!.restoreEntry("m1", io.github.selfhostery.framepage.data.api.EntryRestore(removed.status, removed.rating, removed.addedAt))
+        }
+        assertEquals(7.5, restored.rating!!, 0.0)
+        val again = runBlocking {
+            apiCall(network) { client.api()!!.restoreEntry("m1", io.github.selfhostery.framepage.data.api.EntryRestore("completed")) }
+        }
+        assertEquals("already_in_list", ((again as ApiResult.Err).failure as ApiFailure.Server).code)
+    }
 }
