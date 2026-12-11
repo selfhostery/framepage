@@ -37,10 +37,13 @@ A user's own titles of every type, with their statuses and ratings; each user ha
 **Library entry**:
 A user's own data about a title from the catalog: its status and the user's rating. A library is made of library entries.
 
-### Users and media accounts
+### Accounts
+
+**Account**:
+A user's record in Framepage: their e-mail, password, settings and role. The library, sessions and access tokens belong to it.
 
 **User**:
-A person with a sign-in to Framepage
+A person who has an account in Framepage
 
 **Session**:
 One sign-in of a user on a browser or an app; it lasts 30 days and ends when they sign out there, change their password elsewhere, or are blocked
@@ -48,13 +51,13 @@ One sign-in of a user on a browser or an app; it lasts 30 days and ends when the
 **Device session**:
 A session of an app (Android): the app signs in with the e-mail and password, keeps the session's key and sends it with every request. It carries the name of the device and has the same rights as a session in the browser; it is not an access token.
 
+### Media servers
+
 **Media account**:
 An account on a media service, such as a plex.tv account. **Plex account** is one on Plex; a profile of a **Plex Home** (a household's shared Plex account with one profile per person, some managed and some with a PIN) counts as a Plex account of its own.
 
 **Media account link**:
 The tie between one user and one media account that lets Framepage read that account's watch history, made by the user: a code entered on plex.tv/link by whoever is signed in to the right Plex account (the user, or the owner of their Plex Home), then the user's own profile when the Plex Home has several. One media account has at most one link.
-
-### Media servers
 
 **Media server**:
 A server that holds a person's movies and series, such as a Plex Media Server. It is shared: the accounts of several users can open the same one.
