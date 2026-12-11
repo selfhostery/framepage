@@ -1,6 +1,6 @@
 # Framepage
 
-A self-hosted tracker for movies and series: a catalog filled from TMDB, each user's own list with statuses and ratings, and suggestions from the user's media servers.
+A self-hosted tracker of what you watch and read: each user keeps a private list of titles with their own statuses and ratings and links their media servers if they wish.
 
 ## Language
 
