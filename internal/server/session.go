@@ -54,9 +54,9 @@ func bearerToken(r *http.Request) (string, bool) {
 // "Authorization: Bearer" header when there is one (an app's device session),
 // otherwise from the session cookie. A request with a Bearer key is judged by
 // it alone: its cookie is not looked at, and a wrong key leaves it signed out.
-// Access tokens are not sessions: they start with auth.AccessTokenPrefix and
-// live in their own table, so one sent here signs no one in (they work only
-// on /mcp).
+// Only sessions are looked up: access tokens live in their own table, so one
+// sent here signs no one in (they work only on /mcp). The key's shape is not
+// judged: a session key is random and may start like an access token.
 func (s *server) loadSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
@@ -71,9 +71,6 @@ func (s *server) loadSession(next http.Handler) http.Handler {
 				return
 			}
 			token = c.Value
-		} else if strings.HasPrefix(token, auth.AccessTokenPrefix) {
-			next.ServeHTTP(w, r)
-			return
 		}
 		hash := auth.HashToken(token)
 		u, err := s.Store.UserBySession(r.Context(), hash, s.Now())
@@ -212,7 +209,7 @@ func (s *server) startDeviceSession(r *http.Request, u store.User, device string
 	if err := s.Store.CreateDeviceSession(r.Context(), hash, u.ID, u.PasswordHash, device, now, expires); err != nil {
 		return "", time.Time{}, err
 	}
-	if old, ok := bearerToken(r); ok && !strings.HasPrefix(old, auth.AccessTokenPrefix) {
+	if old, ok := bearerToken(r); ok {
 		if err := s.Store.DeleteSession(r.Context(), auth.HashToken(old)); err != nil {
 			return "", time.Time{}, err
 		}

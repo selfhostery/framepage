@@ -285,11 +285,9 @@ func writeAccountBlocked(w http.ResponseWriter) {
 // account stay.
 func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if token, ok := bearerToken(r); ok {
-		if !strings.HasPrefix(token, auth.AccessTokenPrefix) {
-			if err := s.Store.DeleteSession(r.Context(), auth.HashToken(token)); err != nil {
-				s.internalError(w, r, err)
-				return
-			}
+		if err := s.Store.DeleteSession(r.Context(), auth.HashToken(token)); err != nil {
+			s.internalError(w, r, err)
+			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return

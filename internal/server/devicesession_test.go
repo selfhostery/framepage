@@ -153,6 +153,16 @@ func TestDeviceKeyRefusals(t *testing.T) {
 	}
 	// The scheme's name is case-insensitive.
 	expectStatus(t, c.doWith(t, http.MethodGet, "/api/me", nil, map[string]string{"Authorization": "bearer " + key}), http.StatusOK)
+	// The table decides, not the shape: a random session key that happens to
+	// start like an access token still works, and signing out ends it.
+	odd := auth.AccessTokenPrefix + strings.Repeat("y", 38)
+	if _, err := env.db.Exec(`INSERT INTO sessions (id, user_id, created_at, expires_at, device)
+		SELECT ?, user_id, created_at, expires_at, device FROM sessions WHERE id = ?`, auth.HashToken(odd), auth.HashToken(key)); err != nil {
+		t.Fatal(err)
+	}
+	expectStatus(t, withKey(t, c, odd, http.MethodGet, "/api/me", nil), http.StatusOK)
+	expectStatus(t, withKey(t, c, odd, http.MethodPost, "/api/auth/logout", nil), http.StatusNoContent)
+	expectError(t, withKey(t, c, odd, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 
 	// A request with a Bearer key is judged by it alone: a wrong key with a
 	// good cookie is signed out, and the cookie is neither used nor cleared.

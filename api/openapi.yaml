@@ -17,7 +17,7 @@ info:
     same session, but its key comes in the answer, and the app sends it as
     `Authorization: Bearer <token>` on every request. A request with a Bearer
     key is judged by that key alone (its cookie is ignored). Access tokens
-    (`fpat_…`) are not sessions and are refused here: they work only on `/mcp`.
+    (`fpat_…`) are not sessions and are refused here (401): they work only on `/mcp`.
 
     **State-changing requests** (POST, PUT, PATCH, DELETE) must send
     `Content-Type: application/json` (415 `json_required` otherwise, even
@@ -484,8 +484,9 @@ paths:
       description: |
         The answer carries the token **once**; the server keeps only its
         SHA-256, so a lost token is deleted and a new one made. A token starts
-        with `fpat_`. Only a signed-in browser session can create tokens, never
-        another token. At most 25 tokens per account.
+        with `fpat_`. Only a session can create tokens (a browser's or an
+        app's device session), never another token. At most 25 tokens per
+        account.
       security:
         - session: []
         - deviceSession: []
@@ -5004,8 +5005,7 @@ components:
         password: { type: string, format: password }
         deviceName:
           type: string
-          maxLength: 64
-          description: The device the app runs on, trimmed; 1–64 characters, no control characters.
+          description: The device the app runs on; after trimming 1–64 characters, no control characters.
           examples: ["Android · Pixel 8"]
 
     DeviceSession:
