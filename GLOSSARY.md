@@ -34,12 +34,6 @@ The first screen the user sees after signing in: a personal overview of what mat
 **Library**:
 A user's own titles of every type, with their statuses and ratings; each user has their own. In the app it is shown by type: My movies, My series, My manga, My books
 
-**Continue watching**:
-The part of Home with the titles whose status is Watching, a series with its next episode. Books and manga would get a Continue reading of their own.
-
-**Tracked types**:
-The types of titles a user follows, chosen in Settings → Tracking and asked once at the start. A type that is not tracked is hidden from the navigation, search, Home, suggestions, the bell and the AI assistants' tools, and can't be added or changed in the library, but none of the user's data is deleted. Titles themselves still open for everyone. At least one type is always tracked, and a type added later starts not tracked. The administrator's catalog screens ignore it.
-
 **Library entry**:
 A user's own data about a title from the catalog: its status and the user's rating. A library is made of library entries.
 
