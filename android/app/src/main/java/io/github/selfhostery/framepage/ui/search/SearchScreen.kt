@@ -69,6 +69,7 @@ import io.github.selfhostery.framepage.ui.library.SERIES_STATUSES
 import io.github.selfhostery.framepage.ui.library.StatusPill
 import io.github.selfhostery.framepage.ui.movie.StatusSheet
 import io.github.selfhostery.framepage.ui.shell.LocalShell
+import io.github.selfhostery.framepage.ui.shell.TopRow
 
 private val TYPES = listOf("all" to R.string.search_all, "movie" to R.string.search_movies, "series" to R.string.search_series)
 
@@ -98,46 +99,48 @@ fun SearchScreen(vm: SearchViewModel) {
                 else -> R.string.search_label
             },
         )
-        TextField(
-            value = query,
-            onValueChange = {
-                query = it
-                vm.setQuery(it)
-            },
-            placeholder = {
-                Text(
-                    stringResource(
-                        when (only) {
-                            "movie" -> R.string.search_hint_movies
-                            "series" -> R.string.search_hint_series
-                            else -> R.string.search_hint
-                        },
-                    ),
-                )
-            },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(onClick = {
-                        query = ""
-                        vm.setQuery("")
-                    }) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear)) }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            shape = RoundedCornerShape(28.dp),
-            colors = TextFieldDefaults.colors(
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
-                .semantics { contentDescription = searchLabel },
-        )
+        TopRow {
+            TextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    vm.setQuery(it)
+                },
+                placeholder = {
+                    Text(
+                        stringResource(
+                            when (only) {
+                                "movie" -> R.string.search_hint_movies
+                                "series" -> R.string.search_hint_series
+                                else -> R.string.search_hint
+                            },
+                        ),
+                    )
+                },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = {
+                            query = ""
+                            vm.setQuery("")
+                        }) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear)) }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                shape = RoundedCornerShape(28.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+                modifier = Modifier.weight(1f).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)
+                    .semantics { contentDescription = searchLabel },
+            )
+        }
         if (only == null) {
             val typeLabel = stringResource(R.string.search_type)
             SingleChoiceSegmentedButtonRow(

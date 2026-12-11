@@ -87,7 +87,14 @@ abstract class TitlePageViewModel<T : Any>(
             session.state.map { it.generation }.distinctUntilChanged().drop(1).collect { load(quiet = _state.value.title != null) }
         }
         viewModelScope.launch {
-            listChanges.changes.collect { change -> if (change.id == id) onListChange(change) }
+            listChanges.changes.collect { change ->
+                when {
+                    !change.concerns(id) -> Unit
+                    change.known -> onListChange(change)
+                    // Changed on the server (an accepted suggestion of Plex): asked again.
+                    else -> load(quiet = true)
+                }
+            }
         }
     }
 

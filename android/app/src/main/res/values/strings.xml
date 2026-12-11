@@ -372,4 +372,135 @@
     <string name="search_label_series">Search series</string>
     <string name="search_no_key_admin_movies">Only the catalog is searched: no TMDB key is set, so movies that aren’t in the catalog yet can’t be found. Add the key in the server settings on the website.</string>
     <string name="search_no_key_admin_series">Only the catalog is searched: no TMDB key is set, so series that aren’t in the catalog yet can’t be found. Add the key in the server settings on the website.</string>
+    <!-- The bell and the sync screen -->
+    <string name="loading">Loading…</string>
+    <string name="bell_open">Notifications</string>
+    <plurals name="bell_open_waiting">
+        <item quantity="one">Notifications, %d waiting</item>
+        <item quantity="other">Notifications, %d waiting</item>
+    </plurals>
+    <string name="bell_title">Waiting for you</string>
+    <string name="bell_none">None</string>
+    <string name="bell_failed">Couldn’t load what is waiting for you.</string>
+    <string name="bell_empty">Nothing is waiting for you.</string>
+    <plurals name="bell_plex">
+        <item quantity="one">Plex: %d title with suggestions</item>
+        <item quantity="other">Plex: %d titles with suggestions</item>
+    </plurals>
+    <string name="bell_plex_hint">Watched, started and rated in Plex. Review them on the sync screen.</string>
+    <plurals name="bell_more">
+        <item quantity="one">and %d more title</item>
+        <item quantity="other">and %d more titles</item>
+    </plurals>
+    <string name="bell_sync_ready">Your Plex is read</string>
+    <plurals name="bell_sync_ready_text">
+        <item quantity="one">%d title has suggestions from your first sync. Review them.</item>
+        <item quantity="other">%d titles have suggestions from your first sync. Review them.</item>
+    </plurals>
+    <string name="bell_plex_signin">Plex signed you out</string>
+    <string name="bell_plex_signin_text">Plex no longer accepts Framepage’s sign-in for %1$s. Connect it again in your settings.</string>
+    <string name="bell_server_down">%1$s can’t be reached</string>
+    <string name="bell_server_down_text">Framepage hasn’t reached this server for more than a day. It keeps trying by itself.</string>
+    <string name="bell_some_server">A server</string>
+    <string name="bell_some_account">your Plex account</string>
+    <string name="sync_title">Sync with Plex</string>
+    <string name="sync_about_first">Your first sync: everything you watched and rated in Plex. Tick what should go to your list.</string>
+    <string name="sync_about_first_declined">Rows you leave unticked are declined</string>
+    <string name="sync_about_first_end">and come back only if something new happens in Plex.</string>
+    <string name="sync_about_later">What happened in Plex since you last looked. Tick what should go to your list; rows you leave unticked stay here until you decide.</string>
+    <string name="sync_type">Type</string>
+    <string name="sync_all">All</string>
+    <string name="sync_movies">Movies</string>
+    <string name="sync_series">Series</string>
+    <string name="sync_server">Server</string>
+    <string name="sync_all_servers">All servers</string>
+    <string name="sync_library">Plex library</string>
+    <string name="sync_all_libraries">All Plex libraries</string>
+    <string name="sync_search">Search titles</string>
+    <plurals name="sync_shown">
+        <item quantity="one">%1$d of %2$d suggestion shown</item>
+        <item quantity="other">%1$d of %2$d suggestions shown</item>
+    </plurals>
+    <plurals name="sync_titles">
+        <item quantity="one">%d title</item>
+        <item quantity="other">%d titles</item>
+    </plurals>
+    <string name="sync_select_all">Select all</string>
+    <string name="sync_clear_all">Clear all</string>
+    <string name="sync_group_add">Add to your list</string>
+    <string name="sync_group_status">Status</string>
+    <string name="sync_group_episodes">Episodes</string>
+    <string name="sync_group_rating">Ratings</string>
+    <string name="sync_group_select">Select the group %1$s</string>
+    <string name="sync_group_selected">%1$d of %2$d selected</string>
+    <string name="sync_not_in_list">Not in your list</string>
+    <string name="sync_you_set">You set %1$s</string>
+    <string name="sync_tick">Tick %1$s</string>
+    <string name="sync_stays">stays %1$s</string>
+    <string name="sync_rating">Rating:</string>
+    <string name="sync_rating_none">none</string>
+    <string name="sync_rating_yours">yours</string>
+    <string name="sync_rating_plex">Plex</string>
+    <string name="sync_rating_removed">Rating removed in Plex:</string>
+    <string name="sync_rating_differs">Different here</string>
+    <string name="sync_note_removed">You removed it from your list on %1$s; this play is newer.</string>
+    <string name="sync_note_started">An episode was started, not finished: nothing to tick yet.</string>
+    <string name="sync_note_all_ticked">Every aired episode will be ticked, so the series becomes Watched.</string>
+    <string name="sync_note_rating_with_add">A rating needs the title in your list: tick its row above too, or copy the rating once it is there.</string>
+    <string name="sync_note_rating_with_status">Plan to watch has no rating: tick the status change above too, or copy the rating once the status changes.</string>
+    <string name="sync_in_plex">%1$d%% in Plex</string>
+    <string name="sync_stale_tag">Changed meanwhile: not applied</string>
+    <string name="sync_stale_note">Not applied, as they changed meanwhile or need another step first: %1$s. They are marked below.</string>
+    <string name="sync_names_more">%1$s and %2$d more</string>
+    <string name="sync_stale_dismiss">Got it</string>
+    <plurals name="sync_hidden_picked">
+        <item quantity="one">including %d hidden by the filters</item>
+        <item quantity="other">including %d hidden by the filters</item>
+    </plurals>
+    <string name="sync_watched_at">Watched %1$s</string>
+    <string name="sync_started_at">Started %1$s</string>
+    <string name="sync_last_episode_at">Last one %1$s</string>
+    <string name="sync_rated_at">Rated %1$s</string>
+    <string name="sync_seen_at">Seen %1$s</string>
+    <string name="sync_series_tag">Series</string>
+    <string name="sync_open">Open %1$s</string>
+    <string name="sync_no_match">No suggestions match these filters.</string>
+    <string name="sync_empty_title">Nothing is waiting</string>
+    <string name="sync_empty_text">New plays and ratings in Plex show up here within a few minutes.</string>
+    <string name="sync_reading_title">Plex is still being read</string>
+    <string name="sync_reading_text">Your suggestions come here all together when it is done; the bell tells you.</string>
+    <string name="sync_reading_link">See the progress in the browser</string>
+    <string name="sync_sum_add">add %1$d</string>
+    <string name="sync_sum_change">change %1$d</string>
+    <string name="sync_sum_ratings">ratings %1$d</string>
+    <string name="sync_nothing_selected">Nothing selected</string>
+    <plurals name="sync_will_decline">
+        <item quantity="one">%d unticked will be declined</item>
+        <item quantity="other">%d unticked will be declined</item>
+    </plurals>
+    <string name="sync_stays_open">Unticked rows stay open</string>
+    <string name="sync_decline">Decline</string>
+    <string name="sync_decline_all">Decline all</string>
+    <string name="sync_decline_all_more">Decline all…</string>
+    <string name="sync_sync">Sync</string>
+    <plurals name="sync_decline_all_title">
+        <item quantity="one">Decline %d suggestion?</item>
+        <item quantity="other">Decline all %d suggestions?</item>
+    </plurals>
+    <string name="sync_decline_all_text">They come back only if something new happens in Plex for that title: a newer play or rating.</string>
+    <string name="sync_done">Synced: %1$s.</string>
+    <string name="sync_done_nothing">Synced: nothing added.</string>
+    <string name="sync_done_added">added %1$d</string>
+    <string name="sync_done_changed">changed %1$d</string>
+    <string name="sync_done_rated">rated %1$d</string>
+    <string name="sync_done_declined">%1$d declined</string>
+    <plurals name="sync_declined">
+        <item quantity="one">Declined %d. It comes back only if something new happens in Plex.</item>
+        <item quantity="other">Declined %d. They come back only if something new happens in Plex.</item>
+    </plurals>
+    <string name="sync_all_declined">All suggestions declined.</string>
+    <plurals name="sync_skipped">
+        <item quantity="one">%d suggestion changed meanwhile: have another look.</item>
+        <item quantity="other">%d suggestions changed meanwhile: have another look.</item>
+    </plurals>
 </resources>

@@ -74,6 +74,7 @@ import io.github.selfhostery.framepage.ui.series.EpisodeTick
 import io.github.selfhostery.framepage.ui.series.ProgressLine
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.shell.ScreenTitle
+import io.github.selfhostery.framepage.ui.shell.TopRow
 import io.github.selfhostery.framepage.ui.title.PlexProgress
 
 /**
@@ -94,7 +95,7 @@ fun HomeScreen(vm: HomeViewModel) {
     LaunchedEffect(locale) { vm.languageMaybeChanged() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenTitle(stringResource(R.string.nav_home), Modifier.semantics { heading() })
+        TopRow { ScreenTitle(stringResource(R.string.nav_home), Modifier.weight(1f).semantics { heading() }) }
         val failure = state.failure
         when {
             failure != null -> ErrorState(failure, serverName, onRetry = vm::retry)

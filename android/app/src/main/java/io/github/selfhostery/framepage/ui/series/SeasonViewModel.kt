@@ -67,7 +67,7 @@ class SeasonViewModel(
         // Marks made here or elsewhere (Undo of the series page's tick): the season follows.
         viewModelScope.launch {
             listChanges.changes.collect { change ->
-                if (change.id != seriesId) return@collect
+                if (!change.concerns(seriesId)) return@collect
                 if (pending > 0) stale = true else load(quiet = true)
             }
         }
