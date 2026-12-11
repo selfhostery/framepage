@@ -27,7 +27,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'person_not_found') return t('error.person_not_found')
   if (err instanceof ApiError && err.code === 'franchise_not_found') return t('error.franchise_not_found')
   if (err instanceof ApiError && err.code === 'too_many_tokens') return t('error.too_many_tokens')
-  if (err instanceof ApiError && err.code === 'not_in_list') return t('error.not_in_list')
+  if (err instanceof ApiError && err.code === 'not_in_library') return t('error.not_in_library')
   if (err instanceof ApiError && err.code === 'user_not_found') return t('error.user_not_found')
   if (err instanceof ApiError && err.code === 'cannot_delete_self') return t('error.cannot_delete_self')
   if (err instanceof ApiError && err.code === 'last_admin') return t('error.last_admin')
@@ -66,7 +66,7 @@ export function personErrorMessage(t: TFunction, err: unknown): string {
 export function seriesErrorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && (err.code === 'tmdb_unavailable' || err.code === 'tmdb_rate_limited')) return t('error.tmdb_unavailable_series')
   if (err instanceof ApiError && (err.code === 'tmdb_key_missing' || err.code === 'tmdb_key_rejected')) return t('error.series_not_set_up')
-  if (err instanceof ApiError && err.code === 'not_in_list') return t('error.series_not_in_list')
+  if (err instanceof ApiError && err.code === 'not_in_library') return t('error.series_not_in_library')
   return errorMessage(t, err)
 }
 

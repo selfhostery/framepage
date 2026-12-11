@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { onlyType, type User } from '../api/auth'
-import { useAddToList, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
+import { useAddToLibrary, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID } from '../lib/search'
 import { STATUS_TEXT } from '../lib/status'
@@ -16,7 +16,7 @@ import { Search } from 'lucide-react'
 
 /**
  * Search in the header, over movies and series. Results open right under the
- * field as one list: the catalog's matches at once (my list first), then
+ * field as one list: the catalog's matches at once (my library first), then
  * titles found elsewhere a moment later, added below so nothing already shown
  * moves. Above them, All · Movies · Series narrows the search to one type
  * (kept while the app is open); a user who tracks one type has no choice to make
@@ -246,7 +246,7 @@ function TypeSwitch({ value, onChange }: { value: SearchType; onChange: (v: Sear
 function ResultRow({ movie: m, active, id, onOpen }: { movie: SearchItem; active: boolean; id: string; onOpen: (e: ReactMouseEvent<HTMLAnchorElement>) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const add = useAddToList(locale)
+  const add = useAddToLibrary(locale)
   const toast = useToast()
   const sub = [m.originalTitle !== m.title ? m.originalTitle : null, m.year].filter(Boolean).join(' · ')
   return (

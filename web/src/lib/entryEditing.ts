@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
-import { useAddToList, useUpdateEntry, type Entry, type Movie, type MovieStatus, type Status } from '../api/catalog'
+import { useAddToLibrary, useUpdateEntry, type Entry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useAddSeries, type Series } from '../api/series'
 import { errorMessage, movieErrorMessage, seriesErrorMessage } from './errors'
@@ -10,7 +10,7 @@ import { useToast } from './toast'
 import { useLocale } from './useLocale'
 
 /**
- * Changing one entry of my list: the status and the rating. A movie you only
+ * Changing one library entry of my library: the status and the rating. A movie you only
  * plan to watch has no rating, so moving a rated one to "Plan to watch" first
  * asks (`confirmPlanning`). Used by the Mine card and by the phone's action bar.
  */
@@ -24,9 +24,9 @@ export function useEntryEditing(entry: Entry, movie: Movie) {
     update.mutate(
       { patch: p },
       {
-        // The page is about to switch to "not in your list": the editor, and its error line, go away, so say it in a toast.
+        // The page is about to switch to "not in your library": the editor, and its error line, go away, so say it in a toast.
         onError: (err) => {
-          if (err instanceof ApiError && err.code === 'not_in_list') toast.show(errorMessage(t, err))
+          if (err instanceof ApiError && err.code === 'not_in_library') toast.show(errorMessage(t, err))
         },
       },
     )
@@ -38,11 +38,11 @@ export function useEntryEditing(entry: Entry, movie: Movie) {
   return { patch, changeStatus, saving, error: update.error, confirmPlanning, setConfirmPlanning }
 }
 
-/** Adding a movie that is not in my list yet, with the toast. */
+/** Adding a movie that is not in my library yet, with the toast. */
 export function useAddMovie(movie: Movie) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const add = useAddToList(locale)
+  const add = useAddToLibrary(locale)
   const toast = useToast()
   return {
     pending: add.isPending,
@@ -55,7 +55,7 @@ export function useAddMovie(movie: Movie) {
   }
 }
 
-/** Adding a series that is not in my list yet, with the toast. */
+/** Adding a series that is not in my library yet, with the toast. */
 export function useAddSeriesEntry(series: Series) {
   const { t } = useTranslation()
   const locale = useLocale()

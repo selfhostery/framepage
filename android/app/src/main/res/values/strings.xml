@@ -73,7 +73,7 @@
     <string name="refresh_failed">Can’t reach %1$s. The list is as it was.</string>
     <string name="refresh_failed_offline">No connection. The list is as it was.</string>
 
-    <!-- My list -->
+    <!-- Library -->
     <string name="status_all">All</string>
     <string name="status_planning">Plan to watch</string>
     <string name="status_watching">Watching</string>
@@ -102,12 +102,12 @@
     <string name="sort_by_rating">By my rating</string>
     <string name="on_server">on your server</string>
     <string name="my_rating">my rating %1$s</string>
-    <string name="list_empty_title">Your list is empty</string>
-    <string name="list_empty_text">Find movies in Search and add them to your list; they show up here.</string>
+    <string name="library_empty_title">Your library is empty</string>
+    <string name="library_empty_text">Find movies in Search and add them to your library; they show up here.</string>
     <string name="list_nothing">Nothing here yet</string>
     <string name="list_nothing_text">No movies match these filters.</string>
     <string name="series_nothing_text">No series match these filters.</string>
-    <string name="category_empty">Nothing in this category in your list yet.</string>
+    <string name="category_empty">Nothing in this category in your library yet.</string>
     <string name="server_nothing">Nothing here for this server filter.</string>
     <string name="show_all">Show all</string>
 
@@ -118,7 +118,7 @@
     <string name="error_not_set_up">Movies can’t be loaded: the server isn’t set up for that yet. Tell the server’s administrator.</string>
     <string name="error_movie_not_found">There is no such movie.</string>
     <string name="error_series_not_found">There is no such series.</string>
-    <string name="error_not_in_list">This movie is no longer in your list.</string>
+    <string name="error_not_in_library">This movie is no longer in your library.</string>
 
     <!-- Search -->
     <string name="search_hint">Find a movie or series…</string>
@@ -140,10 +140,10 @@
     <string name="badge_movie">Movie</string>
     <string name="badge_series">Series</string>
     <string name="add">Add</string>
-    <string name="add_named">Add %1$s to my list</string>
+    <string name="add_named">Add %1$s to library</string>
     <string name="adding">Adding…</string>
-    <string name="add_to_list">Add to my list</string>
-    <string name="added">“%1$s” added to your list: %2$s</string>
+    <string name="add_to_library">Add to library</string>
+    <string name="added">“%1$s” added to your library: %2$s</string>
 
     <!-- The movie page -->
     <string name="back">Back</string>
@@ -167,12 +167,12 @@
     <string name="planning_explain">“%1$s” will move to Plan to watch, and your rating of %2$s will be removed.</string>
     <string name="planning_confirm">Remove rating</string>
     <string name="added_on">Added on %1$s</string>
-    <string name="remove_from_list">Remove from my list</string>
-    <string name="removed">“%1$s” removed from your list</string>
+    <string name="remove_from_library">Remove from library</string>
+    <string name="removed">“%1$s” removed from your library</string>
     <string name="undo">Undo</string>
-    <string name="already_in_list">“%1$s” is already in your list.</string>
+    <string name="already_in_library">“%1$s” is already in your library.</string>
     <string name="undo_failed">“%1$s” was not restored. %2$s</string>
-    <string name="not_in_list">This movie isn’t in your list.</string>
+    <string name="not_in_library">This movie isn’t in your library.</string>
     <string name="on_your_server">On your server</string>
     <string name="on_server_open">On your server: %1$s. Opens in Plex</string>
     <string name="plex_rating">Plex ★ %1$s</string>
@@ -245,16 +245,16 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_sub">From %1$s on this phone</string>
     <string name="sign_out_title">Sign out?</string>
-    <string name="sign_out_text">You’ll sign out of %1$s on this phone. Your list stays on the server.</string>
+    <string name="sign_out_text">You’ll sign out of %1$s on this phone. Your library stays on the server.</string>
     <string name="settings_version">Framepage for Android %1$s</string>
     <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
 
     <!-- Series -->
     <string name="close">Close</string>
-    <string name="series_list_empty_title">No series yet</string>
-    <string name="series_list_empty_text">Series you add or start watching show up here, with the episode you watch next.</string>
+    <string name="series_library_empty_title">No series yet</string>
+    <string name="series_library_empty_text">Series you add or start watching show up here, with the episode you watch next.</string>
     <string name="series_loading">Loading the series…</string>
-    <string name="series_not_in_list">This series isn’t in your list. Ticking an episode adds it as Watching.</string>
+    <string name="series_not_in_library">This series isn’t in your library. Ticking an episode adds it as Watching.</string>
     <string name="episode_code">S%1$d E%2$d</string>
     <string name="episode_n">Episode %1$d</string>
     <string name="season_n">Season %1$d</string>
@@ -350,10 +350,10 @@
     <string name="home_step_find_title">Find a movie or a series</string>
     <string name="home_step_find_title_movies">Find a movie</string>
     <string name="home_step_find_title_series">Find a series</string>
-    <string name="home_step_find_text">Search for it and add it to your list with a status: Plan to watch, Watching or Watched.</string>
+    <string name="home_step_find_text">Search for it and add it to your library with a status: Plan to watch, Watching or Watched.</string>
     <string name="home_step_find_action">Search</string>
     <string name="home_step_plex_title">Connect Plex</string>
-    <string name="home_step_plex_text">Framepage then sees what you watch on your Plex servers and suggests changes to your list. Plex is connected on the website.</string>
+    <string name="home_step_plex_text">Framepage then sees what you watch on your Plex servers and suggests changes to your library. Plex is connected on the website.</string>
     <string name="home_watching_movie">Watching</string>
     <!-- Tracked types -->
     <string name="tracking_title">What do you want to track?</string>

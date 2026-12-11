@@ -28,7 +28,7 @@ test('the series page: hero, seasons, cast, and ticking up next adds it as Watch
   await expect(facts).toContainText('Returning')
   await expect(facts).toContainText('Dan Erickson')
 
-  await expect(mine(page)).toContainText('This series isn’t in your list.')
+  await expect(mine(page)).toContainText('This series isn’t in your library.')
   await mine(page).getByRole('button', { name: 'Mark S1 E1 watched' }).click()
   await expect(toast(page)).toContainText('S1 E1 watched')
   await expect(mine(page).getByRole('button', { name: /^Status Watching/ })).toBeVisible()
@@ -111,7 +111,7 @@ test('My series: TV Series in the navigation, the progress, and a tick for the n
 
 test('on 1280 × 800 the whole left rail is reached by scrolling the page', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  // Only looks: the account's list stays empty.
+  // Only looks: the account's library stays empty.
   await signInAs(page, 'searcher')
   await page.goto(seriesPath(SEVERANCE))
   const facts = page.getByRole('complementary', { name: 'About the series' })
@@ -136,7 +136,7 @@ test.describe('on a phone', () => {
     await signInAs(page, 'seriesPhone')
     await page.goto(seriesPath(SEVERANCE))
     const bar = page.getByRole('toolbar', { name: 'My series' })
-    await expect(bar).toContainText('This series isn’t in your list.')
+    await expect(bar).toContainText('This series isn’t in your library.')
     await expect(bar.getByRole('button', { name: 'S1 E1 watched' })).toHaveCount(0)
     await mine(page).getByRole('button', { name: 'Mark S1 E1 watched' }).click()
     await expect(bar.getByRole('button', { name: /^Status Watching/ })).toBeVisible()
@@ -159,11 +159,11 @@ test.describe('on a phone', () => {
     test.use({ locale: 'ru-RU' })
 
     test('the action bar speaks of a series, not a movie', async ({ page }) => {
-      // Only looks: the account's list stays empty.
+      // Only looks: the account's library stays empty.
       await signInAs(page, 'searcher')
       await page.goto(seriesPath(SEVERANCE))
       const bar = page.getByRole('toolbar', { name: 'Мой сериал' })
-      await expect(bar).toContainText('Этого сериала нет в вашем списке.')
+      await expect(bar).toContainText('Этого сериала нет в вашей библиотеке.')
       await expect(page.getByRole('main').getByText(/фильм/i)).toHaveCount(0)
     })
   })
@@ -222,12 +222,12 @@ test('Enter on a series result opens its page, where it is added', async ({ page
   await expect(search).not.toBeFocused()
 
   // Adding is on the page: Plan to watch.
-  await mine(page).getByRole('button', { name: 'Add to my list' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your list: Plan to watch')
+  await mine(page).getByRole('button', { name: 'Add to library' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your library: Plan to watch')
   await expect(mine(page).getByRole('button', { name: /^Status Plan to watch/ })).toBeVisible()
 })
 
-test('▾ on Add to my list adds a series with the chosen status, by keyboard too', async ({ page }) => {
+test('▾ on Add to library adds a series with the chosen status, by keyboard too', async ({ page }) => {
   await signInAs(page, 'seriesAddMenu')
   await page.goto(seriesPath(SEVERANCE))
   const choose = mine(page).getByRole('button', { name: 'Add with another status' })
@@ -235,11 +235,11 @@ test('▾ on Add to my list adds a series with the chosen status, by keyboard to
   const menu = page.getByRole('menu', { name: 'Add with another status' })
   await expect(menu.getByRole('menuitem')).toHaveText(['Plan to watchdefault', 'Watching', 'Paused', 'Watched', 'Dropped'])
   await menu.getByRole('menuitem', { name: 'Watching' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your list: Watching')
+  await expect(page.getByRole('status').filter({ hasText: 'added' })).toHaveText('“Severance” added to your library: Watching')
   await expect(mine(page).getByRole('button', { name: /^Status Watching/ })).toBeVisible()
 
   // The same from the keyboard: ↓ opens the menu with the first item focused, Escape gives the focus back to ▾.
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
   await expect(choose).toBeVisible()
   await choose.focus()
   await page.keyboard.press('ArrowDown')
@@ -261,7 +261,7 @@ test('a series new to the catalog is imported when its page opens, and nobody ge
 
   await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
   await expect(page.getByText('進撃の巨人')).toBeVisible()
-  await expect(mine(page).getByRole('button', { name: 'Add to my list' })).toBeVisible()
+  await expect(mine(page).getByRole('button', { name: 'Add to library' })).toBeVisible()
 
   // Someone else now finds it in the shared catalog, not in anyone's list.
   const other = account('catalogReader')
@@ -312,7 +312,7 @@ test('unticking in a Watched series offers Watching; ignored it stays Watched, a
   await page.goto(seriesPath(TITAN))
   await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
   expect((await page.request.put(`/api/series/${id}/seasons/1/watched`, { headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
-  expect((await page.request.patch(`/api/list/${id}`, { data: { status: 'completed' }, headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
+  expect((await page.request.patch(`/api/library/${id}`, { data: { status: 'completed' }, headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
 
   await page.goto(`${seriesPath(TITAN)}/seasons/1`)
   await page.getByRole('button', { name: 'Unmark season' }).click()
@@ -342,7 +342,7 @@ test.describe('on a phone', () => {
     await page.goto(seriesPath(TITAN))
     await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
     expect((await page.request.put(`/api/series/${id}/seasons/1/watched`, { headers: json })).status()).toBe(200)
-    expect((await page.request.patch(`/api/list/${id}`, { data: { status: 'completed' }, headers: json })).status()).toBe(200)
+    expect((await page.request.patch(`/api/library/${id}`, { data: { status: 'completed' }, headers: json })).status()).toBe(200)
     const season = (await (await page.request.get(`/api/series/${id}/seasons/1?lang=en`)).json()) as { episodes: { name: string }[] }
 
     await page.goto(`${seriesPath(TITAN)}/seasons/1`)

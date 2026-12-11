@@ -137,14 +137,14 @@ func TestTickingEpisodesTracksProgress(t *testing.T) {
 func TestTickingMovesTheStatus(t *testing.T) {
 	_, _, user := movieEnv(t)
 	id := seriesPid(95396)
-	resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": id, "status": "planning"})
+	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": id, "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	resp.Body.Close()
 	if got := watch(t, user, http.MethodPut, episodePath(id, "1", "1"), nil); got.Entry.Status != "watching" {
 		t.Fatalf("planning → %s", got.Entry.Status)
 	}
 	for _, st := range []string{"paused", "dropped"} {
-		resp = user.do(t, http.MethodPatch, "/api/list/"+id, map[string]any{"status": st})
+		resp = user.do(t, http.MethodPatch, "/api/library/"+id, map[string]any{"status": st})
 		expectStatus(t, resp, http.StatusOK)
 		resp.Body.Close()
 		if got := watch(t, user, http.MethodPut, episodePath(id, "1", "2"), nil); got.Entry.Status != "watching" {
@@ -166,7 +166,7 @@ func TestTickingMovesTheStatus(t *testing.T) {
 		t.Fatalf("unticked: %s, allWatched %v", got.Entry.Status, got.AllWatched)
 	}
 	// Once it is Watched, there is nothing to offer.
-	resp = user.do(t, http.MethodPatch, "/api/list/"+aot, map[string]any{"status": "completed"})
+	resp = user.do(t, http.MethodPatch, "/api/library/"+aot, map[string]any{"status": "completed"})
 	expectStatus(t, resp, http.StatusOK)
 	resp.Body.Close()
 	if got = watch(t, user, http.MethodPut, episodePath(aot, "1", "1"), nil); got.Entry.Status != "completed" || got.AllWatched {
@@ -180,7 +180,7 @@ func TestTickingMovesTheStatus(t *testing.T) {
 	if got = watch(t, user, http.MethodDelete, episodePath(aot, "1", "1"), nil); !got.NotAllWatched {
 		t.Fatalf("still not all watched: %+v", got)
 	}
-	resp = user.do(t, http.MethodPatch, "/api/list/"+aot, map[string]any{"status": "watching"})
+	resp = user.do(t, http.MethodPatch, "/api/library/"+aot, map[string]any{"status": "watching"})
 	expectStatus(t, resp, http.StatusOK)
 	resp.Body.Close()
 	if got = watch(t, user, http.MethodDelete, episodePath(aot, "1", "1"), nil); got.Entry.Status != "watching" || got.NotAllWatched {
@@ -219,28 +219,28 @@ func TestTickingRefusals(t *testing.T) {
 	if e["season"] != "invalid" {
 		t.Fatalf("up to Specials: %+v", e)
 	}
-	// A movie can't be paused, and the movie list has no such status.
-	e = expectValidation(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "paused"}))
+	// A movie can't be paused, and the movie library has no such status.
+	e = expectValidation(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "paused"}))
 	if e["status"] != "invalid" {
 		t.Fatalf("movie paused: %+v", e)
 	}
-	e = expectValidation(t, user.do(t, http.MethodGet, "/api/list?status=paused", nil))
+	e = expectValidation(t, user.do(t, http.MethodGet, "/api/library?status=paused", nil))
 	if e["status"] != "invalid" {
 		t.Fatalf("list: %+v", e)
 	}
-	e = expectValidation(t, user.do(t, http.MethodGet, "/api/list?type=books", nil))
+	e = expectValidation(t, user.do(t, http.MethodGet, "/api/library?type=books", nil))
 	if e["type"] != "invalid" {
 		t.Fatalf("type: %+v", e)
 	}
 }
 
-// The list has one type at a time: movies by default, series with their progress.
+// The library has one type at a time: movies by default, series with their progress.
 func TestSeriesList(t *testing.T) {
 	_, _, user := movieEnv(t)
 	id := seriesPid(95396)
 	getSeries(t, user, id, "en")
 	watch(t, user, http.MethodPut, episodePath(id, "1", "1"), nil)
-	resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning"})
+	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	resp.Body.Close()
 
@@ -250,7 +250,7 @@ func TestSeriesList(t *testing.T) {
 		} `json:"items"`
 		Counts map[string]int `json:"counts"`
 	}
-	resp = user.do(t, http.MethodGet, "/api/list", nil)
+	resp = user.do(t, http.MethodGet, "/api/library", nil)
 	expectStatus(t, resp, http.StatusOK)
 	decode(t, resp, &movies)
 	if len(movies.Items) != 1 || movies.Items[0].ID != pidOf(157336) || movies.Counts["all"] != 1 {
@@ -264,7 +264,7 @@ func TestSeriesList(t *testing.T) {
 		} `json:"items"`
 		Counts map[string]int `json:"counts"`
 	}
-	resp = user.do(t, http.MethodGet, "/api/list?type=series&status=watching&lang=ru", nil)
+	resp = user.do(t, http.MethodGet, "/api/library?type=series&status=watching&lang=ru", nil)
 	expectStatus(t, resp, http.StatusOK)
 	decode(t, resp, &series)
 	if len(series.Items) != 1 || series.Items[0].Title != "Разделение" || series.Counts["watching"] != 1 || series.Counts["paused"] != 0 {
@@ -276,7 +276,7 @@ func TestSeriesList(t *testing.T) {
 		t.Fatalf("progress: %+v", p)
 	}
 	// Removing the series keeps the marks; it comes back with its progress.
-	resp = user.do(t, http.MethodDelete, "/api/list/"+id, nil)
+	resp = user.do(t, http.MethodDelete, "/api/library/"+id, nil)
 	expectStatus(t, resp, http.StatusOK)
 	resp.Body.Close()
 	if got := watch(t, user, http.MethodPut, episodePath(id, "1", "2"), nil); got.Progress.Watched != 2 || got.Entry.Status != "watching" {

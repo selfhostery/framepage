@@ -5,7 +5,7 @@ import { signInAs } from './fixtures'
 // Home (/): Continue watching — the movies and series with the status
 // Watching, a series with its next episode and a tick for it — the first
 // steps for a new user, and the note for a list with nothing in progress.
-// My list itself lives at /movies; old links to / with its filters go there.
+// My movies itself lives at /movies; old links to / with its filters go there.
 // Each test signs in as an account of its own: lists are per account.
 
 const INCEPTION = 27205
@@ -16,23 +16,23 @@ const TITAN = 1429 // one episode, ended
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
-/** Signs in as the account and empties its lists, so a rerun on the same stand starts the same. */
+/** Signs in as the account and empties its library, so a rerun on the same stand starts the same. */
 async function freshAccount(page: Page, key: AccountKey) {
   await signInAs(page, key)
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   for (const type of ['movie', 'series']) {
-    const res = await page.request.get(`/api/list?type=${type}`)
+    const res = await page.request.get(`/api/library?type=${type}`)
     const { items } = (await res.json()) as { items: { id: string }[] }
-    for (const it of items) expect((await page.request.delete(`/api/list/${it.id}`, { headers: JSON_HEADERS })).status()).toBe(200)
+    for (const it of items) expect((await page.request.delete(`/api/library/${it.id}`, { headers: JSON_HEADERS })).status()).toBe(200)
   }
 }
 
 async function add(page: Page, id: string, status: string) {
-  const res = await page.request.post('/api/list?lang=en', { data: { id, status }, headers: JSON_HEADERS })
+  const res = await page.request.post('/api/library?lang=en', { data: { id, status }, headers: JSON_HEADERS })
   expect(res.status(), await res.text()).toBe(201)
 }
 
-/** Adds a series as Watching with no episode ticked (ticks outlive a removal from the list). */
+/** Adds a series as Watching with no episode ticked (ticks outlive a removal from the library). */
 async function addSeries(page: Page, tmdbId: number) {
   await add(page, seriesId(tmdbId), 'watching')
   const untick = await page.request.delete(`/api/series/${seriesId(tmdbId)}/seasons/1/watched`, { headers: JSON_HEADERS })
@@ -81,16 +81,16 @@ test('a new user is welcomed with the first steps: find a title, connect Plex', 
   await expect(linked.getByRole('link', { name: 'Media servers' })).toHaveCount(0)
 })
 
-test('a list with nothing being watched: a short note with the way to My list and My series', async ({ page }) => {
+test('a list with nothing being watched: a short note with the way to My movies and My series', async ({ page }) => {
   await freshAccount(page, 'homeNothing')
   await add(page, movieId(ARRIVAL), 'planning')
   await page.goto('/')
   await expect(watching(page)).toContainText('Nothing in progress.')
   await expect(page.getByRole('region', { name: 'Welcome to Framepage' })).toHaveCount(0)
 
-  await watching(page).getByRole('link', { name: 'My list' }).click()
+  await watching(page).getByRole('link', { name: 'My movies' }).click()
   await expect(page).toHaveURL(/\/movies$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'My movies' })).toBeVisible()
   await page.goBack()
   await watching(page).getByRole('link', { name: 'My series' }).click()
   await expect(page).toHaveURL(/\/series$/)
@@ -129,7 +129,7 @@ test('continue watching: the movies and series being watched, the next episode t
   await add(page, movieId(INTERSTELLAR), 'watching')
   await page.reload()
   await expect(movies).toHaveText([/Interstellar/, /Inception/])
-  const rated = await page.request.patch(`/api/list/${movieId(INCEPTION)}`, { data: { rating: 8 }, headers: JSON_HEADERS })
+  const rated = await page.request.patch(`/api/library/${movieId(INCEPTION)}`, { data: { rating: 8 }, headers: JSON_HEADERS })
   expect(rated.status()).toBe(200)
   await page.reload()
   await expect(movies).toHaveText([/Inception/, /Interstellar/])
@@ -200,32 +200,32 @@ test('from the keyboard: finishing the only series being watched leaves the keyb
   await expect(watching(page).getByRole('heading', { level: 2, name: 'Continue watching' })).toBeFocused()
 })
 
-test('old My list links open /movies with the same filters', async ({ page }) => {
+test('old My movies links open /movies with the same filters', async ({ page }) => {
   await freshAccount(page, 'homeOldLinks')
   await add(page, movieId(ARRIVAL), 'completed')
   await add(page, movieId(INCEPTION), 'planning')
 
   await page.goto('/?status=completed&sort=title')
   await expect(page).toHaveURL(/\/movies\?status=completed&sort=title$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'My movies' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('list', { name: 'My list' }).getByRole('listitem')).toHaveText([/Arrival/])
+  await expect(page.getByRole('list', { name: 'My movies' }).getByRole('listitem')).toHaveText([/Arrival/])
 
   // An older link still: categories were called kinds (?kind=).
   await page.goto('/?kind=animation&server=no')
   await expect(page).toHaveURL(/\/movies\?category=animation&server=no$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'My movies' })).toBeVisible()
 
   // Back does not return to the old link: the redirect replaced it.
   await page.goto('/movies?sort=year')
-  await expect(page.getByRole('heading', { level: 1, name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'My movies' })).toBeVisible()
   await page.goto('/?status=planning')
   await expect(page).toHaveURL(/\/movies\?status=planning$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/movies\?sort=year$/)
 })
 
-test('navigation: Home comes first in the sidebar and the rail, and Movies opens My list', async ({ page }) => {
+test('navigation: Home comes first in the sidebar and the rail, and Movies opens My movies', async ({ page }) => {
   await freshAccount(page, 'homeNav')
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/movies')

@@ -39,7 +39,7 @@ class TrackedTypesTest : AppTestBase() {
         return anna
     }
 
-    private fun seriesLists() = fake.requests.filter { it.url.encodedPath == "/api/list" && it.url.queryParameter("type") == "series" }
+    private fun seriesLists() = fake.requests.filter { it.url.encodedPath == "/api/library" && it.url.queryParameter("type") == "series" }
 
     @Test
     fun seriesTurnedOffAreGoneFromHomeTheMenuTheLibraryAndSearch() {

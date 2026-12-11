@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
 import { LIST_SORTS, SERIES_STATUSES, type ListSort, type ServerFilter, type Status } from '../api/catalog'
-import { useMySeries, type SeriesListItem } from '../api/series'
+import { useMySeries, type SeriesLibraryItem } from '../api/series'
 import { CategoryFilterControl } from '../components/CategoryBits'
 import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
@@ -71,7 +71,7 @@ function SeriesList() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline gap-3">
-        <h1 className="text-3xl font-extrabold tracking-tight">{t('series.myList')}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">{t('library.mySeries')}</h1>
         {total > 0 && <span className="text-muted tabular-nums">{total}</span>}
       </div>
       {list.isError ? (
@@ -89,7 +89,7 @@ function SeriesList() {
         <>
           <CategoryFilterControl value={category} counts={categoryCounts} onChange={(k) => update({ category: k, status: 'all' })} />
           <div className="-mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
+            <div role="group" aria-label={t('library.filter')} className="flex flex-wrap gap-2">
               {FILTERS.map((f) => (
                 <button
                   key={f}
@@ -100,7 +100,7 @@ function SeriesList() {
                     status === f ? 'border-primary bg-primary text-primary-fg' : 'border-line bg-surface hover:border-muted'
                   }`}
                 >
-                  {f === 'all' ? t('list.filterAll') : t(STATUS_TEXT[f])}
+                  {f === 'all' ? t('library.filterAll') : t(STATUS_TEXT[f])}
                   <span className={`text-xs font-medium ${status === f ? 'opacity-80' : 'text-muted'}`}>{counts?.[f] ?? 0}</span>
                 </button>
               ))}
@@ -109,7 +109,7 @@ function SeriesList() {
             {(list.data?.hasServers || server !== 'any') && <ServerFilterControl value={server} onChange={(v) => update({ server: v })} />}
             <div className="flex items-center gap-2">
               <label htmlFor="series-sort" className="text-sm text-muted">
-                {t('list.sort')}
+                {t('library.sort')}
               </label>
               <select
                 id="series-sort"
@@ -129,10 +129,10 @@ function SeriesList() {
             <p className="py-10 text-center text-muted">{t('common.loading')}</p>
           ) : items.length === 0 ? (
             <p className="py-10 text-center text-muted">
-              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : category !== 'all' && counts?.all === 0 ? 'list.categoryEmpty' : 'list.nothing')}
+              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : category !== 'all' && counts?.all === 0 ? 'library.categoryEmpty' : 'library.nothing')}
             </p>
           ) : (
-            <ul aria-label={t('series.myList')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
+            <ul aria-label={t('library.mySeries')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
               {items.map((s) => (
                 <li key={s.id}>
                   <SeriesCard item={s} />
@@ -147,7 +147,7 @@ function SeriesList() {
 }
 
 /** A series in the grid: the poster and title link to it; under them the status, progress and the next episode's tick. */
-function SeriesCard({ item: s }: { item: SeriesListItem }) {
+function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
   const { t } = useTranslation()
   const next = useMarkNext(s.id, s.title)
   const n = s.progress.upNext

@@ -24,7 +24,7 @@ test('the list shows every account with its dates, and the administrator can’t
   const r = row(page, a.email)
   await expect(r).toContainText('Joined')
   await expect(r).toContainText('last signed in')
-  await expect(r).toContainText('0 titles in the list')
+  await expect(r).toContainText('0 titles in the library')
   await expect(r.getByRole('button', { name: `Delete ${a.email}` })).toBeEnabled()
 
   await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(ADMIN.email)
@@ -153,7 +153,7 @@ test('blocking asks first, signs the user out, and the sign-in says so only with
   const block = row(page, a.email).getByRole('button', { name: `Block ${a.email}` })
   await block.click()
   const ask = page.getByRole('dialog', { name: `Block ${a.email}?` })
-  await expect(ask).toContainText('The list, ratings and history are kept.')
+  await expect(ask).toContainText('The library, ratings and history are kept.')
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toBeHidden()
   await expect(block).toBeFocused()

@@ -460,7 +460,7 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		INSERT INTO library_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, titleID, StatusWatching, formatTime(now), formatTime(now)); err != nil {
 		return Entry{}, fmt.Errorf("add watching: %w", err)
 	}
@@ -468,7 +468,7 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 		return Entry{}, err
 	}
 	var status string
-	if err := tx.QueryRowContext(ctx, `SELECT status FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&status); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM library_entries WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&status); err != nil {
 		return Entry{}, err
 	}
 	next := status
@@ -476,14 +476,14 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 		next = StatusWatching
 	}
 	if next != status {
-		if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET status = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
+		if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET status = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
 			next, formatTime(now), userID, titleID); err != nil {
 			return Entry{}, fmt.Errorf("update status: %w", err)
 		}
 	}
 	// The entry as this transaction left it: read before the commit, so a
 	// removal right after can't turn saved marks into an error.
-	e, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	e, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
 	if err != nil {
 		return Entry{}, err
 	}

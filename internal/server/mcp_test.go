@@ -114,7 +114,7 @@ func mcpAdd(t *testing.T, s *mcp.ClientSession, id, status string) (mcpEntry, bo
 	if status != "" {
 		args["status"] = status
 	}
-	if res := call(t, s, "add_to_my_list", args, &out); res.IsError {
+	if res := call(t, s, "add_to_library", args, &out); res.IsError {
 		t.Fatalf("add: %s", resultText(res))
 	}
 	return out.Entry, out.Added
@@ -147,19 +147,19 @@ func TestMCPToolsListFollowsScopes(t *testing.T) {
 		t.Errorf("get_movie imports, so it is idempotent but not read-only: %+v", a)
 	}
 	// Write tools are never idempotent (a client could repeat them on its own); remove and update are destructive.
-	for _, n := range []string{"add_to_my_list", "update_my_movie", "remove_from_my_list"} {
+	for _, n := range []string{"add_to_library", "update_my_movie", "remove_from_library"} {
 		if a := all[n].Annotations; a == nil || a.IdempotentHint || a.ReadOnlyHint {
 			t.Errorf("%s: %+v", n, a)
 		}
 	}
-	for _, n := range []string{"update_my_movie", "remove_from_my_list"} {
+	for _, n := range []string{"update_my_movie", "remove_from_library"} {
 		if a := all[n].Annotations; a.DestructiveHint != nil && !*a.DestructiveHint {
 			t.Errorf("%s must be destructive: %+v", n, a)
 		}
 	}
 	// Open world: only the tools that may ask TMDB.
-	for n, want := range map[string]bool{"search_movies": true, "get_movie": true, "add_to_my_list": true,
-		"list_my_movies": false, "update_my_movie": false, "remove_from_my_list": false} {
+	for n, want := range map[string]bool{"search_movies": true, "get_movie": true, "add_to_library": true,
+		"list_my_movies": false, "update_my_movie": false, "remove_from_library": false} {
 		if a := all[n].Annotations; a.OpenWorldHint == nil || *a.OpenWorldHint != want {
 			t.Errorf("%s: openWorldHint %v, want %v", n, a.OpenWorldHint, want)
 		}
@@ -172,7 +172,7 @@ func TestMCPToolsListFollowsScopes(t *testing.T) {
 
 	roSession := connectMCP(t, env, newMCPToken(t, anna, "read"))
 	ro := names(roSession)
-	if _, err := roSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "remove_from_my_list", Arguments: map[string]any{"id": "x"}}); err == nil {
+	if _, err := roSession.CallTool(context.Background(), &mcp.CallToolParams{Name: "remove_from_library", Arguments: map[string]any{"id": "x"}}); err == nil {
 		t.Error("a read-only token must not be able to call a write tool")
 	}
 	got := []string{}
@@ -263,7 +263,7 @@ func TestMCPAuthentication(t *testing.T) {
 
 func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
 	env, _, anna := movieEnv(t)
-	addToList(t, anna, inception, "completed", http.StatusCreated)
+	addToLibrary(t, anna, inception, "completed", http.StatusCreated)
 	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
 
 	var found mcpSearch
@@ -382,17 +382,17 @@ func TestMCPAnyTMDBMovieIDWorksWithoutSearch(t *testing.T) {
 	if res := call(t, s, "get_movie", map[string]any{"id": id}, &m); res.IsError || m.ID != id {
 		t.Fatalf("get_movie: %q %+v", resultText(res), m)
 	}
-	// Changing or removing a movie the catalog lacks says it isn't on the list, and imports nothing.
+	// Changing or removing a movie the catalog lacks says it isn't in the library, and imports nothing.
 	other := pidOf(arrival)
-	mustFail(t, call(t, s, "update_my_movie", map[string]any{"id": other, "status": "completed"}, nil), "not on the user's list")
-	mustFail(t, call(t, s, "remove_from_my_list", map[string]any{"id": other}, nil), "not on the user's list")
+	mustFail(t, call(t, s, "update_my_movie", map[string]any{"id": other, "status": "completed"}, nil), "not in the user's library")
+	mustFail(t, call(t, s, "remove_from_library", map[string]any{"id": other}, nil), "not in the user's library")
 	if hits := searchLocal(t, anna, "arrival", "en"); len(hits) != 0 {
 		t.Fatalf("imported by a change: %+v", hits)
 	}
 }
 func TestMCPWithoutTMDBKeyOrWhenItFails(t *testing.T) {
 	env, admin, anna := movieEnv(t)
-	addToList(t, anna, inception, "planning", http.StatusCreated)
+	addToLibrary(t, anna, inception, "planning", http.StatusCreated)
 	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
 
 	storeKey(t, env, "rejected-key-value") // TMDB refuses it
@@ -415,9 +415,9 @@ func TestMCPWithoutTMDBKeyOrWhenItFails(t *testing.T) {
 
 func TestMCPListMyMovies(t *testing.T) {
 	env, _, anna := movieEnv(t)
-	addToList(t, anna, interstellar, "completed", http.StatusCreated)
-	addToList(t, anna, inception, "completed", http.StatusCreated)
-	addToList(t, anna, arrival, "planning", http.StatusCreated)
+	addToLibrary(t, anna, interstellar, "completed", http.StatusCreated)
+	addToLibrary(t, anna, inception, "completed", http.StatusCreated)
+	addToLibrary(t, anna, arrival, "planning", http.StatusCreated)
 	s := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
 
 	type item struct {
@@ -477,17 +477,17 @@ func TestMCPListMyMovies(t *testing.T) {
 
 func TestMCPAddUpdateRemove(t *testing.T) {
 	env, _, anna := movieEnv(t)
-	addToList(t, anna, inception, "planning", http.StatusCreated) // in the catalog
+	addToLibrary(t, anna, inception, "planning", http.StatusCreated) // in the catalog
 	rw := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
 	var f mcpSearch
 	call(t, rw, "search_movies", map[string]any{"query": "inception"}, &f)
 	id := f.Results[0].ID
 
 	if _, added := mcpAdd(t, rw, id, "completed"); added {
-		t.Fatal("already on the list: added must be false")
+		t.Fatal("already in the library: added must be false")
 	}
 	var again struct{ Entry mcpEntry }
-	call(t, rw, "add_to_my_list", map[string]any{"id": id}, &again)
+	call(t, rw, "add_to_library", map[string]any{"id": id}, &again)
 	if again.Entry.Status != "planning" {
 		t.Fatalf("an existing entry is left as it is: %+v", again.Entry)
 	}
@@ -508,7 +508,7 @@ func TestMCPAddUpdateRemove(t *testing.T) {
 	}
 	call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "planning"}, &set)
 	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "paused"}, nil), "status")
-	mustFail(t, call(t, rw, "add_to_my_list", map[string]any{"id": id, "status": "paused"}, nil), "status")
+	mustFail(t, call(t, rw, "add_to_library", map[string]any{"id": id, "status": "paused"}, nil), "status")
 	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "in_progress"}, nil), "status")
 
 	update := func(args map[string]any) mcpEntry {
@@ -539,19 +539,19 @@ func TestMCPAddUpdateRemove(t *testing.T) {
 	}
 
 	var removed mcpEntryResult
-	if res := call(t, rw, "remove_from_my_list", map[string]any{"id": id}, &removed); res.IsError || removed.Entry.Status != "planning" {
+	if res := call(t, rw, "remove_from_library", map[string]any{"id": id}, &removed); res.IsError || removed.Entry.Status != "planning" {
 		t.Fatalf("remove: %q %+v", resultText(res), removed)
 	}
-	mustFail(t, call(t, rw, "remove_from_my_list", map[string]any{"id": id}, nil), "not on the user's list")
-	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "completed"}, nil), "add_to_my_list")
-	if got := myList(t, anna, "en"); len(got) != 0 {
+	mustFail(t, call(t, rw, "remove_from_library", map[string]any{"id": id}, nil), "not in the user's library")
+	mustFail(t, call(t, rw, "update_my_movie", map[string]any{"id": id, "status": "completed"}, nil), "add_to_library")
+	if got := inLibrary(t, anna, "en"); len(got) != 0 {
 		t.Fatalf("the web list: %+v", got)
 	}
 }
 
 func TestMCPLanguageFollowsAccount(t *testing.T) {
 	env, _, anna := movieEnv(t)
-	addToList(t, anna, interstellar, "completed", http.StatusCreated)
+	addToLibrary(t, anna, interstellar, "completed", http.StatusCreated)
 	s := connectMCP(t, env, newMCPToken(t, anna, "read"))
 	title := func() string {
 		var l struct{ Items []struct{ Title string } }
@@ -573,11 +573,11 @@ func TestMCPLanguageFollowsAccount(t *testing.T) {
 	}
 }
 
-func TestMCPListsArePrivate(t *testing.T) {
+func TestMCPLibrariesArePrivate(t *testing.T) {
 	env, _, anna := movieEnv(t)
 	bob := env.registerUser(t, "bob@example.com", newPassword())
-	addToList(t, anna, interstellar, "completed", http.StatusCreated)
-	addToList(t, bob, inception, "dropped", http.StatusCreated)
+	addToLibrary(t, anna, interstellar, "completed", http.StatusCreated)
+	addToLibrary(t, bob, inception, "dropped", http.StatusCreated)
 	sa := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))
 	sb := connectMCP(t, env, newMCPToken(t, bob, "read", "write"))
 
@@ -589,13 +589,13 @@ func TestMCPListsArePrivate(t *testing.T) {
 	if len(l.Items) != 1 || l.Items[0].Title != "Interstellar" || l.Counts["all"] != 1 {
 		t.Fatalf("anna: %+v", l)
 	}
-	// The catalog is shared, so Anna can open Bob's movie, but it is not on her list.
+	// The catalog is shared, so Anna can open Bob's movie, but it is not in her library.
 	var f mcpSearch
 	call(t, sa, "search_movies", map[string]any{"query": "inception"}, &f)
 	if f.Results[0].MyStatus != nil {
 		t.Fatalf("anna sees bob's status: %+v", f.Results)
 	}
-	mustFail(t, call(t, sa, "remove_from_my_list", map[string]any{"id": f.Results[0].ID}, nil), "not on the user's list")
+	mustFail(t, call(t, sa, "remove_from_library", map[string]any{"id": f.Results[0].ID}, nil), "not in the user's library")
 	call(t, sb, "list_my_movies", nil, &l)
 	if len(l.Items) != 1 || l.Items[0].Title != "Inception" || l.Items[0].Title == "Interstellar" {
 		t.Fatalf("bob: %+v", l)
@@ -624,7 +624,7 @@ func errorCode(t *testing.T, resp *http.Response) string {
 func TestMCPHidesInternalErrors(t *testing.T) {
 	env, _, anna := movieEnv(t)
 	s := connectMCP(t, env, newMCPToken(t, anna, "read"))
-	if _, err := env.db.Exec(`DROP TABLE list_entries`); err != nil {
+	if _, err := env.db.Exec(`DROP TABLE library_entries`); err != nil {
 		t.Fatal(err)
 	}
 	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_my_movies", Arguments: map[string]any{}})
@@ -632,7 +632,7 @@ func TestMCPHidesInternalErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := resultText(res)
-	if !res.IsError || !strings.Contains(text, "something went wrong") || strings.Contains(text, "list_entries") {
+	if !res.IsError || !strings.Contains(text, "something went wrong") || strings.Contains(text, "library_entries") {
 		t.Fatalf("got %v %q", res.IsError, text)
 	}
 }

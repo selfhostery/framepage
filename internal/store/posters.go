@@ -11,7 +11,7 @@ import (
 // SetPosterChoice saves the user's poster for a work in a language
 // (replacing the previous one) and returns the choice it replaced as stored
 // immediately before this write ("" when there was none, i.e. the default).
-// The caller checks that the work is in the list.
+// The caller checks that the work is in the library.
 func (s *Store) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error) {
 	return s.changePosterChoice(ctx, userID, titleID, lang, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
@@ -56,7 +56,7 @@ func (s *Store) changePosterChoice(ctx context.Context, userID, titleID int64, l
 
 // ApplyPosterChoices puts the user's own posters into the titles' Texts (and
 // sets PosterChoices). It is the one place where choices take effect, and only
-// for works that are in the user's list. Titles must have Texts loaded.
+// for works that are in the user's library. Titles must have Texts loaded.
 func (s *Store) ApplyPosterChoices(ctx context.Context, userID int64, titles []Title) error {
 	if len(titles) == 0 {
 		return nil
@@ -66,7 +66,7 @@ func (s *Store) ApplyPosterChoices(ctx context.Context, userID int64, titles []T
 	marks := make([]string, 0, len(titles))
 	for i, t := range titles {
 		if t.ID == 0 {
-			continue // not in the catalog yet, so not in a list either
+			continue // not in the catalog yet, so not in a library either
 		}
 		idx[t.ID] = i
 		args = append(args, t.ID)
@@ -78,7 +78,7 @@ func (s *Store) ApplyPosterChoices(ctx context.Context, userID int64, titles []T
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT c.title_id, c.lang, c.poster_path
 		FROM poster_choices c
-		JOIN list_entries e ON e.user_id = c.user_id AND e.title_id = c.title_id
+		JOIN library_entries e ON e.user_id = c.user_id AND e.title_id = c.title_id
 		WHERE c.user_id = ? AND c.title_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
 		return err

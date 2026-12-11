@@ -38,7 +38,7 @@ test('changing the list filter keeps the scroll position', async ({ page }) => {
   await signInAs(page, 'scrollFilter')
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   for (const [tmdb, status] of [[INCEPTION, 'completed'], [INTERSTELLAR, 'planning']] as const) {
-    const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdb), status } })
+    const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(tmdb), status } })
     expect(res.status(), await res.text()).toBe(201)
   }
   await page.goto('/movies')

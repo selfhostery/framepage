@@ -1,6 +1,6 @@
 package io.github.selfhostery.framepage.ui.movie
 
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.Entry
@@ -25,9 +25,9 @@ class MovieViewModel(
     network: NetworkMonitor,
     language: AppLanguage,
     messages: Messages,
-    listChanges: ListChanges,
+    libraryChanges: LibraryChanges,
     appScope: CoroutineScope,
-) : TitlePageViewModel<Movie>(id, api, session, network, language, messages, listChanges, appScope) {
+) : TitlePageViewModel<Movie>(id, api, session, network, language, messages, libraryChanges, appScope) {
     init {
         start()
     }

@@ -18,7 +18,7 @@ import (
 // rules"): the poll every five minutes and with every sync, Plex's rating
 // and progress and the watch history on the movie and series pages, each
 // play once, and the hourly check of what disappeared. Nothing of it
-// changes the user's list.
+// changes the user's library.
 
 const recallID = 861 // Total Recall (1990)
 
@@ -140,8 +140,8 @@ func (e *testEnv) eventsOf(t *testing.T, email string) []string {
 
 func TestPlexPlaysRatingAndProgressShowOnTheMoviePage(t *testing.T) {
 	env, _, anna, boris := serverEnv(t)
-	// Anna has Arrival in her list, rated 6 here.
-	addToList(t, anna, arrivalID, "completed", http.StatusCreated)
+	// Anna has Arrival in her library, rated 6 here.
+	addToLibrary(t, anna, arrivalID, "completed", http.StatusCreated)
 	patchEntry(t, anna, pidOf(arrivalID), map[string]any{"rating": 6}, http.StatusOK)
 
 	// Nothing from Plex yet.
@@ -173,7 +173,7 @@ func TestPlexPlaysRatingAndProgressShowOnTheMoviePage(t *testing.T) {
 		t.Fatalf("the entry changed: %+v", b.Entry)
 	}
 
-	// Total Recall is not in her list: the progress shows anyway.
+	// Total Recall is not in her library: the progress shows anyway.
 	d := movieInfo(t, anna, recallID)
 	if d.Entry != nil {
 		t.Fatalf("Total Recall was added: %+v", d.Entry)

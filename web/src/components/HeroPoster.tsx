@@ -12,7 +12,7 @@ import { Image as ImageIcon } from 'lucide-react'
 
 /**
  * The poster in the movie page's hero. A click opens it at full size. For a
- * movie in my list there is also "Change poster": a personal poster for the
+ * movie in my library there is also "Change poster": a personal poster for the
  * interface language, picked from the posters TMDB has.
  */
 export function HeroPoster({ movie: m }: { movie: Movie }) {

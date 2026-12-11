@@ -23,7 +23,7 @@ type FranchisePartView struct {
 	ReleaseDate   string // "" when unknown
 	PosterPath    string
 	InCatalog     bool
-	Entry         *store.Entry // the user's entry, nil if not on their list (or not in the catalog)
+	Entry         *store.Entry // the user's entry, nil if not in their library (or not in the catalog)
 }
 
 // FranchiseView is a franchise in one language with the user's own data on its
@@ -33,7 +33,7 @@ type FranchiseView struct {
 	Name      string
 	Overview  string // "" when there is none
 	Parts     []FranchisePartView
-	InList    int // movies of the franchise on the user's list
+	InLibrary int // movies of the franchise in the user's library
 	Completed int // of them, completed
 }
 
@@ -112,7 +112,7 @@ func buildFranchiseView(f store.Franchise, known map[int]store.KnownTMDB, lang s
 			PosterPath: p.PosterPath, InCatalog: inCatalog, Entry: k.Entry,
 		})
 		if k.Entry != nil {
-			v.InList++
+			v.InLibrary++
 			if k.Entry.Status == store.StatusCompleted {
 				v.Completed++
 			}

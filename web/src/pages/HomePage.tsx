@@ -2,10 +2,10 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
-import { useMyList, type MyListItem } from '../api/catalog'
+import { useLibraryMovies, type LibraryMovie } from '../api/catalog'
 import { onlyType, tracks, useUser } from '../api/auth'
 import { useMedia } from '../api/media'
-import { useMySeries, type SeriesListItem } from '../api/series'
+import { useMySeries, type SeriesLibraryItem } from '../api/series'
 import { Poster } from '../components/Poster'
 import { OnServerMark } from '../components/ServerBits'
 import { ShortPlexProgress } from '../components/WatchBits'
@@ -15,10 +15,10 @@ import { useEpisodeCode, useMarkNext } from '../lib/markNext'
 import { focusSearch } from '../lib/search'
 import { useLocale } from '../lib/useLocale'
 
-/** The filters My list kept in the address when it lived at /: such an old link opens /movies with them. */
+/** The filters My movies kept in the address when it lived at /: such an old link opens /movies with them. */
 const OLD_LIST_PARAMS = ['status', 'sort', 'category', 'kind', 'server']
 
-/** / — Home: what the user is in the middle of. An old My list link (/?status=…) goes on to /movies. */
+/** / — Home: what the user is in the middle of. An old My movies link (/?status=…) goes on to /movies. */
 export function HomePage() {
   const { search } = useLocation()
   const params = new URLSearchParams(search)
@@ -45,7 +45,7 @@ function Home() {
   const user = useUser()
   const showMovies = tracks(user, 'movie')
   const showSeries = tracks(user, 'series')
-  const movieList = useMyList(locale, 'watching', 'activity', 'all', 'any', showMovies)
+  const movieList = useLibraryMovies(locale, 'watching', 'activity', 'all', 'any', showMovies)
   const seriesList = useMySeries(locale, 'watching', 'activity', 'all', 'any', showSeries)
   // Only the types the user tracks (Settings → Tracking).
   const movies = showMovies ? movieList : OFF
@@ -71,10 +71,10 @@ function Home() {
             {t('home.continueWatching')}
           </h2>
           <Block id="home-movies" title={t('nav.movies')} query={movies}>
-            {(items: MyListItem[]) => items.map((m) => <MovieCard key={m.id} item={m} />)}
+            {(items: LibraryMovie[]) => items.map((m) => <MovieCard key={m.id} item={m} />)}
           </Block>
           <Block id="home-series" title={t('nav.series')} query={series}>
-            {(items: SeriesListItem[]) => items.map((s) => <SeriesCard key={s.id} item={s} />)}
+            {(items: SeriesLibraryItem[]) => items.map((s) => <SeriesCard key={s.id} item={s} />)}
           </Block>
         </section>
       )}
@@ -113,7 +113,7 @@ function Block<T>({ id, title, query, children }: {
 }
 
 /** A movie in progress: its poster and title, and how far Plex got when it knows. */
-function MovieCard({ item: m }: { item: MyListItem }) {
+function MovieCard({ item: m }: { item: LibraryMovie }) {
   return (
     <li>
       <Link to={`/movies/${m.id}`} className="group flex flex-col gap-2">
@@ -142,7 +142,7 @@ function focusHome() {
  * changes: on the next episode's button, on "up to date", or, when the card
  * leaves Home, on the section's heading.
  */
-function SeriesCard({ item: s }: { item: SeriesListItem }) {
+function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
   const { t } = useTranslation()
   const code = useEpisodeCode()
   const markRef = useRef<HTMLButtonElement>(null)
@@ -287,12 +287,12 @@ function NothingStarted({ movies, series }: { movies: boolean; series: boolean }
         <div className="flex flex-wrap gap-2">
           {movies && (
             <Link to="/movies" className={linkButton}>
-              {t('list.title')}
+              {t('library.myMovies')}
             </Link>
           )}
           {series && (
             <Link to="/series" className={linkButton}>
-              {t('series.myList')}
+              {t('library.mySeries')}
             </Link>
           )}
         </div>

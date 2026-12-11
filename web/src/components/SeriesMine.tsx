@@ -13,7 +13,7 @@ import { useAddSeriesEntry } from '../lib/entryEditing'
 import { useToast } from '../lib/toast'
 import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
-import { AddToListButton } from './AddToListButton'
+import { AddToLibraryButton } from './AddToLibraryButton'
 import { ConfirmDialog } from './ConfirmDialog'
 import { OnYourServer } from './ServerBits'
 import { PlexSuggestions } from './SuggestionBits'
@@ -93,7 +93,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
         <EntryEditor key={s.id} series={s} entry={s.entry} />
       ) : (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-muted">{t('series.notInList')}</p>
+          <p className="text-sm text-muted">{t('series.notInLibrary')}</p>
           <PlexRating rating={s.serverRating} />
           <div className="w-full empty:hidden">
             <PlexProgress progress={s.serverProgress} />
@@ -104,10 +104,10 @@ export function SeriesMine({ series: s }: { series: Series }) {
           <FormError>{adding.error}</FormError>
           {adding.pending ? (
             <p role="status" className="text-sm font-semibold text-muted">
-              {t('addToList.adding')}
+              {t('addToLibrary.adding')}
             </p>
           ) : (
-            <AddToListButton menuBelow statuses={SERIES_STATUSES} onAdd={adding.add} />
+            <AddToLibraryButton menuBelow statuses={SERIES_STATUSES} onAdd={adding.add} />
           )}
         </div>
       )}
@@ -117,7 +117,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
   )
 }
 
-/** Status and rating of a series in my list, shared by the Mine card and the phone's bar. */
+/** Status and rating of a series in my library, shared by the Mine card and the phone's bar. */
 function useSeriesEditing(s: Series, entry: Entry, toastErrors = false) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -132,7 +132,7 @@ function useSeriesEditing(s: Series, entry: Entry, toastErrors = false) {
         // Not in the list any more: the editor and its error line go away, so a toast says it.
         // The phone's bar has no error line at all.
         onError: (err) => {
-          if (err instanceof ApiError && err.code === 'not_in_list') toast.show(seriesErrorMessage(t, err))
+          if (err instanceof ApiError && err.code === 'not_in_library') toast.show(seriesErrorMessage(t, err))
           else if (toastErrors) toast.show(seriesErrorMessage(t, err))
         },
       },
@@ -172,7 +172,7 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
   const failure = editing.error ?? remove.error ?? restore.error
   const undo = (removed: Entry) => {
     restore.mutateAsync(removed).catch((err: unknown) => {
-      if (err instanceof ApiError && err.code === 'already_in_list') toast.show(t('toast.alreadyInList', { title: s.title }))
+      if (err instanceof ApiError && err.code === 'already_in_library') toast.show(t('toast.alreadyInLibrary', { title: s.title }))
       else toast.show(t('toast.undoFailed', { title: s.title, reason: seriesErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) })
     })
   }
@@ -214,10 +214,10 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
           type="button"
           disabled={remove.isPending}
           onClick={(e) => {
-            // The button goes away with the entry: the focus moves to "Add to my list" in its place.
+            // The button goes away with the entry: the focus moves to "Add to library" in its place.
             // (not to the first control of the card: that may be the "On your server" link.)
             const card = e.currentTarget.closest('section')
-            returnFocus(e.currentTarget, () => Array.from(card?.querySelectorAll('button') ?? []).find((b) => b.textContent === t('addToList.addToList')) ?? null)
+            returnFocus(e.currentTarget, () => Array.from(card?.querySelectorAll('button') ?? []).find((b) => b.textContent === t('addToLibrary.addToLibrary')) ?? null)
             remove
               .mutateAsync()
               .then((removed) => toast.show(t('toast.removed', { title: s.title }), { label: t('toast.undo'), onClick: () => undo(removed) }))
@@ -292,11 +292,11 @@ function BarAdd({ series: s }: { series: Series }) {
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <FormError>{adding.error}</FormError>
       {/* The hint is for screen readers only: the bar has no room for it next to the button. */}
-      <span className="sr-only">{t('series.notInListShort')}</span>
+      <span className="sr-only">{t('series.notInLibraryShort')}</span>
       {adding.pending ? (
-        <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
+        <span className="text-sm font-semibold text-muted">{t('addToLibrary.adding')}</span>
       ) : (
-        <AddToListButton statuses={SERIES_STATUSES} onAdd={adding.add} />
+        <AddToLibraryButton statuses={SERIES_STATUSES} onAdd={adding.add} />
       )}
     </div>
   )

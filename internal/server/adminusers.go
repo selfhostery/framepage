@@ -25,7 +25,7 @@ type adminUserJSON struct {
 	// LastSignInAt is null when the account hasn't signed in since the server
 	// started recording it.
 	LastSignInAt *time.Time `json:"lastSignInAt"`
-	// Titles is how many titles are on the user's list.
+	// Titles is how many titles are in the user's library.
 	Titles int `json:"titles"`
 	// BlockedAt is when the account was blocked; null = not blocked.
 	BlockedAt *time.Time `json:"blockedAt"`
@@ -66,7 +66,7 @@ func userIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 // DELETE /api/admin/users/{id} → 204: the account and everything only it has
-// (list, ratings, posters, progress, sessions, tokens) are deleted; the
+// (library, ratings, posters, progress, sessions, tokens) are deleted; the
 // shared catalog stays. 422 cannot_delete_self for the administrator's own
 // account and last_admin for the only administrator.
 func (s *server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {

@@ -153,9 +153,9 @@ fun TitleLoading(title: String?, importing: Boolean, loading: String) {
     }
 }
 
-/** Back and ⋮ (Open in browser, Remove from my list) over the hero; [webPath] is the page's address on the website. */
+/** Back and ⋮ (Open in browser, Remove from library) over the hero; [webPath] is the page's address on the website. */
 @Composable
-fun TitleTopActions(webPath: String?, inList: Boolean, onBack: () -> Unit, onRemove: () -> Unit) {
+fun TitleTopActions(webPath: String?, inLibrary: Boolean, onBack: () -> Unit, onRemove: () -> Unit) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -179,9 +179,9 @@ fun TitleTopActions(webPath: String?, inList: Boolean, onBack: () -> Unit, onRem
                             container.session.state.value.server?.resolve(webPath)?.let { container.browser.open(context, it.toString()) }
                         },
                     )
-                    if (inList) {
+                    if (inLibrary) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.remove_from_list), color = MaterialTheme.colorScheme.error) },
+                            text = { Text(stringResource(R.string.remove_from_library), color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                             onClick = {
                                 menu = false

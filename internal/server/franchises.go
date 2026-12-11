@@ -68,7 +68,7 @@ type franchisePartJSON struct {
 
 type franchiseCountsJSON struct {
 	Parts     int `json:"parts"`
-	InList    int `json:"inList"`
+	InLibrary int `json:"inLibrary"`
 	Completed int `json:"completed"`
 }
 
@@ -77,7 +77,7 @@ func toFranchiseJSON(v catalog.FranchiseView) franchiseJSON {
 		ID: v.Franchise.PublicID, TMDBID: v.Franchise.TMDBID, Name: v.Name, Overview: strPtr(v.Overview),
 		PosterPath: strPtr(v.Franchise.PosterPath), BackdropPath: strPtr(v.Franchise.BackdropPath),
 		Parts:  make([]franchisePartJSON, 0, len(v.Parts)),
-		Counts: franchiseCountsJSON{Parts: len(v.Parts), InList: v.InList, Completed: v.Completed},
+		Counts: franchiseCountsJSON{Parts: len(v.Parts), InLibrary: v.InLibrary, Completed: v.Completed},
 	}
 	for _, p := range v.Parts {
 		out.Parts = append(out.Parts, franchisePartJSON{

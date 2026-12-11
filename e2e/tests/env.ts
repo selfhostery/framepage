@@ -63,7 +63,7 @@ export const ACCOUNT_KEYS = [
   'passwordChange',
   // search.spec.ts. A list belongs to its account, so every test that adds a
   // movie has an account of its own; the others only look, and share 'searcher'
-  // (its list stays empty).
+  // (its library stays empty).
   'searcher',
   'adder',
   'statusMenu',
@@ -115,7 +115,7 @@ export const ACCOUNT_KEYS = [
   'posterViewer',
   'posterEscape',
   'posterHero',
-  'posterNotInList',
+  'posterNotInLibrary',
   'posterAsks',
   'posterLanguage',
   'posterRussian',
@@ -178,7 +178,7 @@ export const ACCOUNT_KEYS = [
   'franchiseRussian',
   'franchiseErrors',
   'franchiseNarrow',
-  // scroll.spec.ts: the scroll position on navigation; the list's statuses are the account's own.
+  // scroll.spec.ts: the scroll position on navigation; the library's statuses are the account's own.
   'scrollPages',
   'scrollFilter',
   'scrollSlow',

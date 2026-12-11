@@ -23,7 +23,7 @@ export function useSetCategories(id: string) {
     // The title pages' refresh is returned, so the save stays pending until the
     // page has the new categories: the edit must not be reopened with the old ones.
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['list'] })
+      void qc.invalidateQueries({ queryKey: ['library'] })
       void qc.invalidateQueries({ queryKey: ['admin', 'catalog'] })
       return Promise.all([qc.invalidateQueries({ queryKey: ['movie'] }), qc.invalidateQueries({ queryKey: ['series'] })])
     },

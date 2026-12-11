@@ -26,10 +26,10 @@ type personPageBody struct {
 	Biography    *string `json:"biography"`
 	TMDBID       int     `json:"tmdbId"`
 	IMDbID       *string `json:"imdbId"`
-	MyList       struct {
+	InLibrary    struct {
 		Total     int `json:"total"`
 		Completed int `json:"completed"`
-	} `json:"myList"`
+	} `json:"inLibrary"`
 	Filmography []struct {
 		Job        string         `json:"job"`
 		Department string         `json:"department"`
@@ -83,13 +83,13 @@ func TestPersonPageIsImportedOnceThenLocal(t *testing.T) {
 	}
 }
 
-func TestPersonPageShowsTheUsersList(t *testing.T) {
+func TestPersonPageShowsTheUsersLibrary(t *testing.T) {
 	env, _, user := movieEnv(t)
-	addToList(t, user, 157336, "completed", http.StatusCreated)
-	addToList(t, user, 27205, "planning", http.StatusCreated)
+	addToLibrary(t, user, 157336, "completed", http.StatusCreated)
+	addToLibrary(t, user, 27205, "planning", http.StatusCreated)
 	p := personPage(t, user, 525, "en")
-	if p.MyList.Total != 2 || p.MyList.Completed != 1 {
-		t.Fatalf("my list: %+v", p.MyList)
+	if p.InLibrary.Total != 2 || p.InLibrary.Completed != 1 {
+		t.Fatalf("my library: %+v", p.InLibrary)
 	}
 	byTitle := map[string]filmItemBody{}
 	for _, it := range p.Filmography[0].Items {
@@ -102,11 +102,11 @@ func TestPersonPageShowsTheUsersList(t *testing.T) {
 		t.Fatalf("Inception: %+v", byTitle["Inception"])
 	}
 	if byTitle["Oppenheimer"].Movie.Entry != nil {
-		t.Fatal("a movie not on the list has no entry")
+		t.Fatal("a movie not in the library has no entry")
 	}
-	// Someone else's list is theirs.
-	if bob := env.registerUser(t, "bob@example.com", newPassword()); personPage(t, bob, 525, "en").MyList.Total != 0 {
-		t.Fatal("the list of another user is shown")
+	// Someone else's library is theirs.
+	if bob := env.registerUser(t, "bob@example.com", newPassword()); personPage(t, bob, 525, "en").InLibrary.Total != 0 {
+		t.Fatal("the library of another user is shown")
 	}
 	// Acting: roles come with the character.
 	caine := personPage(t, user, 3895, "en")
@@ -120,7 +120,7 @@ func TestPersonPageFieldsAreNullWhenUnknownAndBiographyFallsBack(t *testing.T) {
 	// Michael Caine has no Russian biography: the English one is shown.
 	ru := rawJSON(t, user.do(t, http.MethodGet, "/api/people/"+personPid(3895)+"?lang=ru", nil))
 	wantKeys(t, "person", ru, "id", "name", "originalName", "knownFor", "profilePath", "birthday", "deathday", "placeOfBirth",
-		"biography", "tmdbId", "imdbId", "myList", "filmography")
+		"biography", "tmdbId", "imdbId", "inLibrary", "filmography")
 	if ru["biography"] != "Michael Caine is a made-up biography for the tests." {
 		t.Fatalf("biography: %v", ru["biography"])
 	}

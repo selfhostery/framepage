@@ -25,10 +25,10 @@ type PosterChoices struct {
 	Current string         // what the user sees now: their choice, else Default
 }
 
-// titleInList loads a work the user has in their list.
-func (s *Service) titleInList(ctx context.Context, userID, titleID int64) (store.Title, error) {
+// titleInLibrary loads a work the user has in their library.
+func (s *Service) titleInLibrary(ctx context.Context, userID, titleID int64) (store.Title, error) {
 	if _, err := s.Store.EntryFor(ctx, userID, titleID); errors.Is(err, store.ErrNotFound) {
-		return store.Title{}, ErrNotInList
+		return store.Title{}, ErrNotInLibrary
 	} else if err != nil {
 		return store.Title{}, err
 	}
@@ -39,14 +39,14 @@ func (s *Service) titleInList(ctx context.Context, userID, titleID int64) (store
 	return t, err
 }
 
-// Posters lists the posters TMDB has for a movie in the user's list, in lang.
+// Posters lists the posters TMDB has for a movie in the user's library, in lang.
 // This is the only place that asks TMDB for them, and only when the user
 // opens the picker.
 func (s *Service) Posters(ctx context.Context, userID, titleID int64, lang string) (PosterChoices, error) {
 	if !slices.Contains(Languages, lang) {
 		return PosterChoices{}, ErrBadLang
 	}
-	t, err := s.titleInList(ctx, userID, titleID)
+	t, err := s.titleInLibrary(ctx, userID, titleID)
 	if err != nil {
 		return PosterChoices{}, err
 	}
@@ -85,7 +85,7 @@ func (s *Service) Posters(ctx context.Context, userID, titleID int64, lang strin
 	return out, nil
 }
 
-// SetPoster saves the user's poster for a movie in their list in lang. A nil
+// SetPoster saves the user's poster for a movie in their library in lang. A nil
 // path, or the default poster itself, goes back to the default. It returns
 // the poster the user now sees, whether it is their own choice, and the own
 // choice it replaced ("" when the default was shown) as stored right before
@@ -94,7 +94,7 @@ func (s *Service) SetPoster(ctx context.Context, userID, titleID int64, lang str
 	if !slices.Contains(Languages, lang) {
 		return "", false, "", ErrBadLang
 	}
-	t, err := s.titleInList(ctx, userID, titleID)
+	t, err := s.titleInLibrary(ctx, userID, titleID)
 	if err != nil {
 		return "", false, "", err
 	}

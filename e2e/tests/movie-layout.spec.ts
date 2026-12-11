@@ -167,14 +167,14 @@ test('no sideways scroll at 390, 768 and 1280', async ({ page }) => {
 async function start(page: Page, key: AccountKey, status?: string) {
   await signInAs(page, key)
   if (status) {
-    const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(INTERSTELLAR), status } })
+    const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(INTERSTELLAR), status } })
     expect(res.status(), await res.text()).toBeLessThan(300)
   }
   await page.setViewportSize({ width: 390, height: 844 })
 }
 
 const saved = async (page: Page, action: () => Promise<void>) => {
-  const done = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/list\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname) && r.ok())
+  const done = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/library\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname) && r.ok())
   await action()
   await done
 }
@@ -231,12 +231,12 @@ test('a movie I only plan to watch cannot be rated: the sheet says so', async ({
   await expect(sheet.getByRole('slider')).toHaveCount(0)
 })
 
-test('a movie that is not in my list has "Add to my list" in the bar', async ({ page }) => {
+test('a movie that is not in my movies has "Add to library" in the bar', async ({ page }) => {
   await start(page, 'layoutBarAdd')
   await gotoMovie(page, INTERSTELLAR)
   await expect(bar(page).getByRole('button', { name: /^Status / })).toHaveCount(0)
-  await bar(page).getByRole('button', { name: 'Add to my list', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('added to your list')
+  await bar(page).getByRole('button', { name: 'Add to library', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('added to your library')
   await expect(bar(page).getByRole('button', { name: /^Status / })).toContainText('Plan to watch')
   await expect(bar(page).getByRole('button', { name: 'Rate' })).toBeVisible()
   await expect(mine(page).getByRole('button', { name: /^Status / })).toContainText('Plan to watch')

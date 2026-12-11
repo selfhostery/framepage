@@ -133,9 +133,9 @@ private fun MineCard(m: Movie, state: MovieState, vm: MovieViewModel, locale: Lo
             WatchHistory(m.watches, locale)
             AddedOn(entry, locale)
         } else {
-            Text(stringResource(R.string.not_in_list), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.not_in_library), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             PrimaryButton(
-                stringResource(if (state.adding) R.string.adding else R.string.add_to_list),
+                stringResource(if (state.adding) R.string.adding else R.string.add_to_library),
                 onClick = { sheet = true },
                 busy = state.adding,
                 icon = Icons.Filled.Add,
@@ -148,7 +148,7 @@ private fun MineCard(m: Movie, state: MovieState, vm: MovieViewModel, locale: Lo
     }
     if (sheet) {
         StatusSheet(
-            title = stringResource(if (entry == null) R.string.add_to_list else R.string.status),
+            title = stringResource(if (entry == null) R.string.add_to_library else R.string.status),
             subtitle = m.title,
             statuses = MOVIE_STATUSES,
             current = entry?.status,

@@ -16,9 +16,9 @@ const UPCOMING = 63
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
-/** Takes a movie out of the list (a repeated run on one stand finds it there). */
+/** Takes a movie out of the library (a repeated run on one stand finds it there). */
 async function removeMovie(page: Page, tmdbId: number) {
-  const res = await page.request.delete(`/api/list/${movieId(tmdbId)}`, { headers: JSON_HEADERS })
+  const res = await page.request.delete(`/api/library/${movieId(tmdbId)}`, { headers: JSON_HEADERS })
   expect([200, 204, 404], await res.text()).toContain(res.status())
 }
 
@@ -26,10 +26,10 @@ async function start(page: Page, key: AccountKey, add?: { tmdbId: number; status
   await signInAs(page, key)
   if (!add) return
   await removeMovie(page, add.tmdbId)
-  const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(add.tmdbId), status: add.status } })
+  const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(add.tmdbId), status: add.status } })
   expect(res.status(), await res.text()).toBeLessThan(300)
   if (add.rating !== undefined) {
-    const rated = await page.request.patch(`/api/list/${movieId(add.tmdbId)}`, { data: { rating: add.rating } })
+    const rated = await page.request.patch(`/api/library/${movieId(add.tmdbId)}`, { data: { rating: add.rating } })
     expect(rated.status(), await rated.text()).toBe(200)
   }
 }
@@ -163,7 +163,7 @@ test('the "remove your rating?" question gives the focus back to the status', as
   await expectFocused(page, status)
 })
 
-test('"Add to my list ▾": the focus moves on to the status that takes its place', async ({ page }) => {
+test('"Add to library ▾": the focus moves on to the status that takes its place', async ({ page }) => {
   await start(page, 'focusAdd')
   for (const tmdbId of [ARRIVAL, INCEPTION, INTERSTELLAR]) await removeMovie(page, tmdbId)
 
@@ -189,11 +189,11 @@ test('"Add to my list ▾": the focus moves on to the status that takes its plac
   })
 })
 
-test('"Add to my list" itself: the focus moves on to the status too, for a movie and a series', async ({ page }) => {
+test('"Add to library" itself: the focus moves on to the status too, for a movie and a series', async ({ page }) => {
   await start(page, 'focusAddPlain')
   await removeMovie(page, ARRIVAL)
   const seriesId = seriesPath(SEVERANCE).split('/').pop()!
-  const gone = await page.request.delete(`/api/list/${seriesId}`, { headers: JSON_HEADERS })
+  const gone = await page.request.delete(`/api/library/${seriesId}`, { headers: JSON_HEADERS })
   expect([200, 204, 404], await gone.text()).toContain(gone.status())
 
   for (const [what, open, toolbar] of [
@@ -205,7 +205,7 @@ test('"Add to my list" itself: the focus moves on to the status too, for a movie
         await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 800 })
         await open()
         const scope = phone ? page.getByRole('toolbar', { name: toolbar }) : page.getByRole('region', { name: 'Mine' })
-        const add = scope.getByRole('button', { name: 'Add to my list', exact: true })
+        const add = scope.getByRole('button', { name: 'Add to library', exact: true })
         // One line, not wrapped (the bar is narrow).
         const box = await add.boundingBox()
         expect(box!.height).toBeLessThan(48)
@@ -213,19 +213,19 @@ test('"Add to my list" itself: the focus moves on to the status too, for a movie
         const status = scope.getByRole('button', { name: /^Status / })
         await expect(status).toBeVisible()
         await expectFocused(page, status)
-        // Back to "not in the list" for the next round.
+        // Back to "not in the library" for the next round.
         await removeMovie(page, ARRIVAL)
-        await page.request.delete(`/api/list/${seriesId}`, { headers: JSON_HEADERS })
+        await page.request.delete(`/api/library/${seriesId}`, { headers: JSON_HEADERS })
       })
     }
   }
 })
 
-test('"Remove from my list": the focus moves on to "Add to my list" that takes its place', async ({ page }) => {
+test('"Remove from library": the focus moves on to "Add to library" that takes its place', async ({ page }) => {
   await start(page, 'focusRemove')
   await removeMovie(page, ARRIVAL)
   const seriesId = seriesPath(SEVERANCE).split('/').pop()!
-  const gone = await page.request.delete(`/api/list/${seriesId}`, { headers: JSON_HEADERS })
+  const gone = await page.request.delete(`/api/library/${seriesId}`, { headers: JSON_HEADERS })
   expect([200, 204, 404], await gone.text()).toContain(gone.status())
 
   for (const [what, open] of [
@@ -235,9 +235,9 @@ test('"Remove from my list": the focus moves on to "Add to my list" that takes i
     await test.step(what, async () => {
       await open()
       const mine = page.getByRole('region', { name: 'Mine' })
-      const add = mine.getByRole('button', { name: 'Add to my list', exact: true })
+      const add = mine.getByRole('button', { name: 'Add to library', exact: true })
       await add.click()
-      const remove = mine.getByRole('button', { name: 'Remove from my list' })
+      const remove = mine.getByRole('button', { name: 'Remove from library' })
       await remove.focus()
       await page.keyboard.press('Enter')
       await expect(remove).toHaveCount(0)

@@ -49,13 +49,13 @@ var (
 
 // checkEntryField checks the "entry" of a movie object: null, or exactly the
 // four entry fields.
-func checkEntryField(t *testing.T, what string, movie map[string]any, inList bool) {
+func checkEntryField(t *testing.T, what string, movie map[string]any, inLibrary bool) {
 	t.Helper()
 	e, ok := movie["entry"]
 	if !ok {
 		t.Fatalf("%s: no entry key: %v", what, movie)
 	}
-	if !inList {
+	if !inLibrary {
 		if e != nil {
 			t.Fatalf("%s: entry = %v, want null", what, e)
 		}
@@ -85,7 +85,7 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 	_, _, user := movieEnv(t)
 	titles := func(q string) []string {
 		out := []string{}
-		for _, path := range []string{"/api/search?q=interstellar&", "/api/list?", "/api/movies/" + pidOf(157336) + "?"} {
+		for _, path := range []string{"/api/search?q=interstellar&", "/api/library?", "/api/movies/" + pidOf(157336) + "?"} {
 			resp := user.do(t, http.MethodGet, path+q, nil)
 			expectStatus(t, resp, http.StatusOK)
 			var m map[string]any
@@ -106,7 +106,7 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 		}
 		return out
 	}
-	addToList(t, user, 157336, "planning", http.StatusCreated)
+	addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 
 	// No saved language: English.
 	if got := titles(""); !slices.Equal(got, []string{"Interstellar", "Interstellar", "Interstellar"}) {
@@ -124,8 +124,8 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 	}
 
 	// Adding: the answer is in the account's language, ?lang overrides it.
-	expectStatus(t, user.do(t, http.MethodDelete, "/api/list/"+pidOf(157336), nil), http.StatusOK)
-	resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning"})
+	expectStatus(t, user.do(t, http.MethodDelete, "/api/library/"+pidOf(157336), nil), http.StatusOK)
+	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	var m movieBody
 	decode(t, resp, &m)
@@ -150,7 +150,7 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 
 func setPosterNoLang(t *testing.T, c *client, id, path string) posterSet {
 	t.Helper()
-	resp := c.do(t, http.MethodPut, "/api/list/"+id+"/poster", map[string]any{"path": path})
+	resp := c.do(t, http.MethodPut, "/api/library/"+id+"/poster", map[string]any{"path": path})
 	expectStatus(t, resp, http.StatusOK)
 	var b posterSet
 	decode(t, resp, &b)
@@ -159,7 +159,7 @@ func setPosterNoLang(t *testing.T, c *client, id, path string) posterSet {
 
 func getPostersNoLang(t *testing.T, c *client, id string) postersBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/list/"+id+"/posters", nil)
+	resp := c.do(t, http.MethodGet, "/api/library/"+id+"/posters", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var b postersBody
 	decode(t, resp, &b)
@@ -167,12 +167,12 @@ func getPostersNoLang(t *testing.T, c *client, id string) postersBody {
 }
 
 // Every movie object has the same fields, with the user's entry nested in
-// "entry" (null when the movie is not in their list).
+// "entry" (null when the movie is not in their library).
 func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 	_, _, user := movieEnv(t)
 	id := pidOf(157336)
 
-	check := func(inList bool) {
+	check := func(inLibrary bool) {
 		t.Helper()
 		// Local search
 		resp := user.do(t, http.MethodGet, "/api/search?q=interstellar&lang=en", nil)
@@ -183,7 +183,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 		}
 		row := rows[0].(map[string]any)
 		wantKeys(t, "local search row", row, append([]string{"type"}, summaryKeys...)...)
-		checkEntryField(t, "local search row", row, inList)
+		checkEntryField(t, "local search row", row, inLibrary)
 
 		// TMDB search
 		resp = user.do(t, http.MethodGet, "/api/search/tmdb?q=interstellar&lang=en", nil)
@@ -194,20 +194,20 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 		}
 		row = rows[0].(map[string]any)
 		wantKeys(t, "tmdb search row", row, append([]string{"voteAverage", "type"}, summaryKeys...)...)
-		checkEntryField(t, "tmdb search row", row, inList)
+		checkEntryField(t, "tmdb search row", row, inLibrary)
 
 		// Detail
 		resp = user.do(t, http.MethodGet, "/api/movies/"+id+"?lang=en", nil)
 		expectStatus(t, resp, http.StatusOK)
 		d := rawJSON(t, resp)
 		wantKeys(t, "detail", d, detailKeys...)
-		checkEntryField(t, "detail", d, inList)
+		checkEntryField(t, "detail", d, inLibrary)
 
 		// List
-		resp = user.do(t, http.MethodGet, "/api/list?lang=en", nil)
+		resp = user.do(t, http.MethodGet, "/api/library?lang=en", nil)
 		expectStatus(t, resp, http.StatusOK)
 		items := rawJSON(t, resp)["items"].([]any)
-		if inList != (len(items) == 1) {
+		if inLibrary != (len(items) == 1) {
 			t.Fatalf("list: %v", items)
 		}
 		for _, it := range items {
@@ -216,11 +216,11 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 		}
 	}
 
-	// Make the movie known to the catalog, and not in the list.
+	// Make the movie known to the catalog, and not in the library.
 	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusOK)
 	check(false)
 
-	resp := user.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": id, "status": "planning"})
+	resp := user.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": id, "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	added := rawJSON(t, resp)
 	wantKeys(t, "add answer", added, summaryKeys...)
@@ -228,7 +228,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 	check(true)
 
 	// Adding again answers 200 with the same shape.
-	resp = user.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": id, "status": "dropped"})
+	resp = user.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": id, "status": "dropped"})
 	expectStatus(t, resp, http.StatusOK)
 	again := rawJSON(t, resp)
 	wantKeys(t, "re-add answer", again, summaryKeys...)
@@ -237,7 +237,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 	}
 
 	// PATCH, DELETE and restore answer with the entry itself.
-	path := "/api/list/" + id
+	path := "/api/library/" + id
 	for _, step := range []struct {
 		method, path string
 		body         any
@@ -259,7 +259,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 	// The old way to restore is gone.
 	expectError(t, user.do(t, http.MethodPut, path, map[string]any{"status": "planning"}), http.StatusNotFound, "not_found")
 	// Restoring never replaces an entry.
-	expectError(t, user.do(t, http.MethodPost, path+"/restore", map[string]any{"status": "dropped"}), http.StatusConflict, "already_in_list")
+	expectError(t, user.do(t, http.MethodPost, path+"/restore", map[string]any{"status": "dropped"}), http.StatusConflict, "already_in_library")
 }
 
 // A field of an answer is always there; what is not known is null.
@@ -329,9 +329,9 @@ func TestAdminTMDBKeyFieldsAreNullWithoutAKey(t *testing.T) {
 
 func TestPatchWithNullStatusIsRefused(t *testing.T) {
 	_, _, user := movieEnv(t)
-	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 	for _, body := range []string{`{"status":null}`, `{"status":null,"rating":null}`} {
-		e := expectError(t, user.do(t, http.MethodPatch, "/api/list/"+m.ID, body), http.StatusUnprocessableEntity, "validation_failed")
+		e := expectError(t, user.do(t, http.MethodPatch, "/api/library/"+m.ID, body), http.StatusUnprocessableEntity, "validation_failed")
 		if e.Fields["status"] != "invalid" {
 			t.Fatalf("%s: fields = %v, want status: invalid", body, e.Fields)
 		}

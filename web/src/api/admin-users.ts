@@ -12,7 +12,7 @@ export interface AdminUser {
   createdAt: string
   /** null: no sign-in recorded. */
   lastSignInAt: string | null
-  /** How many titles are on the user's list. */
+  /** How many titles are in the user's library. */
   titles: number
   /** When the administrator blocked the account; null = not blocked. */
   blockedAt: string | null

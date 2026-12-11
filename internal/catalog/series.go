@@ -23,7 +23,7 @@ type SeriesPreview struct {
 	Title   store.Title
 	Info    store.SeriesInfo
 	Seasons []store.Season    // in number order, Specials (0) first
-	Entry   *store.Entry      // the user's entry, nil if not in their list
+	Entry   *store.Entry      // the user's entry, nil if not in their library
 	Credits []store.CreditRow // SummarizeSeries turns them into an answer's fields
 	Videos  []store.Video     // MainTrailer and VideosIn pick from them
 	// OnServers are the servers the user can open where the whole series is.

@@ -57,7 +57,7 @@ class HomeTest : AppTestBase() {
         waitForDescription("Severance, You’re up to date., 2 of 2 episodes")
         assertFalse(exists("Fargo", substring = true))
 
-        val lists = fake.requests.filter { it.url.encodedPath == "/api/list" }
+        val lists = fake.requests.filter { it.url.encodedPath == "/api/library" }
         assertEquals(setOf("movie", "series"), lists.map { it.url.queryParameter("type") ?: "movie" }.toSet())
         assertTrue(lists.all { it.url.queryParameter("status") == "watching" && it.url.queryParameter("sort") == "activity" })
 

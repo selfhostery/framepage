@@ -115,8 +115,8 @@ export interface Season extends SeasonSummary {
   episodes: Episode[]
 }
 
-/** A series in the user's list. */
-export interface SeriesListItem extends MovieSummary {
+/** A series in the user's library. */
+export interface SeriesLibraryItem extends MovieSummary {
   entry: Entry
   categories: Category[]
   progress: Progress
@@ -125,7 +125,7 @@ export interface SeriesListItem extends MovieSummary {
 
 /** counts (per status) cover the chosen category and server filter; categoryCounts (per category) the list narrowed by the server filter. */
 export interface MySeriesList {
-  items: SeriesListItem[]
+  items: SeriesLibraryItem[]
   counts: Partial<Record<'all' | Status, number>>
   categoryCounts: Record<CategoryFilter, number>
   total: number
@@ -206,10 +206,10 @@ export function useSeason(id: string | null, season: number, lang: Language) {
 /** The user's series with their progress, filtered by status and sorted by the server. */
 export function useMySeries(lang: Language, status: 'all' | Status, sort: string, category: CategoryFilter = 'all', server: ServerFilter = 'any', enabled = true) {
   return useQuery({
-    queryKey: ['list', 'series', lang, status, sort, category, server],
+    queryKey: ['library', 'series', lang, status, sort, category, server],
     // Not asked while the user has series turned off (the server would refuse).
     enabled,
-    queryFn: () => api<MySeriesList>(`/list?type=series&lang=${lang}&status=${status}&sort=${sort}&category=${category}&onServer=${server}`),
+    queryFn: () => api<MySeriesList>(`/library?type=series&lang=${lang}&status=${status}&sort=${sort}&category=${category}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })
 }
@@ -219,7 +219,7 @@ function invalidateSeries(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: bellKey })
   void qc.invalidateQueries({ queryKey: ['series'] })
   void qc.invalidateQueries({ queryKey: ['season'] })
-  void qc.invalidateQueries({ queryKey: ['list'] })
+  void qc.invalidateQueries({ queryKey: ['library'] })
 }
 
 function watchRequest(id: string, target: WatchTarget, watched: boolean): Promise<WatchResult> {
@@ -284,7 +284,7 @@ export function useWatch(id: string, lang: Language) {
 export function useAddSeries(lang: Language) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: Status }) => api<MovieSummary & { entry: Entry }>(`/list?lang=${lang}`, post(v)),
+    mutationFn: (v: { id: string; status: Status }) => api<MovieSummary & { entry: Entry }>(`/library?lang=${lang}`, post(v)),
     onSuccess: () => invalidateSeries(qc),
   })
 }
@@ -302,7 +302,7 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
     scope: entryScope(id),
     mutationFn: (v: { patch: EntryPatch } & Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/list/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
+      return api<Entry>(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
     },
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
@@ -316,7 +316,7 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
     },
     onError: (e, _v, ctx) => {
       if (ctx && ctx.account !== accountOf(qc)) return
-      const gone = e instanceof ApiError && e.code === 'not_in_list'
+      const gone = e instanceof ApiError && e.code === 'not_in_library'
       if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
       if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
     },
@@ -329,7 +329,7 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
       // A change by hand may have changed the suggestions from Plex.
       if (last) void qc.invalidateQueries({ queryKey: key })
       void qc.invalidateQueries({ queryKey: bellKey })
-      void qc.invalidateQueries({ queryKey: ['list'] })
+      void qc.invalidateQueries({ queryKey: ['library'] })
     },
   })
   return {

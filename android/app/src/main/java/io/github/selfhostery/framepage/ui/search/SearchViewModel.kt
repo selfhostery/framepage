@@ -3,7 +3,7 @@ package io.github.selfhostery.framepage.ui.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.selfhostery.framepage.R
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.AddRequest
@@ -33,7 +33,7 @@ data class SearchState(
     val query: String = "",
     /** `all`, `movie` or `series`, as the API names them. */
     val type: String = "all",
-    /** The catalog's answer for the query shown, my list first; null before it came. */
+    /** The catalog's answer for the query shown, my library first; null before it came. */
     val catalog: List<SearchItem>? = null,
     /** TMDB's titles that the catalog's answer doesn't have; null before they came. */
     val tmdb: List<SearchItem>? = null,
@@ -61,7 +61,7 @@ class SearchViewModel(
     private val network: NetworkMonitor,
     private val language: AppLanguage,
     private val messages: Messages,
-    private val listChanges: ListChanges,
+    private val libraryChanges: LibraryChanges,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SearchState())
     val state: StateFlow<SearchState> = _state.asStateFlow()
@@ -79,7 +79,7 @@ class SearchViewModel(
         }
         // A title added, changed or removed on its page shows its new status here too.
         viewModelScope.launch {
-            listChanges.changes.collect { change ->
+            libraryChanges.changes.collect { change ->
                 _state.update { s ->
                     fun List<SearchItem>?.with() = this?.map { if (it.id == change.id) it.copy(entry = change.entry) else it }
                     s.copy(catalog = s.catalog.with(), tmdb = s.tmdb.with())
@@ -162,12 +162,12 @@ class SearchViewModel(
         if (item.id in _state.value.adding) return
         _state.update { it.copy(adding = it.adding + item.id) }
         viewModelScope.launch {
-            val result = apiCall(network) { server.addToList(AddRequest(item.id, status), language.current()) }
+            val result = apiCall(network) { server.addToLibrary(AddRequest(item.id, status), language.current()) }
             _state.update { it.copy(adding = it.adding - item.id) }
             when (result) {
                 is ApiResult.Ok -> {
                     val added = result.value
-                    listChanges.changed(item.id, added.entry)
+                    libraryChanges.changed(item.id, added.entry)
                     messages.show { res -> res.getString(R.string.added, added.title, statusText(res, added.entry.status)) }
                 }
                 is ApiResult.Err -> {

@@ -12,7 +12,7 @@ import (
 // What users did on their media servers, as information
 // (docs/media-servers.md, "Sync rules"): the poll's targets and cursors,
 // each account's state of each item (media_item_states) and the watch
-// history (watch_events). Nothing here changes a user's list.
+// history (watch_events). Nothing here changes a user's library.
 
 // pollWriteOK is the condition on a media_server_access row that a poll's
 // write needs: the access still has the server token the poll used, and the
@@ -271,7 +271,7 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		listEvent, ratingEvent := stateEvents(ref, st, oldCount, oldViewed, oldOffset, oldRating, oldRatedAt, now)
+		libraryEvent, ratingEvent := stateEvents(ref, st, oldCount, oldViewed, oldOffset, oldRating, oldRatedAt, now)
 		var duration any
 		if st.Duration > 0 {
 			duration = st.Duration.Milliseconds()
@@ -285,16 +285,16 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO media_item_states (account_id, item_id, view_count, last_viewed_at, view_offset, duration, rating, rated_at, checked_at,
-				list_event_at, rating_event_at)
+				library_event_at, rating_event_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (account_id, item_id) DO UPDATE SET view_count = excluded.view_count,
 				last_viewed_at = excluded.last_viewed_at, view_offset = excluded.view_offset,
 				duration = COALESCE(excluded.duration, media_item_states.duration), rating = excluded.rating,
 				rated_at = excluded.rated_at, checked_at = excluded.checked_at,
-				list_event_at = COALESCE(max(media_item_states.list_event_at, excluded.list_event_at), media_item_states.list_event_at, excluded.list_event_at),
+				library_event_at = COALESCE(max(media_item_states.library_event_at, excluded.library_event_at), media_item_states.library_event_at, excluded.library_event_at),
 				rating_event_at = COALESCE(max(media_item_states.rating_event_at, excluded.rating_event_at), media_item_states.rating_event_at, excluded.rating_event_at)`,
 			t.AccountID, ref.id, st.ViewCount, optTime(st.LastViewedAt), max(st.ViewOffset.Milliseconds(), 0), duration,
-			rating, ratedAt, formatTime(now), optTime(listEvent), optTime(ratingEvent)); err != nil {
+			rating, ratedAt, formatTime(now), optTime(libraryEvent), optTime(ratingEvent)); err != nil {
 			return nil, fmt.Errorf("media item state: %w", err)
 		}
 		if st.ViewCount <= oldCount || ref.show {
@@ -313,7 +313,7 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 // rating of a movie or a show that is new, changed or removed. It answers
 // their times, zero for none; a removal has no time of its own, so it is
 // now. Marking unwatched is no event: nothing goes backwards.
-func stateEvents(ref mediaItemRef, st MediaStateSeen, oldCount int, oldViewed sql.NullString, oldOffset int64, oldRating sql.NullFloat64, oldRatedAt sql.NullString, now time.Time) (list, rating time.Time) {
+func stateEvents(ref mediaItemRef, st MediaStateSeen, oldCount int, oldViewed sql.NullString, oldOffset int64, oldRating sql.NullFloat64, oldRatedAt sql.NullString, now time.Time) (library, rating time.Time) {
 	if !ref.show {
 		viewedNewer := false
 		if !st.LastViewedAt.IsZero() {
@@ -322,9 +322,9 @@ func stateEvents(ref mediaItemRef, st MediaStateSeen, oldCount int, oldViewed sq
 		}
 		started := st.ViewOffset > 0 && oldOffset == 0
 		if viewedNewer || st.ViewCount > oldCount || started {
-			list = st.LastViewedAt
-			if list.IsZero() {
-				list = now
+			library = st.LastViewedAt
+			if library.IsZero() {
+				library = now
 			}
 		}
 	}
@@ -339,7 +339,7 @@ func stateEvents(ref mediaItemRef, st MediaStateSeen, oldCount int, oldViewed sq
 			}
 		}
 	}
-	return list, rating
+	return library, rating
 }
 
 func optTimeString(t time.Time) string {

@@ -10,7 +10,7 @@
 
 ---
 
-Framepage keeps track of the movies you have watched and want to watch: find a movie, put it on your list, rate it. It runs on your own server, so your list and your habits stay with you. A family or a small group can share one server, each with a private list.
+Framepage keeps track of the movies you have watched and want to watch: find a movie, put it in your library, rate it. It runs on your own server, so your library and your habits stay with you. A family or a small group can share one server, each with a private list.
 
 Movie data comes from [TMDB](https://www.themoviedb.org/).
 
@@ -22,15 +22,15 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 ## Status
 
-Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies, putting them on your list, and a page for every movie with your status and half-star rating. AI assistants can connect through MCP to work with your list ([docs/mcp.md](docs/mcp.md)). An Android app has started: it signs in, shows what you are watching on its Home, searches, shows your lists of movies and series and a page for every title with your status, rating and episodes ([docs/android.md](docs/android.md)).
+Early development. Movies come first; the code is being published here step by step. So far: accounts, the web app in English and Russian with light and dark themes, searching for movies, putting them in your library, and a page for every movie with your status and half-star rating. AI assistants can connect through MCP to work with your library ([docs/mcp.md](docs/mcp.md)). An Android app has started: it signs in, shows what you are watching on its Home, searches, shows your movies and series and a page for every title with your status, rating and episodes ([docs/android.md](docs/android.md)).
 
-**Plex:** connect your Plex account or your Plex Home profile in Settings → Media servers with a short code entered on plex.tv/link (Framepage never gets your password). Framepage then shows which titles are on your servers, Plex's rating and progress beside yours, and the history of what you played. What Plex would change in your list — a movie watched, episodes ticked, a rating — comes as a suggestion you accept or decline; Plex never changes your list by itself, and Framepage never writes to Plex. Details: [docs/media-servers.md](docs/media-servers.md).
+**Plex:** connect your Plex account or your Plex Home profile in Settings → Media servers with a short code entered on plex.tv/link (Framepage never gets your password). Framepage then shows which titles are on your servers, Plex's rating and progress beside yours, and the history of what you played. What Plex would change in your library — a movie watched, episodes ticked, a rating — comes as a suggestion you accept or decline; Plex never changes your library by itself, and Framepage never writes to Plex. Details: [docs/media-servers.md](docs/media-servers.md).
 
 To run it on your own server with Docker, see [docs/self-hosting.md](docs/self-hosting.md) (for now you build the image yourself). To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
 
 ## Plans
 
-1. **Movies** — search, your list with statuses and ratings, a page for every movie.
+1. **Movies** — search, your library with statuses and ratings, a page for every movie.
 2. **Easy self-hosting** — a Docker image and a short setup guide.
 3. **Media servers** — Plex works; linking unmatched items by hand and Jellyfin come later.
 4. **Series and anime**, then **books and manga**.

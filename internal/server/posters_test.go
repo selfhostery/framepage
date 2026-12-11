@@ -28,7 +28,7 @@ func (p postersBody) paths() []string {
 
 func getPosters(t *testing.T, c *client, id string, lang string) postersBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=%s", id, lang), nil)
+	resp := c.do(t, http.MethodGet, fmt.Sprintf("/api/library/%s/posters?lang=%s", id, lang), nil)
 	expectStatus(t, resp, http.StatusOK)
 	var b postersBody
 	decode(t, resp, &b)
@@ -43,7 +43,7 @@ type posterSet struct {
 
 func setPoster(t *testing.T, c *client, id string, lang string, path any) posterSet {
 	t.Helper()
-	resp := c.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=%s", id, lang), map[string]any{"path": path})
+	resp := c.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=%s", id, lang), map[string]any{"path": path})
 	expectStatus(t, resp, http.StatusOK)
 	var b posterSet
 	decode(t, resp, &b)
@@ -60,9 +60,9 @@ func details(t *testing.T, c *client, tmdbID int, lang string) posterSet {
 	return b
 }
 
-func listPoster(t *testing.T, c *client, lang string) string {
+func libraryPoster(t *testing.T, c *client, lang string) string {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/list?lang="+lang, nil)
+	resp := c.do(t, http.MethodGet, "/api/library?lang="+lang, nil)
 	expectStatus(t, resp, http.StatusOK)
 	var b struct {
 		Items []struct {
@@ -76,10 +76,10 @@ func listPoster(t *testing.T, c *client, lang string) string {
 	return b.Items[0].PosterPath
 }
 
-// addEN adds a movie to the list and returns it as the add response shows it in English.
+// addEN adds a movie to the library and returns it as the add response shows it in English.
 func addEN(t *testing.T, c *client, tmdbID int) movieBody {
 	t.Helper()
-	resp := c.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": pidOf(tmdbID), "status": "planning"})
+	resp := c.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": pidOf(tmdbID), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	var m movieBody
 	decode(t, resp, &m)
@@ -121,11 +121,11 @@ func TestChoosingAPoster(t *testing.T) {
 	if got := setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg"); got.PosterPath != "/interstellar-en-2.jpg" || !got.PosterCustom {
 		t.Fatalf("set: %+v", got)
 	}
-	// Shown everywhere: details, my list, local search; current is reported by the picker.
+	// Shown everywhere: details, my library, local search; current is reported by the picker.
 	if d := details(t, user, 157336, "en"); d.PosterPath != "/interstellar-en-2.jpg" || !d.PosterCustom {
 		t.Fatalf("details: %+v", d)
 	}
-	if p := listPoster(t, user, "en"); p != "/interstellar-en-2.jpg" {
+	if p := libraryPoster(t, user, "en"); p != "/interstellar-en-2.jpg" {
 		t.Fatalf("list: %q", p)
 	}
 	if r := searchLocal(t, user, "interstellar", "en"); len(r) != 1 || r[0].PosterPath != "/interstellar-en-2.jpg" {
@@ -138,10 +138,10 @@ func TestChoosingAPoster(t *testing.T) {
 	if d := details(t, user, 157336, "ru"); d.PosterPath != "/interstellar-ru.jpg" || d.PosterCustom {
 		t.Fatalf("ru: %+v", d)
 	}
-	if p := listPoster(t, user, "ru"); p != "/interstellar-ru.jpg" {
+	if p := libraryPoster(t, user, "ru"); p != "/interstellar-ru.jpg" {
 		t.Fatalf("ru list: %q", p)
 	}
-	// Another user sees the default, also for the same movie in their list.
+	// Another user sees the default, also for the same movie in their library.
 	boris := env.registerUser(t, "boris@example.com", newPassword())
 	if d := details(t, boris, 157336, "en"); d.PosterPath != "/interstellar.jpg" || d.PosterCustom {
 		t.Fatalf("boris details: %+v", d)
@@ -153,7 +153,7 @@ func TestChoosingAPoster(t *testing.T) {
 	if bm.PosterPath != "/interstellar.jpg" {
 		t.Fatalf("boris add: %+v", bm)
 	}
-	if p := listPoster(t, boris, "en"); p != "/interstellar.jpg" {
+	if p := libraryPoster(t, boris, "en"); p != "/interstellar.jpg" {
 		t.Fatalf("boris list: %q", p)
 	}
 }
@@ -180,34 +180,34 @@ func TestPosterBackToDefault(t *testing.T) {
 	}
 }
 
-func TestPosterChoiceOnlyWhileInTheList(t *testing.T) {
+func TestPosterChoiceOnlyWhileInTheLibrary(t *testing.T) {
 	_, _, user := movieEnv(t)
 	m := addEN(t, user, 157336)
 	setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
 
-	resp := user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil)
+	resp := user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil)
 	expectStatus(t, resp, http.StatusOK)
 	var removed entryBody
 	decode(t, resp, &removed)
-	// Out of the list: default poster, no change or picker possible.
+	// Out of the library: default poster, no change or picker possible.
 	if d := details(t, user, 157336, "en"); d.PosterPath != "/interstellar.jpg" || d.PosterCustom {
 		t.Fatalf("removed: %+v", d)
 	}
 	if r := searchLocal(t, user, "interstellar", "en"); len(r) != 1 || r[0].PosterPath != "/interstellar.jpg" {
 		t.Fatalf("search after remove: %+v", r)
 	}
-	expectError(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=en", m.ID), map[string]any{"path": nil}),
-		http.StatusNotFound, "not_in_list")
-	expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID), nil),
-		http.StatusNotFound, "not_in_list")
+	expectError(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=en", m.ID), map[string]any{"path": nil}),
+		http.StatusNotFound, "not_in_library")
+	expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/library/%s/posters?lang=en", m.ID), nil),
+		http.StatusNotFound, "not_in_library")
 
 	// Undo of the removal brings the poster back.
-	expectStatus(t, user.do(t, http.MethodPost, fmt.Sprintf("/api/list/%s/restore", m.ID), removed), http.StatusCreated)
+	expectStatus(t, user.do(t, http.MethodPost, fmt.Sprintf("/api/library/%s/restore", m.ID), removed), http.StatusCreated)
 	if d := details(t, user, 157336, "en"); d.PosterPath != "/interstellar-en-2.jpg" || !d.PosterCustom {
 		t.Fatalf("restored: %+v", d)
 	}
 	// So does adding the movie again.
-	expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil), http.StatusOK)
+	expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil), http.StatusOK)
 	if again := addEN(t, user, 157336); again.PosterPath != "/interstellar-en-2.jpg" {
 		t.Fatalf("add again: %+v", again)
 	}
@@ -216,7 +216,7 @@ func TestPosterChoiceOnlyWhileInTheList(t *testing.T) {
 func TestPosterEndpointsErrors(t *testing.T) {
 	env, admin, user := movieEnv(t)
 	m := addEN(t, user, 157336)
-	path := fmt.Sprintf("/api/list/%s/poster", m.ID)
+	path := fmt.Sprintf("/api/library/%s/poster", m.ID)
 
 	bad := []map[string]any{
 		{"path": "a.jpg"},
@@ -259,23 +259,23 @@ func TestPosterEndpointsErrors(t *testing.T) {
 	setPoster(t, user, m.ID, "en", "/"+strings.Repeat("a", 100)+".jpg")
 	// A missing or unknown ?lang is not an error: the account's language is used (here none is saved: English).
 	for _, q := range []string{"", "?lang=de"} {
-		resp := user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters%s", m.ID, q), nil)
+		resp := user.do(t, http.MethodGet, fmt.Sprintf("/api/library/%s/posters%s", m.ID, q), nil)
 		expectStatus(t, resp, http.StatusOK)
 	}
 
 	// Someone else's movie, an unknown id and a guest.
 	boris := env.registerUser(t, "boris@example.com", newPassword())
-	expectError(t, boris.do(t, http.MethodPut, path+"?lang=en", map[string]any{"path": "/a.jpg"}), http.StatusNotFound, "not_in_list")
-	expectError(t, boris.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID), nil), http.StatusNotFound, "not_in_list")
-	expectError(t, user.do(t, http.MethodPut, "/api/list/999999/poster?lang=en", map[string]any{"path": nil}), http.StatusNotFound, "not_in_list")
+	expectError(t, boris.do(t, http.MethodPut, path+"?lang=en", map[string]any{"path": "/a.jpg"}), http.StatusNotFound, "not_in_library")
+	expectError(t, boris.do(t, http.MethodGet, fmt.Sprintf("/api/library/%s/posters?lang=en", m.ID), nil), http.StatusNotFound, "not_in_library")
+	expectError(t, user.do(t, http.MethodPut, "/api/library/999999/poster?lang=en", map[string]any{"path": nil}), http.StatusNotFound, "not_in_library")
 	guest := env.newClient()
-	expectError(t, guest.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID), nil), http.StatusUnauthorized, "unauthenticated")
+	expectError(t, guest.do(t, http.MethodGet, fmt.Sprintf("/api/library/%s/posters?lang=en", m.ID), nil), http.StatusUnauthorized, "unauthenticated")
 	expectError(t, guest.do(t, http.MethodPut, path+"?lang=en", map[string]any{"path": nil}), http.StatusUnauthorized, "unauthenticated")
 
 	// Picking a poster needs no TMDB key; listing the posters does.
 	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)
 	setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
-	expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID), nil), http.StatusConflict, "tmdb_key_missing")
+	expectError(t, user.do(t, http.MethodGet, fmt.Sprintf("/api/library/%s/posters?lang=en", m.ID), nil), http.StatusConflict, "tmdb_key_missing")
 }
 
 // The answer carries the own poster this write replaced (null: the default).

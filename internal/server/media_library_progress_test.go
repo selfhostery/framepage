@@ -11,9 +11,9 @@ import (
 	"framepage/internal/tmdb/tmdbfake"
 )
 
-// listProgressBody is the part of GET /api/list a client reads for Home's
+// libraryProgressBody is the part of GET /api/library a client reads for Home's
 // Continue watching: a movie's play in progress in Plex, a series' next episode.
-type listProgressBody struct {
+type libraryProgressBody struct {
 	Items []struct {
 		ID             string           `json:"id"`
 		ServerProgress *json.RawMessage `json:"serverProgress"`
@@ -27,12 +27,12 @@ type listProgressBody struct {
 	} `json:"items"`
 }
 
-func listProgress(t *testing.T, c *client, query string) (listProgressBody, []map[string]json.RawMessage) {
+func libraryProgress(t *testing.T, c *client, query string) (libraryProgressBody, []map[string]json.RawMessage) {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/list?"+query, nil)
+	resp := c.do(t, http.MethodGet, "/api/library?"+query, nil)
 	expectStatus(t, resp, http.StatusOK)
 	raw := readMediaBody(t, resp)
-	var b listProgressBody
+	var b libraryProgressBody
 	if err := json.Unmarshal(raw, &b); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func listProgress(t *testing.T, c *client, query string) (listProgressBody, []ma
 // titanID is Attack on Titan in the fake TMDB: one episode, ended.
 const titanID = 1429
 
-func ids(b listProgressBody) []string {
+func ids(b libraryProgressBody) []string {
 	out := make([]string, len(b.Items))
 	for i, it := range b.Items {
 		out[i] = it.ID
@@ -57,18 +57,18 @@ func ids(b listProgressBody) []string {
 	return out
 }
 
-func TestMyListSortsByLastActivity(t *testing.T) {
+func TestLibrarySortsByLastActivity(t *testing.T) {
 	env, _, anna, boris := serverEnv(t)
 	step := func() { env.advance(time.Minute) }
-	addToList(t, anna, arrivalID, "watching", http.StatusCreated)
+	addToLibrary(t, anna, arrivalID, "watching", http.StatusCreated)
 	step()
-	addToList(t, anna, inceptionID, "watching", http.StatusCreated)
+	addToLibrary(t, anna, inceptionID, "watching", http.StatusCreated)
 	step()
-	addToList(t, anna, recallID, "watching", http.StatusCreated)
+	addToLibrary(t, anna, recallID, "watching", http.StatusCreated)
 	step()
 	order := func(query string, want ...string) {
 		t.Helper()
-		b, _ := listProgress(t, anna, query)
+		b, _ := libraryProgress(t, anna, query)
 		if got := ids(b); strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Fatalf("%s: %v, want %v", query, got, want)
 		}
@@ -104,7 +104,7 @@ func TestMyListSortsByLastActivity(t *testing.T) {
 
 	// A series: ticking an episode moves it to the top.
 	for _, id := range []int{severanceID, titanID} {
-		resp := anna.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": seriesPid(id), "status": "watching"})
+		resp := anna.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": seriesPid(id), "status": "watching"})
 		expectStatus(t, resp, http.StatusCreated)
 		step()
 	}
@@ -114,20 +114,20 @@ func TestMyListSortsByLastActivity(t *testing.T) {
 	order("type=series&sort=activity", seriesPid(severanceID), seriesPid(titanID))
 
 	// Someone else's actions don't count.
-	addToList(t, boris, arrivalID, "watching", http.StatusCreated)
+	addToLibrary(t, boris, arrivalID, "watching", http.StatusCreated)
 	step()
 	patchEntry(t, boris, arrival, map[string]any{"rating": 3}, http.StatusOK)
 	order("sort=activity", inception, recall, arrival)
 }
 
-func TestMyListCarriesPlexProgressOfMovies(t *testing.T) {
+func TestLibraryCarriesPlexProgressOfMovies(t *testing.T) {
 	env, _, anna, boris := serverEnv(t)
-	addToList(t, anna, recallID, "watching", http.StatusCreated)
-	addToList(t, anna, arrivalID, "watching", http.StatusCreated)
-	addToList(t, boris, recallID, "watching", http.StatusCreated)
+	addToLibrary(t, anna, recallID, "watching", http.StatusCreated)
+	addToLibrary(t, anna, arrivalID, "watching", http.StatusCreated)
+	addToLibrary(t, boris, recallID, "watching", http.StatusCreated)
 
 	// Nothing in progress yet: every movie says null, not a missing field.
-	_, items := listProgress(t, anna, "status=watching")
+	_, items := libraryProgress(t, anna, "status=watching")
 	if len(items) != 2 {
 		t.Fatalf("items: %d", len(items))
 	}
@@ -142,7 +142,7 @@ func TestMyListCarriesPlexProgressOfMovies(t *testing.T) {
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, played.Add(time.Hour)) // finished: no progress
 	env.syncNow(t, anna)
 
-	b, _ := listProgress(t, anna, "status=watching")
+	b, _ := libraryProgress(t, anna, "status=watching")
 	got := map[string]*json.RawMessage{}
 	for _, it := range b.Items {
 		got[it.ID] = it.ServerProgress
@@ -174,15 +174,15 @@ func TestMyListCarriesPlexProgressOfMovies(t *testing.T) {
 		t.Fatalf("the movie's page: %+v", m.ServerProgress)
 	}
 
-	// Boris has the same movie in his list: Anna's Plex is not his.
-	if b, _ := listProgress(t, boris, "status=watching"); len(b.Items) != 1 || b.Items[0].ServerProgress != nil {
+	// Boris has the same movie in his library: Anna's Plex is not his.
+	if b, _ := libraryProgress(t, boris, "status=watching"); len(b.Items) != 1 || b.Items[0].ServerProgress != nil {
 		t.Fatalf("someone else's progress: %+v", b.Items)
 	}
 
 	// A series item has its progress (with the next episode) and no serverProgress.
-	resp := anna.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": seriesPid(severanceID), "status": "watching"})
+	resp := anna.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": seriesPid(severanceID), "status": "watching"})
 	expectStatus(t, resp, http.StatusCreated)
-	sb, sitems := listProgress(t, anna, "type=series&status=watching")
+	sb, sitems := libraryProgress(t, anna, "type=series&status=watching")
 	if len(sb.Items) != 1 || sb.Items[0].Progress == nil || sb.Items[0].Progress.UpNext == nil ||
 		sb.Items[0].Progress.UpNext.Season != 1 || sb.Items[0].Progress.UpNext.Episode != 1 || sb.Items[0].Progress.UpNext.Name == nil {
 		t.Fatalf("the series' next episode: %+v", sb.Items)
@@ -191,16 +191,16 @@ func TestMyListCarriesPlexProgressOfMovies(t *testing.T) {
 		t.Fatalf("a series item carries serverProgress: %v", sitems[0])
 	}
 
-	// The list reads only the database.
+	// The library reads only the database.
 	env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
-		t.Errorf("the list asked Plex: %s %s", r.Method, r.URL.Path)
+		t.Errorf("the library asked Plex: %s %s", r.Method, r.URL.Path)
 		return false
 	})
 	defer env.setPlexHook(nil)
 	before := tmdbfake.Requests.Load()
-	listProgress(t, anna, "status=watching")
-	listProgress(t, anna, "type=series&status=watching")
+	libraryProgress(t, anna, "status=watching")
+	libraryProgress(t, anna, "type=series&status=watching")
 	if n := tmdbfake.Requests.Load() - before; n != 0 {
-		t.Errorf("the list asked TMDB %d times", n)
+		t.Errorf("the library asked TMDB %d times", n)
 	}
 }

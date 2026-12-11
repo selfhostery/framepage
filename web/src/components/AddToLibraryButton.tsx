@@ -6,14 +6,14 @@ import { STATUS_TEXT } from '../lib/status'
 import { Button } from './ui/Button'
 
 /**
- * Split button "Add to my list ▾": the main part adds with the default status
+ * Split button "Add to library ▾": the main part adds with the default status
  * (Plan to watch); ▾ opens a menu to pick another status. The menu can be
  * controlled by the parent; otherwise it handles Escape itself. The menu follows
  * the menu-button keyboard pattern: Enter, Space or ↓ on ▾ open it with the first
  * item focused (↑: the last), ↑ ↓ move (wrapping), Home/End jump, Tab closes, and
  * when the menu closes with the focus inside it, the focus goes back to ▾.
  */
-export function AddToListButton<S extends Status>({
+export function AddToLibraryButton<S extends Status>({
   onAdd,
   statuses = MOVIE_STATUSES as S[],
   menuOpen: controlledOpen,
@@ -116,12 +116,12 @@ export function AddToListButton<S extends Status>({
   return (
     <div ref={ref} className="relative inline-flex">
       <Button type="button" onClick={() => add(statuses[0]!)} className="rounded-r-none">
-        {t('addToList.addToList')}
+        {t('addToLibrary.addToLibrary')}
       </Button>
       <Button
         ref={toggle}
         type="button"
-        aria-label={t('addToList.chooseStatus')}
+        aria-label={t('addToLibrary.chooseStatus')}
         aria-haspopup="menu"
         aria-expanded={open}
         onFocus={() => (focusInside.current = false)}
@@ -141,7 +141,7 @@ export function AddToListButton<S extends Status>({
           role="menu"
           onFocus={() => (focusInside.current = true)}
           onKeyDown={onMenuKey}
-          aria-label={t('addToList.chooseStatus')}
+          aria-label={t('addToLibrary.chooseStatus')}
           className={`absolute left-0 z-10 min-w-full ${menuBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5'} rounded-xl border border-line bg-surface p-1.5 shadow-xl`}
         >
           {statuses.map((s) => (
@@ -154,7 +154,7 @@ export function AddToListButton<S extends Status>({
               className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-text/5 active:bg-text/[0.07]"
             >
               {t(STATUS_TEXT[s as Status])}
-              {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('addToList.default')}</span>}
+              {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('addToLibrary.default')}</span>}
             </button>
           ))}
         </div>

@@ -2,7 +2,7 @@ package io.github.selfhostery.framepage.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The filters of a list, as the API names them (`GET /api/list`). */
+/** The filters of a list, as the API names them (`GET /api/library`). */
 data class MovieFilters(
     val status: String = "all",
     val category: String = "all",
@@ -55,7 +55,7 @@ abstract class ListViewModel<L : ListCounts>(
     protected val session: SessionRepository,
     protected val network: NetworkMonitor,
     protected val language: AppLanguage,
-    listChanges: ListChanges,
+    libraryChanges: LibraryChanges,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ListState<L>())
     val state: StateFlow<ListState<L>> = _state.asStateFlow()
@@ -67,7 +67,7 @@ abstract class ListViewModel<L : ListCounts>(
             session.state.map { it.generation }.distinctUntilChanged().drop(1).collect { load() }
         }
         // A title added, changed or removed on its page or in Search: the list follows, without a spinner.
-        viewModelScope.launch { listChanges.changes.collect { load(quiet = true) } }
+        viewModelScope.launch { libraryChanges.changes.collect { load(quiet = true) } }
     }
 
     /** The subclass calls it once its own fields are set. */
@@ -160,8 +160,8 @@ class MoviesViewModel(
     session: SessionRepository,
     network: NetworkMonitor,
     language: AppLanguage,
-    listChanges: ListChanges,
-) : ListViewModel<MovieList>(api, session, network, language, listChanges) {
+    libraryChanges: LibraryChanges,
+) : ListViewModel<MovieList>(api, session, network, language, libraryChanges) {
     init {
         start()
     }

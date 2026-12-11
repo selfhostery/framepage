@@ -59,7 +59,7 @@ function FranchiseView({ f }: { f: Franchise }) {
   const meta = [
     t('franchise.movies', { count: f.counts.parts }),
     years,
-    f.counts.inList > 0 ? t('franchise.myList', { inList: f.counts.inList, completed: f.counts.completed }) : null,
+    f.counts.inLibrary > 0 ? t('franchise.inLibrary', { inLibrary: f.counts.inLibrary, completed: f.counts.completed }) : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -104,7 +104,7 @@ function Part({ part: p }: { part: FranchisePart }) {
         {p.originalTitle !== p.title && <span className="text-[13px] leading-snug text-muted">{p.originalTitle}</span>}
       </span>
       <span className="col-start-2 justify-self-start sm:col-start-auto">
-        {p.entry ? <StatusChip status={p.entry.status} /> : <span className="text-[13px] text-muted">{t('franchise.notOnList')}</span>}
+        {p.entry ? <StatusChip status={p.entry.status} /> : <span className="text-[13px] text-muted">{t('franchise.notInLibrary')}</span>}
       </span>
     </Link>
   )

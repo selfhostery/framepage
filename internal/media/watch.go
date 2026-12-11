@@ -20,7 +20,7 @@ import (
 // the watch history (watch_events). The hourly check reads again the items
 // whose stored state still has a rating or a progress, since a removed
 // rating or an unmarked play leaves no time the poll could ask by. Nothing
-// here changes a user's list. Tokens are opened only to ask.
+// here changes a user's library. Tokens are opened only to ask.
 
 // DefaultPollEvery is how often the loop polls each account.
 const DefaultPollEvery = 5 * time.Minute

@@ -37,9 +37,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
 class MovieTest : AppTestBase() {
-    private fun patches() = fake.requests.filter { it.method == "PATCH" && it.url.encodedPath == "/api/list/m1" }
+    private fun patches() = fake.requests.filter { it.method == "PATCH" && it.url.encodedPath == "/api/library/m1" }
 
-    /** Arrival, in the list as Watched and rated 9, opened from Library. */
+    /** Arrival, in the library as Watched and rated 9, opened from Library. */
     private fun openArrival(status: String = "completed", rating: Double? = 9.0) {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, status, rating = rating, addedOrder = 1)
@@ -50,15 +50,15 @@ class MovieTest : AppTestBase() {
         waitForText("Mine")
     }
 
-    /** A movie of the catalog that is not in the list, opened from Search. */
-    private fun openNotInList() {
+    /** A movie of the catalog that is not in the library, opened from Search. */
+    private fun openNotInLibrary() {
         val anna = fake.addAccount("anna@example.com")
         fake.catalog += Title("m1", "Arrival", 2016)
         launchSignedIn(anna)
         tab("Search").performClick()
         compose.onNodeWithContentDescription("Search movies and series").performTextInput("Arriv")
         waitForText("Arrival").performClick()
-        waitForText("This movie isn’t in your list.")
+        waitForText("This movie isn’t in your library.")
     }
 
     private fun stars() = compose.onNodeWithContentDescription("My rating").also { it.performScrollTo() }
@@ -112,29 +112,29 @@ class MovieTest : AppTestBase() {
     fun removeWithUndo() {
         openArrival()
         statusButton("Watched").performClick()
-        waitForText("Remove from my list")
-        compose.onNode(hasText("Remove from my list")).performClick()
-        waitForText("This movie isn’t in your list.")
-        waitForText("“Arrival” removed from your list")
+        waitForText("Remove from library")
+        compose.onNode(hasText("Remove from library")).performClick()
+        waitForText("This movie isn’t in your library.")
+        waitForText("“Arrival” removed from your library")
         assertTrue(fake.movies.none { it.id == "m1" })
         node("Undo").performClick()
         waitForDescription("Status: Watched. Change")
         val restored = fake.movies.first { it.id == "m1" }
         assertEquals("completed", restored.status)
         assertEquals(9.0, restored.rating)
-        assertEquals("""{"status":"completed","rating":9.0,"addedAt":"2026-11-29T14:20:07Z"}""", fake.lastRequest("/api/list/m1/restore")!!.body!!.utf8())
+        assertEquals("""{"status":"completed","rating":9.0,"addedAt":"2026-11-29T14:20:07Z"}""", fake.lastRequest("/api/library/m1/restore")!!.body!!.utf8())
     }
 
     @Test
     fun removeFromTheMenuAndUndoAfterLeavingThePage() {
         openArrival()
         compose.onNodeWithContentDescription("More options").performClick()
-        waitForText("Remove from my list").performClick()
-        waitForText("“Arrival” removed from your list")
+        waitForText("Remove from library").performClick()
+        waitForText("“Arrival” removed from your library")
         compose.onNodeWithContentDescription("Back").performClick()
         waitForDescription("Past Lives", substring = true)
         node("Undo").performClick()
-        waitFor("the movie back in the list", 5_000) { fake.movies.any { it.id == "m1" } }
+        waitFor("the movie back in the library", 5_000) { fake.movies.any { it.id == "m1" } }
         waitForDescription("Arrival, 2016", substring = true)
     }
 
@@ -215,7 +215,7 @@ class MovieTest : AppTestBase() {
     @Test
     fun plexBlocksForAMovieNotInTheList() {
         fake.details["m1"] = FakeFramepage.plexDetails()
-        openNotInList()
+        openNotInLibrary()
         waitForDescription("Your rating in Plex: 8 (Example Home)")
         waitForText("In Plex: 42% · stopped at 1:11:00 of 2:49:00")
         waitForText("Watched March 12, 2025 on Example Home · 3 times")
@@ -223,8 +223,8 @@ class MovieTest : AppTestBase() {
 
     @Test
     fun acceptASuggestionToAdd() {
-        fake.suggestions += FakeSuggestion(12, "m1", "list", status = "completed")
-        openNotInList()
+        fake.suggestions += FakeSuggestion(12, "m1", "library", status = "completed")
+        openNotInLibrary()
         waitForText("You watched it on Example Home. Add it as Watched?")
         node("Accept").performScrollTo().performClick()
         waitForText("Accepted.")
@@ -267,11 +267,11 @@ class MovieTest : AppTestBase() {
 
     @Test
     fun addFromThePage() {
-        openNotInList()
-        node("Add to my list").performClick()
+        openNotInLibrary()
+        node("Add to library").performClick()
         choose("Plan to watch")
         waitForDescription("Status: Plan to watch. Change")
-        waitForText("“Arrival” added to your list: Plan to watch")
+        waitForText("“Arrival” added to your library: Plan to watch")
         assertEquals("planning", fake.movies.first { it.id == "m1" }.status)
     }
 

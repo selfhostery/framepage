@@ -2,7 +2,7 @@ package io.github.selfhostery.framepage.ui
 
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.MovieList
-import io.github.selfhostery.framepage.data.api.MovieListItem
+import io.github.selfhostery.framepage.data.api.MovieLibraryItem
 import io.github.selfhostery.framepage.data.api.Entry
 import io.github.selfhostery.framepage.data.api.SeriesList
 import io.github.selfhostery.framepage.data.api.User
@@ -57,7 +57,7 @@ class HomeAndTrackingUnitTest {
     }
 
     private fun movies(total: Int, watching: Int) = MovieList(
-        items = (1..watching).map { MovieListItem("m$it", "Movie $it", entry = Entry("watching")) },
+        items = (1..watching).map { MovieLibraryItem("m$it", "Movie $it", entry = Entry("watching")) },
         total = total,
         hasServers = false,
         counts = emptyMap(),
@@ -94,7 +94,7 @@ class HomeAndTrackingUnitTest {
         fake.movies += FakeFramepage.sampleMovies()
         FakeFramepage.addSampleSeries(fake)
         signIn(listOf("movie"))
-        val vm = HomeViewModel(c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks, c.messages)
+        val vm = HomeViewModel(c.api, c.session, c.network, c.language, c.libraryChanges, c.episodeMarks, c.messages)
         awaitUntil { vm.state.value.movies?.list != null }
         assertNull(vm.state.value.series)
         assertEquals(listOf("Oppenheimer"), vm.state.value.movies!!.list!!.items.map { it.title })
@@ -145,7 +145,7 @@ class HomeAndTrackingUnitTest {
         val anna = signIn()
         fake.movies += FakeFramepage.sampleMovies()
         FakeFramepage.addSampleSeries(fake)
-        val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges)
+        val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges)
         vm.setQuery("ar")
         awaitUntil { vm.state.value.catalog?.any { it.title == "Dark" } == true }
         vm.setType("series")

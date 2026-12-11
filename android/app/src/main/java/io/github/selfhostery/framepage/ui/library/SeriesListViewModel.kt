@@ -1,11 +1,11 @@
 package io.github.selfhostery.framepage.ui.library
 
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.FramepageApi
 import io.github.selfhostery.framepage.data.api.SeriesList
-import io.github.selfhostery.framepage.data.api.SeriesListItem
+import io.github.selfhostery.framepage.data.api.SeriesLibraryItem
 import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.platform.AppLanguage
 import io.github.selfhostery.framepage.ui.series.EpisodeMarks
@@ -20,9 +20,9 @@ class SeriesListViewModel(
     session: SessionRepository,
     network: NetworkMonitor,
     language: AppLanguage,
-    listChanges: ListChanges,
+    libraryChanges: LibraryChanges,
     private val marks: EpisodeMarks,
-) : ListViewModel<SeriesList>(api, session, network, language, listChanges) {
+) : ListViewModel<SeriesList>(api, session, network, language, libraryChanges) {
     private val _marking = MutableStateFlow<Set<String>>(emptySet())
 
     /** The series whose next episode is being marked: their tick waits for the answer. */
@@ -36,7 +36,7 @@ class SeriesListViewModel(
         server.seriesList(status = f.status, category = f.category, onServer = f.server, sort = f.sort, lang = lang)
 
     /** The row shows the next episode at once; the list then follows the server (a status filter may drop it). */
-    fun markNext(item: SeriesListItem) {
+    fun markNext(item: SeriesLibraryItem) {
         val next = item.progress.upNext ?: return
         if (item.id in _marking.value) return
         _marking.update { it + item.id }

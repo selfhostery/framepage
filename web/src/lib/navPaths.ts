@@ -3,7 +3,7 @@ export function isHomePath(path: string) {
   return path === '/'
 }
 
-/** The pages of the Movies section: my list (/movies), a movie, a person, a franchise. */
+/** The pages of the Movies section: my movies (/movies), a movie, a person, a franchise. */
 export function isLibraryPath(path: string) {
   return /^\/(movies|people|franchises)(\/|$)/.test(path)
 }

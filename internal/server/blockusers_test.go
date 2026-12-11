@@ -23,7 +23,7 @@ func userRow(t *testing.T, admin *client, id int64) adminUserBody {
 			return u
 		}
 	}
-	t.Fatalf("user %d is not in the list", id)
+	t.Fatalf("user %d is not in the library", id)
 	return adminUserBody{}
 }
 
@@ -35,7 +35,7 @@ func TestBlockingClosesSessionsAndKeepsData(t *testing.T) {
 	other := env.newClient()
 	expectStatus(t, other.login(t, "anna@example.com", pw), http.StatusOK)
 	withMovieKey(t, admin)
-	addToList(t, anna, 157336, "planning", http.StatusCreated)
+	addToLibrary(t, anna, 157336, "planning", http.StatusCreated)
 
 	if row := userRow(t, admin, id); row.BlockedAt != nil {
 		t.Fatalf("not blocked yet: %+v", row)
@@ -72,8 +72,8 @@ func TestBlockingClosesSessionsAndKeepsData(t *testing.T) {
 	back := env.newClient()
 	expectStatus(t, back.login(t, "anna@example.com", pw), http.StatusOK)
 	var n int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM list_entries WHERE user_id = ?`, id).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("list entries: %d, %v", n, err)
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM library_entries WHERE user_id = ?`, id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("library entries: %d, %v", n, err)
 	}
 	// Unblocking an account that isn't blocked is fine too.
 	expectStatus(t, admin.do(t, http.MethodPost, userURL(id, "unblock"), nil), http.StatusNoContent)

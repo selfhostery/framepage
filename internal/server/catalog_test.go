@@ -42,7 +42,7 @@ type movieBody struct {
 	Entry            *entryBody  `json:"entry"`
 }
 
-// st is the status in the user's entry, "" when the movie is not in their list.
+// st is the status in the user's entry, "" when the movie is not in their library.
 func (m movieBody) st() string {
 	if m.Entry == nil {
 		return ""
@@ -95,18 +95,18 @@ func preview(t *testing.T, c *client, tmdbID, lang string) movieBody {
 	return m
 }
 
-func addToList(t *testing.T, c *client, tmdbID int, status string, want int) movieBody {
+func addToLibrary(t *testing.T, c *client, tmdbID int, status string, want int) movieBody {
 	t.Helper()
-	resp := c.do(t, http.MethodPost, "/api/list?lang=ru", map[string]any{"id": pidOf(tmdbID), "status": status})
+	resp := c.do(t, http.MethodPost, "/api/library?lang=ru", map[string]any{"id": pidOf(tmdbID), "status": status})
 	expectStatus(t, resp, want)
 	var m movieBody
 	decode(t, resp, &m)
 	return m
 }
 
-func myList(t *testing.T, c *client, lang string) []movieBody {
+func inLibrary(t *testing.T, c *client, lang string) []movieBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/list?lang="+lang, nil)
+	resp := c.do(t, http.MethodGet, "/api/library?lang="+lang, nil)
 	expectStatus(t, resp, http.StatusOK)
 	var body struct {
 		Items []movieBody `json:"items"`
@@ -163,11 +163,11 @@ func TestMovieEndpointsNeedSignIn(t *testing.T) {
 	env.setupAdmin(t)
 	guest := env.newClient()
 	for _, p := range []string{
-		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/" + pidOf(157336), "/api/movies/" + pidOf(157336) + "/credits", "/api/movies/" + pidOf(157336) + "/videos", "/api/videos/enTrailer01/thumb", "/api/list", "/api/images/w92/a.jpg",
+		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/" + pidOf(157336), "/api/movies/" + pidOf(157336) + "/credits", "/api/movies/" + pidOf(157336) + "/videos", "/api/videos/enTrailer01/thumb", "/api/library", "/api/images/w92/a.jpg",
 	} {
 		expectError(t, guest.do(t, http.MethodGet, p, nil), http.StatusUnauthorized, "unauthenticated")
 	}
-	expectError(t, guest.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning"}),
+	expectError(t, guest.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}),
 		http.StatusUnauthorized, "unauthenticated")
 }
 
@@ -178,12 +178,12 @@ func TestWithoutTMDBKeyOnlyTheCatalogWorks(t *testing.T) {
 		t.Fatalf("no key: %+v", s)
 	}
 	expectError(t, admin.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusConflict, "tmdb_key_missing")
-	expectError(t, admin.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning"}),
+	expectError(t, admin.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}),
 		http.StatusConflict, "tmdb_key_missing")
 	if r := searchLocal(t, admin, "inter", "en"); len(r) != 0 {
 		t.Fatalf("empty catalog: %+v", r)
 	}
-	if l := myList(t, admin, "en"); len(l) != 0 {
+	if l := inLibrary(t, admin, "en"); len(l) != 0 {
 		t.Fatalf("empty list: %+v", l)
 	}
 }
@@ -223,12 +223,12 @@ func TestPreviewImportsIntoTheCatalog(t *testing.T) {
 		t.Fatalf("preview: %+v", p)
 	}
 	// Looking at a movie puts it in the shared catalog (in both languages),
-	// not in the user's list; opening it again doesn't call TMDB.
+	// not in the user's library; opening it again doesn't call TMDB.
 	if r := searchLocal(t, user, "унесенные", "ru"); len(r) != 1 || r[0].ID != p.ID || r[0].Entry != nil {
 		t.Fatalf("imported into the catalog: %+v", r)
 	}
-	if l := myList(t, user, "en"); len(l) != 0 {
-		t.Fatalf("a preview must not touch the list: %+v", l)
+	if l := inLibrary(t, user, "en"); len(l) != 0 {
+		t.Fatalf("a preview must not touch the library: %+v", l)
 	}
 	before := tmdbfake.Requests.Load()
 	if again := preview(t, user, "129", "ru"); again.ID != p.ID || again.Title != "Унесённые призраками" || tmdbfake.Requests.Load() != before {
@@ -243,9 +243,9 @@ func TestPreviewImportsIntoTheCatalog(t *testing.T) {
 // Adding a movie that is already rated answers with the entry as it is, rating included.
 func TestAddingARatedMovieAgainShowsItsRating(t *testing.T) {
 	_, _, user := movieEnv(t)
-	m := addToList(t, user, 157336, "completed", http.StatusCreated)
+	m := addToLibrary(t, user, 157336, "completed", http.StatusCreated)
 	patchEntry(t, user, m.ID, map[string]any{"rating": 8.5}, http.StatusOK)
-	again := addToList(t, user, 157336, "planning", http.StatusOK)
+	again := addToLibrary(t, user, 157336, "planning", http.StatusOK)
 	if again.Entry == nil || again.st() != "completed" || again.Entry.Rating == nil || *again.Entry.Rating != 8.5 {
 		t.Fatalf("re-add: %+v", again)
 	}
@@ -253,12 +253,12 @@ func TestAddingARatedMovieAgainShowsItsRating(t *testing.T) {
 
 func TestAddSavesToCatalogInBothLanguages(t *testing.T) {
 	_, _, user := movieEnv(t)
-	m := addToList(t, user, 157336, "planning", http.StatusCreated)
+	m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 	if m.ID == "" || m.Title != "Интерстеллар" || m.Entry == nil || m.st() != "planning" || m.Entry.AddedAt.IsZero() || m.Entry.Rating != nil {
 		t.Fatalf("added: %+v", m)
 	}
 	// Adding again keeps the entry as it was.
-	again := addToList(t, user, 157336, "completed", http.StatusOK)
+	again := addToLibrary(t, user, 157336, "completed", http.StatusOK)
 	if again.st() != "planning" || again.ID != m.ID {
 		t.Fatalf("re-add: %+v", again)
 	}
@@ -276,7 +276,7 @@ func TestAddSavesToCatalogInBothLanguages(t *testing.T) {
 	if r := searchLocal(t, user, "", "en"); len(r) != 0 {
 		t.Fatalf("empty query: %+v", r)
 	}
-	// TMDB results show it is already in the list.
+	// TMDB results show it is already in the library.
 	s := searchTMDB(t, user, "inter", "en")
 	if len(s.Results) != 1 || s.Results[0].ID != m.ID || s.Results[0].st() != "planning" {
 		t.Fatalf("tmdb marks: %+v", s)
@@ -293,22 +293,22 @@ func TestAddSavesToCatalogInBothLanguages(t *testing.T) {
 		t.Fatalf("catalog preview: %+v", p)
 	}
 
-	// My list, in the language asked for.
-	list := myList(t, user, "en")
+	// My library, in the language asked for.
+	list := inLibrary(t, user, "en")
 	if len(list) != 1 || list[0].Title != "Interstellar" || list[0].st() != "planning" || list[0].Overview != "" {
-		t.Fatalf("list: %+v", list)
+		t.Fatalf("library: %+v", list)
 	}
 }
 
-func TestListIsNewestFirst(t *testing.T) {
+func TestLibraryIsNewestFirst(t *testing.T) {
 	env, _, user := movieEnv(t)
-	addToList(t, user, 27205, "completed", http.StatusCreated)
+	addToLibrary(t, user, 27205, "completed", http.StatusCreated)
 	env.advance(time.Minute)
-	addToList(t, user, 129, "dropped", http.StatusCreated)
+	addToLibrary(t, user, 129, "dropped", http.StatusCreated)
 	env.advance(time.Hour)
-	addToList(t, user, 329865, "planning", http.StatusCreated)
+	addToLibrary(t, user, 329865, "planning", http.StatusCreated)
 	var ids []string
-	for _, m := range myList(t, user, "en") {
+	for _, m := range inLibrary(t, user, "en") {
 		ids = append(ids, m.ID)
 	}
 	if len(ids) != 3 || ids[0] != pidOf(329865) || ids[1] != pidOf(129) || ids[2] != pidOf(27205) {
@@ -320,7 +320,7 @@ func TestListIsNewestFirst(t *testing.T) {
 // only, so an English interface showed "Зак Креггер" and a Russian poster.
 func TestLocalizedNamesAndPostersFollowTheLanguage(t *testing.T) {
 	_, _, user := movieEnv(t)
-	addToList(t, user, 129, "planning", http.StatusCreated) // added from a Russian interface (lang=ru)
+	addToLibrary(t, user, 129, "planning", http.StatusCreated) // added from a Russian interface (lang=ru)
 
 	for _, tc := range []struct{ lang, title, director, poster, backdrop string }{
 		{"en", "Spirited Away", "Hayao Miyazaki", "/spirited.jpg", "/spirited-bg.jpg"},
@@ -333,15 +333,15 @@ func TestLocalizedNamesAndPostersFollowTheLanguage(t *testing.T) {
 		if r := searchLocal(t, user, "spirited", tc.lang); len(r) != 1 || r[0].PosterPath != tc.poster {
 			t.Fatalf("%s search poster: %+v", tc.lang, r)
 		}
-		if l := myList(t, user, tc.lang); len(l) != 1 || l[0].PosterPath != tc.poster {
+		if l := inLibrary(t, user, tc.lang); len(l) != 1 || l[0].PosterPath != tc.poster {
 			t.Fatalf("%s list poster: %+v", tc.lang, l)
 		}
 	}
 }
 
-func TestCatalogIsSharedButListsArePrivate(t *testing.T) {
+func TestCatalogIsSharedButLibrariesArePrivate(t *testing.T) {
 	env, admin, anna := movieEnv(t)
-	addToList(t, anna, 27205, "completed", http.StatusCreated)
+	addToLibrary(t, anna, 27205, "completed", http.StatusCreated)
 
 	boris := env.registerUser(t, "boris@example.com", newPassword())
 	// Boris finds the movie in the shared catalog, without anyone's status.
@@ -355,9 +355,9 @@ func TestCatalogIsSharedButListsArePrivate(t *testing.T) {
 	if s := strings.ToLower(toJSON(t, raw)); strings.Contains(s, "anna") || strings.Contains(s, "user") {
 		t.Fatalf("search leaks who added the movie: %s", s)
 	}
-	// His list is empty; Anna's is not visible to him.
-	if l := myList(t, boris, "en"); len(l) != 0 {
-		t.Fatalf("boris list: %+v", l)
+	// His library is empty; Anna's is not visible to him.
+	if l := inLibrary(t, boris, "en"); len(l) != 0 {
+		t.Fatalf("boris library: %+v", l)
 	}
 	if p := preview(t, boris, "27205", "en"); p.Entry != nil {
 		t.Fatalf("boris preview shows Anna's status: %+v", p)
@@ -366,15 +366,15 @@ func TestCatalogIsSharedButListsArePrivate(t *testing.T) {
 	// Without a TMDB key, Boris can still add from the catalog...
 	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)
 	before := tmdbfake.Requests.Load()
-	m := addToList(t, boris, 27205, "planning", http.StatusCreated)
+	m := addToLibrary(t, boris, 27205, "planning", http.StatusCreated)
 	if m.st() != "planning" || tmdbfake.Requests.Load() != before {
 		t.Fatalf("add from the catalog without a key: %+v", m)
 	}
-	if l := myList(t, anna, "en"); len(l) != 1 || l[0].st() != "completed" {
-		t.Fatalf("anna's list changed: %+v", l)
+	if l := inLibrary(t, anna, "en"); len(l) != 1 || l[0].st() != "completed" {
+		t.Fatalf("anna's library changed: %+v", l)
 	}
 	// ...but not a movie that is only on TMDB.
-	expectError(t, boris.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(329865), "status": "planning"}),
+	expectError(t, boris.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(329865), "status": "planning"}),
 		http.StatusConflict, "tmdb_key_missing")
 }
 
@@ -389,32 +389,32 @@ func TestAddValidation(t *testing.T) {
 		{"id": "129", "status": "planning"},
 		{"id": strings.ToUpper(pidOf(157336)), "status": "planning"},
 	} {
-		expectError(t, user.do(t, http.MethodPost, "/api/list", body), http.StatusUnprocessableEntity, "validation_failed")
+		expectError(t, user.do(t, http.MethodPost, "/api/library", body), http.StatusUnprocessableEntity, "validation_failed")
 	}
-	e := expectError(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": "", "status": "x"}),
+	e := expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": "", "status": "x"}),
 		http.StatusUnprocessableEntity, "validation_failed")
 	if e.Fields["id"] != "required" || e.Fields["status"] != "invalid" {
 		t.Fatalf("fields = %v", e.Fields)
 	}
 	// No status is `required`, an unknown one stays `invalid`.
-	e = expectError(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336)}),
+	e = expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336)}),
 		http.StatusUnprocessableEntity, "validation_failed")
 	if e.Fields["status"] != "required" || len(e.Fields) != 1 {
 		t.Fatalf("fields = %v, want only status: required", e.Fields)
 	}
-	if e := expectError(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": "abc", "status": "planning"}),
+	if e := expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": "abc", "status": "planning"}),
 		http.StatusUnprocessableEntity, "validation_failed"); e.Fields["id"] != "invalid" {
 		t.Fatalf("fields = %v", e.Fields)
 	}
-	expectError(t, user.do(t, http.MethodPost, "/api/list", `{"id": "`+pidOf(157336)+`", "status": "planning", "lang": "en"}`),
+	expectError(t, user.do(t, http.MethodPost, "/api/library", `{"id": "`+pidOf(157336)+`", "status": "planning", "lang": "en"}`),
 		http.StatusBadRequest, "bad_request")
-	expectError(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(1), "status": "planning"}),
+	expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(1), "status": "planning"}),
 		http.StatusNotFound, "movie_not_found")
-	if l := myList(t, user, "en"); len(l) != 0 {
-		t.Fatalf("a refused add must not change the list: %+v", l)
+	if l := inLibrary(t, user, "en"); len(l) != 0 {
+		t.Fatalf("a refused add must not change the library: %+v", l)
 	}
 	// An unknown ?lang means the account's language, else English.
-	resp := user.do(t, http.MethodPost, "/api/list?lang=de", map[string]any{"id": pidOf(157336), "status": "planning"})
+	resp := user.do(t, http.MethodPost, "/api/library?lang=de", map[string]any{"id": pidOf(157336), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	var m movieBody
 	decode(t, resp, &m)
@@ -439,9 +439,9 @@ func TestTMDBTroubleIsReported(t *testing.T) {
 			storeKey(t, env, tc.key)
 			expectError(t, user.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil), tc.status, tc.code)
 			expectError(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), tc.status, tc.code)
-			expectError(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning"}), tc.status, tc.code)
-			if l := myList(t, user, "en"); len(l) != 0 {
-				t.Fatalf("a failed add must not change the list: %+v", l)
+			expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}), tc.status, tc.code)
+			if l := inLibrary(t, user, "en"); len(l) != 0 {
+				t.Fatalf("a failed add must not change the library: %+v", l)
 			}
 		})
 	}
@@ -530,7 +530,7 @@ func TestImageThatTMDBDoesNotHaveOrCannotServe(t *testing.T) {
 // The catalog is in the database: the movie is there for whoever asks the store.
 func TestAddedMovieIsInTheDatabase(t *testing.T) {
 	env, _, user := movieEnv(t)
-	m := addToList(t, user, 27205, "planning", http.StatusCreated)
+	m := addToLibrary(t, user, 27205, "planning", http.StatusCreated)
 	got, err := env.store.TitleByTMDB(context.Background(), store.TitleTypeMovie, 27205)
 	if err != nil || got.PublicID != m.ID || got.Text("ru").Title != "Начало" || got.Text("en").Title != "Inception" {
 		t.Fatalf("catalog row: %+v %v", got, err)
@@ -540,12 +540,12 @@ func TestAddedMovieIsInTheDatabase(t *testing.T) {
 func TestMovieByPublicID(t *testing.T) {
 	_, _, user := movieEnv(t)
 	imported := preview(t, user, "129", "en")
-	added := addToList(t, user, 129, "completed", http.StatusCreated)
+	added := addToLibrary(t, user, 129, "completed", http.StatusCreated)
 	if added.ID != imported.ID {
-		t.Fatalf("list item id = %q, want %q", added.ID, imported.ID)
+		t.Fatalf("library item id = %q, want %q", added.ID, imported.ID)
 	}
-	if l := myList(t, user, "en"); len(l) != 1 || l[0].ID != imported.ID {
-		t.Fatalf("list: %+v", l)
+	if l := inLibrary(t, user, "en"); len(l) != 1 || l[0].ID != imported.ID {
+		t.Fatalf("library: %+v", l)
 	}
 	if r := searchLocal(t, user, "spirited", "en"); len(r) != 1 || r[0].ID != imported.ID {
 		t.Fatalf("catalog search: %+v", r)
@@ -596,14 +596,14 @@ func TestMovieImportsByIDOnOpen(t *testing.T) {
 	if err != nil || got.TMDBID != 157336 {
 		t.Fatalf("catalog row: %+v %v", got, err)
 	}
-	if l := myList(t, user, "en"); len(l) != 0 {
-		t.Fatalf("opening must not touch the list: %+v", l)
+	if l := inLibrary(t, user, "en"); len(l) != 0 {
+		t.Fatalf("opening must not touch the library: %+v", l)
 	}
 	if again := searchTMDB(t, user, "interstellar", "en").Results[0]; again.ID != id {
 		t.Fatalf("search id after import: %+v", again)
 	}
 	// Adding by the id works for a movie not yet in the catalog, too.
-	added := addToList(t, user, 27205, "planning", http.StatusCreated)
+	added := addToLibrary(t, user, 27205, "planning", http.StatusCreated)
 	if added.ID != pidOf(27205) {
 		t.Fatalf("added id = %q", added.ID)
 	}
@@ -639,7 +639,7 @@ func readBody(t *testing.T, resp *http.Response) string {
 
 func TestAnswersHaveNoInternalIDs(t *testing.T) {
 	_, admin, user := movieEnv(t)
-	addToList(t, user, 129, "planning", http.StatusCreated)
+	addToLibrary(t, user, 129, "planning", http.StatusCreated)
 	id := pidOf(129)
 	for _, tc := range []struct {
 		c    *client
@@ -648,7 +648,7 @@ func TestAnswersHaveNoInternalIDs(t *testing.T) {
 	}{
 		{user, "/api/search?q=spirited", false},
 		{user, "/api/search/tmdb?q=spirited", false},
-		{user, "/api/list", false},
+		{user, "/api/library", false},
 		{user, "/api/movies/" + id, true},
 		{admin, "/api/admin/catalog", true},
 	} {
@@ -659,10 +659,10 @@ func TestAnswersHaveNoInternalIDs(t *testing.T) {
 			t.Errorf("%s: unexpected ids in %s", tc.path, body)
 		}
 	}
-	resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(27205), "status": "planning"})
+	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(27205), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	add := readBody(t, resp)
-	resp = user.do(t, http.MethodDelete, "/api/list/"+id, nil)
+	resp = user.do(t, http.MethodDelete, "/api/library/"+id, nil)
 	expectStatus(t, resp, http.StatusOK)
 	del := readBody(t, resp)
 	if strings.Contains(add+del, "titleId") || strings.Contains(add, "tmdbId") {

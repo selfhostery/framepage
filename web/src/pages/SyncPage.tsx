@@ -685,7 +685,7 @@ const Row = memo(function Row({
 
 function rowNotes(t: TFunction, date: Intl.DateTimeFormat, row: SuggestionRow): string[] {
   const out: string[] = []
-  if (row.kind === 'list') {
+  if (row.kind === 'library') {
     if (row.removedAt && row.current.status === null) out.push(t('sync.noteRemoved', { date: date.format(new Date(row.removedAt)) }))
     if (row.title.type === 'series' && !row.episodes?.length) out.push(t('sync.noteStarted'))
     if (row.group === 'episodes' && row.status === 'completed' && row.current.status !== 'completed') out.push(t('sync.noteAllTicked'))
@@ -754,7 +754,7 @@ function Change({ row }: { row: SuggestionRow }) {
   return (
     <span className={line}>
       {from === null ? (
-        <span className="rounded-md bg-raised px-2 py-0.5 text-xs font-bold text-muted">{t('sync.notInList')}</span>
+        <span className="rounded-md bg-raised px-2 py-0.5 text-xs font-bold text-muted">{t('sync.notInLibrary')}</span>
       ) : (
         <StatusChip status={from} />
       )}

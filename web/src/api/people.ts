@@ -38,8 +38,8 @@ export interface PersonPage {
   /** For the links to TMDB and IMDb; not an id to use with the API. */
   tmdbId: number
   imdbId: string | null
-  /** How many of the person's movies are on the user's list, and how many of those are completed. */
-  myList: { total: number; completed: number }
+  /** How many of the person's movies are in the user's library, and how many of those are completed. */
+  inLibrary: { total: number; completed: number }
   filmography: FilmographyGroup[]
 }
 

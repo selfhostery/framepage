@@ -2,12 +2,12 @@
 
 > **Status: built.** The endpoint and the six tools work (code: `internal/mcptools` and `internal/server/mcp.go`), and tokens are made on the **Access tokens** screen in Settings (`web/src/components/TokensSection.tsx`).
 
-Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own list** on your server: "what are my highest-rated movies?", "add Arrival to my list", "I watched Dune, 8 out of 10".
+Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own library** on your server: "what are my highest-rated movies?", "add Arrival to my library", "I watched Dune, 8 out of 10".
 
 ## Principles
 
-- **The same rules as the web app.** MCP is one more client of the same server. Its tools call the same service (`internal/catalog`) as the HTTP handlers, so every rule — private lists, the shared catalog, *a movie you plan to watch has no rating* — holds without being written twice.
-- **Your account, nothing more.** An assistant acts as the user whose token it holds: their list only. There are no administrator tools, and an administrator's token is no stronger than anyone else's.
+- **The same rules as the web app.** MCP is one more client of the same server. Its tools call the same service (`internal/catalog`) as the HTTP handlers, so every rule — private libraries, the shared catalog, *a movie you plan to watch has no rating* — holds without being written twice.
+- **Your account, nothing more.** An assistant acts as the user whose token it holds: their library only. There are no administrator tools, and an administrator's token is no stronger than anyone else's.
 - **Built in.** The MCP endpoint is part of the Framepage server: nothing extra to run or host.
 - **Fast.** Like the web app, a tool reads the local database. TMDB is called only where the web app would call it too: searching, and the first time a movie the catalog doesn't have is opened.
 
@@ -30,7 +30,7 @@ An assistant signs in with a **personal access token** that the user creates in 
 - **Shown once.** The token is shown only right after it is created; the server keeps only its SHA-256 (like session tokens). A lost token is deleted and a new one made.
 - **Format:** `fpat_` + 43 characters (32 random bytes, base64url), e.g. `fpat_3q2-…`. The prefix tells people and secret scanners what it is.
 - **Name** (required, up to 100 characters), so the user knows which assistant has which token: "Claude Code on the laptop".
-- **Permissions (scopes):** `read` — search, movie details, my list; `write` — also add, change and remove entries in my list. A token has `read`, or `read` and `write`.
+- **Permissions (scopes):** `read` — search, movie details, library; `write` — also add, change and remove entries in my library. A token has `read`, or `read` and `write`.
 - **Expiry:** 30 days, 90 days (the default), a year, or never. An expired token stops working and stays listed as expired until deleted.
 - **Last used:** the list shows when each token was last used (updated at most once an hour, so using a token doesn't write to the database on every request).
 - **Revoke:** deleting a token stops it at once.
@@ -46,54 +46,54 @@ Endpoints (built; in `api/openapi.yaml`), all for the signed-in user only:
 | `POST /api/me/tokens` `{name, scopes, expiresInDays}` | 201 with the token **once**, plus the same fields |
 | `DELETE /api/me/tokens/{id}` | revoke |
 
-A request to `/mcp` without a token, or with an unknown, expired or deleted one, gets **401** with `WWW-Authenticate: Bearer` and the server's usual JSON error, code `unauthenticated`. A token's scopes decide which tools exist: a `read`-only token is never shown the write tools (`add_to_my_list`, `update_my_movie`, `remove_from_my_list`), so there is nothing to refuse. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
+A request to `/mcp` without a token, or with an unknown, expired or deleted one, gets **401** with `WWW-Authenticate: Bearer` and the server's usual JSON error, code `unauthenticated`. A token's scopes decide which tools exist: a `read`-only token is never shown the write tools (`add_to_library`, `update_my_movie`, `remove_from_library`), so there is nothing to refuse. The user behind the token is read from the database on every request, so a deleted account stops working at once too.
 
-**A blocked account's tokens don't work.** While the administrator has the account blocked, every request with its tokens gets **403** with the server's JSON error, code `account_blocked` ("this account is blocked; contact the administrator"), and no `WWW-Authenticate`: a new token wouldn't help. The tokens are not deleted: after the administrator unblocks the account the same tokens work again. The user's list and everything else stay as they were.
+**A blocked account's tokens don't work.** While the administrator has the account blocked, every request with its tokens gets **403** with the server's JSON error, code `account_blocked` ("this account is blocked; contact the administrator"), and no `WWW-Authenticate`: a new token wouldn't help. The tokens are not deleted: after the administrator unblocks the account the same tokens work again. The user's library and everything else stay as they were.
 
 ## Tools
 
-Six tools (three for a `read`-only token). Their names are verbs about *my list*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
+Six tools (three for a `read`-only token). Their names are verbs about *my library*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
 
 | Tool | Scope | Annotations | What it does |
 |---|---|---|---|
 | `search_movies` | read | read-only | Finds movies by title, the same way the web app's search does |
 | `get_movie` | read | idempotent (imports a new movie into the shared catalog) | Everything about one movie, and my status and rating |
-| `list_my_movies` | read | read-only | My list, filtered by status and sorted |
-| `add_to_my_list` | write | not read-only | Puts a movie on my list with a status |
-| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie on my list |
-| `remove_from_my_list` | write | destructive | Takes a movie off my list |
+| `list_my_movies` | read | read-only | My library, filtered by status and sorted |
+| `add_to_library` | write | not read-only | Puts a movie in my library with a status |
+| `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie in my library |
+| `remove_from_library` | write | destructive | Takes a movie out of my library |
 
-**Tracked types.** The tools work with movies only. While the user has Movies turned off (Settings → **Tracking**), the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user has turned Movies off in Framepage (Settings → Tracking)…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's list as it was.
+**Tracked types.** The tools work with movies only. While the user has Movies turned off (Settings → **Tracking**), the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user has turned Movies off in Framepage (Settings → Tracking)…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's library as it was.
 
-The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the list changed in between — the movie added again in the web app — a repeated removal or change would undo that.
+The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the library changed in between — the movie added again in the web app — a repeated removal or change would undo that.
 
 ### Movie ids
 
 Every movie in a tool result has an **`id`**: the movie's public id, the same one the web app and the API use (`/movies/2cdmka5azc`, see [`internal/publicid`](../internal/publicid/publicid.go)). Tools that act on a movie take that `id`.
 
-A search can return movies that aren't in the catalog yet. Their `id` works all the same: a public id encodes the movie's TMDB id, so `get_movie` or `add_to_my_list` with it imports the movie, as opening it in the web app does. The model sees one kind of id and no TMDB numbers, and an id never goes stale.
+A search can return movies that aren't in the catalog yet. Their `id` works all the same: a public id encodes the movie's TMDB id, so `get_movie` or `add_to_library` with it imports the movie, as opening it in the web app does. The model sees one kind of id and no TMDB numbers, and an id never goes stale.
 
 ### `search_movies`
 
 - **Input:** `query` (string, required), `limit` (1–20, default 10).
-- **Output:** `results`: `id`, `title`, `original_title`, `year`, `my_status` (`null` when not on my list). The catalog's matches come first (my own first of all), then TMDB's, without repeats — the order of the web app's search. Without a TMDB key only the catalog is searched; if TMDB can't be reached the catalog's matches are returned with a note in the text.
-- **Description (for the model):** "Search for movies by title (any language). Use it to find a movie's id before get_movie or add_to_my_list. Results include whether each movie is already on the user's list."
+- **Output:** `results`: `id`, `title`, `original_title`, `year`, `my_status` (`null` when not in my library). The catalog's matches come first (my own first of all), then TMDB's, without repeats — the order of the web app's search. Without a TMDB key only the catalog is searched; if TMDB can't be reached the catalog's matches are returned with a note in the text.
+- **Description (for the model):** "Search for movies by title (any language). Use it to find a movie's id before get_movie or add_to_library. Results include whether each movie is already in the user's library."
 
 ### `get_movie`
 
 - **Input:** `id`.
 - **Output:** `id`, `title`, `original_title`, `year`, `release_date`, `runtime_minutes`, `directors`, `genres`, `overview`, `tmdb_rating` (0–10) and `tmdb_votes`, `imdb_id` and `ratings` (`imdb`, `rotten_tomatoes_critics`, `rotten_tomatoes_audience`, `metacritic_critics`, `metacritic_users`, each `{value, votes}` or `null`, and `rotten_tomatoes_url`, `metacritic_url`: they are `null` until the server has fetched them, and when a source has none), `page_url` (the movie's page in the web app), `my_entry`: `status`, `rating`, `added_at` (or `null`), and `on_my_servers`: the user's media servers that have the movie (`name`, `kind`, `url` that opens it there), `[]` when none, and also when the server can't be sure the user may open it (the answer says "On the user's server: …" when there is one); `server_rating`: the user's rating in Plex (the newest over their servers) or `null`; `times_watched` and `last_watched_at`: the plays the user's media servers reported (0 and `null` when none). The text says "Rated 8 in Plex." and "Watched 3 time(s) per the user's media servers, last on 2025-03-12." when there are any. They are information only: `my_entry` is the user's own.
-- The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app. That is a change to the shared catalog (never to anyone's list), so the tool is not marked read-only; it needs only the `read` scope.
+- The first time anyone opens a movie the catalog doesn't have yet, it is imported, exactly as in the web app. That is a change to the shared catalog (never to anyone's library), so the tool is not marked read-only; it needs only the `read` scope.
 
 ### `list_my_movies`
 
 - **Input:** `status` (`all` (default), `planning`, `watching`, `completed`, `dropped`), `sort` (`added` (default, newest first), `title`, `year`, `rating`, `activity` (the last action first)), `limit` (1–100, default 50), `offset`.
-- **Output:** `items` (`id`, `title`, `year`, `status`, `rating`, `added_at`), `total` (matching the filter) and `counts` per status over the whole list — so "how many movies have I watched?" needs no paging.
+- **Output:** `items` (`id`, `title`, `year`, `status`, `rating`, `added_at`), `total` (matching the filter) and `counts` per status over the whole library — so "how many movies have I watched?" needs no paging.
 
-### `add_to_my_list`
+### `add_to_library`
 
 - **Input:** `id`, `status` (`planning` (default), `watching`, `completed`, `dropped`).
-- **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the movie was already on the list — it is left as it is, as in the web app).
+- **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the movie was already in the library — it is left as it is, as in the web app).
 
 ### `update_my_movie`
 
@@ -101,22 +101,22 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 - **Output:** the entry after the change.
 - The web app's rule holds: a movie on *Plan to watch* (`planning`) has no rating. Rating it is refused with an explanation; moving a rated movie to `planning` removes the rating — the description tells the model to confirm that with the user first, as the web app asks.
 
-### `remove_from_my_list`
+### `remove_from_library`
 
 - **Input:** `id`.
-- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_my_list` and `update_my_movie` if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
+- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_library` and `update_my_movie` if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
 
 ### Language, statuses, errors
 
 - **Language:** titles, genres and overviews come in the language of the user's account (**Settings → Language**), English when none is chosen.
 - **Statuses** are the API's: `planning` (*Plan to watch*), `watching` (*Watching*), `completed` (*Watched*), `dropped` (*Dropped*); a movie is never `paused`. Series and books will get their own sets when they come.
-- **Errors a model can act on** — an unknown id, a movie not on the list, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. So do arguments that don't fit a tool's schema (a number for `query`, say): the SDK answers them the same way. An unknown tool or invalid protocol parameters are JSON-RPC errors, from the SDK. A request the transport refuses before MCP starts gets the server's usual JSON error with its HTTP status: no or a bad token (`unauthenticated`, `forbidden`), a wrong method (`method_not_allowed`), a body that isn't JSON (`unsupported_media_type`), and a malformed body or an `Accept` without both `application/json` and `text/event-stream` (`bad_request`).
+- **Errors a model can act on** — an unknown id, a movie not in the library, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. So do arguments that don't fit a tool's schema (a number for `query`, say): the SDK answers them the same way. An unknown tool or invalid protocol parameters are JSON-RPC errors, from the SDK. A request the transport refuses before MCP starts gets the server's usual JSON error with its HTTP status: no or a bad token (`unauthenticated`, `forbidden`), a wrong method (`method_not_allowed`), a body that isn't JSON (`unsupported_media_type`), and a malformed body or an `Accept` without both `application/json` and `text/event-stream` (`bad_request`).
 
 No resources or prompts for now: the tools cover what an assistant needs, and every client supports tools.
 
 ## Connecting an assistant
 
-Create a token (**Settings → Access tokens**; *Read and change* lets the assistant change your list), then:
+Create a token (**Settings → Access tokens**; *Read and change* lets the assistant change your library), then:
 
 **Claude Code**
 
@@ -160,7 +160,7 @@ The server must be reachable from where the assistant runs — on the same tailn
 ## Tests
 
 - **API tests** for the token endpoints, like every endpoint (`httptest`, a real SQLite database, answers checked against `api/openapi.yaml`).
-- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, that one user's list never shows in another's, and no tools while the user has Movies turned off (`internal/server/trackedtypes_test.go`).
+- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, that one user's library never shows in another's, and no tools while the user has Movies turned off (`internal/server/trackedtypes_test.go`).
 - **UI tests** for the **Access tokens** screen: create (the token is shown once), list, revoke.
 
 ## Pull requests

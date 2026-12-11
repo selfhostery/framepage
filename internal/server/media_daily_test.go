@@ -82,7 +82,7 @@ func TestPlexDailyCheckFindsWhatThePollMissed(t *testing.T) {
 	if b := movieInfo(t, anna, interstellarID); b.Watches.Count != 1 {
 		t.Fatalf("after the daily check, Interstellar: %+v", b.Watches)
 	}
-	s := only(t, movieSuggestions(t, anna, interstellarID), "list")
+	s := only(t, movieSuggestions(t, anna, interstellarID), "library")
 	if s.Status != "completed" {
 		t.Fatalf("Interstellar's suggestion: %+v", s)
 	}

@@ -275,7 +275,7 @@ export function PosterPicker({
                           <small className="flex min-h-[18px] items-center text-xs">
                             {p.path === data.defaultPath && (
                               <span className="rounded-md bg-status-plan/15 px-1.5 py-px text-[10px] font-extrabold text-status-plan">
-                                {t('addToList.default')}
+                                {t('addToLibrary.default')}
                               </span>
                             )}
                           </small>

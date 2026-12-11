@@ -21,8 +21,8 @@ func TestProposeMovie(t *testing.T) {
 		removed time.Time
 		want    string // "" for none
 	}{
-		{"watched, not in the list", watched, nil, time.Time{}, store.StatusCompleted},
-		{"started, not in the list", started, nil, time.Time{}, store.StatusWatching},
+		{"watched, not in the library", watched, nil, time.Time{}, store.StatusCompleted},
+		{"started, not in the library", started, nil, time.Time{}, store.StatusWatching},
 		{"nothing", store.PlexTitleFacts{EventAt: played}, nil, time.Time{}, ""},
 		{"planning → watched", watched, entryWith(store.StatusPlanning), time.Time{}, store.StatusCompleted},
 		{"watching → watched", watched, entryWith(store.StatusWatching), time.Time{}, store.StatusCompleted},
@@ -76,7 +76,7 @@ func TestProposeSeries(t *testing.T) {
 		status  string // "" for none
 		ids     []int64
 	}{
-		{"not in the list", plex([2]int{1, 1}, [2]int{1, 2}), nil, nil, false, time.Time{}, store.StatusWatching, []int64{11, 12}},
+		{"not in the library", plex([2]int{1, 1}, [2]int{1, 2}), nil, nil, false, time.Time{}, store.StatusWatching, []int64{11, 12}},
 		{"dropped: one suggestion with the status", plex([2]int{2, 1}, [2]int{2, 2}), entryWith(store.StatusDropped), nil, false, time.Time{}, store.StatusWatching, []int64{21, 22}},
 		{"paused", plex([2]int{1, 2}), entryWith(store.StatusPaused), ticked(11), false, time.Time{}, store.StatusWatching, []int64{12}},
 		{"already ticked", plex([2]int{1, 1}), entryWith(store.StatusWatching), ticked(11), false, time.Time{}, "", nil},

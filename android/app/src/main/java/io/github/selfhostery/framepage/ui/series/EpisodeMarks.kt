@@ -1,7 +1,7 @@
 package io.github.selfhostery.framepage.ui.series
 
 import io.github.selfhostery.framepage.R
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.ApiClient
@@ -39,7 +39,7 @@ sealed interface WatchTarget {
  * after the last episode of a finished series the app offers Watched, and
  * after unmarking one of a Watched series it offers Watching. The work runs in
  * the app's scope, so an answer, an offer or Undo still comes after the screen
- * was left; the screens kept underneath follow through [ListChanges].
+ * was left; the screens kept underneath follow through [LibraryChanges].
  */
 class EpisodeMarks(
     private val api: ApiClient,
@@ -47,7 +47,7 @@ class EpisodeMarks(
     private val network: NetworkMonitor,
     private val language: AppLanguage,
     private val messages: Messages,
-    private val listChanges: ListChanges,
+    private val libraryChanges: LibraryChanges,
     private val appScope: CoroutineScope,
 ) {
     private val serverName: String get() = session.state.value.server?.let(ServerAddress::display).orEmpty()
@@ -97,7 +97,7 @@ class EpisodeMarks(
             if (session.state.value.generation != generation) return@launch onDone(null)
             when (result) {
                 is ApiResult.Ok -> {
-                    listChanges.changed(seriesId, result.value.entry)
+                    libraryChanges.changed(seriesId, result.value.entry)
                     onDone(result.value)
                     offer(seriesId, title, result.value)
                 }
@@ -123,7 +123,7 @@ class EpisodeMarks(
             if (session.state.value.generation != generation) return@launch onDone(null)
             when (result) {
                 is ApiResult.Ok -> {
-                    listChanges.changed(seriesId, result.value.entry)
+                    libraryChanges.changed(seriesId, result.value.entry)
                     onDone(result.value)
                     val undo = { undo(seriesId, title, next, generation) }
                     if (result.value.allWatched) {
@@ -157,7 +157,7 @@ class EpisodeMarks(
             if (session.state.value.generation != generation) return@launch
             when (result) {
                 is ApiResult.Ok -> {
-                    listChanges.changed(seriesId, result.value.entry)
+                    libraryChanges.changed(seriesId, result.value.entry)
                     offer(seriesId, title, result.value)
                 }
                 is ApiResult.Err -> {
@@ -199,7 +199,7 @@ class EpisodeMarks(
             val result = apiCall(network) { server.updateEntry(seriesId, buildJsonObject { put("status", JsonPrimitive(status)) }) }
             if (session.state.value.generation != generation) return@launch
             when (result) {
-                is ApiResult.Ok -> listChanges.changed(seriesId, result.value)
+                is ApiResult.Ok -> libraryChanges.changed(seriesId, result.value)
                 is ApiResult.Err -> {
                     val failure = result.failure
                     if (failure == ApiFailure.SessionExpired) return@launch

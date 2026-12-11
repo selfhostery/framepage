@@ -29,7 +29,7 @@ type franchiseBody struct {
 	Parts        []franchisePartBody `json:"parts"`
 	Counts       struct {
 		Parts     int `json:"parts"`
-		InList    int `json:"inList"`
+		InLibrary int `json:"inLibrary"`
 		Completed int `json:"completed"`
 	} `json:"counts"`
 }
@@ -67,7 +67,7 @@ func movieFranchise(t *testing.T, c *client, tmdbID int, lang string) map[string
 
 func TestMovieAnswerHasItsFranchise(t *testing.T) {
 	_, _, user := movieEnv(t)
-	addToList(t, user, 157336, "completed", http.StatusCreated)
+	addToLibrary(t, user, 157336, "completed", http.StatusCreated)
 	var m struct {
 		Franchise *movieFranchiseBody `json:"franchise"`
 	}
@@ -107,8 +107,8 @@ func TestFranchisePage(t *testing.T) {
 	env, _, user := movieEnv(t)
 	// The franchise is in the catalog because a movie of it was opened.
 	expectError(t, user.do(t, http.MethodGet, "/api/franchises/"+franchisePid(), nil), http.StatusNotFound, "franchise_not_found")
-	addToList(t, user, 157336, "completed", http.StatusCreated)
-	addToList(t, user, 27205, "planning", http.StatusCreated)
+	addToLibrary(t, user, 157336, "completed", http.StatusCreated)
+	addToLibrary(t, user, 27205, "planning", http.StatusCreated)
 
 	before := tmdbfake.Requests.Load()
 	en := franchisePage(t, user, "en")
@@ -132,7 +132,7 @@ func TestFranchisePage(t *testing.T) {
 			t.Fatalf("part %d = %q, want %q", i, p.Title, titles[i])
 		}
 	}
-	if en.Counts.Parts != 5 || en.Counts.InList != 2 || en.Counts.Completed != 1 {
+	if en.Counts.Parts != 5 || en.Counts.InLibrary != 2 || en.Counts.Completed != 1 {
 		t.Fatalf("counts: %+v", en.Counts)
 	}
 	in, inter, arrival, beyond, undated := en.Parts[0], en.Parts[1], en.Parts[2], en.Parts[3], en.Parts[4]
@@ -155,9 +155,9 @@ func TestFranchisePage(t *testing.T) {
 	if got := franchisePage(t, user, "en").Parts[3]; !got.InCatalog || got.Entry != nil {
 		t.Fatalf("after opening: %+v", got)
 	}
-	// Someone else's list is theirs.
+	// Someone else's library is theirs.
 	bob := env.registerUser(t, "bob@example.com", newPassword())
-	if c := franchisePage(t, bob, "en").Counts; c.InList != 0 || c.Completed != 0 || c.Parts != 5 {
+	if c := franchisePage(t, bob, "en").Counts; c.InLibrary != 0 || c.Completed != 0 || c.Parts != 5 {
 		t.Fatalf("bob: %+v", c)
 	}
 	raw := rawJSON(t, user.do(t, http.MethodGet, "/api/franchises/"+franchisePid(), nil))

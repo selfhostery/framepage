@@ -4,7 +4,7 @@ import { signInAs } from './fixtures'
 
 // The tracked types: "What do you want to track?" before anything else for an
 // account that hasn't answered it, Settings → Tracking, and a type turned off
-// leaving the menu, the search and Home (its list kept). Each test signs in as
+// leaving the menu, the search and Home (its library kept). Each test signs in as
 // an account of its own: the choice is per account. The first administrator's
 // question is in global.setup.ts and first-run.spec.ts, sign-up's in
 // registration.spec.ts.
@@ -20,7 +20,7 @@ const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main navig
 const tracking = (page: Page) => page.getByRole('region', { name: 'Tracking' })
 
 async function add(page: Page, id: string, status: string) {
-  const res = await page.request.post('/api/list?lang=en', { data: { id, status }, headers: JSON_HEADERS })
+  const res = await page.request.post('/api/library?lang=en', { data: { id, status }, headers: JSON_HEADERS })
   expect(res.status(), await res.text()).toBe(201)
 }
 
@@ -90,7 +90,7 @@ test.describe('in Russian', () => {
   })
 })
 
-test('series turned off leave the menu, the search and Home, and come back with the list as it was', async ({ page }) => {
+test('series turned off leave the menu, the search and Home, and come back with the library as it was', async ({ page }) => {
   await both(page, 'trackSeriesOff')
   await add(page, movieId(INTERSTELLAR), 'watching')
   await add(page, seriesId(SEVERANCE), 'watching')
@@ -136,7 +136,7 @@ test('series turned off leave the menu, the search and Home, and come back with 
   await page.goto(seriesPath(SEVERANCE))
   await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
   await expect(page.getByText("You don't track series.")).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add to library' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^S\d+ E\d+ watched$/ })).toHaveCount(0)
   await page.goto(seriesPath(SEVERANCE) + '/seasons/1')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Season 1')
@@ -180,8 +180,8 @@ test('movies turned off leave the menu and Home; their address says so', async (
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
   await expect(page.getByText("You don't track movies.")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Change poster' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
-  const adding = await page.request.post('/api/list', { data: { id: movieId(27205), status: 'planning' }, headers: JSON_HEADERS })
+  await expect(page.getByRole('button', { name: 'Add to library' })).toHaveCount(0)
+  const adding = await page.request.post('/api/library', { data: { id: movieId(27205), status: 'planning' }, headers: JSON_HEADERS })
   expect(adding.status()).toBe(422)
 })
 
@@ -225,7 +225,7 @@ test('on a phone: Tracking in the list of settings, and the bottom bar without t
   // A series' page has no list controls in its bar now.
   await page.goto(seriesPath(SEVERANCE))
   await expect(page.getByText("You don't track series.")).toBeVisible()
-  await expect(page.getByRole('toolbar', { name: 'My series' }).getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
+  await expect(page.getByRole('toolbar', { name: 'My series' }).getByRole('button', { name: 'Add to library' })).toHaveCount(0)
   await bar.getByRole('button', { name: 'Menu' }).click()
   const drawer = page.getByRole('dialog', { name: 'Menu' })
   await expect(drawer.getByRole('link', { name: 'TV Series' })).toHaveCount(0)
@@ -246,8 +246,8 @@ test('with one type the texts that name both name only it', async ({ page }) => 
   await signInAs(page, 'trackTexts')
   expect((await page.request.patch('/api/me', { data: { trackedTypes: ['movie', 'series'], locale: 'en' } })).status()).toBe(200)
   for (const type of ['movie', 'series']) {
-    const { items } = (await (await page.request.get(`/api/list?type=${type}`)).json()) as { items: { id: string }[] }
-    for (const it of items) expect((await page.request.delete(`/api/list/${it.id}`, { headers: JSON_HEADERS })).status()).toBe(200)
+    const { items } = (await (await page.request.get(`/api/library?type=${type}`)).json()) as { items: { id: string }[] }
+    for (const it of items) expect((await page.request.delete(`/api/library/${it.id}`, { headers: JSON_HEADERS })).status()).toBe(200)
   }
   expect((await page.request.patch('/api/me', { data: { trackedTypes: ['movie'] } })).status()).toBe(200)
   await page.goto('/')
@@ -262,7 +262,7 @@ test('with one type the texts that name both name only it', async ({ page }) => 
   await expect(page.getByText('Nothing in progress. Movies you are watching show up here.')).toBeVisible()
 
   // Series only, in Russian.
-  expect((await page.request.delete(`/api/list/${movieId(INTERSTELLAR)}`, { headers: JSON_HEADERS })).status()).toBe(200)
+  expect((await page.request.delete(`/api/library/${movieId(INTERSTELLAR)}`, { headers: JSON_HEADERS })).status()).toBe(200)
   expect((await page.request.patch('/api/me', { data: { trackedTypes: ['series'], locale: 'ru' } })).status()).toBe(200)
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Добро пожаловать во Framepage' })).toContainText('Сериалы, которые хотите посмотреть')
@@ -289,7 +289,7 @@ test('the sync screen offers only the libraries of the tracked types', async ({ 
   const row = {
     id: 1,
     version: 1,
-    kind: 'list',
+    kind: 'library',
     status: 'completed',
     server: 'Example Home',
     eventAt: at,
@@ -302,12 +302,12 @@ test('the sync screen offers only the libraries of the tracked types', async ({ 
   }
   const screen = { asOf: at, first: false, reading: false, total: 1, titles: 1, matching: 0, groups: { add: 1, status: 0, episodes: 0, rating: 0 }, items: [row], next: null }
   await page.route('**/api/me/media/suggestions?*', (route) => route.fulfill({ json: screen }))
-  const libraries = page.getByRole('combobox', { name: 'Library' }).getByRole('option')
+  const libraries = page.getByRole('combobox', { name: 'Plex library' }).getByRole('option')
   await page.goto('/media/sync')
-  await expect(libraries).toHaveText(['All libraries', 'Films', 'TV Shows'])
+  await expect(libraries).toHaveText(['All Plex libraries', 'Films', 'TV Shows'])
 
   expect((await page.request.patch('/api/me', { data: { trackedTypes: ['movie'] } })).status()).toBe(200)
   await page.reload()
   await expect(page.getByText('Interstellar').first()).toBeVisible()
-  await expect(libraries).toHaveText(['All libraries', 'Films'])
+  await expect(libraries).toHaveText(['All Plex libraries', 'Films'])
 })

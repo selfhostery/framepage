@@ -17,7 +17,7 @@ function windowAround<T extends { id: string }>(parts: T[], currentId: string): 
 
 /**
  * The movie page's franchise section: the name (a link to the franchise's
- * page), how many movies it has and how many are on the user's list, and a row
+ * page), how many movies it has and how many are in the user's library, and a row
  * of its movies with titles, years and the user's status. Every other movie is a link to its own
  * page; the current one is marked and is not a link.
  */
@@ -25,7 +25,7 @@ export function FranchiseStrip({ franchise, currentId }: { franchise: MovieFranc
   const { t } = useTranslation()
   const onList = franchise.parts.filter((p) => p.entry !== null).length
   const shown = windowAround(franchise.parts, currentId)
-  const summary = [t('franchise.movies', { count: franchise.partsCount }), onList > 0 ? t('franchise.onYourList', { count: onList }) : null].filter(Boolean).join(' · ')
+  const summary = [t('franchise.movies', { count: franchise.partsCount }), onList > 0 ? t('franchise.inYourLibrary', { count: onList }) : null].filter(Boolean).join(' · ')
   const to = franchisePath(franchise)
 
   return (
@@ -59,7 +59,7 @@ export function FranchiseStrip({ franchise, currentId }: { franchise: MovieFranc
               <span className={`text-xs tabular-nums ${current ? 'text-accent-text' : 'text-muted'}`}>
                 {current ? t('franchise.thisMovieYear', { year: p.year ?? t('franchise.noYear') }) : (p.year ?? t('franchise.noYear'))}
               </span>
-              {/* Where the movie stands on the user's list, when it is there. */}
+              {/* Where the movie stands in the user's library, when it is there. */}
               {p.entry && (
                 <span className="self-start">
                   <StatusChip status={p.entry.status} />

@@ -3,8 +3,8 @@ package io.github.selfhostery.framepage.ui.title
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.selfhostery.framepage.R
-import io.github.selfhostery.framepage.data.ListChange
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChange
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.AddRequest
@@ -64,7 +64,7 @@ abstract class TitlePageViewModel<T : Any>(
     protected val network: NetworkMonitor,
     protected val language: AppLanguage,
     protected val messages: Messages,
-    protected val listChanges: ListChanges,
+    protected val libraryChanges: LibraryChanges,
     /** Undo runs here, so it still works after the page was left. */
     protected val appScope: CoroutineScope,
 ) : ViewModel() {
@@ -87,12 +87,12 @@ abstract class TitlePageViewModel<T : Any>(
             session.state.map { it.generation }.distinctUntilChanged().drop(1).collect { load(quiet = _state.value.title != null) }
         }
         viewModelScope.launch {
-            listChanges.changes.collect { change -> if (change.id == id) onListChange(change) }
+            libraryChanges.changes.collect { change -> if (change.id == id) onLibraryChange(change) }
         }
     }
 
     /** A change of this title made elsewhere (or an Undo started on an earlier copy of this page) shows here too. */
-    protected open fun onListChange(change: ListChange) = updateTitle { withEntry(it, change.entry) }
+    protected open fun onLibraryChange(change: LibraryChange) = updateTitle { withEntry(it, change.entry) }
 
     /** The subclass calls it once its own fields are set. */
     protected fun start() = load()
@@ -135,7 +135,7 @@ abstract class TitlePageViewModel<T : Any>(
 
     protected fun setEntry(entry: Entry?) {
         updateTitle { withEntry(it, entry) }
-        listChanges.changed(id, entry)
+        libraryChanges.changed(id, entry)
     }
 
     private val entry: Entry? get() = _state.value.title?.let(::entryOf)
@@ -146,7 +146,7 @@ abstract class TitlePageViewModel<T : Any>(
         if (_state.value.adding) return
         _state.update { it.copy(adding = true) }
         viewModelScope.launch {
-            val result = apiCall(network) { server.addToList(AddRequest(id, status), language.current()) }
+            val result = apiCall(network) { server.addToLibrary(AddRequest(id, status), language.current()) }
             _state.update { it.copy(adding = false) }
             when (result) {
                 is ApiResult.Ok -> {
@@ -200,7 +200,7 @@ abstract class TitlePageViewModel<T : Any>(
                     updateTitle { withEntry(it, before) }
                     showFailure(result.failure)
                     // Removed meanwhile (on the website): the page follows.
-                    if ((result.failure as? ApiFailure.Server)?.code == "not_in_list") load(quiet = true)
+                    if ((result.failure as? ApiFailure.Server)?.code == "not_in_library") load(quiet = true)
                 }
             }
         }
@@ -246,8 +246,8 @@ abstract class TitlePageViewModel<T : Any>(
                 is ApiResult.Err -> {
                     val failure = result.failure
                     if (failure == ApiFailure.SessionExpired) return@launch
-                    if ((failure as? ApiFailure.Server)?.code == "already_in_list") {
-                        messages.show { res -> res.getString(R.string.already_in_list, name) }
+                    if ((failure as? ApiFailure.Server)?.code == "already_in_library") {
+                        messages.show { res -> res.getString(R.string.already_in_library, name) }
                         load(quiet = true)
                     } else {
                         val server = serverName
@@ -290,13 +290,13 @@ abstract class TitlePageViewModel<T : Any>(
         }
     }
 
-    /** An accepted suggestion changed the list: the page and the screens underneath follow. */
+    /** An accepted suggestion changed the library: the page and the screens underneath follow. */
     private suspend fun reloadAfterAnswer(server: FramepageApi) {
         val result = apiCall(network) { fetch(server, language.current()) }
         _state.update { it.copy(answering = false) }
         if (result is ApiResult.Ok) {
             _state.update { it.copy(title = result.value) }
-            listChanges.changed(id, entryOf(result.value))
+            libraryChanges.changed(id, entryOf(result.value))
         }
     }
 }

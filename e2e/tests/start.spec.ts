@@ -1,21 +1,21 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SIGNED_OUT } from './env'
 
-// My list (and the start page, Home, it grew out of) and the app around it. Language and theme live in the
+// My movies (and the start page, Home, it grew out of) and the app around it. Language and theme live in the
 // settings (settings.spec.ts); search and adding movies are in search.spec.ts.
 // Tests start signed in as the administrator (see global.setup.ts). The
-// administrator's list is never filled by any test, so it is empty here.
+// administrator's library is never filled by any test, so it is empty here.
 
 const html = (page: Page) => page.locator('html')
-const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'My list' })
+const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'My movies' })
 
-test('the start page is my list, empty until a movie is added', async ({ page }) => {
+test('the start page is my movies, empty until a movie is added', async ({ page }) => {
   await page.goto('/movies')
   await expect(page).toHaveTitle('Framepage')
   await expect(heading(page)).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
-  await expect(page.getByText('Find a movie with the search at the top and add it to your list.')).toBeVisible()
-  // The shell: the brand, the search field, Movies (my list) in the sidebar and the account menu.
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible()
+  await expect(page.getByText('Find a movie with the search at the top and add it to your library.')).toBeVisible()
+  // The shell: the brand, the search field, Movies (my movies) in the sidebar and the account menu.
   await expect(page.getByRole('link', { name: 'Framepage', exact: true })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Search movies' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies' })).toBeVisible()
@@ -40,28 +40,28 @@ test('the server answers health checks, and tells its version only to a signed-i
 })
 
 test('says so when the list cannot be loaded', async ({ page }) => {
-  await page.route('**/api/list?*', (route) =>
+  await page.route('**/api/library?*', (route) =>
     route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } }),
   )
   await page.goto('/movies')
   await expect(heading(page)).toBeVisible()
   await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
-  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toHaveCount(0)
 })
 
 test('shows that the list is loading, not an empty list', async ({ page }) => {
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/list?*', async (route) => {
+  await page.route('**/api/library?*', async (route) => {
     await gate
     await route.continue()
   })
   await page.goto('/movies')
   await expect(heading(page)).toBeVisible()
   await expect(page.getByText('Loading…')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toHaveCount(0)
   release()
-  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible()
   await expect(page.getByText('Loading…')).toHaveCount(0)
 })
 
@@ -78,8 +78,8 @@ test.describe('with a Russian browser', () => {
   test('the interface starts in Russian', async ({ page }) => {
     await page.goto('/movies')
     await expect(html(page)).toHaveAttribute('lang', 'ru')
-    await expect(page.getByRole('heading', { level: 1, name: 'Мой список' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Список пока пуст' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Мои фильмы' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Библиотека пока пуста' })).toBeVisible()
     await expect(page.getByRole('combobox', { name: 'Поиск фильмов' })).toBeVisible()
   })
 })

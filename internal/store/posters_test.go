@@ -7,9 +7,9 @@ import (
 )
 
 // shown is the poster the user sees for a work (ids from seedCatalog) via the list.
-func shownInList(t *testing.T, s *Store, userID, titleID int64, lang string) (string, bool) {
+func shownInLibrary(t *testing.T, s *Store, userID, titleID int64, lang string) (string, bool) {
 	t.Helper()
-	items, err := s.ListEntries(context.Background(), userID, "")
+	items, err := s.LibraryEntries(context.Background(), userID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,20 +43,20 @@ func TestPosterChoices(t *testing.T) {
 		}
 	}
 
-	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
 		t.Fatalf("before: %q %v", p, mine)
 	}
 	// A choice shows up for that user and language only.
 	if _, err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en.jpg", now); err != nil {
 		t.Fatal(err)
 	}
-	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/mine-en.jpg" || !mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "en"); p != "/mine-en.jpg" || !mine {
 		t.Fatalf("en choice: %q %v", p, mine)
 	}
-	if p, mine := shownInList(t, s, u.ID, id, "ru"); p != "/inter-ru.jpg" || mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "ru"); p != "/inter-ru.jpg" || mine {
 		t.Fatalf("ru is separate: %q %v", p, mine)
 	}
-	if p, mine := shownInList(t, s, other.ID, id, "en"); p != "/inter.jpg" || mine {
+	if p, mine := shownInLibrary(t, s, other.ID, id, "en"); p != "/inter.jpg" || mine {
 		t.Fatalf("other user: %q %v", p, mine)
 	}
 	// Replacing, and a separate Russian choice.
@@ -66,10 +66,10 @@ func TestPosterChoices(t *testing.T) {
 	if _, err := s.SetPosterChoice(ctx, u.ID, id, "ru", "/mine-ru.jpg", now); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := shownInList(t, s, u.ID, id, "en"); p != "/mine-en-2.jpg" {
+	if p, _ := shownInLibrary(t, s, u.ID, id, "en"); p != "/mine-en-2.jpg" {
 		t.Fatalf("replaced: %q", p)
 	}
-	if p, _ := shownInList(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" {
+	if p, _ := shownInLibrary(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" {
 		t.Fatalf("ru: %q", p)
 	}
 	// The shared catalog is untouched.
@@ -87,7 +87,7 @@ func TestPosterChoices(t *testing.T) {
 		t.Fatalf("search, other user: %+v", hits)
 	}
 
-	// Removed from the list: not applied, but kept; back in the list: applied again.
+	// Removed from the library: not applied, but kept; back in the library: applied again.
 	removed, err := s.DeleteEntry(ctx, u.ID, id, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestPosterChoices(t *testing.T) {
 	if _, err := s.PutEntry(ctx, removed); err != nil {
 		t.Fatal(err)
 	}
-	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/mine-en-2.jpg" || !mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "en"); p != "/mine-en-2.jpg" || !mine {
 		t.Fatalf("after restore: %q %v", p, mine)
 	}
 
@@ -110,10 +110,10 @@ func TestPosterChoices(t *testing.T) {
 	if _, err := s.ClearPosterChoice(ctx, u.ID, id, "en"); err != nil {
 		t.Fatal(err)
 	}
-	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
 		t.Fatalf("cleared: %q %v", p, mine)
 	}
-	if p, _ := shownInList(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" {
+	if p, _ := shownInLibrary(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" {
 		t.Fatalf("ru must stay: %q", p)
 	}
 }
@@ -131,10 +131,10 @@ func TestPosterChoiceDoesNotLeakToOtherLanguage(t *testing.T) {
 	if _, err := s.SetPosterChoice(ctx, u.ID, id, "ru", "/mine-ru.jpg", now); err != nil {
 		t.Fatal(err)
 	}
-	if p, mine := shownInList(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" || !mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "ru"); p != "/mine-ru.jpg" || !mine {
 		t.Fatalf("ru: %q %v", p, mine)
 	}
-	if p, mine := shownInList(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "en"); p != "/inter.jpg" || mine {
 		t.Fatalf("en must keep the default: %q %v", p, mine)
 	}
 	if _, err := s.SetPosterChoice(ctx, u.ID, id, "en", "/mine-en.jpg", now); err != nil {
@@ -143,7 +143,7 @@ func TestPosterChoiceDoesNotLeakToOtherLanguage(t *testing.T) {
 	if _, err := s.ClearPosterChoice(ctx, u.ID, id, "ru"); err != nil {
 		t.Fatal(err)
 	}
-	if p, mine := shownInList(t, s, u.ID, id, "ru"); p != "/inter.jpg" || mine {
+	if p, mine := shownInLibrary(t, s, u.ID, id, "ru"); p != "/inter.jpg" || mine {
 		t.Fatalf("ru must keep the default: %q %v", p, mine)
 	}
 }

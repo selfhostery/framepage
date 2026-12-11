@@ -1,6 +1,6 @@
 // Package mcptools is Framepage's set of Model Context Protocol tools. It has
 // no HTTP in it: New builds an MCP server for one request's user, and every
-// tool calls internal/catalog, so the rules (private lists, the shared
+// tool calls internal/catalog, so the rules (private libraries, the shared
 // catalog, no rating on a movie you plan to watch) are the web app's. The
 // endpoint, authentication and scopes are in internal/server/mcp.go; the tools
 // are described in docs/mcp.md.
@@ -43,7 +43,7 @@ type tools struct {
 
 // MoviesOff is what an assistant is told when the user doesn't track movies:
 // every tool is about movies, so there are none.
-const MoviesOff = "The user has turned Movies off in Framepage (Settings → Tracking), and the tools work with movies only, so there are no tools. Turning Movies on again brings them back with the user's list as it was."
+const MoviesOff = "The user has turned Movies off in Framepage (Settings → Tracking), and the tools work with movies only, so there are no tools. Turning Movies on again brings them back with the user's library as it was."
 
 // New builds the MCP server for one user. The write tools exist only when
 // canWrite is set, so a read-only token never sees them; and no tool exists
@@ -64,35 +64,35 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 	s := mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, nil)
 
 	// Open world: the tools that may ask TMDB (search, and opening or adding a
-	// movie the catalog doesn't have yet); the others only read or change the list.
+	// movie the catalog doesn't have yet); the others only read or change the library.
 	f, tr := false, true
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &f}
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "search_movies",
-		Description: "Search for movies by title (any language). Use it to find a movie's id before get_movie or add_to_my_list. Results include whether each movie is already on the user's list.",
+		Description: "Search for movies by title (any language). Use it to find a movie's id before get_movie or add_to_library. Results include whether each movie is already in the user's library.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &tr},
 	}, t.searchMovies)
 	// get_movie imports a movie the catalog doesn't have yet, so it is not read-only.
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_movie",
-		Description: "Get everything about one movie by its id (from search_movies or list_my_movies): title, year, runtime, directors, genres, overview, ratings (TMDB, and when the server has them IMDb, Rotten Tomatoes and Metacritic), a link to its page, and the user's own status and rating if it is on their list. Opening a movie that is new to this server adds it to the shared catalog; it needs only read access.",
+		Description: "Get everything about one movie by its id (from search_movies or list_my_movies): title, year, runtime, directors, genres, overview, ratings (TMDB, and when the server has them IMDb, Rotten Tomatoes and Metacritic), a link to its page, and the user's own status and rating if it is in their library. Opening a movie that is new to this server adds it to the shared catalog; it needs only read access.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &f, OpenWorldHint: &tr},
 	}, t.getMovie)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_my_movies",
-		Description: "List the movies on the user's own list, filtered by status and sorted. Also returns how many movies the list has in each status, so counting needs no paging.",
+		Description: "List the movies in the user's own library, filtered by status and sorted. Also returns how many movies the library has in each status, so counting needs no paging.",
 		Annotations: readOnly,
 	}, t.listMyMovies)
 	if !canWrite {
 		return s
 	}
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "add_to_my_list",
-		Description: "Put a movie on the user's list with a status (planning = plan to watch, completed = watched, dropped). Get the id from search_movies first. A movie already on the list is left as it is (added is false).",
+		Name:        "add_to_library",
+		Description: "Put a movie in the user's library with a status (planning = plan to watch, completed = watched, dropped). Get the id from search_movies first. A movie already in the library is left as it is (added is false).",
 		// Write tools are not idempotent: a client may repeat such a call on its
-		// own, and if the list changed in between, the repeat would undo that.
+		// own, and if the library changed in between, the repeat would undo that.
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &tr},
-	}, t.addToMyList)
+	}, t.addToLibrary)
 
 	updateSchema, err := jsonschema.For[updateIn](nil)
 	if err != nil {
@@ -104,7 +104,7 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 	}
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "update_my_movie",
-		Description: "Change the status and/or the rating of a movie that is on the user's list; give at least one. " +
+		Description: "Change the status and/or the rating of a movie that is in the user's library; give at least one. " +
 			"A movie with status planning has no rating: rating it is refused, and moving a rated movie to planning removes its rating, " +
 			"so confirm that with the user before doing it.",
 		// Destructive (the default): moving a rated movie to planning removes its rating.
@@ -112,10 +112,10 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 		InputSchema: updateSchema,
 	}, t.updateMyMovie)
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "remove_from_my_list",
-		Description: "Take a movie off the user's list (the movie stays in the shared catalog). Returns the removed entry, so it can be put back with add_to_my_list and update_my_movie. Ask the user before removing.",
+		Name:        "remove_from_library",
+		Description: "Take a movie from the user's library (the movie stays in the shared catalog). Returns the removed entry, so it can be put back with add_to_library and update_my_movie. Ask the user before removing.",
 		Annotations: &mcp.ToolAnnotations{OpenWorldHint: &f}, // destructive by default
-	}, t.removeFromMyList)
+	}, t.removeFromLibrary)
 	return s
 }
 
@@ -125,7 +125,7 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 type entryOut struct {
 	Status  string   `json:"status" jsonschema:"planning, watching, completed or dropped"`
 	Rating  *float64 `json:"rating" jsonschema:"0.5 to 10, null if not rated"`
-	AddedAt string   `json:"added_at" jsonschema:"when it was added to the list, RFC 3339"`
+	AddedAt string   `json:"added_at" jsonschema:"when it was added to the library, RFC 3339"`
 }
 
 func entryFrom(e store.Entry) entryOut {
@@ -186,8 +186,8 @@ func isTMDBProblem(err error) bool {
 }
 
 const (
-	notOnList    = "This movie is not on the user's list."
-	notOnListAdd = notOnList + " Add it with add_to_my_list first."
+	notInLibrary    = "This movie is not in the user's library."
+	notInLibraryAdd = notInLibrary + " Add it with add_to_library first."
 )
 
 // internal logs an unexpected failure and gives the client a plain message:
@@ -218,7 +218,7 @@ func (t *tools) resolve(ctx context.Context, id string) (p catalog.Preview, msg 
 }
 
 // inCatalog finds a movie of the catalog by its id, never importing one: a
-// movie the catalog lacks can't be on the user's list. msg is for the model.
+// movie the catalog lacks can't be in the user's library. msg is for the model.
 func (t *tools) inCatalog(ctx context.Context, id, notThere string) (p catalog.Preview, msg string, err error) {
 	if !publicid.Valid(id) {
 		return p, unknownID(id), nil
@@ -244,14 +244,14 @@ type searchItem struct {
 	Title         string  `json:"title"`
 	OriginalTitle string  `json:"original_title"`
 	Year          *int    `json:"year"`
-	MyStatus      *string `json:"my_status" jsonschema:"the user's status for it, null if not on their list"`
+	MyStatus      *string `json:"my_status" jsonschema:"the user's status for it, null if not in their library"`
 }
 
 type searchOut struct {
 	Results []searchItem `json:"results"`
 }
 
-// statusPtr is the status of an entry, nil when the movie is not on the list.
+// statusPtr is the status of an entry, nil when the movie is not in the library.
 func statusPtr(e *store.Entry) *string {
 	if e == nil {
 		return nil
@@ -329,7 +329,7 @@ func statusText(s *string) string {
 	if s == nil {
 		return ""
 	}
-	return " [on my list: " + *s + "]"
+	return " [in my library: " + *s + "]"
 }
 
 // ---- get_movie ----
@@ -353,7 +353,7 @@ type movieOut struct {
 	IMDbID         *string     `json:"imdb_id" jsonschema:"IMDb id (tt...), null if unknown"`
 	Ratings        ratingsOut  `json:"ratings" jsonschema:"ratings from other sources; every one is null until the server has fetched it or when the source has none"`
 	PageURL        string      `json:"page_url" jsonschema:"the movie's page in the Framepage web app"`
-	MyEntry        *entryOut   `json:"my_entry" jsonschema:"the user's entry, null if the movie is not on their list"`
+	MyEntry        *entryOut   `json:"my_entry" jsonschema:"the user's entry, null if the movie is not in their library"`
 	OnMyServers    []serverOut `json:"on_my_servers" jsonschema:"the user's media servers (Plex) that have this movie, only ones the user can open; empty when none or when that isn't known"`
 	ServerRating   *float64    `json:"server_rating" jsonschema:"the user's own rating in Plex, 0 to 10 (the one set last over their servers; separate from my_entry's rating), null when none"`
 	TimesWatched   int         `json:"times_watched" jsonschema:"how many plays of the movie the user's media servers reported"`
@@ -441,9 +441,9 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 	}
 	b.WriteString(". ")
 	if out.MyEntry == nil {
-		b.WriteString("Not on the user's list.")
+		b.WriteString("Not in the user's library.")
 	} else {
-		b.WriteString("On the user's list: " + out.MyEntry.Status)
+		b.WriteString("In the user's library: " + out.MyEntry.Status)
 		if out.MyEntry.Rating != nil {
 			fmt.Fprintf(&b, ", rated %g", *out.MyEntry.Rating)
 		}
@@ -468,14 +468,14 @@ func (t *tools) getMovie(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (
 
 // ---- list_my_movies ----
 
-type listIn struct {
+type libraryIn struct {
 	Status string `json:"status,omitempty" jsonschema:"all (default), planning, watching, completed or dropped"`
 	Sort   string `json:"sort,omitempty" jsonschema:"added (default, newest first), title, year, rating (highest first) or activity (the last action first: a change, an episode ticked, a play on a media server)"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"how many movies, 1 to 100 (default 50)"`
 	Offset int    `json:"offset,omitempty" jsonschema:"how many movies to skip, for the next page"`
 }
 
-type listItem struct {
+type libraryItem struct {
 	ID      string   `json:"id"`
 	Title   string   `json:"title"`
 	Year    *int     `json:"year"`
@@ -484,49 +484,49 @@ type listItem struct {
 	AddedAt string   `json:"added_at"`
 }
 
-type listOut struct {
-	Items  []listItem     `json:"items"`
+type libraryOut struct {
+	Items  []libraryItem  `json:"items"`
 	Total  int            `json:"total" jsonschema:"how many movies match the status filter"`
-	Counts map[string]int `json:"counts" jsonschema:"movies per status over the whole list, and under all the sum"`
+	Counts map[string]int `json:"counts" jsonschema:"movies per status over the whole library, and under all the sum"`
 }
 
-func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, listOut, error) {
+func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in libraryIn) (*mcp.CallToolResult, libraryOut, error) {
 	status := in.Status
 	if status == "" {
 		status = catalog.StatusAll
 	}
 	if status != catalog.StatusAll && !slices.Contains(catalog.MovieStatuses, status) {
-		return fail("status must be all, planning, watching, completed or dropped.", listOut{Items: []listItem{}, Counts: map[string]int{}})
+		return fail("status must be all, planning, watching, completed or dropped.", libraryOut{Items: []libraryItem{}, Counts: map[string]int{}})
 	}
 	if in.Sort != "" && !slices.Contains(catalog.Sorts, in.Sort) {
-		return fail("sort must be "+oneOf(catalog.Sorts)+".", listOut{Items: []listItem{}, Counts: map[string]int{}})
+		return fail("sort must be "+oneOf(catalog.Sorts)+".", libraryOut{Items: []libraryItem{}, Counts: map[string]int{}})
 	}
 	limit := in.Limit
 	switch {
 	case limit == 0:
 		limit = defaultListLimit
 	case limit < 1 || limit > maxListLimit:
-		return fail(fmt.Sprintf("limit must be from 1 to %d.", maxListLimit), listOut{Items: []listItem{}, Counts: map[string]int{}})
+		return fail(fmt.Sprintf("limit must be from 1 to %d.", maxListLimit), libraryOut{Items: []libraryItem{}, Counts: map[string]int{}})
 	}
 	if in.Offset < 0 {
-		return fail("offset can't be negative.", listOut{Items: []listItem{}, Counts: map[string]int{}})
+		return fail("offset can't be negative.", libraryOut{Items: []libraryItem{}, Counts: map[string]int{}})
 	}
-	res, err := t.svc.List(ctx, t.user.ID, catalog.ListOptions{Status: status, Sort: in.Sort, Lang: t.lang})
+	res, err := t.svc.Library(ctx, t.user.ID, catalog.LibraryOptions{Status: status, Sort: in.Sort, Lang: t.lang})
 	if err != nil {
-		return nil, listOut{}, internal(err)
+		return nil, libraryOut{}, internal(err)
 	}
-	out := listOut{Items: []listItem{}, Total: len(res.Items), Counts: res.Counts}
+	out := libraryOut{Items: []libraryItem{}, Total: len(res.Items), Counts: res.Counts}
 	if in.Offset < len(res.Items) {
 		page := res.Items[in.Offset:min(len(res.Items), in.Offset+limit)]
 		for _, it := range page {
-			out.Items = append(out.Items, listItem{
+			out.Items = append(out.Items, libraryItem{
 				ID: it.Title.PublicID, Title: it.Title.Text(t.lang).Title, Year: it.Title.Year, Status: it.Status,
 				Rating: fromHalves(it.Rating), AddedAt: it.AddedAt.UTC().Format(time.RFC3339),
 			})
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d movies match (the list has %d: %d planning, %d watching, %d completed, %d dropped). Showing %d from %d.\n",
+	fmt.Fprintf(&b, "%d movies match (the library has %d: %d planning, %d watching, %d completed, %d dropped). Showing %d from %d.\n",
 		out.Total, res.Counts[catalog.StatusAll], res.Counts[store.StatusPlanning], res.Counts[store.StatusWatching],
 		res.Counts[store.StatusCompleted], res.Counts[store.StatusDropped], len(out.Items), in.Offset)
 	for _, it := range out.Items {
@@ -539,7 +539,7 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lis
 	return ok(b.String(), out)
 }
 
-// ---- add_to_my_list ----
+// ---- add_to_library ----
 
 type addIn struct {
 	ID     string `json:"id" jsonschema:"the movie's id from search_movies"`
@@ -548,10 +548,10 @@ type addIn struct {
 
 type addOut struct {
 	Entry entryOut `json:"entry"`
-	Added bool     `json:"added" jsonschema:"false if the movie was already on the list and was left as it is"`
+	Added bool     `json:"added" jsonschema:"false if the movie was already in the library and was left as it is"`
 }
 
-func (t *tools) addToMyList(ctx context.Context, _ *mcp.CallToolRequest, in addIn) (*mcp.CallToolResult, addOut, error) {
+func (t *tools) addToLibrary(ctx context.Context, _ *mcp.CallToolRequest, in addIn) (*mcp.CallToolResult, addOut, error) {
 	status := in.Status
 	if status == "" {
 		status = store.StatusPlanning
@@ -573,9 +573,9 @@ func (t *tools) addToMyList(ctx context.Context, _ *mcp.CallToolRequest, in addI
 	out := addOut{Entry: entryFrom(e), Added: created}
 	name := title.Text(t.lang).Title
 	if !created {
-		return ok(fmt.Sprintf("%s was already on the list (%s); left as it is.", name, e.Status), out)
+		return ok(fmt.Sprintf("%s was already in the library (%s); left as it is.", name, e.Status), out)
 	}
-	return ok(fmt.Sprintf("Added %s to the list as %s.", name, e.Status), out)
+	return ok(fmt.Sprintf("Added %s to the library as %s.", name, e.Status), out)
 }
 
 // ---- update_my_movie ----
@@ -629,7 +629,7 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	if patch.Status == nil && !in.Rating.Set {
 		return fail("Give a status, a rating or both.", entryResult{})
 	}
-	p, msg, err := t.inCatalog(ctx, in.ID, notOnListAdd)
+	p, msg, err := t.inCatalog(ctx, in.ID, notInLibraryAdd)
 	if err != nil {
 		return nil, entryResult{}, internal(err)
 	}
@@ -638,8 +638,8 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	}
 	e, err := t.svc.UpdateEntry(ctx, t.user.ID, p.Title.ID, patch)
 	switch {
-	case errors.Is(err, catalog.ErrNotInList):
-		return fail(notOnListAdd, entryResult{})
+	case errors.Is(err, catalog.ErrNotInLibrary):
+		return fail(notInLibraryAdd, entryResult{})
 	case errors.Is(err, catalog.ErrRatingNotAllowed):
 		return fail("A movie on planning (plan to watch) has no rating. Change its status to completed or dropped first, or leave the rating out.", entryResult{})
 	case err != nil:
@@ -658,10 +658,10 @@ type entryResult struct {
 	Entry entryOut `json:"entry"`
 }
 
-// ---- remove_from_my_list ----
+// ---- remove_from_library ----
 
-func (t *tools) removeFromMyList(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, entryResult, error) {
-	p, msg, err := t.inCatalog(ctx, in.ID, notOnList)
+func (t *tools) removeFromLibrary(ctx context.Context, _ *mcp.CallToolRequest, in idIn) (*mcp.CallToolResult, entryResult, error) {
+	p, msg, err := t.inCatalog(ctx, in.ID, notInLibrary)
 	if err != nil {
 		return nil, entryResult{}, internal(err)
 	}
@@ -670,8 +670,8 @@ func (t *tools) removeFromMyList(ctx context.Context, _ *mcp.CallToolRequest, in
 	}
 	e, err := t.svc.Remove(ctx, t.user.ID, p.Title.ID)
 	switch {
-	case errors.Is(err, catalog.ErrNotInList):
-		return fail(notOnList, entryResult{})
+	case errors.Is(err, catalog.ErrNotInLibrary):
+		return fail(notInLibrary, entryResult{})
 	case err != nil:
 		return nil, entryResult{}, internal(err)
 	}
@@ -680,5 +680,5 @@ func (t *tools) removeFromMyList(ctx context.Context, _ *mcp.CallToolRequest, in
 	if out.Entry.Rating != nil {
 		r = fmt.Sprintf(", rated %g", *out.Entry.Rating)
 	}
-	return ok(fmt.Sprintf("Removed %s from the list (it was %s%s).", p.Title.Text(t.lang).Title, e.Status, r), out)
+	return ok(fmt.Sprintf("Removed %s from the library (it was %s%s).", p.Title.Text(t.lang).Title, e.Status, r), out)
 }

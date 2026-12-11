@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Statuses in a list. Which type may use which is decided by the catalog
+// Statuses in a library. Which type may use which is decided by the catalog
 // (catalog.StatusesFor): a movie has planning, watching, completed and dropped; a
 // series also paused.
 const (
@@ -18,7 +18,7 @@ const (
 	StatusDropped   = "dropped"
 )
 
-// Entry is a work in a user's list.
+// Entry is a work in a user's library.
 type Entry struct {
 	UserID    int64
 	TitleID   int64
@@ -84,7 +84,7 @@ func (n nullEntry) entry(userID, titleID int64) (*Entry, error) {
 
 const entryColumns = `e.user_id, e.title_id, e.status, e.rating, e.added_at, e.updated_at`
 
-// AddEntry puts a work into the user's list. If it is already there, the
+// AddEntry puts a work into the user's library. If it is already there, the
 // existing entry is returned unchanged and created is false.
 func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (e Entry, created bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -93,7 +93,7 @@ func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status stri
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		INSERT INTO library_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`,
 		userID, titleID, status, formatTime(now), formatTime(now))
 	if err != nil {
@@ -103,7 +103,7 @@ func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status stri
 	if err := forgetRemoval(ctx, tx, userID, titleID); err != nil {
 		return Entry{}, false, err
 	}
-	e, err = scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	e, err = scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
 	if err != nil {
 		return Entry{}, false, err
 	}
@@ -111,16 +111,16 @@ func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status stri
 }
 
 // forgetRemoval deletes the record that the user removed the title from
-// their list: it is in the list again (docs/media-servers.md, "Sync rules":
+// their library: it is in the library again (docs/media-servers.md, "Sync rules":
 // a play newer than a removal suggests adding the title again).
 func forgetRemoval(ctx context.Context, tx *sql.Tx, userID, titleID int64) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM list_removals WHERE user_id = ? AND title_id = ?`, userID, titleID)
+	_, err := tx.ExecContext(ctx, `DELETE FROM library_removals WHERE user_id = ? AND title_id = ?`, userID, titleID)
 	return err
 }
 
 // EntryFor returns the user's entry for a work.
 func (s *Store) EntryFor(ctx context.Context, userID, titleID int64) (Entry, error) {
-	return scanEntry(s.db.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	return scanEntry(s.db.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
 }
 
 // EntryPatch changes parts of an entry; nil fields stay as they are.
@@ -141,11 +141,11 @@ func RatingAllowed(status string) bool { return status != StatusPlanning }
 // decided in the one statement, against the entry as it is at that moment.
 func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryPatch, now time.Time) (Entry, error) {
 	res, err := s.db.ExecContext(ctx, `
-		UPDATE list_entries SET
+		UPDATE library_entries SET
 			status = COALESCE(?1, status),
 			rating = CASE WHEN COALESCE(?1, status) = 'planning' OR ?2 THEN NULL ELSE COALESCE(?3, rating) END,
 			-- A change that changes nothing (the same status or rating again) is
-			-- no action: updated_at, which the list's activity order reads, stays.
+			-- no action: updated_at, which the library's activity order reads, stays.
 			-- (In SET, the columns are the values before this update.)
 			updated_at = CASE WHEN COALESCE(?1, status) = status
 				AND (CASE WHEN COALESCE(?1, status) = 'planning' OR ?2 THEN NULL ELSE COALESCE(?3, rating) END) IS rating
@@ -158,14 +158,14 @@ func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryP
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		if _, err := s.EntryFor(ctx, userID, titleID); err != nil {
-			return Entry{}, err // ErrNotFound when it isn't in the list
+			return Entry{}, err // ErrNotFound when it isn't in the library
 		}
 		return Entry{}, ErrRatingNotAllowed
 	}
 	return s.EntryFor(ctx, userID, titleID)
 }
 
-// DeleteEntry removes a work from the user's list and returns what was
+// DeleteEntry removes a work from the user's library and returns what was
 // removed (so it can be put back). ErrNotFound if it wasn't there.
 // The work stays in the shared catalog.
 func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (Entry, error) {
@@ -177,13 +177,13 @@ func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64, now time
 	// One statement: what comes back is exactly the row that was deleted, even
 	// if another request changes the entry at the same moment.
 	e, err := scanEntry(tx.QueryRowContext(ctx, `
-		DELETE FROM list_entries WHERE user_id = ? AND title_id = ?
+		DELETE FROM library_entries WHERE user_id = ? AND title_id = ?
 		RETURNING user_id, title_id, status, rating, added_at, updated_at`, userID, titleID))
 	if err != nil {
 		return Entry{}, err
 	}
 	// Remembered, so older plays in Plex don't suggest adding it again.
-	if _, err := tx.ExecContext(ctx, `INSERT INTO list_removals (user_id, title_id, removed_at) VALUES (?, ?, ?)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO library_removals (user_id, title_id, removed_at) VALUES (?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO UPDATE SET removed_at = excluded.removed_at`, userID, titleID, formatTime(now)); err != nil {
 		return Entry{}, err
 	}
@@ -203,7 +203,7 @@ func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO list_entries (user_id, title_id, status, rating, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO library_entries (user_id, title_id, status, rating, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`,
 		e.UserID, e.TitleID, e.Status, e.Rating, formatTime(e.AddedAt), formatTime(e.UpdatedAt))
 	if err != nil {
@@ -217,34 +217,34 @@ func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
 	if err := forgetRemoval(ctx, tx, e.UserID, e.TitleID); err != nil {
 		return Entry{}, err
 	}
-	saved, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM list_entries e WHERE e.user_id = ? AND e.title_id = ?`, e.UserID, e.TitleID))
+	saved, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, e.UserID, e.TitleID))
 	if err != nil {
 		return Entry{}, err
 	}
 	return saved, tx.Commit()
 }
 
-// ListItem is an entry with its work.
-type ListItem struct {
+// LibraryItem is an entry with its work.
+type LibraryItem struct {
 	Entry
 	Title Title
 }
 
-// ListEntries returns the user's list of one type (every type when typ is
+// LibraryEntries returns the user's library of one type (every type when typ is
 // ""), most recently added first.
-func (s *Store) ListEntries(ctx context.Context, userID int64, typ string) ([]ListItem, error) {
+func (s *Store) LibraryEntries(ctx context.Context, userID int64, typ string) ([]LibraryItem, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+entryColumns+`, `+titleColumns+`
-		FROM list_entries e JOIN titles t ON t.id = e.title_id
+		FROM library_entries e JOIN titles t ON t.id = e.title_id
 		WHERE e.user_id = ? AND (? = '' OR t.type = ?)
 		ORDER BY e.added_at DESC, e.title_id DESC`, userID, typ, typ)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListItem
+	var items []LibraryItem
 	for rows.Next() {
-		var it ListItem
+		var it LibraryItem
 		var rating sql.NullInt64
 		var added, updated string
 		t, err := scanTitle(rowsPrefix{rows, []any{&it.UserID, &it.TitleID, &it.Status, &rating, &added, &updated}})

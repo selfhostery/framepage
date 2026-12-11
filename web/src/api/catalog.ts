@@ -227,7 +227,7 @@ export function directorNames(m: Pick<Movie, 'makers'>): string[] {
   return m.makers.filter((mk) => mk.jobs.includes('Director')).map((mk) => mk.person.name)
 }
 
-/** A movie that is in the user's list: it has an entry. */
+/** A movie that is in the user's library: it has an entry. */
 export type ListedMovie = MovieSummary & { entry: Entry }
 
 /** The user's own data about a movie in their list. */
@@ -287,21 +287,21 @@ export function useMovie(id: string | null, lang: Language) {
 
 export type ListStatusFilter = 'all' | MovieStatus
 export type ListSort = 'added' | 'title' | 'year' | 'rating'
-/** The orders the server knows: My list's choices, and the last action first (Home). */
+/** The orders the server knows: My movies' choices, and the last action first (Home). */
 export type ListOrder = ListSort | 'activity'
 export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
-/** A movie in the user's list, with its categories and its play in progress on their media servers (null when none). */
-export type MyListItem = ListedMovie & { categories: Category[]; onServer: boolean; serverProgress: ServerProgress | null }
+/** A movie in the user's library, with its categories and its play in progress on their media servers (null when none). */
+export type LibraryMovie = ListedMovie & { categories: Category[]; onServer: boolean; serverProgress: ServerProgress | null }
 
 /**
- * The user's list. counts (per status) cover the chosen category and server filter,
+ * The user's library. counts (per status) cover the chosen category and server filter,
  * whatever the status filter; categoryCounts (per category) cover the list narrowed by the server filter, whatever
  * the category and status filters. hasServers: the user can open a media server's library, so the
  * server filter is worth showing.
  */
-export interface MyList {
-  items: MyListItem[]
+export interface LibraryMovies {
+  items: LibraryMovie[]
   counts: Record<ListStatusFilter, number>
   categoryCounts: Record<CategoryFilter, number>
   /** The whole list, whatever the filters (an empty list is not an empty filter). */
@@ -309,24 +309,24 @@ export interface MyList {
   hasServers: boolean
 }
 
-/** The user's list filtered by category, server and status and sorted (the server does all of it). */
-export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListOrder = 'added', category: CategoryFilter = 'all', server: ServerFilter = 'any', enabled = true) {
+/** The user's library filtered by category, server and status and sorted (the server does all of it). */
+export function useLibraryMovies(lang: Language, status: ListStatusFilter = 'all', sort: ListOrder = 'added', category: CategoryFilter = 'all', server: ServerFilter = 'any', enabled = true) {
   return useQuery({
-    queryKey: ['list', lang, status, sort, category, server],
+    queryKey: ['library', lang, status, sort, category, server],
     // Not asked while the user has movies turned off (the server would refuse).
     enabled,
-    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&category=${category}&onServer=${server}`),
+    queryFn: () => api<LibraryMovies>(`/library?lang=${lang}&status=${status}&sort=${sort}&category=${category}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })
 }
 
 /** Adds a movie to the list (the server saves it to the catalog first if needed). */
-export function useAddToList(lang: Language) {
+export function useAddToLibrary(lang: Language) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: MovieStatus }) => api<ListedMovie>(`/list?lang=${lang}`, post(v)),
+    mutationFn: (v: { id: string; status: MovieStatus }) => api<ListedMovie>(`/library?lang=${lang}`, post(v)),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['list'] })
+      void qc.invalidateQueries({ queryKey: ['library'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
       void qc.invalidateQueries({ queryKey: bellKey })
       void qc.invalidateQueries({ queryKey: ['movie'] })
@@ -368,7 +368,7 @@ export function useUpdateEntry(id: string, lang: Language) {
     scope: entryScope(id),
     mutationFn: (v: { patch: EntryPatch } & Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/list/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
+      return api<Entry>(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
     },
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
@@ -387,7 +387,7 @@ export function useUpdateEntry(id: string, lang: Language) {
       // The entry is gone (removed elsewhere): the old snapshot would bring it back on screen.
       // Otherwise take the change back, and once nothing else is queued, ask the server
       // what is really there.
-      const gone = e instanceof ApiError && e.code === 'not_in_list'
+      const gone = e instanceof ApiError && e.code === 'not_in_library'
       if (!gone && ctx?.before) qc.setQueryData(key, ctx.before)
       if (gone || qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key })
     },
@@ -411,7 +411,7 @@ export function useUpdateEntry(id: string, lang: Language) {
           ? { ...m, franchise: { ...m.franchise, parts: m.franchise.parts.map((p) => (p.id === id && p.entry ? { ...p, entry } : p)) } }
           : m,
       )
-      void qc.invalidateQueries({ queryKey: ['list'] })
+      void qc.invalidateQueries({ queryKey: ['library'] })
       void qc.invalidateQueries({ queryKey: ['search'] })
     },
   })
@@ -423,7 +423,7 @@ function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['movie'] })
   void qc.invalidateQueries({ queryKey: ['series'] })
   void qc.invalidateQueries({ queryKey: ['season'] })
-  void qc.invalidateQueries({ queryKey: ['list'] })
+  void qc.invalidateQueries({ queryKey: ['library'] })
   void qc.invalidateQueries({ queryKey: ['search'] })
   // Adding, removing or restoring may change the suggestions from Plex.
   void qc.invalidateQueries({ queryKey: bellKey })
@@ -436,7 +436,7 @@ export function useRemoveEntry(id: string) {
     scope: entryScope(id),
     mutationFn: (v: Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/list/${id}`, { method: 'DELETE' })
+      return api<Entry>(`/library/${id}`, { method: 'DELETE' })
     },
     onSuccess: () => invalidateMovie(qc),
   })
@@ -445,7 +445,7 @@ export function useRemoveEntry(id: string) {
 
 /**
  * Puts a removed entry back exactly as it was. Never replaces: if the movie is in
- * the list again, the server answers `already_in_list` and we just refetch.
+ * the list again, the server answers `already_in_library` and we just refetch.
  * Same scope as the movie's other changes, so it doesn't overtake them.
  */
 export function useRestoreEntry(id: string) {
@@ -454,11 +454,11 @@ export function useRestoreEntry(id: string) {
     scope: entryScope(id),
     mutationFn: (v: { entry: Entry } & Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/list/${id}/restore`, post(v.entry))
+      return api<Entry>(`/library/${id}/restore`, post(v.entry))
     },
     onSuccess: () => invalidateMovie(qc),
     onError: (e) => {
-      if (e instanceof ApiError && e.code === 'already_in_list') invalidateMovie(qc)
+      if (e instanceof ApiError && e.code === 'already_in_library') invalidateMovie(qc)
     },
   })
   return { ...m, mutateAsync: (entry: Entry) => m.mutateAsync({ entry, account: accountOf(qc) }) }
@@ -482,7 +482,7 @@ export interface PosterChoices {
 export function useMoviePosters(id: string, lang: Language, enabled: boolean) {
   return useQuery({
     queryKey: ['posters', lang, id],
-    queryFn: () => api<PosterChoices>(`/list/${id}/posters?lang=${lang}`),
+    queryFn: () => api<PosterChoices>(`/library/${id}/posters?lang=${lang}`),
     enabled,
     retry: false,
     gcTime: 0, // not kept after the picker closes: "current" must be fresh next time
@@ -511,7 +511,7 @@ function posterMutation(qc: QueryClient, scopeId: string) {
       if (qc.getQueryData<User | null>(meKey)?.id !== v.userId) {
         throw new ApiError(401, 'account_changed', 'the account that chose this poster is no longer signed in')
       }
-      return api<PosterSaved>(`/list/${v.id}/poster?lang=${v.lang}`, { method: 'PUT', body: JSON.stringify({ path: v.path }) })
+      return api<PosterSaved>(`/library/${v.id}/poster?lang=${v.lang}`, { method: 'PUT', body: JSON.stringify({ path: v.path }) })
     },
     // Returned, so the save stays pending until an open picker has its new "current":
     // until then it must not act on the old one.

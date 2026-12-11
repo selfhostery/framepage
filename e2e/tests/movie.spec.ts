@@ -11,7 +11,7 @@ import { gotoMovie, signInAs } from './fixtures'
 async function start(page: Page, key: AccountKey, tmdbId?: number, status = 'planning') {
   await signInAs(page, key)
   if (tmdbId !== undefined) {
-    const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status } })
+    const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(tmdbId), status } })
     expect(res.status(), await res.text()).toBeLessThan(300)
   }
 }
@@ -29,7 +29,7 @@ async function pickStatus(page: Page, name: RegExp) {
 
 /** Runs an action and waits until the server has answered the save it causes, so a reload sees it. */
 async function saved(page: Page, action: () => Promise<void>) {
-  const done = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/list\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname) && r.ok())
+  const done = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/library\/[0-9a-z]{10}$/.test(new URL(r.url()).pathname) && r.ok())
   await action()
   await done
 }
@@ -41,10 +41,10 @@ async function rate(page: Page, name: string) {
   await mine(page).getByTitle(`${name} out of 10`, { exact: true }).click()
 }
 
-test('opens from my list and shows the details', async ({ page }) => {
+test('opens from my movies and shows the details', async ({ page }) => {
   await start(page, 'movieDetails', 157336, 'completed')
   await page.goto('/movies')
-  await page.getByRole('list', { name: 'My list' }).getByRole('link', { name: /Interstellar/ }).click()
+  await page.getByRole('list', { name: 'My movies' }).getByRole('link', { name: /Interstellar/ }).click()
 
   await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
@@ -102,10 +102,10 @@ test('status: pick from the dropdown, also with the keyboard', async ({ page }) 
 
   await pickStatus(page, /Watched/)
   await page.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies' }).click()
-  await expect(page.getByRole('list', { name: 'My list' })).toContainText('Watched')
+  await expect(page.getByRole('list', { name: 'My movies' })).toContainText('Watched')
 })
 
-test('rating with halves: pick 7.5, keep after reload, show it in my list, clear', async ({ page }) => {
+test('rating with halves: pick 7.5, keep after reload, show it in my movies, clear', async ({ page }) => {
   await start(page, 'movieRating', 27205, 'completed')
   await gotoMovie(page, 27205)
   await saved(page, () => rate(page, '7.5'))
@@ -115,7 +115,7 @@ test('rating with halves: pick 7.5, keep after reload, show it in my list, clear
   await expect(stars(page)).toHaveAttribute('aria-valuetext', '7.5 out of 10')
 
   await page.goto('/movies')
-  await expect(page.getByRole('list', { name: 'My list' })).toContainText('★ 7.5')
+  await expect(page.getByRole('list', { name: 'My movies' })).toContainText('★ 7.5')
   await gotoMovie(page, 27205)
   await saved(page, () => rate(page, '10'))
   await expect(mine(page).getByText('10', { exact: true })).toBeVisible()
@@ -156,7 +156,7 @@ test('rating: clicking the same value clears it; the keyboard moves by a half', 
 test('a change the server refuses is taken back, with a message', async ({ page }) => {
   await start(page, 'movieErrors', 129, 'completed') // rated below: a planned movie has no rating
   await gotoMovie(page, 129)
-  await page.route('**/api/list/*', (route) =>
+  await page.route('**/api/library/*', (route) =>
     route.request().method() === 'PATCH'
       ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
       : route.continue(),
@@ -167,12 +167,12 @@ test('a change the server refuses is taken back, with a message', async ({ page 
   await expect(page.getByRole('alert')).toHaveText('Something went wrong. Try again.')
   await refetched
   await expect(stars(page)).toHaveAttribute('aria-valuetext', 'No rating')
-  await page.unroute('**/api/list/*')
+  await page.unroute('**/api/library/*')
   await page.reload()
   await expect(stars(page)).toHaveAttribute('aria-valuetext', 'No rating')
 })
 
-test('remove from my list, then undo brings everything back', async ({ page }) => {
+test('remove from my movies, then undo brings everything back', async ({ page }) => {
   await start(page, 'movieRemove', 496243)
   await gotoMovie(page, 496243)
   await pickStatus(page, /Watched/)
@@ -180,9 +180,9 @@ test('remove from my list, then undo brings everything back', async ({ page }) =
   await expect(stars(page)).toHaveAttribute('aria-valuenow', '9.5')
   const added = await mine(page).getByText(/^Added on /).textContent()
 
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
-  await expect(toast(page)).toContainText('“Parasite” removed from your list')
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
+  await expect(toast(page)).toContainText('“Parasite” removed from your library')
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
 
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(status(page)).toContainText('Watched')
@@ -193,11 +193,11 @@ test('remove from my list, then undo brings everything back', async ({ page }) =
 test('undo that fails says so and keeps Undo for another try', async ({ page }) => {
   await start(page, 'movieUndo', 496243, 'completed')
   await gotoMovie(page, 496243)
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
 
   let failed = false
-  await page.route('**/api/list/*/restore', (route) => {
+  await page.route('**/api/library/*/restore', (route) => {
     if (!failed) {
       failed = true
       return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
@@ -206,23 +206,23 @@ test('undo that fails says so and keeps Undo for another try', async ({ page }) 
   })
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(toast(page)).toContainText('“Parasite” was not restored. Something went wrong. Try again.')
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
 
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(status(page)).toContainText('Watched')
 })
 
-test('undo when the movie is already back in the list says so and does not offer Undo again', async ({ page }) => {
+test('undo when the movie is already back in the library says so and does not offer Undo again', async ({ page }) => {
   await start(page, 'movieUndoConflict', 496243, 'completed')
   await gotoMovie(page, 496243)
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
 
-  await page.route('**/api/list/*/restore', (route) =>
-    route.fulfill({ status: 409, json: { error: { code: 'already_in_list', message: 'this movie is already in your list' } } }),
+  await page.route('**/api/library/*/restore', (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'already_in_library', message: 'this movie is already in your library' } } }),
   )
   await toast(page).getByRole('button', { name: 'Undo' }).click()
-  await expect(toast(page)).toContainText('“Parasite” is already in your list.')
+  await expect(toast(page)).toContainText('“Parasite” is already in your library.')
   await expect(toast(page).getByRole('button', { name: 'Undo' })).toHaveCount(0)
 })
 
@@ -230,15 +230,15 @@ test('a removal that fails after the page was left is told in a toast', async ({
   await start(page, 'movieLeaveFail', 496243)
   let release: () => void = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/list/*', async (route) => {
+  await page.route('**/api/library/*', async (route) => {
     if (route.request().method() !== 'DELETE') return route.continue()
     await gate
     return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal server error' } } })
   })
   await gotoMovie(page, 496243)
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
   await page.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies' }).click()
-  await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
+  await expect(page.getByRole('list', { name: 'My movies' })).toContainText('Parasite')
   release()
   await expect(toast(page)).toContainText('“Parasite” was not removed. Something went wrong. Try again.')
   await expect(toast(page).getByRole('button', { name: 'Undo' })).toHaveCount(0)
@@ -258,8 +258,8 @@ test('a toast with Undo stays until it is used or dismissed', async ({ page }) =
   await start(page, 'movieToast', 496243)
   await page.clock.install()
   await gotoMovie(page, 496243)
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
-  await expect(toast(page)).toContainText('“Parasite” removed from your list')
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
+  await expect(toast(page)).toContainText('“Parasite” removed from your library')
   await page.clock.fastForward('02:00')
   await expect(toast(page).getByRole('button', { name: 'Undo' })).toBeVisible()
   await toast(page).getByRole('button', { name: 'Dismiss' }).click()
@@ -270,21 +270,21 @@ test('the Undo toast appears even if the page was left before the removal finish
   await start(page, 'movieLeave', 496243)
   let release: () => void = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/list/*', async (route) => {
+  await page.route('**/api/library/*', async (route) => {
     if (route.request().method() !== 'DELETE') return route.continue()
     await gate
     return route.continue()
   })
   await gotoMovie(page, 496243)
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
   await page.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies' }).click()
-  await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
+  await expect(page.getByRole('list', { name: 'My movies' })).toContainText('Parasite')
   release()
-  await expect(toast(page)).toContainText('“Parasite” removed from your list')
+  await expect(toast(page)).toContainText('“Parasite” removed from your library')
   // The list has caught up with the removal, so the check below proves that Undo brought it back.
   await expect(page.getByRole('main').getByRole('link', { name: /Parasite/ })).toHaveCount(0)
   await toast(page).getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByRole('list', { name: 'My list' })).toContainText('Parasite')
+  await expect(page.getByRole('list', { name: 'My movies' })).toContainText('Parasite')
 })
 
 test('a rating saved for a movie removed elsewhere does not bring it back', async ({ page }) => {
@@ -293,32 +293,32 @@ test('a rating saved for a movie removed elsewhere does not bring it back', asyn
   await expect(stars(page)).toBeVisible()
   // Removed in another tab or on another device while this page stays open.
   const movie = await (await page.request.get(`/api/movies/${movieId(129)}?lang=en`)).json()
-  expect((await page.request.delete(`/api/list/${movie.id}`, { headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
+  expect((await page.request.delete(`/api/library/${movie.id}`, { headers: { 'Content-Type': 'application/json' } })).status()).toBe(200)
 
   await rate(page, '8')
-  await expect(toast(page)).toHaveText('This movie is no longer in your list.')
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await expect(toast(page)).toHaveText('This movie is no longer in your library.')
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
   await expect(stars(page)).toHaveCount(0)
 })
 
 test('removed for good: the page offers to add it again', async ({ page }) => {
   await start(page, 'movieAddAgain', 157336)
   await gotoMovie(page, 157336)
-  await mine(page).getByRole('button', { name: 'Remove from my list' }).click()
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await mine(page).getByRole('button', { name: 'Remove from library' }).click()
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
   await page.goto('/movies')
-  await expect(page.getByText('Your list is empty')).toBeVisible()
+  await expect(page.getByText('Your library is empty')).toBeVisible()
 
   await gotoMovie(page, 157336)
-  await mine(page).getByRole('button', { name: 'Add to my list' }).click()
+  await mine(page).getByRole('button', { name: 'Add to library' }).click()
   await expect(status(page)).toContainText('Plan to watch')
 })
 
-test('a direct link works for a movie that is not in my list', async ({ page }) => {
+test('a direct link works for a movie that is not in my movies', async ({ page }) => {
   await start(page, 'movieDirect')
   await gotoMovie(page, 329865)
   await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
   await mine(page).getByRole('button', { name: 'Add with another status' }).click()
   await mine(page).getByRole('menuitem', { name: 'Watched' }).click()
   await expect(status(page)).toContainText('Watched')
@@ -329,7 +329,7 @@ test('opening the address of a movie the catalog may not have yet imports it on 
   // Straight to the page by its id, with no step that opened or added the movie before.
   await page.goto(moviePath(496243))
   await expect(page.getByRole('heading', { level: 1, name: 'Parasite' })).toBeVisible()
-  await expect(mine(page)).toContainText('This movie isn’t in your list.')
+  await expect(mine(page)).toContainText('This movie isn’t in your library.')
   // It is in the shared catalog now.
   const found = await page.request.get('/api/search?q=parasite&lang=en')
   expect(((await found.json()) as { results: { id: string }[] }).results.map((r) => r.id)).toContain(movieId(496243))
@@ -441,7 +441,7 @@ test('the movie page works in Russian', async ({ page }) => {
   await expect(moi.getByText('6,5', { exact: true })).toBeVisible()
   await expect(moi.getByRole('slider', { name: 'Моя оценка' })).toHaveAttribute('aria-valuetext', '6,5 из 10')
   await page.goto('/movies')
-  await expect(page.getByRole('list', { name: 'Мой список' })).toContainText('★ 6,5')
+  await expect(page.getByRole('list', { name: 'Мои фильмы' })).toContainText('★ 6,5')
 })
 
 test('a movie you plan to watch has no rating; moving a rated one back asks first', async ({ page }) => {

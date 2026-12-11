@@ -24,13 +24,13 @@ type personPageJSON struct {
 	// TMDBID and IMDbID are for the links to those sites, not ids of this API.
 	TMDBID int     `json:"tmdbId"`
 	IMDbID *string `json:"imdbId"`
-	// MyList: how many of the person's movies are on the user's list, and how
+	// InLibrary: how many of the person's movies are in the user's library, and how
 	// many of those are completed.
-	MyList      myListCountsJSON `json:"myList"`
-	Filmography []filmGroupJSON  `json:"filmography"`
+	InLibrary   inLibraryCountsJSON `json:"inLibrary"`
+	Filmography []filmGroupJSON     `json:"filmography"`
 }
 
-type myListCountsJSON struct {
+type inLibraryCountsJSON struct {
 	Total     int `json:"total"`
 	Completed int `json:"completed"`
 }
@@ -54,7 +54,7 @@ func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
 		Birthday: strPtr(p.Person.Birthday), Deathday: strPtr(p.Person.Deathday),
 		PlaceOfBirth: strPtr(p.Person.PlaceOfBirth), Biography: strPtr(p.Biography),
 		TMDBID: p.Person.TMDBID, IMDbID: strPtr(p.Person.IMDbID),
-		MyList:      myListCountsJSON{Total: p.MyTotal, Completed: p.MyCompleted},
+		InLibrary:   inLibraryCountsJSON{Total: p.MyTotal, Completed: p.MyCompleted},
 		Filmography: make([]filmGroupJSON, 0, len(p.Groups)),
 	}
 	for _, g := range p.Groups {

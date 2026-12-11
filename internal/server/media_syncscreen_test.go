@@ -179,18 +179,18 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	if p.Items[0].Group != "add" || p.Items[len(p.Items)-1].Group != "rating" {
 		t.Fatalf("the order: %+v", p.Items)
 	}
-	arrival := rowOf(t, p, pidOf(arrivalID), "list")
+	arrival := rowOf(t, p, pidOf(arrivalID), "library")
 	if arrival.Status != "completed" || arrival.Current.Status != nil || arrival.Library == nil || *arrival.Library != "Movies" ||
 		arrival.Server == nil || *arrival.Server != "Example Home" || arrival.Title.Title == "" || arrival.RemovedAt != nil || arrival.Progress != nil {
 		t.Fatalf("Arrival: %+v", arrival)
 	}
-	if r := rowOf(t, p, pidOf(inceptionID), "list"); r.Status != "watching" || r.Progress == nil || *r.Progress != 40 {
+	if r := rowOf(t, p, pidOf(inceptionID), "library"); r.Status != "watching" || r.Progress == nil || *r.Progress != 40 {
 		t.Fatalf("Inception: %+v", r)
 	}
 	if r := rowOf(t, p, pidOf(arrivalID), "rating"); string(r.Rating) != "8" || r.Current.Rating != nil {
 		t.Fatalf("Arrival's rating: %+v", r)
 	}
-	sev := rowOf(t, p, seriesPid(severanceID), "list")
+	sev := rowOf(t, p, seriesPid(severanceID), "library")
 	if sev.Title.Type != "series" || len(sev.Episodes) != 1 || sev.Episodes[0]["season"] != 1 || sev.Episodes[0]["number"] != 1 {
 		t.Fatalf("Severance: %+v", sev)
 	}
@@ -245,7 +245,7 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	if later.Total != 2 {
 		t.Fatalf("later: %+v", later)
 	}
-	inter := rowOf(t, later, pidOf(interstellarID), "list")
+	inter := rowOf(t, later, pidOf(interstellarID), "library")
 	if r := applyAnswers(t, anna, map[string]any{"accept": []ref{rowRef(inter)}}); r.Added != 1 || r.Declined != 0 {
 		t.Fatalf("a later Sync: %+v", r)
 	}
@@ -286,7 +286,7 @@ func TestDeclineAllClearsTheScreenButNotWhatCameAfter(t *testing.T) {
 	if left.Total != 1 || left.First {
 		t.Fatalf("after Decline all: %+v", left)
 	}
-	sev := rowOf(t, left, seriesPid(severanceID), "list")
+	sev := rowOf(t, left, seriesPid(severanceID), "library")
 	if sev.Version != 2 || len(sev.Episodes) != 2 {
 		t.Fatalf("the changed one stays open: %+v", sev)
 	}
@@ -299,7 +299,7 @@ func TestDecliningTheTickedRowsAndAnOldVersion(t *testing.T) {
 	env, anna, boris := firstConnection(t)
 	env.sync(t)
 	p := syncPage(t, anna, nil)
-	inc := rowOf(t, p, pidOf(inceptionID), "list")
+	inc := rowOf(t, p, pidOf(inceptionID), "library")
 	// Boris can't answer hers, not even through "the rest".
 	if r := applyAnswers(t, boris, map[string]any{"decline": []ref{rowRef(inc)}, "declineRest": true, "asOf": p.AsOf}); r.Declined != 0 ||
 		len(r.Skipped) != 1 || r.Skipped[0].Reason != "changed" {
@@ -319,7 +319,7 @@ func TestDecliningTheTickedRowsAndAnOldVersion(t *testing.T) {
 	}
 
 	// An old version is not applied silently.
-	sev := rowOf(t, again, seriesPid(severanceID), "list")
+	sev := rowOf(t, again, seriesPid(severanceID), "library")
 	env.plexPlay(t, plexfake.Home, "owner", "19", 0, time.Date(2026, 4, 1, 20, 0, 0, 0, time.UTC))
 	env.syncNow(t, anna)
 	if r := applyAnswers(t, anna, map[string]any{"accept": []ref{rowRef(sev)}}); r.Changed != 0 || r.Added != 0 ||
@@ -340,14 +340,14 @@ func TestDecliningTheTickedRowsAndAnOldVersion(t *testing.T) {
 
 func TestTheSyncScreensFiltersGroupsAndPages(t *testing.T) {
 	env, anna, _ := firstConnection(t)
-	// Inception is on her list already, as Plan to watch: a status row.
-	addToList(t, anna, inceptionID, "planning", http.StatusCreated)
+	// Inception is in her library already, as Plan to watch: a status row.
+	addToLibrary(t, anna, inceptionID, "planning", http.StatusCreated)
 	env.sync(t)
 	all := syncPage(t, anna, nil)
 	if all.Total != 5 || all.Groups["add"] != 3 || all.Groups["status"] != 1 || all.Groups["rating"] != 1 {
 		t.Fatalf("all: %+v", all)
 	}
-	if r := rowOf(t, all, pidOf(inceptionID), "list"); r.Group != "status" || r.Current.Status == nil || *r.Current.Status != "planning" {
+	if r := rowOf(t, all, pidOf(inceptionID), "library"); r.Group != "status" || r.Current.Status == nil || *r.Current.Status != "planning" {
 		t.Fatalf("Inception: %+v", r)
 	}
 	servers := myMedia(t, anna)[0].Servers

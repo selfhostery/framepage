@@ -91,10 +91,10 @@ function Person({ p }: { p: PersonData }) {
                 <dd>{p.placeOfBirth}</dd>
               </>
             )}
-            {p.myList.total > 0 && (
+            {p.inLibrary.total > 0 && (
               <>
-                <dt className="text-muted">{t('person.inMyList')}</dt>
-                <dd>{t('person.myList', { count: p.myList.total, watched: p.myList.completed })}</dd>
+                <dt className="text-muted">{t('person.inLibrary')}</dt>
+                <dd>{t('person.library', { count: p.inLibrary.total, watched: p.inLibrary.completed })}</dd>
               </>
             )}
           </dl>

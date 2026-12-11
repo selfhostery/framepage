@@ -32,8 +32,8 @@ import io.github.selfhostery.framepage.ui.library.statusLabel
 import io.github.selfhostery.framepage.ui.theme.LocalExtraColors
 
 /**
- * The statuses of a title as a sheet: for adding it ("Add to my list") or
- * changing it ("Status", with the current one ticked and "Remove from my list").
+ * The statuses of a title as a sheet: for adding it ("Add to library") or
+ * changing it ("Status", with the current one ticked and "Remove from library").
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,7 +76,7 @@ fun StatusSheet(
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 val danger = MaterialTheme.colorScheme.error
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.remove_from_list), color = danger) },
+                    headlineContent = { Text(stringResource(R.string.remove_from_library), color = danger) },
                     leadingContent = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = danger) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable(role = Role.Button) {

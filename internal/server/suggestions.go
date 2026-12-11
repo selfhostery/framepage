@@ -15,7 +15,7 @@ import (
 // the open suggestions of a title come with the movie and the series; the
 // user accepts or declines them here, and the bell counts what waits.
 
-// suggestionJSON is an open suggestion for a title. A list suggestion has
+// suggestionJSON is an open suggestion for a title. A library suggestion has
 // status (what the title becomes) and episodes (to tick; [] for a movie);
 // a rating suggestion has rating (0.5 to 10, null: remove the rating).
 type suggestionJSON struct {
@@ -23,7 +23,7 @@ type suggestionJSON struct {
 	Version int    `json:"version"`
 	Kind    string `json:"kind"`
 	Status  string `json:"status,omitempty"`
-	// Episodes are always there for a list suggestion (omitempty would drop
+	// Episodes are always there for a library suggestion (omitempty would drop
 	// an empty one): see toSuggestionsJSON.
 	Episodes *[]episodeNumberJSON `json:"episodes,omitempty"`
 	// "null" is kept: only a missing value is left out.
@@ -93,7 +93,7 @@ const maxSuggestionAnswers = 5000
 // handleApplySuggestions accepts and declines the user's suggestions in one
 // transaction. A suggestion that changed since the user saw it (another
 // version), is no longer open or isn't theirs is left as it is and listed
-// in skipped, as is a rating the list doesn't allow now.
+// in skipped, as is a rating the library doesn't allow now.
 func (s *server) handleApplySuggestions(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	var req applySuggestionsRequest
@@ -221,7 +221,7 @@ type suggestionRowJSON struct {
 	Current suggestionNowJSON `json:"current"`
 	// Library is the title's library on the server; null when unknown.
 	Library *string `json:"library"`
-	// RemovedAt: when the user removed the title from the list (a newer play
+	// RemovedAt: when the user removed the title from the library (a newer play
 	// suggests adding it again); null when not.
 	RemovedAt *time.Time `json:"removedAt"`
 	// Progress: how far the movie was played in Plex, in percent, when a
@@ -230,7 +230,7 @@ type suggestionRowJSON struct {
 }
 
 // suggestionNowJSON is what the user has now: the status (null when the
-// title is not in the list) and the rating.
+// title is not in the library) and the rating.
 type suggestionNowJSON struct {
 	Status *string  `json:"status"`
 	Rating *float64 `json:"rating"`

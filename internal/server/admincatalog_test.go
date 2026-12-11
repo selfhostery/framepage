@@ -31,9 +31,9 @@ func TestAdminSeesTheWholeCatalog(t *testing.T) {
 	if b := adminCatalog(t, admin, ""); b.Total != 0 || len(b.Items) != 0 {
 		t.Fatalf("empty catalog: %+v", b)
 	}
-	// One movie only looked at, one added to a list: both are in the catalog.
+	// One movie only looked at, one added to a library: both are in the catalog.
 	preview(t, user, "129", "en")
-	addToList(t, user, 157336, "planning", http.StatusCreated)
+	addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 
 	b := adminCatalog(t, admin, "?lang=ru")
 	if b.Total != 2 || len(b.Items) != 2 || b.Items[0].TMDBID != 157336 || b.Items[0].Title != "Интерстеллар" ||

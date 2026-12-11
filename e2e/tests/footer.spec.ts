@@ -84,11 +84,11 @@ test.describe('signed out', () => {
 })
 
 test('on a short page the footer sits at the bottom, also on a phone', async ({ page }) => {
-  await signInAs(page, 'footerUser') // its list stays empty: a short page
+  await signInAs(page, 'footerUser') // its library stays empty: a short page
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/movies')
-    await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible()
     const f = (await footer(page).boundingBox())!
     expect(f.y + f.height, `${width}: the footer ends where the window does`).toBeGreaterThanOrEqual(843)
     expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width}: nothing to scroll`).toBeLessThanOrEqual(844)

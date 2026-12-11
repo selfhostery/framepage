@@ -183,9 +183,9 @@ private fun MineCard(s: Series, state: TitleState<Series>, vm: SeriesViewModel, 
             StatusButton(entry.status) { sheet = true }
             PlexProgress(s.serverProgress)
         } else {
-            Text(stringResource(R.string.series_not_in_list), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.series_not_in_library), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             PrimaryButton(
-                stringResource(if (state.adding) R.string.adding else R.string.add_to_list),
+                stringResource(if (state.adding) R.string.adding else R.string.add_to_library),
                 onClick = { sheet = true },
                 busy = state.adding,
                 icon = Icons.Filled.Add,
@@ -202,7 +202,7 @@ private fun MineCard(s: Series, state: TitleState<Series>, vm: SeriesViewModel, 
     }
     if (sheet) {
         StatusSheet(
-            title = stringResource(if (entry == null) R.string.add_to_list else R.string.status),
+            title = stringResource(if (entry == null) R.string.add_to_library else R.string.status),
             subtitle = s.title,
             statuses = SERIES_STATUSES,
             current = entry?.status,

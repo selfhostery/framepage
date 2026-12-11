@@ -6,27 +6,27 @@ import { gotoMovie, signInAs } from './fixtures'
 // documentary. The fake TMDB has one movie of each: Inception (live action),
 // Spirited Away (anime), Aladdin (animation), Free Solo (documentary) and Waltz
 // with Bashir (animation and documentary). Tests start as the shared
-// administrator; lists belong to their accounts, so the list tests sign in as
+// administrator; libraries belong to their accounts, so the library tests sign in as
 // accounts of their own. The administrator's edit changes Parasite only, which
 // no other test looks at the categories of, and puts it back.
 
 const categoryFilter = (page: Page) => page.getByRole('group', { name: /^(Filter by category|Фильтр по категории)$/ })
 const statusFilter = (page: Page) => page.getByRole('group', { name: 'Filter by status' })
-const cards = (page: Page) => page.getByRole('list', { name: 'My list' }).getByRole('listitem')
+const cards = (page: Page) => page.getByRole('list', { name: 'My movies' }).getByRole('listitem')
 const seriesIdOf = (tmdbId: number) => seriesPath(tmdbId).split('/').pop() ?? ''
 
 async function addAll(page: Page, key: AccountKey, ids: string[]) {
   await signInAs(page, key)
   for (const id of ids) {
-    const res = await page.request.post('/api/list?lang=en', { data: { id, status: 'planning' } })
+    const res = await page.request.post('/api/library?lang=en', { data: { id, status: 'planning' } })
     expect(res.status(), await res.text()).toBe(201)
   }
 }
 
-test('My list filters by category, and the status counts follow the category', async ({ page }) => {
+test('My movies filters by category, and the status counts follow the category', async ({ page }) => {
   // Added in this order, so newest first is Waltz with Bashir … Inception.
   await addAll(page, 'categoriesList', [27205, 129, 812, 515042, 8885].map(movieId))
-  const done = await page.request.patch(`/api/list/${movieId(812)}`, { data: { status: 'completed' } })
+  const done = await page.request.patch(`/api/library/${movieId(812)}`, { data: { status: 'completed' } })
   expect(done.status()).toBe(200)
   await page.goto('/movies')
 
@@ -68,7 +68,7 @@ test('My series: a category with nothing in it is not an empty list', async ({ p
   await expect(categoryFilter(page).getByRole('button')).toHaveText(['All1', 'Live action0', 'Animation0', 'Anime1', 'Documentary0'])
   await categoryFilter(page).getByRole('button', { name: /^Animation/ }).click()
   await expect(page).toHaveURL(/\/series\?category=animation$/)
-  await expect(page.getByText('Nothing in this category in your list yet')).toBeVisible()
+  await expect(page.getByText('Nothing in this category in your library yet')).toBeVisible()
   // The filters stay, so another category is one click away.
   await categoryFilter(page).getByRole('button', { name: /^Anime/ }).click()
   await expect(page.getByRole('list', { name: 'My series' }).getByRole('listitem')).toHaveText([/^Attack on Titan/])

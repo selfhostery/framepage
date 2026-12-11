@@ -52,7 +52,7 @@ class FakeFramepage : Dispatcher() {
         val categories: List<String> = listOf("live_action"),
         val onServer: Boolean = false,
         val addedOrder: Int = 0,
-        /** "movie" or "series": the list holds both, as the real one does. */
+        /** "movie" or "series": the library holds both, as the real one does. */
         val type: String = "movie",
         /** The order of the user's last action with it (`sort=activity`): the highest first. */
         val activity: Int = 0,
@@ -90,7 +90,7 @@ class FakeFramepage : Dispatcher() {
     val accounts = CopyOnWriteArrayList<Account>()
     private val sessions = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** The signed-in user's list of movies. */
+    /** The signed-in user's library of movies. */
     val movies = CopyOnWriteArrayList<Movie>()
 
     /** The shared catalog, and what only TMDB knows (imported on the first open or add). */
@@ -190,17 +190,17 @@ class FakeFramepage : Dispatcher() {
                     put("unmatched", 0)
                 })
             }
-            path == "/api/list" && request.method == "POST" -> withUser(request) { add(request) }
-            path == "/api/list" -> withUser(request) { list(it, request) }
+            path == "/api/library" && request.method == "POST" -> withUser(request) { add(request) }
+            path == "/api/library" -> withUser(request) { list(it, request) }
             path == "/api/search" -> withUser(request) { searchCatalog(it, request) }
             path == "/api/search/tmdb" -> withUser(request) { searchTmdb(it, request) }
             path.startsWith("/api/movies/") -> withUser(request) { movie(path.removePrefix("/api/movies/")) }
             path.startsWith("/api/series/") -> withUser(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
             path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withUser(request) { apply(request) }
-            path.startsWith("/api/list/") && path.endsWith("/restore") && request.method == "POST" ->
-                withUser(request) { restore(path.removePrefix("/api/list/").removeSuffix("/restore"), request) }
-            path.startsWith("/api/list/") && request.method == "PATCH" -> withUser(request) { patch(path.removePrefix("/api/list/"), request) }
-            path.startsWith("/api/list/") && request.method == "DELETE" -> withUser(request) { remove(path.removePrefix("/api/list/")) }
+            path.startsWith("/api/library/") && path.endsWith("/restore") && request.method == "POST" ->
+                withUser(request) { restore(path.removePrefix("/api/library/").removeSuffix("/restore"), request) }
+            path.startsWith("/api/library/") && request.method == "PATCH" -> withUser(request) { patch(path.removePrefix("/api/library/"), request) }
+            path.startsWith("/api/library/") && request.method == "DELETE" -> withUser(request) { remove(path.removePrefix("/api/library/")) }
             else -> error(404, "not_found")
         }
     }
@@ -226,7 +226,7 @@ class FakeFramepage : Dispatcher() {
         if (extra != null) put(extra.first, extra.second)
     }
 
-    /** The catalog with the titles of the list (what is in a list is in the catalog). */
+    /** The catalog with the titles of the library (what is in the library is in the catalog). */
     private fun withList(): List<Title> =
         catalog + movies.filter { m -> catalog.none { it.id == m.id } }.map { Title(it.id, it.title, it.year, it.type) }
 
@@ -260,7 +260,7 @@ class FakeFramepage : Dispatcher() {
     /** A title of the catalog; one only TMDB knows is imported (as the real server does on first open or add). */
     private fun catalogTitle(id: String): Title? {
         catalog.firstOrNull { it.id == id }?.let { return it }
-        // What is in the list is in the catalog.
+        // What is in the library is in the catalog.
         entryOf(id)?.let { m -> return Title(m.id, m.title, m.year, m.type).also { catalog += it } }
         val t = tmdb.firstOrNull { it.id == id } ?: return null
         if (tmdbDown) throw TmdbDown()
@@ -307,7 +307,7 @@ class FakeFramepage : Dispatcher() {
         put("id", s.id)
         put("version", s.version)
         put("kind", s.kind)
-        if (s.kind == "list") {
+        if (s.kind == "library") {
             put("status", s.status)
             put("episodes", JsonArray(emptyList()))
         } else {
@@ -339,7 +339,7 @@ class FakeFramepage : Dispatcher() {
     }
 
     private fun patch(id: String, request: RecordedRequest): MockResponse {
-        val m = entryOf(id) ?: return error(404, "not_in_list")
+        val m = entryOf(id) ?: return error(404, "not_in_library")
         val b = body(request)
         if (b.isEmpty()) return error(422, "validation_failed")
         val status = b["status"]?.jsonPrimitive?.content ?: m.status
@@ -351,7 +351,7 @@ class FakeFramepage : Dispatcher() {
     }
 
     private fun remove(id: String): MockResponse {
-        val m = entryOf(id) ?: return error(404, "not_in_list")
+        val m = entryOf(id) ?: return error(404, "not_in_library")
         // The movie stays in the catalog.
         if (catalog.none { it.id == id }) catalog += Title(m.id, m.title, m.year, m.type)
         movies.remove(m)
@@ -359,8 +359,8 @@ class FakeFramepage : Dispatcher() {
     }
 
     private fun restore(id: String, request: RecordedRequest): MockResponse {
-        if (entryOf(id) != null) return error(409, "already_in_list")
-        val t = catalog.firstOrNull { it.id == id } ?: return error(404, "not_in_list")
+        if (entryOf(id) != null) return error(409, "already_in_library")
+        val t = catalog.firstOrNull { it.id == id } ?: return error(404, "not_in_library")
         val b = body(request)
         val m = Movie(id, t.title, t.year, b["status"]!!.jsonPrimitive.content, b["rating"]?.jsonPrimitive?.doubleOrNull, addedOrder = ++added, type = t.type)
         movies += m
@@ -783,7 +783,7 @@ class FakeFramepage : Dispatcher() {
         }
 
         /**
-         * A few series in the list: Dark (ended, two seasons of 3 and Specials),
+         * A few series in the library: Dark (ended, two seasons of 3 and Specials),
          * Severance (returning, its last episode not aired yet), Fargo (paused,
          * rated), Lost (planning).
          */

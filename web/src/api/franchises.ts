@@ -47,7 +47,7 @@ export interface Franchise {
   backdropPath: string | null
   /** In release order, undated last. */
   parts: FranchisePart[]
-  counts: { parts: number; inList: number; completed: number }
+  counts: { parts: number; inLibrary: number; completed: number }
 }
 
 /**

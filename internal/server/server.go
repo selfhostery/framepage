@@ -19,7 +19,7 @@ import (
 // DataStore is everything the HTTP layer needs from the database.
 // *store.Store implements it; tests may stub parts of it.
 type DataStore interface {
-	// The movie service (search, preview, adding, my list) reads the same store.
+	// The movie service (search, preview, adding, my library) reads the same store.
 	catalog.Store
 	// The user's media server links read and write the same store.
 	media.Store
@@ -218,13 +218,13 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/series/{id}/watched-up-to", s.requireUser(http.HandlerFunc(s.handleWatchedUpTo)))
 	mux.Handle("GET /api/people/{id}", s.requireUser(http.HandlerFunc(s.handlePerson)))
 	mux.Handle("GET /api/franchises/{id}", s.requireUser(http.HandlerFunc(s.handleFranchise)))
-	mux.Handle("GET /api/list", s.requireUser(http.HandlerFunc(s.handleList)))
-	mux.Handle("POST /api/list", s.requireUser(http.HandlerFunc(s.handleAddToList)))
-	mux.Handle("PATCH /api/list/{id}", s.requireUser(http.HandlerFunc(s.handleUpdateEntry)))
-	mux.Handle("POST /api/list/{id}/restore", s.requireUser(http.HandlerFunc(s.handleRestoreEntry)))
-	mux.Handle("DELETE /api/list/{id}", s.requireUser(http.HandlerFunc(s.handleRemoveEntry)))
-	mux.Handle("GET /api/list/{id}/posters", s.requireUser(http.HandlerFunc(s.handlePosters)))
-	mux.Handle("PUT /api/list/{id}/poster", s.requireUser(http.HandlerFunc(s.handleSetPoster)))
+	mux.Handle("GET /api/library", s.requireUser(http.HandlerFunc(s.handleLibrary)))
+	mux.Handle("POST /api/library", s.requireUser(http.HandlerFunc(s.handleAddToLibrary)))
+	mux.Handle("PATCH /api/library/{id}", s.requireUser(http.HandlerFunc(s.handleUpdateEntry)))
+	mux.Handle("POST /api/library/{id}/restore", s.requireUser(http.HandlerFunc(s.handleRestoreEntry)))
+	mux.Handle("DELETE /api/library/{id}", s.requireUser(http.HandlerFunc(s.handleRemoveEntry)))
+	mux.Handle("GET /api/library/{id}/posters", s.requireUser(http.HandlerFunc(s.handlePosters)))
+	mux.Handle("PUT /api/library/{id}/poster", s.requireUser(http.HandlerFunc(s.handleSetPoster)))
 	mux.Handle("GET /api/images/{size}/{file}", s.requireUser(http.HandlerFunc(s.handleImage)))
 
 	// MCP is another protocol with its own errors and no cookies, so it sits outside /api.

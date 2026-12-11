@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { SIGNED_OUT, account, movieId, moviePath } from './env'
 import { signInAs } from './fixtures'
 
-// Search under the header field: its results open the title's page; adding to my list.
+// Search under the header field: its results open the title's page; adding to my movies.
 //
 // The server has a (fake) TMDB key from the start (global.setup.ts); the only
 // spec that removes it, tmdb-key.spec.ts, runs after this one.
@@ -18,8 +18,8 @@ import { signInAs } from './fixtures'
 const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies' })
 const results = (page: Page) => page.getByRole('listbox', { name: 'Search results' })
 const row = (page: Page, title: string) => results(page).getByRole('option').filter({ hasText: title })
-const myList = (page: Page, name = 'My list') => page.getByRole('list', { name })
-const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'added to your list' })
+const myMovies = (page: Page, name = 'My movies') => page.getByRole('list', { name })
+const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'added to your library' })
 
 // The edges are the same everywhere: under 600 px the hint is short, the "/" is gone and the padding is tight;
 // under 420 px the logo has no name. At exactly 600 and 420 px the other side applies.
@@ -96,13 +96,13 @@ test('typing shows results right under the field, in one list', async ({ page })
   await expect(results(page)).toHaveCount(0)
 })
 
-test('adding from the results puts the movie into my list', async ({ page }) => {
+test('adding from the results puts the movie into my movies', async ({ page }) => {
   await signInAs(page, 'adder')
   await page.goto('/movies')
-  await expect(page.getByText('Your list is empty')).toBeVisible()
+  await expect(page.getByText('Your library is empty')).toBeVisible()
   await search(page).fill('arrival')
   await row(page, 'Arrival').getByRole('button', { name: '+ Add' }).click()
-  await expect(toast(page)).toHaveText('“Arrival” added to your list: Plan to watch')
+  await expect(toast(page)).toHaveText('“Arrival” added to your library: Plan to watch')
 
   // Now the row shows its status instead of the button.
   const mine = row(page, 'Arrival')
@@ -110,14 +110,14 @@ test('adding from the results puts the movie into my list', async ({ page }) => 
   await expect(mine).toContainText('Plan to watch')
   await expect(mine.getByRole('button', { name: '+ Add' })).toHaveCount(0)
 
-  // Clicking elsewhere closes the results; my list is underneath.
+  // Clicking elsewhere closes the results; my movies is underneath.
   // (far from the results, which open under the field at the left of the page)
   await page.getByRole('main').click({ position: { x: 900, y: 20 } })
   await expect(results(page)).toHaveCount(0)
-  await expect(myList(page).getByRole('listitem')).toHaveCount(1)
-  await expect(myList(page)).toContainText('Arrival')
+  await expect(myMovies(page).getByRole('listitem')).toHaveCount(1)
+  await expect(myMovies(page)).toContainText('Arrival')
   await expect(page.getByText('Movies: 1')).toBeVisible()
-  await expect(page.getByText('Your list is empty')).toHaveCount(0)
+  await expect(page.getByText('Your library is empty')).toHaveCount(0)
 })
 
 test('a click on a result opens the movie page, closes the results and adds with a chosen status there', async ({ page }) => {
@@ -136,21 +136,21 @@ test('a click on a result opens the movie page, closes the results and adds with
   const mine = page.getByRole('region', { name: 'Mine' })
   await mine.getByRole('button', { name: 'Add with another status' }).click()
   await mine.getByRole('menuitem', { name: /Watched/ }).click()
-  await expect(toast(page)).toHaveText('“Spirited Away” added to your list: Watched')
+  await expect(toast(page)).toHaveText('“Spirited Away” added to your library: Watched')
   await expect(mine.getByRole('button', { name: /^Status / })).toContainText('Watched')
 })
 
-test('"Add to my list" on the page adds with the default status, Plan to watch', async ({ page }) => {
+test('"Add to library" on the page adds with the default status, Plan to watch', async ({ page }) => {
   await signInAs(page, 'defaultAdd')
   await page.goto('/')
   await search(page).fill('parasite')
   await row(page, 'Parasite').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Parasite' })).toBeVisible()
   const mine = page.getByRole('region', { name: 'Mine' })
-  await mine.getByRole('button', { name: 'Add to my list' }).click()
-  await expect(toast(page)).toHaveText('“Parasite” added to your list: Plan to watch')
+  await mine.getByRole('button', { name: 'Add to library' }).click()
+  await expect(toast(page)).toHaveText('“Parasite” added to your library: Plan to watch')
   await expect(mine.getByRole('button', { name: /^Status / })).toContainText('Plan to watch')
-  await expect(mine.getByRole('button', { name: 'Add to my list' })).toHaveCount(0)
+  await expect(mine.getByRole('button', { name: 'Add to library' })).toHaveCount(0)
 })
 
 test('keyboard: "/" focuses the search, arrows pick a result, Enter opens it, Escape closes', async ({ page }) => {
@@ -182,7 +182,7 @@ test('a movie someone else added shows up from the catalog, without anyone\'s st
   try {
     const login = await ownerApi.post('/api/auth/login', { data: { email: owner.email, password: owner.password } })
     expect(login.status(), await login.text()).toBe(200)
-    const added = await ownerApi.post('/api/list', { data: { id: movieId(27205), status: 'completed' } })
+    const added = await ownerApi.post('/api/library', { data: { id: movieId(27205), status: 'completed' } })
     expect(added.status(), await added.text()).toBe(201)
   } finally {
     await ownerApi.dispose()
@@ -190,7 +190,7 @@ test('a movie someone else added shows up from the catalog, without anyone\'s st
 
   await signInAs(page, 'catalogReader')
   await page.goto('/movies')
-  await expect(page.getByText('Your list is empty')).toBeVisible()
+  await expect(page.getByText('Your library is empty')).toBeVisible()
   await search(page).fill('inception')
   await expect(row(page, 'Inception')).toBeVisible()
   // Once TMDB has answered too, it is still there once, without the owner's status.
@@ -210,10 +210,10 @@ test('the Russian interface searches and shows Russian titles', async ({ page })
   await expect(found).toBeVisible()
   await found.click()
   await expect(page.getByRole('heading', { level: 1, name: 'Унесённые призраками' })).toBeVisible()
-  await page.getByRole('region', { name: 'Моё' }).getByRole('button', { name: 'Добавить в список' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'добавлен в список: Хочу посмотреть' })).toBeVisible()
+  await page.getByRole('region', { name: 'Моё' }).getByRole('button', { name: 'Добавить в библиотеку' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'добавлен в библиотеку: Хочу посмотреть' })).toBeVisible()
   await page.goto('/movies')
-  await expect(myList(page, 'Мой список')).toContainText('Унесённые призраками')
+  await expect(myMovies(page, 'Мои фильмы')).toContainText('Унесённые призраками')
 })
 
 // Regression: a movie added from a Russian interface showed the Russian
@@ -221,15 +221,15 @@ test('the Russian interface searches and shows Russian titles', async ({ page })
 test('names and posters follow the interface language after adding', async ({ page }) => {
   await signInAs(page, 'localized')
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
-  const added = await page.request.post('/api/list?lang=ru', { data: { id: movieId(157336), status: 'planning' } })
+  const added = await page.request.post('/api/library?lang=ru', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status(), await added.text()).toBe(201)
   await page.goto('/movies')
-  const card = myList(page, 'Мой список').getByRole('link', { name: /Интерстеллар/ })
+  const card = myMovies(page, 'Мои фильмы').getByRole('link', { name: /Интерстеллар/ })
   await expect(card.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar-ru.jpg')
 
   expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
   await page.reload()
-  const enCard = myList(page).getByRole('link', { name: /Interstellar/ })
+  const enCard = myMovies(page).getByRole('link', { name: /Interstellar/ })
   await expect(enCard.locator('img')).toHaveAttribute('src', '/api/images/w342/interstellar.jpg')
   await enCard.click()
   await expect(page).toHaveURL(new RegExp(`${moviePath(157336)}$`))
@@ -257,7 +257,7 @@ test('posters come from our server; the browser never calls TMDB itself', async 
 
 test('says so when adding fails, and the button works again', async ({ page }) => {
   await signInAs(page, 'searcher')
-  await page.route('**/api/list?*', (route) =>
+  await page.route('**/api/library?*', (route) =>
     route.request().method() === 'POST'
       ? route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is not reachable right now' } } })
       : route.fallback(),
@@ -268,7 +268,7 @@ test('says so when adding fails, and the button works again', async ({ page }) =
   await add.click()
   await expect(page.getByRole('status').filter({ hasText: 'Movie data' })).toHaveText('Movie data can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.')
   await expect(add).toBeEnabled()
-  await expect(myList(page)).toHaveCount(0)
+  await expect(myMovies(page)).toHaveCount(0)
 })
 
 test('a result is a real link: Ctrl+click opens a new tab and leaves the results; "+ Add" is not inside the link', async ({ page, context }) => {
@@ -469,5 +469,5 @@ test('opening a movie puts it in the shared catalog', async ({ page, playwright,
   }
   // Opening it doesn't put it in the reader's list.
   await page.goto('/movies')
-  await expect(myList(page)).toHaveCount(0)
+  await expect(myMovies(page)).toHaveCount(0)
 })

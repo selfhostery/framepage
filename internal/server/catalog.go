@@ -27,7 +27,7 @@ func langOf(r *http.Request) string {
 	return "en"
 }
 
-// movieSummaryJSON is a movie in search results and in the list: the short
+// movieSummaryJSON is a movie in search results and in the library: the short
 // set of fields, all always present.
 type movieSummaryJSON struct {
 	ID            string `json:"id"` // public id: the one id of a movie in the API and in addresses
@@ -35,7 +35,7 @@ type movieSummaryJSON struct {
 	OriginalTitle string `json:"originalTitle"`
 	Year          *int   `json:"year"`
 	PosterPath    string `json:"posterPath"` // "" when there is none
-	// Entry is the signed-in user's own data, null if the movie is not in their list.
+	// Entry is the signed-in user's own data, null if the movie is not in their library.
 	Entry *entryJSON `json:"entry"`
 }
 
@@ -459,7 +459,7 @@ func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 // GET /api/search/tmdb?q=…&lang=ru|en&type=all|movie|series → {"available": bool, "results": [...]}.
 // type all (the default) is TMDB's search over movies and series together.
 // available=false when no TMDB key is set (search the catalog only).
-// Every result carries its public id, in the catalog or not (and status if in the list).
+// Every result carries its public id, in the catalog or not (and status if in the library).
 func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	typ, ok := searchType(w, r, u)
@@ -546,11 +546,11 @@ func toCreditsJSON(full catalog.Full) creditsJSON {
 	return out
 }
 
-// POST /api/list?lang=… {"id": "n8q90q3jgz", "status": "planning"} → 201
-// (added) or 200 (already in the list, unchanged) with the movie or series and
+// POST /api/library?lang=… {"id": "n8q90q3jgz", "status": "planning"} → 201
+// (added) or 200 (already in the library, unchanged) with the movie or series and
 // its entry. The status must be one of the title's type (a movie can't be
 // paused).
-func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleAddToLibrary(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	var req struct {
 		ID     string `json:"id"`
@@ -604,8 +604,8 @@ func (s *server) handleAddToList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, toSummaryJSON(t, langOf(r), &e))
 }
 
-// listItemJSON is an item of the list: a series' carries its progress.
-type listItemJSON struct {
+// libraryItemJSON is an item of the library: a series' carries its progress.
+type libraryItemJSON struct {
 	movieSummaryJSON
 	Categories []string      `json:"categories"`
 	Progress   *progressJSON `json:"progress,omitempty"`
@@ -613,21 +613,21 @@ type listItemJSON struct {
 	OnServer bool `json:"onServer"`
 }
 
-// movieListItemJSON is a movie of the list: with its play in progress on
+// movieLibraryItemJSON is a movie of the library: with its play in progress on
 // the user's media servers (null when none).
-type movieListItemJSON struct {
-	listItemJSON
+type movieLibraryItemJSON struct {
+	libraryItemJSON
 	ServerProgress *serverProgressJSON `json:"serverProgress"`
 }
 
-// GET /api/list?lang=…&type=movie|series&category=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
+// GET /api/library?lang=…&type=movie|series&category=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
 // {"items": [...], "counts": {"all": N, "planning": n, …}, "categoryCounts": {"all": N, "anime": n, …}, "total": N, "hasServers": bool}.
 // Counts cover the chosen category and server filter, categoryCounts the server filter
-// only, both whatever the status filter; total is the whole list. Defaults: every category and status, newest added first.
-func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
+// only, both whatever the status filter; total is the whole library. Defaults: every category and status, newest added first.
+func (s *server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	q := r.URL.Query()
-	opts := catalog.ListOptions{Type: q.Get("type"), Category: q.Get("category"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r),
+	opts := catalog.LibraryOptions{Type: q.Get("type"), Category: q.Get("category"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r),
 		OnServer: q.Get("onServer")}
 	if opts.Type == "" {
 		opts.Type = store.TitleTypeMovie
@@ -639,7 +639,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	if opts.Type != store.TitleTypeMovie && opts.Type != store.TitleTypeSeries {
 		p.add("type", problemInvalid)
 	} else if !u.Tracks(opts.Type) {
-		// A type the user turned off: its list is kept, but not shown.
+		// A type the user turned off: its library is kept, but not shown.
 		p.add("type", problemNotAllowed)
 	} else if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.StatusesFor(opts.Type), opts.Status) {
 		p.add("status", problemInvalid)
@@ -654,7 +654,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	res, err := s.movies.List(r.Context(), u.ID, opts)
+	res, err := s.movies.Library(r.Context(), u.ID, opts)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -662,7 +662,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	out := make([]any, 0, len(res.Items))
 	for _, it := range res.Items {
 		e := it.Entry
-		item := listItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e), Categories: nonNil(it.Title.Categories),
+		item := libraryItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e), Categories: nonNil(it.Title.Categories),
 			OnServer: res.OnServer[it.TitleID]}
 		if p, ok := res.Progress[it.TitleID]; ok {
 			var next *store.Episode
@@ -678,7 +678,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 			if p, ok := res.ServerProgress[it.TitleID]; ok {
 				progress = toServerProgressJSON(&p)
 			}
-			out = append(out, movieListItemJSON{listItemJSON: item, ServerProgress: progress})
+			out = append(out, movieLibraryItemJSON{libraryItemJSON: item, ServerProgress: progress})
 			continue
 		}
 		out = append(out, item)

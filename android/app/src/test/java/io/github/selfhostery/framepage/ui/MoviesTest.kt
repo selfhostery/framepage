@@ -20,7 +20,7 @@ class MoviesTest : AppTestBase() {
     private fun shown(title: String) =
         compose.onAllNodesWithContentDescription(title, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun lastList() = fake.lastRequest("/api/list")!!.url
+    private fun lastList() = fake.lastRequest("/api/library")!!.url
 
     private fun signedIn(hasServers: Boolean = false) {
         val anna = fake.addAccount("anna@example.com")
@@ -106,7 +106,7 @@ class MoviesTest : AppTestBase() {
     @Test
     fun emptyList() {
         launchInLibrary(fake.addAccount("anna@example.com"))
-        waitForText("Your list is empty")
+        waitForText("Your library is empty")
         // Movies added on the website meanwhile come with a pull.
         fake.movies += FakeFramepage.sampleMovies()
         compose.onRoot().performTouchInput { swipeDown(startY = height * 0.35f, endY = height * 0.8f) }

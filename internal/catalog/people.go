@@ -23,7 +23,7 @@ type PersonPage struct {
 	OriginalName string // the English spelling when the shown name differs, else ""
 	Biography    string // "" when there is none
 	Groups       []FilmGroup
-	MyTotal      int // the person's movies on the user's list
+	MyTotal      int // the person's movies in the user's library
 	MyCompleted  int // of them, completed
 }
 
@@ -35,7 +35,7 @@ type FilmMovie struct {
 	OriginalTitle string
 	Year          *int
 	PosterPath    string
-	Entry         *store.Entry // the user's entry, nil if not on their list (or not in the catalog)
+	Entry         *store.Entry // the user's entry, nil if not in their library (or not in the catalog)
 }
 
 // FilmItem is a movie in a group, with the character (acting) or all the

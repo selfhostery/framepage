@@ -37,7 +37,7 @@ interface FramepageApi {
     @GET("api/me/media")
     suspend fun myMedia(): MediaAccounts
 
-    @GET("api/list")
+    @GET("api/library")
     suspend fun movies(
         @Query("type") type: String = "movie",
         @Query("status") status: String,
@@ -47,7 +47,7 @@ interface FramepageApi {
         @Query("lang") lang: String,
     ): MovieList
 
-    @GET("api/list")
+    @GET("api/library")
     suspend fun seriesList(
         @Query("status") status: String,
         @Query("category") category: String,
@@ -57,8 +57,8 @@ interface FramepageApi {
         @Query("type") type: String = "series",
     ): SeriesList
 
-    @GET("api/list")
-    suspend fun listTotal(@Query("type") type: String): ListTotal
+    @GET("api/library")
+    suspend fun libraryTotal(@Query("type") type: String): LibraryTotal
 
     /** Like a movie, the first open of a series the catalog doesn't have waits for its import. */
     @GET("api/series/{id}")
@@ -111,22 +111,22 @@ interface FramepageApi {
     @GET("api/search/tmdb")
     suspend fun searchTmdb(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): TmdbSearch
 
-    @POST("api/list")
-    suspend fun addToList(@Body body: AddRequest, @Query("lang") lang: String): AddedTitle
+    @POST("api/library")
+    suspend fun addToLibrary(@Body body: AddRequest, @Query("lang") lang: String): AddedTitle
 
     /** The first open of a movie the catalog doesn't have waits for its import from TMDB. */
     @GET("api/movies/{id}")
     suspend fun movie(@Path("id") id: String, @Query("lang") lang: String): Movie
 
     /** Only what changes; `"rating": null` removes the rating, so the body is built by hand. */
-    @PATCH("api/list/{id}")
+    @PATCH("api/library/{id}")
     suspend fun updateEntry(@Path("id") id: String, @Body body: JsonObject): Entry
 
     /** The server wants JSON with every change, so the removal sends `{}`. */
-    @HTTP(method = "DELETE", path = "api/list/{id}", hasBody = true)
+    @HTTP(method = "DELETE", path = "api/library/{id}", hasBody = true)
     suspend fun removeEntry(@Path("id") id: String, @Body body: JsonObject = JsonObject(emptyMap())): Entry
 
-    @POST("api/list/{id}/restore")
+    @POST("api/library/{id}/restore")
     suspend fun restoreEntry(@Path("id") id: String, @Body body: EntryRestore): Entry
 
     @POST("api/me/media/suggestions/apply")

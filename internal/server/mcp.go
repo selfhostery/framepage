@@ -17,7 +17,7 @@ import (
 	"framepage/internal/store"
 )
 
-// scopeWrite is the token scope that lets an assistant change the user's list.
+// scopeWrite is the token scope that lets an assistant change the user's library.
 const scopeWrite = "write"
 
 // farFuture stands in for the expiry of a token that never expires; the SDK's
