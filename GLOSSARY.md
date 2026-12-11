@@ -53,9 +53,6 @@ One sign-in to an account in a browser or in the app; it lasts until the user si
 **Media account**:
 An account on a media service such as Plex
 
-**Media account link**:
-The tie between one user and one media account that lets Framepage read that account's watch history, made by the user: a code entered on plex.tv/link by whoever is signed in to the right Plex account (the user, or the owner of their Plex Home), then the user's own profile when the Plex Home has several. One media account has at most one link.
-
 **Media server**:
 A server that holds a person's movies and series, such as a Plex Media Server. It is shared: the accounts of several users can open the same one.
 
@@ -156,7 +153,7 @@ A user who manages the server: its settings, the TMDB key, the other users and t
 Stopping a user from using Framepage without deleting anything: they are signed out everywhere, cannot sign in, and their access tokens stop working until the administrator unblocks them
 
 **Delete (a User)**:
-Removing a user together with their list, ratings and media account links for good
+Removing a user together with their list, ratings and linked media accounts for good
 
 ### AI assistants
 
@@ -172,7 +169,7 @@ The two permission levels of an access token. Read only lets the assistant look 
 One viewing of a title or an episode on a media server, with its date and server. A replay is a new play.
 
 **Watch history**:
-All the plays of a user on the media servers their media account links reach
+All the plays of a user on the media servers their linked media accounts can open
 
 **Playback position**:
 The point where a user stopped a title or an episode on a media server, shown as a percentage and a time. It is not progress, which belongs to a series in the library.
