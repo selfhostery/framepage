@@ -5,6 +5,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The Android of the tests (sdk in src/test/resources/robolectric.properties), as the
+// Robolectric version in libs.versions.toml names it.
+val robolectricAndroid: Configuration by configurations.creating
+val robolectricDir = layout.buildDirectory.dir("robolectric")
+val robolectricJars by tasks.registering(Copy::class) {
+    from(robolectricAndroid)
+    into(robolectricDir)
+}
+
 android {
     namespace = "io.github.selfhostery.framepage"
     // Compose 1.13 needs the API of Android 17 QPR1 (37.1).
@@ -53,9 +62,11 @@ android {
             isIncludeAndroidResources = true
             all { test ->
                 test.maxHeapSize = "3g"
-                // Robolectric keeps the Android jars it downloads in user.home/.m2. In Docker
-                // (android/compose.yaml) HOME is the cache volume, so they are downloaded once.
-                System.getenv("HOME")?.let { test.systemProperty("user.home", it) }
+                // Robolectric's Android jar comes through Gradle (its cache, its retries),
+                // not through Robolectric's own download.
+                test.dependsOn(robolectricJars)
+                test.systemProperty("robolectric.offline", "true")
+                test.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
             }
         }
     }
@@ -70,6 +81,7 @@ android {
 }
 
 dependencies {
+    robolectricAndroid(libs.robolectric.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)

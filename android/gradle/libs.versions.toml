@@ -48,6 +48,8 @@ retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit
 retrofit-kotlinx-serialization = { module = "com.squareup.retrofit2:converter-kotlinx-serialization", version.ref = "retrofit" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# The Android 15 jar that Robolectric 4.18 runs the tests on; changes with the Robolectric version.
+robolectric-android = { module = "org.robolectric:android-all-instrumented", version = "15-robolectric-14663667-2-i7" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 
 [plugins]
