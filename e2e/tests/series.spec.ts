@@ -330,3 +330,32 @@ test('unticking in a Watched series offers Watching; ignored it stays Watched, a
   await expect(offer).toBeHidden()
   await expect.poll(status).toBe('watching')
 })
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('a toast is above the episode sheet and can be pressed there', async ({ page }) => {
+    await signInAs(page, 'seriesSheetToast')
+    await page.request.patch('/api/me', { data: { locale: 'en' } })
+    const id = seriesPath(TITAN).replace('/series/', '')
+    const json = { 'Content-Type': 'application/json' }
+    await page.goto(seriesPath(TITAN))
+    await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()
+    expect((await page.request.put(`/api/series/${id}/seasons/1/watched`, { headers: json })).status()).toBe(200)
+    expect((await page.request.patch(`/api/list/${id}`, { data: { status: 'completed' }, headers: json })).status()).toBe(200)
+    const season = (await (await page.request.get(`/api/series/${id}/seasons/1?lang=en`)).json()) as { episodes: { name: string }[] }
+
+    await page.goto(`${seriesPath(TITAN)}/seasons/1`)
+    await page.getByRole('button', { name: season.episodes[0].name }).first().click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Watched: S1 E1' }).click()
+    // The offer is on top of the sheet: a tap at its button reaches it.
+    // (An open sheet hides the rest of the page from the accessibility tree, so the toast is found by its markup.)
+    const offer = page.locator('[role="status"]').filter({ hasText: 'Not all episodes are watched now' })
+    await expect(offer).toBeVisible()
+    await offer.locator('button', { hasText: 'Mark watching' }).click()
+    await expect(offer).toBeHidden()
+    await expect
+      .poll(async () => ((await (await page.request.get(`/api/series/${id}?lang=en`)).json()) as { entry: { status: string } }).entry.status)
+      .toBe('watching')
+  })
+})
