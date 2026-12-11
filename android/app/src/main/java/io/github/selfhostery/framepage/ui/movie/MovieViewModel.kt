@@ -188,7 +188,8 @@ class MovieViewModel(
         val movie = _state.value.movie ?: return
         val before = movie.entry ?: return
         _state.update { s -> s.copy(movie = s.movie?.copy(entry = null)) }
-        viewModelScope.launch {
+        // appScope: a removal answered after the page was left still updates the lists and offers Undo.
+        appScope.launch {
             when (val result = apiCall(network) { server.removeEntry(id) }) {
                 is ApiResult.Ok -> {
                     setEntry(null)
