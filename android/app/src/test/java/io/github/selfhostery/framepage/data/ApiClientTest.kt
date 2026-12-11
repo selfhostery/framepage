@@ -55,7 +55,7 @@ class ApiClientTest {
     private fun signIn(): String = runBlocking {
         val anna = fake.addAccount("anna@example.com")
         val answer = client.api(fake.url).createSession(DeviceCredentials(anna.email, anna.password, "Android · Test"))
-        session.signedIn(answer.token, answer.user, anna.email)
+        session.signedIn(fake.url, answer.token, answer.user, anna.email)
         answer.token
     }
 
@@ -75,6 +75,19 @@ class ApiClientTest {
             other.start()
             client.okHttp.newCall(Request.Builder().url(other.url("/api/me")).build()).execute().close()
             assertNull(other.takeRequest().headers["Authorization"])
+        }
+    }
+
+    @Test
+    fun aRedirectToAnotherSchemeIsNotFollowed() {
+        // Such a redirect could carry the sign-in's password from https to plain http.
+        MockWebServer().use { other ->
+            other.start()
+            val elsewhere = other.url("/api/auth/sessions").newBuilder().scheme("https").build()
+            other.enqueue(MockResponse.Builder().code(307).addHeader("Location", elsewhere.toString()).build())
+            val answer = client.okHttp.newCall(Request.Builder().url(other.url("/api/auth/sessions")).build()).execute()
+            answer.use { assertEquals(307, it.code) }
+            assertEquals(1, other.requestCount)
         }
     }
 

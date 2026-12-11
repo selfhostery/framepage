@@ -105,7 +105,7 @@
     <string name="on_server">on your server</string>
     <string name="my_rating">my rating %1$s</string>
     <string name="list_empty_title">Your list is empty</string>
-    <string name="list_empty_text">Find a movie in Search and add it with a status: Plan to watch, Watched…</string>
+    <string name="list_empty_text">Add movies on the website for now, then pull down here to see them.</string>
     <string name="list_nothing">Nothing here yet</string>
     <string name="list_nothing_text">No movies match these filters.</string>
     <string name="kind_empty">Nothing of this kind in your list yet.</string>

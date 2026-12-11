@@ -206,7 +206,7 @@ docker compose -f android/compose.yaml run --rm android ./gradlew assembleDebug 
 docker compose -f android/compose.yaml down
 ```
 
-The debug APK is then `android/app/build/outputs/apk/debug/app-debug.apk`; to put it on a phone, `adb install -r` it or copy it to the phone and open it ([details](android.md#installing-the-debug-apk-on-a-phone)). To use it with the development stand, sign in to the stand's address (port 5173) from a phone that can reach the computer.
+The debug APK is then `android/app/build/outputs/apk/debug/app-debug.apk`; to put it on a phone, `adb install -r` it or copy it to the phone and open it ([details](android.md#installing-the-debug-apk-on-a-phone)). To use it with the development stand, see [android.md](android.md#installing-the-debug-apk-on-a-phone) (the stand listens on `127.0.0.1` only).
 
 ## The self-hosting image
 

@@ -77,20 +77,32 @@ class MoviesViewModel(
         load()
     }
 
-    fun refresh() = load(pull = true)
+    /** A pull while the filters' list is still loading just waits for that load. */
+    fun refresh() {
+        if (!_state.value.loading) load(pull = true)
+    }
 
     fun retry() = load()
 
     fun refreshFailureShown() = _state.update { it.copy(refreshFailure = null) }
 
+    /** The titles come in the app's language: a list loaded in another one is loaded again. */
+    fun languageMaybeChanged() {
+        if (loadedLanguage != null && loadedLanguage != language.current()) load()
+    }
+
+    private var loadedLanguage: String? = null
+
     private fun load(pull: Boolean = false) {
         val server = api.api() ?: return
         val f = _state.value.filters
+        val lang = language.current()
+        loadedLanguage = lang
         job?.cancel()
         _state.update { if (pull) it.copy(refreshing = true) else it.copy(loading = true) }
         job = viewModelScope.launch {
             val result = apiCall(network) {
-                server.movies(status = f.status, kind = f.kind, onServer = f.server, sort = f.sort, lang = language.current())
+                server.movies(status = f.status, kind = f.kind, onServer = f.server, sort = f.sort, lang = lang)
             }
             _state.update {
                 when (result) {

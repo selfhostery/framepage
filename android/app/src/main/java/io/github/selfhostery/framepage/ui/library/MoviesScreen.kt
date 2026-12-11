@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -60,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -81,7 +81,6 @@ import io.github.selfhostery.framepage.data.api.MovieListItem
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.MessageState
-import io.github.selfhostery.framepage.ui.common.PrimaryButton
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.theme.LocalExtraColors
 
@@ -97,13 +96,16 @@ private enum class Sheet { KIND, SERVER, SORT }
 fun MoviesScreen(vm: MoviesViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val container = LocalAppContainer.current
-    val shell = LocalShell.current
     val session by container.session.state.collectAsStateWithLifecycle()
     val serverName = session.server?.let(ServerAddress::display).orEmpty()
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val list = state.list
+
+    // A new language in Settings recreates the screen; the list follows it.
+    val locale = LocalConfiguration.current.locales[0]
+    LaunchedEffect(locale) { vm.languageMaybeChanged() }
 
     LaunchedEffect(state.refreshFailure) {
         val f = state.refreshFailure ?: return@LaunchedEffect
@@ -116,12 +118,14 @@ fun MoviesScreen(vm: MoviesViewModel) {
         when {
             state.failure != null -> ErrorState(state.failure!!, serverName, onRetry = vm::retry)
             list == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            list.total == 0 -> MessageState(
-                icon = Icons.Outlined.Movie,
-                title = stringResource(R.string.list_empty_title),
-                text = stringResource(R.string.list_empty_text),
-                action = { PrimaryButton(stringResource(R.string.nav_search), shell.openSearch, icon = Icons.Outlined.Search) },
-            )
+            // Pulled to see the movies added on the website (the app's search comes later).
+            list.total == 0 -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+                MessageState(
+                    icon = Icons.Outlined.Movie,
+                    title = stringResource(R.string.list_empty_title),
+                    text = stringResource(R.string.list_empty_text),
+                )
+            }
             else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                 MovieGrid(state, list, onSheet = { sheet = it }, vm = vm)
             }

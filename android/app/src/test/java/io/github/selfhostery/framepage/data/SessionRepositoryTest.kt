@@ -46,7 +46,7 @@ class SessionRepositoryTest {
 
     @Test
     fun theSessionSurvivesARestart() {
-        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com") }
+        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com") }
         run { repo ->
             val s = repo.state.value
             assertEquals(server, s.server)
@@ -60,7 +60,7 @@ class SessionRepositoryTest {
 
     @Test
     fun aKeyThatCantBeOpenedMeansSignedOut() {
-        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com") }
+        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com") }
         val broken = object : TokenCipher {
             override fun encrypt(plain: String) = plain
             override fun decrypt(sealed: String): String? = null
@@ -73,7 +73,7 @@ class SessionRepositoryTest {
 
     @Test
     fun signingOutKeepsTheServerAndTheEmail() {
-        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com"); it.signOut() }
+        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com"); it.signOut() }
         run { repo ->
             assertNull(repo.state.value.token)
             assertNull(repo.state.value.user)
@@ -84,7 +84,7 @@ class SessionRepositoryTest {
 
     @Test
     fun anotherServerForgetsTheSession() {
-        run { it.setServer(server); it.signedIn("the-key", user, "anna@example.com") }
+        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com") }
         run { it.setServer("https://other.example.com/".toHttpUrl()) }
         run { repo ->
             assertNull(repo.state.value.token)
@@ -93,11 +93,25 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun aKeyFromAServerNoLongerChosenIsDropped() {
+        // Signing in to one server, the person changed the server before the answer came.
+        val other = "https://other.example.com/".toHttpUrl()
+        run { repo ->
+            repo.setServer(server)
+            repo.setServer(other)
+            assertFalse(repo.signedIn(server, "the-key", user, "anna@example.com"))
+            assertNull(repo.state.value.token)
+            assertEquals(other, repo.state.value.server)
+        }
+        run { assertNull(it.state.value.token) }
+    }
+
+    @Test
     fun onlyTheCurrentKeyCanExpire() {
         run { repo ->
             repo.setServer(server)
-            repo.signedIn("old-key", user, "anna@example.com")
-            repo.signedIn("new-key", user, "anna@example.com")
+            repo.signedIn(server, "old-key", user, "anna@example.com")
+            repo.signedIn(server, "new-key", user, "anna@example.com")
             repo.markExpired("old-key")
             assertFalse(repo.state.value.expired)
             repo.markExpired("new-key")

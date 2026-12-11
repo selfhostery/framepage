@@ -2,6 +2,7 @@ package io.github.selfhostery.framepage.ui
 
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -32,7 +33,10 @@ class SessionTest : AppTestBase() {
         waitForDescription("Arrival", substring = true)
         // Go to a filter, so "the same screen" is more than the start.
         waitForText("Plan to watch", substring = true).performClick()
-        compose.waitUntil(5_000) { fake.lastRequest("/api/list")?.url?.queryParameter("status") == "planning" }
+        // The planning list has come: Arrival, watched, is not in it.
+        waitFor("the planning list", 5_000) {
+            compose.onAllNodesWithContentDescription("Arrival", substring = true).fetchSemanticsNodes().isEmpty()
+        }
         waitForDescription("Past Lives", substring = true)
 
         fake.endAllSessions()

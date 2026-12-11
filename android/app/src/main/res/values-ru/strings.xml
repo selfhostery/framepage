@@ -102,7 +102,7 @@
     <string name="on_server">есть у вас на сервере</string>
     <string name="my_rating">моя оценка %1$s</string>
     <string name="list_empty_title">Список пока пуст</string>
-    <string name="list_empty_text">Найдите фильм в Поиске и добавьте его со статусом: Хочу посмотреть, Просмотрено…</string>
+    <string name="list_empty_text">Пока добавляйте фильмы на сайте, а здесь потяните экран вниз, чтобы их увидеть.</string>
     <string name="list_nothing">Здесь пока ничего нет</string>
     <string name="list_nothing_text">Нет фильмов под эти фильтры.</string>
     <string name="kind_empty">В списке пока нет ничего такого вида.</string>

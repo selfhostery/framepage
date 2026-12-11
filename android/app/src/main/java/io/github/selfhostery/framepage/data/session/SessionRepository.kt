@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -56,7 +58,10 @@ class SessionRepository(
         )
     }
 
-    suspend fun setServer(server: HttpUrl) {
+    /** Changes of the server and sign-ins one at a time, so a key is never kept for another server. */
+    private val serverLock = Mutex()
+
+    suspend fun setServer(server: HttpUrl) = serverLock.withLock {
         val changed = server != _state.value.server
         store.edit {
             it[SERVER] = server.toString()
@@ -71,13 +76,19 @@ class SessionRepository(
         }
     }
 
-    suspend fun signedIn(token: String, user: User, email: String) {
+    /**
+     * Keeps the key [server] gave. If another server was chosen while the
+     * sign-in was on its way, the key is dropped: it belongs to the old one.
+     */
+    suspend fun signedIn(server: HttpUrl, token: String, user: User, email: String): Boolean = serverLock.withLock {
+        if (_state.value.server != server) return@withLock false
         store.edit {
             it[TOKEN] = cipher.encrypt(token)
             it[USER] = ApiClient.json.encodeToString(User.serializer(), user)
             it[EMAIL] = email
         }
         _state.update { it.copy(token = token, user = user, email = email, expired = false, generation = it.generation + 1) }
+        true
     }
 
     suspend fun updateUser(user: User) {

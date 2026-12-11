@@ -89,7 +89,7 @@ class ViewModelTest {
         fake.movies += FakeFramepage.sampleMovies()
         runBlocking {
             c.session.setServer(fake.url)
-            c.session.signedIn(fake.sessionFor(anna), User(anna.id, anna.email, "", "user"), anna.email)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, "", "user"), anna.email)
         }
         val vm = MoviesViewModel(c.api, c.session, c.network, c.language)
         awaitUntil { vm.state.value.list != null }

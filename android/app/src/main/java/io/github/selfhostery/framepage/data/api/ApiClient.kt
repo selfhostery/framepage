@@ -20,6 +20,8 @@ class ApiClient(private val session: SessionRepository, baseClient: OkHttpClient
     val okHttp: OkHttpClient = baseClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        // A redirect from https to http would send the sign-in's password unencrypted.
+        .followSslRedirects(false)
         .addInterceptor(BearerInterceptor(session))
         .build()
 

@@ -15,7 +15,7 @@ A native app for phones that talks to a Framepage server through the same API as
 ### Signing in
 
 1. **The server's address.** `https://` is added when no scheme is given; `http://` is allowed with a warning that the password and the key travel unencrypted. The app asks `GET /api/health` and tells apart: no network on the phone, a server that doesn't answer, and an address that answers but is not Framepage.
-2. **E-mail and password** → `POST /api/auth/sessions` with the name of the phone (`Android · <model>`, without control or invisible characters, at most 64 characters). The app sends no `Origin` header ([why](development.md#accounts-and-security)). Errors: wrong e-mail or password, too many attempts (`429` with `Retry-After`, shown in minutes), a blocked account, no network, a server that doesn't answer.
+2. **E-mail and password** → `POST /api/auth/sessions` with the name of the phone (`Android · <model>`, without control or invisible characters, at most 64 characters). The app sends no `Origin` header ([why](development.md#accounts-and-security)) and follows no redirect from `https` to `http`. A key that comes back after another server was chosen is dropped. Errors: wrong e-mail or password, too many attempts (`429` with `Retry-After`, shown in minutes), a blocked account, no network, a server that doesn't answer.
 3. **The key** of the device session is kept on the phone encrypted with an AES key of the Android Keystore (the Keystore key never leaves it); every request carries it as `Authorization: Bearer`, and only to the server it was given by.
 4. **A session that ended** (`401`, for example signed out on the website's session list): a dialog says so and asks for the password again; after that the app comes back to the same screen.
 5. **Signing out** (Settings, with a confirmation) calls `POST /api/auth/logout` and forgets the key even when the server can't be reached. The server's address and the e-mail stay for the next sign-in.
@@ -71,7 +71,7 @@ docker compose -f android/compose.yaml run --rm android ./gradlew testDebugUnitT
 docker compose -f android/compose.yaml down
 ```
 
-The first run builds the image and downloads Gradle, the libraries and the Android jars of Robolectric into the volume; later runs take a minute. The build runs as your user (`UID`/`GID`, 1000 by default), so `android/build` stays yours.
+The first run builds the image and downloads Gradle, the libraries and the Android jars of Robolectric into the volume; later runs take a minute. The build runs as user 1000 so that `android/build` belongs to you; if your user id is another one, export it first: `export UID GID=$(id -g)` (Bash and zsh define `UID` but don't pass it on).
 
 **The tests** run on the JVM, without an emulator:
 
@@ -89,4 +89,4 @@ The debug build is a separate app (`io.github.selfhostery.framepage.debug`), so 
 - **With a cable**: turn on USB debugging on the phone (Developer options), then on a computer with Android's [platform tools](https://developer.android.com/tools/releases/platform-tools): `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 - **Without a cable**: copy `app-debug.apk` to the phone (a cloud folder, a messenger, a USB stick) and open it; Android asks once to allow installing apps from that source.
 
-To try it against the development stand, enter the stand's address (`http://<computer's address>:5173` — the web app's address also serves the API) as the server; the phone must reach that computer.
+To try it against the development stand (the web app's address also serves the API): the stand listens on `127.0.0.1:5173` only, so connect the phone with a cable, run `adb reverse tcp:5173 tcp:5173` and enter `http://localhost:5173` as the server. Or publish the port on an address the phone reaches in your own, untracked `compose.override.yaml`.

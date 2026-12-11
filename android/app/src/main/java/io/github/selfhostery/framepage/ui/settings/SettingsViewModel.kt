@@ -10,12 +10,14 @@ import io.github.selfhostery.framepage.data.api.ApiResult
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.platform.AppLanguage
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Settings: the account (refreshed from `GET /api/me`), the phone's language and theme, signing out. */
 class SettingsViewModel(
@@ -61,9 +63,13 @@ class SettingsViewModel(
         if (_signingOut.value) return
         _signingOut.value = true
         viewModelScope.launch {
-            api.api()?.let { server -> apiCall(network) { server.logout() } }
-            session.signOut()
-            _signingOut.value = false
+            try {
+                api.api()?.let { server -> apiCall(network) { server.logout() } }
+            } finally {
+                // Leaving Settings cancels the request, never the forgetting of the key.
+                withContext(NonCancellable) { session.signOut() }
+                _signingOut.value = false
+            }
         }
     }
 }

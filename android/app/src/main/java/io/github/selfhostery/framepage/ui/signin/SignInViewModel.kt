@@ -9,6 +9,7 @@ import io.github.selfhostery.framepage.data.api.ApiResult
 import io.github.selfhostery.framepage.data.api.DeviceCredentials
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,10 +64,18 @@ class SignInViewModel(
             }
             when (result) {
                 is ApiResult.Ok -> {
-                    session.signedIn(result.value.token, result.value.user, email)
+                    session.signedIn(server, result.value.token, result.value.user, email)
                     _state.update { it.copy(busy = false, password = "") }
                 }
-                is ApiResult.Err -> _state.update { it.copy(busy = false, problem = problemOf(result.failure)) }
+                is ApiResult.Err -> {
+                    val problem = problemOf(result.failure)
+                    _state.update { it.copy(busy = false, problem = problem) }
+                    // The lock ends on the server by itself; so does the message, and Sign in works again.
+                    if (problem is SignInProblem.Locked) {
+                        delay(problem.minutes * 60_000)
+                        _state.update { if (it.problem === problem) it.copy(problem = null) else it }
+                    }
+                }
             }
         }
     }

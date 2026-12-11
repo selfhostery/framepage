@@ -2,6 +2,7 @@ package io.github.selfhostery.framepage.ui
 
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -106,6 +107,10 @@ class MoviesTest : AppTestBase() {
     fun emptyList() {
         launchSignedIn(fake.addAccount("anna@example.com"))
         waitForText("Your list is empty")
+        // Movies added on the website meanwhile come with a pull.
+        fake.movies += FakeFramepage.sampleMovies()
+        compose.onRoot().performTouchInput { swipeDown(startY = height * 0.35f, endY = height * 0.8f) }
+        waitForDescription("Arrival", substring = true)
     }
 
     @Test
