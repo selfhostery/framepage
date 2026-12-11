@@ -33,7 +33,7 @@ class SeriesTest : AppTestBase() {
     private fun signedIn() {
         val anna = fake.addAccount("anna@example.com")
         if (fake.movies.none { it.id == "s1" }) FakeFramepage.addSampleSeries(fake)
-        launchSignedIn(anna)
+        launchInLibrary(anna)
     }
 
     private fun openMySeries(shown: String = "Dark, Watching") {

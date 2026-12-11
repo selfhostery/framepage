@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -638,5 +639,42 @@ fun AddedOn(entry: Entry, locale: Locale) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Whether the user tracks [type] (`movie`, `series`); a title of a type turned off has no Mine. */
+@Composable
+fun tracksType(type: String): Boolean {
+    val session by LocalAppContainer.current.session.state.collectAsStateWithLifecycle()
+    return session.user?.tracks(type) != false
+}
+
+/**
+ * In place of Mine on a title of a type the user turned off: "You don't track
+ * series." and the way to Settings → Tracking on the website.
+ */
+@Composable
+fun NotTracked(type: String) {
+    val container = LocalAppContainer.current
+    val context = LocalContext.current
+    val session by container.session.state.collectAsStateWithLifecycle()
+    Column(
+        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(
+            stringResource(if (type == "movie") R.string.tracking_not_tracked_movies else R.string.tracking_not_tracked_series),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        TextButton(
+            onClick = { session.server?.let { container.browser.open(context, it.resolve("settings/tracking").toString()) } },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(R.string.tracking_turn_on))
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.opens_in_browser), Modifier.padding(start = 6.dp).size(18.dp))
+        }
     }
 }

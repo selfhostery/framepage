@@ -68,9 +68,12 @@ import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.ui.LocalAppContainer
-import io.github.selfhostery.framepage.ui.common.ComingLater
 import io.github.selfhostery.framepage.ui.common.Logo
+import io.github.selfhostery.framepage.ui.home.HomeScreen
+import io.github.selfhostery.framepage.ui.home.HomeViewModel
 import io.github.selfhostery.framepage.ui.library.LibraryScreen
+import io.github.selfhostery.framepage.ui.library.shownSection
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.selfhostery.framepage.ui.movie.MovieScreen
 import io.github.selfhostery.framepage.ui.movie.MovieViewModel
 import io.github.selfhostery.framepage.ui.search.SearchScreen
@@ -139,8 +142,14 @@ fun MainShell() {
     val session by container.session.state.collectAsStateWithLifecycle()
     // One per account, so the menu never shows the counts of the account signed in before.
     val vm = viewModel(key = "shell-${session.server}-${session.user?.id}") {
-        ShellViewModel(container.api, container.network, container.prefs)
+        ShellViewModel(container.api, container.network, container.prefs, container.session)
     }
+    // The account may have changed on the website (the tracked types): asked again whenever the app comes back.
+    LifecycleResumeEffect(vm) {
+        vm.refreshUser()
+        onPauseOrDispose {}
+    }
+    val user = session.user
     val counts by vm.counts.collectAsStateWithLifecycle()
     val section by vm.section.collectAsStateWithLifecycle()
     val nav = rememberNavController()
@@ -204,7 +213,9 @@ fun MainShell() {
                 MenuDrawer(
                     server = session.server?.let(ServerAddress::display).orEmpty(),
                     counts = counts,
-                    section = section,
+                    section = shownSection(section, user),
+                    movies = user?.tracks("movie") != false,
+                    series = user?.tracks("series") != false,
                     settingsOpen = destination?.hasRoute<SettingsRoute>() == true,
                     libraryOpen = destination?.hasRoute<LibraryRoute>() == true,
                     onSection = { s ->
@@ -256,8 +267,14 @@ fun MainShell() {
 
 @Composable
 private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
-    NavHost(nav, startDestination = LibraryRoute, modifier = modifier) {
-        composable<HomeRoute> { StubScreen(stringResource(R.string.nav_home)) }
+    NavHost(nav, startDestination = HomeRoute, modifier = modifier) {
+        composable<HomeRoute> {
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                HomeViewModel(container.api, container.session, container.network, container.language, container.listChanges, container.episodeMarks)
+            }
+            HomeScreen(vm)
+        }
         composable<LibraryRoute> { LibraryScreen() }
         composable<SearchRoute> {
             val container = LocalAppContainer.current
@@ -330,15 +347,6 @@ private fun TwoActionSnackbar(data: SnackbarData, secondLabel: String, onSecond:
     }
 }
 
-/** A screen of a later part, with its title. */
-@Composable
-fun StubScreen(title: String) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        if (title.isNotEmpty()) ScreenTitle(title)
-        ComingLater()
-    }
-}
-
 @Composable
 fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
     Text(
@@ -369,6 +377,9 @@ private fun MenuDrawer(
     server: String,
     counts: LibraryCounts,
     section: LibrarySection,
+    /** Whether the user tracks movies and series: a type turned off has no item. */
+    movies: Boolean,
+    series: Boolean,
     settingsOpen: Boolean,
     libraryOpen: Boolean,
     onSection: (LibrarySection) -> Unit,
@@ -394,11 +405,15 @@ private fun MenuDrawer(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp),
             )
-            DrawerItem(Icons.Outlined.Movie, stringResource(R.string.nav_movies), counts.movies?.toString(), libraryOpen && section == LibrarySection.MOVIES) {
-                onSection(LibrarySection.MOVIES)
+            if (movies) {
+                DrawerItem(Icons.Outlined.Movie, stringResource(R.string.nav_movies), counts.movies?.toString(), libraryOpen && section == LibrarySection.MOVIES) {
+                    onSection(LibrarySection.MOVIES)
+                }
             }
-            DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), counts.series?.toString(), libraryOpen && section == LibrarySection.SERIES) {
-                onSection(LibrarySection.SERIES)
+            if (series) {
+                DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), counts.series?.toString(), libraryOpen && section == LibrarySection.SERIES) {
+                    onSection(LibrarySection.SERIES)
+                }
             }
             val manga = stringResource(R.string.nav_manga)
             val books = stringResource(R.string.nav_books)

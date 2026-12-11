@@ -29,7 +29,7 @@ class SessionTest : AppTestBase() {
     fun expiredSessionSignsInAgainAndComesBack() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.sampleMovies()
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForDescription("Arrival", substring = true)
         // Go to a filter, so "the same screen" is more than the start.
         waitForText("Plan to watch", substring = true).performClick()
@@ -55,11 +55,13 @@ class SessionTest : AppTestBase() {
 
         // Back on My list with the filter it had, loaded with the new key.
         waitUntilGone("Your session on this server has ended")
+        // (Home, kept underneath, loads its own lists again too.)
         waitFor("the list loaded with the new key", 5_000) {
             val token = app.container.session.state.value.token
-            token != oldToken && fake.lastRequest("/api/list")?.headers?.get("Authorization") == "Bearer $token"
+            token != oldToken && fake.requests.any {
+                it.url.encodedPath == "/api/list" && it.url.queryParameter("status") == "planning" && it.headers["Authorization"] == "Bearer $token"
+            }
         }
-        assertEquals("planning", fake.lastRequest("/api/list")!!.url.queryParameter("status"))
         waitForDescription("Past Lives", substring = true)
     }
 

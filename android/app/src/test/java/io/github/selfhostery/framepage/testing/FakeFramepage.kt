@@ -31,7 +31,17 @@ fun newPassword(): String = "Pw-" + UUID.randomUUID().toString() + "!aA1"
  * and error codes of api/openapi.yaml, on a MockWebServer.
  */
 class FakeFramepage : Dispatcher() {
-    data class Account(val id: Long, val email: String, val password: String, val name: String = "", val role: String = "user", var blocked: Boolean = false)
+    data class Account(
+        val id: Long,
+        val email: String,
+        val password: String,
+        val name: String = "",
+        val role: String = "user",
+        var blocked: Boolean = false,
+        /** The tracked types; a type that is not here is refused where a type is asked for. */
+        @Volatile var trackedTypes: List<String> = listOf("movie", "series"),
+        @Volatile var trackedTypesChosen: Boolean = true,
+    )
 
     data class Movie(
         val id: String,
@@ -44,6 +54,10 @@ class FakeFramepage : Dispatcher() {
         val addedOrder: Int = 0,
         /** "movie" or "series": the list holds both, as the real one does. */
         val type: String = "movie",
+        /** The order of the user's last action with it (`sort=activity`): the highest first. */
+        val activity: Int = 0,
+        /** The movie's play in progress on a media server (`serverProgress`). */
+        val serverProgress: JsonObject? = null,
     )
 
     /** An episode of a fake series; [airDate] in the past has aired. */
@@ -109,6 +123,12 @@ class FakeFramepage : Dispatcher() {
     @Volatile var marksDelayMs = 0L
     var hasServers = false
 
+    /** A Plex account is connected (`GET /api/me/media`). */
+    @Volatile var plexLinked = false
+
+    /** `PATCH /api/me` fails with this status (and `internal`) while set. */
+    @Volatile var meFailsWith: Int? = null
+
     /** Seconds of a sign-in lock: every sign-in is answered 429 while set. */
     @Volatile var lockedSeconds: Long? = null
 
@@ -158,11 +178,19 @@ class FakeFramepage : Dispatcher() {
                 MockResponse.Builder().code(204).build()
             }
             request.method != "GET" && request.headers["Content-Type"]?.startsWith("application/json") != true -> error(415, "json_required")
+            path == "/api/me" && request.method == "PATCH" -> withUser(request) { updateMe(it, request) }
             path == "/api/me" -> withUser(request) { json(200, userJson(it)) }
+            path == "/api/me/media" -> withUser(request) {
+                json(200, buildJsonObject {
+                    put("accounts", JsonArray(if (plexLinked) listOf(buildJsonObject { put("id", 1); put("kind", "plex"); put("name", "example_user") }) else emptyList()))
+                    put("syncing", false)
+                    put("unmatched", 0)
+                })
+            }
             path == "/api/list" && request.method == "POST" -> withUser(request) { add(request) }
-            path == "/api/list" -> withUser(request) { list(request) }
-            path == "/api/search" -> withUser(request) { searchCatalog(request) }
-            path == "/api/search/tmdb" -> withUser(request) { searchTmdb(request) }
+            path == "/api/list" -> withUser(request) { list(it, request) }
+            path == "/api/search" -> withUser(request) { searchCatalog(it, request) }
+            path == "/api/search/tmdb" -> withUser(request) { searchTmdb(it, request) }
             path.startsWith("/api/movies/") -> withUser(request) { movie(path.removePrefix("/api/movies/")) }
             path.startsWith("/api/series/") -> withUser(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
             path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withUser(request) { apply(request) }
@@ -199,24 +227,27 @@ class FakeFramepage : Dispatcher() {
     private fun withList(): List<Title> =
         catalog + movies.filter { m -> catalog.none { it.id == m.id } }.map { Title(it.id, it.title, it.year, it.type) }
 
-    private fun matches(t: Title, q: String, type: String) =
-        (type == "all" || t.type == type) && q.isNotBlank() && t.title.contains(q.trim(), ignoreCase = true)
+    /** `all` searches only the tracked types. */
+    private fun matches(a: Account, t: Title, q: String, type: String) =
+        (if (type == "all") t.type in a.trackedTypes else t.type == type) && q.isNotBlank() && t.title.contains(q.trim(), ignoreCase = true)
 
-    private fun searchCatalog(request: RecordedRequest): MockResponse {
+    private fun searchCatalog(a: Account, request: RecordedRequest): MockResponse {
         val q = request.url.queryParameter("q").orEmpty()
         val type = request.url.queryParameter("type") ?: "all"
         if (type !in listOf("all", "movie", "series")) return error(422, "validation_failed")
-        val found = withList().filter { matches(it, q, type) }.sortedBy { if (entryOf(it.id) != null) 0 else 1 }
+        if (type != "all" && type !in a.trackedTypes) return validation("type", "not_allowed")
+        val found = withList().filter { matches(a, it, q, type) }.sortedBy { if (entryOf(it.id) != null) 0 else 1 }
         return json(200, buildJsonObject { put("results", JsonArray(found.map { summaryJson(it) })) })
     }
 
-    private fun searchTmdb(request: RecordedRequest): MockResponse {
-        if (tmdbDown) return error(502, "tmdb_unavailable")
-        if (!tmdbKey) return json(200, buildJsonObject { put("available", false); put("results", JsonArray(emptyList())) })
+    private fun searchTmdb(a: Account, request: RecordedRequest): MockResponse {
         val q = request.url.queryParameter("q").orEmpty()
         val type = request.url.queryParameter("type") ?: "all"
+        if (type != "all" && type !in a.trackedTypes) return validation("type", "not_allowed")
+        if (tmdbDown) return error(502, "tmdb_unavailable")
+        if (!tmdbKey) return json(200, buildJsonObject { put("available", false); put("results", JsonArray(emptyList())) })
         // TMDB knows the catalog's titles too.
-        val found = (tmdb + withList()).filter { matches(it, q, type) }.distinctBy { it.id }
+        val found = (tmdb + withList()).filter { matches(a, it, q, type) }.distinctBy { it.id }
         return json(200, buildJsonObject {
             put("available", true)
             put("results", JsonArray(found.map { summaryJson(it, "voteAverage" to 7.5) }))
@@ -419,11 +450,26 @@ class FakeFramepage : Dispatcher() {
         put("displayName", a.name)
         put("role", a.role)
         put("preferences", buildJsonObject { put("locale", null as String?); put("theme", "system") })
+        put("trackedTypes", JsonArray(a.trackedTypes.map { JsonPrimitive(it) }))
+        put("trackedTypesChosen", a.trackedTypesChosen)
     }
 
-    private fun list(request: RecordedRequest): MockResponse {
+    /** `PATCH /api/me` with `trackedTypes`: at least one, of the known types. */
+    private fun updateMe(a: Account, request: RecordedRequest): MockResponse {
+        meFailsWith?.let { return error(it, "internal") }
+        val b = body(request)
+        val types = b["trackedTypes"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("body", "required")
+        if (types.isEmpty()) return validation("trackedTypes", "required")
+        if (types.any { it !in listOf("movie", "series") }) return validation("trackedTypes", "invalid")
+        a.trackedTypes = listOf("movie", "series").filter { it in types }
+        a.trackedTypesChosen = true
+        return json(200, userJson(a))
+    }
+
+    private fun list(a: Account, request: RecordedRequest): MockResponse {
         val url = request.url
         val type = url.queryParameter("type") ?: "movie"
+        if (type !in a.trackedTypes) return validation("type", "not_allowed")
         val status = url.queryParameter("status") ?: "all"
         val kind = url.queryParameter("kind") ?: "all"
         val onServer = url.queryParameter("onServer") ?: "any"
@@ -436,6 +482,7 @@ class FakeFramepage : Dispatcher() {
                 "title" -> l.sortedBy { it.title }
                 "year" -> l.sortedByDescending { it.year ?: Int.MIN_VALUE }
                 "rating" -> l.sortedByDescending { it.rating ?: -1.0 }
+                "activity" -> l.sortedWith(compareByDescending<Movie> { it.activity }.thenByDescending { it.addedOrder })
                 else -> l.sortedByDescending { it.addedOrder }
             }
         }
@@ -656,6 +703,7 @@ class FakeFramepage : Dispatcher() {
         put("posterPath", "")
         put("kinds", kotlinx.serialization.json.JsonArray(m.kinds.map { kotlinx.serialization.json.JsonPrimitive(it) }))
         put("onServer", m.onServer)
+        put("serverProgress", m.serverProgress ?: JsonNull)
         put("entry", buildJsonObject {
             put("status", m.status)
             put("rating", m.rating)

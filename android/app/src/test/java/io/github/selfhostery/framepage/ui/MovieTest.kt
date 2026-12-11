@@ -44,7 +44,7 @@ class MovieTest : AppTestBase() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, status, rating = rating, addedOrder = 1)
         fake.movies += FakeFramepage.Movie("m2", "Past Lives", 2023, "planning", addedOrder = 2)
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForDescription("Arrival, 2016", substring = true)
         compose.onNodeWithContentDescription("Arrival, 2016", substring = true).performClick()
         waitForText("Mine")
@@ -279,7 +279,7 @@ class MovieTest : AppTestBase() {
     fun aServerThatDoesNotAnswerShowsTheErrorWithRetry() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed")
-        launchSignedIn(anna)
+        launchInLibrary(anna)
         waitForDescription("Arrival", substring = true)
         app.serverDown = true
         compose.onNodeWithContentDescription("Arrival", substring = true).performClick()

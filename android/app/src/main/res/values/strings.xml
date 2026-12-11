@@ -62,8 +62,6 @@
     <string name="nav_settings">Settings</string>
     <string name="soon_message">%1$s is coming later.</string>
     <string name="library_switch">%1$s, switch the library section</string>
-    <string name="later_title">Coming in a later version</string>
-    <string name="later_text">This part of the app isn’t built yet.</string>
 
     <!-- Errors -->
     <string name="error_offline_title">No connection</string>
@@ -340,4 +338,38 @@
         <item quantity="one">special %1$s</item>
         <item quantity="other">specials %1$s</item>
     </plurals>
+    <!-- Home: Continue watching -->
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="home_nothing_started">Nothing in progress. Movies and series you are watching show up here, with the episode that comes next.</string>
+    <string name="home_nothing_started_movies">Nothing in progress. Movies you are watching show up here.</string>
+    <string name="home_nothing_started_series">Nothing in progress. Series you are watching show up here, with the episode that comes next.</string>
+    <string name="home_welcome_title">Welcome to Framepage</string>
+    <string name="home_welcome_text">Keep the movies and series you want to see and the ones you have seen in one place. To start:</string>
+    <string name="home_welcome_text_movies">Keep the movies you want to see and the ones you have seen in one place. To start:</string>
+    <string name="home_welcome_text_series">Keep the series you want to see and the ones you have seen in one place. To start:</string>
+    <string name="home_step_find_title">Find a movie or a series</string>
+    <string name="home_step_find_title_movies">Find a movie</string>
+    <string name="home_step_find_title_series">Find a series</string>
+    <string name="home_step_find_text">Search for it and add it to your list with a status: Plan to watch, Watching or Watched.</string>
+    <string name="home_step_find_action">Search</string>
+    <string name="home_step_plex_title">Connect Plex</string>
+    <string name="home_step_plex_text">Framepage then sees what you watch on your Plex servers and suggests changes to your list. Plex is connected on the website.</string>
+    <string name="home_watching_movie">Watching</string>
+    <!-- Tracked types -->
+    <string name="tracking_title">What do you want to track?</string>
+    <string name="tracking_later">You can change this later in Settings → Tracking.</string>
+    <string name="tracking_at_least_one">At least one type stays on.</string>
+    <string name="tracking_continue">Continue</string>
+    <string name="tracking_saving">Saving…</string>
+    <string name="settings_tracking">Tracking</string>
+    <string name="settings_tracking_hint">A type you turn off is hidden everywhere: the menu, search, Home and the suggestions from Plex. Nothing is deleted: turn it on again and it is all there.</string>
+    <string name="tracking_not_tracked_movies">You don’t track movies.</string>
+    <string name="tracking_not_tracked_series">You don’t track series.</string>
+    <string name="tracking_turn_on">Turn them on in Settings → Tracking</string>
+    <string name="search_hint_movies">Find a movie…</string>
+    <string name="search_hint_series">Find a series…</string>
+    <string name="search_label_movies">Search movies</string>
+    <string name="search_label_series">Search series</string>
+    <string name="search_no_key_admin_movies">Only the catalog is searched: no TMDB key is set, so movies that aren’t in the catalog yet can’t be found. Add the key in the server settings on the website.</string>
+    <string name="search_no_key_admin_series">Only the catalog is searched: no TMDB key is set, so series that aren’t in the catalog yet can’t be found. Add the key in the server settings on the website.</string>
 </resources>

@@ -1,0 +1,140 @@
+package io.github.selfhostery.framepage.ui
+
+import io.github.selfhostery.framepage.data.api.ApiFailure
+import io.github.selfhostery.framepage.data.api.MovieList
+import io.github.selfhostery.framepage.data.api.MovieListItem
+import io.github.selfhostery.framepage.data.api.Entry
+import io.github.selfhostery.framepage.data.api.SeriesList
+import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.testing.FakeFramepage
+import io.github.selfhostery.framepage.testing.TestApp
+import io.github.selfhostery.framepage.testing.awaitUntil
+import io.github.selfhostery.framepage.ui.home.HomeBlock
+import io.github.selfhostery.framepage.ui.home.HomeState
+import io.github.selfhostery.framepage.ui.home.HomeViewModel
+import io.github.selfhostery.framepage.ui.search.SearchViewModel
+import io.github.selfhostery.framepage.ui.shell.ShellViewModel
+import io.github.selfhostery.framepage.ui.tracking.TrackingViewModel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Home's states, the tracked types in the ViewModels, and the account asked again. */
+@RunWith(RobolectricTestRunner::class)
+class HomeAndTrackingUnitTest {
+    private lateinit var fake: FakeFramepage
+    private lateinit var app: TestApp
+    private val c get() = app.container
+
+    @Before
+    fun setUp() {
+        fake = FakeFramepage().start()
+        app = TestApp()
+        runBlocking { c.session.load() }
+    }
+
+    @After
+    fun tearDown() {
+        fake.stop()
+        app.close()
+    }
+
+    private fun signIn(types: List<String> = listOf("movie", "series")): FakeFramepage.Account {
+        val anna = fake.addAccount("anna@example.com")
+        anna.trackedTypes = types
+        runBlocking {
+            c.session.setServer(fake.url)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, anna.name, anna.role, types), anna.email)
+        }
+        return anna
+    }
+
+    private fun movies(total: Int, watching: Int) = MovieList(
+        items = (1..watching).map { MovieListItem("m$it", "Movie $it", entry = Entry("watching")) },
+        total = total,
+        hasServers = false,
+        counts = emptyMap(),
+        kindCounts = emptyMap(),
+    )
+
+    private fun series(total: Int) = SeriesList(emptyList(), total, false, emptyMap(), emptyMap())
+
+    @Test
+    fun homeTellsANewUserFromOneWithNothingInProgress() {
+        val loading = HomeState()
+        assertFalse(loading.newUser)
+        assertFalse(loading.nothingStarted)
+        assertNull(loading.failure)
+
+        assertTrue(HomeState(HomeBlock(movies(0, 0), false), HomeBlock(series(0), false)).newUser)
+        // A type turned off counts as empty.
+        assertTrue(HomeState(HomeBlock(movies(0, 0), false), null).newUser)
+        val nothing = HomeState(HomeBlock(movies(3, 0), false), HomeBlock(series(0), false))
+        assertFalse(nothing.newUser)
+        assertTrue(nothing.nothingStarted)
+        val watching = HomeState(HomeBlock(movies(3, 1), false), HomeBlock(series(0), false))
+        assertFalse(watching.newUser || watching.nothingStarted)
+        // One block failed: it says so on its own; only when all failed is the screen the error.
+        val one = HomeState(HomeBlock(movies(3, 1), false), HomeBlock(null, false, ApiFailure.Offline))
+        assertNull(one.failure)
+        assertFalse(one.newUser || one.nothingStarted)
+        val all = HomeState(HomeBlock(null, false, ApiFailure.Offline), HomeBlock(null, false, ApiFailure.Offline))
+        assertEquals(ApiFailure.Offline, all.failure)
+    }
+
+    @Test
+    fun homeAsksOnlyTheTrackedTypesAndFollowsAChange() {
+        fake.movies += FakeFramepage.sampleMovies()
+        FakeFramepage.addSampleSeries(fake)
+        signIn(listOf("movie"))
+        val vm = HomeViewModel(c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks)
+        awaitUntil { vm.state.value.movies?.list != null }
+        assertNull(vm.state.value.series)
+        assertEquals(listOf("Oppenheimer"), vm.state.value.movies!!.list!!.items.map { it.title })
+
+        val user = c.session.state.value.user!!
+        runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie", "series"))) }
+        awaitUntil { vm.state.value.series?.list != null }
+        assertEquals(listOf("Severance", "Dark"), vm.state.value.series!!.list!!.items.map { it.title })
+    }
+
+    @Test
+    fun trackingKeepsAtLeastOneType() {
+        signIn()
+        val vm = TrackingViewModel(c.api, c.session, c.network)
+        assertEquals(listOf("movie"), vm.toggled("series", false))
+        assertNull(vm.toggled("movie", false))
+        assertEquals(listOf("movie"), vm.state.value.types)
+        assertEquals(listOf("movie", "series"), vm.toggled("series", true))
+    }
+
+    @Test
+    fun theAccountIsAskedAgainForTheTrackedTypes() {
+        val anna = signIn()
+        val vm = ShellViewModel(c.api, c.network, c.prefs, c.session)
+        anna.trackedTypes = listOf("series")
+        vm.refreshUser()
+        awaitUntil { c.session.state.value.user!!.trackedTypes == listOf("series") }
+    }
+
+    @Test
+    fun searchNeverAsksForATypeTurnedOff() {
+        signIn()
+        val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges)
+        vm.setType("series")
+        assertEquals("series", vm.state.value.type)
+        val user = c.session.state.value.user!!
+        runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie"))) }
+        awaitUntil { vm.state.value.type == "all" }
+        // With one type left there is no choice.
+        vm.setType("movie")
+        assertEquals("all", vm.state.value.type)
+    }
+}

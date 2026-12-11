@@ -31,6 +31,12 @@ interface FramepageApi {
     @GET("api/me")
     suspend fun me(): User
 
+    @PATCH("api/me")
+    suspend fun updateTrackedTypes(@Body body: TrackedTypesUpdate): User
+
+    @GET("api/me/media")
+    suspend fun myMedia(): MediaAccounts
+
     @GET("api/list")
     suspend fun movies(
         @Query("type") type: String = "movie",

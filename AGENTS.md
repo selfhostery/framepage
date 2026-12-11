@@ -72,7 +72,7 @@ web/src/lib/        `utils.ts` (`cn()`), helpers: theme, validation, error texts
 web/src/assets/     TMDB's logo for the footer's attribution, as TMDB supplies it (their terms: unchanged)
 e2e/                UI tests (Playwright); compose.test.yaml runs them against a fresh server
 android/            the Android app (Kotlin, Jetpack Compose); its build environment in android/Dockerfile and android/compose.yaml; code map, decisions and plan in docs/android.md
-android/app/src/main/…/framepage/ data/ (the server's address, settings on the phone), data/api/ (Retrofit client, answer types, errors, the Bearer key), data/session/ (the session and its key sealed with the Android Keystore), platform/ (Custom Tabs, the per-app language), ui/ (screens with their ViewModels: connect, sign-in, shell, library, search, title (shared by the movie and series pages), movie, series, settings, theme)
+android/app/src/main/…/framepage/ data/ (the server's address, settings on the phone), data/api/ (Retrofit client, answer types, errors, the Bearer key), data/session/ (the session and its key sealed with the Android Keystore), platform/ (Custom Tabs, the per-app language), ui/ (screens with their ViewModels: connect, sign-in, shell, home, library, search, title (shared by the movie and series pages), movie, series, settings, tracking, theme)
 android/app/src/test/ the app's tests on the JVM (Robolectric for the Compose UI tests); testing/ has the fake server and the app with fakes
 compose.yaml        local development with Docker (with Dockerfile.dev and .air.toml)
 compose.plex.yaml   a throwaway test Plex for work on media servers (scripts/plex-test-media.sh fills it); docs/media-servers.md

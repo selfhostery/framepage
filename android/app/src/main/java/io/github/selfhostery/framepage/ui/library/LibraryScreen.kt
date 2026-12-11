@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
+import io.github.selfhostery.framepage.data.api.User
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 
@@ -51,7 +52,10 @@ import io.github.selfhostery.framepage.ui.shell.LocalShell
 fun LibraryScreen() {
     val container = LocalAppContainer.current
     val section by container.prefs.librarySection.collectAsStateWithLifecycle(initialValue = null)
-    val current = section ?: return
+    val session by container.session.state.collectAsStateWithLifecycle()
+    val user = session.user
+    // A section of a type turned off falls back to one that is on.
+    val current = section?.let { shownSection(it, user) } ?: return
     var picking by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(if (current == LibrarySection.MOVIES) R.string.nav_movies else R.string.nav_series)
 
@@ -79,12 +83,19 @@ fun LibraryScreen() {
             }
         }
     }
-    if (picking) SectionSheet(current, onDismiss = { picking = false })
+    if (picking) SectionSheet(current, movies = user?.tracks("movie") != false, series = user?.tracks("series") != false, onDismiss = { picking = false })
 }
+
+/** The type of titles of a section, as the API names it. */
+val LibrarySection.type: String get() = if (this == LibrarySection.MOVIES) "movie" else "series"
+
+/** The section to show: the one chosen, or, when its type is turned off, the first one that is on. */
+fun shownSection(chosen: LibrarySection, user: User?): LibrarySection =
+    if (user == null || user.tracks(chosen.type)) chosen else LibrarySection.entries.firstOrNull { user.tracks(it.type) } ?: chosen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SectionSheet(current: LibrarySection, onDismiss: () -> Unit) {
+private fun SectionSheet(current: LibrarySection, movies: Boolean, series: Boolean, onDismiss: () -> Unit) {
     val shell = LocalShell.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
@@ -93,13 +104,17 @@ private fun SectionSheet(current: LibrarySection, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
-            SectionRow(Icons.Outlined.Movie, stringResource(R.string.nav_movies), null, current == LibrarySection.MOVIES) {
-                onDismiss()
-                shell.chooseSection(LibrarySection.MOVIES)
+            if (movies) {
+                SectionRow(Icons.Outlined.Movie, stringResource(R.string.nav_movies), null, current == LibrarySection.MOVIES) {
+                    onDismiss()
+                    shell.chooseSection(LibrarySection.MOVIES)
+                }
             }
-            SectionRow(Icons.Outlined.Tv, stringResource(R.string.nav_series), null, current == LibrarySection.SERIES) {
-                onDismiss()
-                shell.chooseSection(LibrarySection.SERIES)
+            if (series) {
+                SectionRow(Icons.Outlined.Tv, stringResource(R.string.nav_series), null, current == LibrarySection.SERIES) {
+                    onDismiss()
+                    shell.chooseSection(LibrarySection.SERIES)
+                }
             }
             val manga = stringResource(R.string.nav_manga)
             val books = stringResource(R.string.nav_books)

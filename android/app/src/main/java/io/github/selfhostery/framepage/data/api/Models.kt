@@ -20,12 +20,32 @@ data class User(
     val email: String,
     val displayName: String,
     val role: String,
+    /** The types the user tracks (`movie`, `series`); a type that is not here is hidden everywhere. */
+    val trackedTypes: List<String> = TRACKED_TYPES,
+    /** False until the user answered "What do you want to track?". */
+    val trackedTypesChosen: Boolean = true,
 ) {
     val isAdmin: Boolean get() = role == "admin"
+
+    fun tracks(type: String): Boolean = type in trackedTypes
+
+    /** The one type the user tracks, or null when they track more. */
+    val onlyType: String? get() = trackedTypes.singleOrNull()
 
     /** The name to show: the display name, or the e-mail until one is set. */
     val shownName: String get() = displayName.ifBlank { email }
 }
+
+/** The types of titles a user may track, in the API's order; manga and books come later. */
+val TRACKED_TYPES = listOf("movie", "series")
+
+/** `PATCH /api/me` with the tracked types only. */
+@Serializable
+data class TrackedTypesUpdate(val trackedTypes: List<String>)
+
+/** `GET /api/me/media`: only whether any media server account is connected. */
+@Serializable
+data class MediaAccounts(val accounts: List<kotlinx.serialization.json.JsonObject> = emptyList())
 
 /** The user's own data for a title in their list. */
 @Serializable
@@ -45,6 +65,8 @@ data class MovieListItem(
     val entry: Entry,
     val kinds: List<String> = emptyList(),
     val onServer: Boolean = false,
+    /** A play in progress on the user's media servers. */
+    val serverProgress: ServerProgress? = null,
 )
 
 @Serializable
