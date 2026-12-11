@@ -29,6 +29,11 @@ export interface User {
   trackedTypesChosen: boolean
 }
 
+/** The one type the user tracks, or null when there are more. */
+export function onlyType(user: Pick<User, 'trackedTypes'>): TrackedType | null {
+  return user.trackedTypes.length === 1 ? (user.trackedTypes[0] ?? null) : null
+}
+
 /** Whether the user tracks titles of the type. */
 export function tracks(user: Pick<User, 'trackedTypes'>, type: TrackedType): boolean {
   return user.trackedTypes.includes(type)

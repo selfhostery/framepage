@@ -981,6 +981,17 @@ export const en = {
   'tracking.turnOn': 'Turn them on in Settings → Tracking',
   'search.placeholderMovies': 'Find a movie…',
   'search.placeholderSeries': 'Find a series…',
+  // With one tracked type, the texts that name both say only it.
+  'search.labelMovies': 'Search movies',
+  'search.labelSeries': 'Search series',
+  'search.noKeyAdminMovies': 'Only the catalog is searched: no TMDB key is set, so movies that aren’t in the catalog yet can’t be found.',
+  'search.noKeyAdminSeries': 'Only the catalog is searched: no TMDB key is set, so series that aren’t in the catalog yet can’t be found.',
+  'home.nothingStartedMovies': 'Nothing in progress. Movies you are watching show up here.',
+  'home.nothingStartedSeries': 'Nothing in progress. Series you are watching show up here, with the episode that comes next.',
+  'home.welcomeTextMovies': 'Keep the movies you want to see and the ones you have seen in one place. To start:',
+  'home.welcomeTextSeries': 'Keep the series you want to see and the ones you have seen in one place. To start:',
+  'home.stepFindTitleMovies': 'Find a movie',
+  'home.stepFindTitleSeries': 'Find a series',
 } as const
 
 export type MessageKey = keyof typeof en

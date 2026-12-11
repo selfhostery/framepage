@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useUser } from '../api/auth'
+import { tracks, useUser } from '../api/auth'
 import type { TFunction } from 'i18next'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { RefreshCw, Search } from 'lucide-react'
@@ -13,6 +13,7 @@ import {
   type SuggestionGroup,
   type SuggestionRef,
   type SuggestionRow,
+  type MediaLibrary,
   type SyncFilters,
 } from '../api/media'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -91,13 +92,16 @@ export function SyncPage() {
   const rows = useMemo(() => screen.data?.pages.flatMap((p) => p.items) ?? [], [screen.data])
   const complete = screen.data !== undefined && !hasNextPage
 
-  // The servers and their libraries for the filters.
+  // The servers and their libraries for the filters: not a library of a type
+  // the user has turned off (Settings → Tracking).
+  const user = useUser()
   const servers = useMemo(() => {
     const seen = new Map<number, { id: number; name: string; libraries: { key: string; title: string }[] }>()
+    const shownLibrary = (l: MediaLibrary) => tracks(user, l.type === 'show' ? 'series' : 'movie')
     for (const a of media.data?.accounts ?? [])
-      for (const s of a.servers) if (!seen.has(s.id)) seen.set(s.id, { id: s.id, name: s.name, libraries: s.libraries })
+      for (const s of a.servers) if (!seen.has(s.id)) seen.set(s.id, { id: s.id, name: s.name, libraries: s.libraries.filter(shownLibrary) })
     return [...seen.values()]
-  }, [media.data])
+  }, [media.data, user])
 
   const lines = useMemo(() => {
     const out: Line[] = []

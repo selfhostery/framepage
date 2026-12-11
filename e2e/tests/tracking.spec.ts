@@ -82,7 +82,7 @@ test.describe('in Russian', () => {
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Что вы хотите отслеживать?' })).toBeVisible()
     await expect(box(page, 'Манга Скоро')).toBeDisabled()
-    await expect(page.getByText('Это можно изменить позже в Настройки → Отслеживание.')).toBeVisible()
+    await expect(page.getByText('Это можно изменить позже в Настройках → Отслеживание.')).toBeVisible()
     // Nothing sticks out sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.getByRole('button', { name: 'Продолжить' }).click()
@@ -117,7 +117,7 @@ test('series turned off leave the menu, the search and Home, and come back with 
   await sidebar(page).getByRole('link', { name: 'Home' }).click()
   await expect(watching.getByRole('list', { name: 'Movies' })).toContainText('Interstellar')
   await expect(watching.getByRole('list', { name: 'TV Series' })).toHaveCount(0)
-  const search = page.getByRole('combobox', { name: 'Search movies and series' })
+  const search = page.getByRole('combobox', { name: 'Search movies', exact: true })
   await expect(search).toHaveAttribute('placeholder', 'Find a movie…')
   await search.fill('severance')
   await expect(page.getByText('Nothing found.')).toBeVisible()
@@ -166,7 +166,7 @@ test('movies turned off leave the menu and Home; their address says so', async (
   await box(page, 'Movies').uncheck()
   await expect(tracking(page).getByRole('status')).toHaveText('✓ Saved')
   await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Search movies and series' })).toHaveAttribute('placeholder', 'Find a series…')
+  await expect(page.getByRole('combobox', { name: 'Search series', exact: true })).toHaveAttribute('placeholder', 'Find a series…')
 
   await page.goto('/')
   const watching = page.getByRole('region', { name: 'Continue watching' })
@@ -232,4 +232,82 @@ test('on a phone: Tracking in the list of settings, and the bottom bar without t
   await expect(drawer.getByRole('link', { name: 'Movies' })).toBeVisible()
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('the question speaks the account’s language, not the browser’s', async ({ page }) => {
+  await signInAs(page, 'trackStepLocale')
+  expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Что вы хотите отслеживать?' })).toBeVisible()
+  await expect(page.getByText('Это можно изменить позже в Настройках → Отслеживание.')).toBeVisible()
+})
+
+test('with one type the texts that name both name only it', async ({ page }) => {
+  await signInAs(page, 'trackTexts')
+  expect((await page.request.patch('/api/me', { data: { trackedTypes: ['movie', 'series'], locale: 'en' } })).status()).toBe(200)
+  for (const type of ['movie', 'series']) {
+    const { items } = (await (await page.request.get(`/api/list?type=${type}`)).json()) as { items: { id: string }[] }
+    for (const it of items) expect((await page.request.delete(`/api/list/${it.id}`, { headers: JSON_HEADERS })).status()).toBe(200)
+  }
+  expect((await page.request.patch('/api/me', { data: { trackedTypes: ['movie'] } })).status()).toBe(200)
+  await page.goto('/')
+  const welcome = page.getByRole('region', { name: 'Welcome to Framepage' })
+  await expect(welcome).toContainText('Keep the movies you want to see and the ones you have seen in one place.')
+  await expect(welcome.getByRole('heading', { level: 3 }).first()).toHaveText('Find a movie')
+  await expect(page.getByRole('combobox', { name: 'Search movies', exact: true })).toBeVisible()
+
+  // A movie planned, nothing watched: the note names movies only.
+  await add(page, movieId(INTERSTELLAR), 'planning')
+  await page.reload()
+  await expect(page.getByText('Nothing in progress. Movies you are watching show up here.')).toBeVisible()
+
+  // Series only, in Russian.
+  expect((await page.request.delete(`/api/list/${movieId(INTERSTELLAR)}`, { headers: JSON_HEADERS })).status()).toBe(200)
+  expect((await page.request.patch('/api/me', { data: { trackedTypes: ['series'], locale: 'ru' } })).status()).toBe(200)
+  await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Добро пожаловать во Framepage' })).toContainText('Сериалы, которые хотите посмотреть')
+  await expect(page.getByRole('combobox', { name: 'Поиск сериалов', exact: true })).toBeVisible()
+})
+
+test('the sync screen offers only the libraries of the tracked types', async ({ page }) => {
+  await both(page, 'trackSync')
+  const at = '2026-12-08T09:00:00.000Z'
+  const library = (key: string, title: string, type: 'movie' | 'show') => ({ key, title, type, items: 10, syncedAt: at })
+  const server = {
+    id: 11,
+    kind: 'plex',
+    name: 'Example Home',
+    owned: true,
+    connection: { secure: true, type: 'local' },
+    checkedAt: at,
+    syncedAt: at,
+    error: null,
+    libraries: [library('1', 'Films', 'movie'), library('2', 'TV Shows', 'show')],
+  }
+  const accounts = [{ id: 1, kind: 'plex', name: 'owner', linkedAt: at, checkedAt: at, syncedAt: at, firstRead: null, error: null, servers: [server] }]
+  await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts, syncing: false, unmatched: 0 } }))
+  const row = {
+    id: 1,
+    version: 1,
+    kind: 'list',
+    status: 'completed',
+    server: 'Example Home',
+    eventAt: at,
+    group: 'add',
+    title: { id: movieId(INTERSTELLAR), type: 'movie', title: 'Interstellar', year: 2014, posterPath: '' },
+    current: { status: null, rating: null },
+    library: 'Films',
+    removedAt: null,
+    progress: null,
+  }
+  const screen = { asOf: at, first: false, reading: false, total: 1, titles: 1, matching: 0, groups: { add: 1, status: 0, episodes: 0, rating: 0 }, items: [row], next: null }
+  await page.route('**/api/me/media/suggestions?*', (route) => route.fulfill({ json: screen }))
+  const libraries = page.getByRole('combobox', { name: 'Library' }).getByRole('option')
+  await page.goto('/media/sync')
+  await expect(libraries).toHaveText(['All libraries', 'Films', 'TV Shows'])
+
+  expect((await page.request.patch('/api/me', { data: { trackedTypes: ['movie'] } })).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByText('Interstellar').first()).toBeVisible()
+  await expect(libraries).toHaveText(['All libraries', 'Films'])
 })

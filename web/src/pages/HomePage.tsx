@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
 import { useMyList, type MyListItem } from '../api/catalog'
-import { tracks, useUser } from '../api/auth'
+import { onlyType, tracks, useUser } from '../api/auth'
 import { useMedia } from '../api/media'
 import { useMySeries, type SeriesListItem } from '../api/series'
 import { Poster } from '../components/Poster'
@@ -224,6 +224,8 @@ const linkButton =
 /** A new user's Home: what Framepage is for and the first steps; connecting Plex only while no Plex account is linked. */
 function Welcome() {
   const { t } = useTranslation()
+  // With one tracked type the texts name only it.
+  const only = onlyType(useUser())
   const media = useMedia()
   // Shown once the answer says there is none (not while it loads, so it doesn't flash away); also when it can't be asked.
   const plexLinked = media.data ? media.data.accounts.length > 0 : !media.isError
@@ -233,10 +235,10 @@ function Welcome() {
         <h2 id="home-welcome" className="text-fluid-xl font-extrabold tracking-tight text-balance">
           {t('home.welcomeTitle')}
         </h2>
-        <p className="max-w-prose text-muted">{t('home.welcomeText')}</p>
+        <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : 'home.welcomeText')}</p>
       </div>
       <ol className="flex flex-col gap-3">
-        <Step n={1} title={t('home.stepFindTitle')} text={t('home.stepFindText')}>
+        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : 'home.stepFindTitle')} text={t('home.stepFindText')}>
           <Button variant="primary" onClick={focusSearch}>
             <Search aria-hidden="true" strokeWidth={2} className="size-4.5" />
             {t('home.stepFindAction')}
@@ -281,7 +283,7 @@ function NothingStarted({ movies, series }: { movies: boolean; series: boolean }
         {t('home.continueWatching')}
       </h2>
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">
-        <p className="max-w-prose text-muted">{t('home.nothingStarted')}</p>
+        <p className="max-w-prose text-muted">{t(movies && series ? 'home.nothingStarted' : movies ? 'home.nothingStartedMovies' : 'home.nothingStartedSeries')}</p>
         <div className="flex flex-wrap gap-2">
           {movies && (
             <Link to="/movies" className={linkButton}>

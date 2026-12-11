@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
-import type { User } from '../api/auth'
+import { onlyType, type User } from '../api/auth'
 import { useAddToList, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID } from '../lib/search'
@@ -32,7 +32,7 @@ export function SearchBox({ user }: { user: User }) {
   const [chosenType, setType] = useState<SearchType>('all')
   // Only the types the user tracks: with one, there is nothing to choose (the
   // search is of that type); a type turned off meanwhile falls back to All.
-  const single = user.trackedTypes.length === 1 ? user.trackedTypes[0] : null
+  const single = onlyType(user)
   const type: SearchType = single ?? (chosenType === 'all' || user.trackedTypes.includes(chosenType) ? chosenType : 'all')
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -146,7 +146,7 @@ export function SearchBox({ user }: { user: User }) {
         aria-expanded={open && q.trim().length > 0}
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
-        aria-label={t('search.label')}
+        aria-label={t(single === 'movie' ? 'search.labelMovies' : single === 'series' ? 'search.labelSeries' : 'search.label')}
         placeholder={t(phone ? 'search.placeholderShort' : single === 'movie' ? 'search.placeholderMovies' : single === 'series' ? 'search.placeholderSeries' : 'search.placeholder')}
         autoComplete="off"
         value={q}
@@ -199,7 +199,7 @@ export function SearchBox({ user }: { user: User }) {
             ) : null}
             {noKey && user.role === 'admin' && !searching && (
               <Note>
-                {t('search.noKeyAdmin')}{' '}
+                {t(single === 'movie' ? 'search.noKeyAdminMovies' : single === 'series' ? 'search.noKeyAdminSeries' : 'search.noKeyAdmin')}{' '}
                 <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">
                   {t('search.addKey')}
                 </Link>
