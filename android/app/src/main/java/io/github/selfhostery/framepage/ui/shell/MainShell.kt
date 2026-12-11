@@ -99,10 +99,13 @@ val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
 @Composable
 fun MainShell() {
     val container = LocalAppContainer.current
-    val vm = viewModel { ShellViewModel(container.api, container.network, container.prefs) }
+    val session by container.session.state.collectAsStateWithLifecycle()
+    // One per account, so the menu never shows the counts of the account signed in before.
+    val vm = viewModel(key = "shell-${session.server}-${session.user?.id}") {
+        ShellViewModel(container.api, container.network, container.prefs)
+    }
     val counts by vm.counts.collectAsStateWithLifecycle()
     val section by vm.section.collectAsStateWithLifecycle()
-    val session by container.session.state.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
