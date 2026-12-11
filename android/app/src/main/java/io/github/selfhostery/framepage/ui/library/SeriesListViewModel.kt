@@ -33,7 +33,7 @@ class SeriesListViewModel(
     }
 
     override suspend fun fetch(server: FramepageApi, f: MovieFilters, lang: String): SeriesList =
-        server.seriesList(status = f.status, kind = f.kind, onServer = f.server, sort = f.sort, lang = lang)
+        server.seriesList(status = f.status, category = f.category, onServer = f.server, sort = f.sort, lang = lang)
 
     /** The row shows the next episode at once; the list then follows the server (a status filter may drop it). */
     fun markNext(item: SeriesListItem) {

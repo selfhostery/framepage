@@ -98,7 +98,7 @@ import io.github.selfhostery.framepage.ui.common.failureText
 import io.github.selfhostery.framepage.ui.common.imageUrl
 import io.github.selfhostery.framepage.ui.common.longDate
 import io.github.selfhostery.framepage.ui.library.formatRating
-import io.github.selfhostery.framepage.ui.library.kindLabel
+import io.github.selfhostery.framepage.ui.library.categoryLabel
 import io.github.selfhostery.framepage.ui.library.statusLabel
 import io.github.selfhostery.framepage.ui.movie.StarRating
 import io.github.selfhostery.framepage.ui.movie.StatusDot
@@ -225,7 +225,7 @@ fun Hero(
     posterPath: String,
     backdropPath: String?,
     meta: List<String>,
-    kinds: List<String>,
+    categories: List<String>,
     genres: List<String>,
 ) {
     val backdrop = imageUrl(backdropPath, "w780")
@@ -260,9 +260,9 @@ fun Hero(
                     Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (k in kinds.filter { it != "live_action" }) {
+                    for (k in categories.filter { it != "live_action" }) {
                         Text(
-                            kindLabel(k),
+                            categoryLabel(k),
                             style = MaterialTheme.typography.labelSmall,
                             color = Navy,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(Amber).padding(horizontal = 8.dp, vertical = 2.dp),

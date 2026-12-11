@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Library → Movies: the list with its status, kind, server and sort filters, empty and error states. */
+/** Library → Movies: the list with its status, category, server and sort filters, empty and error states. */
 @RunWith(RobolectricTestRunner::class)
 class MoviesTest : AppTestBase() {
     private fun shown(title: String) =
@@ -53,15 +53,15 @@ class MoviesTest : AppTestBase() {
     }
 
     @Test
-    fun kindFilterStartsFromEveryStatus() {
+    fun categoryFilterStartsFromEveryStatus() {
         signedIn()
         node("Dropped  1").performClick()
         waitFor("the list to change", 5_000) { lastList().queryParameter("status") == "dropped" }
-        compose.onNodeWithContentDescription("Filter by kind: Kind").performClick()
+        compose.onNodeWithContentDescription("Filter by category: Category").performClick()
         waitForText("Anime")
         waitForText("1 title")
         choose("Anime")
-        waitFor("the list to change", 5_000) { lastList().queryParameter("kind") == "anime" }
+        waitFor("the list to change", 5_000) { lastList().queryParameter("category") == "anime" }
         assertEquals("all", lastList().queryParameter("status"))
         waitFor("the list to change", 5_000) { shown("Spirited Away") && !shown("Arrival") }
         waitForText("All  1")

@@ -88,7 +88,7 @@ var Movies = []Movie{
 			"/parasite-ru.jpg", ""},
 		EN: text{"Parasite", "A poor family schemes its way into a rich household.", []string{"Comedy", "Thriller", "Drama"},
 			"/parasite.jpg", ""}},
-	// One movie per kind of title (docs/title-kinds.md) besides live action and
+	// One movie per category of title (docs/title-categories.md) besides live action and
 	// anime above: an animated film, a documentary and an animated documentary.
 	{ID: 812, OriginalTitle: "Aladdin", OriginalLanguage: "en", ReleaseDate: "1992-11-25", Runtime: 90,
 		VoteAverage: 7.7, VoteCount: 11000, Countries: []string{"US"},

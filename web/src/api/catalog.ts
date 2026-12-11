@@ -1,6 +1,6 @@
 import { MutationObserver, keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
-import type { Kind, KindFilter } from '../lib/kinds'
+import type { Category, CategoryFilter } from '../lib/categories'
 import { meKey, type User } from './auth'
 import { ApiError, api, post } from './client'
 import type { MovieFranchise } from './franchises'
@@ -49,10 +49,10 @@ export interface Movie extends MovieSummary {
   releaseDate: string | null
   runtime: number | null
   genres: string[]
-  /** Its kinds (live action, animation, anime, documentary), in their fixed order. */
-  kinds: Kind[]
-  /** An administrator set the kinds by hand; imports from TMDB keep them. */
-  kindsManual: boolean
+  /** Its categories (live action, animation, anime, documentary), in their fixed order. */
+  categories: Category[]
+  /** An administrator set the categories by hand; imports from TMDB keep them. */
+  categoriesManual: boolean
   countries: string[]
   /** ISO 639-1 code of the original language. */
   originalLanguage: string | null
@@ -291,31 +291,31 @@ export type ListSort = 'added' | 'title' | 'year' | 'rating'
 export type ListOrder = ListSort | 'activity'
 export const LIST_SORTS: ListSort[] = ['added', 'title', 'year', 'rating']
 
-/** A movie in the user's list, with its kinds and its play in progress on their media servers (null when none). */
-export type MyListItem = ListedMovie & { kinds: Kind[]; onServer: boolean; serverProgress: ServerProgress | null }
+/** A movie in the user's list, with its categories and its play in progress on their media servers (null when none). */
+export type MyListItem = ListedMovie & { categories: Category[]; onServer: boolean; serverProgress: ServerProgress | null }
 
 /**
- * The user's list. counts (per status) cover the chosen kind and server filter,
- * whatever the status filter; kindCounts (per kind) cover the list narrowed by the server filter, whatever
- * the kind and status filters. hasServers: the user can open a media server's library, so the
+ * The user's list. counts (per status) cover the chosen category and server filter,
+ * whatever the status filter; categoryCounts (per category) cover the list narrowed by the server filter, whatever
+ * the category and status filters. hasServers: the user can open a media server's library, so the
  * server filter is worth showing.
  */
 export interface MyList {
   items: MyListItem[]
   counts: Record<ListStatusFilter, number>
-  kindCounts: Record<KindFilter, number>
+  categoryCounts: Record<CategoryFilter, number>
   /** The whole list, whatever the filters (an empty list is not an empty filter). */
   total: number
   hasServers: boolean
 }
 
-/** The user's list filtered by kind, server and status and sorted (the server does all of it). */
-export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListOrder = 'added', kind: KindFilter = 'all', server: ServerFilter = 'any', enabled = true) {
+/** The user's list filtered by category, server and status and sorted (the server does all of it). */
+export function useMyList(lang: Language, status: ListStatusFilter = 'all', sort: ListOrder = 'added', category: CategoryFilter = 'all', server: ServerFilter = 'any', enabled = true) {
   return useQuery({
-    queryKey: ['list', lang, status, sort, kind, server],
+    queryKey: ['list', lang, status, sort, category, server],
     // Not asked while the user has movies turned off (the server would refuse).
     enabled,
-    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&kind=${kind}&onServer=${server}`),
+    queryFn: () => api<MyList>(`/list?lang=${lang}&status=${status}&sort=${sort}&category=${category}&onServer=${server}`),
     placeholderData: keepPreviousData,
   })
 }

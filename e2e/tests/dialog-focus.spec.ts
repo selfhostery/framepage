@@ -47,12 +47,12 @@ async function expectFocused(page: Page, target: Locator) {
 
 const toast = (page: Page) => page.getByRole('status')
 
-// The administrator's edit of the kinds. Saving the kinds a title already has
+// The administrator's edit of the categories. Saving the categories a title already has
 // changes only "set by hand", and "Back to automatic" puts that back, so no other
 // test sees a difference. One test: the steps share the two titles.
-test("the kinds dialog gives the focus back to Edit kinds, also after a save drew the hero anew", async ({ page }) => {
-  const edit = page.getByRole('button', { name: 'Edit kinds' })
-  const dialog = page.getByRole('dialog', { name: 'Kinds' })
+test("the categories dialog gives the focus back to Edit categories, also after a save drew the hero anew", async ({ page }) => {
+  const edit = page.getByRole('button', { name: 'Edit categories' })
+  const dialog = page.getByRole('dialog', { name: 'Categories' })
   const closes: [string, () => Promise<unknown>][] = [
     ['Cancel', () => dialog.getByRole('button', { name: 'Cancel' }).click()],
     ['×', () => dialog.getByRole('button', { name: 'Close' }).click()],
@@ -72,7 +72,7 @@ test("the kinds dialog gives the focus back to Edit kinds, also after a save dre
       await expectFocused(page, edit)
     })
   }
-  await expect(toast(page)).toContainText('Kinds are set automatically again')
+  await expect(toast(page)).toContainText('Categories are set automatically again')
 
   await test.step('a series: Save and Back to automatic', async () => {
     const opened = await page.request.get(`/api/series/${seriesPath(UPCOMING).split('/').pop()}?lang=en`)

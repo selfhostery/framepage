@@ -80,13 +80,13 @@
     <string name="status_paused">Paused</string>
     <string name="status_completed">Watched</string>
     <string name="status_dropped">Dropped</string>
-    <string name="kind_label">Kind</string>
-    <string name="kind_filter">Filter by kind</string>
-    <string name="kind_all">All</string>
-    <string name="kind_live_action">Live action</string>
-    <string name="kind_animation">Animation</string>
-    <string name="kind_anime">Anime</string>
-    <string name="kind_documentary">Documentary</string>
+    <string name="category_label">Category</string>
+    <string name="category_filter">Filter by category</string>
+    <string name="category_all">All</string>
+    <string name="category_live_action">Live action</string>
+    <string name="category_animation">Animation</string>
+    <string name="category_anime">Anime</string>
+    <string name="category_documentary">Documentary</string>
     <plurals name="titles">
         <item quantity="one">%d title</item>
         <item quantity="other">%d titles</item>
@@ -107,7 +107,7 @@
     <string name="list_nothing">Nothing here yet</string>
     <string name="list_nothing_text">No movies match these filters.</string>
     <string name="series_nothing_text">No series match these filters.</string>
-    <string name="kind_empty">Nothing of this kind in your list yet.</string>
+    <string name="category_empty">Nothing in this category in your list yet.</string>
     <string name="server_nothing">Nothing here for this server filter.</string>
     <string name="show_all">Show all</string>
 

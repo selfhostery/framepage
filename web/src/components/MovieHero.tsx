@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { FormError } from './ui/FormError'
 import { Button } from './ui/Button'
 import { HeroPoster } from './HeroPoster'
-import { HeroKinds } from './KindBits'
+import { HeroCategories } from './CategoryBits'
 import { Genres, MovieMeta } from './MovieBits'
 
 /**
@@ -36,7 +36,7 @@ export function MovieHero({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTra
     >
       <HeroTitle title={m.title} originalTitle={m.originalTitle} />
       <MovieMeta movie={m} className="text-fluid-sm text-white/80" ageRating />
-      <HeroKinds id={m.id} kinds={m.kinds} kindsManual={m.kindsManual} />
+      <HeroCategories id={m.id} categories={m.categories} categoriesManual={m.categoriesManual} />
       <Genres genres={m.genres} className="ring-white/30" />
       {m.trailer && <HeroTrailerButton onClick={onPlayTrailer} />}
     </HeroShell>

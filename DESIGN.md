@@ -110,7 +110,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 ## Navigation (approved on 2026-12-01)
 
 - **Home first:** **Home** (`/`, a house icon) is the first item on every size class, above the Library group; the logo leads there too.
-- **Library by type:** Movies, TV Series, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). Anime has no item: it is a kind of movie or series, found with the kind filter. **Administration** (administrators only): **Catalog** with one entry per type and People, then **Users** and **Server settings** (Server icon; in the rail, labelled *Server*). The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
+- **Library by type:** Movies, TV Series, Manga, Books (a type Framepage doesn't know yet is listed as "Soon"). Anime has no item: it is a category of movie or series, found with the category filter. **Administration** (administrators only): **Catalog** with one entry per type and People, then **Users** and **Server settings** (Server icon; in the rail, labelled *Server*). The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
 - **One structure everywhere:** the same items in the same order on every size class — Home, then Library (Movies, TV Series, Manga, Books), then for administrators Administration: Catalog with **Movies**, **People** and **TV Series** as separate items (with their counts where there is room), then Users and Server settings. A page never repeats the menu as tabs: the catalog page has a title naming its section (*Catalog · Movies*), and the current item of the menu is marked.
 - **medium:** an icon rail (~76 px) with short labels, Home first; the administration part sits under a hairline, a small **Catalog** caption over three icons (Movies, People, Series; each named *Catalog: …* for assistive technology), then Users and Server (short for Server settings) under a hairline of their own; a long label (over 9 characters, such as *Пользователи*) is set in a smaller type to stay whole; if it still does not fit it wraps inside its item, never past the highlight.
@@ -147,13 +147,13 @@ The movie page's layout and parts (hero, rail, action bar), so a series feels li
 - **Nothing in progress** (a list, but nothing *Watching*): Continue watching with a short note in a `surface` card and secondary links to **My list** and **My series**.
 - **Later types:** books and manga would add a **Continue reading** section of their own; nothing of it shows until they exist.
 
-## Kinds of titles (decided on 2026-12-04)
+## Categories of titles (decided on 2026-12-04)
 
-Live action, animation, anime and documentary ([docs/title-kinds.md](docs/title-kinds.md)).
+Live action, animation, anime and documentary ([docs/title-categories.md](docs/title-categories.md)).
 
-- **Filter:** in My list, My series and the administrator's catalog (movies and series), a **segmented control** above the status filter: **All · Live action · Animation · Anime · Documentary**, one choice at a time (`raised` track, the chosen segment on `surface` with a small shadow); in the lists each segment has its count. It scrolls sideways on a phone instead of wrapping. The status chips under it count within the chosen kind. Not in the search.
+- **Filter:** in My list, My series and the administrator's catalog (movies and series), a **segmented control** above the status filter: **All · Live action · Animation · Anime · Documentary**, one choice at a time (`raised` track, the chosen segment on `surface` with a small shadow); in the lists each segment has its count. It scrolls sideways on a phone instead of wrapping. The status chips under it count within the chosen category. Not in the search.
 - **Labels:** on a movie's or a series' hero, before the genres: small amber pills with navy text (`bg-amber`, `text-brand`). Live action alone has no label (the ordinary case). The administrator's catalog shows the same labels on `amber/20` under a row's title.
-- **Edit (administrators only):** a translucent white pill **Edit kinds** (pencil icon) after the labels opens a dialog from 600 px and a bottom sheet under it: the four kinds as checkboxes with a one-line hint each, **Save** (disabled with a message when nothing is chosen), **Cancel**, and **Back to automatic** when the kinds were set by hand; then the hero says "Kinds set by hand".
+- **Edit (administrators only):** a translucent white pill **Edit categories** (pencil icon) after the labels opens a dialog from 600 px and a bottom sheet under it: the four categories as checkboxes with a one-line hint each, **Save** (disabled with a message when nothing is chosen), **Cancel**, and **Back to automatic** when the categories were set by hand; then the hero says "Categories set by hand".
 
 ## Footer (decided on 2026-12-05)
 

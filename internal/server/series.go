@@ -77,8 +77,8 @@ type seriesJSON struct {
 	EpisodeCount     int                 `json:"episodeCount"`
 	EpisodeRuntime   *int                `json:"episodeRuntime"`
 	Genres           []string            `json:"genres"`
-	Kinds            []string            `json:"kinds"`
-	KindsManual      bool                `json:"kindsManual"`
+	Categories       []string            `json:"categories"`
+	CategoriesManual bool                `json:"categoriesManual"`
 	Countries        []string            `json:"countries"`
 	OriginalLanguage *string             `json:"originalLanguage"`
 	Networks         []string            `json:"networks"`
@@ -174,7 +174,7 @@ func toSeriesJSON(p catalog.SeriesPreview, lang string) seriesJSON {
 		TMDBID:           t.TMDBID, FirstAirDate: strPtr(t.ReleaseDate), LastAirDate: strPtr(p.Info.LastAirDate),
 		NextAirDate: strPtr(p.Info.NextAirDate), Status: strPtr(p.Info.Status), Kind: strPtr(p.Info.Kind),
 		SeasonCount: p.Info.SeasonCount, EpisodeCount: p.Info.EpisodeCount, EpisodeRuntime: t.Runtime,
-		Genres: nonNil(tx.Genres), Kinds: nonNil(t.Kinds), KindsManual: t.KindsManual, Countries: nonNil(t.Countries), OriginalLanguage: strPtr(t.OriginalLanguage),
+		Genres: nonNil(tx.Genres), Categories: nonNil(t.Categories), CategoriesManual: t.CategoriesManual, Countries: nonNil(t.Countries), OriginalLanguage: strPtr(t.OriginalLanguage),
 		Networks: nonNil(p.Info.Networks), Companies: nonNil(t.Companies), AgeRating: toAgeRatingJSON(t, lang),
 		Overview: strPtr(tx.Overview), BackdropPath: strPtr(tx.BackdropPath),
 		VoteAverage: t.VoteAverage, VoteCount: t.VoteCount, IMDbID: t.IMDbID,

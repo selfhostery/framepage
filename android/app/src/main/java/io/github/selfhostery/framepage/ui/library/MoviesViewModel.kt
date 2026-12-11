@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 /** The filters of a list, as the API names them (`GET /api/list`). */
 data class MovieFilters(
     val status: String = "all",
-    val kind: String = "all",
+    val category: String = "all",
     val server: String = "any",
     val sort: String = "added",
 )
@@ -79,8 +79,8 @@ abstract class ListViewModel<L : ListCounts>(
 
     fun setStatus(status: String) = setFilters(_state.value.filters.copy(status = status))
 
-    /** Choosing a kind starts from every status, as in the web app. */
-    fun setKind(kind: String) = setFilters(_state.value.filters.copy(kind = kind, status = "all"))
+    /** Choosing a category starts from every status, as in the web app. */
+    fun setCategory(category: String) = setFilters(_state.value.filters.copy(category = category, status = "all"))
 
     fun setServer(server: String) = setFilters(_state.value.filters.copy(server = server))
 
@@ -167,5 +167,5 @@ class MoviesViewModel(
     }
 
     override suspend fun fetch(server: FramepageApi, f: MovieFilters, lang: String): MovieList =
-        server.movies(status = f.status, kind = f.kind, onServer = f.server, sort = f.sort, lang = lang)
+        server.movies(status = f.status, category = f.category, onServer = f.server, sort = f.sort, lang = lang)
 }

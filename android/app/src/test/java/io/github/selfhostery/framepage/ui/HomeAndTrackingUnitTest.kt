@@ -61,7 +61,7 @@ class HomeAndTrackingUnitTest {
         total = total,
         hasServers = false,
         counts = emptyMap(),
-        kindCounts = emptyMap(),
+        categoryCounts = emptyMap(),
     )
 
     private fun series(total: Int) = SeriesList(emptyList(), total, false, emptyMap(), emptyMap())

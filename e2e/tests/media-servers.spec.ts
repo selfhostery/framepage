@@ -617,10 +617,10 @@ test.describe('media servers', () => {
     await expect(pills.getByRole('button', { name: /^All\s*3$/ })).toBeVisible()
     await expect(pills.getByRole('button', { name: /^Dropped\s*1$/ })).toBeVisible()
     await expect(pills.getByRole('button', { name: /^Plan to watch\s*1$/ })).toBeVisible()
-    // The kinds count what the filter leaves too (Aladdin, an animation, is off the servers).
-    const kinds = page.getByRole('group', { name: 'Filter by kind' })
-    await expect(kinds.getByRole('button', { name: /^All\s*3$/ })).toBeVisible()
-    await expect(kinds.getByRole('button', { name: /^Animation\s*0$/ })).toBeVisible()
+    // The categories count what the filter leaves too (Aladdin, an animation, is off the servers).
+    const categories = page.getByRole('group', { name: 'Filter by category' })
+    await expect(categories.getByRole('button', { name: /^All\s*3$/ })).toBeVisible()
+    await expect(categories.getByRole('button', { name: /^Animation\s*0$/ })).toBeVisible()
 
     // With a status too.
     await pills.getByRole('button', { name: /^Watched/ }).click()

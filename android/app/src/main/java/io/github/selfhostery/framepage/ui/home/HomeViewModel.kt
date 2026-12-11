@@ -135,14 +135,14 @@ class HomeViewModel(
         }
         moviesJob = if (user.tracks("movie")) {
             loadBlock(server, { s -> s.movies }, { s, b -> s.copy(movies = b) }) {
-                server.movies(status = "watching", kind = "all", onServer = "any", sort = "activity", lang = lang)
+                server.movies(status = "watching", category = "all", onServer = "any", sort = "activity", lang = lang)
             }
         } else {
             null
         }
         seriesJob = if (user.tracks("series")) {
             loadBlock(server, { s -> s.series }, { s, b -> s.copy(series = b) }) {
-                server.seriesList(status = "watching", kind = "all", onServer = "any", sort = "activity", lang = lang)
+                server.seriesList(status = "watching", category = "all", onServer = "any", sort = "activity", lang = lang)
             }
         } else {
             null

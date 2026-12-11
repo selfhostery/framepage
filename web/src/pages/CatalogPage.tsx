@@ -4,12 +4,12 @@ import { Link } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 import { useAdminCatalog, useRefreshTitle, type CatalogItem, type CatalogSeriesItem, type CatalogType } from '../api/admin-catalog'
 import { seriesYears } from '../api/series'
-import { KindFilterControl, KindLabels } from '../components/KindBits'
+import { CategoryFilterControl, CategoryLabels } from '../components/CategoryBits'
 import { Poster } from '../components/Poster'
 import { RefreshPanel } from '../components/RefreshPanel'
 import { Button } from '../components/ui/Button'
 import { errorMessage, refreshErrorMessage } from '../lib/errors'
-import type { KindFilter } from '../lib/kinds'
+import type { CategoryFilter } from '../lib/categories'
 import { nextRefreshWhen } from '../lib/refreshTime'
 import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
@@ -66,9 +66,9 @@ function TitlesTab({ type }: { type: CatalogType }) {
   const { t, i18n } = useTranslation()
   const locale = useLocale()
   const [q, setQ] = useState('')
-  const [kind, setKind] = useState<KindFilter>('all')
+  const [category, setCategory] = useState<CategoryFilter>('all')
   const query = useDebounced(q.trim(), 250)
-  const catalog = useAdminCatalog(type, query, locale, kind)
+  const catalog = useAdminCatalog(type, query, locale, category)
   const items: CatalogItem[] = catalog.data?.pages.flatMap((p) => p.items) ?? []
   const total = catalog.data?.pages[0]?.total
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
@@ -111,7 +111,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
         />
         {total !== undefined && <span className="text-sm text-muted">{t(series ? 'catalog.countSeries' : 'catalog.count', { n: total })}</span>}
       </div>
-      <KindFilterControl value={kind} onChange={setKind} />
+      <CategoryFilterControl value={category} onChange={setCategory} />
 
       {catalog.isError && !catalog.data ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -125,7 +125,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
       ) : catalog.isPending ? (
         <p className="text-muted">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : kind !== 'all' ? t('catalog.kindEmpty') : t(series ? 'catalog.emptySeries' : 'catalog.empty')}</p>
+        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : category !== 'all' ? t('catalog.categoryEmpty') : t(series ? 'catalog.emptySeries' : 'catalog.empty')}</p>
       ) : (
         <ul aria-label={t('catalog.title')} className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
           {items.map((m) => (
@@ -137,7 +137,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
                 </Link>
                 <div className="truncate text-xs text-muted">{meta(m).filter(Boolean).join(' · ')}</div>
                 <div className="mt-1 empty:hidden">
-                  <KindLabels kinds={m.kinds} inline />
+                  <CategoryLabels categories={m.categories} inline />
                 </div>
               </div>
               <Button
