@@ -17,7 +17,7 @@ A standalone title watched as a whole: live action, animated, anime or documenta
 A title released in episodes and watched episode by episode; the episodes may be grouped in seasons
 
 **Manga**:
-East Asian comics: Japanese manga, Korean manhwa and Chinese manhua, read in chapters and volumes
+Comics in the manga tradition: Japanese manga, Korean manhwa, Chinese manhua and others like them, read in chapters and volumes
 
 **Book**:
 A book to read: fiction or non-fiction, light novels included
