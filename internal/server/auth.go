@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -129,81 +130,149 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	email := normalizeEmail(req.Email)
-	if email == "" || req.Password == "" {
-		p := problems{}
-		if email == "" {
-			p.add("email", problemRequired)
-		}
-		if req.Password == "" {
-			p.add("password", problemRequired)
-		}
+	p := problems{}
+	email := checkSignInFields(p, req)
+	if len(p) > 0 {
 		writeValidation(w, p)
 		return
 	}
+	u, ok := s.checkSignIn(w, r, email, req.Password)
+	if !ok {
+		return
+	}
+	if err := s.startSession(w, r, u); err != nil {
+		s.sessionRefused(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
+// deviceLoginRequest is the body of an app's sign-in.
+type deviceLoginRequest struct {
+	Email      string `json:"email"`
+	Password   string `json:"password"`
+	DeviceName string `json:"deviceName"`
+}
+
+// deviceSessionJSON answers an app's sign-in: the session's key, which the
+// app sends as "Authorization: Bearer <token>", is shown only here.
+type deviceSessionJSON struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	User      userJSON  `json:"user"`
+}
+
+// POST /api/auth/sessions {email, password, deviceName} → 201 {token,
+// expiresAt, user}: the sign-in of an app (Android). It is the sign-in of
+// POST /api/auth/login (the same checks, answers and sign-in protection) and
+// creates the same session, but returns its key instead of setting a cookie.
+// The device's name is checked before the attempt is counted.
+func (s *server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
+	var req deviceLoginRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	p := problems{}
+	email := checkSignInFields(p, credentialsRequest{Email: req.Email, Password: req.Password})
+	device := strings.TrimSpace(req.DeviceName)
+	p.add("deviceName", checkDeviceName(device))
+	if len(p) > 0 {
+		writeValidation(w, p)
+		return
+	}
+	u, ok := s.checkSignIn(w, r, email, req.Password)
+	if !ok {
+		return
+	}
+	token, expires, err := s.startDeviceSession(r, u, device)
+	if err != nil {
+		s.sessionRefused(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, deviceSessionJSON{Token: token, ExpiresAt: expires.UTC(), User: toUserJSON(u)})
+}
+
+// checkSignInFields adds "required" for a missing e-mail or password and
+// returns the e-mail normalized. The e-mail is not format-checked on sign-in.
+func checkSignInFields(p problems, req credentialsRequest) string {
+	email := normalizeEmail(req.Email)
+	if email == "" {
+		p.add("email", problemRequired)
+	}
+	if req.Password == "" {
+		p.add("password", problemRequired)
+	}
+	return email
+}
+
+// sessionRefused answers a sign-in whose session could not be created.
+func (s *server) sessionRefused(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, store.ErrBlocked):
+		writeAccountBlocked(w) // blocked while this sign-in was under way
+	case errors.Is(err, store.ErrPasswordChanged):
+		// The password was reset while this one was being checked.
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
+	default:
+		s.internalError(w, r, err)
+	}
+}
+
+// checkSignIn checks the e-mail and password of a sign-in under the sign-in
+// protection and returns the account, or answers the request itself and
+// returns false: 401 invalid_credentials, 403 account_blocked (only after the
+// right password), 429 too_many_attempts or an error.
+func (s *server) checkSignIn(w http.ResponseWriter, r *http.Request, email, password string) (store.User, bool) {
 	ctx := r.Context()
 	// Counted before the password is checked; refused at once while locked.
 	attempt, ok := s.reserveSignInAttempt(w, r, email)
 	if !ok {
-		return
+		return store.User{}, false
 	}
 	u, err := s.Store.UserByEmail(ctx, email)
 	known := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		attempt.giveBack()
 		s.internalError(w, r, err)
-		return
+		return store.User{}, false
 	}
 	ok = false
 	switch {
-	case utf8.RuneCountInString(req.Password) > passwordMax:
+	case utf8.RuneCountInString(password) > passwordMax:
 		// Longer than any password can be set: refuse without hashing it.
 		// Counted and answered like a wrong password, so it reveals nothing.
 		err = nil // (an unknown e-mail's "not found" is not a failure here)
 	case known:
-		ok, err = auth.VerifyPassword(ctx, req.Password, u.PasswordHash)
+		ok, err = auth.VerifyPassword(ctx, password, u.PasswordHash)
 	default:
-		err = auth.BurnTime(ctx, req.Password)
+		err = auth.BurnTime(ctx, password)
 	}
 	if ctx.Err() != nil {
 		attempt.giveBack()
-		return // the client went away while waiting for a derivation slot
+		return store.User{}, false // the client went away while waiting for a derivation slot
 	}
 	if err != nil {
 		attempt.giveBack()
 		s.internalError(w, r, err)
-		return
+		return store.User{}, false
 	}
 	if !ok {
 		// Already counted (unknown e-mails like known ones).
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
-		return
+		return store.User{}, false
 	}
 	// The password was right, so now (and only now) the account may say it is
 	// blocked: a wrong password gets the usual answer and reveals nothing about
 	// the account. The attempt counts as a success, like a sign-in.
 	if err := attempt.succeeded(); err != nil {
 		s.internalError(w, r, err)
-		return
+		return store.User{}, false
 	}
 	if u.BlockedAt != nil {
 		writeAccountBlocked(w)
-		return
+		return store.User{}, false
 	}
-	if err := s.startSession(w, r, u); err != nil {
-		if errors.Is(err, store.ErrBlocked) {
-			writeAccountBlocked(w) // blocked while this sign-in was under way
-			return
-		}
-		if errors.Is(err, store.ErrPasswordChanged) {
-			// The password was reset while this one was being checked.
-			writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
-			return
-		}
-		s.internalError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, toUserJSON(u))
+	return u, true
 }
 
 func writeAccountBlocked(w http.ResponseWriter) {
@@ -211,8 +280,18 @@ func writeAccountBlocked(w http.ResponseWriter) {
 }
 
 // POST /api/auth/logout → 204. Always succeeds, signed in or not. Ends only
-// this browser's session; other sessions of the account stay.
+// this browser's session, or with an "Authorization: Bearer" key only that
+// app's session (the cookie is then left alone); other sessions of the
+// account stay.
 func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if token, ok := bearerToken(r); ok {
+		if err := s.Store.DeleteSession(r.Context(), auth.HashToken(token)); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
 		if err := s.Store.DeleteSession(r.Context(), auth.HashToken(c.Value)); err != nil {
 			s.internalError(w, r, err)

@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -137,6 +139,41 @@ func TestUserConstraints(t *testing.T) {
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO users (email, password_hash, role) VALUES ('x@example.com', 'h', 'root')`); err == nil {
 		t.Fatal("an unknown role must be refused by the database (CHECK)")
+	}
+}
+
+// A device session is a session like a browser's, with the device's name;
+// the column refuses an empty or overlong name.
+func TestDeviceSessions(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	u, err := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateDeviceSession(ctx, "d1", u.ID, u.PasswordHash, "Android · Pixel 8", testNow, testNow.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.UserBySession(ctx, "d1", testNow); err != nil || got.ID != u.ID {
+		t.Fatalf("device session: %+v %v", got, err)
+	}
+	if err := s.CreateSession(ctx, "b1", u.ID, u.PasswordHash, testNow, testNow.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var device, browser sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT (SELECT device FROM sessions WHERE id = 'd1'), (SELECT device FROM sessions WHERE id = 'b1')`).Scan(&device, &browser); err != nil {
+		t.Fatal(err)
+	}
+	if device.String != "Android · Pixel 8" || browser.Valid {
+		t.Fatalf("device = %v, browser = %v", device, browser)
+	}
+	for _, name := range []string{"", strings.Repeat("я", 65)} {
+		if err := s.CreateDeviceSession(ctx, "d2", u.ID, u.PasswordHash, name, testNow, testNow.Add(time.Hour)); err == nil {
+			t.Fatalf("a name of %d characters was accepted", len([]rune(name)))
+		}
+	}
+	if err := s.CreateDeviceSession(ctx, "d2", u.ID, u.PasswordHash, strings.Repeat("я", 64), testNow, testNow.Add(time.Hour)); err != nil {
+		t.Fatal(err)
 	}
 }
 

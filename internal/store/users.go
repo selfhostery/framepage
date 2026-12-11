@@ -212,15 +212,25 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p Profile) (Use
 // session that would outlive the reset. A blocked account gets ErrBlocked,
 // also when it was blocked while the sign-in was under way.
 func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error {
+	return s.createSession(ctx, tokenHash, userID, passwordHash, nil, now, expires)
+}
+
+// CreateDeviceSession is CreateSession for an app: the session is the same
+// kind, with the name of the device it signed in on.
+func (s *Store) CreateDeviceSession(ctx context.Context, tokenHash string, userID int64, passwordHash, device string, now, expires time.Time) error {
+	return s.createSession(ctx, tokenHash, userID, passwordHash, &device, now, expires)
+}
+
+func (s *Store) createSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, device *string, now, expires time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO sessions (id, user_id, created_at, expires_at)
-		SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ? AND blocked_at IS NULL`,
-		tokenHash, formatTime(now), formatTime(expires), userID, passwordHash)
+		INSERT INTO sessions (id, user_id, created_at, expires_at, device)
+		SELECT ?, id, ?, ?, ? FROM users WHERE id = ? AND password_hash = ? AND blocked_at IS NULL`,
+		tokenHash, formatTime(now), formatTime(expires), device, userID, passwordHash)
 	if err != nil {
 		return err
 	}

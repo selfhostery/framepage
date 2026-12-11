@@ -13,9 +13,16 @@ info:
     30 days, Secure over HTTPS). Browsers send it by themselves; other clients
     keep it and send it back.
 
+    **Apps** (Android) sign in with `POST /api/auth/sessions` instead: the
+    same session, but its key comes in the answer, and the app sends it as
+    `Authorization: Bearer <token>` on every request. A request with a Bearer
+    key is judged by that key alone (its cookie is ignored). Access tokens
+    (`fpat_…`) are not sessions and are refused here (401): they work only on `/mcp`.
+
     **State-changing requests** (POST, PUT, PATCH, DELETE) must send
     `Content-Type: application/json` (415 `json_required` otherwise, even
-    without a body) and must not look cross-site (403 `cross_site`): see
+    without a body) and must not look cross-site (403 `cross_site`; not
+    checked for a request with a Bearer key and no session cookie): see
     "Accounts and security" in docs/development.md.
 
     **Request bodies** are one JSON object of at most 1 MiB; unknown fields
@@ -224,6 +231,78 @@ paths:
                   fields: { password: required }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/auth/sessions:
+    post:
+      tags: [accounts]
+      operationId: createDeviceSession
+      summary: Sign in on an app
+      description: |
+        The sign-in of an app (Android): the same checks, answers and
+        protection against guessing as `POST /api/auth/login`, and the same
+        session (30 days, ended by signing out, a password change elsewhere,
+        a reset, blocking or deleting the account), but no cookie: the
+        session's key is in the answer, shown only here. The app sends it as
+        `Authorization: Bearer <token>`; it is not an access token and doesn't
+        work on `/mcp`.
+
+        `deviceName` names the device ("Android · Pixel 8"): trimmed, 1–64
+        characters, no control characters. It is checked before the attempt is
+        counted.
+
+        If the request carries a Bearer key of a session, that session is
+        deleted once the new one exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceCredentials" }
+            example: { email: anna@example.com, password: "<password>", deviceName: "Android · Pixel 8" }
+      responses:
+        "201":
+          description: Signed in on this app.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceSession" }
+              example:
+                token: "<session key>"
+                expiresAt: "2026-02-01T10:00:00Z"
+                user: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: "Wrong e-mail or password (`invalid_credentials`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: invalid_credentials, message: wrong e-mail or password } }
+        "403":
+          description: "The account is blocked (`account_blocked`; only after the right password), or the request looks cross-site (`cross_site`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: account_blocked, message: "this account is blocked; contact the administrator" } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "A field is empty, or the device's name is too long or has control characters (`validation_failed`; field codes `required`, `too_long`, `invalid`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example:
+                error:
+                  code: validation_failed
+                  message: some fields are invalid
+                  fields: { deviceName: required }
+        "429":
+          description: "Too many failed attempts for this e-mail or from this client address (`too_many_attempts`), as for `POST /api/auth/login`."
+          headers:
+            Retry-After:
+              description: Seconds until the lock ends, rounded up.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TooManyAttempts" }
+              example: { error: { code: too_many_attempts, message: "too many failed attempts; try again later", retryAfter: 900 } }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/auth/logout:
     post:
       tags: [accounts]
@@ -233,12 +312,19 @@ paths:
         Ends this client's session on the server and clears the cookie; other
         sessions of the account stay. Works when signed out too. No body, but
         `Content-Type: application/json` is still required.
+
+        An app sends its key as `Authorization: Bearer <token>`: that session
+        ends and the cookie, if any, is left alone.
+      security:
+        - {}
+        - session: []
+        - deviceSession: []
       responses:
         "204":
           description: Signed out.
           headers:
             Set-Cookie:
-              description: Clears `framepage_session`.
+              description: Clears `framepage_session` (not sent to a request with a Bearer key).
               schema: { type: string }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
@@ -252,6 +338,7 @@ paths:
       description: The role is read from the database on every request.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The signed-in user.
@@ -272,6 +359,7 @@ paths:
         object is refused: send at least one field.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -327,6 +415,7 @@ paths:
         before anything is counted.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -369,6 +458,7 @@ paths:
         updated at most once an hour.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The tokens.
@@ -394,10 +484,12 @@ paths:
       description: |
         The answer carries the token **once**; the server keeps only its
         SHA-256, so a lost token is deleted and a new one made. A token starts
-        with `fpat_`. Only a signed-in browser session can create tokens, never
-        another token. At most 25 tokens per account.
+        with `fpat_`. Only a session can create tokens (a browser's or an
+        app's device session), never another token. At most 25 tokens per
+        account.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -451,6 +543,7 @@ paths:
       description: The token stops working at once. No body, but `Content-Type` must still be `application/json`. A token that is unknown or belongs to someone else is `token_not_found`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "204": { description: The token is gone. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -481,6 +574,7 @@ paths:
         user id in it.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The accounts (empty when none is linked).
@@ -532,6 +626,7 @@ paths:
         `Content-Type` must still be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "201":
           description: The sign-in, waiting for its code on plex.tv/link.
@@ -583,6 +678,7 @@ paths:
         `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: Waiting, the profiles to pick from, or connected.
@@ -635,6 +731,7 @@ paths:
         user finishes the sign-in.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -696,6 +793,7 @@ paths:
         `Content-Type` must still be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "202":
           description: The sync is asked for; the user's accounts as `GET /api/me/media` answers them.
@@ -727,6 +825,7 @@ paths:
         only.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The items that are not matched.
@@ -789,6 +888,7 @@ paths:
         without the group filter.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - { name: type, in: query, schema: { type: string, enum: [movie, series] } }
         - { name: server, in: query, schema: { type: integer, minimum: 1 }, description: A server's id (`servers` of `GET /api/me/media`). }
@@ -882,6 +982,7 @@ paths:
         after which nothing is left open.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -924,6 +1025,7 @@ paths:
         `count` is both together. Read from the database only.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: What waits.
@@ -962,6 +1064,7 @@ paths:
         still be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The user's accounts, as `GET /api/me/media` answers them.
@@ -990,6 +1093,7 @@ paths:
         `Content-Type` must still be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "204": { description: Disconnected. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1021,6 +1125,7 @@ paths:
       description: Administrators only. Closing it does not sign out or lock out anyone who already has an account.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -1063,6 +1168,7 @@ paths:
       description: Administrators only.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The current settings.
@@ -1085,6 +1191,7 @@ paths:
       description: Administrators only. The new limit applies from the next failed attempt; locks that are already running are not shortened.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -1130,6 +1237,7 @@ paths:
         returned.** Answered from the database; TMDB is not called.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: "The current key; `format`, `last4` and `checkedAt` are `null` when none is set."
@@ -1156,6 +1264,7 @@ paths:
         encrypted. Any failure leaves the key that is already saved untouched.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -1208,6 +1317,7 @@ paths:
       description: Administrators only. Features that need TMDB stop until a new key is set. Also answers 204 when there was no key. No body, but `Content-Type` must still be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "204": { description: "The key is gone." }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1232,6 +1342,7 @@ paths:
         background job fetches the ratings shown on movie pages.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: "The current key; `last4` and `checkedAt` are `null` when none is set."
@@ -1258,6 +1369,7 @@ paths:
         fetches the ratings of the movies in the catalog.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -1310,6 +1422,7 @@ paths:
       description: Administrators only. Without a key no IMDb, Rotten Tomatoes or Metacritic rating is shown (movies answer `null` for them); the ones already fetched are kept and show again once a key is saved. Also answers 204 when there was no key. No body, but `Content-Type` must still be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "204": { description: "The key is gone." }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1337,6 +1450,7 @@ paths:
         titles of one kind (docs/title-kinds.md).
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: type
           in: query
@@ -1432,6 +1546,7 @@ paths:
         automatic rule. Nothing is asked of TMDB.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -1489,6 +1604,7 @@ paths:
         sent with `Content-Type: application/json` (no body needed).
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The title's kinds now.
@@ -1533,6 +1649,7 @@ paths:
         `Content-Type: application/json` (no body needed).
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - $ref: "#/components/parameters/Lang"
       responses:
@@ -1587,6 +1704,7 @@ paths:
         (docs/catalog-refresh.md). Nothing is asked of TMDB.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The refresh now.
@@ -1630,6 +1748,7 @@ paths:
         `Content-Type: application/json` (no body needed).
       security:
         - session: []
+        - deviceSession: []
       responses:
         "202":
           description: The round is asked for.
@@ -1669,6 +1788,7 @@ paths:
         what.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: q
           in: query
@@ -1739,6 +1859,7 @@ paths:
         or the name. Never a password or its hash.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: q
           in: query
@@ -1802,6 +1923,7 @@ paths:
         administrators deleting each other at the same time can't both succeed.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "204": { description: The account is gone. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1842,6 +1964,7 @@ paths:
         `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "204": { description: The account is blocked. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1868,6 +1991,7 @@ paths:
         nothing. No body, but `Content-Type` must still be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "204": { description: The account is not blocked. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1898,6 +2022,7 @@ paths:
         be `application/json`.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "201":
           description: The token and when it stops working.
@@ -2022,6 +2147,7 @@ paths:
         tell who added what.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - $ref: "#/components/parameters/Query"
         - $ref: "#/components/parameters/Lang"
@@ -2069,6 +2195,7 @@ paths:
         the catalog only.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - $ref: "#/components/parameters/Query"
         - $ref: "#/components/parameters/Lang"
@@ -2120,6 +2247,7 @@ paths:
         `getMovieCredits`.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2227,6 +2355,7 @@ paths:
         starts; until then its lists are empty.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2276,6 +2405,7 @@ paths:
         starts; until then the lists are empty. Thumbnails: `getVideoThumb`.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2324,6 +2454,7 @@ paths:
         user's progress and the episode up next.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2422,6 +2553,7 @@ paths:
         a name in the other language is shown before that.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2475,6 +2607,7 @@ paths:
         a series (`getSeries` does).
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2514,6 +2647,7 @@ paths:
       description: As `getMovieVideos`, for a series. Never imports a series (`getSeries` does).
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2570,6 +2704,7 @@ paths:
         leaves the list.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The user's entry and progress afterwards.
@@ -2602,6 +2737,7 @@ paths:
       description: Removes the user's mark of the episode. The status doesn't change.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The user's entry and progress afterwards.
@@ -2648,6 +2784,7 @@ paths:
         leaves the list.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The user's entry and progress afterwards.
@@ -2680,6 +2817,7 @@ paths:
       description: Removes the user's marks of every episode of the season. The status doesn't change.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The user's entry and progress afterwards.
@@ -2723,6 +2861,7 @@ paths:
         leaves the list.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -2777,6 +2916,7 @@ paths:
         file never changes, so it is cached for a year.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: key
           in: path
@@ -2833,6 +2973,7 @@ paths:
         ones).
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2901,6 +3042,7 @@ paths:
         follow `lang`.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: id
           in: path
@@ -2956,6 +3098,7 @@ paths:
         item's `entry` is the user's own data for it.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - $ref: "#/components/parameters/Lang"
         - name: type
@@ -3072,6 +3215,7 @@ paths:
         is the movie in the language of `lang`, with its `entry`.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - $ref: "#/components/parameters/Lang"
       requestBody:
@@ -3148,6 +3292,7 @@ paths:
         in somebody else's, is `not_in_list`.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -3191,6 +3336,7 @@ paths:
         by sending it back to `POST /api/list/{id}/restore`. The movie stays in the shared catalog.
       security:
         - session: []
+        - deviceSession: []
       responses:
         "200":
           description: The removed entry.
@@ -3223,6 +3369,7 @@ paths:
         decides it). The original `addedAt` is kept, unless it is in the future.
       security:
         - session: []
+        - deviceSession: []
       requestBody:
         required: true
         content:
@@ -3287,6 +3434,7 @@ paths:
         list is `not_in_list`.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - $ref: "#/components/parameters/Lang"
       responses:
@@ -3347,6 +3495,7 @@ paths:
         poster the choice is for.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - $ref: "#/components/parameters/Lang"
       requestBody:
@@ -3410,6 +3559,7 @@ paths:
         is not an open proxy. The file never changes, so it is cached for a year.
       security:
         - session: []
+        - deviceSession: []
       parameters:
         - name: size
           in: path
@@ -3501,6 +3651,13 @@ components:
       in: cookie
       name: framepage_session
       description: Set by `POST /api/setup`, `POST /api/register` and `POST /api/auth/login`.
+    deviceSession:
+      type: http
+      scheme: bearer
+      description: |
+        An app's session: the `token` from `POST /api/auth/sessions`, sent as
+        `Authorization: Bearer <token>`. The same session and rights as the
+        cookie; an access token (`fpat_…`) is not accepted.
 
   headers:
     SessionCookie:
@@ -4838,6 +4995,33 @@ components:
       properties:
         email: { type: string, examples: [admin@example.com] }
         password: { type: string, format: password }
+
+    DeviceCredentials:
+      type: object
+      required: [email, password, deviceName]
+      additionalProperties: false
+      properties:
+        email: { type: string, examples: [anna@example.com] }
+        password: { type: string, format: password }
+        deviceName:
+          type: string
+          description: The device the app runs on; after trimming 1–64 characters, no control characters.
+          examples: ["Android · Pixel 8"]
+
+    DeviceSession:
+      type: object
+      required: [token, expiresAt, user]
+      additionalProperties: false
+      description: An app's new session. The key is shown only in this answer.
+      properties:
+        token:
+          type: string
+          description: "The session's key, for `Authorization: Bearer <token>`."
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the session ends (30 days after the sign-in).
+        user: { $ref: "#/components/schemas/User" }
 
     User:
       type: object

@@ -96,10 +96,11 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/me/password {currentPassword, newPassword} → 204: the password is
-// replaced, this session stays, every other session of the account ends, and
-// access tokens are kept. 422 validation_failed with fields.newPassword for a
-// password that breaks the rules (not counted as an attempt), and with
-// fields.currentPassword "invalid" for a wrong current password. The check of
+// replaced, the session that asked (a browser's or an app's) stays, every
+// other session of the account ends, and access tokens are kept. 422
+// validation_failed with fields.newPassword for a password that breaks the
+// rules (not counted as an attempt), and with fields.currentPassword
+// "invalid" for a wrong current password. The check of
 // the current password is protected like a sign-in (the same counters and
 // limit, by the account's e-mail and the client address): 429
 // too_many_attempts while locked, even when the password is right.
@@ -121,13 +122,15 @@ func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	// The session to keep: requireUser let the request in by this cookie.
-	c, err := r.Cookie(sessionCookie)
-	if err != nil {
-		s.internalError(w, r, err)
+	// The session to keep: the one requireUser let the request in by (this
+	// browser's cookie or the app's Bearer key).
+	keep, ok := currentSession(r)
+	if !ok {
+		s.internalError(w, r, errors.New("password change without a session"))
 		return
 	}
 	ctx := r.Context()
+	var err error
 	attempt, ok := s.reserveSignInAttempt(w, r, u.Email)
 	if !ok {
 		return
@@ -161,12 +164,12 @@ func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	switch err := s.Store.ChangePassword(ctx, u.ID, u.PasswordHash, hash, auth.HashToken(c.Value), s.Now()); {
+	switch err := s.Store.ChangePassword(ctx, u.ID, u.PasswordHash, hash, keep, s.Now()); {
 	case err == nil:
 		s.Logger.Info("password changed", "user_id", u.ID)
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, store.ErrNotFound):
-		// The session that asked ended meanwhile (signed out, blocked). The
+		// The session that asked ended meanwhile (signed out, blocked). A
 		// cookie is left alone: this browser may hold a newer session by now.
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in first")
 	case errors.Is(err, store.ErrPasswordChanged):
