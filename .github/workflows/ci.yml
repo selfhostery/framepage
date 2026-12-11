@@ -162,8 +162,8 @@ jobs:
             # Only Markdown files changed: documentation, nothing runs.
             if [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files"; then
               code=false
-            fi
-            if ! grep -qE '^(android/|api/openapi\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+              android=false
+            elif ! grep -qE '^(android/|api/openapi\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
               android=false
             fi
           fi
