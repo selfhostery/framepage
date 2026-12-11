@@ -18,7 +18,7 @@ class NavigationTest : AppTestBase() {
     private fun signedIn() {
         val anna = fake.addAccount("anna@example.com")
         fake.movies += FakeFramepage.sampleMovies()
-        fake.seriesTotal = 7
+        FakeFramepage.addSampleSeries(fake)
         launchSignedIn(anna)
         waitForDescription("Arrival", substring = true)
     }
@@ -41,11 +41,11 @@ class NavigationTest : AppTestBase() {
         waitForText("TV Series")
         // The counts come from the server when the menu opens.
         waitForText("6")
-        waitForText("7")
+        waitForText("4")
         assertEquals(2, compose.onAllNodesWithText("Soon").fetchSemanticsNodes().size)
 
         node("TV Series").performClick()
-        waitForText("Coming in a later version")
+        waitForDescription("Dark, Watching", substring = true)
         // The section is kept on the phone, so Library opens it next time.
         assertEquals(LibrarySection.SERIES, runBlocking { app.container.prefs.librarySection.first() })
 
@@ -69,7 +69,7 @@ class NavigationTest : AppTestBase() {
         compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
         waitForText("Library")
         choose("TV Series")
-        waitForText("Coming in a later version")
+        waitForDescription("Dark, Watching", substring = true)
         compose.onNodeWithContentDescription("TV Series, switch the library section").performClick()
         choose("Books")
         waitForText("Books is coming later.")

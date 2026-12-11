@@ -8,6 +8,7 @@ import retrofit2.http.GET
 import retrofit2.http.HTTP
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -41,7 +42,62 @@ interface FramepageApi {
     ): MovieList
 
     @GET("api/list")
+    suspend fun seriesList(
+        @Query("status") status: String,
+        @Query("kind") kind: String,
+        @Query("onServer") onServer: String,
+        @Query("sort") sort: String,
+        @Query("lang") lang: String,
+        @Query("type") type: String = "series",
+    ): SeriesList
+
+    @GET("api/list")
     suspend fun listTotal(@Query("type") type: String): ListTotal
+
+    /** Like a movie, the first open of a series the catalog doesn't have waits for its import. */
+    @GET("api/series/{id}")
+    suspend fun series(@Path("id") id: String, @Query("lang") lang: String): Series
+
+    @GET("api/series/{id}/seasons/{number}")
+    suspend fun season(@Path("id") id: String, @Path("number") number: Int, @Query("lang") lang: String): Season
+
+    /** The marks of episodes: the server wants JSON with every change, so `{}` is sent. */
+    @PUT("api/series/{id}/seasons/{number}/episodes/{episode}/watched")
+    suspend fun markEpisode(
+        @Path("id") id: String,
+        @Path("number") number: Int,
+        @Path("episode") episode: Int,
+        @Query("lang") lang: String,
+        @Body body: JsonObject = JsonObject(emptyMap()),
+    ): WatchResult
+
+    @HTTP(method = "DELETE", path = "api/series/{id}/seasons/{number}/episodes/{episode}/watched", hasBody = true)
+    suspend fun unmarkEpisode(
+        @Path("id") id: String,
+        @Path("number") number: Int,
+        @Path("episode") episode: Int,
+        @Query("lang") lang: String,
+        @Body body: JsonObject = JsonObject(emptyMap()),
+    ): WatchResult
+
+    @PUT("api/series/{id}/seasons/{number}/watched")
+    suspend fun markSeason(
+        @Path("id") id: String,
+        @Path("number") number: Int,
+        @Query("lang") lang: String,
+        @Body body: JsonObject = JsonObject(emptyMap()),
+    ): WatchResult
+
+    @HTTP(method = "DELETE", path = "api/series/{id}/seasons/{number}/watched", hasBody = true)
+    suspend fun unmarkSeason(
+        @Path("id") id: String,
+        @Path("number") number: Int,
+        @Query("lang") lang: String,
+        @Body body: JsonObject = JsonObject(emptyMap()),
+    ): WatchResult
+
+    @POST("api/series/{id}/watched-up-to")
+    suspend fun markWatchedUpTo(@Path("id") id: String, @Body body: WatchedUpTo, @Query("lang") lang: String): WatchResult
 
     @GET("api/search")
     suspend fun search(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): CatalogSearch

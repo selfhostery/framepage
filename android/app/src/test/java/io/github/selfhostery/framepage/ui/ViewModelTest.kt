@@ -9,6 +9,8 @@ import io.github.selfhostery.framepage.testing.newPassword
 import io.github.selfhostery.framepage.ui.connect.ConnectProblem
 import io.github.selfhostery.framepage.ui.connect.ConnectViewModel
 import io.github.selfhostery.framepage.ui.library.MoviesViewModel
+import io.github.selfhostery.framepage.ui.library.SeriesListViewModel
+import kotlinx.coroutines.launch
 import io.github.selfhostery.framepage.ui.movie.MovieViewModel
 import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.signin.SignInProblem
@@ -173,7 +175,7 @@ class ViewModelTest {
         signInAnna()
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 9.0)
         val vm = MovieViewModel("m1", c.api, c.session, c.network, c.language, c.messages, c.listChanges, c.appScope)
-        awaitUntil { vm.state.value.movie != null }
+        awaitUntil { vm.state.value.title != null }
 
         vm.setStatus("planning")
         assertTrue(vm.state.value.confirmPlanning)
@@ -182,16 +184,93 @@ class ViewModelTest {
 
         app.serverDown = true
         vm.setRating(4.5)
-        assertEquals(4.5, vm.state.value.movie!!.entry!!.rating!!, 0.0)
-        awaitUntil { vm.state.value.movie!!.entry!!.rating == 9.0 }
+        assertEquals(4.5, vm.state.value.title!!.entry!!.rating!!, 0.0)
+        awaitUntil { vm.state.value.title!!.entry!!.rating == 9.0 }
         app.serverDown = false
 
         vm.setStatus("planning")
         vm.confirmPlanning()
         awaitUntil { fake.movies.first { it.id == "m1" }.status == "planning" }
-        assertNull(vm.state.value.movie!!.entry!!.rating)
+        assertNull(vm.state.value.title!!.entry!!.rating)
         // Plan to watch has no rating to set.
         vm.setRating(5.0)
-        assertNull(vm.state.value.movie!!.entry!!.rating)
+        assertNull(vm.state.value.title!!.entry!!.rating)
+    }
+
+    /** The texts of the app's messages from now on. */
+    private fun messages(): MutableList<io.github.selfhostery.framepage.ui.common.Message> {
+        val got = java.util.concurrent.CopyOnWriteArrayList<io.github.selfhostery.framepage.ui.common.Message>()
+        c.appScope.launch { c.messages.messages.collect { got += it } }
+        return got
+    }
+
+    private fun io.github.selfhostery.framepage.ui.common.Message.string() = text(app.context.resources)
+
+    @Test
+    fun mySeriesMarksTheNextEpisodeAndOffersWatchedAfterTheLast() {
+        signInAnna()
+        FakeFramepage.addSampleSeries(fake)
+        // Dark: everything but its last episode watched.
+        for (s in 1..2) for (e in 1..3) if (s != 2 || e != 3) fake.watchedEpisodes += "s1/$s/$e"
+        val got = messages()
+        val vm = SeriesListViewModel(c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks)
+        awaitUntil { vm.state.value.list != null }
+        val dark = vm.state.value.list!!.items.first { it.id == "s1" }
+        assertEquals(1, dark.progress.left)
+
+        vm.markNext(dark)
+        assertTrue("s1" in vm.marking.value)
+        awaitUntil { got.isNotEmpty() && vm.marking.value.isEmpty() }
+        val offer = got.last()
+        assertEquals("All episodes watched. Mark Dark as Watched?", offer.string())
+        // The status didn't change by itself.
+        assertEquals("watching", fake.movies.first { it.id == "s1" }.status)
+        awaitUntil { vm.state.value.list!!.items.first { it.id == "s1" }.progress.upNext == null }
+
+        // Undo, beside the offer, takes back the mark only.
+        offer.onSecond!!.invoke()
+        awaitUntil { "s1/2/3" !in fake.watchedEpisodes }
+        assertEquals("watching", fake.movies.first { it.id == "s1" }.status)
+        awaitUntil { vm.state.value.list!!.items.first { it.id == "s1" }.progress.upNext?.episode == 3 }
+
+        // Marked again and accepted: Watched.
+        vm.markNext(vm.state.value.list!!.items.first { it.id == "s1" })
+        awaitUntil { got.size == 2 }
+        got.last().onAction!!.invoke()
+        awaitUntil { fake.movies.first { it.id == "s1" }.status == "completed" }
+    }
+
+    @Test
+    fun aSeasonShowsAMarkAtOnceAndTakesItBackWhenRefused() {
+        signInAnna()
+        FakeFramepage.addSampleSeries(fake)
+        val got = messages()
+        val vm = io.github.selfhostery.framepage.ui.series.SeasonViewModel("s2", 1, c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks)
+        awaitUntil { vm.state.value.season != null && vm.state.value.series != null }
+
+        vm.toggle(1)
+        assertTrue(vm.state.value.season!!.episodes.first().watchedAt != null)
+        awaitUntil { "s2/1/1" in fake.watchedEpisodes }
+
+        // The episode not aired yet can't be marked.
+        vm.toggle(3)
+        assertNull(vm.state.value.season!!.episodes.last().watchedAt)
+
+        fake.marksFailWith = 500
+        vm.toggle(2)
+        assertEquals(2, vm.state.value.season!!.watchedCount)
+        awaitUntil { vm.state.value.season!!.watchedCount == 1 }
+        awaitUntil { got.isNotEmpty() }
+        assertEquals("The server couldn’t do it. Try again in a moment.", got.last().string())
+        fake.marksFailWith = null
+
+        // The whole season: every aired episode.
+        vm.toggleSeason()
+        awaitUntil { "s2/1/2" in fake.watchedEpisodes }
+        assertTrue("s2/1/3" !in fake.watchedEpisodes)
+
+        vm.choose(2)
+        awaitUntil { vm.state.value.failure != null }
+        assertEquals("season_not_found", (vm.state.value.failure as ApiFailure.Server).code)
     }
 }

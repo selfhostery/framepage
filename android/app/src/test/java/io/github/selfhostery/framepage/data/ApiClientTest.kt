@@ -210,4 +210,64 @@ class ApiClientTest {
         }
         assertEquals("already_in_list", ((again as ApiResult.Err).failure as ApiFailure.Server).code)
     }
+
+    @Test
+    fun theSeriesListASeriesAndASeason() {
+        signIn()
+        FakeFramepage.addSampleSeries(fake)
+        val list = runBlocking { client.api()!!.seriesList(status = "all", kind = "all", onServer = "any", sort = "added", lang = "ru") }
+        val request = fake.lastRequest("/api/list")!!
+        assertEquals("series", request.url.queryParameter("type"))
+        assertEquals("ru", request.url.queryParameter("lang"))
+        assertEquals(listOf("s4", "s3", "s2", "s1"), list.items.map { it.id })
+        val dark = list.items.last()
+        assertEquals(6, dark.progress.aired)
+        assertEquals(1, dark.progress.upNext!!.episode)
+        assertEquals(1, list.counts["paused"])
+
+        val series = runBlocking { client.api()!!.series("s1", "en") }
+        assertEquals("Ended", series.status)
+        assertEquals(listOf(0, 1, 2), series.seasons.map { it.number })
+        assertEquals("TV-MA", series.ageRating!!.rating)
+        val season = runBlocking { client.api()!!.season("s1", 2, "en") }
+        assertEquals("/api/series/s1/seasons/2", fake.requests.last().url.encodedPath)
+        assertEquals(listOf(1, 2, 3), season.episodes.map { it.number })
+        assertEquals("finale", season.episodes.last().kind)
+    }
+
+    @Test
+    fun marksSendJsonAndAnswerTheProgressAndTheOffers() {
+        signIn()
+        FakeFramepage.addSampleSeries(fake)
+        val api = client.api()!!
+        val marked = runBlocking { api.markEpisode("s1", 1, 1, "en") }
+        val put = fake.lastRequest("/api/series/s1/seasons/1/episodes/1/watched")!!
+        assertEquals("PUT", put.method)
+        assertTrue(put.headers["Content-Type"]!!.startsWith("application/json"))
+        assertEquals("{}", put.body!!.utf8())
+        assertEquals(1, marked.progress.watched)
+        assertEquals(2, marked.progress.upNext!!.episode)
+
+        val season = runBlocking { api.markSeason("s1", 1, "en") }
+        assertEquals(3, season.progress.watched)
+        val upTo = runBlocking { api.markWatchedUpTo("s1", io.github.selfhostery.framepage.data.api.WatchedUpTo(2, 3), "en") }
+        assertEquals("""{"season":2,"episode":3}""", fake.lastRequest("/api/series/s1/watched-up-to")!!.body!!.utf8())
+        // The last episode of an ended series: Watched is offered, not set.
+        assertTrue(upTo.allWatched)
+        assertEquals("watching", upTo.entry!!.status)
+
+        fake.movies.replaceAll { if (it.id == "s1") it.copy(status = "completed") else it }
+        val unmarked = runBlocking { api.unmarkEpisode("s1", 2, 3, "en") }
+        assertEquals("DELETE", fake.requests.last().method)
+        assertTrue(unmarked.notAllWatched)
+        assertEquals("completed", unmarked.entry!!.status)
+        val unmarkedSeason = runBlocking { api.unmarkSeason("s1", 2, "en") }
+        assertEquals(3, unmarkedSeason.progress.watched)
+
+        // A future episode can't be marked.
+        val future = runBlocking { apiCall(network) { api.markEpisode("s2", 1, 3, "en") } }
+        val failure = (future as ApiResult.Err).failure as ApiFailure.Server
+        assertEquals(422, failure.status)
+        assertEquals("not_allowed", failure.fields["episode"])
+    }
 }
