@@ -76,8 +76,8 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 **Progress** is per episode (`episode_watches`), and drives the status, so a user mostly just ticks episodes:
 
 - ticking an episode of a series that is not in the list adds it as `watching`; of a `planning`, `paused` or `dropped` one moves it to `watching`;
-- when **every known regular episode** of an **ended or canceled** series has aired and is ticked, it moves to `completed` (a known future episode keeps it `watching`); a series still airing stays `watching` and shows **"Up to date"** until a new episode airs;
-- unticking never changes the status; the user can always set any status by hand;
+- the status **never becomes `completed` by itself.** When **every known regular episode** of an **ended or canceled** series has aired and is ticked (any way: the next-episode tick, an episode, a season, "watched up to here"), the answer carries `allWatched` and the web shows a toast, *All episodes watched. Mark <title> as Watched?*, with **Mark watched** (sets `completed`) and, after the next-episode tick, **Undo** (takes back the tick only; elsewhere unticking does that). Ignored, the status stays `watching`. A known future episode, or a series still airing, gives no offer; a series still airing shows **"Up to date"** until a new episode airs;
+- unticking never changes the status either: when it leaves a **`completed`** series with an aired episode unticked (any way: an episode, a season, Undo), the answer carries `notAllWatched` and the web shows a toast, *Not all episodes are watched now. Mark <title> as Watching?*, with **Mark watching** (sets `watching`; the series is back on Home). Ignored, it stays `completed`; the user can always set any status by hand;
 - **Specials (season 0) don't count** toward progress or "completed", but can be ticked.
 
 Quick actions: tick one episode, **tick a whole season**, **"watched up to here"** (every earlier episode too), and **"Mark next watched"** on the series page and in My list. **Up next** is the first unwatched aired regular episode by season and number (Specials left out), so an episode skipped earlier comes up before the later ones.
@@ -131,7 +131,7 @@ One part each, in this order. Every part has its tests (API tests with the fake 
 
 1. **Anime.** *Decided (2026-12-03):* anime is a kind of a movie or a series, not a type: an anime series sits in TV Series and is found with the kind filter ([title-kinds.md](title-kinds.md)). Anime catalogs, with their own numbering, come later as one more source of data.
 2. **Ratings of seasons and episodes.** *Default:* only the series is rated in the first version; per-season ratings can come later without changing what is stored now.
-3. **Automatic statuses** (ticking moves to `watching` and, for an ended series, to `completed`). *Default:* on, as described; a user can still set any status by hand.
+3. **Automatic statuses** (ticking moves to `watching`). *Decided (2026-12-11):* `completed` is never automatic; after the last episode of an ended series the user is offered it (above). A user can still set any status by hand.
 4. **Specials** (season 0). *Default:* shown last, can be ticked, don't count toward progress or "completed".
 5. **Rewatches and watch dates.** *Default:* one mark per episode now (`watched_at` is kept); rewatches come with the roadmap's "watch dates and rewatches" step.
 6. **Search over TMDB:** one `/search/multi` request for mixed results. *Default:* yes; a chosen type chip uses `/search/movie` or `/search/tv`.

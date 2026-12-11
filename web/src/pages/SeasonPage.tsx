@@ -12,6 +12,7 @@ import { ShortPlexProgress } from '../components/WatchBits'
 import { FormError } from '../components/ui/FormError'
 import { cn } from '@/lib/utils'
 import { seriesErrorMessage } from '../lib/errors'
+import { useOfferWatched, useOfferWatching } from '../lib/markNext'
 import { longDate } from '../lib/format'
 import { returnFocus, useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
@@ -49,13 +50,20 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const { t } = useTranslation()
   const locale = useLocale()
   const watch = useWatch(s.id, locale)
+  const offer = useOfferWatched(s.id, s.title)
+  const offerWatching = useOfferWatching(s.id, s.title)
   const [open, setOpen] = useState<Episode | null>(null)
   const aired = season.episodes.filter((e) => hasAired(e.airDate))
   const allWatched = aired.length > 0 && aired.every((e) => e.watchedAt)
   const name = seasonLabel(t, season)
   const toAir = season.episodes.length - aired.length
   const mark = (target: WatchTarget, watched: boolean) => {
-    if (!stale) watch.mutate({ target, watched })
+    if (!stale) // A promise, so the offer comes also when the user has left the page meanwhile; a failure shows in the error line.
+    if (!stale)
+      watch
+        .mutateAsync({ target, watched })
+        .then((res) => (watched ? offer(res) : offerWatching(res)))
+        .catch(() => {})
   }
 
   return (

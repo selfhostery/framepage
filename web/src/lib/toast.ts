@@ -4,6 +4,8 @@ import { createContext, useContext } from 'react'
 export interface ToastAction {
   label: string
   onClick: () => void
+  /** A second button next to it ("Undo" beside "Mark watched"). */
+  extra?: { label: string; onClick: () => void }
 }
 
 interface ToastContextValue {

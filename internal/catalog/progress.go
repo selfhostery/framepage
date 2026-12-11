@@ -82,6 +82,12 @@ type WatchResult struct {
 	Entry    *store.Entry
 	Progress Progress
 	Episodes []store.Episode // the progress' UpNext with its texts, when there is one
+	// AllWatched: the series is over and the user has watched every regular
+	// episode, but it isn't completed (only after marking).
+	AllWatched bool
+	// NotAllWatched: the series is Watched, but after unmarking some aired
+	// episode is not (only after unmarking).
+	NotAllWatched bool
 }
 
 // SeriesProgress is the user's entry and progress for a series in the catalog.
@@ -114,9 +120,12 @@ func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (Wa
 // the user and applies the status rules (docs/tv-series.md):
 //   - marking puts a series that isn't in the list there as watching, and
 //     moves one that is planning, paused or dropped to watching;
-//   - when every known regular episode of an ended or canceled series has
-//     aired and is watched, it moves to completed;
-//   - unmarking never changes the status.
+//   - the status never becomes completed by itself: when every known regular
+//     episode of an ended or canceled series has aired and is watched,
+//     AllWatched is set and the client offers it to the user;
+//   - unmarking never changes the status either: when it leaves a Watched
+//     series with an aired episode unwatched, NotAllWatched is set and the
+//     client offers Watching.
 //
 // An episode that hasn't aired can't be marked (ErrNotAired); marking a
 // season marks its aired episodes. It never imports: ErrNotFound for a series
@@ -141,32 +150,33 @@ func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string,
 			return WatchResult{}, err
 		}
 		s.resuggest(ctx, userID, titleID)
-		return s.SeriesProgress(ctx, userID, titleID)
+		res, err := s.SeriesProgress(ctx, userID, titleID)
+		if err != nil {
+			return WatchResult{}, err
+		}
+		// A Watched series that has aired episodes unwatched again stays
+		// Watched; the client offers Watching.
+		res.NotAllWatched = res.Entry != nil && res.Entry.Status == store.StatusCompleted && res.Progress.Watched < res.Progress.Aired
+		return res, nil
 	}
-	// A series that is over, with every regular episode aired, is completed
-	// once they are all watched; the store checks that with the marks.
-	var complete []int64
+	if _, err := s.Store.MarkWatched(ctx, userID, titleID, ids, now); err != nil {
+		return WatchResult{}, err
+	}
+	s.resuggest(ctx, userID, titleID)
+	res, err := s.SeriesProgress(ctx, userID, titleID)
+	if err != nil {
+		return WatchResult{}, err
+	}
+	// A series that is over, with every regular episode aired and watched, is
+	// offered as watched; the status is the user's to change.
 	info, err := s.Store.SeriesInfoOf(ctx, titleID)
 	if err != nil {
 		return WatchResult{}, err
 	}
-	if slices.Contains(endedStatuses, info.Status) {
-		for _, e := range refs {
-			if e.SeasonNumber == 0 {
-				continue
-			}
-			if !aired(e, now) {
-				complete = nil
-				break
-			}
-			complete = append(complete, e.ID)
-		}
-	}
-	if _, err := s.Store.MarkWatched(ctx, userID, titleID, ids, complete, now); err != nil {
-		return WatchResult{}, err
-	}
-	s.resuggest(ctx, userID, titleID)
-	return s.SeriesProgress(ctx, userID, titleID)
+	p := res.Progress
+	res.AllWatched = slices.Contains(endedStatuses, info.Status) && p.Total > 0 && p.Watched == p.Total &&
+		res.Entry != nil && res.Entry.Status != store.StatusCompleted
+	return res, nil
 }
 
 // pickEpisodes resolves a target to episode ids.

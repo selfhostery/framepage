@@ -42,6 +42,7 @@ async function addSeries(page: Page, tmdbId: number) {
 const seriesId = (tmdbId: number) => seriesPath(tmdbId).replace('/series/', '')
 const watching = (page: Page) => page.getByRole('region', { name: 'Continue watching' })
 const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'watched' })
+const offer = (page: Page) => page.getByRole('status').filter({ hasText: 'All episodes watched. Mark Attack on Titan as Watched?' })
 
 test('a new user is welcomed with the first steps: find a title, connect Plex', async ({ page }) => {
   await freshAccount(page, 'homeWelcome')
@@ -178,8 +179,10 @@ test('from the keyboard: ticking and Undo keep the keyboard on the card, or on t
   await page.keyboard.press('Enter')
   await expect(severance.getByRole('button', { name: 'Mark S1 E1 watched' })).toBeFocused()
 
-  // The last episode of an ended series: the series is finished and leaves Home; the keyboard goes to the section.
+  // The last episode of an ended series: the status is offered; accepted, the series is finished and leaves Home, and the keyboard goes to the section.
   await cards.filter({ hasText: 'Attack on Titan' }).getByRole('button', { name: /^Mark S1 E\d+ watched$/ }).focus()
+  await page.keyboard.press('Enter')
+  await offer(page).getByRole('button', { name: 'Mark watched' }).focus()
   await page.keyboard.press('Enter')
   await expect(cards.filter({ hasText: 'Attack on Titan' })).toHaveCount(0)
   await expect(watching(page).getByRole('heading', { level: 2, name: 'Continue watching' })).toBeFocused()
@@ -190,6 +193,8 @@ test('from the keyboard: finishing the only series being watched leaves the keyb
   await addSeries(page, TITAN)
   await page.goto('/')
   await watching(page).getByRole('button', { name: /^Mark S1 E\d+ watched$/ }).focus()
+  await page.keyboard.press('Enter')
+  await offer(page).getByRole('button', { name: 'Mark watched' }).focus()
   await page.keyboard.press('Enter')
   await expect(watching(page)).toContainText('Nothing in progress.')
   await expect(watching(page).getByRole('heading', { level: 2, name: 'Continue watching' })).toBeFocused()
@@ -266,4 +271,36 @@ test('on a phone: Home first in the bottom bar, the cards fit, and the next epis
   await bar.getByRole('link', { name: 'Movies' }).click()
   await expect(page).toHaveURL(/\/movies$/)
   await expect(bar.getByRole('link', { name: 'Movies' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('the last episode of a finished series offers Watched on Home: ignored it stays Watching, Undo takes the tick back, Mark watched sets it', async ({ page }) => {
+  await freshAccount(page, 'homeOffer')
+  await addSeries(page, TITAN)
+  await page.goto('/')
+  const card = watching(page).getByRole('list', { name: 'TV Series' }).getByRole('listitem').filter({ hasText: 'Attack on Titan' })
+  const status = async () => ((await (await page.request.get(`/api/series/${seriesId(TITAN)}?lang=en`)).json()) as { entry: { status: string } }).entry.status
+
+  // The status doesn't change by itself: the card stays, and the toast asks.
+  await card.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(offer(page)).toBeVisible()
+  await expect(card).toContainText('You’re up to date')
+  expect(await status()).toBe('watching')
+  // Not pressed: after a reload it is still Watching.
+  await page.reload()
+  await expect(card).toBeVisible()
+  expect(await status()).toBe('watching')
+
+  // Undo takes back the tick only.
+  expect((await page.request.delete(`/api/series/${seriesId(TITAN)}/seasons/1/watched`, { headers: JSON_HEADERS })).status()).toBe(200)
+  await page.reload()
+  await card.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await offer(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(card.getByRole('button', { name: 'Mark S1 E1 watched' })).toBeVisible()
+  expect(await status()).toBe('watching')
+
+  // Mark watched sets the status, and the series leaves Continue watching.
+  await card.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await offer(page).getByRole('button', { name: 'Mark watched' }).click()
+  await expect(card).toHaveCount(0)
+  expect(await status()).toBe('completed')
 })

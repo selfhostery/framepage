@@ -155,7 +155,7 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
     if (el) el.focus({ preventScroll: true })
     else focusHome()
   }
-  const next = useMarkNext(s.id, { onUndo: refocus })
+  const next = useMarkNext(s.id, s.title, { onUndo: refocus, onAccept: () => (keep.current = true) })
   const n = s.progress.upNext
   const left = s.progress.aired - s.progress.watched
 

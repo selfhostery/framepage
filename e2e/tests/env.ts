@@ -255,6 +255,10 @@ export const ACCOUNT_KEYS = [
   'homeUndoFails',
   'homeKeyboard',
   'homeKeyboardLast',
+  'homeOffer',
+  'seriesOffer',
+  'seriesBack',
+  'seriesSheetToast',
   // tracking.spec.ts: the tracked types. The first two haven't answered "What
   // do you want to track?" yet (UNCHOSEN_KEYS); the others change their own choice.
   'trackStep',
