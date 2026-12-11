@@ -7,6 +7,21 @@ A self-hosted tracker of what you watch and read: each user keeps a private list
 **Title**:
 Anything a user can track: a movie, a series, a manga or a book. **Title** is the common word for all of them.
 
+**Title type**:
+The type of a title: movie, series, manga or book; each title has exactly one
+
+**Movie**:
+A standalone title watched as a whole: live action, animated, anime or documentary
+
+**Series**:
+A title released in episodes and watched episode by episode; the episodes may be grouped in seasons
+
+**Manga**:
+East Asian comics: Japanese manga, Korean manhwa and Chinese manhua, read in chapters and volumes
+
+**Book**:
+A book to read: fiction or non-fiction, light novels included
+
 ### Catalog
 
 **Kind**:
