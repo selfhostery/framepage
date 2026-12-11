@@ -94,6 +94,8 @@ Like the rest of the repository, the tests have no passwords or keys written in 
 
 The debug build is a separate app (`io.github.selfhostery.framepage.debug`), so it can sit next to a release one.
 
+**Every debug build is signed with the same key**, `android/debug.keystore` in the repository (Android's standard debug alias and passwords), whether it is built locally, in Docker or by CI, so a new debug APK installs over the previous one. The key is not a secret and signs only debug builds; releases get their own key, kept out of the repository (part 6). An APK built before this key was added (the first part) has another key: uninstall it once, then later ones install over each other.
+
 - **With a cable**: turn on USB debugging on the phone (Developer options), then on a computer with Android's [platform tools](https://developer.android.com/tools/releases/platform-tools): `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 - **Without a cable**: copy `app-debug.apk` to the phone (a cloud folder, a messenger, a USB stick) and open it; Android asks once to allow installing apps from that source.
 

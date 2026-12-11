@@ -29,6 +29,15 @@ android {
         versionName = "0.1.0"
     }
 
+    // Debug builds are signed with android/debug.keystore, the same in every build (local, Docker, CI), so a new
+    // debug APK installs over the previous one. Only the file is set: its alias and passwords are Android's standard
+    // debug ones. It is not a secret and signs nothing but debug builds; releases get their own key (docs/android.md).
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
