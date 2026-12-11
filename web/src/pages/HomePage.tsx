@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
@@ -48,14 +48,16 @@ function Home() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="sr-only">{t('home.title')}</h1>
+      <h1 id="home-title" tabIndex={-1} className="sr-only">
+        {t('home.title')}
+      </h1>
       {noList ? (
         <Welcome />
       ) : nothingStarted ? (
         <NothingStarted />
       ) : (
         <section aria-labelledby="home-watching" className="flex flex-col gap-6">
-          <h2 id="home-watching" className="text-fluid-xl font-extrabold tracking-tight">
+          <h2 id="home-watching" tabIndex={-1} className="text-fluid-xl font-extrabold tracking-tight focus:outline-none">
             {t('home.continueWatching')}
           </h2>
           <Block id="home-movies" title={t('nav.movies')} query={movies}>
@@ -116,15 +118,57 @@ function MovieCard({ item: m }: { item: MyListItem }) {
   )
 }
 
-/** A series in progress: its poster and title, the next episode with its name, and the tick for it (with Undo). */
+/** Whether the keyboard has nowhere to be (what had it was taken out of the page). */
+const focusLost = () => !document.activeElement || document.activeElement === document.body
+
+/** Where the keyboard goes when the card it was on leaves Home: the section's heading, else the page's. */
+function focusHome() {
+  ;(document.getElementById('home-watching') ?? document.getElementById('home-title'))?.focus({ preventScroll: true })
+}
+
+/**
+ * A series in progress: its poster and title, the next episode with its name,
+ * and the tick for it (with Undo). The keyboard stays on the card as it
+ * changes: on the next episode's button, on "up to date", or, when the card
+ * leaves Home, on the section's heading.
+ */
 function SeriesCard({ item: s }: { item: SeriesListItem }) {
   const { t } = useTranslation()
   const code = useEpisodeCode()
-  const next = useMarkNext(s.id)
+  const markRef = useRef<HTMLButtonElement>(null)
+  const doneRef = useRef<HTMLSpanElement>(null)
+  // The user acted from this card and hasn't moved on: keep the keyboard here.
+  const keep = useRef(false)
+  const refocus = () => {
+    keep.current = true
+    const el = markRef.current ?? doneRef.current
+    if (el) el.focus({ preventScroll: true })
+    else focusHome()
+  }
+  const next = useMarkNext(s.id, { onUndo: refocus })
   const n = s.progress.upNext
   const left = s.progress.aired - s.progress.watched
+
+  // The next episode came (or there is none): back to the card if the keyboard went with the old button.
+  useEffect(() => {
+    if (keep.current && focusLost()) (markRef.current ?? doneRef.current)?.focus({ preventScroll: true })
+  }, [n?.season, n?.episode])
+  // The card left Home (the series got finished).
+  useEffect(
+    () => () => {
+      if (keep.current) requestAnimationFrame(() => focusLost() && focusHome())
+    },
+    [],
+  )
+
   return (
-    <li className="flex flex-col gap-2">
+    <li
+      className="flex flex-col gap-2"
+      onBlur={(e) => {
+        // Moved on to something else (a removed button blurs with nowhere to go: that isn't moving on).
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) keep.current = false
+      }}
+    >
       <Link to={`/series/${s.id}`} className="group flex flex-col gap-2">
         <Poster path={s.posterPath} title={s.title} className="transition group-hover:ring-3 group-hover:ring-amber/60">
           {s.onServer && <OnServerMark />}
@@ -139,18 +183,26 @@ function SeriesCard({ item: s }: { item: SeriesListItem }) {
             </span>
             <span className="line-clamp-2">{n.name ?? t('series.episode', { n: n.episode })}</span>
           </span>
+          {/* aria-disabled, not disabled: a disabled button loses the keyboard. */}
           <button
+            ref={markRef}
             type="button"
-            disabled={next.pending}
-            onClick={() => next.mark(n)}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-line px-2.5 text-xs font-semibold hover:border-status-watch hover:text-status-watch disabled:cursor-default disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+            aria-disabled={next.pending}
+            onClick={() => {
+              if (next.pending) return
+              keep.current = true
+              next.mark(n)
+            }}
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-line px-2.5 text-xs font-semibold hover:border-status-watch hover:text-status-watch aria-disabled:cursor-default aria-disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
           >
             <Check aria-hidden="true" strokeWidth={2.5} className="size-4" />
             {t('series.markWatched', { code: code(n) })}
           </button>
         </>
       ) : (
-        <span className="text-xs text-muted">{t('series.upToDate')}</span>
+        <span ref={doneRef} tabIndex={-1} className="self-start text-xs text-muted">
+          {t('series.upToDate')}
+        </span>
       )}
     </li>
   )

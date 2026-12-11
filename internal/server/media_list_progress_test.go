@@ -83,12 +83,24 @@ func TestMyListSortsByLastActivity(t *testing.T) {
 	order("sort=activity", arrival, recall, inception)
 	order("sort=added", recall, inception, arrival)
 
+	// The same status or rating again changes nothing, so it is no action.
+	patchEntry(t, anna, recall, map[string]any{"status": "watching"}, http.StatusOK)
+	patchEntry(t, anna, inception, map[string]any{"status": "watching", "rating": nil}, http.StatusOK)
+	step()
+	order("sort=activity", arrival, recall, inception)
+	// A real change still is.
+	patchEntry(t, anna, recall, map[string]any{"rating": 5}, http.StatusOK)
+	step()
+	order("sort=activity", recall, arrival, inception)
+	patchEntry(t, anna, recall, map[string]any{"rating": nil}, http.StatusOK)
+	step()
+
 	// A play in Plex is one too (its own time, newer than the rating).
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, env.now())
 	env.syncNow(t, anna)
 	step()
-	order("sort=activity", inception, arrival, recall)
-	order("sort=activity&status=watching", inception, arrival, recall)
+	order("sort=activity", inception, recall, arrival)
+	order("sort=activity&status=watching", inception, recall, arrival)
 
 	// A series: ticking an episode moves it to the top.
 	for _, id := range []int{severanceID, titanID} {
@@ -105,7 +117,7 @@ func TestMyListSortsByLastActivity(t *testing.T) {
 	addToList(t, boris, arrivalID, "watching", http.StatusCreated)
 	step()
 	patchEntry(t, boris, arrival, map[string]any{"rating": 3}, http.StatusOK)
-	order("sort=activity", inception, arrival, recall)
+	order("sort=activity", inception, recall, arrival)
 }
 
 func TestMyListCarriesPlexProgressOfMovies(t *testing.T) {

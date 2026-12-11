@@ -12,9 +12,11 @@ export function useEpisodeCode() {
 
 /**
  * Marking a series' next episode watched, with a toast that offers to take it
- * back (the series page, its phone bar and Home).
+ * back (the series page, its phone bar and Home). onUndo runs as Undo is
+ * pressed: the toast goes away with the keyboard on it, and the caller says
+ * where it goes.
  */
-export function useMarkNext(seriesId: string) {
+export function useMarkNext(seriesId: string, opts: { onUndo?: () => void } = {}) {
   const { t } = useTranslation()
   const locale = useLocale()
   const watch = useWatch(seriesId, locale)
@@ -27,6 +29,7 @@ export function useMarkNext(seriesId: string) {
       const target = { kind: 'episode' as const, season: n.season, episode: n.episode }
       // Undo may run after the card is gone (Home drops a series that got finished): a failure says so and offers it again.
       const undo = () => {
+        opts.onUndo?.()
         watch.mutateAsync({ target, watched: false }).catch((err: unknown) =>
           toast.show(t('series.unmarkFailed', { code: code(n), reason: seriesErrorMessage(t, err) }), { label: t('toast.undo'), onClick: undo }),
         )

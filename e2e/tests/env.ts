@@ -251,6 +251,7 @@ export const ACCOUNT_KEYS = [
   'homeNav',
   'homePhone',
   'homeUndoFails',
+  'homeKeyboard',
 ] as const
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }

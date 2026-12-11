@@ -144,7 +144,12 @@ func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryP
 		UPDATE list_entries SET
 			status = COALESCE(?1, status),
 			rating = CASE WHEN COALESCE(?1, status) = 'planning' OR ?2 THEN NULL ELSE COALESCE(?3, rating) END,
-			updated_at = ?4
+			-- A change that changes nothing (the same status or rating again) is
+			-- no action: updated_at, which the list's activity order reads, stays.
+			-- (In SET, the columns are the values before this update.)
+			updated_at = CASE WHEN COALESCE(?1, status) = status
+				AND (CASE WHEN COALESCE(?1, status) = 'planning' OR ?2 THEN NULL ELSE COALESCE(?3, rating) END) IS rating
+				THEN updated_at ELSE ?4 END
 		WHERE user_id = ?5 AND title_id = ?6
 			AND NOT (?3 IS NOT NULL AND NOT ?2 AND COALESCE(?1, status) = 'planning')`,
 		p.Status, p.ClearRating, p.Rating, formatTime(now), userID, titleID)

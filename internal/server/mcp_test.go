@@ -471,7 +471,7 @@ func TestMCPListMyMovies(t *testing.T) {
 		t.Fatalf("past the end: %+v", past)
 	}
 	mustFail(t, call(t, s, "list_my_movies", map[string]any{"status": "paused"}, nil), "status")
-	mustFail(t, call(t, s, "list_my_movies", map[string]any{"sort": "mood"}, nil), "sort")
+	mustFail(t, call(t, s, "list_my_movies", map[string]any{"sort": "mood"}, nil), "sort must be added, title, year, rating or activity.")
 	mustFail(t, call(t, s, "list_my_movies", map[string]any{"limit": 101}, nil), "limit")
 }
 

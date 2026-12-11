@@ -4814,7 +4814,7 @@ components:
         status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
         addedAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: "When the status or the rating last changed (adding counts); a change to the same value leaves it." }
 
     EntryUpdate:
       type: object

@@ -12,6 +12,7 @@ const INCEPTION = 27205
 const INTERSTELLAR = 157336
 const ARRIVAL = 329865
 const SEVERANCE = 95396
+const TITAN = 1429 // one episode, ended
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
@@ -158,6 +159,30 @@ test('an Undo the server refuses says so and can be tried again', async ({ page 
   await expect(card).toContainText('Next: S1 E2 · 4 left')
   await failed.getByRole('button', { name: 'Undo' }).click()
   await expect(card).toContainText('Next: S1 E1 · 5 left')
+})
+
+test('from the keyboard: ticking and Undo keep the keyboard on the card, or on the section when the card leaves', async ({ page }) => {
+  await freshAccount(page, 'homeKeyboard')
+  await addSeries(page, SEVERANCE)
+  await addSeries(page, TITAN)
+  await page.goto('/')
+  const cards = watching(page).getByRole('list', { name: 'TV Series' }).getByRole('listitem')
+  const severance = cards.filter({ hasText: 'Severance' })
+
+  // Enter on the tick: the keyboard is on the next episode's button.
+  await severance.getByRole('button', { name: 'Mark S1 E1 watched' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(severance.getByRole('button', { name: 'Mark S1 E2 watched' })).toBeFocused()
+  // Undo from the keyboard: back on the card's button, not lost.
+  await toast(page).getByRole('button', { name: 'Undo' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(severance.getByRole('button', { name: 'Mark S1 E1 watched' })).toBeFocused()
+
+  // The last episode of an ended series: the series is finished and leaves Home; the keyboard goes to the section.
+  await cards.filter({ hasText: 'Attack on Titan' }).getByRole('button', { name: /^Mark S1 E\d+ watched$/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(cards.filter({ hasText: 'Attack on Titan' })).toHaveCount(0)
+  await expect(watching(page).getByRole('heading', { level: 2, name: 'Continue watching' })).toBeFocused()
 })
 
 test('old My list links open /movies with the same filters', async ({ page }) => {
