@@ -7,7 +7,7 @@ A self-hosted tracker of what you watch and read: each user keeps a private list
 ### Catalog
 
 **Title**:
-A movie or a series in the catalog. **Movie** and **Series** are its types.
+Anything a User can track: a movie or a series today, a manga or a book later. **Movie**, **Series**, **Manga** and **Book** are its types; every Title has exactly one.
 _Avoid_: work, item, entry, film, show
 
 **Kind**:
@@ -41,7 +41,7 @@ The part of Home with the Titles whose Status is Watching, a Series with its nex
 _Avoid_: in progress, recently watched
 
 **List entry**:
-One Title in My list, with its status and the user's rating.
+A User's own data about a Title from the Catalog: its status and the User's rating. My list is made of List entries.
 _Avoid_: list item, record
 
 ### Users and media accounts
