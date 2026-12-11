@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.api.SeriesList
-import io.github.selfhostery.framepage.data.api.SeriesListItem
+import io.github.selfhostery.framepage.data.api.SeriesLibraryItem
 import io.github.selfhostery.framepage.ui.common.PosterImage
 import io.github.selfhostery.framepage.ui.series.EpisodeTick
 import io.github.selfhostery.framepage.ui.series.ProgressLine
@@ -48,8 +48,8 @@ fun SeriesListScreen(vm: SeriesListViewModel) {
     ListScreen(
         vm = vm,
         emptyIcon = Icons.Outlined.Tv,
-        emptyTitle = R.string.series_list_empty_title,
-        emptyText = R.string.series_list_empty_text,
+        emptyTitle = R.string.series_library_empty_title,
+        emptyText = R.string.series_library_empty_text,
     ) { state, list, onSheet -> SeriesRows(state, list, onSheet, vm) }
 }
 
@@ -72,7 +72,7 @@ private fun SeriesRows(state: ListState<SeriesList>, list: SeriesList, onSheet: 
 }
 
 @Composable
-private fun SeriesRow(s: SeriesListItem, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
+private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
     val p = s.progress
     val next = p.upNext
     val status = statusLabel(s.entry.status)

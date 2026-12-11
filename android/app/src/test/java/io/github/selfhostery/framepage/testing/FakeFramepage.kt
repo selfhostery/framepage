@@ -220,8 +220,8 @@ class FakeFramepage : Dispatcher() {
                     put("unmatched", 0)
                 })
             }
-            path == "/api/list" && request.method == "POST" -> withUser(request) { add(request) }
-            path == "/api/list" -> withUser(request) { list(it, request) }
+            path == "/api/library" && request.method == "POST" -> withUser(request) { add(request) }
+            path == "/api/library" -> withUser(request) { list(it, request) }
             path == "/api/search" -> withUser(request) { searchCatalog(it, request) }
             path == "/api/search/tmdb" -> withUser(request) { searchTmdb(it, request) }
             path.startsWith("/api/movies/") -> withUser(request) { movie(path.removePrefix("/api/movies/")) }
@@ -229,10 +229,10 @@ class FakeFramepage : Dispatcher() {
             path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withUser(request) { a ->
                 applyFailsWith?.let { error(it, "internal") } ?: apply(a, request)
             }
-            path.startsWith("/api/list/") && path.endsWith("/restore") && request.method == "POST" ->
-                withUser(request) { restore(path.removePrefix("/api/list/").removeSuffix("/restore"), request) }
-            path.startsWith("/api/list/") && request.method == "PATCH" -> withUser(request) { patch(path.removePrefix("/api/list/"), request) }
-            path.startsWith("/api/list/") && request.method == "DELETE" -> withUser(request) { remove(path.removePrefix("/api/list/")) }
+            path.startsWith("/api/library/") && path.endsWith("/restore") && request.method == "POST" ->
+                withUser(request) { restore(path.removePrefix("/api/library/").removeSuffix("/restore"), request) }
+            path.startsWith("/api/library/") && request.method == "PATCH" -> withUser(request) { patch(path.removePrefix("/api/library/"), request) }
+            path.startsWith("/api/library/") && request.method == "DELETE" -> withUser(request) { remove(path.removePrefix("/api/library/")) }
             else -> error(404, "not_found")
         }
     }
@@ -339,7 +339,7 @@ class FakeFramepage : Dispatcher() {
         put("id", s.id)
         put("version", s.version)
         put("kind", s.kind)
-        if (s.kind == "list") {
+        if (s.kind == "library") {
             put("status", s.status)
             put("episodes", JsonArray(emptyList()))
         } else {
@@ -371,7 +371,7 @@ class FakeFramepage : Dispatcher() {
     }
 
     private fun patch(id: String, request: RecordedRequest): MockResponse {
-        val m = entryOf(id) ?: return error(404, "not_in_list")
+        val m = entryOf(id) ?: return error(404, "not_in_library")
         val b = body(request)
         if (b.isEmpty()) return error(422, "validation_failed")
         val status = b["status"]?.jsonPrimitive?.content ?: m.status
@@ -383,7 +383,7 @@ class FakeFramepage : Dispatcher() {
     }
 
     private fun remove(id: String): MockResponse {
-        val m = entryOf(id) ?: return error(404, "not_in_list")
+        val m = entryOf(id) ?: return error(404, "not_in_library")
         // The movie stays in the catalog.
         if (catalog.none { it.id == id }) catalog += Title(m.id, m.title, m.year, m.type)
         movies.remove(m)
@@ -391,8 +391,8 @@ class FakeFramepage : Dispatcher() {
     }
 
     private fun restore(id: String, request: RecordedRequest): MockResponse {
-        if (entryOf(id) != null) return error(409, "already_in_list")
-        val t = catalog.firstOrNull { it.id == id } ?: return error(404, "not_in_list")
+        if (entryOf(id) != null) return error(409, "already_in_library")
+        val t = catalog.firstOrNull { it.id == id } ?: return error(404, "not_in_library")
         val b = body(request)
         val m = Movie(id, t.title, t.year, b["status"]!!.jsonPrimitive.content, b["rating"]?.jsonPrimitive?.doubleOrNull, addedOrder = ++added, type = t.type)
         movies += m

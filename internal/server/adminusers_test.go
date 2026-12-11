@@ -93,7 +93,7 @@ func TestAdminUsersList(t *testing.T) {
 	env.advance(time.Second)
 	userWithClient(t, env, admin, "boris@example.com", newPassword())
 	withMovieKey(t, admin)
-	addToList(t, anna, 157336, "planning", http.StatusCreated)
+	addToLibrary(t, anna, 157336, "planning", http.StatusCreated)
 
 	all := listUsers(t, admin, "")
 	if all.Total != 3 || len(all.Users) != 3 {
@@ -301,7 +301,7 @@ func TestDeleteUserRemovesTheirData(t *testing.T) {
 	pw := newPassword()
 	anna, id := userWithClient(t, env, admin, "anna@example.com", pw)
 	withMovieKey(t, admin)
-	addToList(t, anna, 157336, "planning", http.StatusCreated)
+	addToLibrary(t, anna, 157336, "planning", http.StatusCreated)
 	createToken(t, anna, good("assistant"), http.StatusCreated)
 	createReset(t, admin, id)
 
@@ -309,7 +309,7 @@ func TestDeleteUserRemovesTheirData(t *testing.T) {
 
 	expectError(t, anna.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 	expectError(t, env.newClient().login(t, "anna@example.com", pw), http.StatusUnauthorized, "invalid_credentials")
-	for _, table := range []string{"sessions", "access_tokens", "list_entries", "password_resets", "poster_choices", "episode_watches"} {
+	for _, table := range []string{"sessions", "access_tokens", "library_entries", "password_resets", "poster_choices", "episode_watches"} {
 		var n int
 		if err := env.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id = ?`, id).Scan(&n); err != nil || n != 0 {
 			t.Fatalf("%s: %d rows left, %v", table, n, err)

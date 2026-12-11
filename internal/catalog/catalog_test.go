@@ -282,12 +282,12 @@ func TestTMDBErrorsPassThrough(t *testing.T) {
 	if _, err := e.svc.Movie(ctx, e.user.ID, pid(157336)); !errors.Is(err, tmdb.ErrRateLimited) {
 		t.Fatalf("preview: %v", err)
 	}
-	if res, _ := e.svc.List(ctx, e.user.ID, catalog.ListOptions{}); len(res.Items) != 0 {
+	if res, _ := e.svc.Library(ctx, e.user.ID, catalog.LibraryOptions{}); len(res.Items) != 0 {
 		t.Fatalf("a failed add must leave the list alone: %+v", res.Items)
 	}
 }
 
-func TestListIsNewestFirstAndPrivate(t *testing.T) {
+func TestLibraryIsNewestFirstAndPrivate(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
 	for i, id := range []int{27205, 129, 329865} {
@@ -296,12 +296,12 @@ func TestListIsNewestFirstAndPrivate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, err := e.svc.List(ctx, e.user.ID, catalog.ListOptions{})
+	res, err := e.svc.Library(ctx, e.user.ID, catalog.LibraryOptions{})
 	items := res.Items
 	if err != nil || len(items) != 3 || items[0].Title.TMDBID != 329865 || items[2].Title.TMDBID != 27205 {
 		t.Fatalf("list: %+v %v", items, err)
 	}
-	if res, err := e.svc.List(ctx, e.user.ID+100, catalog.ListOptions{}); err != nil || len(res.Items) != 0 {
+	if res, err := e.svc.Library(ctx, e.user.ID+100, catalog.LibraryOptions{}); err != nil || len(res.Items) != 0 {
 		t.Fatalf("someone else's list: %+v %v", res.Items, err)
 	}
 }

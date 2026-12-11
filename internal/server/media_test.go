@@ -723,7 +723,7 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 		t.Fatalf("accounts before the choice: %d %v", n, err)
 	}
 
-	// A profile that isn't in the list, and a body without one.
+	// A profile that isn't in the library, and a body without one.
 	expectError(t, chooseProfile(t, anna, p.ID, 42, nil), http.StatusNotFound, "plex_profile_not_found")
 	e := expectValidation(t, anna.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p.ID+"/profile", map[string]any{}))
 	if e["profileId"] != "required" {

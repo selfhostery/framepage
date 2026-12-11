@@ -530,7 +530,7 @@ private fun source(row: SuggestionRow, locale: Locale): String {
 
 @Composable
 private fun rowNotes(row: SuggestionRow, locale: Locale): List<String> = buildList {
-    if (row.kind == "list") {
+    if (row.kind == "library") {
         if (row.removedAt != null && row.current.status == null) add(stringResource(R.string.sync_note_removed, longDate(row.removedAt, locale)))
         if (row.title.isSeries && row.episodes.isEmpty()) add(stringResource(R.string.sync_note_started))
         if (row.group == "episodes" && row.status == "completed" && row.current.status != "completed") add(stringResource(R.string.sync_note_all_ticked))
@@ -588,7 +588,7 @@ private fun Change(row: SuggestionRow) {
             Text("· " + stringResource(R.string.sync_stays, statusLabel(to)), style = style, color = muted)
             return@FlowRow
         }
-        if (from == null) Tag(stringResource(R.string.sync_not_in_list), accent = false) else StatusPill(from)
+        if (from == null) Tag(stringResource(R.string.sync_not_in_library), accent = false) else StatusPill(from)
         arrow()
         StatusPill(to)
         if (eps.isNotEmpty()) Text(stringResource(R.string.sync_tick, eps).replaceFirstChar { it.lowercase() }, style = style)

@@ -9,7 +9,7 @@ import { movieErrorMessage } from '../lib/errors'
 import { useAddMovie, useEntryEditing } from '../lib/entryEditing'
 import { formatRating } from '../lib/rating'
 import { useLocale } from '../lib/useLocale'
-import { AddToListButton } from './AddToListButton'
+import { AddToLibraryButton } from './AddToLibraryButton'
 import { PlanningConfirm } from './MineCard'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
@@ -18,9 +18,9 @@ import { FormError } from './ui/FormError'
 
 /**
  * The movie page's action bar on a phone (DESIGN.md): fixed above the bottom
- * navigation bar, so my own controls are always one tap away. A movie in my list:
+ * navigation bar, so my own controls are always one tap away. A movie in my library:
  * the status picker and "Rate", which opens a bottom sheet with the stars. A movie
- * that is not: "Add to my list". It sits in the document's body (a portal), outside
+ * that is not: "Add to library". It sits in the document's body (a portal), outside
  * the page's layout.
  */
 // With `tracked` false (movies turned off in Settings → Tracking) it holds only the trailer.
@@ -75,11 +75,11 @@ function AddControls({ movie: m }: { movie: Movie }) {
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <FormError>{adding.error}</FormError>
       {/* The hint is for screen readers only: the bar has no room for it next to the button. */}
-      <span className="sr-only">{t('movie.notInList')}</span>
+      <span className="sr-only">{t('movie.notInLibrary')}</span>
       {adding.pending ? (
-        <span className="text-sm font-semibold text-muted">{t('addToList.adding')}</span>
+        <span className="text-sm font-semibold text-muted">{t('addToLibrary.adding')}</span>
       ) : (
-        <AddToListButton onAdd={adding.add} />
+        <AddToLibraryButton onAdd={adding.add} />
       )}
     </div>
   )

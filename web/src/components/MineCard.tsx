@@ -9,7 +9,7 @@ import { formatRating } from '../lib/rating'
 import { useToast } from '../lib/toast'
 import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
-import { AddToListButton } from './AddToListButton'
+import { AddToLibraryButton } from './AddToLibraryButton'
 import { ConfirmDialog } from './ConfirmDialog'
 import { OnYourServer } from './ServerBits'
 import { StarRating } from './StarRating'
@@ -51,7 +51,7 @@ export function MineCard({ movie: m }: { movie: Movie }) {
         <EntryEditor key={m.id} entry={entry} movie={m} />
       ) : (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-muted">{t('movie.notInList')}</p>
+          <p className="text-sm text-muted">{t('movie.notInLibrary')}</p>
           <PlexRating rating={m.serverRating} />
           <div className="w-full empty:hidden">
             <PlexProgress progress={m.serverProgress} />
@@ -62,10 +62,10 @@ export function MineCard({ movie: m }: { movie: Movie }) {
           <FormError>{adding.error}</FormError>
           {adding.pending ? (
             <p role="status" className="text-sm font-semibold text-muted">
-              {t('addToList.adding')}
+              {t('addToLibrary.adding')}
             </p>
           ) : (
-            <AddToListButton menuBelow onAdd={adding.add} />
+            <AddToLibraryButton menuBelow onAdd={adding.add} />
           )}
         </div>
       )}
@@ -86,7 +86,7 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
   // If the movie is already in the list again, Undo has nothing to do: say so, without offering it again.
   const undo = (removed: Entry) => {
     restore.mutateAsync(removed).catch((err: unknown) => {
-      if (err instanceof ApiError && err.code === 'already_in_list') toast.show(t('toast.alreadyInList', { title: m.title }))
+      if (err instanceof ApiError && err.code === 'already_in_library') toast.show(t('toast.alreadyInLibrary', { title: m.title }))
       else toast.show(t('toast.undoFailed', { title: m.title, reason: movieErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) })
     })
   }
@@ -144,10 +144,10 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
           type="button"
           disabled={remove.isPending}
           onClick={(e) => {
-            // The button goes away with the entry: the focus moves to "Add to my list" in its place.
+            // The button goes away with the entry: the focus moves to "Add to library" in its place.
             // (not to the first control of the card: that may be the "On your server" link.)
             const card = e.currentTarget.closest('section')
-            returnFocus(e.currentTarget, () => Array.from(card?.querySelectorAll('button') ?? []).find((b) => b.textContent === t('addToList.addToList')) ?? null)
+            returnFocus(e.currentTarget, () => Array.from(card?.querySelectorAll('button') ?? []).find((b) => b.textContent === t('addToLibrary.addToLibrary')) ?? null)
             // mutateAsync, not per-call callbacks: those don't run once the user has left the page,
             // and the Undo toast must appear anyway (a failure is shown by remove.error while the page is open).
             remove

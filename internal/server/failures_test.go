@@ -243,11 +243,11 @@ func (f *flakyStore) EntryFor(ctx context.Context, userID, titleID int64) (store
 	return f.DataStore.EntryFor(ctx, userID, titleID)
 }
 
-func (f *flakyStore) ListEntries(ctx context.Context, userID int64, typ string) ([]store.ListItem, error) {
-	if f.failing("ListEntries") {
+func (f *flakyStore) LibraryEntries(ctx context.Context, userID int64, typ string) ([]store.LibraryItem, error) {
+	if f.failing("LibraryEntries") {
 		return nil, errDiskOnFire
 	}
-	return f.DataStore.ListEntries(ctx, userID, typ)
+	return f.DataStore.LibraryEntries(ctx, userID, typ)
 }
 
 func (f *flakyStore) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error) {
@@ -499,7 +499,7 @@ func TestPreviewDatabaseErrors(t *testing.T) {
 	// A movie in the catalog: the user's status can't be read.
 	t.Run("EntryFor", func(t *testing.T) {
 		_, fs, user := movieClient(t)
-		addToList(t, user, 157336, "planning", http.StatusCreated)
+		addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 		fs.set("EntryFor", true)
 		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
 		fs.set("EntryFor", false)
@@ -513,63 +513,63 @@ func TestAddDatabaseErrors(t *testing.T) {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
 			fs.set(method, true)
-			expectInternal(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": pidOf(157336), "status": "planning"}))
+			expectInternal(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}))
 			fs.set(method, false)
-			if l := myList(t, user, "en"); len(l) != 0 {
-				t.Fatalf("a failed add must not change the list: %+v", l)
+			if l := inLibrary(t, user, "en"); len(l) != 0 {
+				t.Fatalf("a failed add must not change the library: %+v", l)
 			}
-			addToList(t, user, 157336, "planning", http.StatusCreated)
+			addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 		})
 	}
 }
 
-func TestListDatabaseError(t *testing.T) {
+func TestLibraryDatabaseError(t *testing.T) {
 	_, fs, user := movieClient(t)
-	fs.set("ListEntries", true)
-	expectInternal(t, user.do(t, http.MethodGet, "/api/list", nil))
-	fs.set("ListEntries", false)
-	expectStatus(t, user.do(t, http.MethodGet, "/api/list", nil), http.StatusOK)
+	fs.set("LibraryEntries", true)
+	expectInternal(t, user.do(t, http.MethodGet, "/api/library", nil))
+	fs.set("LibraryEntries", false)
+	expectStatus(t, user.do(t, http.MethodGet, "/api/library", nil), http.StatusOK)
 }
 
 // Changing, removing and restoring an entry: a failed request changes nothing,
 // and the same request works once the database is back.
 func TestEntryDatabaseErrors(t *testing.T) {
 	update := func(user *client, id string) *http.Response {
-		return user.do(t, http.MethodPatch, fmt.Sprintf("/api/list/%s", id), map[string]any{"rating": 8})
+		return user.do(t, http.MethodPatch, fmt.Sprintf("/api/library/%s", id), map[string]any{"rating": 8})
 	}
 	t.Run("UpdateEntry", func(t *testing.T) {
 		_, fs, user := movieClient(t)
-		m := addToList(t, user, 157336, "completed", http.StatusCreated) // a planned movie can't be rated
+		m := addToLibrary(t, user, 157336, "completed", http.StatusCreated) // a planned movie can't be rated
 		fs.set("UpdateEntry", true)
 		expectInternal(t, update(user, m.ID))
 		fs.set("UpdateEntry", false)
-		if l := myList(t, user, "en"); l[0].Entry.Rating != nil {
+		if l := inLibrary(t, user, "en"); l[0].Entry.Rating != nil {
 			t.Fatalf("a failed update must not change the entry: %+v", l[0])
 		}
 		expectStatus(t, update(user, m.ID), http.StatusOK)
 	})
 	t.Run("DeleteEntry", func(t *testing.T) {
 		_, fs, user := movieClient(t)
-		m := addToList(t, user, 157336, "planning", http.StatusCreated)
+		m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 		fs.set("DeleteEntry", true)
-		expectInternal(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil))
+		expectInternal(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil))
 		fs.set("DeleteEntry", false)
-		if l := myList(t, user, "en"); len(l) != 1 {
+		if l := inLibrary(t, user, "en"); len(l) != 1 {
 			t.Fatalf("a failed removal must keep the entry: %+v", l)
 		}
-		expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/list/%s", m.ID), nil), http.StatusOK)
+		expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil), http.StatusOK)
 	})
 	for _, method := range []string{"TitleByID", "PutEntry"} {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
-			m := addToList(t, user, 157336, "planning", http.StatusCreated)
+			m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
 			body := map[string]any{"status": "completed"}
-			path := fmt.Sprintf("/api/list/%s", m.ID)
+			path := fmt.Sprintf("/api/library/%s", m.ID)
 			expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
 			fs.set(method, true)
 			expectInternal(t, user.do(t, http.MethodPost, path+"/restore", body))
 			fs.set(method, false)
-			if l := myList(t, user, "en"); len(l) != 0 {
+			if l := inLibrary(t, user, "en"); len(l) != 0 {
 				t.Fatalf("a failed restore must not add the entry: %+v", l)
 			}
 			expectStatus(t, user.do(t, http.MethodPost, path+"/restore", body), http.StatusCreated)
@@ -585,7 +585,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 			t.Run(method, func(t *testing.T) {
 				_, fs, user := movieClient(t)
 				m := addEN(t, user, 157336)
-				path := fmt.Sprintf("/api/list/%s/posters?lang=en", m.ID)
+				path := fmt.Sprintf("/api/library/%s/posters?lang=en", m.ID)
 				fs.set(method, true)
 				expectInternal(t, user.do(t, http.MethodGet, path, nil))
 				fs.set(method, false)
@@ -599,7 +599,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 				_, fs, user := movieClient(t)
 				m := addEN(t, user, 157336)
 				fs.set(method, true)
-				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=en", m.ID), map[string]any{"path": "/interstellar-en-2.jpg"}))
+				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=en", m.ID), map[string]any{"path": "/interstellar-en-2.jpg"}))
 				fs.set(method, false)
 				if d := details(t, user, 157336, "en"); d.PosterCustom {
 					t.Fatalf("a failed save must change nothing: %+v", d)
@@ -613,7 +613,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		m := addEN(t, user, 157336)
 		setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
 		fs.set("ClearPosterChoice", true)
-		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/list/%s/poster?lang=en", m.ID), map[string]any{"path": nil}))
+		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=en", m.ID), map[string]any{"path": nil}))
 		fs.set("ClearPosterChoice", false)
 		if d := details(t, user, 157336, "en"); !d.PosterCustom {
 			t.Fatalf("a failed clear must keep the choice: %+v", d)
@@ -622,7 +622,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 			t.Fatalf("clear: %+v", got)
 		}
 	})
-	// The choice is applied in one place. Search and the list apply it inside
+	// The choice is applied in one place. Search and the library apply it inside
 	// the store itself (not through the wrapper), so only the places where the
 	// service calls it can fail here: details and add.
 	t.Run("apply in details", func(t *testing.T) {
@@ -638,14 +638,14 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		fs.set("ApplyPosterChoices", true)
 		// The entry is saved, so the add succeeds (with the default poster) even
 		// though the user's own poster could not be applied.
-		resp := user.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": pidOf(157336), "status": "planning"})
+		resp := user.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": pidOf(157336), "status": "planning"})
 		expectStatus(t, resp, http.StatusCreated)
 		fs.set("ApplyPosterChoices", false)
 		if d := details(t, user, 157336, "en"); d.PosterPath == "" {
 			t.Fatalf("the movie must still show its default poster: %+v", d)
 		}
-		if got := listPoster(t, user, "en"); got != "/interstellar.jpg" {
-			t.Fatalf("the entry must be in the user's list with the default poster, got %q", got)
+		if got := libraryPoster(t, user, "en"); got != "/interstellar.jpg" {
+			t.Fatalf("the entry must be in the user's library with the default poster, got %q", got)
 		}
 	})
 }

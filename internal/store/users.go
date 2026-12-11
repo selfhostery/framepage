@@ -15,7 +15,7 @@ var (
 	ErrNotFound     = errors.New("store: not found")
 	ErrAlreadySetUp = errors.New("store: an administrator already exists")
 	ErrEmailTaken   = errors.New("store: e-mail is already in use")
-	ErrEntryExists  = errors.New("store: the work is already in the list")
+	ErrEntryExists  = errors.New("store: the work is already in the library")
 	// ErrPasswordChanged: the account's password changed (or the account is
 	// gone) since the sign-in checked it, so no session is created.
 	ErrPasswordChanged = errors.New("store: the password changed during sign-in")

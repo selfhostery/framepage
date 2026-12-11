@@ -18,9 +18,9 @@ import (
 
 // The groups of the sync screen, in its order.
 const (
-	GroupAdd      = "add"      // a list suggestion for a title not in the list
-	GroupStatus   = "status"   // a list suggestion that changes only the status
-	GroupEpisodes = "episodes" // a list suggestion that ticks episodes
+	GroupAdd      = "add"      // a library suggestion for a title not in the library
+	GroupStatus   = "status"   // a library suggestion that changes only the status
+	GroupEpisodes = "episodes" // a library suggestion that ticks episodes
 	GroupRating   = "rating"   // a rating suggestion
 )
 
@@ -76,13 +76,13 @@ type SuggestionRow struct {
 	Group string
 	Title Title
 	// What the user has now: the entry's status ("" when the title is not
-	// in the list) and rating.
+	// in the library) and rating.
 	EntryStatus string
 	EntryRating *int
 	// Library is the title's library on the suggestion's server; "" when
 	// unknown.
 	Library string
-	// RemovedAt: when the user removed the title from the list (a play
+	// RemovedAt: when the user removed the title from the library (a play
 	// newer than that suggests adding it again); zero when not.
 	RemovedAt time.Time
 	// EpisodeNumbers are the episodes to tick by season and number, in order.
@@ -146,7 +146,7 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 	}
 
 	from := ` FROM media_suggestions g JOIN titles t ON t.id = g.title_id
-		LEFT JOIN list_entries e ON e.user_id = g.user_id AND e.title_id = g.title_id
+		LEFT JOIN library_entries e ON e.user_id = g.user_id AND e.title_id = g.title_id
 		WHERE g.user_id = ? AND g.state = 'open' AND g.created_at <= ?`
 	args := []any{userID, asOf}
 	if cond, targs := ofTypes("g.title_id", f.Types); cond != "" {
@@ -208,7 +208,7 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_accounts ma ON ma.id = la.account_id
 					WHERE la.server_id = mi.server_id AND la.library_key = mi.library_key AND ma.user_id = g.user_id)
 			ORDER BY l.title LIMIT 1), ''),
-		(SELECT removed_at FROM list_removals r WHERE r.user_id = g.user_id AND r.title_id = g.title_id),
+		(SELECT removed_at FROM library_removals r WHERE r.user_id = g.user_id AND r.title_id = g.title_id),
 		(SELECT MIN(MAX(st.view_offset * 100 / st.duration, 0), 100)
 			FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 				JOIN media_items i ON i.id = st.item_id

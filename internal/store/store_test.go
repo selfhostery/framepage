@@ -141,14 +141,14 @@ func TestMigrationHalfStarRatings(t *testing.T) {
 	if err != nil || b.Rating != nil {
 		t.Fatalf("entry 2: %+v, %v", b, err)
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE list_entries SET rating = 20 WHERE title_id = 1`); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE library_entries SET rating = 20 WHERE title_id = 1`); err != nil {
 		t.Fatalf("rating 20 must be allowed: %v", err)
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE list_entries SET rating = 21 WHERE title_id = 1`); err == nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE library_entries SET rating = 21 WHERE title_id = 1`); err == nil {
 		t.Fatal("rating 21 must be refused")
 	}
 	var idx int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='index' AND name='list_entries_user_added'`).Scan(&idx); err != nil || idx != 1 {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='index' AND name='library_entries_user_added'`).Scan(&idx); err != nil || idx != 1 {
 		t.Fatalf("index kept: %d, %v", idx, err)
 	}
 }

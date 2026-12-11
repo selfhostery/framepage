@@ -19,10 +19,10 @@ export const STATUS_HINT = {
   dropped: 'statusHint.dropped',
 } as const satisfies Record<Status, MessageKey>
 
-/** The sort choices of My list. */
+/** The sort choices of My movies. */
 export const SORT_TEXT = {
-  added: 'list.sort.added',
-  title: 'list.sort.title',
-  year: 'list.sort.year',
-  rating: 'list.sort.rating',
+  added: 'library.sort.added',
+  title: 'library.sort.title',
+  year: 'library.sort.year',
+  rating: 'library.sort.rating',
 } as const satisfies Record<ListSort, MessageKey>

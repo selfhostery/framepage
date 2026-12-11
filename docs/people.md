@@ -36,10 +36,10 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 **Built** (`web/src/pages/PersonPage.tsx`; the cards and rows of a movie's people link to it). The first open of a person waits for the import (a status line "Loading the person…"); errors read as a movie's do.
 
 - Photo, name (and the original spelling when the language differs), what they are known for (acting, directing, …).
-- Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their films are on the user's list ("2 films · 1 watched"). A fact TMDB doesn't have is left out.
+- Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their films are in the user's library ("2 films · 1 watched"). A fact TMDB doesn't have is left out.
 - Biography in the account's language (English when TMDB has none in it); one longer than 800 characters is cut with a "Show all" button.
 - Links to TMDB and IMDb.
-- **Filmography**, all of it, grouped by job (actor, director, screenplay, producer, …), newest first: year, poster, title, character or job, and the user's status for movies on their list. Movies not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
+- **Filmography**, all of it, grouped by job (actor, director, screenplay, producer, …), newest first: year, poster, title, character or job, and the user's status for movies in their library. Movies not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
 
 ### For the administrator (built)
 

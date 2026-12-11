@@ -41,7 +41,7 @@ func TestMakersMergeAndOrder(t *testing.T) {
 	got := names(Makers(rows, "en"))
 	want := []string{
 		"Person F:Director+Screenplay+Producer", // person 5: Director first, then in table order
-		"Person J:Director",                     // person 9: another director, later in the list
+		"Person J:Director",                     // person 9: another director, later in the library
 		"Person E:Writer",                       // person 4
 		"Person I:Screenplay",                   // person 8: same group, later position
 		"Person G:Novel",
@@ -75,7 +75,7 @@ func TestDepartmentsOrderAndMerge(t *testing.T) {
 		crew(9, "Production", "Executive Producer", 12),
 		crew(9, "Production", "Producer", 13),
 		crew(9, "Directing", "Assistant Director", 14),
-		crew(13, "Production", "Line Producer", 7), // earlier in the list than person 9's second job
+		crew(13, "Production", "Line Producer", 7), // earlier in the library than person 9's second job
 	}
 	deps := Departments(rows, "en")
 	var order []string

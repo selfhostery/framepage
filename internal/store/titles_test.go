@@ -146,7 +146,7 @@ func TestSearchTitles(t *testing.T) {
 	}
 }
 
-func TestSearchPutsMyListFirstAndShowsStatus(t *testing.T) {
+func TestSearchPutsTheLibraryFirstAndShowsStatus(t *testing.T) {
 	s, u, saved := seedCatalog(t)
 	ctx := context.Background()
 	// A second work whose title shares a word with "Spirited Away".
@@ -188,7 +188,7 @@ func TestEntriesAndLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, err := s.ListEntries(ctx, u.ID, "")
+	items, err := s.LibraryEntries(ctx, u.ID, "")
 	if err != nil || len(items) != 2 || items[0].Title.TMDBID != 129 || items[1].Title.Text("ru").Title != "Интерстеллар" {
 		t.Fatalf("list: %+v %v", items, err)
 	}
@@ -230,7 +230,7 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 		t.Fatalf("clear rating again: %+v", e)
 	}
 	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Status: &done}, t0); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("not in list: %v", err)
+		t.Fatalf("not in library: %v", err)
 	}
 
 	removed, err := s.DeleteEntry(ctx, u.ID, id, time.Now())
@@ -295,7 +295,7 @@ func TestNormalizeSearch(t *testing.T) {
 	}
 }
 
-// A user's entries go with the user; a work that is in someone's list can't be removed from the catalog.
+// A user's entries go with the user; a work that is in someone's library can't be removed from the catalog.
 func TestEntriesAndTheirOwners(t *testing.T) {
 	s, u, saved := seedCatalog(t)
 	ctx := context.Background()
@@ -303,13 +303,13 @@ func TestEntriesAndTheirOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM titles WHERE id = ?`, saved[0].ID); err == nil {
-		t.Fatal("a work in a list must not be deleted")
+		t.Fatal("a work in a library must not be deleted")
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM list_entries`).Scan(&n); err != nil || n != 0 {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM library_entries`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("entries left after their user was deleted: %d %v", n, err)
 	}
 	// Now nobody lists it, and its texts go with it.
@@ -504,9 +504,9 @@ func TestAPlannedEntryHasNoRating(t *testing.T) {
 	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, now); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	// Not in the list at all is still ErrNotFound.
+	// Not in the library at all is still ErrNotFound.
 	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("not in the list: %v", err)
+		t.Fatalf("not in the library: %v", err)
 	}
 	// Putting back a planned entry with a rating is refused too.
 	if _, err := s.PutEntry(ctx, Entry{UserID: u.ID, TitleID: saved[2].ID, Status: StatusPlanning, Rating: intp(10), AddedAt: now, UpdatedAt: now}); !errors.Is(err, ErrRatingNotAllowed) {

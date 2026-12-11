@@ -3,7 +3,7 @@ package io.github.selfhostery.framepage.ui.sync
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.selfhostery.framepage.R
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.ApiClient
@@ -99,7 +99,7 @@ class SyncViewModel(
     private val network: NetworkMonitor,
     private val language: AppLanguage,
     private val messages: Messages,
-    private val listChanges: ListChanges,
+    private val libraryChanges: LibraryChanges,
     private val bell: BellModel,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SyncState())
@@ -117,7 +117,7 @@ class SyncViewModel(
         loadServers()
         // A change of the list made elsewhere (a suggestion answered on a title's page opened from a row): read again.
         viewModelScope.launch {
-            listChanges.changes.collect { if (!_state.value.answering && !ownChange) reread() else ownChange = false }
+            libraryChanges.changes.collect { if (!_state.value.answering && !ownChange) reread() else ownChange = false }
         }
         // After signing in again (the session had ended) the list is read anew.
         viewModelScope.launch {
@@ -232,7 +232,7 @@ class SyncViewModel(
 
     fun cancelDeclineAll() = _state.update { it.copy(confirmDeclineAll = false) }
 
-    /** The ticked rows, the list's changes before the ratings: a rating may need its title in the list. */
+    /** The ticked rows, the list's changes before the ratings: a rating may need its title in the library. */
     private fun refs(): List<SuggestionRef> =
         _state.value.picked.entries.sortedBy { if (it.value.group == "rating") 1 else 0 }.map { SuggestionRef(it.key, it.value.version) }
 
@@ -342,7 +342,7 @@ class SyncViewModel(
                     // The lists and the pages underneath follow what was accepted; the bell its count.
                     if (r.added + r.changed + r.rated > 0) {
                         ownChange = true
-                        listChanges.changedOnServer()
+                        libraryChanges.changedOnServer()
                     } else {
                         bell.refresh()
                     }
@@ -356,7 +356,7 @@ class SyncViewModel(
                         // Some requests were applied: the list, the screens underneath and the bell follow.
                         _state.update { it.copy(answering = false) }
                         ownChange = true
-                        listChanges.changedOnServer()
+                        libraryChanges.changedOnServer()
                         reread()
                     }
                     if (refused != ApiFailure.SessionExpired) {

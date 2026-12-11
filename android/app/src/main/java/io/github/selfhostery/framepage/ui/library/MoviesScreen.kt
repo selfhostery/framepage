@@ -76,7 +76,7 @@ import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ListCounts
 import io.github.selfhostery.framepage.data.api.MovieList
-import io.github.selfhostery.framepage.data.api.MovieListItem
+import io.github.selfhostery.framepage.data.api.MovieLibraryItem
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.MessageState
@@ -96,8 +96,8 @@ fun MoviesScreen(vm: MoviesViewModel) {
     ListScreen(
         vm = vm,
         emptyIcon = Icons.Outlined.Movie,
-        emptyTitle = R.string.list_empty_title,
-        emptyText = R.string.list_empty_text,
+        emptyTitle = R.string.library_empty_title,
+        emptyText = R.string.library_empty_text,
     ) { state, list, onSheet -> MovieGrid(state, list, onSheet, vm) }
 }
 
@@ -183,7 +183,7 @@ private fun MovieGrid(state: MoviesState, list: MovieList, onSheet: (FilterSheet
 }
 
 @Composable
-private fun MovieCard(movie: MovieListItem, onClick: () -> Unit) {
+private fun MovieCard(movie: MovieLibraryItem, onClick: () -> Unit) {
     val status = statusLabel(movie.entry.status)
     val rating = movie.entry.rating?.let(::formatRating)
     val description = buildList {
@@ -237,7 +237,7 @@ private fun MovieCard(movie: MovieListItem, onClick: () -> Unit) {
 private fun stringResourceText(id: Int, vararg args: Any): String = stringResource(id, *args)
 
 @Composable
-private fun Poster(movie: MovieListItem) = PosterImage(movie.posterPath, movie.title)
+private fun Poster(movie: MovieLibraryItem) = PosterImage(movie.posterPath, movie.title)
 
 @Composable
 fun StatusPill(status: String) {

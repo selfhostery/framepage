@@ -1,7 +1,7 @@
 package io.github.selfhostery.framepage.ui.series
 
-import io.github.selfhostery.framepage.data.ListChange
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChange
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.Entry
@@ -27,10 +27,10 @@ class SeriesViewModel(
     network: NetworkMonitor,
     language: AppLanguage,
     messages: Messages,
-    listChanges: ListChanges,
+    libraryChanges: LibraryChanges,
     appScope: CoroutineScope,
     private val marks: EpisodeMarks,
-) : TitlePageViewModel<Series>(id, api, session, network, language, messages, listChanges, appScope) {
+) : TitlePageViewModel<Series>(id, api, session, network, language, messages, libraryChanges, appScope) {
     private val _marking = MutableStateFlow(false)
 
     /** The next episode is being marked: its button waits for the answer. */
@@ -49,8 +49,8 @@ class SeriesViewModel(
     override fun nameOf(title: Series): String = title.title
 
     /** Marks of episodes change the progress and the seasons as well: the page is read again. */
-    override fun onListChange(change: ListChange) {
-        super.onListChange(change)
+    override fun onLibraryChange(change: LibraryChange) {
+        super.onLibraryChange(change)
         load(quiet = true)
     }
 

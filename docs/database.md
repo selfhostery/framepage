@@ -10,7 +10,7 @@ erDiagram
     users ||--|{ user_tracked_types : "tracks"
     users ||--o{ access_tokens : "creates"
     users ||--o| password_resets : "may reset with"
-    users ||--o{ list_entries : "keeps in a list"
+    users ||--o{ library_entries : "keeps in the library"
     users ||--o{ media_accounts : "links"
     media_accounts ||--o{ media_server_access : "opens"
     media_servers ||--o{ media_server_access : "is opened by"
@@ -24,8 +24,8 @@ erDiagram
     media_items ||--o{ media_item_states : "done with"
     users ||--o{ watch_events : "watched"
     media_servers |o--o{ watch_events : "played on"
-    users ||--o{ list_removals : "removed"
-    titles ||--o{ list_removals : "was removed"
+    users ||--o{ library_removals : "removed"
+    titles ||--o{ library_removals : "was removed"
     users ||--o{ media_suggestions : "decides"
     titles ||--o{ media_suggestions : "is suggested"
     media_servers |o--o{ media_suggestions : "suggested from"
@@ -34,7 +34,7 @@ erDiagram
     users ||--o{ episode_watches : "watched"
     episodes ||--o{ episode_watches : "is watched in"
     titles ||--o{ poster_choices : "has own posters"
-    titles ||--o{ list_entries : "is listed in"
+    titles ||--o{ library_entries : "is in the library of"
     titles ||--o{ title_texts : "has texts in"
     titles ||--|{ title_categories : "is of categories"
     titles ||--|| titles_fts : "is searched by"
@@ -258,7 +258,7 @@ erDiagram
         TEXT lang PK "ru | en"
         TEXT character
     }
-    list_entries {
+    library_entries {
         INTEGER user_id PK, FK
         INTEGER title_id PK, FK
         TEXT status "planning | watching | paused | completed | dropped"
@@ -370,10 +370,10 @@ erDiagram
         REAL rating "0-10, NULL = none"
         TEXT rated_at
         TEXT checked_at
-        TEXT list_event_at "NULL = nothing new"
+        TEXT library_event_at "NULL = nothing new"
         TEXT rating_event_at "NULL = nothing new"
     }
-    list_removals {
+    library_removals {
         INTEGER user_id PK, FK
         INTEGER title_id PK, FK
         TEXT removed_at
@@ -382,7 +382,7 @@ erDiagram
         INTEGER id PK
         INTEGER user_id FK
         INTEGER title_id FK
-        TEXT kind "list | rating"
+        TEXT kind "library | rating"
         TEXT proposal "JSON"
         INTEGER server_id FK "NULL = unknown or gone"
         TEXT event_at
@@ -430,7 +430,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of list entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a list entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's list waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the list (`list_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a library entry links one user to one work. A user may link media server accounts (`media_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -473,7 +473,7 @@ Example rows:
 
 ### `user_tracked_types` — the types each user tracks
 
-Added in `0031_tracked_types.sql` (GLOSSARY.md, *Tracked types*). A row per type of titles the user tracks; a type without a row is turned off for that user: the server leaves it out of their searches (`type=all`), refuses their list and search of it and any change to their list entries of it (`not_allowed`), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
+Added in `0031_tracked_types.sql` (GLOSSARY.md, *Tracked types*). A row per type of titles the user tracks; a type without a row is turned off for that user: the server leaves it out of their searches (`type=all`), refuses their library and search of it and any change to their library entries of it (`not_allowed`), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
 
 A new account gets `movie` and `series` from the trigger `users_track_default` (`AFTER INSERT ON users`), whichever way it is made; a type added to the `CHECK` later is not in the trigger, so it starts turned off for everyone. The accounts that existed before `0031` got both types and `tracked_types_chosen` = 1.
 
@@ -559,7 +559,7 @@ Example row:
 
 ### `titles` — the shared catalog
 
-Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it in their list; nobody can tell who added what. A row is a movie or, since `0017`, a TV series (`type`); books and the rest will use the same table. For a series the movie columns mean: `original_title` its original name, `release_date` and `year` the first episode's, `runtime` the usual episode length, `countries` the countries it comes from, `companies` the production companies, `releases` the age ratings by country (`{"US": {"certification": "TV-MA"}}`, no dates); `budget`, `revenue` and the franchise stay `NULL`. A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while someone lists it.
+Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it in their library; nobody can tell who added what. A row is a movie or, since `0017`, a TV series (`type`); books and the rest will use the same table. For a series the movie columns mean: `original_title` its original name, `release_date` and `year` the first episode's, `runtime` the usual episode length, `countries` the countries it comes from, `companies` the production companies, `releases` the age ratings by country (`{"US": {"certification": "TV-MA"}}`, no dates); `budget`, `revenue` and the franchise stay `NULL`. A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while someone lists it.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -835,7 +835,7 @@ Example rows:
 
 ### `person_filmography` — a person's movies
 
-Added in `0012_person_filmography.sql`. One row per person and language: the movies TMDB lists for the person (as actor and as crew), taken **once**, when their page is first opened (the import: `/person/{id}?append_to_response=movie_credits`, which also fills the person's details, `details_at` and `person_texts`; see [People](people.md)). It is a **snapshot** and not rows of `credits`, because it lists movies that may not be in the catalog. Opening a person's page afterwards reads this table and never TMDB; which of the movies are on the user's list is looked up at read time. Deleting a person deletes it.
+Added in `0012_person_filmography.sql`. One row per person and language: the movies TMDB lists for the person (as actor and as crew), taken **once**, when their page is first opened (the import: `/person/{id}?append_to_response=movie_credits`, which also fills the person's details, `details_at` and `person_texts`; see [People](people.md)). It is a **snapshot** and not rows of `credits`, because it lists movies that may not be in the catalog. Opening a person's page afterwards reads this table and never TMDB; which of the movies are in the user's library is looked up at read time. Deleting a person deletes it.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -871,7 +871,7 @@ Example row:
 
 ### `franchise_texts` — a franchise's name and movies per language
 
-Added in `0014_franchises.sql`. One row per franchise and language: the name and overview TMDB writes in that language, and the list of its movies. The movies are a **snapshot** (JSON) and not rows of `titles`, because a franchise lists movies that may not be in the catalog (like `person_filmography`). Which of them are in the catalog and on the user's list is looked up when the page is read. Deleting a franchise deletes its texts.
+Added in `0014_franchises.sql`. One row per franchise and language: the name and overview TMDB writes in that language, and the list of its movies. The movies are a **snapshot** (JSON) and not rows of `titles`, because a franchise lists movies that may not be in the catalog (like `person_filmography`). Which of them are in the catalog and in the user's library is looked up when the page is read. Deleting a franchise deletes its texts.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -932,22 +932,22 @@ Example rows:
 | 1 | `en` | `Example Character` |
 | 1 | `ru` | `Пример Персонажа` |
 
-### `list_entries` — users' lists
+### `library_entries` — users' libraries
 
-Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `rating` column) and in `0018_series_progress.sql` (the series' statuses). A user's own list: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
+Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `rating` column) and in `0018_series_progress.sql` (the series' statuses). A user's own library: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose list; deleting the account deletes its list |
-| `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the work; a work that is in somebody's list can't be deleted from the catalog |
-| `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a work stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie `planning`, `watching`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the list as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended or canceled series becomes `completed` once every known regular episode (Specials don't count) has aired and is watched |
+| `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose library; deleting the account deletes its library |
+| `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the work; a work that is in somebody's library can't be deleted from the catalog |
+| `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a work stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie `planning`, `watching`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the library as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended or canceled series becomes `completed` once every known regular episode (Specials don't count) has aired and is watched |
 | `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Before `0006` it held whole points 1 to 10; that migration doubled them. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page. **Always `NULL` while `status` is `planning`**: the app refuses a rating for a planned work and clears it when an entry moves to `planning` (`0009` cleared the ratings planned entries had) |
-| `added_at` | TEXT | not null | when it was added; My list shows the newest first |
+| `added_at` | TEXT | not null | when it was added; My movies and My series show the newest first |
 | `updated_at` | TEXT | not null | when the entry last changed |
 
-Removing a work from the list deletes the row; the work stays in the catalog. "Undo" writes the row back with its original `added_at`.
+Removing a work from the library deletes the row; the work stays in the catalog. "Undo" writes the row back with its original `added_at`.
 
-Index `list_entries_user_added` on (`user_id`, `added_at` descending) — a user's list, newest first. Adding a work that is already in the list changes nothing.
+Index `library_entries_user_added` on (`user_id`, `added_at` descending) — a user's library, newest first. Adding a work that is already in the library changes nothing.
 
 Example row:
 
@@ -958,7 +958,7 @@ Example row:
 
 ### `episode_watches` — the episodes a user watched
 
-Added in `0018_series_progress.sql`. One row per user and watched episode. **Private** like `list_entries`. A user's progress in a series and what is up next are computed from it, counting regular episodes only (not Specials); the watched count of each season, Specials (season 0) included, too. The rows stay when the series is removed from the list, so "Undo" and marking again bring the progress back; deleting the account or the episode deletes them.
+Added in `0018_series_progress.sql`. One row per user and watched episode. **Private** like `library_entries`. A user's progress in a series and what is up next are computed from it, counting regular episodes only (not Specials); the watched count of each season, Specials (season 0) included, too. The rows stay when the series is removed from the list, so "Undo" and marking again bring the progress back; deleting the account or the episode deletes them.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -984,7 +984,7 @@ Added in `0007_poster_choices.sql`. A user's own poster for a work, **separately
 | `poster_path` | TEXT | not null | the TMDB image path, e.g. `/abc.jpg` (one file name; the API refuses anything else) |
 | `updated_at` | TEXT | not null | when it was chosen |
 
-The row is **not tied to `list_entries`**: removing a work from the list keeps the choice, so "Undo" (and adding the work again) brings the poster back. The choice is **applied only while the work is in the user's list**, in one place (`Store.ApplyPosterChoices`) for the list, search, the details and adding. Choosing the default poster (or going back to it) deletes the row, so a row always means "a poster of my own".
+The row is **not tied to `library_entries`**: removing a work from the library keeps the choice, so "Undo" (and adding the work again) brings the poster back. The choice is **applied only while the work is in the user's library**, in one place (`Store.ApplyPosterChoices`) for the list, search, the details and adding. Choosing the default poster (or going back to it) deletes the row, so a row always means "a poster of my own".
 
 Example rows:
 
@@ -1085,7 +1085,7 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | `full_checked_at` | TEXT | | when the daily check last read the server with this account (everything again from the beginning, not from the cursors); it is due a day after, so each account's checks keep their own time of day. `NULL` = not yet: the next poll does it. Added in `0029_daily_check.sql` |
 | `error_since` | TEXT | | since when `error` has its value (kept while the same error stays, started again when it changes; `NULL` with none): a server that can't be reached for more than a day goes to the bell (`notifications.kind` `server_down`). Added in `0029_daily_check.sql`; the rows that had an error got their `checked_at` |
 
-Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the list while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
+Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the library while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
 Index `media_server_access_account` on `account_id`.
 
@@ -1175,7 +1175,7 @@ Example rows:
 
 ### `media_item_states` — what an account did with an item
 
-Added in `0026_watch_history.sql`. One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the list. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches of a page: the states of the stored items in one transaction; an item the poll meets before the library scan saw it (in the state or in the history) is then stored in `media_items` (an episode with its show), and its state in another transaction. An item whose library isn't stored yet waits: the cursor stays at its time, so the next poll reads it again from there. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
+Added in `0026_watch_history.sql`. One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the library. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches of a page: the states of the stored items in one transaction; an item the poll meets before the library scan saw it (in the state or in the history) is then stored in `media_items` (an episode with its show), and its state in another transaction. An item whose library isn't stored yet waits: the cursor stays at its time, so the next poll reads it again from there. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1188,7 +1188,7 @@ Added in `0026_watch_history.sql`. One account's state of one item, as the serve
 | `rating` | REAL | | the account's rating, 0 to 10, halves kept; `NULL` when none |
 | `rated_at` | TEXT | | when it was rated |
 | `checked_at` | TEXT | not null | when the server last said it |
-| `list_event_at` | TEXT | | something new for the suggestions of the list (added in `0027_media_suggestions.sql`): a play, a start or a mark (`last_viewed_at` moved on, `view_count` grew, a progress began) of a movie or an episode, at its time; `NULL` when nothing waits. Marking unwatched is no event |
+| `library_event_at` | TEXT | | something new for the suggestions of the library (added in `0027_media_suggestions.sql`): a play, a start or a mark (`last_viewed_at` moved on, `view_count` grew, a progress began) of a movie or an episode, at its time; `NULL` when nothing waits. Marking unwatched is no event |
 | `rating_event_at` | TEXT | | something new for the rating suggestions: a movie's or a show's rating set, changed (at `rated_at`) or removed (when Framepage saw it: a removal has no time of its own); `NULL` when nothing waits |
 
 The two event columns are set by the poll in the same writes (a newer event keeps the later time) and cleared, each only if it is still the value read, once `catalog.Service` made the title's suggestions. They stay while the item (an episode: its show) is not matched, while the title can't be imported into the catalog yet (no TMDB key, TMDB down), and, for a rating, while the user's status allows none (it waits for one). When the migration ran, the states read before got them (their `last_viewed_at` and `rated_at`).
@@ -1199,7 +1199,7 @@ Indexes: `media_item_states_item` on `item_id`; `media_item_states_to_check` on 
 
 Example rows:
 
-| account_id | item_id | view_count | last_viewed_at | view_offset | duration | rating | rated_at | checked_at | list_event_at | rating_event_at |
+| account_id | item_id | view_count | last_viewed_at | view_offset | duration | rating | rated_at | checked_at | library_event_at | rating_event_at |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 5 | 3 | `2026-12-05T22:10:00.000Z` | 4260000 | 10140000 | 9 | `2026-03-02T21:40:00.000Z` | `2026-12-08T21:00:01.000Z` | `NULL` | `NULL` |
 | 1 | 12 | 1 | `2026-12-02T20:15:00.000Z` | 0 | 3480000 | `NULL` | `NULL` | `2026-12-08T21:00:01.000Z` | `2026-12-02T20:15:00.000Z` | `NULL` |
@@ -1240,9 +1240,9 @@ Example rows:
 | 1 | 1 | `movie` | 157336 | `NULL` | `NULL` | `NULL` | `2025-03-12T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `5` | 2 | `h:41` |
 | 2 | 1 | `series` | 1396 | 62085 | 1 | 1 | `2026-12-02T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `12` | 1 | `rk:12:1` |
 
-### `list_removals` — titles a user removed from their list
+### `library_removals` — titles a user removed from their library
 
-Added in `0027_media_suggestions.sql`. One row per user and title they removed from their list, with when (the newest removal). **Private.** A play in Plex newer than the removal suggests adding the title again; older plays never bring it back ([media-servers.md](media-servers.md#sync-rules)). Written with the removal in one transaction; deleted by Undo, by adding the title again (also by ticking an episode, which adds a series, and by accepting a suggestion that adds it). Goes with the user and the title.
+Added in `0027_media_suggestions.sql`. One row per user and title they removed from their library, with when (the newest removal). **Private.** A play in Plex newer than the removal suggests adding the title again; older plays never bring it back ([media-servers.md](media-servers.md#sync-rules)). Written with the removal in one transaction; deleted by Undo, by adding the title again (also by ticking an episode, which adds a series, and by accepting a suggestion that adds it). Goes with the user and the title.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1258,20 +1258,20 @@ Example row:
 
 ### `media_suggestions` — what Plex would change
 
-Added in `0027_media_suggestions.sql`. One change a media server suggests for one title in the catalog: Plex never changes a list by itself, the user accepts or declines ([media-servers.md](media-servers.md#sync-rules)). **Private.** `catalog.Service` makes them from what the poll found new (`media_item_states.list_event_at`, `rating_event_at`), importing a title the catalog lacks first, in the background:
+Added in `0027_media_suggestions.sql`. One change a media server suggests for one title in the catalog: Plex never changes a library by itself, the user accepts or declines ([media-servers.md](media-servers.md#sync-rules)). **Private.** `catalog.Service` makes them from what the poll found new (`media_item_states.library_event_at`, `rating_event_at`), importing a title the catalog lacks first, in the background:
 
-- **`list`:** a movie started → *Watching*, finished (Plex's own threshold, `view_count` > 0 or a play in `watch_events`) → *Watched*; a series' episodes watched → tick them, with the status the series' rules give (ticking moves *Plan to watch*, *Paused* and *Dropped* to *Watching*; an ended series with every aired regular episode ticked becomes *Watched*); an episode only started → *Watching*, nothing ticked. A title not in the list is added; one removed is added again only for a play newer than the removal. **Never backwards:** nothing goes from *Watched* to *Watching*, nothing is unticked. A user's other value (*Dropped*, *Paused*) is not hidden: the suggestion shows both.
-- **`rating`:** the Plex rating shown (the newest over all servers) when it differs from the user's: copy, change or remove (`null`). It needs a status that allows a rating — the user's, or the one the open `list` suggestion brings; until then it waits (its event stays in `media_item_states`).
+- **`library`:** a movie started → *Watching*, finished (Plex's own threshold, `view_count` > 0 or a play in `watch_events`) → *Watched*; a series' episodes watched → tick them, with the status the series' rules give (ticking moves *Plan to watch*, *Paused* and *Dropped* to *Watching*; an ended series with every aired regular episode ticked becomes *Watched*); an episode only started → *Watching*, nothing ticked. A title not in the library is added; one removed is added again only for a play newer than the removal. **Never backwards:** nothing goes from *Watched* to *Watching*, nothing is unticked. A user's other value (*Dropped*, *Paused*) is not hidden: the suggestion shows both.
+- **`rating`:** the Plex rating shown (the newest over all servers) when it differs from the user's: copy, change or remove (`null`). It needs a status that allows a rating — the user's, or the one the open `library` suggestion brings; until then it waits (its event stays in `media_item_states`).
 
-**At most one open row per user, title and kind:** a new event updates it (the episodes of a *Dropped* series are one row) and raises `version` when the proposal changes; a proposal that is done or would go backwards now (the user changed the list by hand, removed the title) deletes the open row. **Declined stays declined:** a new row opens only for an event newer than the newest decided row's `event_at` (for a rating, not for the same value rated no later). Accepting applies the proposal in one transaction (`Store.ApplySuggestions`: ticks, the status — a finished title never goes back to *Watching* — or the rating, list rows first) and marks the row `accepted`; an answer to another `version` is not applied. Suggestions don't expire. Goes with the user and the title; the server is kept as `NULL` when it is gone.
+**At most one open row per user, title and kind:** a new event updates it (the episodes of a *Dropped* series are one row) and raises `version` when the proposal changes; a proposal that is done or would go backwards now (the user changed the library by hand, removed the title) deletes the open row. **Declined stays declined:** a new row opens only for an event newer than the newest decided row's `event_at` (for a rating, not for the same value rated no later). Accepting applies the proposal in one transaction (`Store.ApplySuggestions`: ticks, the status — a finished title never goes back to *Watching* — or the rating, library rows first) and marks the row `accepted`; an answer to another `version` is not applied. Suggestions don't expire. Goes with the user and the title; the server is kept as `NULL` when it is gone.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key, `AUTOINCREMENT` | used in the API; never given again, so a late answer to a suggestion that went can't reach a newer one |
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
 | `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | |
-| `kind` | TEXT | not null, `list` \| `rating` | |
-| `proposal` | TEXT | not null, valid JSON | `list`: `{"status": "watching", "episodes": [episode ids]}`; `rating`: `{"rating": 14}` (half points, 1 to 20) or `{"rating": null}` (remove) |
+| `kind` | TEXT | not null, `library` \| `rating` | |
+| `proposal` | TEXT | not null, valid JSON | `library`: `{"status": "watching", "episodes": [episode ids]}`; `rating`: `{"rating": 14}` (half points, 1 to 20) or `{"rating": null}` (remove) |
 | `server_id` | INTEGER | → `media_servers.id`, `ON DELETE SET NULL` | where the newest event behind it happened |
 | `event_at` | TEXT | not null | the newest event behind it (a play, a mark, a rating; a removal: when it was seen) |
 | `version` | INTEGER | not null, default 1 | grows when the proposal changes |
@@ -1285,7 +1285,7 @@ Example rows:
 
 | id | user_id | title_id | kind | proposal | server_id | event_at | version | state | created_at | updated_at | decided_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | 7 | `list` | `{"status":"watching","episodes":[41,42,43]}` | 3 | `2026-12-03T21:00:00.000Z` | 3 | `open` | `2026-12-01T21:00:04.000Z` | `2026-12-03T21:05:02.000Z` | `NULL` |
+| 1 | 1 | 7 | `library` | `{"status":"watching","episodes":[41,42,43]}` | 3 | `2026-12-03T21:00:00.000Z` | 3 | `open` | `2026-12-01T21:00:04.000Z` | `2026-12-03T21:05:02.000Z` | `NULL` |
 | 2 | 1 | 2 | `rating` | `{"rating":18}` | 3 | `2026-03-02T21:40:00.000Z` | 1 | `declined` | `2026-12-01T21:00:04.000Z` | `2026-12-02T08:10:00.000Z` | `2026-12-02T08:10:00.000Z` |
 
 ### `notifications` — other things waiting in the bell
@@ -1396,3 +1396,4 @@ Example rows on a fresh database:
 | `0030_device_sessions.sql` | `sessions.device` (the device an app signed in on) |
 | `0031_tracked_types.sql` | `user_tracked_types` with the trigger `users_track_default` (a new account tracks movies and series), `users.tracked_types_chosen`; the accounts that existed track both types and are not asked |
 | `0032_title_categories.sql` | `title_kinds` becomes `title_categories` (its column `kind` → `category`, its index `title_categories_category`) and `titles.kinds_set_at` becomes `categories_set_at`: kinds are called categories now; the data stays |
+| `0033_library.sql` | the list becomes the library: `list_entries` → `library_entries` (and its index `library_entries_user_added`), `list_removals` → `library_removals`, `media_item_states.list_event_at` → `library_event_at`; `media_suggestions` is rebuilt (ids kept) so its `kind` is `library` instead of `list`; the data stays |

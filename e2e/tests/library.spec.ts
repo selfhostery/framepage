@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { movieId, type AccountKey } from './env'
 import { signInAs } from './fixtures'
 
-// "My list": status filter with counts, sorting, and the choice kept in the URL.
+// "My movies": status filter with counts, sorting, and the choice kept in the URL.
 // A list belongs to its account, and tests run in parallel, so every test signs
 // in as an account of its own (ACCOUNT_KEYS in env.ts) and adds the same five
 // movies (see seed).
@@ -22,10 +22,10 @@ async function seed(page: Page, key: AccountKey) {
     [496243, 'planning', null],
   ]
   for (const [tmdbId, status, rating] of movies) {
-    const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status: 'planning' } })
+    const added = await page.request.post('/api/library?lang=en', { data: { id: movieId(tmdbId), status: 'planning' } })
     expect(added.status()).toBe(201)
     const { id } = (await added.json()) as { id: string }
-    const patch = await page.request.patch(`/api/list/${id}`, { data: { status, rating } })
+    const patch = await page.request.patch(`/api/library/${id}`, { data: { status, rating } })
     expect(patch.status()).toBe(200)
   }
 }
@@ -34,7 +34,7 @@ const NEWEST = ['Parasite', 'Spirited Away', 'Arrival', 'Inception', 'Interstell
 
 const filters = (page: Page) => page.getByRole('group', { name: /^(Filter by status|Фильтр по статусу)$/ })
 const sortSelect = (page: Page) => page.getByRole('combobox', { name: /^(Sort|Сортировка)$/ })
-const cards = (page: Page) => page.getByRole('list', { name: /^(My list|Мой список)$/ }).getByRole('listitem')
+const cards = (page: Page) => page.getByRole('list', { name: /^(My movies|Мои фильмы)$/ }).getByRole('listitem')
 
 /** The cards on the page, in order; each one starts with its title. */
 const titles = (page: Page) => ({
@@ -44,7 +44,7 @@ const titles = (page: Page) => ({
 })
 
 test('shows the filter buttons with counts and the total', async ({ page }) => {
-  await seed(page, 'listCounts')
+  await seed(page, 'libraryCounts')
   await page.goto('/movies')
 
   await expect(page.getByText('Movies: 5')).toBeVisible()
@@ -57,7 +57,7 @@ test('shows the filter buttons with counts and the total', async ({ page }) => {
 })
 
 test('filters by status, counts stay the same, URL follows', async ({ page }) => {
-  await seed(page, 'listFilter')
+  await seed(page, 'libraryFilter')
   await page.goto('/movies')
 
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
@@ -80,7 +80,7 @@ test('filters by status, counts stay the same, URL follows', async ({ page }) =>
 })
 
 test('sorts: by title, year and my rating', async ({ page }) => {
-  await seed(page, 'listSorts')
+  await seed(page, 'librarySorts')
   await page.goto('/movies')
 
   await sortSelect(page).selectOption({ label: 'By title' })
@@ -102,7 +102,7 @@ test('sorts: by title, year and my rating', async ({ page }) => {
 })
 
 test('filter and sort work together and the URL holds both', async ({ page }) => {
-  await seed(page, 'listBoth')
+  await seed(page, 'libraryBoth')
   await page.goto('/movies')
   await filters(page).getByRole('button', { name: /^Plan to watch/ }).click()
   await sortSelect(page).selectOption('title')
@@ -111,7 +111,7 @@ test('filter and sort work together and the URL holds both', async ({ page }) =>
 })
 
 test('reload and a direct link keep the choice', async ({ page }) => {
-  await seed(page, 'listReload')
+  await seed(page, 'libraryReload')
   await page.goto('/movies?status=completed&sort=title')
   await titles(page).toHaveText(['Inception', 'Interstellar'])
   await expect(sortSelect(page)).toHaveValue('title')
@@ -129,7 +129,7 @@ test('reload and a direct link keep the choice', async ({ page }) => {
 })
 
 test('Back returns to the previous filter', async ({ page }) => {
-  await seed(page, 'listBack')
+  await seed(page, 'libraryBack')
   await page.goto('/movies')
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
   await filters(page).getByRole('button', { name: /^Dropped/ }).click()
@@ -147,8 +147,8 @@ test('Back returns to the previous filter', async ({ page }) => {
 })
 
 test('a filter with no movies says so and keeps the filters', async ({ page }) => {
-  await signInAs(page, 'listNothing')
-  const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })
+  await signInAs(page, 'libraryNothing')
+  const added = await page.request.post('/api/library?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status()).toBe(201)
   await page.goto('/movies')
   await expect(filters(page).getByRole('button')).toHaveText(['All1', 'Plan to watch1', 'Watching0', 'Watched0', 'Dropped0'])
@@ -165,15 +165,15 @@ test('a filter with no movies says so and keeps the filters', async ({ page }) =
 })
 
 test('an empty list has no filters or sorting', async ({ page }) => {
-  await signInAs(page, 'listEmpty')
+  await signInAs(page, 'libraryEmpty')
   await page.goto('/movies')
-  await expect(page.getByRole('heading', { name: 'Your list is empty' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible()
   await expect(filters(page)).toHaveCount(0)
   await expect(sortSelect(page)).toHaveCount(0)
 })
 
 test('changing a movie updates the counts and the filtered list', async ({ page }) => {
-  await seed(page, 'listChange')
+  await seed(page, 'libraryChange')
   await page.goto('/movies?status=dropped')
   await titles(page).toHaveText(['Spirited Away'])
 
@@ -192,8 +192,8 @@ test('changing a movie updates the counts and the filtered list', async ({ page 
 })
 
 test('a movie set to Watching shows under the Watching filter, and can be taken off it', async ({ page }) => {
-  await signInAs(page, 'listWatching')
-  const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })
+  await signInAs(page, 'libraryWatching')
+  const added = await page.request.post('/api/library?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status()).toBe(201)
   await page.goto(`/movies/${movieId(157336)}`)
   const mine = page.getByRole('region', { name: 'Mine' })
@@ -220,7 +220,7 @@ test('a movie set to Watching shows under the Watching filter, and can be taken 
 })
 
 test('in Russian: labels and title order', async ({ page }) => {
-  await seed(page, 'listRussian')
+  await seed(page, 'libraryRussian')
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
   await page.goto('/movies')
 
@@ -242,7 +242,7 @@ test('in Russian: labels and title order', async ({ page }) => {
 })
 
 test('on a narrow phone screen the controls wrap without page scroll', async ({ page }) => {
-  await seed(page, 'listNarrow')
+  await seed(page, 'libraryNarrow')
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/movies')
   await expect(filters(page)).toBeVisible()
@@ -251,20 +251,20 @@ test('on a narrow phone screen the controls wrap without page scroll', async ({ 
 })
 
 test('while a new filter loads, the old selection is not shown under it', async ({ page }) => {
-  await seed(page, 'listLoading')
+  await seed(page, 'libraryLoading')
   await page.goto('/movies')
   await expect(cards(page)).toHaveCount(5)
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/list?*status=completed*', async (route) => {
+  await page.route('**/api/library?*status=completed*', async (route) => {
     await gate
     await route.continue()
   })
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
   await expect(page.getByText('Loading…')).toBeVisible()
-  await expect(page.getByRole('list', { name: 'My list' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'My movies' })).toHaveCount(0)
   release()
   await expect(page.getByText('Loading…')).toHaveCount(0)
-  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'My movies' })).toBeVisible()
 })
 

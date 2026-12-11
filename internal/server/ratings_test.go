@@ -112,7 +112,7 @@ func TestRatingsFetchedAfterTheKeyIsSaved(t *testing.T) {
 	}
 }
 
-func TestSearchAndListDoNotCarryRatings(t *testing.T) {
+func TestSearchAndLibraryDoNotCarryRatings(t *testing.T) {
 	_, _, user := movieEnv(t)
 	detailJSON(t, user, 157336)
 	resp := user.do(t, http.MethodGet, "/api/search?q=interstellar", nil)

@@ -25,8 +25,8 @@ func (s *server) writePosterError(w http.ResponseWriter, r *http.Request, err er
 	}
 }
 
-// GET /api/list/{id}/posters?lang=ru|en (see langOf) → the posters TMDB has in that
-// language for a movie in my list: {"posters": [{path, width, height}],
+// GET /api/library/{id}/posters?lang=ru|en (see langOf) → the posters TMDB has in that
+// language for a movie in my library: {"posters": [{path, width, height}],
 // "defaultPath", "currentPath", "imageBaseUrl"}. Asks TMDB, so the web UI
 // calls it only when the picker opens.
 func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +55,7 @@ func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
 		"imageBaseUrl": s.Config.TMDBImageURL})
 }
 
-// PUT /api/list/{id}/poster?lang=ru|en (see langOf) {"path": "/x.jpg" | null} →
+// PUT /api/library/{id}/poster?lang=ru|en (see langOf) {"path": "/x.jpg" | null} →
 // {"posterPath", "posterCustom", "previous"}. My own poster for that language; null (or
 // the default poster) goes back to the default. "path" must be sent: leaving it
 // out is 422 `required`, not a silent clear. "previous" is the own poster this

@@ -61,8 +61,8 @@ import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.ApiFailure
-import io.github.selfhostery.framepage.data.api.MovieListItem
-import io.github.selfhostery.framepage.data.api.SeriesListItem
+import io.github.selfhostery.framepage.data.api.MovieLibraryItem
+import io.github.selfhostery.framepage.data.api.SeriesLibraryItem
 import io.github.selfhostery.framepage.data.api.User
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.ErrorState
@@ -80,7 +80,7 @@ import io.github.selfhostery.framepage.ui.title.PlexProgress
 /**
  * Home: Continue watching (the movies and the series the user is watching,
  * the last action first, each type's block as soon as it comes). A new user
- * gets a welcome with the first steps; a user with a list but nothing in
+ * gets a welcome with the first steps; a user with a library but nothing in
  * progress, a short note with the way to the Library.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,12 +124,12 @@ private fun ContinueWatching(state: HomeState, vm: HomeViewModel) {
             )
         }
         state.movies?.let { block ->
-            block("movies", R.string.nav_movies, block.list?.items, block.failure, vm::retry, { it.id }) { m: MovieListItem ->
+            block("movies", R.string.nav_movies, block.list?.items, block.failure, vm::retry, { it.id }) { m: MovieLibraryItem ->
                 MovieRow(m) { shell.openMovie(m.id) }
             }
         }
         state.series?.let { block ->
-            block("series", R.string.nav_series, block.list?.items, block.failure, vm::retry, { it.id }) { s: SeriesListItem ->
+            block("series", R.string.nav_series, block.list?.items, block.failure, vm::retry, { it.id }) { s: SeriesLibraryItem ->
                 SeriesRow(s, busy = s.id in state.marking, onOpen = { shell.openSeries(s.id) }, onTick = { vm.markNext(s) })
             }
         }
@@ -181,7 +181,7 @@ private fun BlockFailure(failure: ApiFailure, onRetry: () -> Unit) {
 
 /** A movie in progress: the poster, the title and year, and how far Plex got when it knows. */
 @Composable
-private fun MovieRow(m: MovieListItem, onOpen: () -> Unit) {
+private fun MovieRow(m: MovieLibraryItem, onOpen: () -> Unit) {
     val progress = m.serverProgress
     val description = listOfNotNull(
         m.title,
@@ -210,7 +210,7 @@ private fun MovieRow(m: MovieListItem, onOpen: () -> Unit) {
 
 /** A series in progress: the next episode with its name and the tick for it (with Undo), or "You're up to date". */
 @Composable
-private fun SeriesRow(s: SeriesListItem, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
+private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
     val p = s.progress
     val next = p.upNext
     val code = next?.let { stringResource(R.string.episode_code, it.season, it.episode) }

@@ -64,9 +64,9 @@ test('a cast card opens the person: facts, biography, links and the filmography 
     await expect(rows.nth(i)).toContainText(character)
   }
   await expect(rows.first().getByRole('link')).toHaveAttribute('href', moviePath(INTERSTELLAR))
-  // Not on the list: no status.
+  // Not in the library: no status.
   await expect(rows.first()).not.toContainText('Watched')
-  await expect(page.getByText('In your list')).toHaveCount(0)
+  await expect(page.getByText('In your library')).toHaveCount(0)
 })
 
 test('the makers card: all of the person’s jobs in groups, newest first, no date last', async ({ page }) => {
@@ -113,13 +113,13 @@ test('the full list links its rows to the people', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Cast and crew' })).toBeVisible()
 })
 
-test('the status of a movie on the list is shown, and how many of the person’s movies are', async ({ page }) => {
+test('the status of a movie in the library is shown, and how many of the person’s movies are', async ({ page }) => {
   await start(page, 'personChips')
   for (const [tmdbId, status] of [
     [INTERSTELLAR, 'completed'],
     [INCEPTION, 'planning'],
   ] as const) {
-    const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status } })
+    const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(tmdbId), status } })
     expect([200, 201]).toContain(res.status())
   }
   await page.goto(personPath(NOLAN))
@@ -134,7 +134,7 @@ test('the status of a movie on the list is shown, and how many of the person’s
   // A change on the movie page shows up here when coming back.
   await page.getByRole('link', { name: /Inception/ }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible()
-  const removed = await page.request.delete(`/api/list/${movieId(INCEPTION)}`, { headers: { 'Content-Type': 'application/json' } })
+  const removed = await page.request.delete(`/api/library/${movieId(INCEPTION)}`, { headers: { 'Content-Type': 'application/json' } })
   expect(removed.status()).toBe(200)
   await page.goBack()
   await expect(page.getByRole('definition').filter({ hasText: '1 film · 1 watched' })).toBeVisible()

@@ -365,9 +365,9 @@ test.describe('in Russian', () => {
 test('on a phone a notification sits above the bottom bar, so the bar stays usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await signInAs(page, 'navToast')
-  expect((await page.request.post('/api/list?lang=en', { data: { id: movieId(27205), status: 'planning' } })).status()).toBe(201)
+  expect((await page.request.post('/api/library?lang=en', { data: { id: movieId(27205), status: 'planning' } })).status()).toBe(201)
   await gotoMovie(page, 27205)
-  await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Remove from my list' }).click()
+  await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Remove from library' }).click()
   const toast = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'Undo' }) })
   await expect(toast).toBeVisible()
   const bar = page.getByRole('navigation', { name: 'Quick navigation' })

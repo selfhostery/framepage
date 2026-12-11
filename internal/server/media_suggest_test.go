@@ -18,8 +18,8 @@ const (
 )
 
 // Suggestions from Plex and the bell (docs/media-servers.md, "Sync rules"):
-// what Plex would change in the list comes as a suggestion, and only the
-// user's answer changes the list.
+// what Plex would change in the library comes as a suggestion, and only the
+// user's answer changes the library.
 
 type suggestionBody struct {
 	ID       int64            `json:"id"`
@@ -153,12 +153,12 @@ func TestAPlayInPlexIsASuggestionUntilAccepted(t *testing.T) {
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, played)
 	env.syncNow(t, anna)
 
-	// Nothing in her list changed; the suggestion waits.
+	// Nothing in her library changed; the suggestion waits.
 	b := movieSuggestions(t, anna, arrivalID)
 	if b.Entry != nil {
 		t.Fatalf("Plex added the movie by itself: %+v", b.Entry)
 	}
-	s := only(t, b, "list")
+	s := only(t, b, "library")
 	if s.Status != "completed" || len(s.Episodes) != 0 || s.Episodes == nil || s.Server == nil || *s.Server != "Example Home" ||
 		!sameTime(t, s.EventAt, played.Format(time.RFC3339)) || s.Version != 1 || s.Rating != nil {
 		t.Fatalf("the suggestion: %+v", s)
@@ -176,12 +176,12 @@ func TestAPlayInPlexIsASuggestionUntilAccepted(t *testing.T) {
 		t.Fatalf("Boris accepting Anna's suggestion: %+v", r)
 	}
 	if movieSuggestions(t, anna, arrivalID).Entry != nil {
-		t.Fatal("Boris' answer changed Anna's list")
+		t.Fatal("Boris' answer changed Anna's library")
 	}
 
 	// Polling again changes nothing.
 	env.poll(t)
-	if again := only(t, movieSuggestions(t, anna, arrivalID), "list"); again.ID != s.ID || again.Version != 1 {
+	if again := only(t, movieSuggestions(t, anna, arrivalID), "library"); again.ID != s.ID || again.Version != 1 {
 		t.Fatalf("after another poll: %+v", again)
 	}
 
@@ -208,7 +208,7 @@ func TestMoviesGoForwardOnlyAndTheUsersChangeTakesTheSuggestionAway(t *testing.T
 	// Started: add it as Watching.
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyTotalRecall, 0.4, at)
 	env.syncNow(t, anna)
-	s := only(t, movieSuggestions(t, anna, recallID), "list")
+	s := only(t, movieSuggestions(t, anna, recallID), "library")
 	if s.Status != "watching" {
 		t.Fatalf("a started movie: %+v", s)
 	}
@@ -220,7 +220,7 @@ func TestMoviesGoForwardOnlyAndTheUsersChangeTakesTheSuggestionAway(t *testing.T
 	// Finished: Watching → Watched.
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyTotalRecall, 0, at.Add(time.Hour))
 	env.syncNow(t, anna)
-	s = only(t, movieSuggestions(t, anna, recallID), "list")
+	s = only(t, movieSuggestions(t, anna, recallID), "library")
 	if s.Status != "completed" {
 		t.Fatalf("a finished movie: %+v", s)
 	}
@@ -242,10 +242,10 @@ func TestMoviesGoForwardOnlyAndTheUsersChangeTakesTheSuggestionAway(t *testing.T
 	}
 
 	// A user's other value is shown, never hidden: Dropped → Watched.
-	addToList(t, anna, inceptionID, "dropped", http.StatusCreated)
+	addToLibrary(t, anna, inceptionID, "dropped", http.StatusCreated)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, at.Add(3*time.Hour))
 	env.syncNow(t, anna)
-	if s := only(t, movieSuggestions(t, anna, inceptionID), "list"); s.Status != "completed" {
+	if s := only(t, movieSuggestions(t, anna, inceptionID), "library"); s.Status != "completed" {
 		t.Fatalf("Dropped: %+v", s)
 	}
 }
@@ -255,7 +255,7 @@ func TestADeclinedSuggestionComesBackOnlyWithANewEvent(t *testing.T) {
 	at := time.Date(2026, 5, 1, 20, 0, 0, 0, time.UTC)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, at)
 	env.syncNow(t, anna)
-	s := only(t, movieSuggestions(t, anna, inceptionID), "list")
+	s := only(t, movieSuggestions(t, anna, inceptionID), "library")
 	if r := apply(t, anna, nil, []ref{refOf(s)}); r.Declined != 1 {
 		t.Fatalf("declining: %+v", r)
 	}
@@ -269,13 +269,13 @@ func TestADeclinedSuggestionComesBackOnlyWithANewEvent(t *testing.T) {
 	b := movieSuggestions(t, anna, inceptionID)
 	noSuggestions(t, b, "after polling again")
 	if b.Entry != nil {
-		t.Fatalf("declined, yet in the list: %+v", b.Entry)
+		t.Fatalf("declined, yet in the library: %+v", b.Entry)
 	}
 
 	// A new play is new: it comes back.
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, at.Add(24*time.Hour))
 	env.syncNow(t, anna)
-	again := only(t, movieSuggestions(t, anna, inceptionID), "list")
+	again := only(t, movieSuggestions(t, anna, inceptionID), "library")
 	if again.ID == s.ID || again.Status != "completed" || !sameTime(t, again.EventAt, at.Add(24*time.Hour).Format(time.RFC3339)) {
 		t.Fatalf("after a new play: %+v (declined %+v)", again, s)
 	}
@@ -283,7 +283,7 @@ func TestADeclinedSuggestionComesBackOnlyWithANewEvent(t *testing.T) {
 
 func TestRatingsFromPlexAreSuggested(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
-	addToList(t, anna, arrivalID, "completed", http.StatusCreated)
+	addToLibrary(t, anna, arrivalID, "completed", http.StatusCreated)
 	patchEntry(t, anna, pidOf(arrivalID), map[string]any{"rating": 6}, http.StatusOK)
 	at := time.Date(2026, 6, 1, 20, 0, 0, 0, time.UTC)
 
@@ -332,7 +332,7 @@ func TestRatingsFromPlexAreSuggested(t *testing.T) {
 
 func TestARatingWaitsForAStatusThatAllowsIt(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
-	addToList(t, anna, recallID, "planning", http.StatusCreated)
+	addToLibrary(t, anna, recallID, "planning", http.StatusCreated)
 	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyTotalRecall, f64(7), time.Date(2026, 6, 2, 20, 0, 0, 0, time.UTC))
 	env.syncNow(t, anna)
 	noSuggestions(t, movieSuggestions(t, anna, recallID), "Plan to watch")
@@ -352,18 +352,18 @@ func TestARatingWaitsForAStatusThatAllowsIt(t *testing.T) {
 		t.Fatalf("an old rating suggestion: %+v", r)
 	}
 
-	// A rating that comes with the list suggestion: accepted together.
+	// A rating that comes with the library suggestion: accepted together.
 	at := time.Date(2026, 6, 3, 20, 0, 0, 0, time.UTC)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInterstellar, 0, at)
 	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyInterstellar, f64(9), at.Add(time.Minute))
 	env.syncNow(t, anna)
 	b := movieSuggestions(t, anna, interstellarID)
-	list, rating := only(t, b, "list"), only(t, b, "rating")
-	// The rating alone, before the title is in the list, can't be applied.
+	library, rating := only(t, b, "library"), only(t, b, "rating")
+	// The rating alone, before the title is in the library, can't be applied.
 	if r := apply(t, anna, []ref{refOf(rating)}, nil); r.Rated != 0 || len(r.Skipped) != 1 || r.Skipped[0].Reason != "not_allowed" {
 		t.Fatalf("a rating without an entry: %+v", r)
 	}
-	if r := apply(t, anna, []ref{refOf(rating), refOf(list)}, nil); r.Added != 1 || r.Rated != 1 || len(r.Skipped) != 0 {
+	if r := apply(t, anna, []ref{refOf(rating), refOf(library)}, nil); r.Added != 1 || r.Rated != 1 || len(r.Skipped) != 0 {
 		t.Fatalf("both: %+v", r)
 	}
 	b = movieSuggestions(t, anna, interstellarID)
@@ -374,14 +374,14 @@ func TestARatingWaitsForAStatusThatAllowsIt(t *testing.T) {
 
 	// The list suggestion declined: the rating it allowed goes, and waits
 	// for a status that allows one.
-	addToList(t, anna, arrivalID, "planning", http.StatusCreated)
+	addToLibrary(t, anna, arrivalID, "planning", http.StatusCreated)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)
 	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyArrival, f64(8), at.Add(time.Minute))
 	env.syncNow(t, anna)
 	b = movieSuggestions(t, anna, arrivalID)
 	only(t, b, "rating")
-	apply(t, anna, nil, []ref{refOf(only(t, b, "list"))})
-	noSuggestions(t, movieSuggestions(t, anna, arrivalID), "the list declined")
+	apply(t, anna, nil, []ref{refOf(only(t, b, "library"))})
+	noSuggestions(t, movieSuggestions(t, anna, arrivalID), "the library declined")
 	patchEntry(t, anna, pidOf(arrivalID), map[string]any{"status": "watching"}, http.StatusOK)
 	if s := only(t, movieSuggestions(t, anna, arrivalID), "rating"); string(s.Rating) != "8" {
 		t.Fatalf("the rating that waited: %+v", s)
@@ -393,11 +393,11 @@ func TestOlderPlaysDontBringARemovedTitleBack(t *testing.T) {
 	at := time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, at)
 	env.syncNow(t, anna)
-	apply(t, anna, []ref{refOf(only(t, movieSuggestions(t, anna, inceptionID), "list"))}, nil)
+	apply(t, anna, []ref{refOf(only(t, movieSuggestions(t, anna, inceptionID), "library"))}, nil)
 
 	// She removes it; the old play doesn't bring it back, even when
 	// something else happens to it in Plex.
-	resp := anna.do(t, http.MethodDelete, "/api/list/"+pidOf(inceptionID), nil)
+	resp := anna.do(t, http.MethodDelete, "/api/library/"+pidOf(inceptionID), nil)
 	expectStatus(t, resp, http.StatusOK)
 	resp.Body.Close()
 	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyInception, f64(8), at.Add(time.Hour))
@@ -408,13 +408,13 @@ func TestOlderPlaysDontBringARemovedTitleBack(t *testing.T) {
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0, env.now().Add(time.Minute))
 	env.syncNow(t, anna)
 	b := movieSuggestions(t, anna, inceptionID)
-	list := only(t, b, "list")
-	if list.Status != "completed" {
-		t.Fatalf("add it again: %+v", list)
+	library := only(t, b, "library")
+	if library.Status != "completed" {
+		t.Fatalf("add it again: %+v", library)
 	}
 	// The rating comes with it.
 	rating := only(t, b, "rating")
-	if r := apply(t, anna, []ref{refOf(list), refOf(rating)}, nil); r.Added != 1 || r.Rated != 1 {
+	if r := apply(t, anna, []ref{refOf(library), refOf(rating)}, nil); r.Added != 1 || r.Rated != 1 {
 		t.Fatalf("accepting: %+v", r)
 	}
 }
@@ -422,14 +422,14 @@ func TestOlderPlaysDontBringARemovedTitleBack(t *testing.T) {
 func TestEpisodesOfASeriesAreOneSuggestion(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
 	path := "/api/series/" + seriesPid(severanceID)
-	resp := anna.do(t, http.MethodPost, "/api/list", map[string]any{"id": seriesPid(severanceID), "status": "dropped"})
+	resp := anna.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(severanceID), "status": "dropped"})
 	expectStatus(t, resp, http.StatusCreated)
 	resp.Body.Close()
 
 	at := time.Date(2026, 8, 1, 20, 0, 0, 0, time.UTC)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeySev101, 0, at)
 	env.syncNow(t, anna)
-	first := only(t, suggestionsOf(t, anna, path), "list")
+	first := only(t, suggestionsOf(t, anna, path), "library")
 	if first.Status != "watching" || len(first.Episodes) != 1 || first.Episodes[0]["season"] != 1 || first.Episodes[0]["number"] != 1 {
 		t.Fatalf("one episode: %+v", first)
 	}
@@ -438,7 +438,7 @@ func TestEpisodesOfASeriesAreOneSuggestion(t *testing.T) {
 	env.plexPlay(t, plexfake.Home, "owner", "19", 0, at.Add(time.Hour))
 	env.syncNow(t, anna)
 	b := suggestionsOf(t, anna, path)
-	s := only(t, b, "list")
+	s := only(t, b, "library")
 	if s.ID != first.ID || s.Version != 2 || s.Status != "watching" || len(s.Episodes) != 2 || s.Episodes[1]["number"] != 2 {
 		t.Fatalf("two episodes: %+v", s)
 	}
@@ -481,7 +481,7 @@ func TestATitleTheCatalogCantImportWaits(t *testing.T) {
 		t.Fatalf("the bell: %+v", g)
 	}
 	var waiting int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_item_states WHERE list_event_at IS NOT NULL`).Scan(&waiting); err != nil {
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_item_states WHERE library_event_at IS NOT NULL`).Scan(&waiting); err != nil {
 		t.Fatal(err)
 	}
 	if waiting == 0 {
@@ -516,7 +516,7 @@ func TestNoSuggestionsForABlockedUser(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 10, 1, 20, 0, 0, 0, time.UTC))
 	env.syncNow(t, anna)
-	only(t, movieSuggestions(t, anna, arrivalID), "list")
+	only(t, movieSuggestions(t, anna, arrivalID), "library")
 	// As if the play were new and Anna were blocked meanwhile.
 	var userID int64
 	if err := env.db.QueryRow(`SELECT id FROM users WHERE email = 'anna@example.com'`).Scan(&userID); err != nil {
@@ -524,7 +524,7 @@ func TestNoSuggestionsForABlockedUser(t *testing.T) {
 	}
 	for _, q := range []string{
 		`DELETE FROM media_suggestions`,
-		`UPDATE media_item_states SET list_event_at = last_viewed_at WHERE view_count > 0`,
+		`UPDATE media_item_states SET library_event_at = last_viewed_at WHERE view_count > 0`,
 		`UPDATE users SET blocked_at = '2026-10-02T00:00:00.000Z' WHERE email = 'anna@example.com'`,
 	} {
 		if _, err := env.db.Exec(q); err != nil {
@@ -612,6 +612,6 @@ func TestNoPlexTokenInTheSuggestionsOrTheirLog(t *testing.T) {
 		}
 	}
 	// The answers: every helper reads them with readMediaBody, which fails on a token.
-	only(t, movieSuggestions(t, anna, arrivalID), "list")
+	only(t, movieSuggestions(t, anna, arrivalID), "library")
 	bell(t, anna)
 }

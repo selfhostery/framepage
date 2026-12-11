@@ -95,7 +95,7 @@ class ViewModelTest {
             c.session.setServer(fake.url)
             c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, "", "user"), anna.email)
         }
-        val vm = MoviesViewModel(c.api, c.session, c.network, c.language, c.listChanges)
+        val vm = MoviesViewModel(c.api, c.session, c.network, c.language, c.libraryChanges)
         awaitUntil { vm.state.value.list != null }
         assertEquals(6, vm.state.value.list!!.items.size)
 
@@ -124,7 +124,7 @@ class ViewModelTest {
         vm.retry()
         awaitUntil { !vm.state.value.loading }
         assertNull(vm.state.value.failure)
-        assertTrue(fake.lastRequest("/api/list")!!.url.queryParameter("sort") == "title")
+        assertTrue(fake.lastRequest("/api/library")!!.url.queryParameter("sort") == "title")
     }
 
     private fun signInAnna() {
@@ -142,11 +142,11 @@ class ViewModelTest {
         fake.catalog += FakeFramepage.Title("m9", "Arrival of the Birds", 2019)
         fake.catalog += FakeFramepage.Title("s1", "Arrivals", 2022, type = "series")
         fake.tmdb += FakeFramepage.Title("t1", "Arrival Day", 1999)
-        val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges)
+        val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges)
         vm.setQuery("Arriv")
         awaitUntil { !vm.state.value.tmdbPending && vm.state.value.tmdb != null }
         val s = vm.state.value
-        // My list first; TMDB's answer leaves out what the catalog showed.
+        // Library first; TMDB's answer leaves out what the catalog showed.
         assertEquals(listOf("m1", "m9", "s1"), s.catalog!!.map { it.id })
         assertEquals(listOf("t1"), s.tmdb!!.map { it.id })
 
@@ -156,7 +156,7 @@ class ViewModelTest {
         assertEquals(emptyList<String>(), vm.state.value.tmdb!!.map { it.id })
 
         // A change made elsewhere shows in the results.
-        c.listChanges.changed("s1", io.github.selfhostery.framepage.data.api.Entry("paused"))
+        c.libraryChanges.changed("s1", io.github.selfhostery.framepage.data.api.Entry("paused"))
         awaitUntil { vm.state.value.catalog!!.single().entry?.status == "paused" }
 
         fake.tmdbDown = true
@@ -174,7 +174,7 @@ class ViewModelTest {
     fun theMoviePageAsksBeforePlanningAndGoesBackWhenAChangeFails() {
         signInAnna()
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 9.0)
-        val vm = MovieViewModel("m1", c.api, c.session, c.network, c.language, c.messages, c.listChanges, c.appScope)
+        val vm = MovieViewModel("m1", c.api, c.session, c.network, c.language, c.messages, c.libraryChanges, c.appScope)
         awaitUntil { vm.state.value.title != null }
 
         vm.setStatus("planning")
@@ -213,7 +213,7 @@ class ViewModelTest {
         // Dark: everything but its last episode watched.
         for (s in 1..2) for (e in 1..3) if (s != 2 || e != 3) fake.watchedEpisodes += "s1/$s/$e"
         val got = messages()
-        val vm = SeriesListViewModel(c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks)
+        val vm = SeriesListViewModel(c.api, c.session, c.network, c.language, c.libraryChanges, c.episodeMarks)
         awaitUntil { vm.state.value.list != null }
         val dark = vm.state.value.list!!.items.first { it.id == "s1" }
         assertEquals(1, dark.progress.left)
@@ -262,7 +262,7 @@ class ViewModelTest {
         signInAnna()
         FakeFramepage.addSampleSeries(fake)
         val got = messages()
-        val vm = io.github.selfhostery.framepage.ui.series.SeasonViewModel("s2", 1, c.api, c.session, c.network, c.language, c.listChanges, c.episodeMarks)
+        val vm = io.github.selfhostery.framepage.ui.series.SeasonViewModel("s2", 1, c.api, c.session, c.network, c.language, c.libraryChanges, c.episodeMarks)
         awaitUntil { vm.state.value.season != null && vm.state.value.series != null }
 
         vm.toggle(1)

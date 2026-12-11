@@ -16,7 +16,7 @@
   | `documentary` | Documentary | Документальное |
 
   Recorded stage performances (concerts, theatre) are not a category for now.
-- **Anime is a category, not a type.** An anime movie is a movie of the category `anime`, an anime series a series of the category `anime`; they live in My list and My series with the rest and are found with the category filter. Anime catalogs (their own numbering of seasons and episodes, their own ids) come later as one more **source of data** for the same types, not as a type of their own. This replaces the earlier plan of a type `anime` ([roadmap](roadmap.md), [tv-series.md](tv-series.md)).
+- **Anime is a category, not a type.** An anime movie is a movie of the category `anime`, an anime series a series of the category `anime`; they live in My movies and My series with the rest and are found with the category filter. Anime catalogs (their own numbering of seasons and episodes, their own ids) come later as one more **source of data** for the same types, not as a type of their own. This replaces the earlier plan of a type `anime` ([roadmap](roadmap.md), [tv-series.md](tv-series.md)).
 
 ## The automatic rule
 
@@ -66,7 +66,7 @@ The series' existing `series.kind` (TMDB's type: *Scripted*, *Documentary*, *Rea
 | Endpoint | What changes |
 |---|---|
 | `GET /api/movies/{id}`, `GET /api/series/{id}` | a new field `categories`: the codes in the fixed order (`["animation", "documentary"]`) and `categoriesManual` (true when an administrator set them by hand) |
-| `GET /api/list?type=…&category=…` | a new filter `category` (one code; missing = all). Every item carries `categories`. `counts` (by status) count the titles of the chosen category; a new `categoryCounts` (`all` and one per category) counts the whole list of the type, whatever the status and category filters — so a category with nothing in it can show `0`, and an empty category doesn't look like an empty list |
+| `GET /api/library?type=…&category=…` | a new filter `category` (one code; missing = all). Every item carries `categories`. `counts` (by status) count the titles of the chosen category; a new `categoryCounts` (`all` and one per category) counts the whole list of the type, whatever the status and category filters — so a category with nothing in it can show `0`, and an empty category doesn't look like an empty list |
 | `GET /api/admin/catalog?type=…&category=…` | the same filter; every item carries `categories`; `total` counts the filtered rows |
 | `PUT /api/admin/catalog/{id}/categories` `{"categories": ["live_action", "animation"]}` | administrators only: set the categories of a movie or a series by hand (1 to 4 distinct codes, else 422 `validation_failed` on `categories`); answers with `{"categories": […], "categoriesManual": true}` |
 | `DELETE /api/admin/catalog/{id}/categories` | administrators only: back to automatic; answers with the categories the rule gives and `"categoriesManual": false` |
@@ -77,7 +77,7 @@ The search (`/api/search`, `/api/search/tmdb`) doesn't change: the categories ar
 
 The screens follow [DESIGN.md](../DESIGN.md) and the existing filters; the owner decided them without a separate prototype.
 
-- **My list** (`/movies`) and **My series** (`/series`): a **category filter** above the status filter: a segmented control **All · Live action · Animation · Anime · Documentary**, one choice at a time, kept in the address (`?category=anime`) like the status and the sort. The status chips then count within the category. A category the user has nothing of stays in the control (with the count `0` in its label for screen readers); the grid says the category is empty.
+- **My movies** (`/movies`) and **My series** (`/series`): a **category filter** above the status filter: a segmented control **All · Live action · Animation · Anime · Documentary**, one choice at a time, kept in the address (`?category=anime`) like the status and the sort. The status chips then count within the category. A category the user has nothing of stays in the control (with the count `0` in its label for screen readers); the grid says the category is empty.
 - **Movie and series page:** the categories as small labels in the hero, before the genres (`Animation · Documentary`, then the genres), so a page says at once what it is. A title that is only *live action* shows no label — it is the ordinary case and would only add noise.
 - **The edit (administrators only):** a small "Edit categories" button next to the labels (a pencil) opens a popover (a sheet on compact) with the four categories as checkboxes, **Save**, and "Back to automatic" when the categories were set by hand; a note under the labels says "Set by hand" to the administrator.
 - **Administration → Catalog → Movies / TV Series:** the same segmented category filter above the table, with the search; each row shows its categories (but live action) as small labels.
@@ -87,8 +87,8 @@ The screens follow [DESIGN.md](../DESIGN.md) and the existing filters; the owner
 One part each, in this order. Every part has its tests and updates the docs and the spec.
 
 1. **This plan.**
-2. **Categories in the catalog (API):** `title_categories` and `titles.categories_set_at`, the rule at import and refresh, the migration that fills the existing titles, `categories` in the answers (movie, series, list items, catalog items), the `category` filter of the list and the administrator's catalog, `categoryCounts`, the administrator's `PUT`/`DELETE` of categories. Fake TMDB titles for each case (animation, anime, documentary, animated documentary). No UI.
-3. **The screens (web):** the filter in My list, My series and the administrator's catalog, the labels on the movie and series pages, the administrator's edit; English and Russian; UI tests.
+2. **Categories in the catalog (API):** `title_categories` and `titles.categories_set_at`, the rule at import and refresh, the migration that fills the existing titles, `categories` in the answers (movie, series, list items, catalog items), the `category` filter of the library and the administrator's catalog, `categoryCounts`, the administrator's `PUT`/`DELETE` of categories. Fake TMDB titles for each case (animation, anime, documentary, animated documentary). No UI.
+3. **The screens (web):** the filter in My movies, My series and the administrator's catalog, the labels on the movie and series pages, the administrator's edit; English and Russian; UI tests.
 
 ## Open questions (with the default taken)
 
@@ -100,4 +100,4 @@ One part each, in this order. Every part has its tests and updates the docs and 
 
 ## Renamed from kinds
 
-Categories were first called **kinds** (in the code, the database, the API and the screens). They were renamed everywhere before the first release, with no change in behaviour: the table `title_kinds` became `title_categories` (`0032_title_categories.sql`), the API's `kind`, `kinds`, `kindsManual`, `kindCounts` and `/kinds` became `category`, `categories`, `categoriesManual`, `categoryCounts` and `/categories`, and each title type got its own set. An old link to My list or My series with `?kind=…` opens the same list with `?category=…`.
+Categories were first called **kinds** (in the code, the database, the API and the screens). They were renamed everywhere before the first release, with no change in behaviour: the table `title_kinds` became `title_categories` (`0032_title_categories.sql`), the API's `kind`, `kinds`, `kindsManual`, `kindCounts` and `/kinds` became `category`, `categories`, `categoriesManual`, `categoryCounts` and `/categories`, and each title type got its own set. An old link to My movies or My series with `?kind=…` opens the same list with `?category=…`.

@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** The sizes of the user's lists, next to the sections in the menu; null until known. */
+/** The sizes of the user's library sections, next to the sections in the menu; null until known. */
 data class LibraryCounts(val movies: Int? = null, val series: Int? = null)
 
 /** The menu and the library section: which one is open, and the counts beside them; the account kept up to date. */
@@ -46,8 +46,8 @@ class ShellViewModel(
         val server = api.api() ?: return
         val user = session.state.value.user ?: return
         viewModelScope.launch {
-            val movies = async { if (user.tracks("movie")) apiCall(network) { server.listTotal("movie").total } else null }
-            val series = async { if (user.tracks("series")) apiCall(network) { server.listTotal("series").total } else null }
+            val movies = async { if (user.tracks("movie")) apiCall(network) { server.libraryTotal("movie").total } else null }
+            val series = async { if (user.tracks("series")) apiCall(network) { server.libraryTotal("series").total } else null }
             val m = movies.await()
             val s = series.await()
             _counts.value = LibraryCounts(

@@ -64,7 +64,7 @@ func checkDisplayName(n string) string {
 // checkDeviceName: the name of the device an app signs in on ("Android ·
 // Pixel 8"), required, at most deviceNameMax characters, no control or
 // invisible format characters (Unicode Cc and Cf, such as U+200B), which
-// would make one name look like another in a list of sessions; the caller
+// would make one name look like another in a library of sessions; the caller
 // trims it first.
 func checkDeviceName(n string) string {
 	switch {

@@ -74,9 +74,9 @@ func TestImportStoresTheFranchise(t *testing.T) {
 	if err != nil || tmdbfake.Requests.Load() != before {
 		t.Fatalf("%v, %d requests", err, tmdbfake.Requests.Load()-before)
 	}
-	if page.InList != 2 || page.Completed != 1 || page.Parts[0].Entry == nil || page.Parts[0].Entry.Status != store.StatusCompleted ||
+	if page.InLibrary != 2 || page.Completed != 1 || page.Parts[0].Entry == nil || page.Parts[0].Entry.Status != store.StatusCompleted ||
 		page.Parts[1].Entry == nil || page.Parts[1].Entry.Status != store.StatusPlanning || page.Parts[2].Entry != nil || page.Parts[2].InCatalog {
-		t.Fatalf("counts: %d in list, %d completed, %+v", page.InList, page.Completed, page.Parts)
+		t.Fatalf("counts: %d in list, %d completed, %+v", page.InLibrary, page.Completed, page.Parts)
 	}
 }
 

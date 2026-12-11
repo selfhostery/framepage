@@ -8,23 +8,23 @@ import (
 	"framepage/internal/store"
 )
 
-// listStore answers ListEntries only; other methods are never called here.
-type listStore struct {
+// libraryStore answers LibraryEntries only; other methods are never called here.
+type libraryStore struct {
 	Store
-	items []store.ListItem
+	items []store.LibraryItem
 }
 
-func (l listStore) ListEntries(context.Context, int64, string) ([]store.ListItem, error) {
-	return append([]store.ListItem(nil), l.items...), nil
+func (l libraryStore) LibraryEntries(context.Context, int64, string) ([]store.LibraryItem, error) {
+	return append([]store.LibraryItem(nil), l.items...), nil
 }
 
 // Nothing is on a media server here.
-func (l listStore) MediaOnServerTitles(context.Context, int64, string) (map[int64]bool, bool, error) {
+func (l libraryStore) MediaOnServerTitles(context.Context, int64, string) (map[int64]bool, bool, error) {
 	return map[int64]bool{}, false, nil
 }
 
 // No action since adding: every item's activity is its added time.
-func (l listStore) ListActivity(context.Context, int64, string) (map[int64]time.Time, error) {
+func (l libraryStore) LibraryActivity(context.Context, int64, string) (map[int64]time.Time, error) {
 	out := map[int64]time.Time{}
 	for _, it := range l.items {
 		out[it.TitleID] = it.AddedAt
@@ -33,21 +33,21 @@ func (l listStore) ListActivity(context.Context, int64, string) (map[int64]time.
 }
 
 // Nothing is in progress on a media server either.
-func (l listStore) MovieServerProgress(context.Context, int64) (map[int]store.ServerProgress, error) {
+func (l libraryStore) MovieServerProgress(context.Context, int64) (map[int]store.ServerProgress, error) {
 	return map[int]store.ServerProgress{}, nil
 }
 
 func intp(n int) *int { return &n }
 
 // item builds a list item; ids grow with "added" time, items are given newest first.
-func item(id int64, ru, en string, year *int, rating *int, status string) store.ListItem {
-	return store.ListItem{
+func item(id int64, ru, en string, year *int, rating *int, status string) store.LibraryItem {
+	return store.LibraryItem{
 		Entry: store.Entry{TitleID: id, Status: status, Rating: rating, AddedAt: time.Unix(id, 0)},
 		Title: store.Title{ID: id, Year: year, Texts: map[string]store.TitleText{"ru": {Title: ru}, "en": {Title: en}}},
 	}
 }
 
-func ids(items []store.ListItem) []int64 {
+func ids(items []store.LibraryItem) []int64 {
 	out := make([]int64, len(items))
 	for i, it := range items {
 		out[i] = it.TitleID
@@ -67,9 +67,9 @@ func equal(a, b []int64) bool {
 	return true
 }
 
-func TestListSorts(t *testing.T) {
+func TestLibrarySorts(t *testing.T) {
 	// Newest first, as the store returns them.
-	svc := &Service{Store: listStore{items: []store.ListItem{
+	svc := &Service{Store: libraryStore{items: []store.LibraryItem{
 		item(6, "Ёлки", "Elves", nil, nil, "planning"),
 		item(5, "Еж", "Egg", intp(2000), intp(15), "completed"),
 		item(4, "Ель", "Elm", intp(2000), intp(15), "completed"),
@@ -79,19 +79,19 @@ func TestListSorts(t *testing.T) {
 	}}}
 	cases := []struct {
 		name string
-		opts ListOptions
+		opts LibraryOptions
 		want []int64
 	}{
-		{"default is newest first", ListOptions{}, []int64{6, 5, 4, 3, 2, 1}},
-		{"year: newest first, none last, ties newest added first", ListOptions{Sort: "year"}, []int64{3, 5, 4, 1, 6, 2}},
-		{"rating: high first, none last, ties newest added first", ListOptions{Sort: "rating"}, []int64{2, 5, 4, 1, 6, 3}},
+		{"default is newest first", LibraryOptions{}, []int64{6, 5, 4, 3, 2, 1}},
+		{"year: newest first, none last, ties newest added first", LibraryOptions{Sort: "year"}, []int64{3, 5, 4, 1, 6, 2}},
+		{"rating: high first, none last, ties newest added first", LibraryOptions{Sort: "rating"}, []int64{2, 5, 4, 1, 6, 3}},
 		// Russian collation: Ё counts as Е at the first level (Еж, Ёж, Ёлки, Ель) and case is ignored.
-		{"title ru", ListOptions{Sort: "title", Lang: "ru"}, []int64{2, 5, 1, 6, 4, 3}},
-		{"title en, case-insensitive", ListOptions{Sort: "title", Lang: "en"}, []int64{3, 1, 5, 4, 6, 2}},
-		{"filter keeps the sort", ListOptions{Status: "completed", Sort: "rating"}, []int64{5, 4, 1}},
+		{"title ru", LibraryOptions{Sort: "title", Lang: "ru"}, []int64{2, 5, 1, 6, 4, 3}},
+		{"title en, case-insensitive", LibraryOptions{Sort: "title", Lang: "en"}, []int64{3, 1, 5, 4, 6, 2}},
+		{"filter keeps the sort", LibraryOptions{Status: "completed", Sort: "rating"}, []int64{5, 4, 1}},
 	}
 	for _, c := range cases {
-		res, err := svc.List(context.Background(), 1, c.opts)
+		res, err := svc.Library(context.Background(), 1, c.opts)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -104,12 +104,12 @@ func TestListSorts(t *testing.T) {
 	}
 }
 
-func TestListRejectsUnknownStatusAndSort(t *testing.T) {
-	svc := &Service{Store: listStore{}}
-	if _, err := svc.List(context.Background(), 1, ListOptions{Status: "x"}); err != ErrBadStatus {
+func TestLibraryRejectsUnknownStatusAndSort(t *testing.T) {
+	svc := &Service{Store: libraryStore{}}
+	if _, err := svc.Library(context.Background(), 1, LibraryOptions{Status: "x"}); err != ErrBadStatus {
 		t.Fatalf("status: %v", err)
 	}
-	if _, err := svc.List(context.Background(), 1, ListOptions{Sort: "x"}); err != ErrBadSort {
+	if _, err := svc.Library(context.Background(), 1, LibraryOptions{Sort: "x"}); err != ErrBadSort {
 		t.Fatalf("sort: %v", err)
 	}
 }

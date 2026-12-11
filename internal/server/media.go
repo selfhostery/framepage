@@ -295,7 +295,7 @@ func (s *server) handleRefreshMediaAccount(w http.ResponseWriter, r *http.Reques
 }
 
 // DELETE /api/me/media/accounts/{id} → 204: disconnects the user's account;
-// its tokens are deleted, the list, ratings and plays stay.
+// its tokens are deleted, the library, ratings and plays stay.
 func (s *server) handleDeleteMediaAccount(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	id, ok := mediaAccountID(w, r)

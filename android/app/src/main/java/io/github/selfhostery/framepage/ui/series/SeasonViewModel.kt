@@ -2,7 +2,7 @@ package io.github.selfhostery.framepage.ui.series
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
@@ -46,7 +46,7 @@ class SeasonViewModel(
     private val session: SessionRepository,
     private val network: NetworkMonitor,
     private val language: AppLanguage,
-    listChanges: ListChanges,
+    libraryChanges: LibraryChanges,
     private val marks: EpisodeMarks,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SeasonState(number))
@@ -66,7 +66,7 @@ class SeasonViewModel(
         }
         // Marks made here or elsewhere (Undo of the series page's tick): the season follows.
         viewModelScope.launch {
-            listChanges.changes.collect { change ->
+            libraryChanges.changes.collect { change ->
                 if (!change.concerns(seriesId)) return@collect
                 if (pending > 0) stale = true else load(quiet = true)
             }

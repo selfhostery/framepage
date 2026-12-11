@@ -1,13 +1,13 @@
 # TV series — the plan
 
-> **Status: being built.** Done: the plan and the prototype, series in the catalog (import and read API), series in lists (statuses and progress per episode), the series screens (My series, the series page, the season view), the search over both types with All · Movies · Series, a series opening from the search, and the administrator's catalog of series. Next: fresh data (refresh and MDBList ratings), people and assistants. How Framepage adds TV series next to movies: what comes from TMDB, how it is stored, the API, the screens and the order of the pull requests. Each pull request that builds a part updates this file (and moves what it built into the matching docs: [database.md](database.md), [development.md](development.md), `api/openapi.yaml`). The open questions at the end have a chosen default each; the owner can change any of them before the part that depends on it is built.
+> **Status: being built.** Done: the plan and the prototype, series in the catalog (import and read API), series in the library (statuses and progress per episode), the series screens (My series, the series page, the season view), the search over both types with All · Movies · Series, a series opening from the search, and the administrator's catalog of series. Next: fresh data (refresh and MDBList ratings), people and assistants. How Framepage adds TV series next to movies: what comes from TMDB, how it is stored, the API, the screens and the order of the pull requests. Each pull request that builds a part updates this file (and moves what it built into the matching docs: [database.md](database.md), [development.md](development.md), `api/openapi.yaml`). The open questions at the end have a chosen default each; the owner can change any of them before the part that depends on it is built.
 
 Prototype of the series page and the season view: **[interactive prototype](https://claude.ai/artifact/MPw3hsjCZXLAm8b6T1eH76)** (compact, medium and expanded widths, both themes). No series screen is built before the owner approves it.
 
 ## What a series is in Framepage
 
 - A **series** is a title of the type `series` in the shared catalog, next to movies. It has **seasons** (season 0 is TMDB's "Specials") and every season has **episodes**.
-- A user keeps a series in their list like a movie: a **status**, a **rating** and, new for series, **progress**: which episodes they have watched.
+- A user keeps a series in their library like a movie: a **status**, a **rating** and, new for series, **progress**: which episodes they have watched.
 - Data comes from **TMDB's TV API** (`/tv/{id}`). Anime that TMDB lists as TV series opens as a series. Such a series ([title-categories.md](title-categories.md)) gets the **category** `anime` by an automatic rule (TMDB's genre *Animation* and the original language Japanese), and an administrator sets it by hand where the rule doesn't; anime catalogs come later as one more source of data, not as a separate type.
 - The rules that hold for movies hold here: pages read only our own database; the one exception is the **first open of a series the catalog does not have yet** — it is imported before it is shown, and after that it never waits on TMDB again. Data then stays fresh through a **background refresh** (below).
 
@@ -46,7 +46,7 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 | `season_texts` | (`season_id`, `lang`) | `name`, `overview`, `poster_path` | TMDB picks a season poster per language |
 | `episodes` | `id`; unique (`title_id`, `season_number`, `number`); unique `tmdb_id` | `title_id`, `season_number`, `number`, `tmdb_id`, `air_date`, `runtime`, `still_path`, `vote_average`, `vote_count`, `kind` (`standard`, `finale`, `mid_season`) | |
 | `episode_texts` | (`episode_id`, `lang`) | `name`, `overview` | placeholder names are stored as `''` |
-| `episode_watches` | (`user_id`, `episode_id`) | `watched_at` | **private** like `list_entries`; deleting the account deletes them |
+| `episode_watches` | (`user_id`, `episode_id`) | `watched_at` | **private** like `library_entries`; deleting the account deletes them |
 
 - **Episodes keep their row id when a series is refreshed:** the refresh upserts by TMDB's episode id, so a watched mark survives renumbering and moves between seasons. An episode TMDB no longer has is deleted, with its marks.
 - **Credits** use the existing `credits` table: cast from `aggregate_credits` with the character of the role with most episodes (several characters joined with " / "), crew with one row per job, plus the creators. A new nullable column `credits.episodes` holds the episode count ("62 episodes"); movies leave it `NULL`.
@@ -71,16 +71,16 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 | `completed` | watched all of it |
 | `dropped` | stopped, not coming back |
 
-`list_entries.status` gets the two new values with a migration (the table is rebuilt for the new `CHECK`); the server still allows only a type's own statuses (a movie can't be `watching`). The two new statuses need two new color tokens (`status-watch`, `status-pause`) in DESIGN.md.
+`library_entries.status` gets the two new values with a migration (the table is rebuilt for the new `CHECK`); the server still allows only a type's own statuses (a movie can't be `watching`). The two new statuses need two new color tokens (`status-watch`, `status-pause`) in DESIGN.md.
 
 **Progress** is per episode (`episode_watches`), and drives the status, so a user mostly just ticks episodes:
 
-- ticking an episode of a series that is not in the list adds it as `watching`; of a `planning`, `paused` or `dropped` one moves it to `watching`;
+- ticking an episode of a series that is not in the library adds it as `watching`; of a `planning`, `paused` or `dropped` one moves it to `watching`;
 - the status **never becomes `completed` by itself.** When **every known regular episode** of an **ended or canceled** series has aired and is ticked (any way: the next-episode tick, an episode, a season, "watched up to here"), the answer carries `allWatched` and the web shows a toast, *All episodes watched. Mark <title> as Watched?*, with **Mark watched** (sets `completed`) and, after the next-episode tick, **Undo** (takes back the tick only; elsewhere unticking does that). Ignored, the status stays `watching`. A known future episode, or a series still airing, gives no offer; a series still airing shows **"Up to date"** until a new episode airs;
 - unticking never changes the status either: when it leaves a **`completed`** series with an aired episode unticked (any way: an episode, a season, Undo), the answer carries `notAllWatched` and the web shows a toast, *Not all episodes are watched now. Mark <title> as Watching?*, with **Mark watching** (sets `watching`; the series is back on Home). Ignored, it stays `completed`; the user can always set any status by hand;
 - **Specials (season 0) don't count** toward progress or "completed", but can be ticked.
 
-Quick actions: tick one episode, **tick a whole season**, **"watched up to here"** (every earlier episode too), and **"Mark next watched"** on the series page and in My list. **Up next** is the first unwatched aired regular episode by season and number (Specials left out), so an episode skipped earlier comes up before the later ones.
+Quick actions: tick one episode, **tick a whole season**, **"watched up to here"** (every earlier episode too), and **"Mark next watched"** on the series page and in My series. **Up next** is the first unwatched aired regular episode by season and number (Specials left out), so an episode skipped earlier comes up before the later ones.
 
 **Rating:** one rating for the series (half stars, as for movies; not while `planning`). Season and episode ratings are not in the first version (an open question below).
 
@@ -96,12 +96,12 @@ Every answer is read from the database; only `GET /api/series/{id}` may import (
 | `PUT` / `DELETE /api/series/{id}/seasons/{n}/episodes/{e}/watched` | tick / untick one episode; answers with the new progress and entry (the status may change, see above) |
 | `PUT` / `DELETE /api/series/{id}/seasons/{n}/watched` | tick / untick a whole season |
 | `POST /api/series/{id}/watched-up-to` `{"season": 2, "episode": 5}` | tick every regular episode up to this one |
-| `POST /api/list`, `PATCH`, `DELETE`, restore | unchanged, they take a series id as well; the status is checked against the title's type |
-| `GET /api/list?type=series` | the list of one type (`movie` when missing, so current clients don't change); series items carry their progress and up next |
+| `POST /api/library`, `PATCH`, `DELETE`, restore | unchanged, they take a series id as well; the status is checked against the title's type |
+| `GET /api/library?type=series` | the library of one type (`movie` when missing, so current clients don't change); series items carry their progress and up next |
 | `GET /api/search`, `GET /api/search/tmdb` | results of both types, each with `type`; `GET /api/search/tmdb?type=series` searches series only |
 | `GET /api/admin/catalog?type=series` | the administrator's catalog of one type |
 
-Until the series screens exist, the movie endpoints (`/api/movies/{id}`, the list, search, the admin catalog) keep answering with movies only, so the current web app never meets a series.
+Until the series screens exist, the movie endpoints (`/api/movies/{id}`, the library, search, the admin catalog) keep answering with movies only, so the current web app never meets a series.
 
 ## Screens
 
@@ -110,7 +110,7 @@ The approved movie page is the model: the same hero, rail and action bar, so a s
 - **Series page** (`/series/:id`): the full-width hero with the poster on the page's columns; the title; meta: years (`2008–2013`, or `2019–` while airing) · age rating · seasons · network; genres; **Watch the trailer**. The left rail (expanded): **Mine** — status, my rating, a progress bar (`34 of 62 episodes`), **Up next** with "Mark watched", added and remove; **Ratings**; **Facts** — status (`Ended`, `Returning — next episode Jan 12`), first and last aired, created by, networks, countries, language, episode length, studios. The main column: overview, **Seasons** (a row of season poster cards with the user's progress on each), Cast & crew (with episode counts), More videos.
 - **Season view** (`/series/:id/seasons/:n`): a header with the season poster, name, year, episode count and progress, "Mark season watched"; season tabs to switch; the **episode list** — still (16:9), number and name, air date and runtime, two lines of overview, a large tick button; future episodes are muted with their air date; a menu per episode with "Watched up to here". An episode opens a **sheet** (dialog on expanded) with the still, full overview, date, runtime and TMDB rating.
 - **Phone action bar:** status · **next episode tick** (`✓ S2 E5`) · trailer.
-- **TV Series in the Library** (`/series`): the "Soon" item comes alive; a poster grid like My list with the five status filters (`Watching` first), each card with the progress (`S2 E5 next · 12 left`) and a quick tick for the next episode.
+- **TV Series in the Library** (`/series`): the "Soon" item comes alive; a poster grid like My movies with the five status filters (`Watching` first), each card with the progress (`S2 E5 next · 12 left`) and a quick tick for the next episode.
 - **Search:** movies and series together, a small "Series" label on series cards; a result opens the title's page; the type chips under the search (planned in DESIGN.md) narrow to one type.
 - **Person page:** series in the filmography with the character and episode count (TMDB's `combined_credits`; the snapshot gets a type per item).
 - **Administration → Catalog → TV Series:** the catalog table of series.
@@ -121,7 +121,7 @@ One part each, in this order. Every part has its tests (API tests with the fake 
 
 1. **This plan** and the prototype.
 2. **Series in the catalog (API):** the TMDB TV client and fake, the `series`, `seasons`, `episodes` tables, the import on first open, `GET /api/series/{id}`, `/seasons/{n}`, `/credits`, `/videos`; the movie endpoints stay movies only. No UI.
-3. **Series in the list (API):** the statuses `watching` and `paused`, adding a series to the list, `episode_watches` and the tick endpoints with the status rules, progress and up next, `GET /api/list?type=series`.
+3. **Series in the library (API):** the statuses `watching` and `paused`, adding a series to the library, `episode_watches` and the tick endpoints with the status rules, progress and up next, `GET /api/library?type=series`.
 4. **The series screens (web)** as approved in the prototype: the series page with its action bar, the season view, and My series behind the TV Series item.
 5. **Search with both types and the admin catalog (web + the API parts they need).**
 6. **Fresh data:** the background refresh of series (and with it the movie refresh from the roadmap), MDBList ratings for series.

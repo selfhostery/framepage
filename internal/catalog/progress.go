@@ -9,10 +9,10 @@ import (
 	"framepage/internal/store"
 )
 
-// SeriesStatuses are the statuses a series can have in a list.
+// SeriesStatuses are the statuses a series can have in a library.
 var SeriesStatuses = []string{store.StatusPlanning, store.StatusWatching, store.StatusPaused, store.StatusCompleted, store.StatusDropped}
 
-// StatusesFor are the statuses a title of the type can have in a list.
+// StatusesFor are the statuses a title of the type can have in a library.
 func StatusesFor(typ string) []string {
 	if typ == store.TitleTypeSeries {
 		return SeriesStatuses
@@ -76,7 +76,7 @@ type WatchTarget struct {
 	UpTo            bool
 }
 
-// WatchResult is the user's entry (nil when the series is not in their list)
+// WatchResult is the user's entry (nil when the series is not in their library)
 // and progress after marking.
 type WatchResult struct {
 	Entry    *store.Entry
@@ -118,7 +118,7 @@ func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (Wa
 
 // SetWatched marks episodes of a series in the catalog as watched (or not) by
 // the user and applies the status rules (docs/tv-series.md):
-//   - marking puts a series that isn't in the list there as watching, and
+//   - marking puts a series that isn't in the library there as watching, and
 //     moves one that is planning, paused or dropped to watching;
 //   - the status never becomes completed by itself: when every known regular
 //     episode of an ended or canceled series has aired and is watched,

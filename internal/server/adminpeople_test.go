@@ -59,7 +59,7 @@ func TestAdminSeesThePeopleCatalog(t *testing.T) {
 	}
 	nolan := adminPeople(t, admin, "?lang=ru&q=Christopher")
 	if nolan.Total != 1 {
-		t.Fatalf("an English name while the list is in Russian: %+v", nolan)
+		t.Fatalf("an English name while the library is in Russian: %+v", nolan)
 	}
 	n := nolan.People[0]
 	if n.ID != personPid(525) || n.Name != "Кристофер Нолан" || n.OriginalName == nil || *n.OriginalName != "Christopher Nolan" ||

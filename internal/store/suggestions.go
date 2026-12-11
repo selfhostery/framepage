@@ -11,16 +11,16 @@ import (
 )
 
 // Suggestions (docs/media-servers.md, "Sync rules"): what Plex would change
-// in a user's list waits in media_suggestions for the user's decision. The
-// poll marks the states with something new (media_item_states.list_event_at
+// in a user's library waits in media_suggestions for the user's decision. The
+// poll marks the states with something new (media_item_states.library_event_at
 // and rating_event_at); internal/catalog turns them into suggestions by the
 // rules and applies the ones the user accepts. Nothing here decides what is
 // suggested.
 
 // Kinds of suggestions.
 const (
-	SuggestList   = "list"   // add the title, add it again or change its status, with the episodes to tick
-	SuggestRating = "rating" // copy, change or remove the rating
+	SuggestLibrary = "library" // add the title, add it again or change its status, with the episodes to tick
+	SuggestRating  = "rating"  // copy, change or remove the rating
 )
 
 // States of a suggestion.
@@ -45,7 +45,7 @@ func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]Title
 			CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END
 		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 		JOIN media_items i ON i.id = st.item_id LEFT JOIN media_items sh ON sh.id = i.show_item_id
-		WHERE a.user_id = ? AND (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+`
+		WHERE a.user_id = ? AND (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+`
 			AND CASE WHEN i.type = 'episode' THEN sh.match ELSE i.match END IN ('ids', 'found', 'search')
 			AND CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END IS NOT NULL
 		ORDER BY 1, 2`, userID)
@@ -69,7 +69,7 @@ func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]Title
 func (s *Store) UsersWithPendingSuggestions(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT a.user_id FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
-		WHERE (st.list_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+` ORDER BY 1`)
+		WHERE (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+` ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}
@@ -97,8 +97,8 @@ type PlexEpisode struct {
 
 // suggestFlag is the new events of one state, as read.
 type suggestFlag struct {
-	account, item int64
-	list, rating  sql.NullString
+	account, item   int64
+	library, rating sql.NullString
 }
 
 // PlexTitleFacts is what the user's media servers say about a title, as the
@@ -112,10 +112,10 @@ type PlexTitleFacts struct {
 	// The newest play, start or mark, and its server (0 when unknown).
 	EventAt  time.Time
 	ServerID int64
-	// Something new for the list or for the rating waits (the newest
+	// Something new for the library or for the rating waits (the newest
 	// rating event's time; zero when none).
-	ListPending   bool
-	RatingPending time.Time
+	LibraryPending bool
+	RatingPending  time.Time
 	// The rating shown (the newest over all servers) and its server.
 	Rating         *ServerRating
 	RatingServerID int64
@@ -140,7 +140,7 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT st.account_id, st.item_id, i.type, COALESCE(i.tmdb_id, 0), COALESCE(i.season, 0), COALESCE(i.number, 0), i.server_id,
-			st.view_count, st.view_offset, st.last_viewed_at, st.list_event_at, st.rating_event_at
+			st.view_count, st.view_offset, st.last_viewed_at, st.library_event_at, st.rating_event_at
 		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 		JOIN (SELECT i.* FROM `+from+`) i ON i.id = st.item_id
 		WHERE a.user_id = ? AND `+mediaAccountUsable+`
@@ -178,14 +178,14 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 		var count int
 		var offset int64
 		var viewed sql.NullString
-		if err := rows.Scan(&fl.account, &fl.item, &typ, &tmdb, &season, &number, &server, &count, &offset, &viewed, &fl.list, &fl.rating); err != nil {
+		if err := rows.Scan(&fl.account, &fl.item, &typ, &tmdb, &season, &number, &server, &count, &offset, &viewed, &fl.library, &fl.rating); err != nil {
 			return f, err
 		}
-		if fl.list.Valid || fl.rating.Valid {
+		if fl.library.Valid || fl.rating.Valid {
 			f.flags = append(f.flags, fl)
 		}
-		if fl.list.Valid {
-			f.ListPending = true
+		if fl.library.Valid {
+			f.LibraryPending = true
 		}
 		if fl.rating.Valid {
 			at, err := parseTime(fl.rating.String)
@@ -274,11 +274,11 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 	return f, err
 }
 
-// ClearSuggestEvents forgets the new events read with the facts (the list's,
+// ClearSuggestEvents forgets the new events read with the facts (the library's,
 // the rating's or both) once the title's suggestions are made. An event
 // that came after the facts were read stays.
-func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, list, rating bool) error {
-	if len(f.flags) == 0 || (!list && !rating) {
+func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, library, rating bool) error {
+	if len(f.flags) == 0 || (!library && !rating) {
 		return nil
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -287,9 +287,9 @@ func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, list, 
 	}
 	defer tx.Rollback()
 	for _, fl := range f.flags {
-		if list && fl.list.Valid {
-			if _, err := tx.ExecContext(ctx, `UPDATE media_item_states SET list_event_at = NULL
-				WHERE account_id = ? AND item_id = ? AND list_event_at = ?`, fl.account, fl.item, fl.list.String); err != nil {
+		if library && fl.library.Valid {
+			if _, err := tx.ExecContext(ctx, `UPDATE media_item_states SET library_event_at = NULL
+				WHERE account_id = ? AND item_id = ? AND library_event_at = ?`, fl.account, fl.item, fl.library.String); err != nil {
 				return err
 			}
 		}
@@ -307,7 +307,7 @@ func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, list, 
 type Suggestion struct {
 	ID, UserID, TitleID int64
 	Kind                string
-	// The proposal. list: the status the title gets and the episodes to
+	// The proposal. library: the status the title gets and the episodes to
 	// tick; rating: the rating in half points (1 to 20), nil to remove it.
 	Status   string
 	Episodes []int64
@@ -321,7 +321,7 @@ type Suggestion struct {
 	DecidedAt  time.Time
 }
 
-type listProposal struct {
+type libraryProposal struct {
 	Status   string  `json:"status"`
 	Episodes []int64 `json:"episodes"`
 }
@@ -340,7 +340,7 @@ func (sg Suggestion) proposalJSON() (string, error) {
 		if eps == nil {
 			eps = []int64{}
 		}
-		b, err = json.Marshal(listProposal{Status: sg.Status, Episodes: eps})
+		b, err = json.Marshal(libraryProposal{Status: sg.Status, Episodes: eps})
 	}
 	return string(b), err
 }
@@ -387,7 +387,7 @@ func scanSuggestion(row interface{ Scan(...any) error }, extra ...any) (Suggesti
 		}
 		sg.Rating = p.Rating
 	} else {
-		var p listProposal
+		var p libraryProposal
 		if err := json.Unmarshal([]byte(proposal), &p); err != nil {
 			return sg, fmt.Errorf("suggestion %d: %w", sg.ID, err)
 		}
@@ -396,7 +396,7 @@ func scanSuggestion(row interface{ Scan(...any) error }, extra ...any) (Suggesti
 	return sg, nil
 }
 
-// OpenSuggestions lists the user's open suggestions for a title, the list's
+// OpenSuggestions lists the user's open suggestions for a title, the library's
 // first.
 func (s *Store) OpenSuggestions(ctx context.Context, userID, titleID int64) ([]Suggestion, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
@@ -510,9 +510,9 @@ func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.
 			return false, nil
 		}
 		// A removal saved while the proposal was made: only a newer event brings the title back.
-		if w.Kind == SuggestList {
+		if w.Kind == SuggestLibrary {
 			var newer bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM list_removals WHERE user_id = ? AND title_id = ? AND removed_at >= ?)`,
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library_removals WHERE user_id = ? AND title_id = ? AND removed_at >= ?)`,
 				w.UserID, w.TitleID, formatTime(w.EventAt)).Scan(&newer); err != nil {
 				return false, err
 			}
@@ -544,7 +544,7 @@ type SuggestionRef struct {
 // Why a suggestion was not applied.
 const (
 	SkipChanged    = "changed"     // it changed, was decided or is gone since the user saw it (or isn't theirs)
-	SkipNotAllowed = "not_allowed" // a rating the list doesn't allow now (no entry, or Plan to watch)
+	SkipNotAllowed = "not_allowed" // a rating the library doesn't allow now (no entry, or Plan to watch)
 )
 
 // SkippedSuggestion is a suggestion that was left as it was.
@@ -557,7 +557,7 @@ type SkippedSuggestion struct {
 type ApplyResult struct {
 	Added, Changed, Rated, Declined int
 	Skipped                         []SkippedSuggestion
-	// Titles are the titles whose list or suggestions changed.
+	// Titles are the titles whose library or suggestions changed.
 	Titles []int64
 }
 
@@ -576,11 +576,11 @@ type SuggestionAnswers struct {
 }
 
 // ApplySuggestions applies the user's answers in one transaction: the
-// accepted suggestions change the list exactly as they propose (the list's
+// accepted suggestions change the library exactly as they propose (the library's
 // first, then the ratings, so a rating can come with the status that
 // allows it), the declined ones are closed. A suggestion that is not the
 // user's own, not open, or of another version than the one the user saw is
-// left as it is and listed (SkipChanged); so is a rating the list doesn't
+// left as it is and listed (SkipChanged); so is a rating the library doesn't
 // allow (SkipNotAllowed). With DeclineRest the rest the user saw is
 // declined too, and the first connection's notification is done; it is
 // done as well when nothing open is left.
@@ -639,20 +639,20 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			accepted = append(accepted, sg)
 		}
 	}
-	// The list's first.
+	// The library's first.
 	slices.SortStableFunc(accepted, func(a, b Suggestion) int {
 		if a.Kind == b.Kind {
 			return 0
 		}
-		if a.Kind == SuggestList {
+		if a.Kind == SuggestLibrary {
 			return -1
 		}
 		return 1
 	})
 	for _, sg := range accepted {
 		switch sg.Kind {
-		case SuggestList:
-			added, err := applyListSuggestion(ctx, tx, userID, sg, now)
+		case SuggestLibrary:
+			added, err := applyLibrarySuggestion(ctx, tx, userID, sg, now)
 			if err != nil {
 				return res, err
 			}
@@ -663,7 +663,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			}
 		case SuggestRating:
 			var status string
-			err := tx.QueryRowContext(ctx, `SELECT status FROM list_entries WHERE user_id = ? AND title_id = ?`, userID, sg.TitleID).Scan(&status)
+			err := tx.QueryRowContext(ctx, `SELECT status FROM library_entries WHERE user_id = ? AND title_id = ?`, userID, sg.TitleID).Scan(&status)
 			if errors.Is(err, sql.ErrNoRows) || (err == nil && !RatingAllowed(status)) {
 				skip(sg.ID, SkipNotAllowed)
 				continue
@@ -671,7 +671,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			if err != nil {
 				return res, err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET rating = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
+			if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET rating = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
 				sg.Rating, formatTime(now), userID, sg.TitleID); err != nil {
 				return res, err
 			}
@@ -706,10 +706,10 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 	return res, tx.Commit()
 }
 
-// applyListSuggestion ticks the episodes and gives the entry the status (a
-// title not in the list is added with it), never moving a finished title
+// applyLibrarySuggestion ticks the episodes and gives the entry the status (a
+// title not in the library is added with it), never moving a finished title
 // back to Watching. It answers whether the title was added.
-func applyListSuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Suggestion, now time.Time) (bool, error) {
+func applyLibrarySuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Suggestion, now time.Time) (bool, error) {
 	for _, id := range sg.Episodes {
 		// Only episodes of this series.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at)
@@ -718,7 +718,7 @@ func applyListSuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Sugge
 			return false, fmt.Errorf("tick episodes: %w", err)
 		}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO list_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+	res, err := tx.ExecContext(ctx, `INSERT INTO library_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, sg.TitleID, sg.Status, formatTime(now), formatTime(now))
 	if err != nil {
 		return false, err
@@ -728,7 +728,7 @@ func applyListSuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Sugge
 		return false, err
 	}
 	if n == 0 {
-		if _, err := tx.ExecContext(ctx, `UPDATE list_entries SET status = ?, updated_at = ?
+		if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET status = ?, updated_at = ?
 			WHERE user_id = ? AND title_id = ? AND status <> ? AND NOT (status = 'completed' AND ? = 'watching')`,
 			sg.Status, formatTime(now), userID, sg.TitleID, sg.Status, sg.Status); err != nil {
 			return false, err
@@ -737,11 +737,11 @@ func applyListSuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Sugge
 	return n == 1, forgetRemoval(ctx, tx, userID, sg.TitleID)
 }
 
-// ListRemovedAt is when the user last removed the title from their list;
+// LibraryRemovedAt is when the user last removed the title from their library;
 // zero when never (or it was added again since).
-func (s *Store) ListRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error) {
+func (s *Store) LibraryRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error) {
 	var at string
-	err := s.db.QueryRowContext(ctx, `SELECT removed_at FROM list_removals WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&at)
+	err := s.db.QueryRowContext(ctx, `SELECT removed_at FROM library_removals WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, nil
 	}

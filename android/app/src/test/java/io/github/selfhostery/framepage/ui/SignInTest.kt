@@ -58,7 +58,7 @@ class SignInTest : AppTestBase() {
         assertTrue(request.headers["Content-Type"]!!.startsWith("application/json"))
 
         // Every later request carries the session's key.
-        val list = fake.lastRequest("/api/list")!!
+        val list = fake.lastRequest("/api/library")!!
         assertTrue(list.headers["Authorization"]!!.startsWith("Bearer "))
         assertEquals("en", list.url.queryParameter("lang"))
     }

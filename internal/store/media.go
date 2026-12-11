@@ -237,7 +237,7 @@ func deleteUnusedMedia(ctx context.Context, tx *sql.Tx) error {
 }
 
 // DeleteMediaAccount disconnects the user's account: the account goes with
-// its tokens and its access to servers and libraries (the list, ratings and
+// its tokens and its access to servers and libraries (the library, ratings and
 // plays stay). Servers and libraries no account can open any more go too.
 // ErrNotFound when the user has no such link.
 func (s *Store) DeleteMediaAccount(ctx context.Context, userID, accountID int64) error {

@@ -81,7 +81,7 @@ func TestCreateTokenWorksAndIsListedWithoutSecret(t *testing.T) {
 	}
 }
 
-func TestListShowsNoTokenOrHash(t *testing.T) {
+func TestLibraryShowsNoTokenOrHash(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
 	createToken(t, c, good("a"), http.StatusCreated)

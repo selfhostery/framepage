@@ -108,7 +108,7 @@ test.describe('media servers', () => {
       await expect(friend.getByText('Shared with you')).toBeVisible()
       await expect(friend.getByRole('list', { name: /Libraries you can open/ }).getByRole('listitem')).toHaveText(['Movies1 movie'])
       await expect(s.getByRole('button', { name: 'Connect Plex' })).toHaveCount(0)
-      await expect(s.getByText('2 items in your libraries aren’t matched to the catalog.')).toBeVisible()
+      await expect(s.getByText('2 items in your Plex libraries aren’t matched to the catalog.')).toBeVisible()
     }
     await check()
     // Drawn from Framepage's own data after a reload, too.
@@ -142,7 +142,7 @@ test.describe('media servers', () => {
 
     await s.getByRole('button', { name: 'Disconnect' }).click()
     const confirm = page.getByRole('dialog', { name: 'Disconnect Owner?' })
-    await expect(confirm).toContainText('Your list, ratings and watch history stay.')
+    await expect(confirm).toContainText('Your library, ratings and watch history stay.')
     await confirm.getByRole('button', { name: 'Disconnect' }).click()
     await expect(page.getByText('Plex disconnected.')).toBeVisible()
     await expect(s.getByRole('button', { name: 'Connect Plex' })).toBeVisible()
@@ -446,7 +446,7 @@ test.describe('media servers', () => {
     await expect(section(page).getByRole('button', { name: 'Connect Plex' }).or(section(page).getByRole('heading', { name: /^Plex account / }))).toBeVisible()
   })
 
-  // "On your server" (the Mine card and My list). These connect the fake Plex too, so they
+  // "On your server" (the Mine card and My movies). These connect the fake Plex too, so they
   // never run beside the test above: the tests of this file run one after another.
   const ARRIVAL = 329865 // on Example Home
   const INCEPTION = 27205 // on Example Home
@@ -486,9 +486,9 @@ test.describe('media servers', () => {
     await untilSynced(page)
   }
 
-  async function addToList(page: Page, tmdbId: number, status: string, series = false) {
+  async function addToLibrary(page: Page, tmdbId: number, status: string, series = false) {
     const id = series ? seriesPath(tmdbId).replace('/series/', '') : movieId(tmdbId)
-    const res = await page.request.post('/api/list?lang=en', { data: { id, status }, headers: JSON_HEADERS })
+    const res = await page.request.post('/api/library?lang=en', { data: { id, status }, headers: JSON_HEADERS })
     expect([200, 201, 409]).toContain(res.status())
   }
 
@@ -509,24 +509,24 @@ test.describe('media servers', () => {
     await link.click()
     await expect(await opened).toHaveURL(/\/plexapp\/desktop\/#!\/server\//)
 
-    // Not in the list yet or in it: the label is there either way, above the status.
-    await expect(mineOf(page).getByText('This movie isn’t in your list.')).toBeVisible()
-    await addToList(page, ARRIVAL, 'planning')
+    // Not in the library yet or in it: the label is there either way, above the status.
+    await expect(mineOf(page).getByText('This movie isn’t in your library.')).toBeVisible()
+    await addToLibrary(page, ARRIVAL, 'planning')
     await page.reload()
     await expect(mineOf(page).getByRole('link', { name: /^On your server/ })).toBeVisible()
     await expect(mineOf(page).getByRole('button', { name: /Plan to watch/ })).toBeVisible()
-    // Removing it from the list: the focus goes to "Add to my list", not to the label above it.
-    const remove = mineOf(page).getByRole('button', { name: 'Remove from my list' })
+    // Removing it from the library: the focus goes to "Add to library", not to the label above it.
+    const remove = mineOf(page).getByRole('button', { name: 'Remove from library' })
     await remove.focus()
     await page.keyboard.press('Enter')
     await expect(remove).toHaveCount(0)
-    await expect(mineOf(page).getByRole('button', { name: 'Add to my list', exact: true })).toBeFocused()
-    await addToList(page, ARRIVAL, 'planning')
+    await expect(mineOf(page).getByRole('button', { name: 'Add to library', exact: true })).toBeFocused()
+    await addToLibrary(page, ARRIVAL, 'planning')
     await page.reload()
 
     // A movie that is on none of the user's servers has no label.
     await gotoMovie(page, ALADDIN)
-    await expect(mineOf(page).getByText('This movie isn’t in your list.')).toBeVisible()
+    await expect(mineOf(page).getByText('This movie isn’t in your library.')).toBeVisible()
     await expect(mineOf(page).getByText('On your server')).toHaveCount(0)
 
     // A series is on a server as a whole.
@@ -587,18 +587,18 @@ test.describe('media servers', () => {
     }
   })
 
-  test('My list and My series filter by on my server, with the status counts following', async ({ page }) => {
+  test('My movies and My series filter by on my server, with the status counts following', async ({ page }) => {
     await freshAccount(page, 'plexBadge')
     await connectPlex(page)
-    await addToList(page, ARRIVAL, 'planning')
-    await addToList(page, INCEPTION, 'completed')
-    await addToList(page, ALADDIN, 'planning')
-    await addToList(page, PARASITE, 'dropped')
-    await addToList(page, SEVERANCE, 'watching', true)
+    await addToLibrary(page, ARRIVAL, 'planning')
+    await addToLibrary(page, INCEPTION, 'completed')
+    await addToLibrary(page, ALADDIN, 'planning')
+    await addToLibrary(page, PARASITE, 'dropped')
+    await addToLibrary(page, SEVERANCE, 'watching', true)
 
     await page.goto('/movies')
     const filter = page.getByRole('group', { name: 'On your servers' })
-    const list = page.getByRole('list', { name: 'My list' })
+    const list = page.getByRole('list', { name: 'My movies' })
     const pills = page.getByRole('group', { name: 'Filter by status' })
     await expect(filter.getByRole('button', { name: 'Any server', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(list.getByRole('listitem')).toHaveCount(4)
@@ -676,11 +676,11 @@ test.describe('media servers', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   }
 
-  test('on a 390 px phone the server filter fits in My list and My series', async ({ page }) => {
+  test('on a 390 px phone the server filter fits in My movies and My series', async ({ page }) => {
     await freshAccount(page, 'plexBadge')
     await connectPlex(page)
-    await addToList(page, ARRIVAL, 'planning')
-    await addToList(page, SEVERANCE, 'watching', true)
+    await addToLibrary(page, ARRIVAL, 'planning')
+    await addToLibrary(page, SEVERANCE, 'watching', true)
     await page.setViewportSize({ width: 390, height: 844 })
     for (const path of ['/movies', '/series']) {
       await page.goto(path)
@@ -692,9 +692,9 @@ test.describe('media servers', () => {
 
   test('without a server there is no filter and no label', async ({ page }) => {
     await freshAccount(page, 'plexBadgeNone')
-    await addToList(page, ARRIVAL, 'planning')
+    await addToLibrary(page, ARRIVAL, 'planning')
     await page.goto('/movies')
-    await expect(page.getByRole('list', { name: 'My list' }).getByRole('listitem')).toHaveCount(1)
+    await expect(page.getByRole('list', { name: 'My movies' }).getByRole('listitem')).toHaveCount(1)
     await expect(page.getByRole('group', { name: 'On your servers' })).toHaveCount(0)
     await expect(page.getByText('On your server')).toHaveCount(0)
     await gotoMovie(page, ARRIVAL)
@@ -707,10 +707,10 @@ test.describe('media servers', () => {
   test('Home shows how far a movie being watched got in Plex', async ({ page }) => {
     await freshAccount(page, 'plexBadge')
     await connectPlex(page)
-    // The account is shared with other Plex tests: whatever its list held, both are Watching now.
+    // The account is shared with other Plex tests: whatever its library held, both are Watching now.
     for (const id of [INCEPTION, INTERSTELLAR]) {
-      await addToList(page, id, 'watching')
-      const set = await page.request.patch(`/api/list/${movieId(id)}`, { data: { status: 'watching' }, headers: JSON_HEADERS })
+      await addToLibrary(page, id, 'watching')
+      const set = await page.request.patch(`/api/library/${movieId(id)}`, { data: { status: 'watching' }, headers: JSON_HEADERS })
       expect(set.status()).toBe(200)
     }
     // In Plex: Inception stopped at 40 %; Interstellar not started.
@@ -719,7 +719,7 @@ test.describe('media servers', () => {
     await syncAgain(page)
     await expect
       .poll(async () => {
-        const body = (await (await page.request.get('/api/list?status=watching')).json()) as { items: { id: string; serverProgress: { percent: number } | null }[] }
+        const body = (await (await page.request.get('/api/library?status=watching')).json()) as { items: { id: string; serverProgress: { percent: number } | null }[] }
         return body.items.find((i) => i.id === movieId(INCEPTION))?.serverProgress?.percent ?? null
       }, { timeout: 30_000 })
       .toBe(40)
@@ -733,15 +733,15 @@ test.describe('media servers', () => {
 
     // The next tests add these movies with statuses of their own.
     for (const id of [INCEPTION, INTERSTELLAR]) {
-      expect((await page.request.delete(`/api/list/${movieId(id)}`, { headers: JSON_HEADERS })).status()).toBe(200)
+      expect((await page.request.delete(`/api/library/${movieId(id)}`, { headers: JSON_HEADERS })).status()).toBe(200)
     }
   })
 
   test('a play and a rating in Plex show on the movie page after "Sync now", and your own rating stays', async ({ page }) => {
     await freshAccount(page, 'plexBadge')
     await connectPlex(page)
-    await addToList(page, INTERSTELLAR, 'completed')
-    const rated = await page.request.patch(`/api/list/${movieId(INTERSTELLAR)}`, { data: { rating: 6 }, headers: JSON_HEADERS })
+    await addToLibrary(page, INTERSTELLAR, 'completed')
+    const rated = await page.request.patch(`/api/library/${movieId(INTERSTELLAR)}`, { data: { rating: 6 }, headers: JSON_HEADERS })
     expect(rated.status()).toBe(200)
 
     // In Plex: Interstellar played to the end on 12 March 2025 and rated 8; Inception stopped at 40 %.
@@ -793,8 +793,8 @@ test.describe('media servers', () => {
     test('the label and the filter read in Russian', async ({ page }) => {
       await freshAccount(page, 'plexBadge')
       await connectPlex(page)
-      await addToList(page, ARRIVAL, 'planning')
-      await addToList(page, SEVERANCE, 'watching', true)
+      await addToLibrary(page, ARRIVAL, 'planning')
+      await addToLibrary(page, SEVERANCE, 'watching', true)
       await gotoMovie(page, ARRIVAL)
       await expect(page.getByRole('link', { name: /^Есть у вас/ })).toBeVisible()
       await page.setViewportSize({ width: 390, height: 844 })
@@ -810,13 +810,13 @@ test.describe('media servers', () => {
       await expect(page).toHaveURL(/[?&]server=no\b/)
       await filter.getByRole('button', { name: 'На моём сервере', exact: true }).click()
       await expect(page).toHaveURL(/[?&]server=yes\b/)
-      await expect(page.getByRole('list', { name: 'Мой список' }).getByText('Есть у вас').first()).toBeAttached()
+      await expect(page.getByRole('list', { name: 'Мои фильмы' }).getByText('Есть у вас').first()).toBeAttached()
     })
   })
 
   const TOTAL_RECALL = 861 // Example Home's key 7; no other test plays it
 
-  test('a play and ratings in Plex come as suggestions in the bell and on the movie page; only Accept changes the list', async ({ page }) => {
+  test('a play and ratings in Plex come as suggestions in the bell and on the movie page; only Accept changes the library', async ({ page }) => {
     await freshAccount(page, 'plexBadge')
     await connectPlex(page)
     const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
@@ -912,8 +912,8 @@ test.describe('media servers', () => {
     await freshAccount(page, 'plexBadge')
     await connectPlex(page)
     const id = seriesPath(SEVERANCE).replace('/series/', '')
-    await addToList(page, SEVERANCE, 'planning', true)
-    const planned = await page.request.patch(`/api/list/${id}`, { data: { status: 'planning' }, headers: JSON_HEADERS })
+    await addToLibrary(page, SEVERANCE, 'planning', true)
+    const planned = await page.request.patch(`/api/library/${id}`, { data: { status: 'planning' }, headers: JSON_HEADERS })
     expect(planned.status()).toBe(200)
     type SeriesBody = { entry: { status: string } | null; progress: { watched: number } | null; suggestions: unknown[] }
     const series = async () => (await (await page.request.get(`/api/series/${id}`)).json()) as SeriesBody
@@ -990,14 +990,14 @@ test.describe('media servers', () => {
 
     // One row per suggestion, in groups; nothing ticked.
     const row = (name: RegExp) => page.getByRole('checkbox', { name })
-    const arrival = row(/^Arrival \(2016\) Not in your list Watched /)
+    const arrival = row(/^Arrival \(2016\) Not in your library Watched /)
     const arrivalRating = row(/^Arrival \(2016\) Rating: none 8 /)
-    const inception = row(/^Inception \(2010\) Not in your list Watching /)
-    const severance = row(/^Severance \(2022\) Series Not in your list Watching , tick episode 1 of season 1 /)
+    const inception = row(/^Inception \(2010\) Not in your library Watching /)
+    const severance = row(/^Severance \(2022\) Series Not in your library Watching , tick episode 1 of season 1 /)
     for (const r of [arrival, arrivalRating, inception, severance, row(/^Interstellar/)]) await expect(r).not.toBeChecked()
-    await expect(page.getByRole('heading', { name: /^Add to your list/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Add to your library/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /^Ratings/ })).toBeVisible()
-    await expect(page.getByText('A rating needs the title in your list: tick its row above too, or copy the rating once it is there.')).toBeVisible()
+    await expect(page.getByText('A rating needs the title in your library: tick its row above too, or copy the rating once it is there.')).toBeVisible()
     // A movie started in Plex says how far.
     await expect(inception).toHaveAccessibleName(/Started Jul 1, 2026 · 40% in Plex$/)
     const bar = page.getByText('Nothing selected')
@@ -1014,10 +1014,10 @@ test.describe('media servers', () => {
     await expect(inception).toBeVisible()
     await expect(arrival).toHaveCount(0)
     await page.getByLabel('Search titles').fill('')
-    await page.getByRole('combobox', { name: 'Library' }).selectOption({ label: 'Example Home · TV Shows' })
+    await page.getByRole('combobox', { name: 'Plex library' }).selectOption({ label: 'Example Home · TV Shows' })
     await expect(severance).toBeVisible()
     await expect(inception).toHaveCount(0)
-    await page.getByRole('combobox', { name: 'Library' }).selectOption({ label: 'All libraries' })
+    await page.getByRole('combobox', { name: 'Plex library' }).selectOption({ label: 'All Plex libraries' })
     await expect(arrival).toBeVisible()
 
     // A tick the filters hide is said, and Clear all takes it away too.
@@ -1056,7 +1056,7 @@ test.describe('media servers', () => {
     await expect(page.getByText('Add 1, ratings 1', { exact: true })).toBeVisible()
     await expect(page.getByText('3 unticked will be declined')).toBeVisible()
 
-    // Sync: the ticked rows go to the list, the others are declined.
+    // Sync: the ticked rows go to the library, the others are declined.
     await page.getByRole('button', { name: 'Sync', exact: true }).click()
     await expect(page.getByText('Synced: added 1, rated 1, 3 declined.')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Nothing is waiting' })).toBeVisible()
@@ -1087,7 +1087,7 @@ test.describe('media servers', () => {
     await page.getByRole('button', { name: 'Sync', exact: true }).click()
     await expect(page.getByText('Synced: added 1. 1 suggestion changed meanwhile: have another look.')).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'Not applied' })).toHaveText(/: Severance\. They are marked below\./)
-    await expect(row(/^Severance \(2022\) Series Changed meanwhile: not applied Not in your list Watching , tick episodes /)).not.toBeChecked()
+    await expect(row(/^Severance \(2022\) Series Changed meanwhile: not applied Not in your library Watching , tick episodes /)).not.toBeChecked()
     await expect(row(/^Interstellar/)).toBeVisible()
     await expect(row(/^Total Recall/)).toHaveCount(0)
     await page.getByRole('button', { name: 'Got it' }).click()

@@ -1,6 +1,6 @@
 package io.github.selfhostery.framepage.ui.bell
 
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
@@ -27,7 +27,7 @@ data class BellState(val bell: Bell? = null, val failure: ApiFailure? = null)
  * The bell (GLOSSARY.md): what waits for the user's decision, read from the
  * server (`GET /api/me/notifications`, the database only). It is asked again
  * when the app comes to the front, when the bell is opened, after an answer
- * to suggestions and after any change of the list (a tick or a status may
+ * to suggestions and after any change of the library (a tick or a status may
  * close a suggestion). No polling, no push.
  */
 class BellModel(
@@ -35,7 +35,7 @@ class BellModel(
     private val session: SessionRepository,
     private val network: NetworkMonitor,
     private val language: AppLanguage,
-    listChanges: ListChanges,
+    libraryChanges: LibraryChanges,
     private val scope: CoroutineScope,
 ) {
     private val _state = MutableStateFlow(BellState())
@@ -43,7 +43,7 @@ class BellModel(
     private var job: Job? = null
 
     init {
-        scope.launch { listChanges.changes.collect { refresh() } }
+        scope.launch { libraryChanges.changes.collect { refresh() } }
         scope.launch {
             // Another account, or a new sign-in: nothing of the one before is shown. The tracked types change the count.
             var before = session.state.value.let { it.generation to it.user?.id }

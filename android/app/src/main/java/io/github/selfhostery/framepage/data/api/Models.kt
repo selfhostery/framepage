@@ -60,7 +60,7 @@ data class MediaLibrary(val key: String, val title: String, val type: String) {
     val titleType: String get() = if (type == "show") "series" else "movie"
 }
 
-/** The user's own data for a title in their list. */
+/** The user's own data for a title in their library. */
 @Serializable
 data class Entry(
     val status: String,
@@ -70,7 +70,7 @@ data class Entry(
 )
 
 @Serializable
-data class MovieListItem(
+data class MovieLibraryItem(
     val id: String,
     val title: String,
     val year: Int? = null,
@@ -84,7 +84,7 @@ data class MovieListItem(
 
 @Serializable
 data class MovieList(
-    val items: List<MovieListItem>,
+    val items: List<MovieLibraryItem>,
     override val total: Int,
     override val hasServers: Boolean,
     override val counts: Map<String, Int>,
@@ -121,7 +121,7 @@ data class Progress(
 }
 
 @Serializable
-data class SeriesListItem(
+data class SeriesLibraryItem(
     val id: String,
     val title: String,
     val year: Int? = null,
@@ -134,7 +134,7 @@ data class SeriesListItem(
 
 @Serializable
 data class SeriesList(
-    val items: List<SeriesListItem>,
+    val items: List<SeriesLibraryItem>,
     override val total: Int,
     override val hasServers: Boolean,
     override val counts: Map<String, Int>,
@@ -143,7 +143,7 @@ data class SeriesList(
 
 /** Only the size of a list (`total`), for the counts in the menu. */
 @Serializable
-data class ListTotal(val total: Int)
+data class LibraryTotal(val total: Int)
 
 /** A search result (`SearchItem`; TMDB's have the same fields). */
 @Serializable
@@ -273,7 +273,7 @@ data class Watches(
 @Serializable
 data class EpisodeRef(val season: Int, val number: Int)
 
-/** An open suggestion from Plex: `list` (a status, maybe episodes) or `rating` (`null` removes it). */
+/** An open suggestion from Plex: `library` (a status, maybe episodes) or `rating` (`null` removes it). */
 @Serializable
 data class Suggestion(
     val id: Long,
@@ -337,7 +337,7 @@ data class Notification(
     val account: String? = null,
 )
 
-/** What the user has now: `status` null when the title is not in the list. */
+/** What the user has now: `status` null when the title is not in the library. */
 @Serializable
 data class CurrentValue(val status: String? = null, val rating: Double? = null)
 

@@ -8,7 +8,7 @@ import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.selfhostery.framepage.data.AndroidNetworkMonitor
 import io.github.selfhostery.framepage.data.DevicePrefs
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.session.KeystoreTokenCipher
@@ -52,13 +52,13 @@ class AppContainer(
     /** For work that outlives a screen, such as "Undo" after the movie page was left. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val messages = Messages()
-    val listChanges = ListChanges()
+    val libraryChanges = LibraryChanges()
 
     /** Marking episodes, with the offers of a status and Undo; it outlives the screens too. */
-    val episodeMarks = EpisodeMarks(api, session, network, language, messages, listChanges, appScope)
+    val episodeMarks = EpisodeMarks(api, session, network, language, messages, libraryChanges, appScope)
 
     /** What waits for the user's decision: the bell's count and list, shared by the screens. */
-    val bell = BellModel(api, session, network, language, listChanges, appScope)
+    val bell = BellModel(api, session, network, language, libraryChanges, appScope)
 
     /** Posters come from the server with the session's key, through the API's client. */
     val imageLoader: ImageLoader = ImageLoader.Builder(context)

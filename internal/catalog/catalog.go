@@ -1,5 +1,5 @@
 // Package catalog is the service layer for movies: search (own catalog and
-// TMDB), preview, adding to a user's list. HTTP handlers, and later MCP and
+// TMDB), preview, adding to a user's library. HTTP handlers, and later MCP and
 // the Telegram bot, call this — rules live here, not in the handlers.
 package catalog
 
@@ -38,7 +38,7 @@ var (
 // Languages the catalog keeps texts in.
 var Languages = []string{"ru", "en"}
 
-// MovieStatuses are the statuses a movie can have in a list.
+// MovieStatuses are the statuses a movie can have in a library.
 var MovieStatuses = []string{store.StatusPlanning, store.StatusWatching, store.StatusCompleted, store.StatusDropped}
 
 // Store is what the service needs from the database (*store.Store).
@@ -59,7 +59,7 @@ type Store interface {
 	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
 	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
 	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
-	ListEntries(ctx context.Context, userID int64, typ string) ([]store.ListItem, error)
+	LibraryEntries(ctx context.Context, userID int64, typ string) ([]store.LibraryItem, error)
 	UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error)
 	DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.Entry, error)
 	PutEntry(ctx context.Context, e store.Entry) (store.Entry, error)
@@ -87,7 +87,7 @@ type Store interface {
 	TitleServerInfo(ctx context.Context, userID int64, titleType string, tmdbID int) (store.TitleServerInfo, error)
 	EpisodeServerProgress(ctx context.Context, userID int64, seriesTMDBID, season int) (map[int]store.ServerProgress, error)
 	MovieServerProgress(ctx context.Context, userID int64) (map[int]store.ServerProgress, error)
-	ListActivity(ctx context.Context, userID int64, typ string) (map[int64]time.Time, error)
+	LibraryActivity(ctx context.Context, userID int64, typ string) (map[int64]time.Time, error)
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
@@ -99,31 +99,31 @@ type Store interface {
 	// Suggestions from the media servers (suggest.go).
 	PendingSuggestTitles(ctx context.Context, userID int64) ([]store.TitleKey, error)
 	PlexTitleFacts(ctx context.Context, userID int64, titleType string, tmdbID int) (store.PlexTitleFacts, error)
-	ClearSuggestEvents(ctx context.Context, f store.PlexTitleFacts, list, rating bool) error
+	ClearSuggestEvents(ctx context.Context, f store.PlexTitleFacts, library, rating bool) error
 	OpenSuggestions(ctx context.Context, userID, titleID int64) ([]store.Suggestion, error)
 	SaveSuggestion(ctx context.Context, w store.SuggestionWrite, now time.Time) (bool, error)
 	ApplySuggestions(ctx context.Context, userID int64, a store.SuggestionAnswers, now time.Time) (store.ApplyResult, error)
-	ListRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error)
+	LibraryRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error)
 	BellOf(ctx context.Context, userID int64, types []string, limit int) (store.Bell, error)
 	SuggestionsPage(ctx context.Context, userID int64, f store.SuggestionFilter) (store.SuggestionPage, error)
 	MediaFirstReading(ctx context.Context, userID int64) (bool, error)
 }
 
-// ErrNotInList means the movie isn't in the user's list.
-var ErrNotInList = errors.New("catalog: not in your list")
+// ErrNotInLibrary means the movie isn't in the user's library.
+var ErrNotInLibrary = errors.New("catalog: not in your library")
 
 // ErrRatingNotAllowed means a rating was given to a movie the user only plans
 // to watch: a rating needs another status (see store.RatingAllowed).
 var ErrRatingNotAllowed = errors.New("catalog: no rating while planning")
 
-// UpdateEntry changes status or rating of a movie in the user's list.
+// UpdateEntry changes status or rating of a movie in the user's library.
 // Moving it to planning removes the rating; rating a planned movie is
 // ErrRatingNotAllowed.
 func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch) (store.Entry, error) {
 	if p.Status != nil {
 		t, err := s.Store.TitleByID(ctx, titleID)
 		if errors.Is(err, store.ErrNotFound) {
-			return store.Entry{}, ErrNotInList
+			return store.Entry{}, ErrNotInLibrary
 		}
 		if err != nil {
 			return store.Entry{}, err
@@ -134,7 +134,7 @@ func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p stor
 	}
 	e, err := s.Store.UpdateEntry(ctx, userID, titleID, p, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
-		return store.Entry{}, ErrNotInList
+		return store.Entry{}, ErrNotInLibrary
 	}
 	if errors.Is(err, store.ErrRatingNotAllowed) {
 		return store.Entry{}, ErrRatingNotAllowed
@@ -145,12 +145,12 @@ func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p stor
 	return e, err
 }
 
-// Remove takes a movie out of the user's list and returns the removed entry,
+// Remove takes a movie out of the user's library and returns the removed entry,
 // so the client can offer "Undo". The movie stays in the shared catalog.
 func (s *Service) Remove(ctx context.Context, userID, titleID int64) (store.Entry, error) {
 	e, err := s.Store.DeleteEntry(ctx, userID, titleID, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
-		return store.Entry{}, ErrNotInList
+		return store.Entry{}, ErrNotInLibrary
 	}
 	if err == nil {
 		s.resuggest(ctx, userID, titleID)
@@ -158,12 +158,12 @@ func (s *Service) Remove(ctx context.Context, userID, titleID int64) (store.Entr
 	return e, err
 }
 
-// ErrAlreadyInList means the user already has an entry for the movie (restore
+// ErrAlreadyInLibrary means the user already has an entry for the movie (restore
 // never overwrites a newer one).
-var ErrAlreadyInList = errors.New("catalog: already in your list")
+var ErrAlreadyInLibrary = errors.New("catalog: already in your library")
 
 // Restore puts an entry back exactly as it was (undo of Remove). If the movie
-// is in the list again, nothing changes: ErrAlreadyInList.
+// is in the library again, nothing changes: ErrAlreadyInLibrary.
 func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, error) {
 	t, err := s.Store.TitleByID(ctx, e.TitleID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -183,7 +183,7 @@ func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, erro
 	}
 	saved, err := s.Store.PutEntry(ctx, e)
 	if errors.Is(err, store.ErrEntryExists) {
-		return store.Entry{}, ErrAlreadyInList
+		return store.Entry{}, ErrAlreadyInLibrary
 	}
 	if err == nil {
 		s.resuggest(ctx, e.UserID, e.TitleID)
@@ -290,7 +290,7 @@ type TMDBHit struct {
 	tmdb.SearchResult
 	Type     string       // store.TitleTypeMovie or store.TitleTypeSeries
 	PublicID string       // its public id (known without the catalog: it encodes the TMDB id)
-	Entry    *store.Entry // the user's entry, nil if not in their list
+	Entry    *store.Entry // the user's entry, nil if not in their library
 }
 
 // SearchTMDB searches TMDB in lang for titles of the type: SearchAll is one
@@ -357,7 +357,7 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang, typ
 // (every language), so the catalog fills up as people look at movies.
 type Preview struct {
 	Title   store.Title
-	Entry   *store.Entry      // the user's entry, nil if not in their list
+	Entry   *store.Entry      // the user's entry, nil if not in their library
 	Credits []store.CreditRow // cast and crew; Summarize turns them into an answer's fields
 	Videos  []store.Video     // all the movie's videos; MainTrailer and VideosIn pick from them
 	Ratings Ratings           // from the catalog's own data, never fetched while a page opens
@@ -449,8 +449,8 @@ func (s *Service) TitleID(ctx context.Context, publicID string) (int64, error) {
 	return s.titleIDOf(ctx, publicID, store.TitleTypeMovie)
 }
 
-// ListTitleID is TitleID for a title that can be in a list: a movie or a series.
-func (s *Service) ListTitleID(ctx context.Context, publicID string) (int64, error) {
+// LibraryTitleID is TitleID for a title that can be in a library: a movie or a series.
+func (s *Service) LibraryTitleID(ctx context.Context, publicID string) (int64, error) {
 	if !publicid.Valid(publicID) {
 		return 0, ErrNotFound
 	}
@@ -536,7 +536,7 @@ type CatalogTitle struct {
 // CatalogPage is one page of the whole shared catalog of one type
 // (store.TitleTypeMovie or store.TitleTypeSeries), newest first, for the
 // administrator, optionally of one category ("" = every category). It never says who
-// has a title in their list.
+// has a title in their library.
 func (s *Service) CatalogPage(ctx context.Context, typ, category, query string, offset, limit int) ([]CatalogTitle, int, error) {
 	if category != "" && !slices.Contains(store.CategoriesOf(typ), category) {
 		return nil, 0, ErrBadCategory
@@ -567,9 +567,9 @@ func (s *Service) CatalogPage(ctx context.Context, typ, category, query string, 
 	return out, total, nil
 }
 
-// Add puts a movie into the user's list with status. If the movie isn't in
+// Add puts a movie into the user's library with status. If the movie isn't in
 // the catalog yet, its data is fetched from TMDB in every language and saved
-// first. created is false if it was already in the list (left unchanged).
+// first. created is false if it was already in the library (left unchanged).
 func (s *Service) Add(ctx context.Context, userID int64, publicID, status string) (store.Entry, store.Title, bool, error) {
 	// The id tells the type, so a status the type doesn't have is refused
 	// before anything is imported.
@@ -696,7 +696,7 @@ func (s *Service) importMovie(ctx context.Context, tmdbID int) (store.Title, err
 	return saved, nil
 }
 
-// Sort orders of the list.
+// Sort orders of the library.
 const (
 	SortAdded  = "added"  // date added, newest first (default)
 	SortTitle  = "title"  // by title in the requested language, A→Z
@@ -707,14 +707,14 @@ const (
 	SortActivity = "activity"
 )
 
-// Sorts are the accepted values of ListOptions.Sort.
+// Sorts are the accepted values of LibraryOptions.Sort.
 var Sorts = []string{SortAdded, SortTitle, SortYear, SortRating, SortActivity}
 
-// StatusAll is the "no filter" value of ListOptions.Status.
+// StatusAll is the "no filter" value of LibraryOptions.Status.
 const StatusAll = "all"
 
-// ListOptions narrows and orders the list. Zero value: every movie, newest first.
-type ListOptions struct {
+// LibraryOptions narrows and orders the library. Zero value: every movie, newest first.
+type LibraryOptions struct {
 	Type     string // store.TitleTypeMovie (also "") or store.TitleTypeSeries
 	Status   string // "", "all" or one of the type's statuses
 	Category string // "", "all" or one of the type's categories (store.CategoriesOf)
@@ -725,27 +725,27 @@ type ListOptions struct {
 	OnServer string
 }
 
-// The values of ListOptions.OnServer.
+// The values of LibraryOptions.OnServer.
 const (
 	OnServerAny = "any"
 	OnServerYes = "yes"
 	OnServerNo  = "no"
 )
 
-// OnServerFilters are the accepted values of ListOptions.OnServer.
+// OnServerFilters are the accepted values of LibraryOptions.OnServer.
 var OnServerFilters = []string{OnServerAny, OnServerYes, OnServerNo}
 
-// ListResult is the filtered, sorted list plus counts over the whole list.
-type ListResult struct {
-	Items []store.ListItem
+// LibraryResult is the filtered, sorted library plus counts over the whole library.
+type LibraryResult struct {
+	Items []store.LibraryItem
 	// Counts are "all" and every status of the type, over the titles of the
-	// chosen category (the whole list when no category is chosen), whatever the status filter.
+	// chosen category (the whole library when no category is chosen), whatever the status filter.
 	Counts map[string]int
-	// CategoryCounts are "all" and every category, over the type's list narrowed by
+	// CategoryCounts are "all" and every category, over the type's library narrowed by
 	// the server filter, whatever the category and status filters. A title of two
 	// categories counts in both.
 	CategoryCounts map[string]int
-	// Total is the type's whole list, whatever the filters.
+	// Total is the type's whole library, whatever the filters.
 	Total int
 	// Progress is each series' progress, by title id (series lists only).
 	Progress map[int64]Progress
@@ -760,42 +760,42 @@ type ListResult struct {
 	ServerProgress map[int64]store.ServerProgress
 }
 
-// List returns the user's list filtered by category and status and sorted. Counts
-// cover the chosen category and CategoryCounts the whole list, so neither changes with
+// Library returns the user's library filtered by category and status and sorted. Counts
+// cover the chosen category and CategoryCounts the whole library, so neither changes with
 // the status filter.
-func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListResult, error) {
+func (s *Service) Library(ctx context.Context, userID int64, o LibraryOptions) (LibraryResult, error) {
 	if o.Type == "" {
 		o.Type = store.TitleTypeMovie
 	}
 	if o.Type != store.TitleTypeMovie && o.Type != store.TitleTypeSeries {
-		return ListResult{}, ErrBadType
+		return LibraryResult{}, ErrBadType
 	}
 	statuses := StatusesFor(o.Type)
 	if o.Status != "" && o.Status != StatusAll && !slices.Contains(statuses, o.Status) {
-		return ListResult{}, ErrBadStatus
+		return LibraryResult{}, ErrBadStatus
 	}
 	if o.Sort != "" && !slices.Contains(Sorts, o.Sort) {
-		return ListResult{}, ErrBadSort
+		return LibraryResult{}, ErrBadSort
 	}
 	if o.Category == StatusAll {
 		o.Category = ""
 	}
 	if o.Category != "" && !slices.Contains(store.CategoriesOf(o.Type), o.Category) {
-		return ListResult{}, ErrBadCategory
+		return LibraryResult{}, ErrBadCategory
 	}
 	if o.OnServer != "" && !slices.Contains(OnServerFilters, o.OnServer) {
-		return ListResult{}, ErrBadOnServer
+		return LibraryResult{}, ErrBadOnServer
 	}
 	onServer, hasServers, err := s.Store.MediaOnServerTitles(ctx, userID, o.Type)
 	if err != nil {
-		return ListResult{}, err
+		return LibraryResult{}, err
 	}
-	all, err := s.Store.ListEntries(ctx, userID, o.Type) // newest first
+	all, err := s.Store.LibraryEntries(ctx, userID, o.Type) // newest first
 	if err != nil {
-		return ListResult{}, err
+		return LibraryResult{}, err
 	}
-	all = slices.DeleteFunc(all, func(it store.ListItem) bool { return typeOf(it.Title) != o.Type })
-	res := ListResult{Counts: map[string]int{StatusAll: 0}, CategoryCounts: map[string]int{StatusAll: 0}, Total: len(all),
+	all = slices.DeleteFunc(all, func(it store.LibraryItem) bool { return typeOf(it.Title) != o.Type })
+	res := LibraryResult{Counts: map[string]int{StatusAll: 0}, CategoryCounts: map[string]int{StatusAll: 0}, Total: len(all),
 		OnServer: onServer, HasServers: hasServers}
 	for _, st := range statuses {
 		res.Counts[st] = 0
@@ -803,10 +803,10 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 	for _, k := range store.CategoriesOf(o.Type) {
 		res.CategoryCounts[k] = 0
 	}
-	items := make([]store.ListItem, 0, len(all))
+	items := make([]store.LibraryItem, 0, len(all))
 	for _, it := range all {
 		// The server filter narrows every count, so a chip's number is what
-		// the list would show.
+		// the library would show.
 		if (o.OnServer == OnServerYes && !onServer[it.TitleID]) || (o.OnServer == OnServerNo && onServer[it.TitleID]) {
 			continue
 		}
@@ -824,29 +824,29 @@ func (s *Service) List(ctx context.Context, userID int64, o ListOptions) (ListRe
 		}
 	}
 	if o.Sort == SortActivity {
-		at, err := s.Store.ListActivity(ctx, userID, o.Type)
+		at, err := s.Store.LibraryActivity(ctx, userID, o.Type)
 		if err != nil {
-			return ListResult{}, err
+			return LibraryResult{}, err
 		}
 		// Stable: equal times keep the newest added first.
-		slices.SortStableFunc(items, func(a, b store.ListItem) int { return at[b.TitleID].Compare(at[a.TitleID]) })
+		slices.SortStableFunc(items, func(a, b store.LibraryItem) int { return at[b.TitleID].Compare(at[a.TitleID]) })
 	} else {
 		sortItems(items, o.Sort, o.Lang)
 	}
 	res.Items = items
 	if o.Type == store.TitleTypeSeries {
-		if err := s.listProgress(ctx, userID, &res); err != nil {
-			return ListResult{}, err
+		if err := s.libraryProgress(ctx, userID, &res); err != nil {
+			return LibraryResult{}, err
 		}
-	} else if err := s.listServerProgress(ctx, userID, &res); err != nil {
-		return ListResult{}, err
+	} else if err := s.libraryServerProgress(ctx, userID, &res); err != nil {
+		return LibraryResult{}, err
 	}
 	return res, nil
 }
 
-// listServerProgress fills a movie list's plays in progress on the user's
+// libraryServerProgress fills a movie library's plays in progress on the user's
 // media servers.
-func (s *Service) listServerProgress(ctx context.Context, userID int64, res *ListResult) error {
+func (s *Service) libraryServerProgress(ctx context.Context, userID int64, res *LibraryResult) error {
 	res.ServerProgress = map[int64]store.ServerProgress{}
 	if len(res.Items) == 0 {
 		return nil
@@ -863,8 +863,8 @@ func (s *Service) listServerProgress(ctx context.Context, userID int64, res *Lis
 	return nil
 }
 
-// listProgress fills a series list's progress and up next episodes.
-func (s *Service) listProgress(ctx context.Context, userID int64, res *ListResult) error {
+// libraryProgress fills a series library's progress and up next episodes.
+func (s *Service) libraryProgress(ctx context.Context, userID int64, res *LibraryResult) error {
 	ids := make([]int64, len(res.Items))
 	for i, it := range res.Items {
 		ids[i] = it.TitleID
@@ -897,8 +897,8 @@ func (s *Service) listProgress(ctx context.Context, userID int64, res *ListResul
 }
 
 // sortItems orders items, which come newest first; ties keep that order.
-func sortItems(items []store.ListItem, by, lang string) {
-	var cmpFn func(a, b store.ListItem) int
+func sortItems(items []store.LibraryItem, by, lang string) {
+	var cmpFn func(a, b store.LibraryItem) int
 	switch by {
 	case SortTitle:
 		tag := language.English
@@ -906,13 +906,13 @@ func sortItems(items []store.ListItem, by, lang string) {
 			tag = language.Russian
 		}
 		c := collate.New(tag)
-		cmpFn = func(a, b store.ListItem) int {
+		cmpFn = func(a, b store.LibraryItem) int {
 			return c.CompareString(a.Title.Text(lang).Title, b.Title.Text(lang).Title)
 		}
 	case SortYear:
-		cmpFn = func(a, b store.ListItem) int { return nilLast(a.Title.Year, b.Title.Year) }
+		cmpFn = func(a, b store.LibraryItem) int { return nilLast(a.Title.Year, b.Title.Year) }
 	case SortRating:
-		cmpFn = func(a, b store.ListItem) int { return nilLast(a.Rating, b.Rating) }
+		cmpFn = func(a, b store.LibraryItem) int { return nilLast(a.Rating, b.Rating) }
 	default:
 		return
 	}

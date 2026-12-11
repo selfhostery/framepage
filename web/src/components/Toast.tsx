@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { ToastContext, type ToastAction } from '../lib/toast'
 
-/** One short message at the bottom of the screen ("added to your list"), optionally with an action ("Undo"); a plain message goes away by itself, one with an action stays until the action is used or it is dismissed. */
+/** One short message at the bottom of the screen ("added to your library"), optionally with an action ("Undo"); a plain message goes away by itself, one with an action stays until the action is used or it is dismissed. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const [toast, setToast] = useState<{ text: string; action?: ToastAction } | null>(null)

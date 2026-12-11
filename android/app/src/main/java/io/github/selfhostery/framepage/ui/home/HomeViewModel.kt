@@ -3,7 +3,7 @@ package io.github.selfhostery.framepage.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.selfhostery.framepage.R
-import io.github.selfhostery.framepage.data.ListChanges
+import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.data.NetworkMonitor
@@ -14,7 +14,7 @@ import io.github.selfhostery.framepage.data.api.FramepageApi
 import io.github.selfhostery.framepage.data.api.ListCounts
 import io.github.selfhostery.framepage.data.api.MovieList
 import io.github.selfhostery.framepage.data.api.SeriesList
-import io.github.selfhostery.framepage.data.api.SeriesListItem
+import io.github.selfhostery.framepage.data.api.SeriesLibraryItem
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.platform.AppLanguage
@@ -72,7 +72,7 @@ class HomeViewModel(
     private val session: SessionRepository,
     private val network: NetworkMonitor,
     private val language: AppLanguage,
-    listChanges: ListChanges,
+    libraryChanges: LibraryChanges,
     private val marks: EpisodeMarks,
     private val messages: Messages,
 ) : ViewModel() {
@@ -92,7 +92,7 @@ class HomeViewModel(
         viewModelScope.launch {
             session.state.map { it.generation to it.user?.trackedTypes }.distinctUntilChanged().drop(1).collect { load() }
         }
-        viewModelScope.launch { listChanges.changes.collect { load(quiet = true) } }
+        viewModelScope.launch { libraryChanges.changes.collect { load(quiet = true) } }
     }
 
     fun retry() = load()
@@ -184,7 +184,7 @@ class HomeViewModel(
     }
 
     /** The card shows the next episode at once when the server answers; Home then follows the list. */
-    fun markNext(item: SeriesListItem) {
+    fun markNext(item: SeriesLibraryItem) {
         val next = item.progress.upNext ?: return
         if (item.id in _state.value.marking) return
         _state.update { it.copy(marking = it.marking + item.id) }

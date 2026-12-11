@@ -99,12 +99,12 @@
     <string name="sort_by_rating">По моей оценке</string>
     <string name="on_server">есть у вас на сервере</string>
     <string name="my_rating">моя оценка %1$s</string>
-    <string name="list_empty_title">Список пока пуст</string>
-    <string name="list_empty_text">Найдите фильмы в поиске и добавьте их в список — они появятся здесь.</string>
+    <string name="library_empty_title">Библиотека пока пуста</string>
+    <string name="library_empty_text">Найдите фильмы в поиске и добавьте их в библиотеку — они появятся здесь.</string>
     <string name="list_nothing">Здесь пока ничего нет</string>
     <string name="list_nothing_text">Нет фильмов под эти фильтры.</string>
     <string name="series_nothing_text">Нет сериалов под эти фильтры.</string>
-    <string name="category_empty">В списке пока нет ничего из этой категории.</string>
+    <string name="category_empty">В библиотеке пока нет ничего из этой категории.</string>
     <string name="server_nothing">Ничего нет по этому фильтру сервера.</string>
     <string name="show_all">Показать все</string>
 
@@ -114,7 +114,7 @@
     <string name="error_not_set_up">Фильмы не загружаются: сервер для этого ещё не настроен. Сообщите администратору сервера.</string>
     <string name="error_movie_not_found">Такого фильма нет.</string>
     <string name="error_series_not_found">Такого сериала нет.</string>
-    <string name="error_not_in_list">Этого фильма уже нет в вашем списке.</string>
+    <string name="error_not_in_library">Этого фильма уже нет в вашей библиотеке.</string>
 
     <string name="search_hint">Найти фильм или сериал…</string>
     <string name="search_label">Поиск фильмов и сериалов</string>
@@ -124,7 +124,7 @@
     <string name="search_movies">Фильмы</string>
     <string name="search_series">Сериалы</string>
     <string name="search_start_title">Поиск фильмов и сериалов</string>
-    <string name="search_start_text">Сначала в каталоге вашего сервера, затем в TMDB. Добавляйте в список со статусом прямо из результатов.</string>
+    <string name="search_start_text">Сначала в каталоге вашего сервера, затем в TMDB. Добавляйте в библиотеку со статусом прямо из результатов.</string>
     <string name="search_in_catalog">В каталоге</string>
     <string name="search_from_tmdb">Из TMDB</string>
     <string name="search_searching">Ищем…</string>
@@ -135,10 +135,10 @@
     <string name="badge_movie">Фильм</string>
     <string name="badge_series">Сериал</string>
     <string name="add">Добавить</string>
-    <string name="add_named">Добавить «%1$s» в список</string>
+    <string name="add_named">Добавить «%1$s» в библиотеку</string>
     <string name="adding">Добавляем…</string>
-    <string name="add_to_list">Добавить в список</string>
-    <string name="added">«%1$s» добавлен в список: %2$s</string>
+    <string name="add_to_library">Добавить в библиотеку</string>
+    <string name="added">«%1$s» добавлен в библиотеку: %2$s</string>
 
     <string name="back">Назад</string>
     <string name="more_options">Ещё</string>
@@ -161,12 +161,12 @@
     <string name="planning_explain">«%1$s» перейдёт в «Хочу посмотреть», а ваша оценка %2$s будет удалена.</string>
     <string name="planning_confirm">Убрать оценку</string>
     <string name="added_on">Добавлен %1$s</string>
-    <string name="remove_from_list">Убрать из списка</string>
-    <string name="removed">«%1$s» убран из списка</string>
+    <string name="remove_from_library">Убрать из библиотеки</string>
+    <string name="removed">«%1$s» убран из библиотеки</string>
     <string name="undo">Отменить</string>
-    <string name="already_in_list">«%1$s» уже в вашем списке.</string>
+    <string name="already_in_library">«%1$s» уже в вашей библиотеке.</string>
     <string name="undo_failed">«%1$s» не удалось вернуть. %2$s</string>
-    <string name="not_in_list">Этого фильма нет в вашем списке.</string>
+    <string name="not_in_library">Этого фильма нет в вашей библиотеке.</string>
     <string name="on_your_server">На вашем сервере</string>
     <string name="on_server_open">На вашем сервере: %1$s. Открывается в Plex</string>
     <string name="plex_rating">Plex ★ %1$s</string>
@@ -244,16 +244,16 @@
     <string name="sign_out">Выйти</string>
     <string name="sign_out_sub">Из %1$s на этом телефоне</string>
     <string name="sign_out_title">Выйти?</string>
-    <string name="sign_out_text">Вы выйдете из %1$s на этом телефоне. Ваш список останется на сервере.</string>
+    <string name="sign_out_text">Вы выйдете из %1$s на этом телефоне. Ваша библиотека останется на сервере.</string>
     <string name="settings_version">Framepage для Android %1$s</string>
     <string name="tmdb_attribution">Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.</string>
 
     <!-- Series -->
     <string name="close">Закрыть</string>
-    <string name="series_list_empty_title">Сериалов пока нет</string>
-    <string name="series_list_empty_text">Здесь появятся сериалы, которые вы добавили или начали смотреть, и серия, которую смотреть дальше.</string>
+    <string name="series_library_empty_title">Сериалов пока нет</string>
+    <string name="series_library_empty_text">Здесь появятся сериалы, которые вы добавили или начали смотреть, и серия, которую смотреть дальше.</string>
     <string name="series_loading">Загружаем сериал…</string>
-    <string name="series_not_in_list">Этого сериала нет в вашем списке. Отметьте серию — и он добавится как «Смотрю».</string>
+    <string name="series_not_in_library">Этого сериала нет в вашей библиотеке. Отметьте серию — и он добавится как «Смотрю».</string>
     <string name="episode_code">С%1$d Э%2$d</string>
     <string name="episode_n">Серия %1$d</string>
     <string name="season_n">Сезон %1$d</string>
@@ -366,7 +366,7 @@
     <string name="home_step_find_text">Найдите его в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено».</string>
     <string name="home_step_find_action">Поиск</string>
     <string name="home_step_plex_title">Подключите Plex</string>
-    <string name="home_step_plex_text">Тогда Framepage увидит, что вы смотрите на своих серверах Plex, и предложит изменения в вашем списке. Plex подключается на сайте.</string>
+    <string name="home_step_plex_text">Тогда Framepage увидит, что вы смотрите на своих серверах Plex, и предложит изменения в вашей библиотеке. Plex подключается на сайте.</string>
     <string name="home_watching_movie">Смотрю</string>
     <!-- Tracked types -->
     <string name="tracking_title">Что вы хотите отслеживать?</string>
@@ -425,10 +425,10 @@
     <string name="bell_some_server">Сервер</string>
     <string name="bell_some_account">ваш аккаунт Plex</string>
     <string name="sync_title">Синхронизация с Plex</string>
-    <string name="sync_about_first">Первая синхронизация: всё, что вы смотрели и оценивали в Plex. Отметьте, что перенести в ваш список.</string>
+    <string name="sync_about_first">Первая синхронизация: всё, что вы смотрели и оценивали в Plex. Отметьте, что перенести в вашу библиотеку.</string>
     <string name="sync_about_first_declined">Неотмеченные строки будут отклонены</string>
     <string name="sync_about_first_end">и вернутся, только если в Plex случится что-то новое.</string>
-    <string name="sync_about_later">Что произошло в Plex с тех пор, как вы заглядывали сюда. Отметьте, что перенести в ваш список; неотмеченные строки останутся здесь, пока вы не решите.</string>
+    <string name="sync_about_later">Что произошло в Plex с тех пор, как вы заглядывали сюда. Отметьте, что перенести в вашу библиотеку; неотмеченные строки останутся здесь, пока вы не решите.</string>
     <string name="sync_type">Тип</string>
     <string name="sync_all">Все</string>
     <string name="sync_movies">Фильмы</string>
@@ -452,13 +452,13 @@
     </plurals>
     <string name="sync_select_all">Выбрать все</string>
     <string name="sync_clear_all">Снять все</string>
-    <string name="sync_group_add">Добавить в список</string>
+    <string name="sync_group_add">Добавить в библиотеку</string>
     <string name="sync_group_status">Статус</string>
     <string name="sync_group_episodes">Эпизоды</string>
     <string name="sync_group_rating">Оценки</string>
     <string name="sync_group_select">Выбрать группу «%1$s»</string>
     <string name="sync_group_selected">Выбрано %1$d из %2$d</string>
-    <string name="sync_not_in_list">Нет в списке</string>
+    <string name="sync_not_in_library">Нет в библиотеке</string>
     <string name="sync_you_set">У вас: %1$s</string>
     <string name="sync_tick">Отметить %1$s</string>
     <string name="sync_stays">остаётся «%1$s»</string>
@@ -468,10 +468,10 @@
     <string name="sync_rating_plex">Plex</string>
     <string name="sync_rating_removed">Оценка убрана в Plex:</string>
     <string name="sync_rating_differs">Здесь другая</string>
-    <string name="sync_note_removed">Вы убрали его из списка %1$s; этот просмотр новее.</string>
+    <string name="sync_note_removed">Вы убрали его из библиотеки %1$s; этот просмотр новее.</string>
     <string name="sync_note_started">Эпизод начат, но не досмотрен: отмечать пока нечего.</string>
     <string name="sync_note_all_ticked">Будут отмечены все вышедшие эпизоды, и сериал станет «Просмотрено».</string>
-    <string name="sync_note_rating_with_add">Оценка нужна тайтлу в списке: отметьте и строку выше или перенесите оценку, когда он там будет.</string>
+    <string name="sync_note_rating_with_add">Оценка нужна тайтлу в библиотеке: отметьте и строку выше или перенесите оценку, когда он там будет.</string>
     <string name="sync_note_rating_with_status">У «Хочу посмотреть» нет оценки: отметьте и смену статуса выше или перенесите оценку после неё.</string>
     <string name="sync_in_plex">%1$d%% в Plex</string>
     <string name="sync_stale_tag">Изменилось: не применено</string>

@@ -164,7 +164,7 @@ fun SearchScreen(vm: SearchViewModel) {
 
     addFor?.let { item ->
         StatusSheet(
-            title = stringResource(R.string.add_to_list),
+            title = stringResource(R.string.add_to_library),
             subtitle = item.title,
             statuses = if (item.isSeries) SERIES_STATUSES else MOVIE_STATUSES,
             current = null,

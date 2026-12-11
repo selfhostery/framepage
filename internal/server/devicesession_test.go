@@ -342,6 +342,6 @@ func TestMCPRefusesDeviceSessionKey(t *testing.T) {
 	if resp := post(tok); resp.StatusCode != http.StatusOK {
 		t.Fatalf("access token on /mcp: status %d", resp.StatusCode)
 	}
-	expectError(t, withKey(t, env.app(), tok, http.MethodGet, "/api/list", nil), http.StatusUnauthorized, "unauthenticated")
-	expectStatus(t, withKey(t, env.app(), key, http.MethodGet, "/api/list", nil), http.StatusOK)
+	expectError(t, withKey(t, env.app(), tok, http.MethodGet, "/api/library", nil), http.StatusUnauthorized, "unauthenticated")
+	expectStatus(t, withKey(t, env.app(), key, http.MethodGet, "/api/library", nil), http.StatusOK)
 }

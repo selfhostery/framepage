@@ -204,10 +204,10 @@ func TestActingComesFirstAndRolesOfOneMovieAreJoined(t *testing.T) {
 	}
 }
 
-func TestFilmographyKnowsTheCatalogAndTheUsersList(t *testing.T) {
+func TestFilmographyKnowsTheCatalogAndTheUsersLibrary(t *testing.T) {
 	e := newEnv(t, true)
 	ctx := context.Background()
-	// Interstellar is on the list (completed), Inception only in the catalog.
+	// Interstellar is in the library (completed), Inception only in the catalog.
 	if _, _, _, err := e.svc.Add(ctx, e.user.ID, publicid.MustFor(publicid.TMDBMovie, 157336), store.StatusCompleted); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestFilmographyKnowsTheCatalogAndTheUsersList(t *testing.T) {
 		}
 	}
 	if p.MyTotal != 1 || p.MyCompleted != 1 {
-		t.Fatalf("my list: %d / %d", p.MyTotal, p.MyCompleted)
+		t.Fatalf("my library: %d / %d", p.MyTotal, p.MyCompleted)
 	}
 	// Someone else's list is not mine.
 	op, err := e.svc.Person(ctx, other.ID, personID(nolanID), "en")

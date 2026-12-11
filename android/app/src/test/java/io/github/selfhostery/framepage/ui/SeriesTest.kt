@@ -88,7 +88,7 @@ class SeriesTest : AppTestBase() {
         node("Paused  1").performClick()
         gone("Dark,")
         waitForDescription("Fargo, Paused, my rating 8", substring = true)
-        assertEquals("paused", fake.lastRequest("/api/list")!!.url.queryParameter("status"))
+        assertEquals("paused", fake.lastRequest("/api/library")!!.url.queryParameter("status"))
         node("Dropped  0").performClick()
         waitForText("No series match these filters.")
         node("Show all").performClick()

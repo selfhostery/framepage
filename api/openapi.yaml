@@ -51,8 +51,8 @@ tags:
     description: Searching the shared catalog and TMDB, movie details, posters.
   - name: series
     description: TV series with their seasons and episodes, from the shared catalog.
-  - name: list
-    description: The signed-in user's own list.
+  - name: library
+    description: The signed-in user's own library.
   - name: tokens
     description: The user's personal access tokens, for assistants (MCP) and other apps.
   - name: users
@@ -883,7 +883,7 @@ paths:
       description: |
         The user's open suggestions from their media servers as a preview of
         the changes, one row per suggestion, in groups — `add` (a title not in
-        the list), `status` (only the status changes), `episodes` (episodes to
+        the library), `status` (only the status changes), `episodes` (episodes to
         tick, maybe with the status), `rating` — in that order, the newest
         events first. Each row has what the user has now (`current`) beside
         what it proposes. Only titles of the types the user tracks are listed and
@@ -933,7 +933,7 @@ paths:
                 items:
                   - id: 12
                     version: 1
-                    kind: list
+                    kind: library
                     status: completed
                     episodes: []
                     server: Example Home
@@ -972,13 +972,13 @@ paths:
       operationId: applyMediaSuggestions
       summary: Accept or decline suggestions from the media servers
       description: |
-        Plex never changes the user's list by itself: what it would change
+        Plex never changes the user's library by itself: what it would change
         comes as suggestions (`suggestions` of `GET /api/movies/{id}` and
         `GET /api/series/{id}`), and the user answers them here, in one
-        transaction. An accepted suggestion changes the list exactly as it
-        proposes, through the list's usual rules: the title is added with the
+        transaction. An accepted suggestion changes the library exactly as it
+        proposes, through the library's usual rules: the title is added with the
         status, or gets it (a finished title never goes back to *Watching*),
-        the episodes are ticked, the rating is set or removed. List
+        the episodes are ticked, the rating is set or removed. Library
         suggestions are applied before ratings, so a rating can come with the
         status that allows one. A declined suggestion is closed and comes back
         only when something new happens on the server for that title.
@@ -987,8 +987,8 @@ paths:
         suggestion that changed since (another version), is no longer open,
         isn't the user's or is of a type the user has turned off (it is not
         declined by `declineRest` either) is left as it is and listed in `skipped` with
-        `changed`; so is a rating the list doesn't allow now (the title is not
-        in the list or is *Plan to watch*) with `not_allowed`.
+        `changed`; so is a rating the library doesn't allow now (the title is not
+        in the library or is *Plan to watch*) with `not_allowed`.
 
         `declineRest` with the `asOf` of the sync screen's list
         (`GET /api/me/media/suggestions`) declines every other open
@@ -1111,7 +1111,7 @@ paths:
       summary: Disconnect a connected Plex account
       description: |
         Removes the user's account with its tokens and its access to servers
-        and libraries; servers no one else can open are forgotten. The list,
+        and libraries; servers no one else can open are forgotten. The library,
         ratings and plays stay. Nothing is sent to plex.tv. No body, but
         `Content-Type` must still be `application/json`.
       security:
@@ -1468,7 +1468,7 @@ paths:
         with `type=series`), the most recently imported first, a page at a time;
         `q` narrows it by title the same way as `searchCatalog`. It shows what
         the catalog holds and when the data came from TMDB, never who has a
-        title in their list. Series rows carry the years they aired and their
+        title in their library. Series rows carry the years they aired and their
         seasons and episodes (`CatalogSeriesItem`). `category` narrows it to the
         titles of one category (docs/title-categories.md).
       security:
@@ -1937,7 +1937,7 @@ paths:
       summary: Delete an account
       description: |
         Administrators only. Deletes the account and everything only it has:
-        its list with ratings and progress, its own posters, its sessions,
+        its library with ratings and progress, its own posters, its sessions,
         access tokens and reset link. The shared catalog stays. No body, but
         `Content-Type` must still be `application/json`.
 
@@ -1980,7 +1980,7 @@ paths:
         page at the next action), a sign-in with the right password is
         refused (`account_blocked`, see `POST /api/auth/login`), and its access
         tokens are refused by the MCP endpoint (they are not deleted). The
-        account's data (list, ratings, history) stays, and no reason is kept.
+        account's data (library, ratings, history) stays, and no reason is kept.
         Blocking an account that is already blocked changes nothing (the
         original date stays). Administrators, the caller included, can't be
         blocked (`cannot_block_admin`); the check is part of the same database
@@ -2166,7 +2166,7 @@ paths:
         by any of their titles (original, Russian, English): every word of the
         query matches the start of a word in a title, case and accents don't
         matter and `ё` is `е`. `type` narrows it to movies or series. Titles in
-        the signed-in user's own list come first and carry their `entry`; every
+        the signed-in user's own library come first and carry their `entry`; every
         result says its `type`. Answers at once and never calls TMDB. Nobody can
         tell who added what.
       security:
@@ -2214,7 +2214,7 @@ paths:
         `movie` and `series` search one type. Every result says its `type` and
         carries its public `id` (it is known without the catalog, so the same id
         is used whether or not the title is in the catalog yet), and `entry`
-        when it is in the user's list (else `null`). Without a TMDB
+        when it is in the user's library (else `null`). Without a TMDB
         key it answers `available: false` and no results, so clients can search
         the catalog only.
       security:
@@ -2265,7 +2265,7 @@ paths:
         is), it is imported from TMDB in every language (Russian and English)
         and saved. This is the only time the answer waits on TMDB; later opens
         never call TMDB, and a movie in the catalog opens without a TMDB key.
-        Opening a movie doesn't put it in the user's list. Texts, people's
+        Opening a movie doesn't put it in the user's library. Texts, people's
         names, characters and the poster follow `lang`. `cast` is the first 12
         actors and `makers` the key crew (see `Movie`); the full lists are
         `getMovieCredits`.
@@ -2280,7 +2280,7 @@ paths:
         - $ref: "#/components/parameters/Lang"
       responses:
         "200":
-          description: The movie, with its details, and the user's `entry` (`null` when it is not in their list).
+          description: The movie, with its details, and the user's `entry` (`null` when it is not in their library).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Movie" }
@@ -2345,7 +2345,7 @@ paths:
                     - { at: "2025-03-12T20:15:00.000Z", server: Example Server, season: null, episode: null }
                     - { at: "2023-01-04T19:00:00.000Z", server: Example Server, season: null, episode: null }
                 suggestions:
-                  - { id: 12, version: 1, kind: list, status: completed, episodes: [], server: Example Server, eventAt: "2025-03-12T20:15:00.000Z" }
+                  - { id: 12, version: 1, kind: library, status: completed, episodes: [], server: Example Server, eventAt: "2025-03-12T20:15:00.000Z" }
                   - { id: 13, version: 1, kind: rating, rating: 9, server: Example Server, eventAt: "2026-03-02T21:40:00.000Z" }
                 entry: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -2550,7 +2550,7 @@ paths:
                   plays:
                     - { at: "2026-12-02T20:15:00.000Z", server: Example Server, season: 1, episode: 4 }
                 suggestions:
-                  - { id: 14, version: 2, kind: list, status: watching, episodes: [{ season: 1, number: 5 }, { season: 1, number: 6 }], server: Example Server, eventAt: "2026-12-03T21:00:00.000Z" }
+                  - { id: 14, version: 2, kind: library, status: watching, episodes: [{ season: 1, number: 5 }, { season: 1, number: 6 }], server: Example Server, eventAt: "2026-12-03T21:00:00.000Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`)."
@@ -2720,13 +2720,13 @@ paths:
       description: |
         Marks one aired episode as watched (again is fine: the first time is kept).
         The status follows: marking puts a series
-        that isn't in the list there as `watching` and moves `planning`,
+        that isn't in the library there as `watching` and moves `planning`,
         `paused` or `dropped` to `watching`; it never becomes `completed` by itself:
         when every known regular episode of an ended or canceled series has aired
         and is watched, the answer has `allWatched: true` and the client offers
         the status (`updateEntry`). Unmarking never changes the status either: when it leaves a `completed` series with an aired episode unwatched, the answer has `notAllWatched: true`. It never imports a
         series (`getSeries` does). Marks are private and stay when the series
-        leaves the list.
+        leaves the library.
       security:
         - session: []
         - deviceSession: []
@@ -2806,13 +2806,13 @@ paths:
       description: |
         Marks every aired episode of the season as watched.
         The status follows: marking puts a series
-        that isn't in the list there as `watching` and moves `planning`,
+        that isn't in the library there as `watching` and moves `planning`,
         `paused` or `dropped` to `watching`; it never becomes `completed` by itself:
         when every known regular episode of an ended or canceled series has aired
         and is watched, the answer has `allWatched: true` and the client offers
         the status (`updateEntry`). Unmarking never changes the status either: when it leaves a `completed` series with an aired episode unwatched, the answer has `notAllWatched: true`. It never imports a
         series (`getSeries` does). Marks are private and stay when the series
-        leaves the list.
+        leaves the library.
       security:
         - session: []
         - deviceSession: []
@@ -2889,13 +2889,13 @@ paths:
         Marks the episode and every aired regular episode before it (by season
         and number; Specials are left out) as watched.
         The status follows: marking puts a series
-        that isn't in the list there as `watching` and moves `planning`,
+        that isn't in the library there as `watching` and moves `planning`,
         `paused` or `dropped` to `watching`; it never becomes `completed` by itself:
         when every known regular episode of an ended or canceled series has aired
         and is watched, the answer has `allWatched: true` and the client offers
         the status (`updateEntry`). Unmarking never changes the status either: when it leaves a `completed` series with an aired episode unwatched, the answer has `notAllWatched: true`. It never imports a
         series (`getSeries` does). Marks are private and stay when the series
-        leaves the list.
+        leaves the library.
       security:
         - session: []
         - deviceSession: []
@@ -3002,7 +3002,7 @@ paths:
         listed once with all of them. A movie that is not in the catalog is
         listed too: its `id` is a movie's public id like any other, so opening
         it (`getMovie`) imports it. `entry` is the user's own entry for movies on
-        their list and `myList` counts them.
+        their library and `inLibrary` counts them.
 
         The first time anyone opens a person whose details the catalog doesn't
         have yet, they are imported from TMDB before the answer (like the first
@@ -3037,7 +3037,7 @@ paths:
                 biography: A short example biography.
                 tmdbId: 525
                 imdbId: nm0000001
-                myList: { total: 2, completed: 1 }
+                inLibrary: { total: 2, completed: 1 }
                 filmography:
                   - job: Director
                     department: Directing
@@ -3076,8 +3076,8 @@ paths:
         have is `franchise_not_found`. Movies the catalog doesn't have yet are
         listed too (`inCatalog: false`): their `id` is a movie's public id like
         any other, so opening one (`getMovie`) imports it. `entry` is the user's
-        own entry for movies on their list; `counts` counts the movies, those on
-        the list and the completed ones among them. Names, overviews and titles
+        own entry for movies in their library; `counts` counts the movies, those on
+        the library and the completed ones among them. Names, overviews and titles
         follow `lang`.
       security:
         - session: []
@@ -3110,7 +3110,7 @@ paths:
                     posterPath: /example.jpg
                     inCatalog: true
                     entry: null
-                counts: { parts: 1, inList: 0, completed: 0 }
+                counts: { parts: 1, inLibrary: 0, completed: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a franchise id, or the catalog doesn't have the franchise (`franchise_not_found`)."
@@ -3120,19 +3120,19 @@ paths:
               example: { error: { code: franchise_not_found, message: no such franchise } }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/list:
+  /api/library:
     get:
-      tags: [list]
-      operationId: getMyList
-      summary: The user's list
+      tags: [library]
+      operationId: getLibrary
+      summary: The user's library
       description: |
-        The user's list of one type (`type`: movies when missing), filtered by
+        The user's library of one type (`type`: movies when missing), filtered by
         `category` and `status` and ordered by `sort`; by default everything, the most
         recently added first. A series item also carries the user's `progress`
         (with the next episode), a movie item its play in progress on the user's
         media servers (`serverProgress`, read from the database). Titles and posters follow
         `lang`. `counts` covers the titles of the chosen category and server filter
-        (the whole list when none is chosen) and `categoryCounts` the list narrowed by
+        (the whole library when none is chosen) and `categoryCounts` the library narrowed by
         the server filter, both whatever the status filter (`categoryCounts` also whatever the category), so a client can show the number next to every filter. Sorting by title uses
         the collation of `lang`; sorting by year or rating puts movies without
         one last; ties go to the most recently added. Lists are private. Every
@@ -3155,7 +3155,7 @@ paths:
               - { type: string, enum: [all] }
         - name: status
           in: query
-          description: Show only entries with this status (one of the type's); `all` or missing shows everything.
+          description: Show only library entries with this status (one of the type's); `all` or missing shows everything.
           schema:
             oneOf:
               - { $ref: "#/components/schemas/Status" }
@@ -3179,11 +3179,11 @@ paths:
             `yes`: only titles that are on a media server the user can open;
             `no`: only titles that are on none of them (also when access can't be
             known for sure); `any` or missing: everything. It narrows `counts`
-            and `categoryCounts` too; `total` stays the whole list.
+            and `categoryCounts` too; `total` stays the whole library.
           schema: { type: string, enum: [any, "yes", "no"] }
       responses:
         "200":
-          description: The list; empty for a new user.
+          description: The library; empty for a new user.
           content:
             application/json:
               schema:
@@ -3194,7 +3194,7 @@ paths:
                   total:
                     type: integer
                     minimum: 0
-                    description: The type's whole list, whatever the filters (0 is an empty list, whatever the server filter says).
+                    description: The type's whole library, whatever the filters (0 is an empty library, whatever the server filter says).
                   hasServers:
                     type: boolean
                     description: The user can open at least one media server library, so the server filter makes sense.
@@ -3202,11 +3202,11 @@ paths:
                     type: array
                     items:
                       oneOf:
-                        - $ref: "#/components/schemas/MovieListItem"
-                        - $ref: "#/components/schemas/SeriesListItem"
+                        - $ref: "#/components/schemas/MovieLibraryItem"
+                        - $ref: "#/components/schemas/SeriesLibraryItem"
                   categoryCounts:
                     type: object
-                    description: Entries per category over the type's list narrowed by `onServer`, whatever the category and status filters, and `all` for their total. A title of two categories counts in both.
+                    description: Entries per category over the type's library narrowed by `onServer`, whatever the category and status filters, and `all` for their total. A title of two categories counts in both.
                     required: [all, live_action, animation, anime, documentary]
                     additionalProperties: false
                     properties:
@@ -3217,7 +3217,7 @@ paths:
                       documentary: { type: integer, minimum: 0 }
                   counts:
                     type: object
-                    description: Entries per status of the type over the titles of the chosen category (the whole list when none is chosen), and `all` for their total; `watching` for movies and series, `paused` only for series.
+                    description: Entries per status of the type over the titles of the chosen category (the whole library when none is chosen), and `all` for their total; `watching` for movies and series, `paused` only for series.
                     required: [all, planning, watching, completed, dropped]
                     additionalProperties: false
                     properties:
@@ -3236,7 +3236,7 @@ paths:
                 categoryCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `movie` or `series`, or is a type the user has turned off (`not_allowed`: the list is kept but not shown), `category` is not `all` or a category of the type, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `movie` or `series`, or is a type the user has turned off (`not_allowed`: the library is kept but not shown), `category` is not `all` or a category of the type, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3247,16 +3247,16 @@ paths:
                   fields: { sort: invalid }
         "500": { $ref: "#/components/responses/Internal" }
     post:
-      tags: [list]
-      operationId: addToMyList
-      summary: Add a movie or a series to the user's list
+      tags: [library]
+      operationId: addToLibrary
+      summary: Add a movie or a series to the user's library
       description: |
         Takes a movie's or a series' id; `status` must be one of the title's
         type (a movie can't be `paused`). A series is imported like
         `getSeries` when the catalog lacks it. A movie that is already in the catalog is added without TMDB, so adding
         works without a TMDB key. A new one is fetched from TMDB in every
         language and saved to the catalog first. A movie that is already in the
-        user's list is left exactly as it was (200 instead of 201). The answer
+        user's library is left exactly as it was (200 instead of 201). The answer
         is the movie in the language of `lang`, with its `entry`.
       security:
         - session: []
@@ -3279,7 +3279,7 @@ paths:
             example: { id: n8q90q3jgz, status: planning }
       responses:
         "200":
-          description: It was already in the user's list; the existing entry, unchanged. For a series the same fields, with its `SeriesId`.
+          description: It was already in the user's library; the existing entry, unchanged. For a series the same fields, with its `SeriesId`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MovieSummary" }
@@ -3315,17 +3315,17 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
 
-  /api/list/{id}:
+  /api/library/{id}:
     parameters:
       - name: id
         in: path
         required: true
         schema: { $ref: "#/components/schemas/MovieId" }
-        description: The movie's or series' public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
+        description: The movie's or series' public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
     patch:
-      tags: [list]
-      operationId: updateListEntry
-      summary: Change the status or rating of a movie in the user's list
+      tags: [library]
+      operationId: updateLibraryEntry
+      summary: Change the status or rating of a movie in the user's library
       description: |
         Send only what changes: the other fields keep their values. `rating`
         is 0.5 to 10 in steps of 0.5; `null` removes it. A movie the user only
@@ -3333,8 +3333,8 @@ paths:
         rating (the answer shows it gone), and a rating for a movie that is or
         becomes `planning` is refused. Status and rating can change together,
         e.g. `{"status": "completed", "rating": 7.5}`. An empty object is
-        refused. A movie that is not in the user's list, including one that is
-        in somebody else's, is `not_in_list`.
+        refused. A movie that is not in the user's library, including one that is
+        in somebody else's, is `not_in_library`.
       security:
         - session: []
         - deviceSession: []
@@ -3354,7 +3354,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
-        "404": { $ref: "#/components/responses/NotInList" }
+        "404": { $ref: "#/components/responses/NotInLibrary" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
           description: |
@@ -3373,12 +3373,12 @@ paths:
                   fields: { rating: invalid }
         "500": { $ref: "#/components/responses/Internal" }
     delete:
-      tags: [list]
-      operationId: removeFromMyList
-      summary: Remove a movie from the user's list
+      tags: [library]
+      operationId: removeFromLibrary
+      summary: Remove a movie from the user's library
       description: |
         Answers with the entry that was removed, so a client can offer "Undo"
-        by sending it back to `POST /api/list/{id}/restore`. The movie stays in the shared catalog.
+        by sending it back to `POST /api/library/{id}/restore`. The movie stays in the shared catalog.
       security:
         - session: []
         - deviceSession: []
@@ -3391,26 +3391,26 @@ paths:
               example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
-        "404": { $ref: "#/components/responses/NotInList" }
+        "404": { $ref: "#/components/responses/NotInLibrary" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422": { $ref: "#/components/responses/TypeNotTracked" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/list/{id}/restore:
+  /api/library/{id}/restore:
     parameters:
       - name: id
         in: path
         required: true
         schema: { $ref: "#/components/schemas/MovieId" }
-        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
+        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
     post:
-      tags: [list]
-      operationId: restoreListEntry
-      summary: Put a whole entry back into the user's list (undo of a removal)
+      tags: [library]
+      operationId: restoreLibraryEntry
+      summary: Put a whole entry back into the user's library (undo of a removal)
       description: |
         Adds the entry back. It never replaces: if the user already has an
         entry for this movie (a newer one), nothing changes and the answer is
-        409 `already_in_list`. It takes exactly what `DELETE` answered, so
+        409 `already_in_library`. It takes exactly what `DELETE` answered, so
         "Undo" sends that back as it is; `updatedAt` is ignored (the server
         decides it). The original `addedAt` is kept, unless it is in the future.
       security:
@@ -3433,17 +3433,17 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
-          description: "The address is not a movie id, or the catalog has no such movie (`not_in_list`)."
+          description: "The address is not a movie id, or the catalog has no such movie (`not_in_library`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: not_in_list, message: this movie is not in your list } }
+              example: { error: { code: not_in_library, message: this movie is not in your library } }
         "409":
-          description: The movie is already in the user's list (`already_in_list`); the existing entry is left as it is.
+          description: The movie is already in the user's library (`already_in_library`); the existing entry is left as it is.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: already_in_list, message: this movie is already in your list } }
+              example: { error: { code: already_in_library, message: this movie is already in your library } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
           description: "`status` is not a status or `rating` is not 0.5 to 10 in steps of 0.5 (`invalid`), or `rating` is given with the status `planning` (`not_allowed`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
@@ -3458,17 +3458,17 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
 
 
-  /api/list/{id}/posters:
+  /api/library/{id}/posters:
     parameters:
       - name: id
         in: path
         required: true
         schema: { $ref: "#/components/schemas/MovieId" }
-        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
+        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
     get:
-      tags: [list]
+      tags: [library]
       operationId: listMoviePosters
-      summary: The posters a user can pick from for a movie in their list
+      summary: The posters a user can pick from for a movie in their library
       description: |
         Asks TMDB, so a client calls it only when the poster picker opens. Only
         posters with text in the asked language are listed (textless ones and
@@ -3477,7 +3477,7 @@ paths:
         no longer lists it. `imageBaseUrl` is TMDB's image server: a client
         shows these posters straight from it (no key needed), so only the poster
         the user picks is saved by the server. A movie that is not in the user's
-        list is `not_in_list`.
+        library is `not_in_library`.
       security:
         - session: []
         - deviceSession: []
@@ -3514,30 +3514,30 @@ paths:
                 currentPath: /example.jpg
                 imageBaseUrl: https://images.example.com/t/p
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "404": { $ref: "#/components/responses/NotInList" }
+        "404": { $ref: "#/components/responses/NotInLibrary" }
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
 
-  /api/list/{id}/poster:
+  /api/library/{id}/poster:
     parameters:
       - name: id
         in: path
         required: true
         schema: { $ref: "#/components/schemas/MovieId" }
-        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's list.
+        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
     put:
-      tags: [list]
+      tags: [library]
       operationId: setMoviePoster
-      summary: Pick the user's own poster for a movie in their list
+      summary: Pick the user's own poster for a movie in their library
       description: |
         The choice is personal (nobody else sees it) and separate for each
         language. `path` is the poster's file, e.g. `/abc.jpg`; `null`, or the
         default poster itself, goes back to the default. No TMDB call. The choice
-        stays when the movie is removed from the list and applies again when it
-        comes back; it is shown only while the movie is in the list. A movie that
-        is not in the user's list is `not_in_list`. `lang` says which language's
+        stays when the movie is removed from the library and applies again when it
+        comes back; it is shown only while the movie is in the library. A movie that
+        is not in the user's library is `not_in_library`. `lang` says which language's
         poster the choice is for.
       security:
         - session: []
@@ -3572,7 +3572,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
-        "404": { $ref: "#/components/responses/NotInList" }
+        "404": { $ref: "#/components/responses/NotInLibrary" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
           description: "`path` is missing (`required`) or not a poster file name (`invalid`); `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
@@ -3596,7 +3596,7 @@ paths:
         downloads the file from TMDB and keeps it in the data folder; every later
         one is served from there. The one exception is the poster picker, which
         shows the posters offered for choosing straight from TMDB's image server
-        (`imageBaseUrl` from `GET /api/list/{id}/posters`); only the poster the
+        (`imageBaseUrl` from `GET /api/library/{id}/posters`); only the poster the
         user picks is then served from here. `size` and `file` are the parts of a TMDB image
         address (`posterPath` is `/file`): sizes `w92`, `w185`, `w342`, `w500`,
         `w780`, `w1280` for posters and backdrops, and `w185` and `h632` for the
@@ -3870,14 +3870,14 @@ components:
       type: string
       enum: [planning, watching, completed, dropped]
       description: |
-        Where a movie stands in a user's list: `planning` (plan to watch),
+        Where a movie stands in a user's library: `planning` (plan to watch),
         `watching` (set by hand), `completed` (watched), `dropped`.
 
     Status:
       type: string
       enum: [planning, watching, paused, completed, dropped]
       description: |
-        A status in a user's list. A movie has `planning`, `watching`, `completed`
+        A status in a user's library. A movie has `planning`, `watching`, `completed`
         and `dropped` (`MovieStatus`); a series also `paused`. A
         status the title's type doesn't have is refused (`invalid`).
 
@@ -3904,11 +3904,11 @@ components:
           description: Its categories, in the order of `Category`.
         categoriesManual: { type: boolean, description: True when an administrator set them by hand. }
 
-    MovieListItem:
+    MovieLibraryItem:
       type: object
       required: [id, title, originalTitle, year, posterPath, entry, categories, onServer, serverProgress]
       additionalProperties: false
-      description: A movie in the user's list (`getMyList`).
+      description: A movie in the user's library (`getLibrary`).
       properties:
         onServer: { $ref: "#/components/schemas/OnServerFlag" }
         serverProgress: { $ref: "#/components/schemas/ServerProgress" }
@@ -3930,7 +3930,7 @@ components:
       additionalProperties: false
       description: |
         A movie in one language, the short form: a search row, a card in the
-        user's list, the answer to adding. `getMovie` answers with `Movie`,
+        user's library, the answer to adding. `getMovie` answers with `Movie`,
         which has more.
       properties:
         id:
@@ -3945,7 +3945,7 @@ components:
           type: string
           description: 'The poster for the language, as part of an image address; "" when there is none. Load it from `/api/images/{size}{posterPath}`.'
         entry:
-          description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their list.
+          description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their library.
           oneOf:
             - $ref: "#/components/schemas/Entry"
             - type: "null"
@@ -4005,7 +4005,7 @@ components:
           type: string
           description: 'The poster for the language, as part of an image address; "" when there is none. Load it from `/api/images/{size}{posterPath}`.'
         entry:
-          description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their list.
+          description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their library.
           oneOf:
             - $ref: "#/components/schemas/Entry"
             - type: "null"
@@ -4188,7 +4188,7 @@ components:
       type: array
       description: |
         The user's open suggestions from their media servers for the title: at
-        most one `list` and one `rating`. Plex never changes the list by
+        most one `library` and one `rating`. Plex never changes the library by
         itself; the user answers with `POST /api/me/media/suggestions/apply`.
         Read from the database, never from a server.
       items: { $ref: "#/components/schemas/Suggestion" }
@@ -4198,8 +4198,8 @@ components:
       required: [id, version, kind, server, eventAt]
       additionalProperties: false
       description: |
-        A change the media server suggests. `list`: the title gets `status`
-        (added to the list when it is not there, or again after a removal
+        A change the media server suggests. `library`: the title gets `status`
+        (added to the library when it is not there, or again after a removal
         when the play is newer) and the `episodes` are ticked (`[]` for a
         movie or when only the status changes); the user's current values are
         the title's `entry` and `progress`. `rating`: the user's rating
@@ -4210,7 +4210,7 @@ components:
       properties:
         id: { type: integer }
         version: { type: integer, minimum: 1 }
-        kind: { type: string, enum: [list, rating] }
+        kind: { type: string, enum: [library, rating] }
         status: { $ref: "#/components/schemas/Status" }
         episodes:
           type: array
@@ -4259,7 +4259,7 @@ components:
       properties:
         id: { type: integer }
         version: { type: integer, minimum: 1 }
-        kind: { type: string, enum: [list, rating] }
+        kind: { type: string, enum: [library, rating] }
         status: { $ref: "#/components/schemas/Status" }
         episodes:
           type: array
@@ -4290,10 +4290,10 @@ components:
           required: [status, rating]
           additionalProperties: false
           properties:
-            status: { oneOf: [{ $ref: "#/components/schemas/Status" }, { type: "null" }], description: "`null`: not in the list." }
+            status: { oneOf: [{ $ref: "#/components/schemas/Status" }, { type: "null" }], description: "`null`: not in the library." }
             rating: { $ref: "#/components/schemas/Rating" }
         library: { type: [string, "null"], description: "The title's library on `server`; `null` when unknown." }
-        removedAt: { type: [string, "null"], format: date-time, description: "When the user removed the title from the list (a newer play suggests adding it again)." }
+        removedAt: { type: [string, "null"], format: date-time, description: "When the user removed the title from the library (a newer play suggests adding it again)." }
         progress: { type: [integer, "null"], minimum: 0, maximum: 100, description: "How far the movie was played in Plex, in percent, when a play is in progress; null when not (and for series)." }
 
     SuggestionAnswers:
@@ -4318,7 +4318,7 @@ components:
       required: [added, changed, rated, declined, skipped]
       additionalProperties: false
       properties:
-        added: { type: integer, description: Titles added to the list. }
+        added: { type: integer, description: Titles added to the library. }
         changed: { type: integer, description: Titles whose status or ticked episodes changed. }
         rated: { type: integer, description: Ratings set or removed. }
         declined: { type: integer }
@@ -4397,7 +4397,7 @@ components:
               year: { type: [integer, "null"] }
               posterPath: { type: [string, "null"], description: "As the movie's `posterPath`, `null` when there is none." }
               entry:
-                description: The signed-in user's own data for it; `null` when it is not in their list (or not in the catalog).
+                description: The signed-in user's own data for it; `null` when it is not in their library (or not in the catalog).
                 oneOf:
                   - $ref: "#/components/schemas/Entry"
                   - type: "null"
@@ -4441,17 +4441,17 @@ components:
               posterPath: { type: [string, "null"] }
               inCatalog: { type: boolean, description: Whether the movie is already in the shared catalog. }
               entry:
-                description: The signed-in user's own data for it; `null` when it is not in their list (or not in the catalog).
+                description: The signed-in user's own data for it; `null` when it is not in their library (or not in the catalog).
                 oneOf:
                   - $ref: "#/components/schemas/Entry"
                   - type: "null"
         counts:
           type: object
-          required: [parts, inList, completed]
+          required: [parts, inLibrary, completed]
           additionalProperties: false
           properties:
             parts: { type: integer, description: The number of movies. }
-            inList: { type: integer, description: How many of them are on the user's list. }
+            inLibrary: { type: integer, description: How many of them are in the user's library. }
             completed: { type: integer, description: How many of those are completed. }
 
     Person:
@@ -4552,7 +4552,7 @@ components:
 
     PersonPage:
       type: object
-      required: [id, name, originalName, knownFor, profilePath, birthday, deathday, placeOfBirth, biography, tmdbId, imdbId, myList, filmography]
+      required: [id, name, originalName, knownFor, profilePath, birthday, deathday, placeOfBirth, biography, tmdbId, imdbId, inLibrary, filmography]
       additionalProperties: false
       description: |
         A person with their filmography, in one language. Every field is always
@@ -4571,11 +4571,11 @@ components:
         biography: { type: [string, "null"], description: "In the language asked for; English when TMDB has none in it; `null` when there is none at all." }
         tmdbId: { type: integer, description: "The person's id on TMDB, for the link to TMDB. It is not an id to use with this API." }
         imdbId: { type: [string, "null"], description: "The person's id on IMDb (nm0000001), for the link to IMDb." }
-        myList:
+        inLibrary:
           type: object
           required: [total, completed]
           additionalProperties: false
-          description: The person's movies that are on the user's list.
+          description: The person's movies that are in the user's library.
           properties:
             total: { type: integer }
             completed: { type: integer, description: How many of `total` have the status `completed`. }
@@ -4709,11 +4709,11 @@ components:
             - type: "null"
         progress: { $ref: "#/components/schemas/Progress" }
 
-    SeriesListItem:
+    SeriesLibraryItem:
       type: object
       required: [id, title, originalTitle, year, posterPath, entry, categories, progress, onServer]
       additionalProperties: false
-      description: A series in the user's list (`getMyList` with `type=series`).
+      description: A series in the user's library (`getLibrary` with `type=series`).
       properties:
         onServer: { $ref: "#/components/schemas/OnServerFlag" }
         id: { $ref: "#/components/schemas/SeriesId" }
@@ -4785,7 +4785,7 @@ components:
         year: { type: [integer, "null"], description: The year of the first episode. }
         posterPath: { type: string, description: 'As in `MovieSummary`; "" when there is none.' }
         entry:
-          description: The user's own data for it; `null` when it is not in their list.
+          description: The user's own data for it; `null` when it is not in their library.
           oneOf:
             - $ref: "#/components/schemas/Entry"
             - type: "null"
@@ -5002,7 +5002,7 @@ components:
         role: { type: string, enum: [admin, user] }
         createdAt: { type: string, format: date-time }
         lastSignInAt: { type: [string, "null"], format: date-time, description: "The last sign-in (also setup and sign-up); `null` when there was none since the server started recording it." }
-        titles: { type: integer, minimum: 0, description: How many titles are on the user's list. }
+        titles: { type: integer, minimum: 0, description: How many titles are in the user's library. }
         blockedAt: { type: [string, "null"], format: date-time, description: "When the administrator blocked the account; `null` = not blocked. No reason is kept." }
 
     Rating:
@@ -5018,7 +5018,7 @@ components:
       type: object
       required: [status, rating, addedAt, updatedAt]
       additionalProperties: false
-      description: A movie in the user's list, with what the user says about it.
+      description: A movie in the user's library, with what the user says about it.
       properties:
         status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
@@ -5107,7 +5107,7 @@ components:
             Never empty. A type that is not here is turned off for the user: clients
             hide it everywhere (navigation, search, Home, the sync screen), and the
             server refuses it where a type is asked for (`type`: `not_allowed` in
-            `GET /api/list`, `/api/search`, `/api/search/tmdb` and
+            `GET /api/library`, `/api/search`, `/api/search/tmdb` and
             `/api/me/media/suggestions`), leaves it out of `type=all` searches,
             Plex's suggestions and the bell, and offers no MCP tools for it. The
             user's data of that type stays and is all there again once the type is
@@ -5154,7 +5154,7 @@ components:
         scopes:
           type: array
           items: { type: string, enum: [read, write] }
-          description: "`read`: search, details, my list. `write`: also add, change and remove entries."
+          description: "`read`: search, details, library. `write`: also add, change and remove entries."
         createdAt: { type: string, format: date-time }
         expiresAt: { type: [string, "null"], format: date-time, description: "`null`: never expires." }
         lastUsedAt: { type: [string, "null"], format: date-time, description: "`null`: never used. Updated at most once an hour." }
@@ -5573,12 +5573,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: media_account_not_found, message: "no such media account" } }
-    NotInList:
-      description: "The movie is not in the user's list, or the address is not a movie id (`not_in_list`)."
+    NotInLibrary:
+      description: "The movie is not in the user's library, or the address is not a movie id (`not_in_library`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { code: not_in_list, message: this movie is not in your list } }
+          example: { error: { code: not_in_library, message: this movie is not in your library } }
     TypeNotTracked:
       description: "`type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed) (`validation_failed`)."
       content:

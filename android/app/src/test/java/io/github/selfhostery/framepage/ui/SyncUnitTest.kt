@@ -52,7 +52,7 @@ class SyncUnitTest {
     }
 
     private fun row(id: Long, group: String = "add") =
-        SuggestionRow(id, 1, if (group == "rating") "rating" else "list", group = group, title = TitleRef("t$id", "movie", "Title $id"))
+        SuggestionRow(id, 1, if (group == "rating") "rating" else "library", group = group, title = TitleRef("t$id", "movie", "Title $id"))
 
     private fun page(total: Int, first: Boolean = false, reading: Boolean = false) =
         SuggestionsPage(asOf = "2026-12-11T10:00:00.000Z", first = first, reading = reading, total = total)
@@ -79,8 +79,8 @@ class SyncUnitTest {
         fake.movies += FakeFramepage.sampleMovies()
         fake.catalog += Title("m7", "Inception", 2010)
         fake.suggestions += FakeSuggestion(23, "m1", "rating", rating = 8.0)
-        fake.suggestions += FakeSuggestion(21, "m7", "list", status = "completed")
-        val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges, c.bell)
+        fake.suggestions += FakeSuggestion(21, "m7", "library", status = "completed")
+        val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges, c.bell)
         awaitUntil { vm.state.value.complete }
         // The rating's group comes last in the list; it is ticked first here.
         vm.toggle(vm.state.value.rows.first { it.id == 23L })
@@ -101,7 +101,7 @@ class SyncUnitTest {
             c.session.setServer(fake.url)
             c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, anna.name, anna.role, listOf("movie")), anna.email)
         }
-        val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges, c.bell)
+        val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges, c.bell)
         awaitUntil { vm.state.value.servers.isNotEmpty() }
         assertEquals(listOf("Movies"), vm.state.value.servers.single().libraries.map { it.title })
     }
@@ -110,7 +110,7 @@ class SyncUnitTest {
     fun theBellForgetsTheAccountThatSignedOut() {
         signIn()
         fake.catalog += Title("m7", "Inception", 2010)
-        fake.suggestions += FakeSuggestion(21, "m7", "list", status = "completed")
+        fake.suggestions += FakeSuggestion(21, "m7", "library", status = "completed")
         c.bell.refresh()
         awaitUntil { c.bell.state.value.bell?.count == 1 }
         runBlocking { c.session.signOut() }
@@ -124,7 +124,7 @@ class SyncUnitTest {
         c.bell.refresh()
         awaitUntil { c.bell.state.value.bell != null }
         val before = fake.requests.count { it.url.encodedPath == "/api/me/notifications" }
-        c.listChanges.changed("m1", null)
+        c.libraryChanges.changed("m1", null)
         awaitUntil { fake.requests.count { it.url.encodedPath == "/api/me/notifications" } > before }
     }
 
@@ -135,9 +135,9 @@ class SyncUnitTest {
         fake.suggestionsPageSize = 6000
         for (i in 1..5001) {
             fake.catalog += Title("x$i", "Title $i", 2000)
-            fake.suggestions += FakeSuggestion(i.toLong(), "x$i", "list", status = "completed")
+            fake.suggestions += FakeSuggestion(i.toLong(), "x$i", "library", status = "completed")
         }
-        val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.listChanges, c.bell)
+        val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges, c.bell)
         awaitUntil(20_000) { vm.state.value.complete && vm.state.value.rows.size == 5001 }
         vm.selectAll()
         vm.sync()

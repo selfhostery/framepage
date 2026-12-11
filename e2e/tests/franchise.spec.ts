@@ -19,8 +19,8 @@ async function start(page: Page, key: AccountKey, locale: 'en' | 'ru' = 'en') {
   expect((await page.request.patch('/api/me', { data: { locale } })).status()).toBe(200)
 }
 
-async function addToList(page: Page, tmdbId: number, status: 'planning' | 'completed' | 'dropped') {
-  const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status } })
+async function addToLibrary(page: Page, tmdbId: number, status: 'planning' | 'completed' | 'dropped') {
+  const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(tmdbId), status } })
   expect(res.status(), await res.text()).toBe(201)
 }
 
@@ -36,7 +36,7 @@ test('the movie page shows its franchise: name, count, the other movies with tit
   await expect(section).toContainText('Franchise')
   await expect(section.getByRole('heading', { level: 2, name: 'Stargazers Collection' })).toBeVisible()
   await expect(section).toContainText('5 movies')
-  await expect(section).not.toContainText('on your list')
+  await expect(section).not.toContainText('in your library')
   // The section comes after the cast and crew.
   const credits = await page.getByRole('region', { name: 'Cast & crew' }).boundingBox()
   const box = await section.boundingBox()
@@ -52,12 +52,12 @@ test('the movie page shows its franchise: name, count, the other movies with tit
   await expect(section.locator('[data-current="true"]').getByRole('link')).toHaveCount(0)
   await expect(movies.first().locator('img')).toHaveAttribute('src', '/api/images/w92/inception.jpg')
 
-  // Your own list is counted.
-  await addToList(page, INCEPTION, 'completed')
-  await addToList(page, INTERSTELLAR, 'planning')
+  // Your own library is counted.
+  await addToLibrary(page, INCEPTION, 'completed')
+  await addToLibrary(page, INTERSTELLAR, 'planning')
   await page.reload()
-  await expect(section).toContainText('5 movies · 2 on your list')
-  // Each movie on the list shows its status; the others none.
+  await expect(section).toContainText('5 movies · 2 in your library')
+  // Each movie in the library shows its status; the others none.
   await expect(movies.nth(0)).toContainText('Watched')
   await expect(movies.nth(1)).toContainText('Plan to watch')
   await expect(movies.nth(2).getByText(/Watched|Plan to watch|Dropped/)).toHaveCount(0)
@@ -91,13 +91,13 @@ test('a movie of no franchise has no strip', async ({ page }) => {
 test('the franchise page: the movies in release order with my statuses', async ({ page }) => {
   await start(page, 'franchisePage')
   await gotoMovie(page, INCEPTION) // the franchise is in the catalog once a movie of it is
-  await addToList(page, INCEPTION, 'completed')
-  await addToList(page, INTERSTELLAR, 'planning')
+  await addToLibrary(page, INCEPTION, 'completed')
+  await addToLibrary(page, INTERSTELLAR, 'planning')
   await page.goto(FRANCHISE_PATH)
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stargazers Collection')
   await expect(page.getByText('Franchise', { exact: true })).toBeVisible()
-  await expect(page.getByTestId('franchise-meta')).toHaveText('5 movies · 2010–2019 · on your list 2, watched 1')
+  await expect(page.getByTestId('franchise-meta')).toHaveText('5 movies · 2010–2019 · in your library 2, watched 1')
   await expect(page.getByText('A made-up series about people who watch the stars.')).toBeVisible()
   await expect(page.locator('main img').first()).toHaveAttribute('src', '/api/images/w1280/stargazers-bg.jpg')
 
@@ -106,9 +106,9 @@ test('the franchise page: the movies in release order with my statuses', async (
   const films: [string, string][] = [
     ['Inception (2010)', 'Watched'],
     ['Interstellar (2014)', 'Plan to watch'],
-    ['Arrival (2016)', 'Not on your list'],
-    ['Stargazers: Beyond (2019)', 'Not on your list'],
-    ['Stargazers: Untitled (—)', 'Not on your list'],
+    ['Arrival (2016)', 'Not in your library'],
+    ['Stargazers: Beyond (2019)', 'Not in your library'],
+    ['Stargazers: Untitled (—)', 'Not in your library'],
   ]
   for (const [i, [title, status]] of films.entries()) {
     await expect(rows.nth(i)).toContainText(title)
@@ -119,9 +119,9 @@ test('the franchise page: the movies in release order with my statuses', async (
 
   // Changing a status elsewhere shows when the page is opened again.
   // (Arrival, not Beyond: Beyond stays out of the catalog for the import test.)
-  await addToList(page, ARRIVAL, 'dropped')
+  await addToLibrary(page, ARRIVAL, 'dropped')
   await page.reload()
-  await expect(page.getByTestId('franchise-meta')).toHaveText('5 movies · 2010–2019 · on your list 3, watched 1')
+  await expect(page.getByTestId('franchise-meta')).toHaveText('5 movies · 2010–2019 · in your library 3, watched 1')
   await expect(rows.nth(2)).toContainText('Dropped')
 })
 
@@ -142,21 +142,21 @@ test('a movie of the franchise that the catalog does not have is imported when i
 test('in Russian: the strip and the page', async ({ page }) => {
   await start(page, 'franchiseRussian', 'ru')
   await gotoMovie(page, INCEPTION)
-  await addToList(page, INCEPTION, 'completed')
+  await addToLibrary(page, INCEPTION, 'completed')
   await page.reload()
   await expect(strip(page)).toContainText('Франшиза')
   await expect(strip(page)).toContainText('Звездочёты: Коллекция')
-  await expect(strip(page)).toContainText('5 фильмов · 1 в вашем списке')
+  await expect(strip(page)).toContainText('5 фильмов · 1 в вашей библиотеке')
   await expect(strip(page).locator('[data-current="true"]')).toContainText('Начало2010 · этот фильм')
 
   await strip(page).getByRole('link', { name: 'смотреть все →' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Звездочёты: Коллекция')
-  await expect(page.getByTestId('franchise-meta')).toHaveText('5 фильмов · 2010–2019 · в вашем списке 1, просмотрено 1')
+  await expect(page.getByTestId('franchise-meta')).toHaveText('5 фильмов · 2010–2019 · в вашей библиотеке 1, просмотрено 1')
   const rows = page.getByRole('list', { name: 'Фильмы франшизы' }).getByRole('listitem')
   await expect(rows.first()).toContainText('Начало (2010)')
   await expect(rows.first()).toContainText('Просмотрено')
   await expect(rows.nth(1)).toContainText('Интерстеллар (2014)')
-  await expect(rows.nth(1)).toContainText('Не в вашем списке')
+  await expect(rows.nth(1)).toContainText('Нет в вашей библиотеке')
 })
 
 test('an unknown franchise says so', async ({ page }) => {

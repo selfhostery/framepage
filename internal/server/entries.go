@@ -34,16 +34,16 @@ func (o *optionalRating) UnmarshalJSON(b []byte) error {
 
 // titleIDParam resolves the public id in the address to the movie's internal
 // id. A malformed id and one the catalog doesn't have are answered like a movie
-// that is not in the user's list.
+// that is not in the user's library.
 func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return s.idParam(w, r, s.movies.TitleID)
 }
 
-// listTitleIDParam is titleIDParam for the list's endpoints, which take a
+// libraryTitleIDParam is titleIDParam for the library's endpoints, which take a
 // movie or a series.
-// trackedOr422 refuses a change to the list of a title whose type the user
+// trackedOr422 refuses a change to the library of a title whose type the user
 // has turned off (Settings → Tracking): 422 with `type: not_allowed`. What is
-// already in the list stays as it is; reading it is not refused.
+// already in the library stays as it is; reading it is not refused.
 func trackedOr422(w http.ResponseWriter, u store.User, publicID string) bool {
 	k, _, ok := publicid.Parse(publicID)
 	if ok && (k.Type == store.TitleTypeMovie || k.Type == store.TitleTypeSeries) && !u.Tracks(k.Type) {
@@ -53,15 +53,15 @@ func trackedOr422(w http.ResponseWriter, u store.User, publicID string) bool {
 	return true
 }
 
-func (s *server) listTitleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	return s.idParam(w, r, s.movies.ListTitleID)
+func (s *server) libraryTitleIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	return s.idParam(w, r, s.movies.LibraryTitleID)
 }
 
 func (s *server) idParam(w http.ResponseWriter, r *http.Request, resolve func(context.Context, string) (int64, error)) (int64, bool) {
 	id, err := resolve(r.Context(), r.PathValue("id"))
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_in_list", "this movie is not in your list")
+		writeError(w, http.StatusNotFound, "not_in_library", "this movie is not in your library")
 		return 0, false
 	case err != nil:
 		s.internalError(w, r, err)
@@ -107,10 +107,10 @@ func ratingFromHalves(h *int) *float64 {
 
 func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, catalog.ErrNotInList):
-		writeError(w, http.StatusNotFound, "not_in_list", "this movie is not in your list")
-	case errors.Is(err, catalog.ErrAlreadyInList):
-		writeError(w, http.StatusConflict, "already_in_list", "this movie is already in your list")
+	case errors.Is(err, catalog.ErrNotInLibrary):
+		writeError(w, http.StatusNotFound, "not_in_library", "this movie is not in your library")
+	case errors.Is(err, catalog.ErrAlreadyInLibrary):
+		writeError(w, http.StatusConflict, "already_in_library", "this movie is already in your library")
 	case errors.Is(err, catalog.ErrNotFound):
 		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie in the catalog")
 	case errors.Is(err, catalog.ErrBadStatus):
@@ -122,7 +122,7 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 	}
 }
 
-// PATCH /api/list/{id} {status?, rating?: 0.5–10 step 0.5 | null} → 200 entry.
+// PATCH /api/library/{id} {status?, rating?: 0.5–10 step 0.5 | null} → 200 entry.
 // rating: null clears it; a missing field leaves it as it is. A planned movie
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +130,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	if !trackedOr422(w, u, r.PathValue("id")) {
 		return
 	}
-	titleID, ok := s.listTitleIDParam(w, r)
+	titleID, ok := s.libraryTitleIDParam(w, r)
 	if !ok {
 		return
 	}
@@ -177,14 +177,14 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
 }
 
-// DELETE /api/list/{id} → 200 with the removed entry (keep it for "Undo").
+// DELETE /api/library/{id} → 200 with the removed entry (keep it for "Undo").
 // The movie stays in the shared catalog.
 func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	if !trackedOr422(w, u, r.PathValue("id")) {
 		return
 	}
-	titleID, ok := s.listTitleIDParam(w, r)
+	titleID, ok := s.libraryTitleIDParam(w, r)
 	if !ok {
 		return
 	}
@@ -196,15 +196,15 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
 }
 
-// POST /api/list/{id}/restore {status, rating, addedAt?} → 201 entry.
+// POST /api/library/{id}/restore {status, rating, addedAt?} → 201 entry.
 // Inserts the whole entry; used to undo a removal (keeps the original addedAt).
-// Never replaces: an existing entry is 409 already_in_list and stays as it is.
+// Never replaces: an existing entry is 409 already_in_library and stays as it is.
 func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	if !trackedOr422(w, u, r.PathValue("id")) {
 		return
 	}
-	titleID, ok := s.listTitleIDParam(w, r)
+	titleID, ok := s.libraryTitleIDParam(w, r)
 	if !ok {
 		return
 	}

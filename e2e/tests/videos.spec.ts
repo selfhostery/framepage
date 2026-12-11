@@ -247,8 +247,8 @@ test('on a phone the trailer is in the action bar, not in the hero', async ({ pa
   const bar = page.getByRole('toolbar', { name: 'My movie' })
   const trailer = bar.getByRole('button', { name: 'Trailer' })
   await expect(trailer).toBeVisible()
-  // Not in the list yet: the add button and the trailer fit side by side.
-  await expect(bar.getByRole('button', { name: /Add to my list/ })).toBeVisible()
+  // Not in the library yet: the add button and the trailer fit side by side.
+  await expect(bar.getByRole('button', { name: /Add to library/ })).toBeVisible()
   expect(await noOverflow(page)).toBe(true)
   await trailer.click()
   await playing(player(page), 'enTrailer01')

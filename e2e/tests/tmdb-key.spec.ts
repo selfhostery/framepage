@@ -84,7 +84,7 @@ test('no key yet: search offers the catalog only and points the administrator to
 })
 
 test('no key yet: a regular user just searches the catalog, with no word about TMDB', async ({ page }) => {
-  await signInAs(page, 'searcher') // only searches: its list stays empty
+  await signInAs(page, 'searcher') // only searches: its library stays empty
   await page.goto('/')
   await page.getByRole('combobox', { name: 'Search movies' }).fill('interstellar')
   const results = page.getByRole('listbox', { name: 'Search results' })

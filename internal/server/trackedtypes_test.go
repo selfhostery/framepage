@@ -95,12 +95,12 @@ func TestTrackedTypesChoice(t *testing.T) {
 
 // A type turned off leaves the user's searches and lists (and so Home, made
 // of the lists), while the administrator's catalog shows everything; turned
-// on again, the list is there as it was.
-func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
+// on again, the library is there as it was.
+func TestTrackedTypesFilterSearchAndLibraries(t *testing.T) {
 	_, admin, user := movieEnv(t)
 	getSeries(t, user, seriesPid(95396), "en")
-	addToList(t, user, 157336, "watching", http.StatusCreated)
-	expectStatus(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": seriesPid(95396), "status": "watching"}), http.StatusCreated)
+	addToLibrary(t, user, 157336, "watching", http.StatusCreated)
+	expectStatus(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(95396), "status": "watching"}), http.StatusCreated)
 
 	type hit struct{ ID, Type string }
 	search := func(path string) []hit {
@@ -111,9 +111,9 @@ func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
 		decode(t, resp, &out)
 		return out.Results
 	}
-	listLen := func(typ string) int {
+	libraryLen := func(typ string) int {
 		t.Helper()
-		resp := user.do(t, http.MethodGet, "/api/list?type="+typ, nil)
+		resp := user.do(t, http.MethodGet, "/api/library?type="+typ, nil)
 		expectStatus(t, resp, http.StatusOK)
 		var out struct{ Items []hit }
 		decode(t, resp, &out)
@@ -130,13 +130,13 @@ func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
 	if got := search("/api/search/tmdb?q=inter"); len(got) == 0 || slices.ContainsFunc(got, func(h hit) bool { return h.Type != "movie" }) {
 		t.Fatalf("TMDB, all, movies only: %+v", got)
 	}
-	for _, path := range []string{"/api/search?q=severance&type=series", "/api/search/tmdb?q=simpsons&type=series", "/api/list?type=series",
+	for _, path := range []string{"/api/search?q=severance&type=series", "/api/search/tmdb?q=simpsons&type=series", "/api/library?type=series",
 		"/api/me/media/suggestions?type=series"} {
 		if e := expectValidation(t, user.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
 			t.Fatalf("%s: %+v", path, e)
 		}
 	}
-	if n := listLen("movie"); n != 1 {
+	if n := libraryLen("movie"); n != 1 {
 		t.Fatalf("movies: %d", n)
 	}
 
@@ -147,8 +147,8 @@ func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
 	if got := search("/api/search?q=severance"); len(got) != 1 || got[0].Type != "series" {
 		t.Fatalf("catalog, all, series only: %+v", got)
 	}
-	// Without type the list is of movies: turned off too.
-	for _, path := range []string{"/api/list", "/api/list?type=movie", "/api/search?q=x&type=movie"} {
+	// Without type the library is of movies: turned off too.
+	for _, path := range []string{"/api/library", "/api/library?type=movie", "/api/search?q=x&type=movie"} {
 		if e := expectValidation(t, user.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
 			t.Fatalf("%s: %+v", path, e)
 		}
@@ -160,9 +160,9 @@ func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
 		t.Fatalf("admin catalog of movies: %+v", b)
 	}
 
-	// On again: the list as it was.
+	// On again: the library as it was.
 	setTracked(t, user, "movie", "series")
-	if n, m := listLen("movie"), listLen("series"); n != 1 || m != 1 {
+	if n, m := libraryLen("movie"), libraryLen("series"); n != 1 || m != 1 {
 		t.Fatalf("back on: movies %d, series %d", n, m)
 	}
 	if got := search("/api/search?q=severance"); len(got) != 1 {
@@ -170,28 +170,28 @@ func TestTrackedTypesFilterSearchAndLists(t *testing.T) {
 	}
 }
 
-// A title of a type the user turned off still opens, with what the list has
-// of it, but nothing of the list changes for it: adding, the status and the
+// A title of a type the user turned off still opens, with what the library has
+// of it, but nothing of the library changes for it: adding, the status and the
 // rating, removing and restoring, the poster, ticks. On again, it all works.
-func TestTrackedTypesRefuseListChanges(t *testing.T) {
+func TestTrackedTypesRefuseLibraryChanges(t *testing.T) {
 	_, _, user := movieEnv(t)
 	sev := seriesPid(95396)
 	getSeries(t, user, sev, "en")
 	getSeries(t, user, seriesPid(456), "en")
-	expectStatus(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": sev, "status": "watching"}), http.StatusCreated)
-	addToList(t, user, 157336, "watching", http.StatusCreated)
+	expectStatus(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": sev, "status": "watching"}), http.StatusCreated)
+	addToLibrary(t, user, 157336, "watching", http.StatusCreated)
 
 	setTracked(t, user, "movie")
 	refused := []struct {
 		method, path string
 		body         any
 	}{
-		{http.MethodPost, "/api/list", map[string]any{"id": seriesPid(456), "status": "planning"}},
-		{http.MethodPatch, "/api/list/" + sev, map[string]any{"status": "completed"}},
-		{http.MethodPatch, "/api/list/" + sev, map[string]any{"rating": 8}},
-		{http.MethodDelete, "/api/list/" + sev, nil},
-		{http.MethodPost, "/api/list/" + sev + "/restore", map[string]any{"status": "watching"}},
-		{http.MethodPut, "/api/list/" + sev + "/poster", map[string]any{"path": nil}},
+		{http.MethodPost, "/api/library", map[string]any{"id": seriesPid(456), "status": "planning"}},
+		{http.MethodPatch, "/api/library/" + sev, map[string]any{"status": "completed"}},
+		{http.MethodPatch, "/api/library/" + sev, map[string]any{"rating": 8}},
+		{http.MethodDelete, "/api/library/" + sev, nil},
+		{http.MethodPost, "/api/library/" + sev + "/restore", map[string]any{"status": "watching"}},
+		{http.MethodPut, "/api/library/" + sev + "/poster", map[string]any{"path": nil}},
 		{http.MethodPut, "/api/series/" + sev + "/seasons/1/episodes/1/watched", nil},
 		{http.MethodPut, "/api/series/" + sev + "/seasons/1/watched", nil},
 		{http.MethodDelete, "/api/series/" + sev + "/seasons/1/watched", nil},
@@ -212,13 +212,13 @@ func TestTrackedTypesRefuseListChanges(t *testing.T) {
 	if page.Entry == nil || page.Entry.Status != "watching" {
 		t.Fatalf("the series page: %+v", page.Entry)
 	}
-	// Movies are tracked: their list changes as before.
-	expectStatus(t, user.do(t, http.MethodPatch, "/api/list/"+pidOf(157336), map[string]any{"rating": 9}), http.StatusOK)
+	// Movies are tracked: their library changes as before.
+	expectStatus(t, user.do(t, http.MethodPatch, "/api/library/"+pidOf(157336), map[string]any{"rating": 9}), http.StatusOK)
 
 	setTracked(t, user, "movie", "series")
-	expectStatus(t, user.do(t, http.MethodPatch, "/api/list/"+sev, map[string]any{"rating": 8}), http.StatusOK)
+	expectStatus(t, user.do(t, http.MethodPatch, "/api/library/"+sev, map[string]any{"rating": 8}), http.StatusOK)
 	expectStatus(t, user.do(t, http.MethodPut, "/api/series/"+sev+"/seasons/1/episodes/1/watched", nil), http.StatusOK)
-	expectStatus(t, user.do(t, http.MethodPost, "/api/list", map[string]any{"id": seriesPid(456), "status": "planning"}), http.StatusCreated)
+	expectStatus(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(456), "status": "planning"}), http.StatusCreated)
 }
 
 // Plex's suggestions of a type the user turned off are not listed, counted
@@ -235,7 +235,7 @@ func TestTrackedTypesFilterSuggestions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := env.store.SaveSuggestion(ctx, store.SuggestionWrite{UserID: me.ID, TitleID: title.ID, Kind: store.SuggestList,
+		if _, err := env.store.SaveSuggestion(ctx, store.SuggestionWrite{UserID: me.ID, TitleID: title.ID, Kind: store.SuggestLibrary,
 			Proposal: &store.Suggestion{Status: "watching"}, EventAt: env.now().Add(-time.Hour), Create: true}, env.now()); err != nil {
 			t.Fatal(err)
 		}

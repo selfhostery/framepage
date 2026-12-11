@@ -39,7 +39,7 @@ class SearchTest : AppTestBase() {
         waitForText("In the catalog")
         waitForText("From TMDB")
         waitForText("Arrival Day")
-        // My list first, with its status; the catalog's titles are not repeated from TMDB.
+        // Library first, with its status; the catalog's titles are not repeated from TMDB.
         waitForText("Arrival")
         waitForText("Watched")
         assertEquals(1, compose.onAllNodes(androidx.compose.ui.test.hasText("Arrival of the Birds")).fetchSemanticsNodes().size)
@@ -67,15 +67,15 @@ class SearchTest : AppTestBase() {
     fun addWithAStatus() {
         openSearch()
         type("Birds")
-        waitForDescription("Add Arrival of the Birds to my list")
-        compose.onNodeWithContentDescription("Add Arrival of the Birds to my list").performClick()
-        waitForText("Add to my list")
+        waitForDescription("Add Arrival of the Birds to library")
+        compose.onNodeWithContentDescription("Add Arrival of the Birds to library").performClick()
+        waitForText("Add to library")
         // A movie can't be paused.
         assertFalse(exists("Paused"))
         choose("Watching")
-        waitForText("“Arrival of the Birds” added to your list: Watching")
+        waitForText("“Arrival of the Birds” added to your library: Watching")
         waitForText("Watching")
-        val body = fake.requests.last { it.method == "POST" && it.url.encodedPath == "/api/list" }.body!!.utf8()
+        val body = fake.requests.last { it.method == "POST" && it.url.encodedPath == "/api/library" }.body!!.utf8()
         assertEquals("""{"id":"m9","status":"watching"}""", body)
         assertEquals("watching", fake.movies.first { it.id == "m9" }.status)
     }
@@ -84,10 +84,10 @@ class SearchTest : AppTestBase() {
     fun aSeriesIsAddedWithTheStatusesOfSeries() {
         openSearch()
         type("rrivals")
-        waitForDescription("Add Arrivals to my list")
-        compose.onNodeWithContentDescription("Add Arrivals to my list").performClick()
+        waitForDescription("Add Arrivals to library")
+        compose.onNodeWithContentDescription("Add Arrivals to library").performClick()
         choose("Paused")
-        waitForText("“Arrivals” added to your list: Paused")
+        waitForText("“Arrivals” added to your library: Paused")
     }
 
     @Test
@@ -95,9 +95,9 @@ class SearchTest : AppTestBase() {
         openSearch()
         type("Day")
         waitForText("Arrival Day")
-        compose.onNodeWithContentDescription("Add Arrival Day to my list").performClick()
+        compose.onNodeWithContentDescription("Add Arrival Day to library").performClick()
         choose("Plan to watch")
-        waitForText("“Arrival Day” added to your list: Plan to watch")
+        waitForText("“Arrival Day” added to your library: Plan to watch")
         assertNotNull(fake.catalog.firstOrNull { it.id == "t1" })
     }
 
@@ -109,7 +109,7 @@ class SearchTest : AppTestBase() {
         waitForText("Arrival Day").performClick()
         waitForText("Getting “Arrival Day” from TMDB…")
         waitForText("Mine", timeoutMs = 10_000)
-        waitForText("This movie isn’t in your list.")
+        waitForText("This movie isn’t in your library.")
         assertNotNull(fake.catalog.firstOrNull { it.id == "t1" })
     }
 
@@ -119,7 +119,7 @@ class SearchTest : AppTestBase() {
         type("rrivals")
         waitForText("Arrivals").performClick()
         waitForText("Mine")
-        waitForText("This series isn’t in your list.", substring = true)
+        waitForText("This series isn’t in your library.", substring = true)
         compose.onNodeWithContentDescription("Back").performClick()
         waitForText("Arrivals")
     }
@@ -177,7 +177,7 @@ class SearchTest : AppTestBase() {
         type("Birds")
         waitForText("Arrival of the Birds")
         app.serverDown = true
-        compose.onNodeWithContentDescription("Add Arrival of the Birds to my list").performClick()
+        compose.onNodeWithContentDescription("Add Arrival of the Birds to library").performClick()
         choose("Watching")
         waitForText("Nothing was changed.", substring = true)
         assertTrue(fake.movies.none { it.id == "m9" })
@@ -200,8 +200,8 @@ class SearchTest : AppTestBase() {
         openSearch()
         type("Birds")
         waitForText("Arrival of the Birds").performClick()
-        waitForText("This movie isn’t in your list.")
-        node("Add to my list").performClick()
+        waitForText("This movie isn’t in your library.")
+        node("Add to library").performClick()
         choose("Watched")
         waitForDescription("Status: Watched. Change")
         compose.onNodeWithContentDescription("Back").performClick()

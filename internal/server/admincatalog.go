@@ -16,7 +16,7 @@ import (
 const catalogPageSize = 50
 
 // catalogItemJSON is a movie as the administrator's catalog lists it: what it
-// is and when its data came from TMDB, never who has it in their list.
+// is and when its data came from TMDB, never who has it in their library.
 type catalogItemJSON struct {
 	ID            string    `json:"id"`
 	TMDBID        int       `json:"tmdbId"`

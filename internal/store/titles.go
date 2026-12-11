@@ -421,7 +421,7 @@ func (s *Store) TitleByTMDB(ctx context.Context, typ string, tmdbID int) (Title,
 }
 
 // SearchHit is a catalog match; Entry is the searching user's entry, nil if the
-// movie is not in their list.
+// movie is not in their library.
 type SearchHit struct {
 	Title
 	Entry *Entry
@@ -443,7 +443,7 @@ func ftsQuery(q string) string {
 }
 
 // SearchTitles finds works of the type in the catalog by any of their titles
-// (typ "": every type). Works in the user's list come first.
+// (typ "": every type). Works in the user's library come first.
 func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, limit int, typ string) ([]SearchHit, error) {
 	q := ftsQuery(query)
 	if q == "" {
@@ -453,7 +453,7 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 		SELECT `+titleColumns+`, `+optEntryColumns+`
 		FROM titles_fts f
 		JOIN titles t ON t.id = f.rowid
-		LEFT JOIN list_entries e ON e.title_id = t.id AND e.user_id = ?
+		LEFT JOIN library_entries e ON e.title_id = t.id AND e.user_id = ?
 		WHERE titles_fts MATCH ? AND (? = '' OR t.type = ?)
 		ORDER BY e.status IS NULL, bm25(titles_fts), t.vote_count DESC
 		LIMIT ?`, userID, q, typ, typ, limit)
@@ -495,7 +495,7 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 }
 
 // KnownTMDB tells, for TMDB ids, which are already in the catalog and the
-// user's entry for them (nil if not in their list).
+// user's entry for them (nil if not in their library).
 type KnownTMDB struct {
 	TitleID  int64
 	PublicID string
@@ -516,7 +516,7 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT t.tmdb_id, t.id, COALESCE(t.public_id, ''), `+optEntryColumns+`
-		FROM titles t LEFT JOIN list_entries e ON e.title_id = t.id AND e.user_id = ?
+		FROM titles t LEFT JOIN library_entries e ON e.title_id = t.id AND e.user_id = ?
 		WHERE t.type = ? AND t.tmdb_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
 		return nil, err

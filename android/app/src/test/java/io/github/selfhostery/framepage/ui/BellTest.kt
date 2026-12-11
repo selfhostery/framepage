@@ -27,8 +27,8 @@ class BellTest : AppTestBase() {
     }
 
     private fun suggestTwoTitles() {
-        fake.suggestions += FakeSuggestion(21, "m7", "list", status = "completed")
-        fake.suggestions += FakeSuggestion(22, "m3", "list", status = "completed")
+        fake.suggestions += FakeSuggestion(21, "m7", "library", status = "completed")
+        fake.suggestions += FakeSuggestion(22, "m3", "library", status = "completed")
     }
 
     private fun bellRequests() = fake.requests.count { it.url.encodedPath == "/api/me/notifications" }
@@ -93,7 +93,7 @@ class BellTest : AppTestBase() {
         assertTrue(compose.onAllNodesWithContentDescription("Notifications, ", substring = true).fetchSemanticsNodes().isEmpty())
         val before = bellRequests()
 
-        fake.suggestions += FakeSuggestion(21, "m7", "list", status = "completed")
+        fake.suggestions += FakeSuggestion(21, "m7", "library", status = "completed")
         compose.runOnIdle {
             lifecycle.background()
             lifecycle.foreground()
@@ -104,7 +104,7 @@ class BellTest : AppTestBase() {
 
     @Test
     fun theCountFollowsAnAnswerOnATitlePage() {
-        fake.suggestions += FakeSuggestion(21, "m7", "list", status = "completed")
+        fake.suggestions += FakeSuggestion(21, "m7", "library", status = "completed")
         launchSignedIn(anna())
         waitForDescription("Notifications, 1 waiting")
         openBell()

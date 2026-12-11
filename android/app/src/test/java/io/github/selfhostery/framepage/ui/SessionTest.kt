@@ -54,13 +54,13 @@ class SessionTest : AppTestBase() {
         field("Password").performTextReplacement(anna.password)
         lastOf("Sign in").performClick()
 
-        // Back on My list with the filter it had, loaded with the new key.
+        // Back on Library with the filter it had, loaded with the new key.
         waitUntilGone("Your session on this server has ended")
         // (Home, kept underneath, loads its own lists again too.)
         waitFor("the list loaded with the new key", 5_000) {
             val token = app.container.session.state.value.token
             token != oldToken && fake.requests.any {
-                it.url.encodedPath == "/api/list" && it.url.queryParameter("status") == "planning" && it.headers["Authorization"] == "Bearer $token"
+                it.url.encodedPath == "/api/library" && it.url.queryParameter("status") == "planning" && it.headers["Authorization"] == "Bearer $token"
             }
         }
         waitForDescription("Past Lives", substring = true)

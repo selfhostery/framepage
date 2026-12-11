@@ -13,7 +13,7 @@ import (
 
 // "On your server" (docs/media-servers.md): the movie and series answers
 // say where the title is, only on servers and libraries the user can open,
-// and My list filters by it. All of it from the database.
+// and My library filters by it. All of it from the database.
 
 const (
 	arrivalID   = 329865 // the home server's Movies; the friend can open it
@@ -236,7 +236,7 @@ func accountOf(t *testing.T, c *client) int64 {
 	return myMedia(t, c)[0].ID
 }
 
-type listAnswer struct {
+type libraryAnswer struct {
 	Items []struct {
 		ID       string `json:"id"`
 		Title    string `json:"title"`
@@ -248,7 +248,7 @@ type listAnswer struct {
 	Total          int            `json:"total"`
 }
 
-func (a listAnswer) ids() string {
+func (a libraryAnswer) ids() string {
 	out := make([]string, len(a.Items))
 	for i, it := range a.Items {
 		out[i] = it.ID
@@ -256,25 +256,25 @@ func (a listAnswer) ids() string {
 	return strings.Join(out, ",")
 }
 
-func listOf(t *testing.T, c *client, query string) listAnswer {
+func libraryOf(t *testing.T, c *client, query string) libraryAnswer {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/list?"+query, nil)
+	resp := c.do(t, http.MethodGet, "/api/library?"+query, nil)
 	expectStatus(t, resp, http.StatusOK)
-	var a listAnswer
+	var a libraryAnswer
 	decode(t, resp, &a)
 	return a
 }
 
-func TestListFiltersByOnServer(t *testing.T) {
+func TestLibraryFiltersByOnServer(t *testing.T) {
 	env, admin, anna, boris := serverEnv(t)
-	// Anna's list: two titles on her server (one planned, one watched) and
+	// Anna's library: two titles on her server (one planned, one watched) and
 	// two that are not.
-	addToList(t, anna, arrivalID, "planning", http.StatusCreated)
-	addToList(t, anna, inceptionID, "completed", http.StatusCreated)
-	addToList(t, anna, aladdinID, "planning", http.StatusCreated)
-	addToList(t, anna, freeSoloID, "dropped", http.StatusCreated)
+	addToLibrary(t, anna, arrivalID, "planning", http.StatusCreated)
+	addToLibrary(t, anna, inceptionID, "completed", http.StatusCreated)
+	addToLibrary(t, anna, aladdinID, "planning", http.StatusCreated)
+	addToLibrary(t, anna, freeSoloID, "dropped", http.StatusCreated)
 
-	all := listOf(t, anna, "sort=title")
+	all := libraryOf(t, anna, "sort=title")
 	if !all.HasServers || len(all.Items) != 4 || all.Counts["all"] != 4 {
 		t.Fatalf("no filter: %+v", all)
 	}
@@ -286,11 +286,11 @@ func TestListFiltersByOnServer(t *testing.T) {
 		t.Fatalf("onServer flags: %v", on)
 	}
 
-	yes := listOf(t, anna, "onServer=yes")
+	yes := libraryOf(t, anna, "onServer=yes")
 	if len(yes.Items) != 2 || yes.Counts["all"] != 2 || yes.Counts["planning"] != 1 || yes.Counts["completed"] != 1 || yes.Counts["dropped"] != 0 {
 		t.Fatalf("on my server: %+v", yes)
 	}
-	no := listOf(t, anna, "onServer=no")
+	no := libraryOf(t, anna, "onServer=no")
 	if len(no.Items) != 2 || no.Counts["all"] != 2 || no.Counts["planning"] != 1 || no.Counts["completed"] != 0 || no.Counts["dropped"] != 1 {
 		t.Fatalf("not on my server: %+v", no)
 	}
@@ -300,20 +300,20 @@ func TestListFiltersByOnServer(t *testing.T) {
 		}
 	}
 	// With a status too: both filters, and the counts keep ignoring the status.
-	both := listOf(t, anna, "onServer=yes&status=planning")
+	both := libraryOf(t, anna, "onServer=yes&status=planning")
 	if len(both.Items) != 1 || both.Items[0].Title != "Arrival" || both.Counts["all"] != 2 || both.Counts["completed"] != 1 {
 		t.Fatalf("on my server and planned: %+v", both)
 	}
-	none := listOf(t, anna, "onServer=no&status=completed")
+	none := libraryOf(t, anna, "onServer=no&status=completed")
 	if len(none.Items) != 0 || none.Counts["all"] != 2 {
 		t.Fatalf("not on my server and completed: %+v", none)
 	}
 	// "any" and no value are the same: everything.
-	if a := listOf(t, anna, "onServer=any"); a.ids() != listOf(t, anna, "").ids() || len(a.Items) != 4 {
+	if a := libraryOf(t, anna, "onServer=any"); a.ids() != libraryOf(t, anna, "").ids() || len(a.Items) != 4 {
 		t.Fatalf("any: %+v", a)
 	}
 	// The category counts follow the server filter (what the chips say is what the list shows);
-	// the total is still the whole list. Aladdin is animation, Free Solo a documentary.
+	// the total is still the whole library. Aladdin is animation, Free Solo a documentary.
 	if yes.CategoryCounts["all"] != 2 || yes.CategoryCounts["animation"] != 0 || yes.CategoryCounts["documentary"] != 0 || yes.Total != 4 {
 		t.Errorf("on my server: categoryCounts %+v, total %d", yes.CategoryCounts, yes.Total)
 	}
@@ -326,54 +326,54 @@ func TestListFiltersByOnServer(t *testing.T) {
 
 	// Another user's servers are not mine: Anna's Inception is on the home
 	// server, Boris has it there too (Movies is shared), his Spirited Away isn't.
-	addToList(t, boris, inceptionID, "planning", http.StatusCreated)
-	addToList(t, boris, spiritedID, "planning", http.StatusCreated)
-	if got := listOf(t, boris, "onServer=yes"); len(got.Items) != 1 || got.Items[0].Title != "Inception" {
-		t.Fatalf("the friend's list: %+v", got)
+	addToLibrary(t, boris, inceptionID, "planning", http.StatusCreated)
+	addToLibrary(t, boris, spiritedID, "planning", http.StatusCreated)
+	if got := libraryOf(t, boris, "onServer=yes"); len(got.Items) != 1 || got.Items[0].Title != "Inception" {
+		t.Fatalf("the friend's library: %+v", got)
 	}
-	if got := listOf(t, boris, "onServer=no"); len(got.Items) != 1 || got.Items[0].Title != "Spirited Away" {
-		t.Fatalf("the friend's list, not on: %+v", got)
+	if got := libraryOf(t, boris, "onServer=no"); len(got.Items) != 1 || got.Items[0].Title != "Spirited Away" {
+		t.Fatalf("the friend's library, not on: %+v", got)
 	}
 
 	// A user with no servers: no filter to show, and every title is "not on".
-	addToList(t, admin, inceptionID, "planning", http.StatusCreated)
-	if got := listOf(t, admin, ""); got.HasServers || got.Items[0].OnServer {
+	addToLibrary(t, admin, inceptionID, "planning", http.StatusCreated)
+	if got := libraryOf(t, admin, ""); got.HasServers || got.Items[0].OnServer {
 		t.Fatalf("without a server: %+v", got)
 	}
-	if got := listOf(t, admin, "onServer=yes"); len(got.Items) != 0 || got.Counts["all"] != 0 {
+	if got := libraryOf(t, admin, "onServer=yes"); len(got.Items) != 0 || got.Counts["all"] != 0 {
 		t.Fatalf("without a server, on: %+v", got)
 	}
-	if got := listOf(t, admin, "onServer=no"); len(got.Items) != 1 {
+	if got := libraryOf(t, admin, "onServer=no"); len(got.Items) != 1 {
 		t.Fatalf("without a server, not on: %+v", got)
 	}
 
-	// A server that stops answering takes the label away from the list too.
+	// A server that stops answering takes the label away from the library too.
 	if _, err := env.db.Exec(`UPDATE media_server_access SET error = 'unreachable'`); err != nil {
 		t.Fatal(err)
 	}
-	if got := listOf(t, anna, "onServer=yes"); len(got.Items) != 0 || got.HasServers {
+	if got := libraryOf(t, anna, "onServer=yes"); len(got.Items) != 0 || got.HasServers {
 		t.Fatalf("an unreachable server: %+v", got)
 	}
 
 	// A made-up value is refused.
 	for _, q := range []string{"onServer=maybe", "onServer=YES"} {
-		resp := anna.do(t, http.MethodGet, "/api/list?"+q, nil)
+		resp := anna.do(t, http.MethodGet, "/api/library?"+q, nil)
 		expectError(t, resp, http.StatusUnprocessableEntity, "validation_failed")
 	}
 }
 
-func TestListFiltersSeriesByOnServer(t *testing.T) {
+func TestLibraryFiltersSeriesByOnServer(t *testing.T) {
 	_, _, anna, _ := serverEnv(t)
-	resp := anna.do(t, http.MethodPost, "/api/list?lang=en", map[string]any{"id": seriesPid(severanceID), "status": "watching"})
+	resp := anna.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": seriesPid(severanceID), "status": "watching"})
 	expectStatus(t, resp, http.StatusCreated)
-	if got := listOf(t, anna, "type=series&onServer=yes"); len(got.Items) != 1 || !got.Items[0].OnServer || got.Counts["watching"] != 1 {
+	if got := libraryOf(t, anna, "type=series&onServer=yes"); len(got.Items) != 1 || !got.Items[0].OnServer || got.Counts["watching"] != 1 {
 		t.Fatalf("series on my server: %+v", got)
 	}
-	if got := listOf(t, anna, "type=series&onServer=no"); len(got.Items) != 0 || got.Counts["all"] != 0 {
+	if got := libraryOf(t, anna, "type=series&onServer=no"); len(got.Items) != 0 || got.Counts["all"] != 0 {
 		t.Fatalf("series not on my server: %+v", got)
 	}
 	// A movie with the same TMDB id isn't a series on the server.
-	if got := listOf(t, anna, "type=movie&onServer=yes"); len(got.Items) != 0 {
+	if got := libraryOf(t, anna, "type=movie&onServer=yes"); len(got.Items) != 0 {
 		t.Fatalf("movies: %+v", got)
 	}
 }

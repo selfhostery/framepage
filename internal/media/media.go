@@ -405,7 +405,7 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 // PIN, "" for a profile without one). The token of the account that entered
 // the code is used only to switch to the profile, and is forgotten once the
 // profile is connected; the profile's own token is what is stored.
-// ErrProfileNotFound: no such profile in the list; ErrProfilePINRequired
+// ErrProfileNotFound: no such profile in the library; ErrProfilePINRequired
 // and ErrProfilePIN: the PIN is missing or wrong (the user may try again).
 // Like CheckPIN, it answers once the profile is connected; its servers are
 // read in the background.

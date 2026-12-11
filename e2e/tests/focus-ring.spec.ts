@@ -78,7 +78,7 @@ const activeOutline = (page: Page) =>
 test('the poster picker, opened from the navy hero, has the navy ring in the light theme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await signInAs(page, 'focusRing')
-  const added = await page.request.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })
+  const added = await page.request.post('/api/library?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status(), await added.text()).toBeLessThan(300)
   await gotoMovie(page, 157336)
   await page.getByRole('button', { name: 'Change poster' }).click()
@@ -94,10 +94,10 @@ test('the poster picker, opened from the navy hero, has the navy ring in the lig
 test('the toast is dark in the light theme and its ring is amber', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await signInAs(page, 'focusRing')
-  const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(496243), status: 'planning' } })
+  const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(496243), status: 'planning' } })
   expect(res.status(), await res.text()).toBeLessThan(300)
   await gotoMovie(page, 496243)
-  await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Remove from my list' }).click()
+  await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Remove from library' }).click()
   const undo = page.getByRole('status').getByRole('button', { name: 'Undo' })
   await expect(undo).toBeVisible()
   await tabTo(page, undo)

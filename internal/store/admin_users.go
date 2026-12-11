@@ -20,7 +20,7 @@ type UserRow struct {
 	User
 	// LastSignInAt is nil when the account has not signed in since it was recorded.
 	LastSignInAt *time.Time
-	// Titles is how many titles are on the user's list.
+	// Titles is how many titles are in the user's library.
 	Titles int
 }
 
@@ -39,7 +39,7 @@ func (s *Store) UsersPage(ctx context.Context, query string, offset, limit int) 
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+userColumns+`, u.last_sign_in_at,
-			(SELECT COUNT(*) FROM list_entries e WHERE e.user_id = u.id)
+			(SELECT COUNT(*) FROM library_entries e WHERE e.user_id = u.id)
 		FROM users u`+where+` ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?`,
 		append(args, limit, offset)...)
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *Store) UsersPage(ctx context.Context, query string, offset, limit int) 
 	return users, total, rows.Err()
 }
 
-// DeleteUser deletes an account with everything that is only theirs (list,
+// DeleteUser deletes an account with everything that is only theirs (library,
 // ratings, posters, progress, sessions, tokens, a reset link: the foreign keys
 // cascade); the shared catalog stays. The only administrator is never deleted:
 // the check is part of the same statement, so two administrators deleting

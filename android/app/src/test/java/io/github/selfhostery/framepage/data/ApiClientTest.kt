@@ -187,7 +187,7 @@ class ApiClientTest {
             client.api()!!.updateEntry("m1", kotlinx.serialization.json.buildJsonObject { put("rating", kotlinx.serialization.json.JsonNull) })
         }
         assertNull(entry.rating)
-        assertEquals("""{"rating":null}""", fake.lastRequest("/api/list/m1")!!.body!!.utf8())
+        assertEquals("""{"rating":null}""", fake.lastRequest("/api/library/m1")!!.body!!.utf8())
     }
 
     @Test
@@ -195,7 +195,7 @@ class ApiClientTest {
         signIn()
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 7.5)
         val removed = runBlocking { client.api()!!.removeEntry("m1") }
-        val request = fake.lastRequest("/api/list/m1")!!
+        val request = fake.lastRequest("/api/library/m1")!!
         assertEquals("DELETE", request.method)
         assertTrue(request.headers["Content-Type"]!!.startsWith("application/json"))
         assertEquals("completed", removed.status)
@@ -208,7 +208,7 @@ class ApiClientTest {
         val again = runBlocking {
             apiCall(network) { client.api()!!.restoreEntry("m1", io.github.selfhostery.framepage.data.api.EntryRestore("completed")) }
         }
-        assertEquals("already_in_list", ((again as ApiResult.Err).failure as ApiFailure.Server).code)
+        assertEquals("already_in_library", ((again as ApiResult.Err).failure as ApiFailure.Server).code)
     }
 
     @Test
@@ -216,7 +216,7 @@ class ApiClientTest {
         signIn()
         FakeFramepage.addSampleSeries(fake)
         val list = runBlocking { client.api()!!.seriesList(status = "all", category = "all", onServer = "any", sort = "added", lang = "ru") }
-        val request = fake.lastRequest("/api/list")!!
+        val request = fake.lastRequest("/api/library")!!
         assertEquals("series", request.url.queryParameter("type"))
         assertEquals("ru", request.url.queryParameter("lang"))
         assertEquals(listOf("s4", "s3", "s2", "s1"), list.items.map { it.id })
@@ -276,7 +276,7 @@ class ApiClientTest {
         signIn()
         fake.plexLinked = true
         fake.catalog += FakeFramepage.Title("m7", "Inception", 2010)
-        fake.suggestions += FakeFramepage.FakeSuggestion(21, "m7", "list", status = "completed")
+        fake.suggestions += FakeFramepage.FakeSuggestion(21, "m7", "library", status = "completed")
         fake.notifications += FakeFramepage.FakeNotification(8, "server_down", server = "Example Cabin")
         val api = client.api()!!
 

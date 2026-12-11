@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router'
-import { LIST_SORTS, MOVIE_STATUSES, useMyList, type ListSort, type ListStatusFilter, type ServerFilter } from '../api/catalog'
+import { LIST_SORTS, MOVIE_STATUSES, useLibraryMovies, type ListSort, type ListStatusFilter, type ServerFilter } from '../api/catalog'
 import { CategoryFilterControl } from '../components/CategoryBits'
 import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
@@ -16,15 +16,15 @@ import { useLocale } from '../lib/useLocale'
 const FILTERS: ListStatusFilter[] = ['all', ...MOVIE_STATUSES]
 
 /** An old link with ?kind=… (categories were called kinds) opens the same list with ?category=…. */
-export function MyListPage() {
+export function MyMoviesPage() {
   const { pathname, search } = useLocation()
   const renamed = searchWithoutKind(search)
   if (renamed !== null) return <Navigate to={{ pathname, search: renamed }} replace />
-  return <MyList />
+  return <LibraryMovies />
 }
 
-/** /movies — "My list": every movie the user added, with a category, a status and a server filter and sorting kept in the URL (?category=…&status=…&sort=…&server=…). */
-function MyList() {
+/** /movies — "My movies": every movie the user added, with a category, a status and a server filter and sorting kept in the URL (?category=…&status=…&sort=…&server=…). */
+function LibraryMovies() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()
@@ -34,7 +34,7 @@ function MyList() {
   const sort = LIST_SORTS.find((s) => s === sortParam) ?? 'added'
   const category = categoryFilterOf(params.get('category'))
   const server = serverFilterOf(params.get('server'))
-  const list = useMyList(locale, status, sort, category, server)
+  const list = useLibraryMovies(locale, status, sort, category, server)
   const items = list.data?.items ?? []
   const counts = list.data?.counts
   const categoryCounts = list.data?.categoryCounts
@@ -71,8 +71,8 @@ function MyList() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline gap-3">
-        <h1 className="text-3xl font-extrabold tracking-tight">{t('list.title')}</h1>
-        {total > 0 && <span className="text-muted">{t('list.count', { n: total })}</span>}
+        <h1 className="text-3xl font-extrabold tracking-tight">{t('library.myMovies')}</h1>
+        {total > 0 && <span className="text-muted">{t('library.count', { n: total })}</span>}
       </div>
       {list.isError ? (
         <p role="alert" className="text-status-drop">
@@ -82,14 +82,14 @@ function MyList() {
         <p className="text-muted">{t('common.loading')}</p>
       ) : total === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-16 text-center">
-          <h2 className="text-lg font-bold">{t('list.emptyTitle')}</h2>
-          <p className="max-w-prose text-muted">{t('list.emptyText')}</p>
+          <h2 className="text-lg font-bold">{t('library.emptyTitle')}</h2>
+          <p className="max-w-prose text-muted">{t('library.emptyText')}</p>
         </div>
       ) : (
         <>
           <CategoryFilterControl value={category} counts={categoryCounts} onChange={(k) => update({ category: k, status: 'all' })} />
           <div className="-mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div role="group" aria-label={t('list.filter')} className="flex flex-wrap gap-2">
+            <div role="group" aria-label={t('library.filter')} className="flex flex-wrap gap-2">
               {FILTERS.map((f) => (
                 <button
                   key={f}
@@ -100,7 +100,7 @@ function MyList() {
                     status === f ? 'border-primary bg-primary text-primary-fg' : 'border-line bg-surface hover:border-muted'
                   }`}
                 >
-                  {f === 'all' ? t('list.filterAll') : t(STATUS_TEXT[f])}
+                  {f === 'all' ? t('library.filterAll') : t(STATUS_TEXT[f])}
                   <span className={`text-xs font-medium ${status === f ? 'opacity-80' : 'text-muted'}`}>{counts?.[f] ?? 0}</span>
                 </button>
               ))}
@@ -109,7 +109,7 @@ function MyList() {
             {(list.data?.hasServers || server !== 'any') && <ServerFilterControl value={server} onChange={(v) => update({ server: v })} />}
             <div className="flex items-center gap-2">
               <label htmlFor="list-sort" className="text-sm text-muted">
-                {t('list.sort')}
+                {t('library.sort')}
               </label>
               <select
                 id="list-sort"
@@ -130,10 +130,10 @@ function MyList() {
             <p className="py-10 text-center text-muted">{t('common.loading')}</p>
           ) : items.length === 0 ? (
             <p className="py-10 text-center text-muted">
-              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : category !== 'all' && counts?.all === 0 ? 'list.categoryEmpty' : 'list.nothing')}
+              {t(server !== 'any' && counts?.all === 0 ? 'server.nothing' : category !== 'all' && counts?.all === 0 ? 'library.categoryEmpty' : 'library.nothing')}
             </p>
           ) : (
-            <ul aria-label={t('list.title')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
+            <ul aria-label={t('library.myMovies')} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
               {items.map((m) => (
                 <li key={m.id}>
                   <Link to={`/movies/${m.id}`} className="group flex w-full flex-col gap-2 text-left">

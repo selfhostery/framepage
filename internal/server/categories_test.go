@@ -18,7 +18,7 @@ type categoriesListBody struct {
 
 func categoriesList(t *testing.T, c *client, query string) categoriesListBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/list?lang=en&"+query, nil)
+	resp := c.do(t, http.MethodGet, "/api/library?lang=en&"+query, nil)
 	expectStatus(t, resp, http.StatusOK)
 	var b categoriesListBody
 	decode(t, resp, &b)
@@ -82,13 +82,13 @@ func TestImportedTitlesGetTheirCategories(t *testing.T) {
 	}
 }
 
-func TestListFiltersByCategory(t *testing.T) {
+func TestLibraryFiltersByCategory(t *testing.T) {
 	env, _, user := movieEnv(t)
 	for _, id := range []int{27205, 129, 812, 8885, 515042} {
 		env.advance(time.Minute)
-		addToList(t, user, id, "planning", http.StatusCreated)
+		addToLibrary(t, user, id, "planning", http.StatusCreated)
 	}
-	e := addToList(t, user, 8885, "planning", http.StatusOK)
+	e := addToLibrary(t, user, 8885, "planning", http.StatusOK)
 	patchEntry(t, user, e.ID, map[string]any{"status": "completed"}, http.StatusOK)
 
 	all := categoriesList(t, user, "")
@@ -105,7 +105,7 @@ func TestListFiltersByCategory(t *testing.T) {
 	if !slices.Equal(anim.titles(), []string{"Waltz with Bashir", "Aladdin"}) {
 		t.Fatalf("animation: %v", anim.titles())
 	}
-	// Status counts follow the category; category counts stay the whole list.
+	// Status counts follow the category; category counts stay the whole library.
 	if anim.Counts["all"] != 2 || anim.Counts["completed"] != 1 || anim.Counts["planning"] != 1 || !mapsEqual(anim.CategoryCounts, wantCategoryCounts) {
 		t.Fatalf("animation counts: %v %v", anim.Counts, anim.CategoryCounts)
 	}
@@ -117,19 +117,19 @@ func TestListFiltersByCategory(t *testing.T) {
 		t.Fatalf("category=all: %v", b.titles())
 	}
 
-	// A series list has its own categories.
-	resp := user.do(t, http.MethodPost, "/api/list", map[string]any{"id": seriesPid(1429), "status": "planning"})
+	// A series library has its own categories.
+	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(1429), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	series := categoriesList(t, user, "type=series&category=anime")
 	if len(series.Items) != 1 || !slices.Equal(series.Items[0].Categories, []string{"anime"}) || series.CategoryCounts["all"] != 1 {
 		t.Fatalf("series: %+v %v", series.Items, series.CategoryCounts)
 	}
 	if b := categoriesList(t, user, "type=series&category=animation"); len(b.Items) != 0 || b.Counts["all"] != 0 || b.CategoryCounts["all"] != 1 {
-		t.Fatalf("an empty category is not an empty list: %+v", b)
+		t.Fatalf("an empty category is not an empty library: %+v", b)
 	}
 
 	for _, q := range []string{"category=cartoon", "category=Anime", "category=performance"} {
-		expectError(t, user.do(t, http.MethodGet, "/api/list?"+q, nil), http.StatusUnprocessableEntity, "validation_failed")
+		expectError(t, user.do(t, http.MethodGet, "/api/library?"+q, nil), http.StatusUnprocessableEntity, "validation_failed")
 	}
 }
 
@@ -178,7 +178,7 @@ func TestAdminSetsCategoriesByHand(t *testing.T) {
 		t.Fatalf("the movie shows them: %v %v", m.Categories, m.CategoriesManual)
 	}
 	if b := categoriesList(t, user, ""); len(b.Items) != 0 {
-		t.Fatalf("setting categories adds nothing to a list: %v", b.titles())
+		t.Fatalf("setting categories adds nothing to a library: %v", b.titles())
 	}
 
 	// Back to automatic.

@@ -281,7 +281,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         composable<HomeRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
-                HomeViewModel(container.api, container.session, container.network, container.language, container.listChanges, container.episodeMarks, container.messages)
+                HomeViewModel(container.api, container.session, container.network, container.language, container.libraryChanges, container.episodeMarks, container.messages)
             }
             HomeScreen(vm)
         }
@@ -289,7 +289,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         composable<SearchRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
-                SearchViewModel(container.api, container.session, container.network, container.language, container.messages, container.listChanges)
+                SearchViewModel(container.api, container.session, container.network, container.language, container.messages, container.libraryChanges)
             }
             SearchScreen(vm)
         }
@@ -300,7 +300,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             val vm = viewModel {
                 MovieViewModel(
                     route.id, container.api, container.session, container.network, container.language,
-                    container.messages, container.listChanges, container.appScope,
+                    container.messages, container.libraryChanges, container.appScope,
                 )
             }
             MovieScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
@@ -311,7 +311,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             val vm = viewModel {
                 SeriesViewModel(
                     route.id, container.api, container.session, container.network, container.language,
-                    container.messages, container.listChanges, container.appScope, container.episodeMarks,
+                    container.messages, container.libraryChanges, container.appScope, container.episodeMarks,
                 )
             }
             SeriesScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
@@ -322,7 +322,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             val vm = viewModel {
                 SeasonViewModel(
                     route.seriesId, route.number, container.api, container.session, container.network, container.language,
-                    container.listChanges, container.episodeMarks,
+                    container.libraryChanges, container.episodeMarks,
                 )
             }
             SeasonScreen(vm, onBack = { nav.popBackStack() })
@@ -330,7 +330,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         composable<SyncRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
-                SyncViewModel(container.api, container.session, container.network, container.language, container.messages, container.listChanges, container.bell)
+                SyncViewModel(container.api, container.session, container.network, container.language, container.messages, container.libraryChanges, container.bell)
             }
             SyncScreen(vm, onBack = { nav.popBackStack() })
         }

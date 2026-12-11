@@ -12,7 +12,7 @@ import (
 )
 
 // Suggestions from the media servers (docs/media-servers.md, "Sync rules").
-// Plex never changes a user's list by itself: what it would change — add a
+// Plex never changes a user's library by itself: what it would change — add a
 // title, its status, the episodes to tick, the rating — becomes a
 // suggestion the user accepts or declines. The poll marks what is new
 // (store.PlexTitleFacts); SuggestPending turns it into suggestions by the
@@ -35,12 +35,12 @@ type EpisodeNumber struct {
 }
 
 // halves turns a media server's rating (0 to 10, halves kept) into the
-// list's half points (1 to 20).
+// library's half points (1 to 20).
 func halves(v float64) int {
 	return min(max(int(math.Round(v*2)), 1), 20)
 }
 
-// proposeMovie is the list suggestion for a movie: started in Plex →
+// proposeMovie is the library suggestion for a movie: started in Plex →
 // Watching, finished → Watched; nil when there is nothing to suggest (the
 // user has that already, or it would go backwards, or the user removed the
 // movie after the newest play).
@@ -66,7 +66,7 @@ func proposeMovie(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Tim
 	return &store.Suggestion{Status: want}
 }
 
-// proposeSeries is the list suggestion for a series: the episodes watched
+// proposeSeries is the library suggestion for a series: the episodes watched
 // in Plex that the user hasn't ticked, with the status the series' rules
 // give when they are ticked (tv-series.md: ticking moves Plan to watch,
 // Paused and Dropped to Watching; an ended series with every aired regular
@@ -310,10 +310,10 @@ func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID in
 }
 
 // resuggest brings the user's suggestions for a title in line with a change
-// of their list: one that is done or would go backwards now goes away, one
+// of their library: one that is done or would go backwards now goes away, one
 // that changed gets a new version, a rating that waited for a status that
 // allows it comes. Nothing is opened without something new from Plex. A
-// failure is logged: the list's change is saved already. It runs to the end
+// failure is logged: the library's change is saved already. It runs to the end
 // even when the request that made the change is gone.
 func (s *Service) resuggest(ctx context.Context, userID, titleID int64) {
 	ctx = context.WithoutCancel(ctx)
@@ -322,12 +322,12 @@ func (s *Service) resuggest(ctx context.Context, userID, titleID int64) {
 		err = s.suggest(ctx, userID, t)
 	}
 	if err != nil && ctx.Err() == nil {
-		slog.Warn("suggestions not updated after a change of the list", "title_id", titleID, "err", err)
+		slog.Warn("suggestions not updated after a change of the library", "title_id", titleID, "err", err)
 	}
 }
 
 // suggest applies the rules to one title in the catalog (docs/media-servers.md,
-// "Sync rules"): at most one list and one rating suggestion, opened only for
+// "Sync rules"): at most one library and one rating suggestion, opened only for
 // something new from Plex that is newer than the last decided one.
 func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) error {
 	typ := typeOf(t)
@@ -339,7 +339,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 	if err != nil {
 		return err
 	}
-	if len(open) == 0 && !f.ListPending && f.RatingPending.IsZero() {
+	if len(open) == 0 && !f.LibraryPending && f.RatingPending.IsZero() {
 		return nil
 	}
 	var entry *store.Entry
@@ -349,14 +349,14 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 	case !errors.Is(err, store.ErrNotFound):
 		return err
 	}
-	removedAt, err := s.Store.ListRemovedAt(ctx, userID, t.ID)
+	removedAt, err := s.Store.LibraryRemovedAt(ctx, userID, t.ID)
 	if err != nil {
 		return err
 	}
 	now := s.Now()
 
-	// The list.
-	var list *store.Suggestion
+	// The library.
+	var library *store.Suggestion
 	waiting := false
 	if typ == store.TitleTypeSeries {
 		refs, err := s.Store.EpisodeRefsOf(ctx, []int64{t.ID})
@@ -371,17 +371,17 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 		if err != nil {
 			return err
 		}
-		list, waiting = proposeSeries(f, entry, removedAt, refs[t.ID], ticked[t.ID], slices.Contains(endedStatuses, info.Status), now)
+		library, waiting = proposeSeries(f, entry, removedAt, refs[t.ID], ticked[t.ID], slices.Contains(endedStatuses, info.Status), now)
 	} else {
-		list = proposeMovie(f, entry, removedAt)
+		library = proposeMovie(f, entry, removedAt)
 	}
 	eventAt := f.EventAt
 	if eventAt.IsZero() {
 		eventAt = now
 	}
 	if _, err := s.Store.SaveSuggestion(ctx, store.SuggestionWrite{
-		UserID: userID, TitleID: t.ID, Kind: store.SuggestList, Proposal: list,
-		EventAt: eventAt, ServerID: f.ServerID, Create: f.ListPending,
+		UserID: userID, TitleID: t.ID, Kind: store.SuggestLibrary, Proposal: library,
+		EventAt: eventAt, ServerID: f.ServerID, Create: f.LibraryPending,
 		Allow: func(last *store.Suggestion) bool { return last == nil || eventAt.After(last.EventAt) },
 	}, now); err != nil {
 		return err
@@ -406,8 +406,8 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 	}
 	same := (target == nil) == (mine == nil) && (target == nil || *target == *mine)
 	// A rating needs a status that allows one: the user's, or the one the
-	// open list suggestion brings. Until then it waits; it waits on while
-	// only the list suggestion allows it (declined, that one goes).
+	// open library suggestion brings. Until then it waits; it waits on while
+	// only the library suggestion allows it (declined, that one goes).
 	own := entry != nil && store.RatingAllowed(entry.Status)
 	allowed := own
 	if !allowed {
@@ -416,7 +416,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 			return err
 		}
 		for _, sg := range now {
-			if sg.Kind == store.SuggestList && store.RatingAllowed(sg.Status) {
+			if sg.Kind == store.SuggestLibrary && store.RatingAllowed(sg.Status) {
 				allowed = true
 			}
 		}
@@ -478,7 +478,7 @@ func (s *Service) TitleSuggestions(ctx context.Context, userID, titleID int64) (
 }
 
 // ApplySuggestions applies the user's answers (store.ApplySuggestions), then
-// brings the other suggestions of the titles in line with the list.
+// brings the other suggestions of the titles in line with the library.
 func (s *Service) ApplySuggestions(ctx context.Context, userID int64, a store.SuggestionAnswers) (store.ApplyResult, error) {
 	res, err := s.Store.ApplySuggestions(ctx, userID, a, s.Now())
 	if err != nil {

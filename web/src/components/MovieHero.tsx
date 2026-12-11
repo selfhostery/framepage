@@ -31,7 +31,7 @@ export function MovieHero({ movie: m, onPlayTrailer }: { movie: Movie; onPlayTra
       backdropPath={m.backdropPath}
       posterPath={m.posterPath}
       // key: a new instance per movie, so a save still running for another movie can't touch this one's dialogs.
-      // Without a poster the title stands alone; but in my list the placeholder stays, so a poster can still be picked.
+      // Without a poster the title stands alone; but in my library the placeholder stays, so a poster can still be picked.
       poster={(m.posterPath || m.entry) && <HeroPoster key={m.id} movie={m} />}
     >
       <HeroTitle title={m.title} originalTitle={m.originalTitle} />

@@ -136,7 +136,7 @@ export function useMedia() {
       const before = qc.getQueryData<MediaState>(mediaKey)
       const now = await api<MediaState>('/me/media')
       // A sync that ended may have brought suggestions, and changed what is on the user's servers.
-      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, syncKey, ['movie'], ['series'], ['list']]) void qc.invalidateQueries({ queryKey })
+      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, syncKey, ['movie'], ['series'], ['library']]) void qc.invalidateQueries({ queryKey })
       return now
     },
     refetchInterval: (q) => (q.state.data?.syncing ? SYNC_POLL_MS : false),
@@ -231,7 +231,7 @@ async function linkedAnyway(qc: QueryClient, request: () => Promise<PlexSignInSt
 /** Reads an account's servers and libraries again (asks plex.tv and the servers). */
 /** The media state and what depends on it: "On your server" on the title pages and in the lists. */
 function invalidateMedia(qc: QueryClient) {
-  return Promise.all([mediaKey, ['movie'], ['series'], ['list']].map((queryKey) => qc.invalidateQueries({ queryKey })))
+  return Promise.all([mediaKey, ['movie'], ['series'], ['library']].map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
 export function useRefreshMediaAccount() {
@@ -253,7 +253,7 @@ export function useRefreshMediaAccount() {
 export interface Suggestion {
   id: number
   version: number
-  kind: 'list' | 'rating'
+  kind: 'library' | 'rating'
   status?: Status
   episodes?: { season: number; number: number }[]
   rating?: number | null
@@ -312,7 +312,7 @@ export function useApplySuggestions() {
 
 /** What depends on the answers to suggestions: the title pages, the lists, the bell and the sync screen. */
 function invalidateAnswered(qc: QueryClient) {
-  return Promise.all([bellKey, syncKey, ['movie'], ['series'], ['season'], ['list'], ['search']].map((queryKey) => qc.invalidateQueries({ queryKey })))
+  return Promise.all([bellKey, syncKey, ['movie'], ['series'], ['season'], ['library'], ['search']].map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
 /** The group of a row on the sync screen, in the screen's order. */

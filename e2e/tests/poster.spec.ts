@@ -17,7 +17,7 @@ const TMDB_IMAGES = `${TMDB_FAKE_URL}/t/p`
 async function start(page: Page, key: AccountKey, ...tmdbIds: number[]) {
   await signInAs(page, key)
   for (const tmdbId of tmdbIds) {
-    const res = await page.request.post('/api/list?lang=en', { data: { id: movieId(tmdbId), status: 'planning' } })
+    const res = await page.request.post('/api/library?lang=en', { data: { id: movieId(tmdbId), status: 'planning' } })
     expect(res.status(), await res.text()).toBeLessThan(300)
   }
 }
@@ -44,7 +44,7 @@ const sources = (page: Page, name = 'Poster') =>
 /** Our cached copy of a poster file, as the hero and the list show it. */
 const file = (name: string) => new RegExp(`/api/images/w\\d+/${name.replace('.', '\\.')}$`)
 
-test('change the poster from a tile: hero, toast, my list, reload', async ({ page }) => {
+test('change the poster from a tile: hero, toast, my movies, reload', async ({ page }) => {
   await start(page, 'posterChange', 157336)
   await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
@@ -64,7 +64,7 @@ test('change the poster from a tile: hero, toast, my list, reload', async ({ pag
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 
   await page.goto('/movies')
-  await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+  await expect(page.getByRole('list', { name: 'My movies' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
   await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
   // The picker remembers it, too.
@@ -187,8 +187,8 @@ test('the hero poster opens at full size; "Change poster" there opens the picker
   await expect(tiles(page)).toHaveCount(3)
 })
 
-test('a movie that is not in my list: the viewer works, no way to change', async ({ page }) => {
-  await start(page, 'posterNotInList')
+test('a movie that is not in my movies: the viewer works, no way to change', async ({ page }) => {
+  await start(page, 'posterNotInLibrary')
   await gotoMovie(page, 329865)
   await expect(page.getByRole('heading', { level: 1, name: 'Arrival' })).toBeVisible()
   await expect(hero(page).getByRole('button', { name: 'Change poster' })).toHaveCount(0)
@@ -208,7 +208,7 @@ test('TMDB is asked for posters only when the picker opens', async ({ page }) =>
   await gotoMovie(page, 157336)
   await expect(heroImg(page)).toBeVisible()
   await page.goto('/movies')
-  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'My movies' })).toBeVisible()
   await gotoMovie(page, 157336)
   await hero(page).getByRole('button', { name: 'View full poster' }).click()
   await page.keyboard.press('Escape')
@@ -281,7 +281,7 @@ test('the choice is separate for each language', async ({ page }) => {
   await gotoMovie(page, 157336)
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
   await page.goto('/movies')
-  await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+  await expect(page.getByRole('list', { name: 'My movies' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 })
 
 test('removing the movie hides my poster; undo brings it back', async ({ page }) => {
@@ -291,7 +291,7 @@ test('removing the movie hides my poster; undo brings it back', async ({ page })
   await tiles(page).nth(1).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 
-  await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Remove from my list' }).click()
+  await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Remove from library' }).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
   await expect(hero(page).getByRole('button', { name: 'Change poster' })).toHaveCount(0)
 
@@ -313,7 +313,7 @@ test('another user does not see my poster', async ({ page, playwright, baseURL }
     const before = await (await other.get(`/api/movies/${movieId(157336)}?lang=en`)).json()
     expect(before.posterPath).toBe('/interstellar.jpg')
     expect(before.posterCustom).toBe(false)
-    expect((await other.post('/api/list?lang=en', { data: { id: movieId(157336), status: 'planning' } })).status()).toBe(201)
+    expect((await other.post('/api/library?lang=en', { data: { id: movieId(157336), status: 'planning' } })).status()).toBe(201)
     const after = await (await other.get(`/api/movies/${movieId(157336)}?lang=en`)).json()
     expect(after.posterPath).toBe('/interstellar.jpg')
     expect(after.posterCustom).toBe(false)
@@ -389,13 +389,13 @@ test('a failed save from the full-size viewer is shown there, and can be retried
   await picker(page).getByRole('button', { name: 'View full poster' }).nth(1).click()
   await expect(viewer(page)).toBeVisible()
 
-  await page.route('**/api/list/*/poster?*', (route) => route.abort('failed'))
+  await page.route('**/api/library/*/poster?*', (route) => route.abort('failed'))
   await viewer(page).getByRole('button', { name: 'Use this poster' }).click()
   await expect(viewer(page).getByRole('alert')).toContainText('No connection to the server')
   await expect(viewer(page)).toBeVisible() // still there, to try again
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
 
-  await page.unroute('**/api/list/*/poster?*')
+  await page.unroute('**/api/library/*/poster?*')
   await viewer(page).getByRole('button', { name: 'Use this poster' }).click()
   await expect(viewer(page)).toBeHidden()
   await expect(picker(page)).toBeHidden()
@@ -409,12 +409,12 @@ test('a failed undo says so in a toast and can be tried again', async ({ page })
   await tiles(page).nth(1).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 
-  await page.route('**/api/list/*/poster?*', (route) => route.abort('failed'))
+  await page.route('**/api/library/*/poster?*', (route) => route.abort('failed'))
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(toast(page)).toContainText('The poster was not restored. No connection to the server')
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar-en-2.jpg'))
 
-  await page.unroute('**/api/list/*/poster?*')
+  await page.unroute('**/api/library/*/poster?*')
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(heroImg(page)).toHaveAttribute('src', file('interstellar.jpg'))
 })
@@ -456,7 +456,7 @@ test("a movie's poster saves go to the server one after another, and the picker 
   const sent: (string | null)[] = []
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     sent.push((route.request().postDataJSON() as { path: string | null }).path)
     if (sent.length === 1) await gate
     await route.fallback()
@@ -466,7 +466,7 @@ test("a movie's poster saves go to the server one after another, and the picker 
 
   // Leave the page and come back: a new component, which does not know about the running save.
   await page.goBack()
-  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'My movies' })).toBeVisible()
   await page.goForward()
   await openPicker(page)
   // While the Undo runs, the picker takes no new choice: nothing more is sent.
@@ -491,7 +491,7 @@ test('undo restores what the server replaced, even when an earlier undo was stil
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
   let held = 0
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     if (held++ === 0) await gate
     await route.fallback()
   })
@@ -524,7 +524,7 @@ test('a save finished after leaving the page still shows its toast, and Undo wor
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
   let held = 0
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     held++
     await gate
     await route.fallback()
@@ -532,14 +532,14 @@ test('a save finished after leaving the page still shows its toast, and Undo wor
   await tiles(page).nth(1).click()
   await expect.poll(() => held).toBe(1)
   await page.goBack()
-  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'My movies' })).toBeVisible()
 
   release()
   await expect(toast(page)).toContainText('Poster changed')
-  await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
-  await page.unroute('**/api/list/*/poster?*')
+  await expect(page.getByRole('list', { name: 'My movies' }).locator('img')).toHaveAttribute('src', file('interstellar-en-2.jpg'))
+  await page.unroute('**/api/library/*/poster?*')
   await toast(page).getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByRole('list', { name: 'My list' }).locator('img')).toHaveAttribute('src', file('interstellar.jpg'))
+  await expect(page.getByRole('list', { name: 'My movies' }).locator('img')).toHaveAttribute('src', file('interstellar.jpg'))
 })
 
 test('a failed save after leaving the page is told in a toast', async ({ page }) => {
@@ -551,7 +551,7 @@ test('a failed save after leaving the page is told in a toast', async ({ page })
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
   let held = 0
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     held++
     await gate
     await route.abort('failed')
@@ -559,7 +559,7 @@ test('a failed save after leaving the page is told in a toast', async ({ page })
   await tiles(page).nth(1).click()
   await expect.poll(() => held).toBe(1)
   await page.goBack()
-  await expect(page.getByRole('list', { name: 'My list' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'My movies' })).toBeVisible()
   release()
   await expect(toast(page)).toContainText('The poster was not saved. No connection to the server')
 })
@@ -571,7 +571,7 @@ test('a failed save is told in a toast when the picker was closed meanwhile', as
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
   let held = 0
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     held++
     await gate
     await route.abort('failed')
@@ -591,7 +591,7 @@ test('reopening the picker while a save is running still shows its failure', asy
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
   let held = 0
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     held++
     await gate
     await route.abort('failed')
@@ -616,7 +616,7 @@ test('an open picker shows the right current poster after an Undo finishes', asy
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
   let held = 0
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     held++
     await gate
     await route.fallback()
@@ -639,7 +639,7 @@ test('an open picker shows the right current poster after an Undo finishes', asy
 test('a failure to load the posters reads neutrally and points to the administrator', async ({ page }) => {
   await start(page, 'posterLoadFails', 157336)
   await gotoMovie(page, 157336)
-  await page.route('**/api/list/*/posters*', (route) =>
+  await page.route('**/api/library/*/posters*', (route) =>
     route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is down' } } }),
   )
   await hero(page).getByRole('button', { name: 'Change poster' }).click()
@@ -650,7 +650,7 @@ test('a movie without a default poster: the own choice can be cleared from the p
   await start(page, 'posterNoDefault', 157336)
   await gotoMovie(page, 157336)
   // TMDB "has" no default poster; the user's own choice is the current one.
-  await page.route('**/api/list/*/posters*', (route) =>
+  await page.route('**/api/library/*/posters*', (route) =>
     route.fulfill({
       json: {
         posters: [
@@ -691,7 +691,7 @@ test("an Undo keeps its own movie's order after the user went to another movie a
   const sent: (string | null)[] = []
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/list/*/poster?*', async (route) => {
+  await page.route('**/api/library/*/poster?*', async (route) => {
     sent.push((route.request().postDataJSON() as { path: string | null }).path)
     if (sent.length === 1) await gate
     await route.fallback()
