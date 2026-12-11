@@ -19,6 +19,7 @@ import io.github.selfhostery.framepage.platform.Browser
 import io.github.selfhostery.framepage.platform.CustomTabsBrowser
 import io.github.selfhostery.framepage.platform.SystemAppLanguage
 import io.github.selfhostery.framepage.platform.deviceName
+import io.github.selfhostery.framepage.ui.bell.BellModel
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.series.EpisodeMarks
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +56,9 @@ class AppContainer(
 
     /** Marking episodes, with the offers of a status and Undo; it outlives the screens too. */
     val episodeMarks = EpisodeMarks(api, session, network, language, messages, libraryChanges, appScope)
+
+    /** What waits for the user's decision: the bell's count and list, shared by the screens. */
+    val bell = BellModel(api, session, network, language, libraryChanges, appScope)
 
     /** Posters come from the server with the session's key, through the API's client. */
     val imageLoader: ImageLoader = ImageLoader.Builder(context)

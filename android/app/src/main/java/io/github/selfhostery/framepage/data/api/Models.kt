@@ -43,9 +43,22 @@ val TRACKED_TYPES = listOf("movie", "series")
 @Serializable
 data class TrackedTypesUpdate(val trackedTypes: List<String>)
 
-/** `GET /api/me/media`: only whether any media server account is connected. */
+/** `GET /api/me/media`: the connected media accounts, with the servers and libraries the sync screen filters by. */
 @Serializable
-data class MediaAccounts(val accounts: List<kotlinx.serialization.json.JsonObject> = emptyList())
+data class MediaAccounts(val accounts: List<MediaAccount> = emptyList())
+
+@Serializable
+data class MediaAccount(val id: Long, val servers: List<MediaServer> = emptyList())
+
+@Serializable
+data class MediaServer(val id: Long, val name: String, val libraries: List<MediaLibrary> = emptyList())
+
+/** A library of a media server; [type] is `movie` or `show`. */
+@Serializable
+data class MediaLibrary(val key: String, val title: String, val type: String) {
+    /** The type of titles it holds, as the API's lists name it. */
+    val titleType: String get() = if (type == "show") "series" else "movie"
+}
 
 /** The user's own data for a title in their library. */
 @Serializable
@@ -276,14 +289,92 @@ data class Suggestion(
 @Serializable
 data class SuggestionRef(val id: Long, val version: Int)
 
+/** [declineRest] with the sync screen's [asOf] declines every other suggestion that list had. */
 @Serializable
-data class SuggestionAnswers(val accept: List<SuggestionRef>? = null, val decline: List<SuggestionRef>? = null)
+data class SuggestionAnswers(
+    val accept: List<SuggestionRef>? = null,
+    val decline: List<SuggestionRef>? = null,
+    val declineRest: Boolean? = null,
+    val asOf: String? = null,
+)
 
 @Serializable
 data class SkippedSuggestion(val id: Long, val reason: String)
 
 @Serializable
-data class SuggestionsApplied(val skipped: List<SkippedSuggestion> = emptyList())
+data class SuggestionsApplied(
+    val added: Int = 0,
+    val changed: Int = 0,
+    val rated: Int = 0,
+    val declined: Int = 0,
+    val skipped: List<SkippedSuggestion> = emptyList(),
+)
+
+/** A title as the bell and the sync screen name it. */
+@Serializable
+data class TitleRef(val id: String, val type: String, val title: String, val year: Int? = null, val posterPath: String = "") {
+    val isSeries: Boolean get() = type == "series"
+}
+
+/** `GET /api/me/notifications`: what waits for the user (only the tracked types are counted). */
+@Serializable
+data class Bell(
+    val count: Int = 0,
+    val suggestions: BellSuggestions = BellSuggestions(),
+    val notifications: List<Notification> = emptyList(),
+)
+
+@Serializable
+data class BellSuggestions(val titles: Int = 0, val recent: List<TitleRef> = emptyList())
+
+/** `sync_ready`, or a problem that lasts: `plex_signin` (with [account]), `server_down` (with [server]). */
+@Serializable
+data class Notification(
+    val id: Long,
+    val kind: String,
+    val createdAt: String = "",
+    val server: String? = null,
+    val account: String? = null,
+)
+
+/** What the user has now: `status` null when the title is not in the library. */
+@Serializable
+data class CurrentValue(val status: String? = null, val rating: Double? = null)
+
+/** A suggestion as the sync screen shows it: with its title, its group and what the user has now. */
+@Serializable
+data class SuggestionRow(
+    val id: Long,
+    val version: Int,
+    val kind: String,
+    val status: String? = null,
+    val episodes: List<EpisodeRef> = emptyList(),
+    val rating: Double? = null,
+    val server: String? = null,
+    val eventAt: String = "",
+    /** `add`, `status`, `episodes` or `rating`. */
+    val group: String,
+    val title: TitleRef,
+    val current: CurrentValue = CurrentValue(),
+    val library: String? = null,
+    val removedAt: String? = null,
+    /** How far the movie was played in Plex, in percent. */
+    val progress: Int? = null,
+)
+
+/** One page of the sync screen (`GET /api/me/media/suggestions`), read as of [asOf]. */
+@Serializable
+data class SuggestionsPage(
+    val asOf: String,
+    val first: Boolean = false,
+    val reading: Boolean = false,
+    val total: Int = 0,
+    val titles: Int = 0,
+    val matching: Int = 0,
+    val items: List<SuggestionRow> = emptyList(),
+    /** The offset of the next page; null after the last. */
+    val next: Int? = null,
+)
 
 @Serializable
 data class ErrorBody(val error: ErrorDetail)

@@ -270,4 +270,52 @@ class ApiClientTest {
         assertEquals(422, failure.status)
         assertEquals("not_allowed", failure.fields["episode"])
     }
+
+    @Test
+    fun theBellAndTheSyncScreenAskTheirPaths() {
+        signIn()
+        fake.plexLinked = true
+        fake.catalog += FakeFramepage.Title("m7", "Inception", 2010)
+        fake.suggestions += FakeFramepage.FakeSuggestion(21, "m7", "library", status = "completed")
+        fake.notifications += FakeFramepage.FakeNotification(8, "server_down", server = "Example Cabin")
+        val api = client.api()!!
+
+        val bell = runBlocking { api.notifications("ru") }
+        val asked = fake.lastRequest("/api/me/notifications")!!
+        assertEquals("ru", asked.url.queryParameter("lang"))
+        assertEquals(2, bell.count)
+        assertEquals(1, bell.suggestions.titles)
+        assertEquals("Inception", bell.suggestions.recent.single().title)
+        assertEquals("Example Cabin", bell.notifications.single().server)
+
+        // The filters left out are not sent.
+        val page = runBlocking { api.suggestions(null, null, null, null, null, 0, "en") }
+        val first = fake.lastRequest("/api/me/media/suggestions")!!.url
+        assertEquals(setOf("offset", "lang"), first.queryParameterNames)
+        assertEquals(fake.asOf, page.asOf)
+        val row = page.items.single()
+        assertEquals("add", row.group)
+        assertEquals("Inception", row.title.title)
+        assertNull(row.current.status)
+        assertEquals("Movies", row.library)
+
+        runBlocking { api.suggestions("movie", 3, "1", "inc", page.asOf, 0, "en") }
+        val filtered = fake.lastRequest("/api/me/media/suggestions")!!.url
+        assertEquals("movie", filtered.queryParameter("type"))
+        assertEquals("3", filtered.queryParameter("server"))
+        assertEquals("1", filtered.queryParameter("library"))
+        assertEquals("inc", filtered.queryParameter("q"))
+        assertEquals(fake.asOf, filtered.queryParameter("asOf"))
+
+        val media = runBlocking { api.myMedia() }
+        assertEquals(listOf("Movies", "TV Shows"), media.accounts.single().servers.single().libraries.map { it.title })
+        assertEquals("series", media.accounts.single().servers.single().libraries.last().titleType)
+
+        // Decline all: the rest of the list read as of its moment.
+        val done = runBlocking {
+            api.applySuggestions(io.github.selfhostery.framepage.data.api.SuggestionAnswers(declineRest = true, asOf = page.asOf))
+        }
+        assertEquals("""{"declineRest":true,"asOf":"${fake.asOf}"}""", fake.lastRequest("/api/me/media/suggestions/apply")!!.body!!.utf8())
+        assertEquals(1, done.declined)
+    }
 }

@@ -33,7 +33,7 @@ data class SearchState(
     val query: String = "",
     /** `all`, `movie` or `series`, as the API names them. */
     val type: String = "all",
-    /** The catalog's answer for the query shown, my library first; null before it came. */
+    /** The catalog's answer for the query shown, the library first; null before it came. */
     val catalog: List<SearchItem>? = null,
     /** TMDB's titles that the catalog's answer doesn't have; null before they came. */
     val tmdb: List<SearchItem>? = null,
@@ -80,6 +80,8 @@ class SearchViewModel(
         // A title added, changed or removed on its page shows its new status here too.
         viewModelScope.launch {
             libraryChanges.changes.collect { change ->
+                // Titles changed on the server (accepted suggestions of Plex): the results are asked again.
+                if (!change.known) return@collect search(now = true)
                 _state.update { s ->
                     fun List<SearchItem>?.with() = this?.map { if (it.id == change.id) it.copy(entry = change.entry) else it }
                     s.copy(catalog = s.catalog.with(), tmdb = s.tmdb.with())

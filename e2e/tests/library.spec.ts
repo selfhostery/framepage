@@ -44,7 +44,7 @@ const titles = (page: Page) => ({
 })
 
 test('shows the filter buttons with counts and the total', async ({ page }) => {
-  await seed(page, 'listCounts')
+  await seed(page, 'libraryCounts')
   await page.goto('/movies')
 
   await expect(page.getByText('Movies: 5')).toBeVisible()
@@ -57,7 +57,7 @@ test('shows the filter buttons with counts and the total', async ({ page }) => {
 })
 
 test('filters by status, counts stay the same, URL follows', async ({ page }) => {
-  await seed(page, 'listFilter')
+  await seed(page, 'libraryFilter')
   await page.goto('/movies')
 
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
@@ -80,7 +80,7 @@ test('filters by status, counts stay the same, URL follows', async ({ page }) =>
 })
 
 test('sorts: by title, year and my rating', async ({ page }) => {
-  await seed(page, 'listSorts')
+  await seed(page, 'librarySorts')
   await page.goto('/movies')
 
   await sortSelect(page).selectOption({ label: 'By title' })
@@ -102,7 +102,7 @@ test('sorts: by title, year and my rating', async ({ page }) => {
 })
 
 test('filter and sort work together and the URL holds both', async ({ page }) => {
-  await seed(page, 'listBoth')
+  await seed(page, 'libraryBoth')
   await page.goto('/movies')
   await filters(page).getByRole('button', { name: /^Plan to watch/ }).click()
   await sortSelect(page).selectOption('title')
@@ -111,7 +111,7 @@ test('filter and sort work together and the URL holds both', async ({ page }) =>
 })
 
 test('reload and a direct link keep the choice', async ({ page }) => {
-  await seed(page, 'listReload')
+  await seed(page, 'libraryReload')
   await page.goto('/movies?status=completed&sort=title')
   await titles(page).toHaveText(['Inception', 'Interstellar'])
   await expect(sortSelect(page)).toHaveValue('title')
@@ -129,7 +129,7 @@ test('reload and a direct link keep the choice', async ({ page }) => {
 })
 
 test('Back returns to the previous filter', async ({ page }) => {
-  await seed(page, 'listBack')
+  await seed(page, 'libraryBack')
   await page.goto('/movies')
   await filters(page).getByRole('button', { name: /^Watched/ }).click()
   await filters(page).getByRole('button', { name: /^Dropped/ }).click()
@@ -147,7 +147,7 @@ test('Back returns to the previous filter', async ({ page }) => {
 })
 
 test('a filter with no movies says so and keeps the filters', async ({ page }) => {
-  await signInAs(page, 'listNothing')
+  await signInAs(page, 'libraryNothing')
   const added = await page.request.post('/api/library?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status()).toBe(201)
   await page.goto('/movies')
@@ -165,7 +165,7 @@ test('a filter with no movies says so and keeps the filters', async ({ page }) =
 })
 
 test('an empty list has no filters or sorting', async ({ page }) => {
-  await signInAs(page, 'listEmpty')
+  await signInAs(page, 'libraryEmpty')
   await page.goto('/movies')
   await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible()
   await expect(filters(page)).toHaveCount(0)
@@ -173,7 +173,7 @@ test('an empty list has no filters or sorting', async ({ page }) => {
 })
 
 test('changing a movie updates the counts and the filtered list', async ({ page }) => {
-  await seed(page, 'listChange')
+  await seed(page, 'libraryChange')
   await page.goto('/movies?status=dropped')
   await titles(page).toHaveText(['Spirited Away'])
 
@@ -192,7 +192,7 @@ test('changing a movie updates the counts and the filtered list', async ({ page 
 })
 
 test('a movie set to Watching shows under the Watching filter, and can be taken off it', async ({ page }) => {
-  await signInAs(page, 'listWatching')
+  await signInAs(page, 'libraryWatching')
   const added = await page.request.post('/api/library?lang=en', { data: { id: movieId(157336), status: 'planning' } })
   expect(added.status()).toBe(201)
   await page.goto(`/movies/${movieId(157336)}`)
@@ -220,7 +220,7 @@ test('a movie set to Watching shows under the Watching filter, and can be taken 
 })
 
 test('in Russian: labels and title order', async ({ page }) => {
-  await seed(page, 'listRussian')
+  await seed(page, 'libraryRussian')
   expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
   await page.goto('/movies')
 
@@ -242,7 +242,7 @@ test('in Russian: labels and title order', async ({ page }) => {
 })
 
 test('on a narrow phone screen the controls wrap without page scroll', async ({ page }) => {
-  await seed(page, 'listNarrow')
+  await seed(page, 'libraryNarrow')
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/movies')
   await expect(filters(page)).toBeVisible()
@@ -251,7 +251,7 @@ test('on a narrow phone screen the controls wrap without page scroll', async ({ 
 })
 
 test('while a new filter loads, the old selection is not shown under it', async ({ page }) => {
-  await seed(page, 'listLoading')
+  await seed(page, 'libraryLoading')
   await page.goto('/movies')
   await expect(cards(page)).toHaveCount(5)
   let release!: () => void

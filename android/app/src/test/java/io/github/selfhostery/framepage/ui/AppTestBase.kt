@@ -23,6 +23,25 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
+/** A lifecycle a test drives: the app goes to the background ([background]) and comes back ([foreground]). */
+class TestLifecycle : LifecycleOwner {
+    private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+    override val lifecycle: Lifecycle get() = registry
+
+    fun background() {
+        registry.currentState = Lifecycle.State.CREATED
+    }
+
+    fun foreground() {
+        registry.currentState = Lifecycle.State.RESUMED
+    }
+}
 
 /**
  * The app on Robolectric against [FakeFramepage]: each test gets a fresh
@@ -47,13 +66,25 @@ abstract class AppTestBase {
         app.close()
     }
 
-    fun launch() {
-        compose.setContent { FramepageApp(app.container) }
+    /**
+     * The app's lifecycle when a test moves it to the background and back
+     * ([launchSignedIn] with `lifecycle = true`); otherwise the activity's.
+     */
+    val lifecycle = TestLifecycle()
+
+    fun launch(ownLifecycle: Boolean = false) {
+        compose.setContent {
+            if (ownLifecycle) {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) { FramepageApp(app.container) }
+            } else {
+                FramepageApp(app.container)
+            }
+        }
         compose.waitForIdle()
     }
 
     /** Starts the app already signed in as [account] on the fake server. */
-    fun launchSignedIn(account: FakeFramepage.Account) {
+    fun launchSignedIn(account: FakeFramepage.Account, lifecycle: Boolean = false) {
         runBlocking {
             val session = app.container.session
             session.load()
@@ -63,7 +94,7 @@ abstract class AppTestBase {
             )
             session.signedIn(fake.url, fake.sessionFor(account), user, account.email)
         }
-        launch()
+        launch(lifecycle)
     }
 
     /** Starts signed in, then opens Library (the app starts on Home). */

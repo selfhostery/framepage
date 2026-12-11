@@ -91,9 +91,16 @@ class SessionRepository(
         true
     }
 
+    /**
+     * The account as the server gave it: in memory at once, so a check made
+     * meanwhile sees it, then kept on the phone (the newest one, when several
+     * were on their way).
+     */
     suspend fun updateUser(user: User) {
-        store.edit { it[USER] = ApiClient.json.encodeToString(User.serializer(), user) }
         _state.update { it.copy(user = user) }
+        store.edit { prefs ->
+            _state.value.user?.let { prefs[USER] = ApiClient.json.encodeToString(User.serializer(), it) }
+        }
     }
 
     /** The server refused this key; a newer key (signed in since) is left alone. */
