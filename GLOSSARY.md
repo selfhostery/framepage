@@ -55,6 +55,9 @@ A user's record in Framepage: their e-mail, password, settings and role. The lib
 **User**:
 A person who has an account in Framepage
 
+**Administrator**:
+A user whose account has the administrator role: they manage the server's settings, the catalog and the other accounts
+
 **Session**:
 One sign-in to an account in a browser or in the app; it lasts until the user signs out there
 
@@ -72,46 +75,7 @@ A movie, a series or an episode on a media server
 ### People
 
 **Person**:
-An actor or a member of the crew of a title, with a page of their own
-
-**Cast**:
-The actors of a title. **Crew** is everyone else who worked on it, such as the director and the writers.
+Someone who worked on a title, such as an actor, a director or an author, with a page of their own
 
 **Credit**:
-One tie between a person and a title: the character they played or the job they did on it
-
-**Filmography**:
-Every title a person has a credit on, including titles not yet in the catalog, grouped by job
-
-### Administration
-
-**Administrator**:
-A user who manages the server: its settings, the TMDB key, the other users and the refresh of the catalog. The first user of a new server is created as the administrator.
-
-**Block**:
-Stopping a user from using Framepage without deleting anything: they are signed out everywhere, cannot sign in, and their access tokens stop working until the administrator unblocks them
-
-**Delete (a User)**:
-Removing a user together with their list, ratings and linked media server accounts for good
-
-### AI assistants
-
-**Access token**:
-A personal key a user creates in Settings so an AI assistant can use their library through MCP, and nothing else of theirs. It has a name and a permission level, may have an expiry, and is shown once. Deleting it revokes it at once.
-
-**Read only / Read and change**:
-The two permission levels of an access token. Read only lets the assistant look things up; Read and change also lets it change the library. For now assistants work with movies only.
-
-### Watching on a media server
-
-**Play**:
-One viewing of a title or an episode on a media server, with its date and server. A replay is a new play.
-
-**Watch history**:
-All the plays of a user on the media servers their linked media server accounts can open
-
-**Playback position**:
-The point where a user stopped a title or an episode on a media server, shown as a percentage and a time.
-
-**On your server**:
-The mark on a title that it is on a media server one of the user's media server accounts can open. The library can be filtered by it.
+One tie between a person and a title: the role they played or the job they did on it
