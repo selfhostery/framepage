@@ -46,10 +46,7 @@ A user's record in Framepage: their e-mail, password, settings and role. The lib
 A person who has an account in Framepage
 
 **Session**:
-One sign-in of a user on a browser or an app; it lasts 30 days and ends when they sign out there, change their password elsewhere, or are blocked
-
-**Device session**:
-A session of an app (Android): the app signs in with the e-mail and password, keeps the session's key and sends it with every request. It carries the name of the device and has the same rights as a session in the browser; it is not an access token.
+One sign-in to an account in a browser or in the app; it lasts until the user signs out there
 
 ### Media servers
 
