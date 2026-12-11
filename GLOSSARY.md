@@ -53,22 +53,16 @@ One sign-in to an account in a browser or in the app; it lasts until the user si
 **Media server**:
 A server that stores movies and series and streams them to its viewers, such as Plex Media Server
 
-**Media account**:
+**Media server account**:
 An account on a media service such as Plex
 
-**Media item**:
-A movie, a series or an episode on a media server. It is a record of what the server holds, not a title of the catalog.
-
-**Matched media item**:
-A media item for which Framepage has found the title of the catalog it stands for. The sync does the matching; the user does not choose it.
-
-**Unmatched media item**:
-A media item for which Framepage could not find the title it stands for, for example because the server has no ids for it. Framepage keeps it and lists it as not matched, but it brings no suggestions and gets no "On your server" mark.
+**Media server item**:
+A movie, a series or an episode on a media server
 
 ### Suggestions
 
 **Sync**:
-Framepage reading a media server: its libraries, and what each linked media account watched, started and rated. The screen where the results are reviewed is the **Sync screen**.
+Framepage reading a media server: its libraries, and what each linked media server account watched, started and rated. The screen where the results are reviewed is the **Sync screen**.
 
 **Suggestion**:
 One proposed change to the library based on what a user watched or rated on a media server: add a title, change its status, tick episodes or copy a rating. The user accepts or declines it.
@@ -150,7 +144,7 @@ A user who manages the server: its settings, the TMDB key, the other users and t
 Stopping a user from using Framepage without deleting anything: they are signed out everywhere, cannot sign in, and their access tokens stop working until the administrator unblocks them
 
 **Delete (a User)**:
-Removing a user together with their list, ratings and linked media accounts for good
+Removing a user together with their list, ratings and linked media server accounts for good
 
 ### AI assistants
 
@@ -166,10 +160,10 @@ The two permission levels of an access token. Read only lets the assistant look 
 One viewing of a title or an episode on a media server, with its date and server. A replay is a new play.
 
 **Watch history**:
-All the plays of a user on the media servers their linked media accounts can open
+All the plays of a user on the media servers their linked media server accounts can open
 
 **Playback position**:
 The point where a user stopped a title or an episode on a media server, shown as a percentage and a time. It is not progress, which belongs to a series in the library.
 
 **On your server**:
-The mark on a title that a matched media item for it sits on a media server one of the user's media accounts can open. The library can be filtered by it.
+The mark on a title that it is on a media server one of the user's media server accounts can open. The library can be filtered by it.
