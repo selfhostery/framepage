@@ -158,7 +158,7 @@ jobs:
         run: |
           code=true
           android=true
-          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only "$BASE" HEAD 2>/dev/null); then
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only --no-renames "$BASE" HEAD 2>/dev/null); then
             # Only Markdown files changed: documentation, nothing runs.
             if [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files"; then
               code=false
