@@ -51,16 +51,13 @@ One sign-in to an account in a browser or in the app; it lasts until the user si
 ### Media servers
 
 **Media server**:
-A server that holds a person's movies and series, such as a Plex Media Server. It is shared: the accounts of several users can open the same one.
+A server that stores movies and series and streams them to its viewers, such as Plex Media Server
 
 **Media account**:
 An account on a media service such as Plex
 
-**Media server library**:
-A section of a media server that holds one sort of files, movies or series
-
 **Media item**:
-A movie, a series or an episode on a media server library. It is a record of what the server holds, not a title of the catalog.
+A movie, a series or an episode on a media server. It is a record of what the server holds, not a title of the catalog.
 
 **Matched media item**:
 A media item for which Framepage has found the title of the catalog it stands for. The sync does the matching; the user does not choose it.
@@ -175,4 +172,4 @@ All the plays of a user on the media servers their linked media accounts can ope
 The point where a user stopped a title or an episode on a media server, shown as a percentage and a time. It is not progress, which belongs to a series in the library.
 
 **On your server**:
-The mark on a title that a matched media item for it sits in a media server library one of the user's media accounts can open. The library can be filtered by it.
+The mark on a title that a matched media item for it sits on a media server one of the user's media accounts can open. The library can be filtered by it.
