@@ -57,6 +57,7 @@ class AdminViewTest : AppTestBase() {
 
         switch().performClick()
         waitFor("the view kept on the server", 5_000) { !a.adminView }
+        waitForText("Switched to user view: you see the app as a user does")
         switch().assertIsOff()
         assertEquals(a.id, app.container.session.state.value.account?.id)
         assertFalse(app.container.session.state.value.account!!.adminView)
@@ -70,6 +71,7 @@ class AdminViewTest : AppTestBase() {
         // Back on: everything is there again.
         switch().performClick()
         waitFor("the view kept on the server", 5_000) { a.adminView }
+        waitForText("Switched to admin view: administration is shown")
         waitForText("Only the catalog is searched", substring = true)
         openSettings()
         waitForText("Administration")
@@ -112,6 +114,7 @@ class AdminViewTest : AppTestBase() {
         fake.meFailsWith = 500
         switch().performClick()
         waitForText("The admin view couldn’t be switched.", substring = true)
+        assertFalse(exists("Switched to", substring = true))
         switch().assertIsOn()
         assertTrue(a.adminView)
         assertTrue(app.container.session.state.value.account!!.adminView)

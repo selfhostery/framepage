@@ -36,8 +36,8 @@ import kotlinx.coroutines.launch
  * switch the administration off and see the app exactly as an ordinary user
  * does (`Account.adminView`). The choice is the account's on the server
  * (`PATCH /api/me {adminView}`), so the website follows it too. It is shown at
- * once, on the account kept on the phone, and goes back with a message when the
- * server refuses it or can't be reached.
+ * once, on the account kept on the phone, and says in a message what it did once the
+ * server has kept it, and goes back with a message when the server refuses it or can't be reached.
  */
 class AdminViewSwitch(
     private val api: ApiClient,
@@ -63,7 +63,10 @@ class AdminViewSwitch(
             if (now.generation != before.generation || current?.id != account.id) return@launch
             when (result) {
                 // Only the preferences: a change of the library types saved meanwhile stays.
-                is ApiResult.Ok -> session.updateAccount(current.copy(preferences = result.value.preferences))
+                is ApiResult.Ok -> {
+                    session.updateAccount(current.copy(preferences = result.value.preferences))
+                    messages.show { res -> res.getString(if (on) R.string.admin_view_switched_on else R.string.admin_view_switched_off) }
+                }
                 is ApiResult.Err -> {
                     session.updateAccount(current.copy(preferences = current.preferences.copy(adminView = account.preferences.adminView)))
                     // An ended session has its own dialog.
