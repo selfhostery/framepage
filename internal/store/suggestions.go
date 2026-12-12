@@ -12,7 +12,7 @@ import (
 
 // Suggestions (docs/media-servers.md, "Sync rules"): what Plex would change
 // in a user's library waits in media_suggestions for the user's decision. The
-// poll marks the states with something new (media_item_states.library_event_at
+// poll marks the states with something new (media_server_item_states.library_event_at
 // and rating_event_at); internal/catalog turns them into suggestions by the
 // rules and applies the ones the user accepts. Nothing here decides what is
 // suggested.
@@ -43,9 +43,9 @@ func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]Title
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT CASE WHEN i.type = 'movie' THEN 'movie' ELSE 'series' END,
 			CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END
-		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
-		JOIN media_items i ON i.id = st.item_id LEFT JOIN media_items sh ON sh.id = i.show_item_id
-		WHERE a.user_id = ? AND (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+`
+		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		JOIN media_server_items i ON i.id = st.item_id LEFT JOIN media_server_items sh ON sh.id = i.show_item_id
+		WHERE a.user_id = ? AND (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaServerAccountUsable+`
 			AND CASE WHEN i.type = 'episode' THEN sh.match ELSE i.match END IN ('ids', 'found', 'search')
 			AND CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END IS NOT NULL
 		ORDER BY 1, 2`, userID)
@@ -68,8 +68,8 @@ func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]Title
 // account) that have something new waiting to become suggestions.
 func (s *Store) UsersWithPendingSuggestions(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT a.user_id FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
-		WHERE (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaAccountUsable+` ORDER BY 1`)
+		SELECT DISTINCT a.user_id FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		WHERE (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaServerAccountUsable+` ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}
@@ -130,20 +130,20 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 	var from string
 	var args []any
 	if titleType == TitleTypeSeries {
-		from = `media_items i LEFT JOIN media_items sh ON sh.id = i.show_item_id
+		from = `media_server_items i LEFT JOIN media_server_items sh ON sh.id = i.show_item_id
 			WHERE ((i.type = 'episode' AND sh.type = 'show' AND sh.tmdb_id = ? AND sh.match IN ('ids', 'found', 'search'))
 				OR (i.type = 'show' AND i.tmdb_id = ? AND ` + matchedItem + `))`
 		args = []any{tmdbID, tmdbID}
 	} else {
-		from = `media_items i WHERE i.type = 'movie' AND i.tmdb_id = ? AND ` + matchedItem
+		from = `media_server_items i WHERE i.type = 'movie' AND i.tmdb_id = ? AND ` + matchedItem
 		args = []any{tmdbID}
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT st.account_id, st.item_id, i.type, COALESCE(i.tmdb_id, 0), COALESCE(i.season, 0), COALESCE(i.number, 0), i.server_id,
 			st.view_count, st.view_offset, st.last_viewed_at, st.library_event_at, st.rating_event_at
-		FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 		JOIN (SELECT i.* FROM `+from+`) i ON i.id = st.item_id
-		WHERE a.user_id = ? AND `+mediaAccountUsable+`
+		WHERE a.user_id = ? AND `+mediaServerAccountUsable+`
 		ORDER BY st.item_id, st.account_id`, append(args, userID)...)
 	if err != nil {
 		return f, err
@@ -288,13 +288,13 @@ func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, librar
 	defer tx.Rollback()
 	for _, fl := range f.flags {
 		if library && fl.library.Valid {
-			if _, err := tx.ExecContext(ctx, `UPDATE media_item_states SET library_event_at = NULL
+			if _, err := tx.ExecContext(ctx, `UPDATE media_server_item_states SET library_event_at = NULL
 				WHERE account_id = ? AND item_id = ? AND library_event_at = ?`, fl.account, fl.item, fl.library.String); err != nil {
 				return err
 			}
 		}
 		if rating && fl.rating.Valid {
-			if _, err := tx.ExecContext(ctx, `UPDATE media_item_states SET rating_event_at = NULL
+			if _, err := tx.ExecContext(ctx, `UPDATE media_server_item_states SET rating_event_at = NULL
 				WHERE account_id = ? AND item_id = ? AND rating_event_at = ?`, fl.account, fl.item, fl.rating.String); err != nil {
 				return err
 			}
@@ -808,11 +808,11 @@ func (s *Store) BellOf(ctx context.Context, userID int64, types []string, limit 
 	nrows, err := s.db.QueryContext(ctx, `SELECT n.id, n.kind, COALESCE(n.ref_id, 0), n.created_at,
 			COALESCE(CASE n.kind
 				WHEN '`+NotificationServerDown+`' THEN (SELECT sv.name FROM media_servers sv WHERE sv.id = n.ref_id
-					AND EXISTS (SELECT 1 FROM media_server_access x JOIN media_accounts ma ON ma.id = x.account_id
+					AND EXISTS (SELECT 1 FROM media_server_access x JOIN media_server_accounts ma ON ma.id = x.account_id
 						WHERE x.server_id = sv.id AND ma.user_id = n.user_id))
 				END, ''),
 			COALESCE(CASE WHEN n.kind = '`+NotificationPlexSignIn+`'
-				THEN (SELECT name FROM media_accounts WHERE id = n.ref_id AND user_id = n.user_id) END, '')
+				THEN (SELECT name FROM media_server_accounts WHERE id = n.ref_id AND user_id = n.user_id) END, '')
 		FROM notifications n
 		WHERE n.user_id = ? AND n.done_at IS NULL
 			-- "Ready" only while something of the tracked types waits; the

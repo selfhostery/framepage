@@ -42,7 +42,7 @@ type mediaServerJSON struct {
 	Libraries  []mediaLibraryJSON   `json:"libraries"`
 }
 
-type mediaAccountJSON struct {
+type mediaServerAccountJSON struct {
 	ID        int64      `json:"id"`
 	Kind      string     `json:"kind"`
 	Name      string     `json:"name"`
@@ -72,10 +72,10 @@ func nullString(s string) *string {
 	return &s
 }
 
-func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccountJSON {
-	out := make([]mediaAccountJSON, 0, len(accounts))
+func (s *server) toMediaServerAccountsJSON(accounts []store.MediaServerAccount) []mediaServerAccountJSON {
+	out := make([]mediaServerAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
-		j := mediaAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, LinkedAt: a.LinkedAt.UTC(), CheckedAt: a.CheckedAt,
+		j := mediaServerAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, LinkedAt: a.LinkedAt.UTC(), CheckedAt: a.CheckedAt,
 			SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
 		if a.FirstRead {
 			j.FirstRead = &firstReadJSON{Step: media.FirstReadWaiting}
@@ -101,11 +101,11 @@ func (s *server) toMediaAccountsJSON(accounts []store.MediaAccount) []mediaAccou
 	return out
 }
 
-func (s *server) writeMediaAccounts(w http.ResponseWriter, r *http.Request, userID int64) {
-	s.writeMediaAccountsStatus(w, r, userID, http.StatusOK)
+func (s *server) writeMediaServerAccounts(w http.ResponseWriter, r *http.Request, userID int64) {
+	s.writeMediaServerAccountsStatus(w, r, userID, http.StatusOK)
 }
 
-func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request, userID int64, status int) {
+func (s *server) writeMediaServerAccountsStatus(w http.ResponseWriter, r *http.Request, userID int64, status int) {
 	// Asked before the data is read: a sync that ends meanwhile still says
 	// "syncing" here, so the web app reads once more and gets its result.
 	syncing := s.media.Syncing(userID)
@@ -126,7 +126,7 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 			syncing = true
 		}
 	}
-	writeJSON(w, status, map[string]any{"accounts": s.toMediaAccountsJSON(accounts),
+	writeJSON(w, status, map[string]any{"accounts": s.toMediaServerAccountsJSON(accounts),
 		"syncing": syncing, "unmatched": unmatched})
 }
 
@@ -136,7 +136,7 @@ func (s *server) writeMediaAccountsStatus(w http.ResponseWriter, r *http.Request
 // from the database only.
 func (s *server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	s.writeMediaAccounts(w, r, u.ID)
+	s.writeMediaServerAccounts(w, r, u.ID)
 }
 
 // mediaError answers the errors of plex.tv and of a sign-in.
@@ -157,7 +157,7 @@ func (s *server) mediaError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, media.ErrProfilePIN):
 		writeValidation(w, map[string]string{"pin": "invalid"})
 	case errors.Is(err, media.ErrNotFound):
-		writeError(w, http.StatusNotFound, "media_account_not_found", "no such media account")
+		writeError(w, http.StatusNotFound, "media_server_account_not_found", "no such media server account")
 	case errors.Is(err, media.ErrUnavailable), errors.Is(err, media.ErrTokenInvalid), errors.Is(err, context.DeadlineExceeded):
 		s.Logger.Warn("plex.tv request failed", "err", err) // errors never carry a token
 		writeError(w, http.StatusBadGateway, "plex_unavailable", "plex.tv is not reachable right now")
@@ -266,24 +266,24 @@ func (s *server) handleChoosePlexProfile(w http.ResponseWriter, r *http.Request)
 	writeSignIn(w, media.SignIn{State: media.SignInLinked, AccountID: accountID})
 }
 
-func mediaAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func mediaServerAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, "media_account_not_found", "no such media account")
+		writeError(w, http.StatusNotFound, "media_server_account_not_found", "no such media server account")
 		return 0, false
 	}
 	return id, true
 }
 
-// POST /api/me/media/accounts/{id}/refresh → 202 {accounts, syncing,
+// POST /api/me/media/server-accounts/{id}/refresh → 202 {accounts, syncing,
 // unmatched}: "Check again". It asks the background sync to read the
 // servers and libraries of the user's accounts again (from plex.tv and the
 // servers) and answers at once, as "Sync now" does: checking the addresses
 // can take longer than a request may wait. The web app reads GET
 // /api/me/media until syncing is false.
-func (s *server) handleRefreshMediaAccount(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleRefreshMediaServerAccount(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	id, ok := mediaAccountID(w, r)
+	id, ok := mediaServerAccountID(w, r)
 	if !ok {
 		return
 	}
@@ -291,14 +291,14 @@ func (s *server) handleRefreshMediaAccount(w http.ResponseWriter, r *http.Reques
 		s.mediaError(w, r, err)
 		return
 	}
-	s.writeMediaAccountsStatus(w, r, u.ID, http.StatusAccepted)
+	s.writeMediaServerAccountsStatus(w, r, u.ID, http.StatusAccepted)
 }
 
-// DELETE /api/me/media/accounts/{id} → 204: disconnects the user's account;
+// DELETE /api/me/media/server-accounts/{id} → 204: disconnects the user's account;
 // its tokens are deleted, the library, ratings and plays stay.
-func (s *server) handleDeleteMediaAccount(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleDeleteMediaServerAccount(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	id, ok := mediaAccountID(w, r)
+	id, ok := mediaServerAccountID(w, r)
 	if !ok {
 		return
 	}
@@ -306,7 +306,7 @@ func (s *server) handleDeleteMediaAccount(w http.ResponseWriter, r *http.Request
 		s.mediaError(w, r, err)
 		return
 	}
-	s.Logger.Info("media account disconnected", "user_id", u.ID, "account_id", id)
+	s.Logger.Info("media server account disconnected", "user_id", u.ID, "account_id", id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -317,7 +317,7 @@ func (s *server) handleDeleteMediaAccount(w http.ResponseWriter, r *http.Request
 func (s *server) handleSyncMedia(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	s.media.SyncNow(u.ID)
-	s.writeMediaAccountsStatus(w, r, u.ID, http.StatusAccepted)
+	s.writeMediaServerAccountsStatus(w, r, u.ID, http.StatusAccepted)
 }
 
 type mediaCandidateJSON struct {
@@ -370,7 +370,7 @@ func (s *server) handleUnmatchedMedia(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": unmatchedItemsJSON(list), "pending": pending})
 }
 
-func unmatchedItemsJSON(list []store.UnmatchedMediaItem) []unmatchedItemJSON {
+func unmatchedItemsJSON(list []store.UnmatchedMediaServerItem) []unmatchedItemJSON {
 	items := make([]unmatchedItemJSON, 0, len(list))
 	for _, it := range list {
 		j := unmatchedItemJSON{ID: it.ID,

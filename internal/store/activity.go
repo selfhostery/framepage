@@ -25,9 +25,9 @@ func (s *Store) LibraryActivity(ctx context.Context, userID int64, typ string) (
 		JOIN library_entries e ON e.user_id = we.user_id AND e.title_id = t.id
 		WHERE we.user_id = ?1 AND we.title_type = ?2
 		UNION ALL
-		SELECT e.title_id, st.last_viewed_at FROM media_item_states st
-		JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
-		JOIN media_items i ON i.id = st.item_id LEFT JOIN media_items sh ON sh.id = i.show_item_id
+		SELECT e.title_id, st.last_viewed_at FROM media_server_item_states st
+		JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		JOIN media_server_items i ON i.id = st.item_id LEFT JOIN media_server_items sh ON sh.id = i.show_item_id
 		JOIN titles t ON t.type = ?2 AND t.tmdb_id = CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END
 		JOIN library_entries e ON e.user_id = a.user_id AND e.title_id = t.id
 		WHERE a.user_id = ?1 AND st.last_viewed_at IS NOT NULL

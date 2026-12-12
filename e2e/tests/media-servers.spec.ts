@@ -20,7 +20,7 @@ async function freshAccount(page: Page, key: AccountKey) {
   const res = await page.request.get('/api/me/media')
   const { accounts } = (await res.json()) as { accounts: { id: number }[] }
   for (const a of accounts) {
-    const del = await page.request.delete(`/api/me/media/accounts/${a.id}`, { headers: JSON_HEADERS })
+    const del = await page.request.delete(`/api/me/media/server-accounts/${a.id}`, { headers: JSON_HEADERS })
     expect(del.status()).toBe(204)
   }
 }
@@ -254,7 +254,7 @@ test.describe('media servers', () => {
     let state = { accounts: [account('unreachable', null)], syncing: false, unmatched: 0 }
     await page.route('**/api/me/media', (route) => route.fulfill({ json: state }))
     let asked = 0
-    await page.route('**/api/me/media/accounts/1/refresh', (route) => {
+    await page.route('**/api/me/media/server-accounts/1/refresh', (route) => {
       asked++
       state = { ...state, syncing: true }
       return route.fulfill({ status: 202, json: state })

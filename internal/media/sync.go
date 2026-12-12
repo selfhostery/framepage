@@ -155,7 +155,7 @@ func (s *Service) SyncDue(ctx context.Context, log *slog.Logger, interval time.D
 	s.syncInit()
 	r := &round{scanned: map[libraryRef]bool{}}
 	s.syncAsked(ctx, log, r)
-	due, err := s.Store.MediaAccountsToSync(ctx, 0, s.now().Add(-interval))
+	due, err := s.Store.MediaServerAccountsToSync(ctx, 0, s.now().Add(-interval))
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Error("media sync: the accounts due", "err", err)
@@ -196,7 +196,7 @@ func (s *Service) syncAsked(ctx context.Context, log *slog.Logger, r *round) {
 		// The user asked for fresh data: even a library read earlier in this
 		// round is read again for them.
 		r.scanned = map[libraryRef]bool{}
-		accounts, err := s.Store.MediaAccountsToSync(ctx, userID, s.now().Add(time.Hour))
+		accounts, err := s.Store.MediaServerAccountsToSync(ctx, userID, s.now().Add(time.Hour))
 		if err != nil && ctx.Err() == nil {
 			log.Error("media sync: the user's accounts", "user_id", userID, "err", err)
 		}
@@ -228,7 +228,7 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 	if a.FirstRead {
 		defer s.setFirstRead(a.ID, nil)
 	}
-	switch ok, err := s.Store.MediaAccountSyncable(ctx, a.ID, a.TokenSealed); {
+	switch ok, err := s.Store.MediaServerAccountSyncable(ctx, a.ID, a.TokenSealed); {
 	case err != nil:
 		log.Error("media sync", "err", err)
 		return
@@ -365,18 +365,18 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 			} else if total != first {
 				stable = false
 			}
-			seen := make([]store.MediaItemSeen, 0, len(items))
+			seen := make([]store.MediaServerItemSeen, 0, len(items))
 			for _, it := range items {
 				if it.Type != typ {
 					continue
 				}
-				seen = append(seen, store.MediaItemSeen{
+				seen = append(seen, store.MediaServerItemSeen{
 					Key: it.Key, Type: string(it.Type), GUID: it.GUID, TMDB: it.IDs.TMDB, IMDb: it.IDs.IMDb, TVDB: it.IDs.TVDB,
 					Title: it.Title, Year: it.Year, File: it.File, ShowKey: it.ShowKey, Season: it.Season, Number: it.Number,
 					AddedAt: it.AddedAt,
 				})
 			}
-			if err := s.Store.SaveMediaItems(ctx, t.ServerID, t.LibraryKey, seen, start); err != nil {
+			if err := s.Store.SaveMediaServerItems(ctx, t.ServerID, t.LibraryKey, seen, start); err != nil {
 				return "", err
 			}
 			if read != nil {
@@ -488,7 +488,7 @@ func (s *Service) matchPending(ctx context.Context, log *slog.Logger) {
 		return
 	}
 	for ctx.Err() == nil {
-		items, err := s.Store.MediaItemsToMatch(ctx, matchBatch)
+		items, err := s.Store.MediaServerItemsToMatch(ctx, matchBatch)
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Error("media sync: the items to match", "err", err)
@@ -528,7 +528,7 @@ func (s *Service) matchPending(ctx context.Context, log *slog.Logger) {
 // links it only when exactly one title of its type fits its year (±1); else
 // it is not matched, with the reason and TMDB's candidates. (An item with
 // TMDB's own id was matched when it was stored.)
-func (s *Service) matchItem(ctx context.Context, it store.MediaItemToMatch) (store.MediaMatch, error) {
+func (s *Service) matchItem(ctx context.Context, it store.MediaServerItemToMatch) (store.MediaMatch, error) {
 	series := it.Type == string(mediaserver.TypeShow)
 	m := store.MediaMatch{ItemID: it.ID}
 	ids := [][2]string{}

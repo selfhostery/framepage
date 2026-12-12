@@ -7,13 +7,13 @@ import {
   useBell,
   useCheckPlexSignIn,
   useChoosePlexProfile,
-  useDisconnectMediaAccount,
+  useDisconnectMediaServerAccount,
   useMedia,
-  useRefreshMediaAccount,
+  useRefreshMediaServerAccount,
   useStartPlexSignIn,
   useSyncMedia,
   type FirstRead,
-  type MediaAccount,
+  type MediaServerAccount,
   type MediaServer,
   type PlexProfile,
   type PlexSignIn,
@@ -153,14 +153,14 @@ export function MediaServersSection() {
   )
 }
 
-function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaAccount; syncing: boolean; onSignInAgain: () => void }) {
+function AccountBlock({ account, syncing, onSignInAgain }: { account: MediaServerAccount; syncing: boolean; onSignInAgain: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
-  const refresh = useRefreshMediaAccount()
+  const refresh = useRefreshMediaServerAccount()
   const sync = useSyncMedia()
   const busy = syncing || sync.isPending
-  const disconnect = useDisconnectMediaAccount()
+  const disconnect = useDisconnectMediaServerAccount()
   const [asking, setAsking] = useState(false)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })

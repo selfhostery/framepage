@@ -9,16 +9,16 @@ import (
 	"time"
 )
 
-// What is on the media servers (media_items) and the sync that reads it
+// What is on the media servers (media_server_items) and the sync that reads it
 // (docs/media-servers.md, "Background jobs"): the accounts due for a sync,
 // the libraries an account scans, the items of a scan saved in batches, the
 // matching to TMDB and the items that are not matched.
 
-// mediaAccountUsable is the condition on an account (a) and its user (u)
+// mediaServerAccountUsable is the condition on an account (a) and its user (u)
 // under which its servers are read and what it did counts for the user
 // (suggestions, the libraries they can open): a token plex.tv still takes,
 // and a user who is not blocked.
-const mediaAccountUsable = `a.error IS NULL AND u.blocked_at IS NULL`
+const mediaServerAccountUsable = `a.error IS NULL AND u.blocked_at IS NULL`
 
 // MediaSyncAccount is an account the sync reads: its id and its sealed
 // plex.tv token.
@@ -30,13 +30,13 @@ type MediaSyncAccount struct {
 	FirstRead bool
 }
 
-// MediaAccountsToSync lists the accounts whose last sync ended before
+// MediaServerAccountsToSync lists the accounts whose last sync ended before
 // syncedBefore (or that never synced), oldest first; userID other than 0
 // limits it to that user's accounts.
-func (s *Store) MediaAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]MediaSyncAccount, error) {
+func (s *Store) MediaServerAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]MediaSyncAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.user_id, a.token_sealed, a.first_read = 1 FROM media_accounts a JOIN users u ON u.id = a.user_id
-		WHERE `+mediaAccountUsable+` AND (? = 0 OR a.user_id = ?) AND (a.synced_at IS NULL OR a.synced_at < ?)
+		SELECT a.id, a.user_id, a.token_sealed, a.first_read = 1 FROM media_server_accounts a JOIN users u ON u.id = a.user_id
+		WHERE `+mediaServerAccountUsable+` AND (? = 0 OR a.user_id = ?) AND (a.synced_at IS NULL OR a.synced_at < ?)
 		ORDER BY a.synced_at IS NOT NULL, a.synced_at, a.id`, userID, userID, formatTime(syncedBefore))
 	if err != nil {
 		return nil, err
@@ -53,21 +53,21 @@ func (s *Store) MediaAccountsToSync(ctx context.Context, userID int64, syncedBef
 	return out, rows.Err()
 }
 
-// MediaAccountSyncable tells whether the account may still be synced with
+// MediaServerAccountSyncable tells whether the account may still be synced with
 // this token: checked again when its turn comes, as its user may have been
 // blocked (or it disconnected) since the round began.
-func (s *Store) MediaAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error) {
+func (s *Store) MediaServerAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT count(*) FROM media_accounts a JOIN users u ON u.id = a.user_id
-		WHERE a.id = ? AND a.token_sealed = ? AND `+mediaAccountUsable, accountID, tokenSealed).Scan(&n)
+		SELECT count(*) FROM media_server_accounts a JOIN users u ON u.id = a.user_id
+		WHERE a.id = ? AND a.token_sealed = ? AND `+mediaServerAccountUsable, accountID, tokenSealed).Scan(&n)
 	return n > 0, err
 }
 
 // MediaSyncedAccount marks the end of an account's sync, while it still has
 // the token the sync used.
 func (s *Store) MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE media_accounts SET synced_at = ? WHERE id = ? AND token_sealed = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE media_server_accounts SET synced_at = ? WHERE id = ? AND token_sealed = ?`,
 		formatTime(at), accountID, tokenSealed)
 	return err
 }
@@ -93,9 +93,9 @@ func (s *Store) MediaScanTargets(ctx context.Context, accountID int64) ([]MediaS
 		JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
 		JOIN media_servers sv ON sv.id = la.server_id
 		JOIN media_libraries l ON l.server_id = la.server_id AND l.key = la.library_key
-		JOIN media_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
+		JOIN media_server_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
 		WHERE la.account_id = ? AND x.error IS NULL AND x.connection IS NOT NULL AND x.token_sealed IS NOT NULL
-			AND `+mediaAccountUsable+`
+			AND `+mediaServerAccountUsable+`
 		ORDER BY sv.id, l.type = 'show', l.key`, accountID)
 	if err != nil {
 		return nil, err
@@ -143,8 +143,8 @@ func (s *Store) SetMediaAccessError(ctx context.Context, serverID, accountID int
 	return tx.Commit()
 }
 
-// MediaItemSeen is an item as a scan reads it.
-type MediaItemSeen struct {
+// MediaServerItemSeen is an item as a scan reads it.
+type MediaServerItemSeen struct {
 	Key     string // the server's id (Plex ratingKey)
 	Type    string // "movie", "show", "episode"
 	GUID    string
@@ -160,12 +160,12 @@ type MediaItemSeen struct {
 	AddedAt time.Time
 }
 
-// SaveMediaItems stores one batch of a library's items in one transaction:
+// SaveMediaServerItems stores one batch of a library's items in one transaction:
 // new ones are added, the others updated and marked seen at seenAt. A movie
 // or a show that came with a TMDB id is matched by it; when what the server
 // says it is changed (its guid, ids, title or year), an earlier match is
 // dropped and done again. An episode whose show isn't stored is left out.
-func (s *Store) SaveMediaItems(ctx context.Context, serverID int64, libraryKey string, items []MediaItemSeen, seenAt time.Time) error {
+func (s *Store) SaveMediaServerItems(ctx context.Context, serverID int64, libraryKey string, items []MediaServerItemSeen, seenAt time.Time) error {
 	if len(items) == 0 {
 		return nil
 	}
@@ -196,7 +196,7 @@ func (s *Store) SaveMediaItems(ctx context.Context, serverID int64, libraryKey s
 	}
 	old := map[string]stored{}
 	rows, err := tx.QueryContext(ctx, `SELECT external_key, guid, COALESCE(tmdb_id, 0), COALESCE(imdb_id, ''), COALESCE(tvdb_id, 0),
-		title, COALESCE(year, 0), COALESCE(match, '') FROM media_items WHERE server_id = ? AND external_key IN (`+placeholders(len(keys))+`)`,
+		title, COALESCE(year, 0), COALESCE(match, '') FROM media_server_items WHERE server_id = ? AND external_key IN (`+placeholders(len(keys))+`)`,
 		append([]any{serverID}, keys...)...)
 	if err != nil {
 		return err
@@ -220,7 +220,7 @@ func (s *Store) SaveMediaItems(ctx context.Context, serverID int64, libraryKey s
 			return id, nil
 		}
 		var id int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM media_items WHERE server_id = ? AND external_key = ? AND type = 'show'`,
+		err := tx.QueryRowContext(ctx, `SELECT id FROM media_server_items WHERE server_id = ? AND external_key = ? AND type = 'show'`,
 			serverID, key).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = nil
@@ -253,10 +253,10 @@ func (s *Store) SaveMediaItems(ctx context.Context, serverID int64, libraryKey s
 		same := known && o.guid == it.GUID && o.imdb == it.IMDb && o.tvdb == it.TVDB && o.title == it.Title &&
 			o.year == it.Year && oldServerTMDB == it.TMDB
 		if same {
-			if _, err := tx.ExecContext(ctx, `UPDATE media_items SET library_key = ?, file = NULLIF(?, ''), show_item_id = ?,
+			if _, err := tx.ExecContext(ctx, `UPDATE media_server_items SET library_key = ?, file = NULLIF(?, ''), show_item_id = ?,
 				season = ?, number = ?, added_at = ?, seen_at = ? WHERE server_id = ? AND external_key = ?`,
 				libraryKey, it.File, show, season, number, added, at, serverID, it.Key); err != nil {
-				return fmt.Errorf("media item: %w", err)
+				return fmt.Errorf("media server item: %w", err)
 			}
 			continue
 		}
@@ -270,7 +270,7 @@ func (s *Store) SaveMediaItems(ctx context.Context, serverID int64, libraryKey s
 			matchedAt = at
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO media_items (server_id, library_key, external_key, type, guid, tmdb_id, imdb_id, tvdb_id, title, year, file,
+			INSERT INTO media_server_items (server_id, library_key, external_key, type, guid, tmdb_id, imdb_id, tvdb_id, title, year, file,
 				show_item_id, season, number, match, match_reason, match_hint, matched_at, added_at, seen_at)
 			VALUES (?, ?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, ''), NULLIF(?, 0), ?, NULLIF(?, 0), NULLIF(?, ''), ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
 			ON CONFLICT (server_id, external_key) DO UPDATE SET library_key = excluded.library_key, type = excluded.type,
@@ -280,7 +280,7 @@ func (s *Store) SaveMediaItems(ctx context.Context, serverID int64, libraryKey s
 				match_hint = NULL, matched_at = excluded.matched_at, added_at = excluded.added_at, seen_at = excluded.seen_at`,
 			serverID, libraryKey, it.Key, it.Type, it.GUID, it.TMDB, it.IMDb, it.TVDB, it.Title, it.Year, it.File,
 			show, season, number, match, matchedAt, added, at); err != nil {
-			return fmt.Errorf("media item: %w", err)
+			return fmt.Errorf("media server item: %w", err)
 		}
 		if it.Type == "show" {
 			delete(shows, it.Key)
@@ -303,7 +303,7 @@ func (s *Store) FinishMediaLibraryScan(ctx context.Context, serverID int64, libr
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `DELETE FROM media_items WHERE server_id = ? AND library_key = ? AND seen_at < ?`,
+	res, err := tx.ExecContext(ctx, `DELETE FROM media_server_items WHERE server_id = ? AND library_key = ? AND seen_at < ?`,
 		serverID, libraryKey, formatTime(scanStart))
 	if err != nil {
 		return 0, err
@@ -319,8 +319,8 @@ func (s *Store) FinishMediaLibraryScan(ctx context.Context, serverID int64, libr
 	return n, tx.Commit()
 }
 
-// MediaItemToMatch is a movie or a show waiting to be matched.
-type MediaItemToMatch struct {
+// MediaServerItemToMatch is a movie or a show waiting to be matched.
+type MediaServerItemToMatch struct {
 	ID    int64
 	Type  string // "movie" or "show"
 	Title string
@@ -329,18 +329,18 @@ type MediaItemToMatch struct {
 	TVDB  int
 }
 
-// MediaItemsToMatch lists up to limit movies and shows not matched yet, in
+// MediaServerItemsToMatch lists up to limit movies and shows not matched yet, in
 // the order they were stored.
-func (s *Store) MediaItemsToMatch(ctx context.Context, limit int) ([]MediaItemToMatch, error) {
+func (s *Store) MediaServerItemsToMatch(ctx context.Context, limit int) ([]MediaServerItemToMatch, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, type, title, COALESCE(year, 0), COALESCE(imdb_id, ''), COALESCE(tvdb_id, 0)
-		FROM media_items WHERE match IS NULL AND type <> 'episode' ORDER BY id LIMIT ?`, limit)
+		FROM media_server_items WHERE match IS NULL AND type <> 'episode' ORDER BY id LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []MediaItemToMatch
+	var out []MediaServerItemToMatch
 	for rows.Next() {
-		var m MediaItemToMatch
+		var m MediaServerItemToMatch
 		if err := rows.Scan(&m.ID, &m.Type, &m.Title, &m.Year, &m.IMDb, &m.TVDB); err != nil {
 			return nil, err
 		}
@@ -384,7 +384,7 @@ func (s *Store) SaveMediaMatches(ctx context.Context, matches []MediaMatch, at t
 			}
 			hint = string(b)
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE media_items SET tmdb_id = NULLIF(?, 0), match = ?, match_reason = NULLIF(?, ''),
+		if _, err := tx.ExecContext(ctx, `UPDATE media_server_items SET tmdb_id = NULLIF(?, 0), match = ?, match_reason = NULLIF(?, ''),
 			match_hint = ?, matched_at = ? WHERE id = ? AND match IS NULL`,
 			m.TMDB, m.Match, m.Reason, hint, formatTime(at), m.ItemID); err != nil {
 			return err
@@ -396,8 +396,8 @@ func (s *Store) SaveMediaMatches(ctx context.Context, matches []MediaMatch, at t
 	return tx.Commit()
 }
 
-// UnmatchedMediaItem is an item of the user's libraries that is not matched.
-type UnmatchedMediaItem struct {
+// UnmatchedMediaServerItem is an item of the user's libraries that is not matched.
+type UnmatchedMediaServerItem struct {
 	ID           int64
 	ServerID     int64
 	ServerName   string
@@ -418,25 +418,25 @@ type UnmatchedMediaItem struct {
 const userLibraries = `
 	SELECT DISTINCT la.server_id, la.library_key FROM media_library_access la
 	JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
-	JOIN media_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
-	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaAccountUsable
+	JOIN media_server_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
+	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaServerAccountUsable
 
-// UnmatchedMediaItems lists the movies and shows of the libraries the user
+// UnmatchedMediaServerItems lists the movies and shows of the libraries the user
 // can open that are not matched, by server, library and title, and how many
 // there still wait to be matched.
-func (s *Store) UnmatchedMediaItems(ctx context.Context, userID int64) ([]UnmatchedMediaItem, int, error) {
+func (s *Store) UnmatchedMediaServerItems(ctx context.Context, userID int64) ([]UnmatchedMediaServerItem, int, error) {
 	return s.unmatchedIn(ctx, userLibraries, userID)
 }
 
 // unmatchedIn lists the not matched movies and shows of the libraries libs
 // selects (server_id, library_key; its one argument is arg), and how many
 // there still wait to be matched.
-func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]UnmatchedMediaItem, int, error) {
+func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]UnmatchedMediaServerItem, int, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		WITH libs AS (`+libs+`)
 		SELECT i.id, i.server_id, sv.name, i.library_key, l.title, i.type, i.title, COALESCE(i.year, 0), COALESCE(i.file, ''),
 			COALESCE(i.imdb_id, ''), COALESCE(i.tvdb_id, 0), COALESCE(i.match_reason, ''), COALESCE(i.match_hint, '')
-		FROM libs JOIN media_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+		FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
 		JOIN media_servers sv ON sv.id = i.server_id
 		JOIN media_libraries l ON l.server_id = i.server_id AND l.key = i.library_key
 		WHERE i.match = 'none'
@@ -444,9 +444,9 @@ func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]Unmatc
 	if err != nil {
 		return nil, 0, err
 	}
-	var out []UnmatchedMediaItem
+	var out []UnmatchedMediaServerItem
 	for rows.Next() {
-		var m UnmatchedMediaItem
+		var m UnmatchedMediaServerItem
 		var hint string
 		if err := rows.Scan(&m.ID, &m.ServerID, &m.ServerName, &m.LibraryKey, &m.LibraryTitle, &m.Type, &m.Title, &m.Year,
 			&m.File, &m.IMDb, &m.TVDB, &m.Reason, &hint); err != nil {
@@ -456,7 +456,7 @@ func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]Unmatc
 		if hint != "" {
 			if err := json.Unmarshal([]byte(hint), &m.Candidates); err != nil {
 				rows.Close()
-				return nil, 0, fmt.Errorf("media item %d: candidates: %w", m.ID, err)
+				return nil, 0, fmt.Errorf("media server item %d: candidates: %w", m.ID, err)
 			}
 		}
 		out = append(out, m)
@@ -468,7 +468,7 @@ func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]Unmatc
 	var pending int
 	err = s.db.QueryRowContext(ctx, `
 		WITH libs AS (`+libs+`)
-		SELECT COUNT(*) FROM libs JOIN media_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+		SELECT COUNT(*) FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
 		WHERE i.match IS NULL AND i.type <> 'episode'`, arg).Scan(&pending)
 	return out, pending, err
 }
@@ -479,7 +479,7 @@ func (s *Store) MediaUnmatchedCount(ctx context.Context, userID int64) (int, err
 	var n int
 	err := s.db.QueryRowContext(ctx, `
 		WITH libs AS (`+userLibraries+`)
-		SELECT COUNT(*) FROM libs JOIN media_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+		SELECT COUNT(*) FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
 		WHERE i.match = 'none'`, userID).Scan(&n)
 	return n, err
 }

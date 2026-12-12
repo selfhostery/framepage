@@ -36,9 +36,9 @@ func (e *testEnv) breakCursors(t *testing.T) {
 func (e *testEnv) viewCount(t *testing.T, email, key string) int {
 	t.Helper()
 	var n int
-	if err := e.db.QueryRow(`SELECT COALESCE(SUM(st.view_count), 0) FROM media_item_states st
-		JOIN media_items i ON i.id = st.item_id JOIN media_servers sv ON sv.id = i.server_id
-		JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+	if err := e.db.QueryRow(`SELECT COALESCE(SUM(st.view_count), 0) FROM media_server_item_states st
+		JOIN media_server_items i ON i.id = st.item_id JOIN media_servers sv ON sv.id = i.server_id
+		JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 		WHERE u.email = ? AND sv.machine_id = ? AND i.external_key = ?`, email, plexfake.HomeMachineID, key).Scan(&n); err != nil {
 		t.Fatal(err)
 	}

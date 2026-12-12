@@ -657,9 +657,9 @@ func (f *flakyStore) MediaUnmatchedCount(ctx context.Context, userID int64) (int
 	return f.DataStore.MediaUnmatchedCount(ctx, userID)
 }
 
-func (f *flakyStore) UnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error) {
-	if f.failing("UnmatchedMediaItems") {
+func (f *flakyStore) UnmatchedMediaServerItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaServerItem, int, error) {
+	if f.failing("UnmatchedMediaServerItems") {
 		return nil, 0, errDiskOnFire
 	}
-	return f.DataStore.UnmatchedMediaItems(ctx, userID)
+	return f.DataStore.UnmatchedMediaServerItems(ctx, userID)
 }

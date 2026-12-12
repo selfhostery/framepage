@@ -2,8 +2,8 @@ package store
 
 import "context"
 
-// mediaItemType is the media_items type of a catalog title type.
-func mediaItemType(titleType string) string {
+// mediaServerItemType is the media_server_items type of a catalog title type.
+func mediaServerItemType(titleType string) string {
 	if titleType == TitleTypeSeries {
 		return "show"
 	}
@@ -28,10 +28,10 @@ func (s *Store) MediaOnServers(ctx context.Context, userID int64, titleType stri
 	rows, err := s.db.QueryContext(ctx, `
 		WITH libs AS (`+userLibraries+`)
 		SELECT sv.id, sv.kind, sv.machine_id, sv.name, i.external_key
-		FROM libs JOIN media_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+		FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
 		JOIN media_servers sv ON sv.id = i.server_id
 		WHERE i.type = ? AND i.tmdb_id = ? AND i.match IN ('ids', 'found', 'search')
-		ORDER BY sv.name COLLATE NOCASE, sv.id, i.id`, userID, mediaItemType(titleType), tmdbID)
+		ORDER BY sv.name COLLATE NOCASE, sv.id, i.id`, userID, mediaServerItemType(titleType), tmdbID)
 	if err != nil {
 		return nil, err
 	}
@@ -65,9 +65,9 @@ func (s *Store) MediaOnServerTitles(ctx context.Context, userID int64, titleType
 	rows, err := s.db.QueryContext(ctx, `
 		WITH libs AS (`+userLibraries+`)
 		SELECT DISTINCT t.id
-		FROM libs JOIN media_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+		FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
 		JOIN titles t ON t.type = ? AND t.tmdb_id = i.tmdb_id
-		WHERE i.type = ? AND i.match IN ('ids', 'found', 'search')`, userID, titleType, mediaItemType(titleType))
+		WHERE i.type = ? AND i.match IN ('ids', 'found', 'search')`, userID, titleType, mediaServerItemType(titleType))
 	if err != nil {
 		return nil, false, err
 	}

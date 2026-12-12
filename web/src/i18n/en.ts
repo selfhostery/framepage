@@ -572,7 +572,7 @@ export const en = {
   'error.too_many_tokens': 'You have 25 access tokens already, the most there can be. Delete an old one first.',
   'error.network': 'No connection to the server. Check that it’s running and try again.',
   'error.plex_unavailable': 'plex.tv doesn’t answer right now. Try again in a minute.',
-  'error.media_account_not_found': 'This Plex account is no longer connected. Reload the page.',
+  'error.media_server_account_not_found': 'This Plex account is no longer connected. Reload the page.',
   'error.generic': 'Something went wrong. Try again.',
 
   'person.loading': 'Loading the person…',

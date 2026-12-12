@@ -114,7 +114,7 @@ type SuggestionPage struct {
 
 // firstReadingSQL tells whether one of the user's accounts (the ?) is being
 // read for the first time; see MediaFirstReading.
-const firstReadingSQL = `EXISTS (SELECT 1 FROM media_accounts
+const firstReadingSQL = `EXISTS (SELECT 1 FROM media_server_accounts
 	WHERE user_id = ? AND first_read = 1 AND error IS NULL)`
 
 // SuggestionsPage reads one page of the user's open suggestions for the
@@ -161,9 +161,9 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 		from += ` AND g.server_id = ?`
 		args = append(args, f.ServerID)
 		if f.LibraryKey != "" {
-			from += ` AND EXISTS (SELECT 1 FROM media_items mi WHERE mi.server_id = g.server_id AND mi.library_key = ?
+			from += ` AND EXISTS (SELECT 1 FROM media_server_items mi WHERE mi.server_id = g.server_id AND mi.library_key = ?
 				AND mi.tmdb_id = t.tmdb_id AND mi.type = CASE t.type WHEN 'series' THEN 'show' ELSE 'movie' END
-				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_accounts ma ON ma.id = la.account_id
+				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_server_accounts ma ON ma.id = la.account_id
 					WHERE la.server_id = mi.server_id AND la.library_key = mi.library_key AND ma.user_id = g.user_id))`
 			args = append(args, f.LibraryKey)
 		}
@@ -202,16 +202,16 @@ func (s *Store) SuggestionsPage(ctx context.Context, userID int64, f SuggestionF
 	}
 	args = append(args, f.Limit, f.Offset)
 	rows, err = tx.QueryContext(ctx, `SELECT `+suggestionColumns+`, `+suggestionGroupSQL+`, COALESCE(e.status, ''), e.rating,
-		COALESCE((SELECT l.title FROM media_items mi JOIN media_libraries l ON l.server_id = mi.server_id AND l.key = mi.library_key
+		COALESCE((SELECT l.title FROM media_server_items mi JOIN media_libraries l ON l.server_id = mi.server_id AND l.key = mi.library_key
 			WHERE mi.server_id = g.server_id AND mi.tmdb_id = t.tmdb_id
 				AND mi.type = CASE t.type WHEN 'series' THEN 'show' ELSE 'movie' END
-				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_accounts ma ON ma.id = la.account_id
+				AND EXISTS (SELECT 1 FROM media_library_access la JOIN media_server_accounts ma ON ma.id = la.account_id
 					WHERE la.server_id = mi.server_id AND la.library_key = mi.library_key AND ma.user_id = g.user_id)
 			ORDER BY l.title LIMIT 1), ''),
 		(SELECT removed_at FROM library_removals r WHERE r.user_id = g.user_id AND r.title_id = g.title_id),
 		(SELECT MIN(MAX(st.view_offset * 100 / st.duration, 0), 100)
-			FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
-				JOIN media_items i ON i.id = st.item_id
+			FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+				JOIN media_server_items i ON i.id = st.item_id
 			WHERE t.type = 'movie' AND a.user_id = g.user_id AND i.type = 'movie' AND i.tmdb_id = t.tmdb_id AND `+matchedItem+`
 				AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
 			ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id LIMIT 1)
@@ -420,7 +420,7 @@ func (s *Store) FinishFirstRead(ctx context.Context, accountID int64, now time.T
 	defer tx.Rollback()
 	var userID int64
 	var linked string
-	err = tx.QueryRowContext(ctx, `UPDATE media_accounts SET first_read = 0
+	err = tx.QueryRowContext(ctx, `UPDATE media_server_accounts SET first_read = 0
 		WHERE id = ? AND first_read = 1 RETURNING user_id, linked_at`, accountID).Scan(&userID, &linked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil

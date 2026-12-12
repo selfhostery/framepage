@@ -449,7 +449,7 @@ func TestPlexPlaysOfAnItemMatchedLater(t *testing.T) {
 	// Disconnected and connected again before the match: the play is the
 	// same one, and it still gets its title (by the server's machine id).
 	for _, acc := range myMedia(t, anna) {
-		resp := anna.do(t, http.MethodDelete, "/api/me/media/accounts/"+itoa(acc.ID), nil)
+		resp := anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/"+itoa(acc.ID), nil)
 		expectStatus(t, resp, http.StatusNoContent)
 		resp.Body.Close()
 	}
@@ -468,7 +468,7 @@ func TestPlexPlaysOfAnItemMatchedLater(t *testing.T) {
 func TestPlexPollStoresItemsAddedSinceTheScan(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
 	// As if Arrival and Severance had been added after the last scan.
-	if _, err := env.db.Exec(`DELETE FROM media_items WHERE external_key IN (?, ?) AND type IN ('movie', 'show')
+	if _, err := env.db.Exec(`DELETE FROM media_server_items WHERE external_key IN (?, ?) AND type IN ('movie', 'show')
 		AND server_id = (SELECT id FROM media_servers WHERE name = 'Example Home')`, plexfake.KeyArrival, plexfake.KeySeverance); err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +529,7 @@ func TestPlexPollSkipsBlockedUsers(t *testing.T) {
 	env.poll(t)
 	var n int
 	if err := env.db.QueryRow(`SELECT (SELECT COUNT(*) FROM watch_events w JOIN users u ON u.id = w.user_id WHERE u.email = 'boris@example.com')
-		+ (SELECT COUNT(*) FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		+ (SELECT COUNT(*) FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 			WHERE u.email = 'boris@example.com')`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("a blocked user's Plex was read: %d rows (%v)", n, err)
 	}
@@ -541,7 +541,7 @@ func TestPlexPollSkipsBlockedUsers(t *testing.T) {
 	env.poll(t)
 	var plays, rated int
 	if err := env.db.QueryRow(`SELECT (SELECT COUNT(*) FROM watch_events w JOIN users u ON u.id = w.user_id WHERE u.email = 'boris@example.com'),
-		(SELECT COUNT(*) FROM media_item_states st JOIN media_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		(SELECT COUNT(*) FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
 			WHERE u.email = 'boris@example.com' AND st.rating = 10)`).Scan(&plays, &rated); err != nil || plays != 2 || rated != 1 {
 		t.Fatalf("after unblocking: %d plays, %d rated (%v)", plays, rated, err)
 	}
@@ -556,7 +556,7 @@ func TestPlexPlaysStayAfterDisconnecting(t *testing.T) {
 	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyArrival, f64(7), at)
 	env.poll(t)
 	for _, acc := range myMedia(t, anna) {
-		resp := anna.do(t, http.MethodDelete, "/api/me/media/accounts/"+itoa(acc.ID), nil)
+		resp := anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/"+itoa(acc.ID), nil)
 		expectStatus(t, resp, http.StatusNoContent)
 		resp.Body.Close()
 	}

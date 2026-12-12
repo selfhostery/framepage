@@ -36,7 +36,7 @@ type mediaServerBody struct {
 	Libraries []mediaLibraryBody `json:"libraries"`
 }
 
-type mediaAccountBody struct {
+type mediaServerAccountBody struct {
 	ID        int64   `json:"id"`
 	Kind      string  `json:"kind"`
 	Name      string  `json:"name"`
@@ -164,7 +164,7 @@ func readServers(t *testing.T, c *client, accountID int64) {
 // the servers in the background (here: env.sync).
 func checkAgain(t *testing.T, c *client, accountID int64) {
 	t.Helper()
-	resp := c.do(t, http.MethodPost, "/api/me/media/accounts/"+strconv.FormatInt(accountID, 10)+"/refresh", nil)
+	resp := c.do(t, http.MethodPost, "/api/me/media/server-accounts/"+strconv.FormatInt(accountID, 10)+"/refresh", nil)
 	expectStatus(t, resp, http.StatusAccepted)
 	var b struct {
 		Syncing bool `json:"syncing"`
@@ -175,12 +175,12 @@ func checkAgain(t *testing.T, c *client, accountID int64) {
 	c.env.sync(t)
 }
 
-func myMedia(t *testing.T, c *client) []mediaAccountBody {
+func myMedia(t *testing.T, c *client) []mediaServerAccountBody {
 	t.Helper()
 	resp := c.do(t, http.MethodGet, "/api/me/media", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var b struct {
-		Accounts []mediaAccountBody `json:"accounts"`
+		Accounts []mediaServerAccountBody `json:"accounts"`
 	}
 	if err := json.Unmarshal(readMediaBody(t, resp), &b); err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 
 	// The tokens are stored sealed only: the plain tokens are nowhere in the
 	// database, and the sealed ones open to the right tokens.
-	for _, table := range []string{"media_accounts", "media_servers", "media_server_access", "media_libraries", "media_library_access", "app_settings"} {
+	for _, table := range []string{"media_server_accounts", "media_servers", "media_server_access", "media_libraries", "media_library_access", "app_settings"} {
 		rows, err := env.db.Query(`SELECT * FROM ` + table)
 		if err != nil {
 			t.Fatal(err)
@@ -309,7 +309,7 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 		rows.Close()
 	}
 	var sealed string
-	if err := env.db.QueryRow(`SELECT token_sealed FROM media_accounts WHERE id = ?`, a.ID).Scan(&sealed); err != nil {
+	if err := env.db.QueryRow(`SELECT token_sealed FROM media_server_accounts WHERE id = ?`, a.ID).Scan(&sealed); err != nil {
 		t.Fatal(err)
 	}
 	if tok, err := env.box.Open(sealed); err != nil || tok != plexfake.OwnerToken {
@@ -531,7 +531,7 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 	admin := env.setupAdmin(t)
 	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
 	id := connectPlex(t, anna)
-	path := "/api/me/media/accounts/" + strconv.FormatInt(id, 10) + "/refresh"
+	path := "/api/me/media/server-accounts/" + strconv.FormatInt(id, 10) + "/refresh"
 
 	// The friend stopped sharing their server.
 	env.rewriteResources(t, func(list []map[string]any) []map[string]any {
@@ -600,24 +600,24 @@ func TestPlexDisconnect(t *testing.T) {
 	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
 	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
 	id := connectPlex(t, anna)
-	path := "/api/me/media/accounts/" + strconv.FormatInt(id, 10)
+	path := "/api/me/media/server-accounts/" + strconv.FormatInt(id, 10)
 
 	// Only the user's own link.
-	expectError(t, boris.do(t, http.MethodDelete, path, nil), http.StatusNotFound, "media_account_not_found")
-	expectError(t, boris.do(t, http.MethodPost, path+"/refresh", nil), http.StatusNotFound, "media_account_not_found")
-	expectError(t, anna.do(t, http.MethodDelete, "/api/me/media/accounts/x", nil), http.StatusNotFound, "media_account_not_found")
+	expectError(t, boris.do(t, http.MethodDelete, path, nil), http.StatusNotFound, "media_server_account_not_found")
+	expectError(t, boris.do(t, http.MethodPost, path+"/refresh", nil), http.StatusNotFound, "media_server_account_not_found")
+	expectError(t, anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/x", nil), http.StatusNotFound, "media_server_account_not_found")
 
 	expectStatus(t, anna.do(t, http.MethodDelete, path, nil), http.StatusNoContent)
 	if got := myMedia(t, anna); len(got) != 0 {
 		t.Fatalf("after: %+v", got)
 	}
-	for _, table := range []string{"media_accounts", "media_servers", "media_server_access", "media_libraries", "media_library_access"} {
+	for _, table := range []string{"media_server_accounts", "media_servers", "media_server_access", "media_libraries", "media_library_access"} {
 		var n int
 		if err := env.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
 			t.Fatalf("%s: %d %v", table, n, err)
 		}
 	}
-	expectError(t, anna.do(t, http.MethodDelete, path, nil), http.StatusNotFound, "media_account_not_found")
+	expectError(t, anna.do(t, http.MethodDelete, path, nil), http.StatusNotFound, "media_server_account_not_found")
 
 	// Now another user may link it.
 	connectPlex(t, boris)
@@ -629,7 +629,7 @@ func TestPlexLinkGoesWithTheUser(t *testing.T) {
 	anna, annaID := userWithClient(t, env, admin, "anna@example.com", newPassword())
 	connectPlex(t, anna)
 	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/users/"+strconv.FormatInt(annaID, 10), nil), http.StatusNoContent)
-	for _, table := range []string{"media_accounts", "media_servers", "media_libraries"} {
+	for _, table := range []string{"media_server_accounts", "media_servers", "media_libraries"} {
 		var n int
 		if err := env.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
 			t.Fatalf("%s left: %d %v", table, n, err)
@@ -646,8 +646,8 @@ func TestMediaNeedsSignIn(t *testing.T) {
 		{http.MethodPost, "/api/me/media/plex/pin"},
 		{http.MethodPost, "/api/me/media/plex/pin/x"},
 		{http.MethodPost, "/api/me/media/plex/pin/x/profile"},
-		{http.MethodPost, "/api/me/media/accounts/1/refresh"},
-		{http.MethodDelete, "/api/me/media/accounts/1"},
+		{http.MethodPost, "/api/me/media/server-accounts/1/refresh"},
+		{http.MethodDelete, "/api/me/media/server-accounts/1"},
 	} {
 		expectError(t, c.do(t, r.method, r.path, nil), http.StatusUnauthorized, "unauthenticated")
 	}
@@ -657,7 +657,7 @@ func TestMediaNeedsSignIn(t *testing.T) {
 // the clear.
 func plexStored(t *testing.T, env *testEnv, tokens ...string) {
 	t.Helper()
-	for _, table := range []string{"media_accounts", "media_servers", "media_server_access", "media_libraries", "media_library_access",
+	for _, table := range []string{"media_server_accounts", "media_servers", "media_server_access", "media_libraries", "media_library_access",
 		"app_settings", "notifications"} {
 		rows, err := env.db.Query(`SELECT * FROM ` + table)
 		if err != nil {
@@ -719,7 +719,7 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 	env.setPlexHook(nil)
 	// Nothing is stored before the choice: not the account, not its token.
 	var n int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_accounts`).Scan(&n); err != nil || n != 0 {
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_server_accounts`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("accounts before the choice: %d %v", n, err)
 	}
 
@@ -747,7 +747,7 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 		t.Fatalf("kid's server: %+v", sv)
 	}
 	var sealed string
-	if err := env.db.QueryRow(`SELECT token_sealed FROM media_accounts WHERE id = ?`, *s.AccountID).Scan(&sealed); err != nil {
+	if err := env.db.QueryRow(`SELECT token_sealed FROM media_server_accounts WHERE id = ?`, *s.AccountID).Scan(&sealed); err != nil {
 		t.Fatal(err)
 	}
 	if tok, err := env.box.Open(sealed); err != nil || tok != plexfake.KidToken {
@@ -756,11 +756,11 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 	// The owner's token is nowhere: not in the database (not even sealed),
 	// not in the server's log.
 	var external string
-	if err := env.db.QueryRow(`SELECT external_id FROM media_accounts`).Scan(&external); err != nil || external != strconv.Itoa(plexfake.KidID) {
+	if err := env.db.QueryRow(`SELECT external_id FROM media_server_accounts`).Scan(&external); err != nil || external != strconv.Itoa(plexfake.KidID) {
 		t.Fatalf("external id: %q %v", external, err)
 	}
 	plexStored(t, env, plexSecrets()...)
-	rows, err := env.db.Query(`SELECT token_sealed FROM media_accounts UNION ALL SELECT COALESCE(token_sealed, '') FROM media_server_access`)
+	rows, err := env.db.Query(`SELECT token_sealed FROM media_server_accounts UNION ALL SELECT COALESCE(token_sealed, '') FROM media_server_access`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -979,8 +979,8 @@ func TestAdministratorsPlexLinksAreGone(t *testing.T) {
 		{http.MethodPut, "/api/admin/media/servers/1/accounts/1"},
 		{http.MethodDelete, "/api/admin/media/servers/1/accounts/1"},
 		{http.MethodGet, "/api/admin/media/unmatched"},
-		{http.MethodPost, "/api/me/media/accounts/1/accept"},
-		{http.MethodPost, "/api/me/media/accounts/1/decline"},
+		{http.MethodPost, "/api/me/media/server-accounts/1/accept"},
+		{http.MethodPost, "/api/me/media/server-accounts/1/decline"},
 	} {
 		resp := admin.do(t, r.method, r.path, nil)
 		if resp.StatusCode != http.StatusNotFound {

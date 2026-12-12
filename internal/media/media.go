@@ -53,24 +53,24 @@ var (
 type Store interface {
 	PlexClientID(ctx context.Context) (string, error)
 	SaveMediaLink(ctx context.Context, l store.MediaLink) (int64, error)
-	MediaAccountToken(ctx context.Context, userID, accountID int64) (string, error)
-	SetMediaAccountError(ctx context.Context, accountID int64, tokenSealed, code string) error
+	MediaServerAccountToken(ctx context.Context, userID, accountID int64) (string, error)
+	SetMediaServerAccountError(ctx context.Context, accountID int64, tokenSealed, code string) error
 	SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []store.MediaServerSeen, now time.Time) error
-	DeleteMediaAccount(ctx context.Context, userID, accountID int64) error
-	MediaAccounts(ctx context.Context, userID int64) ([]store.MediaAccount, error)
-	MediaAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error)
+	DeleteMediaServerAccount(ctx context.Context, userID, accountID int64) error
+	MediaServerAccounts(ctx context.Context, userID int64) ([]store.MediaServerAccount, error)
+	MediaServerAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error)
 	MediaUnmatchedCount(ctx context.Context, userID int64) (int, error)
-	UnmatchedMediaItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error)
+	UnmatchedMediaServerItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaServerItem, int, error)
 
 	// The sync (sync.go).
-	MediaAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
+	MediaServerAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
 	FinishFirstRead(ctx context.Context, accountID int64, now time.Time) (bool, error)
 	MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error
 	MediaScanTargets(ctx context.Context, accountID int64) ([]store.MediaScanTarget, error)
 	SetMediaAccessError(ctx context.Context, serverID, accountID int64, tokenSealed, code string, at time.Time) error
-	SaveMediaItems(ctx context.Context, serverID int64, libraryKey string, items []store.MediaItemSeen, seenAt time.Time) error
+	SaveMediaServerItems(ctx context.Context, serverID int64, libraryKey string, items []store.MediaServerItemSeen, seenAt time.Time) error
 	FinishMediaLibraryScan(ctx context.Context, serverID int64, libraryKey string, scanStart, at time.Time) (int64, error)
-	MediaItemsToMatch(ctx context.Context, limit int) ([]store.MediaItemToMatch, error)
+	MediaServerItemsToMatch(ctx context.Context, limit int) ([]store.MediaServerItemToMatch, error)
 	SaveMediaMatches(ctx context.Context, matches []store.MediaMatch, at time.Time) error
 
 	// The poll (watch.go).
@@ -488,7 +488,7 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, tok
 	accountID, err := s.Store.SaveMediaLink(ctx, store.MediaLink{
 		UserID: userID, Kind: string(mediaserver.KindPlex), ExternalID: strconv.Itoa(u.ID), Name: name, TokenSealed: sealed, At: s.now(),
 	})
-	if errors.Is(err, store.ErrMediaAccountTaken) {
+	if errors.Is(err, store.ErrMediaServerAccountTaken) {
 		return 0, ErrAccountTaken
 	}
 	if err != nil {
@@ -506,7 +506,7 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, tok
 // queue another); like connecting, it doesn't wait for it (checking the
 // addresses can take long). ErrNotFound: the user has no such account.
 func (s *Service) CheckAgain(ctx context.Context, userID, accountID int64) error {
-	_, err := s.Store.MediaAccountToken(ctx, userID, accountID)
+	_, err := s.Store.MediaServerAccountToken(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
@@ -520,7 +520,7 @@ func (s *Service) CheckAgain(ctx context.Context, userID, accountID int64) error
 // Refresh reads the servers and libraries of the user's account now, in
 // the caller's request (the API tests use it to read them at once).
 func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
-	sealed, err := s.Store.MediaAccountToken(ctx, userID, accountID)
+	sealed, err := s.Store.MediaServerAccountToken(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
@@ -541,7 +541,7 @@ func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
 // Disconnect removes the user's account with its tokens. Nothing is asked
 // of plex.tv.
 func (s *Service) Disconnect(ctx context.Context, userID, accountID int64) error {
-	err := s.Store.DeleteMediaAccount(ctx, userID, accountID)
+	err := s.Store.DeleteMediaServerAccount(ctx, userID, accountID)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
@@ -563,8 +563,8 @@ func (s *Service) syncProblems(ctx context.Context) {
 
 // Accounts lists the user's links with their servers and libraries, from
 // the database only.
-func (s *Service) Accounts(ctx context.Context, userID int64) ([]store.MediaAccount, error) {
-	return s.Store.MediaAccounts(ctx, userID)
+func (s *Service) Accounts(ctx context.Context, userID int64) ([]store.MediaServerAccount, error) {
+	return s.Store.MediaServerAccounts(ctx, userID)
 }
 
 // UnmatchedCount is how many movies and shows of the user's libraries are
@@ -575,8 +575,8 @@ func (s *Service) UnmatchedCount(ctx context.Context, userID int64) (int, error)
 
 // Unmatched lists the movies and shows of the user's libraries that are
 // not matched, and how many still wait to be matched, from the database only.
-func (s *Service) Unmatched(ctx context.Context, userID int64) ([]store.UnmatchedMediaItem, int, error) {
-	return s.Store.UnmatchedMediaItems(ctx, userID)
+func (s *Service) Unmatched(ctx context.Context, userID int64) ([]store.UnmatchedMediaServerItem, int, error) {
+	return s.Store.UnmatchedMediaServerItems(ctx, userID)
 }
 
 // readServers asks plex.tv for the account's servers, checks each one at its
@@ -585,7 +585,7 @@ func (s *Service) Unmatched(ctx context.Context, userID int64) ([]store.Unmatche
 func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, accountID int64, token, sealed string) error {
 	servers, err := tv.Resources(ctx, token)
 	if errors.Is(err, plextv.ErrUnauthorized) {
-		if err := s.Store.SetMediaAccountError(ctx, accountID, sealed, "token_invalid"); err != nil {
+		if err := s.Store.SetMediaServerAccountError(ctx, accountID, sealed, "token_invalid"); err != nil {
 			return err
 		}
 		s.syncProblems(ctx)
