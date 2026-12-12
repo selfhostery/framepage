@@ -120,6 +120,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.selfhostery.framepage.ui.admin.UsersScreen
+import io.github.selfhostery.framepage.ui.admin.ServerSettingsScreen
+import io.github.selfhostery.framepage.ui.admin.ServerSettingsViewModel
 import io.github.selfhostery.framepage.ui.admin.CatalogScreen
 import io.github.selfhostery.framepage.ui.admin.CatalogSection
 import io.github.selfhostery.framepage.ui.admin.CatalogViewModel
@@ -140,10 +142,12 @@ import kotlinx.serialization.Serializable
 @Serializable object UsersRoute
 
 /** The administration's screens: with the administrator's view off they lead to Home, as on the website. */
-private val adminRoutes = listOf(UsersRoute::class, CatalogMoviesRoute::class, CatalogPeopleRoute::class, CatalogSeriesRoute::class)
+private val adminRoutes = listOf(UsersRoute::class, ServerRoute::class, CatalogMoviesRoute::class, CatalogPeopleRoute::class, CatalogSeriesRoute::class)
 
 // The administrator's catalog, one route per section (as the website's /catalog, /catalog/people, /catalog/series),
 // so that each keeps its own list and search.
+@Serializable object ServerRoute
+
 @Serializable object CatalogMoviesRoute
 
 @Serializable object CatalogPeopleRoute
@@ -208,7 +212,6 @@ fun MainShell() {
     val account = session.account
     val counts by vm.counts.collectAsStateWithLifecycle()
     val catalogCounts by vm.catalog.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val section by vm.section.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -307,9 +310,10 @@ fun MainShell() {
                                 scope.launch { drawer.close() }
                                 goTo(catalogRoute(section))
                             },
-                            onWebsite = { path ->
+                            serverOpen = destination?.hasRoute<ServerRoute>() == true,
+                            onServer = {
                                 scope.launch { drawer.close() }
-                                session.server?.let { container.browser.open(context, it.resolve(path).toString()) }
+                                goTo(ServerRoute)
                             },
                         )
                     } else {
@@ -393,6 +397,11 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         catalogPage<CatalogMoviesRoute>(nav, CatalogSection.MOVIES)
         catalogPage<CatalogPeopleRoute>(nav, CatalogSection.PEOPLE)
         catalogPage<CatalogSeriesRoute>(nav, CatalogSection.SERIES)
+        page<ServerRoute> {
+            val container = LocalAppContainer.current
+            val vm = viewModel { ServerSettingsViewModel(container.api, container.network, container.messages) }
+            ServerSettingsScreen(vm, onCatalog = { nav.navigate(CatalogMoviesRoute) { launchSingleTop = true } })
+        }
         page<UsersRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel { UsersViewModel(container.api, container.network, container.messages) }
@@ -455,6 +464,7 @@ private inline fun <reified T : Any> NavGraphBuilder.catalogPage(nav: NavHostCon
                 nav.navigate(if (section == CatalogSection.SERIES) SeriesRoute(m.id, m.title) else MovieRoute(m.id, m.title))
             },
             onWebsite = { path -> container.session.state.value.server?.let { container.browser.open(context, it.resolve(path).toString()) } },
+            onServer = { nav.navigate(ServerRoute) { launchSingleTop = true } },
         )
     }
 }
@@ -586,8 +596,8 @@ class AdminMenu(
     val catalogOpen: CatalogSection?,
     val onUsers: () -> Unit,
     val onCatalog: (CatalogSection) -> Unit,
-    /** Opens a page of the website ("server") in the browser: the screens the app doesn't have yet. */
-    val onWebsite: (String) -> Unit,
+    val serverOpen: Boolean,
+    val onServer: () -> Unit,
 )
 
 /**
@@ -620,7 +630,7 @@ private fun AdminGroup(admin: AdminMenu) {
     SoonItem(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga))
     SoonItem(Icons.Outlined.Book, stringResource(R.string.nav_books))
     DrawerItem(Icons.Outlined.ManageAccounts, stringResource(R.string.nav_users), null, admin.usersOpen, onClick = admin.onUsers)
-    DrawerItem(Icons.Outlined.Dns, stringResource(R.string.nav_server), null, false) { admin.onWebsite("server") }
+    DrawerItem(Icons.Outlined.Dns, stringResource(R.string.nav_server), null, admin.serverOpen, onClick = admin.onServer)
 }
 
 @Composable

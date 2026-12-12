@@ -628,3 +628,25 @@ data class TitleCategories(val categories: List<String>, val categoriesManual: B
 /** `PUT /api/admin/catalog/{id}/categories`. */
 @Serializable
 data class CategoriesUpdate(val categories: List<String>)
+
+/** Whether anyone may create an account (`Registration`). */
+@Serializable
+data class Registration(val open: Boolean)
+
+/** Sign-in protection (`SecuritySettings`): failed attempts before an e-mail is locked, 3 to 20. */
+@Serializable
+data class SecuritySettings(val maxLoginAttempts: Int)
+
+/** The server's TMDB or MDBList key, described (`TMDBKey`, `MDBListKey`): never the key itself. */
+@Serializable
+data class ServiceKey(
+    val configured: Boolean,
+    /** TMDB only: `token` or `api_key`. */
+    val format: String? = null,
+    val last4: String? = null,
+    val checkedAt: String? = null,
+)
+
+/** `PUT /api/admin/tmdb`, `PUT /api/admin/mdblist`. */
+@Serializable
+data class ServiceKeyInput(val key: String)

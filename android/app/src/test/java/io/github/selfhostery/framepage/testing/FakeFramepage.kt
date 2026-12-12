@@ -174,6 +174,19 @@ class FakeFramepage : Dispatcher() {
 
     /** The catalog refresh: the key, a round running, its runs asked for, the titles refreshed by hand, the failed ones. */
     @Volatile var refreshKeySet = true
+
+    /** Server settings: registration, the failed sign-ins before a lock, the TMDB and MDBList keys (described, never kept). */
+    @Volatile var registrationOpen = false
+    @Volatile var maxLoginAttempts = 5
+
+    /** A service key as the server describes it; [last4] null: none set. */
+    class ServiceKey(@Volatile var last4: String? = null, @Volatile var format: String? = null)
+
+    val tmdbSettingsKey = ServiceKey()
+    val mdblistSettingsKey = ServiceKey()
+
+    /** What the service answers to the next key checked: null (it works), `rejected`, `invalid`, or an error code (`tmdb_unavailable`…). */
+    @Volatile var keyCheck: String? = null
     @Volatile var refreshRunning = false
     @Volatile var refreshRuns = 0
     @Volatile var refreshStoppedBy: String? = null
@@ -262,6 +275,7 @@ class FakeFramepage : Dispatcher() {
                 withAccount(request) { restore(path.removePrefix("/api/library/").removeSuffix("/restore"), request) }
             path.startsWith("/api/library/") && request.method == "PATCH" -> withAccount(request) { patch(path.removePrefix("/api/library/"), request) }
             path.startsWith("/api/library/") && request.method == "DELETE" -> withAccount(request) { remove(path.removePrefix("/api/library/")) }
+            path == "/api/registration" && request.method == "GET" -> json(200, buildJsonObject { put("open", registrationOpen) })
             path.startsWith("/api/admin/") -> withAccount(request) { a ->
                 // The role, never the view: the server answers an administrator whatever the app shows.
                 if (a.role != "admin") error(403, "forbidden") else adminFailsWith?.let { error(it, "internal") } ?: admin(a, request)
@@ -292,6 +306,45 @@ class FakeFramepage : Dispatcher() {
                 put("total", matching.size)
                 put("pagesLoaded", people.count { it.pageLoaded })
                 put("people", JsonArray(matching.drop(offset).take(limit).map { personJson(it) }))
+            })
+        }
+        if (path == "/api/admin/registration" && request.method == "PUT") {
+            registrationOpen = body(request)["open"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: return validation("open", "required")
+            return json(200, buildJsonObject { put("open", registrationOpen) })
+        }
+        if (path == "/api/admin/security") {
+            if (request.method == "PUT") {
+                val n = body(request)["maxLoginAttempts"]?.jsonPrimitive?.content?.toIntOrNull() ?: return validation("maxLoginAttempts", "required")
+                if (n !in 3..20) return validation("maxLoginAttempts", "invalid")
+                maxLoginAttempts = n
+            }
+            return json(200, buildJsonObject { put("maxLoginAttempts", maxLoginAttempts) })
+        }
+        if (path == "/api/admin/tmdb" || path == "/api/admin/mdblist") {
+            val k = if (path == "/api/admin/tmdb") tmdbSettingsKey else mdblistSettingsKey
+            when (request.method) {
+                "PUT" -> {
+                    val key = body(request)["key"]?.jsonPrimitive?.content?.trim().orEmpty()
+                    if (key.isEmpty()) return validation("key", "required")
+                    when (val c = keyCheck) {
+                        null -> Unit
+                        "rejected", "invalid" -> return validation("key", c)
+                        else -> return error(if (c.endsWith("rate_limited")) 429 else 502, c)
+                    }
+                    k.last4 = key.takeLast(4)
+                    k.format = if (path == "/api/admin/tmdb") (if (key.length > 40) "token" else "api_key") else null
+                }
+                "DELETE" -> {
+                    k.last4 = null
+                    k.format = null
+                    return MockResponse.Builder().code(204).build()
+                }
+            }
+            return json(200, buildJsonObject {
+                put("configured", k.last4 != null)
+                put("format", k.format)
+                put("last4", k.last4)
+                put("checkedAt", if (k.last4 != null) "2026-11-29T14:20:07Z" else null)
             })
         }
         if (path == "/api/admin/refresh" && request.method == "GET") return json(200, refreshStatusJson())

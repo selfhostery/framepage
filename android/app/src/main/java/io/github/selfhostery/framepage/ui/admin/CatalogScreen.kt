@@ -95,8 +95,10 @@ import java.util.Locale
 fun CatalogScreen(
     vm: CatalogViewModel,
     onOpenTitle: (CatalogItem) -> Unit,
-    /** A page of the website ("people/…", "server"), in the browser. */
+    /** A person's page of the website ("people/…"), in the browser. */
     onWebsite: (String) -> Unit,
+    /** The app's Server settings, for the TMDB key. */
+    onServer: () -> Unit,
 ) {
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
@@ -118,8 +120,8 @@ fun CatalogScreen(
         TopRow { ScreenTitle(stringResource(R.string.catalog_title_in, sectionName), Modifier.weight(1f).semantics { heading() }) }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                HowCard(onKey = { onWebsite("server") })
-                RefreshPanel(vm.refresh, locale, onServer = { onWebsite("server") })
+                HowCard(onKey = onServer)
+                RefreshPanel(vm.refresh, locale, onServer = onServer)
             }
             if (section == CatalogSection.PEOPLE) {
                 item {
@@ -220,7 +222,7 @@ private fun <T> androidx.compose.foundation.lazy.LazyListScope.list(
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun Card(content: @Composable () -> Unit) {
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -231,12 +233,12 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun CardTitle(text: String) {
+internal fun CardTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
 }
 
 @Composable
-private fun Body(text: String, muted: Boolean = false, color: Color? = null, bold: Boolean = false) {
+internal fun Body(text: String, muted: Boolean = false, color: Color? = null, bold: Boolean = false) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
@@ -247,7 +249,7 @@ private fun Body(text: String, muted: Boolean = false, color: Color? = null, bol
 
 /** A link in a text, such as "TMDB key →": the accent's colour, a button for TalkBack. */
 @Composable
-private fun Link(text: String, onClick: () -> Unit) {
+internal fun Link(text: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) {
         Text(text, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
     }
