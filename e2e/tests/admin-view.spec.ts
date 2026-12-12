@@ -196,6 +196,22 @@ test.describe('compact', () => {
     await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true')
   })
 
+  test('beside the switch, the bell’s widest count stays whole on the screen', async ({ page }) => {
+    await page.route(/\/api\/me\/notifications\?/, (route) =>
+      route.fulfill({ json: { count: 120, suggestions: { titles: 120, recent: [] }, notifications: [] } }),
+    )
+    await page.goto('/')
+    await expect(toggle(page)).toBeVisible()
+    const bell = page.getByRole('button', { name: 'Notifications, 120 waiting' })
+    const badge = bell.getByText('99+', { exact: true })
+    await expect(badge).toBeVisible()
+    const [b, n] = [(await badge.boundingBox())!, (await bell.boundingBox())!]
+    // Inside the bell's own button (it grows to the left), so inside the screen.
+    expect(b.x + b.width).toBeLessThanOrEqual(n.x + n.width + 0.5)
+    expect(b.x + b.width).toBeLessThanOrEqual(360)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
   test('the switch is translated', async ({ page }) => {
     await page.route('**/api/me', async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
