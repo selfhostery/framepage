@@ -68,6 +68,7 @@ import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.ui.LocalAppContainer
+import io.github.selfhostery.framepage.ui.adminview.AdminViewButton
 import io.github.selfhostery.framepage.ui.bell.BellButton
 import io.github.selfhostery.framepage.ui.common.Logo
 import io.github.selfhostery.framepage.ui.home.HomeScreen
@@ -373,11 +374,12 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** The top of a main screen: its title (or another control) and the bell at the right. */
+/** The top of a main screen: its title (or another control), then the administrator's view switch (administrators only) and the bell at the right. */
 @Composable
 fun TopRow(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         content()
+        AdminViewButton()
         BellButton()
     }
 }

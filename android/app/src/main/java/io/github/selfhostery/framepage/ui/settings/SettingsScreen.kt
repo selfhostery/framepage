@@ -166,7 +166,7 @@ fun SettingsScreen() {
             Item(Icons.Outlined.Tune, stringResource(R.string.settings_api), stringResource(R.string.settings_api_sub), external = true) {
                 open("settings/api")
             }
-            if (account.isAdmin) {
+            if (account.adminView) {
                 Divider()
                 Item(Icons.Outlined.AdminPanelSettings, stringResource(R.string.settings_admin), stringResource(R.string.settings_admin_sub), external = true) {
                     open("server")

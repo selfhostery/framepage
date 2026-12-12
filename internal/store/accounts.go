@@ -46,7 +46,11 @@ type Account struct {
 	// Locale is "ru" or "en"; nil = not chosen (the browser language is used).
 	Locale *string
 	// Theme is "system", "light" or "dark".
-	Theme     string
+	Theme string
+	// AdminView: an administrator sees the administration in clients (false:
+	// they show what an ordinary user sees). Only interface; the role decides
+	// the rights.
+	AdminView bool
 	CreatedAt time.Time
 	// BlockedAt is when the administrator blocked the account; nil = not blocked.
 	BlockedAt *time.Time
@@ -72,14 +76,14 @@ func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
 func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
 
-const accountColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.locale, u.theme, u.created_at, u.blocked_at,
+const accountColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.locale, u.theme, u.admin_view, u.created_at, u.blocked_at,
 	u.library_types_chosen, (SELECT group_concat(lt.type) FROM account_library_types lt WHERE lt.account_id = u.id)`
 
 func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var u Account
 	var created string
 	var blocked, types sql.NullString
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Locale, &u.Theme, &created, &blocked,
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Locale, &u.Theme, &u.AdminView, &created, &blocked,
 		&u.LibraryTypesChosen, &types); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Account{}, ErrNotFound
@@ -206,6 +210,7 @@ type Profile struct {
 	DisplayName *string
 	Locale      *string
 	Theme       *string
+	AdminView   *bool
 	// LibraryTypes, when not nil, become the user's library types (at least
 	// one, each of TitleTypes), and mark the choice made.
 	LibraryTypes []string
@@ -228,9 +233,10 @@ func (s *Store) UpdateProfile(ctx context.Context, accountID int64, p Profile) (
 			display_name = COALESCE(?, display_name),
 			locale = COALESCE(?, locale),
 			theme = COALESCE(?, theme),
+			admin_view = COALESCE(?, admin_view),
 			library_types_chosen = MAX(library_types_chosen, ?)
 		WHERE id = ?`,
-		p.DisplayName, p.Locale, p.Theme, p.LibraryTypes != nil, accountID)
+		p.DisplayName, p.Locale, p.Theme, p.AdminView, p.LibraryTypes != nil, accountID)
 	if err != nil {
 		return Account{}, err
 	}

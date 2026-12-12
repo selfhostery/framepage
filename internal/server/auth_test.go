@@ -117,8 +117,9 @@ type accountBody struct {
 	Preferences struct {
 		// Locale is nil (JSON null) until a language is chosen; kept as an
 		// interface so accountBody stays comparable with ==.
-		Locale any    `json:"locale"`
-		Theme  string `json:"theme"`
+		Locale    any    `json:"locale"`
+		Theme     string `json:"theme"`
+		AdminView bool   `json:"adminView"`
 	} `json:"preferences"`
 }
 

@@ -9,6 +9,7 @@ import { ADMIN_STATE } from './tests/env'
 const baseURL = process.env.BASE_URL ?? 'http://127.0.0.1:4080'
 
 const TMDB_KEY_SPEC = /(tmdb|mdblist)-key\.spec\.ts/
+const ADMIN_VIEW_SPEC = /admin-view\.spec\.ts/
 
 export default defineConfig({
   testDir: './tests',
@@ -28,12 +29,21 @@ export default defineConfig({
     // Creates the administrator through the first-run screen, once, and saves its session.
     { name: 'setup', testMatch: /global\.setup\.ts/, use: { ...devices['Desktop Chrome'] } },
     {
+      // The administrator's view is a choice of the ONE administrator every
+      // test signs in as: this spec switches it, so it runs on its own, before
+      // all the others, and leaves it on.
+      name: 'admin-view',
+      testMatch: ADMIN_VIEW_SPEC,
+      use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+      dependencies: ['setup'],
+    },
+    {
       name: 'chromium',
       // Tests start signed in as that administrator; a test that needs a visitor
       // who is not signed in says so: test.use({ storageState: SIGNED_OUT }).
       use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
-      testIgnore: TMDB_KEY_SPEC,
-      dependencies: ['setup'],
+      testIgnore: [TMDB_KEY_SPEC, ADMIN_VIEW_SPEC],
+      dependencies: ['admin-view'],
     },
     {
       // The server's TMDB and MDBList keys are ONE setting each: the setup project

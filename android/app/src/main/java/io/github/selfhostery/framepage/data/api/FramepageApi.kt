@@ -34,6 +34,9 @@ interface FramepageApi {
     @PATCH("api/me")
     suspend fun updateLibraryTypes(@Body body: LibraryTypesUpdate): Account
 
+    @PATCH("api/me")
+    suspend fun updateAdminView(@Body body: AdminViewUpdate): Account
+
     @GET("api/me/media")
     suspend fun myMedia(): MediaServerAccounts
 

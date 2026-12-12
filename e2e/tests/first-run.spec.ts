@@ -7,7 +7,7 @@ import { fillAccountForm } from './fixtures'
 // real one has its administrator by now (and it can only be created once).
 test.use({ storageState: SIGNED_OUT })
 
-const account = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' }, libraryTypes: ['movie', 'series'], libraryTypesChosen: false }
+const account = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system', adminView: true }, libraryTypes: ['movie', 'series'], libraryTypesChosen: false }
 
 /**
  * The server says "needs setup" (until `state.created` is set, as a real one

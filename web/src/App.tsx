@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router'
-import { hasLibraryType, useMe, useSetupStatus } from './api/auth'
+import { hasLibraryType, useAdminView, useMe, useSetupStatus } from './api/auth'
 import { AppShell } from './components/AppShell'
 import { safeNext } from './lib/redirect'
 import { CreditsPage } from './pages/CreditsPage'
@@ -32,12 +32,14 @@ import { Splash } from './pages/Splash'
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
  * - signed in, but "What will your library hold?" not answered yet → that question first (whatever the URL);
- * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /users only for administrators.
+ * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /accounts only for administrators (with the administrator's view on).
  */
 export function App() {
   const setup = useSetupStatus()
   const me = useMe()
   const location = useLocation()
+  // The administration's addresses exist only while the administrator's view is on: otherwise they act as for a user.
+  const admin = useAdminView(me.data)
 
   const retry = () => {
     void setup.refetch()
@@ -89,11 +91,11 @@ export function App() {
           </Route>
         )}
         {account && <Route path="media/sync" element={<SyncPage />} />}
-        {account?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
-        {account?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
-        {account?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
-        {account?.role === 'admin' && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
-        {account?.role === 'admin' && <Route path="accounts" element={<AccountsPage me={account} />} />}
+        {admin && <Route path="server" element={<ServerSettingsPage />} />}
+        {admin && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
+        {admin && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
+        {admin && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
+        {admin && account && <Route path="accounts" element={<AccountsPage me={account} />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -24,8 +24,18 @@ data class Account(
     val libraryTypes: List<String> = LIBRARY_TYPES,
     /** False until the user answered "What will your library hold?". */
     val libraryTypesChosen: Boolean = true,
+    val preferences: AccountPreferences = AccountPreferences(),
 ) {
+    /** The role itself: only the administrator's view switch asks it (it is there in both views). */
     val isAdmin: Boolean get() = role == "admin"
+
+    /**
+     * Whether the app shows the administration: an administrator with the
+     * administrator's view on. Every place that differs for administrators asks
+     * this, never [isAdmin], so with the view off an administrator sees exactly
+     * what an ordinary user sees. The rights don't depend on it: the server checks the role.
+     */
+    val adminView: Boolean get() = isAdmin && preferences.adminView
 
     fun holds(type: String): Boolean = type in libraryTypes
 
@@ -38,6 +48,17 @@ data class Account(
 
 /** The types of titles a library may hold, in the API's order; manga and books come later. */
 val LIBRARY_TYPES = listOf("movie", "series")
+
+/** The account's interface choices the app reads (the language and the theme are kept on the phone). */
+@Serializable
+data class AccountPreferences(
+    /** An administrator's choice to see the administration (true, the default) or what an ordinary user sees. */
+    val adminView: Boolean = true,
+)
+
+/** `PATCH /api/me` with the administrator's view only. */
+@Serializable
+data class AdminViewUpdate(val adminView: Boolean)
 
 /** `PATCH /api/me` with the library types only. */
 @Serializable

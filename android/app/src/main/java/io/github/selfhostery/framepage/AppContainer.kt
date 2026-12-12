@@ -19,6 +19,7 @@ import io.github.selfhostery.framepage.platform.Browser
 import io.github.selfhostery.framepage.platform.CustomTabsBrowser
 import io.github.selfhostery.framepage.platform.SystemAppLanguage
 import io.github.selfhostery.framepage.platform.deviceName
+import io.github.selfhostery.framepage.ui.adminview.AdminViewSwitch
 import io.github.selfhostery.framepage.ui.bell.BellModel
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.series.EpisodeMarks
@@ -59,6 +60,9 @@ class AppContainer(
 
     /** What waits for the user's decision: the bell's count and list, shared by the screens. */
     val bell = BellModel(api, session, network, language, libraryChanges, appScope)
+
+    /** The administrator's view switch: its save outlives the screen it was made on. */
+    val adminView = AdminViewSwitch(api, session, network, messages, appScope)
 
     /** Posters come from the server with the session's key, through the API's client. */
     val imageLoader: ImageLoader = ImageLoader.Builder(context)

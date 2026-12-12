@@ -41,6 +41,8 @@ class FakeFramepage : Dispatcher() {
         /** The library types; a type that is not here is off: its library and suggestions are refused. */
         @Volatile var libraryTypes: List<String> = listOf("movie", "series"),
         @Volatile var libraryTypesChosen: Boolean = true,
+        /** The administrator's view (`preferences.adminView`); always false in the answers for a user. */
+        @Volatile var adminView: Boolean = true,
     )
 
     data class Movie(
@@ -600,16 +602,21 @@ class FakeFramepage : Dispatcher() {
         put("email", a.email)
         put("displayName", a.name)
         put("role", a.role)
-        put("preferences", buildJsonObject { put("locale", null as String?); put("theme", "system") })
+        put("preferences", buildJsonObject { put("locale", null as String?); put("theme", "system"); put("adminView", a.role == "admin" && a.adminView) })
         put("libraryTypes", JsonArray(a.libraryTypes.map { JsonPrimitive(it) }))
         put("libraryTypesChosen", a.libraryTypesChosen)
     }
 
-    /** `PATCH /api/me` with `libraryTypes`: at least one, of the known types. */
+    /** `PATCH /api/me` with `libraryTypes` (at least one, of the known types) or `adminView` (administrators only). */
     private fun updateMe(a: Account, request: RecordedRequest): MockResponse {
         if (meDelayMs > 0) Thread.sleep(meDelayMs)
         meFailsWith?.let { return error(it, "internal") }
         val b = body(request)
+        b["adminView"]?.let { v ->
+            if (a.role != "admin") return validation("adminView", "not_allowed")
+            a.adminView = v.jsonPrimitive.content.toBoolean()
+            if (b["libraryTypes"] == null) return json(200, accountJson(a))
+        }
         val types = b["libraryTypes"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("body", "required")
         if (types.isEmpty()) return validation("libraryTypes", "required")
         if (types.any { it !in listOf("movie", "series") }) return validation("libraryTypes", "invalid")

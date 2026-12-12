@@ -390,6 +390,10 @@
     <string name="library_types_turn_on_series">Включить сериалы</string>
     <!-- Колокольчик и экран синхронизации -->
     <string name="loading">Загрузка…</string>
+    <string name="admin_view">Вид администратора</string>
+    <string name="admin_view_on">Включён: администрирование на виду</string>
+    <string name="admin_view_off">Выключен: приложение как у пользователя</string>
+    <string name="admin_view_failed">Не удалось переключить вид администратора. %1$s</string>
     <string name="bell_open">Уведомления</string>
     <plurals name="bell_open_waiting">
         <item quantity="one">Уведомления: ждёт %d</item>

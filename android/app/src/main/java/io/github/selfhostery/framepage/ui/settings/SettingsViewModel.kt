@@ -37,7 +37,7 @@ class SettingsViewModel(
     val signingOut: StateFlow<Boolean> = _signingOut.asStateFlow()
 
     init {
-        // The role may have changed since sign-in (Administration is for administrators only).
+        // The role or the administrator's view may have changed since sign-in (Administration is for administrators with the view on).
         viewModelScope.launch {
             val server = api.api() ?: return@launch
             val before = session.state.value

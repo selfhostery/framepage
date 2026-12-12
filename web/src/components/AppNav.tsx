@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
-import { hasLibraryType, type Account } from '../api/auth'
+import { hasLibraryType, useAdminView, type Account } from '../api/auth'
 import { cn } from '@/lib/utils'
 import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { activeNavClass } from '../lib/navStyles'
@@ -133,6 +133,7 @@ const SOON = [
 export function NavMenu({ account, touch = false, onNavigate }: { account: Account; touch?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
+  const admin = useAdminView(account)
   return (
     <nav aria-label={t('nav.label')} className="px-3 pb-3">
       <ul className="mb-4">
@@ -169,7 +170,7 @@ export function NavMenu({ account, touch = false, onNavigate }: { account: Accou
           ))}
         </ul>
       </div>
-      {account.role === 'admin' && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
+      {admin && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
     </nav>
   )
 }
@@ -225,6 +226,7 @@ function RailItem({ to, icon: I, active, label, children }: { to: string; icon: 
 export function Rail({ account }: { account: Account }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
+  const admin = useAdminView(account)
   const soon = [
     ['nav.manga', BookOpen],
     ['nav.books', Book],
@@ -270,7 +272,7 @@ export function Rail({ account }: { account: Account }) {
             </li>
           ))}
         </ul>
-        {account.role === 'admin' && (
+        {admin && (
           <div className="mt-3 border-t border-line pt-3">
             <div role="group" aria-labelledby="rail-admin">
               <div id="rail-admin" className="flex flex-col items-center gap-0.5 pb-1 text-[10px] font-bold tracking-wider text-muted uppercase">
