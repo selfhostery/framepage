@@ -2,6 +2,8 @@ package io.github.selfhostery.framepage.ui.shell
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -35,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
@@ -63,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -71,6 +75,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.github.selfhostery.framepage.BuildConfig
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.ServerAddress
@@ -300,29 +305,29 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         nav, startDestination = HomeRoute, modifier = modifier,
         enterTransition = { if (isTabSwitch()) fadeIn(tween(TAB_FADE_MS)) else slideInHorizontally(tween(SLIDE_MS)) { it } },
         exitTransition = { if (isTabSwitch()) fadeOut(tween(TAB_FADE_MS)) else slideOutHorizontally(tween(SLIDE_MS)) { -it / PARALLAX } },
-        popEnterTransition = { if (isTabSwitch()) fadeIn(tween(TAB_FADE_MS)) else slideInHorizontally(tween(SLIDE_MS)) { -it / PARALLAX } },
-        popExitTransition = { if (isTabSwitch()) fadeOut(tween(TAB_FADE_MS)) else slideOutHorizontally(tween(SLIDE_MS)) { it } },
+        popEnterTransition = { if (isTabSwitch()) fadeIn(tween(TAB_FADE_MS)) else if (!BuildConfig.PREDICTIVE_BACK) EnterTransition.None else slideInHorizontally(tween(SLIDE_MS)) { -it / PARALLAX } },
+        popExitTransition = { if (isTabSwitch()) fadeOut(tween(TAB_FADE_MS)) else if (!BuildConfig.PREDICTIVE_BACK) ExitTransition.None else slideOutHorizontally(tween(SLIDE_MS)) { it } },
         // The back gesture moves the pages like a plain back does: no shrinking, no fading.
         predictivePopEnterTransition = { slideInHorizontally(tween(SLIDE_MS)) { -it / PARALLAX } },
         predictivePopExitTransition = { slideOutHorizontally(tween(SLIDE_MS)) { it } },
     ) {
-        composable<HomeRoute> {
+        page<HomeRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
                 HomeViewModel(container.api, container.session, container.network, container.language, container.libraryChanges, container.episodeMarks, container.messages)
             }
             HomeScreen(vm)
         }
-        composable<LibraryRoute> { LibraryScreen() }
-        composable<SearchRoute> {
+        page<LibraryRoute> { LibraryScreen() }
+        page<SearchRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
                 SearchViewModel(container.api, container.session, container.network, container.language, container.messages, container.libraryChanges)
             }
             SearchScreen(vm)
         }
-        composable<SettingsRoute> { SettingsScreen() }
-        composable<MovieRoute> { entry ->
+        page<SettingsRoute> { SettingsScreen() }
+        page<MovieRoute> { entry ->
             val route = entry.toRoute<MovieRoute>()
             val container = LocalAppContainer.current
             val vm = viewModel {
@@ -333,7 +338,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             MovieScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
         }
-        composable<SeriesRoute> { entry ->
+        page<SeriesRoute> { entry ->
             val route = entry.toRoute<SeriesRoute>()
             val container = LocalAppContainer.current
             val vm = viewModel {
@@ -344,7 +349,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             SeriesScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
         }
-        composable<SeasonRoute> { entry ->
+        page<SeasonRoute> { entry ->
             val route = entry.toRoute<SeasonRoute>()
             val container = LocalAppContainer.current
             val vm = viewModel {
@@ -355,7 +360,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             SeasonScreen(vm, onBack = { nav.popBackStack() })
         }
-        composable<SyncRoute> {
+        page<SyncRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
                 SyncViewModel(container.api, container.session, container.network, container.language, container.messages, container.libraryChanges, container.bell)
@@ -363,6 +368,11 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             SyncScreen(vm, onBack = { nav.popBackStack() })
         }
     }
+}
+
+/** A destination on an opaque, full-size surface, so that two pages sliding past each other don't show through. */
+private inline fun <reified T : Any> NavGraphBuilder.page(noinline content: @Composable (NavBackStackEntry) -> Unit) {
+    composable<T> { entry -> Surface(Modifier.fillMaxSize()) { content(entry) } }
 }
 
 /** A snackbar with two actions: the message's own (its result is the snackbar's) and a second one beside it. */
