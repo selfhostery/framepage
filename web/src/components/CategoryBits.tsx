@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Pencil, X } from 'lucide-react'
-import { useMe } from '../api/auth'
+import { useAdminView, useMe } from '../api/auth'
 import { useSetCategories } from '../api/categories'
 import { errorMessage } from '../lib/errors'
 import { CATEGORY_FILTERS, CATEGORY_HINT, CATEGORY_TEXT, CATEGORIES, labelledCategories, type Category, type CategoryFilter } from '../lib/categories'
@@ -88,7 +88,7 @@ export function CategoryLabels({ categories, className, inline }: { categories: 
 export function HeroCategories({ id, categories, categoriesManual }: { id: string; categories: Category[]; categoriesManual: boolean }) {
   const { t } = useTranslation()
   const me = useMe()
-  const admin = me.data?.role === 'admin'
+  const admin = useAdminView(me.data)
   if (!admin) return <CategoryLabels categories={categories} className="bg-amber text-brand" />
   return (
     <div className="flex flex-col gap-1.5">

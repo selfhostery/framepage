@@ -50,7 +50,7 @@ func (s *Store) AccountsPage(ctx context.Context, query string, offset, limit in
 		var r AccountRow
 		var created string
 		var last, blocked, types sql.NullString // the library types are not listed
-		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.PasswordHash, &r.Role, &r.Locale, &r.Theme, &created, &blocked,
+		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.PasswordHash, &r.Role, &r.Locale, &r.Theme, &r.AdminView, &created, &blocked,
 			&r.LibraryTypesChosen, &types, &last, &r.Titles); err != nil {
 			return nil, 0, err
 		}

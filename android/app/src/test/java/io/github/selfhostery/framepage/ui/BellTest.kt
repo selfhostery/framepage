@@ -3,6 +3,9 @@ package io.github.selfhostery.framepage.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onRoot
+import io.github.selfhostery.framepage.ui.bell.BELL_BADGE
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import io.github.selfhostery.framepage.testing.FakeFramepage
@@ -42,6 +45,28 @@ class BellTest : AppTestBase() {
     private fun tap(text: String) {
         waitForText(text)
         compose.onAllNodesWithText(text)[0].performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    @Test
+    fun aBigCountStaysWholeOnTheScreen() {
+        // 120 titles: the badge says "99+", and all of it is on the screen, also beside the administrator's view switch.
+        for (i in 1..120) fake.suggestions += FakeSuggestion(100L + i, "x$i", "library", status = "completed")
+        val admin = anna().copy(role = "admin")
+        fake.accounts[0] = admin
+        launchSignedIn(admin)
+        waitForDescription("Notifications, 120 waiting")
+        for (screen in listOf("Home", "Library", "Search")) {
+            tab(screen).performClick()
+            waitFor("the badge", 5_000) { compose.onAllNodesWithTag(BELL_BADGE, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            // Not boundsInRoot: it is clipped to the screen, so it would hide the overflow.
+            val badge = compose.onAllNodesWithTag(BELL_BADGE, useUnmergedTree = true)[0].fetchSemanticsNode()
+            val right = badge.positionInRoot.x + badge.size.width
+            val screenWidth = compose.onRoot().fetchSemanticsNode().size.width
+            assertTrue("$screen: the badge ends at $right, the screen at $screenWidth", right <= screenWidth)
+            // It ends inside the bell's own button, so a wider count grows toward the left.
+            val bell = compose.onAllNodesWithContentDescription("Notifications, 120 waiting")[0].fetchSemanticsNode()
+            assertTrue("$screen: the badge ends at $right, the bell at ${bell.positionInRoot.x + bell.size.width}", right <= bell.positionInRoot.x + bell.size.width)
+        }
     }
 
     @Test

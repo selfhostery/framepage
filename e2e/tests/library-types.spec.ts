@@ -135,8 +135,8 @@ test('series turned off leave the menu and Home but not the search, and come bac
   // The menu and Home have no series now.
   await expect(sidebar(page).getByRole('link', { name: 'TV Series' })).toHaveCount(0)
   await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toBeVisible()
-  // Manga and Books stay as they were: "Soon".
-  await expect(sidebar(page).getByRole('button', { name: 'Manga Soon' })).toBeDisabled()
+  // Manga and Books are never in the menu (no library holds them yet).
+  await expect(sidebar(page).getByRole('group', { name: 'Library' }).getByRole('button', { name: 'Manga Soon' })).toHaveCount(0)
   await sidebar(page).getByRole('link', { name: 'Home' }).click()
   await expect(watching.getByRole('list', { name: 'Movies' })).toContainText('Interstellar')
   await expect(watching.getByRole('list', { name: 'TV Series' })).toHaveCount(0)

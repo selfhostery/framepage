@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
-import { hasLibraryType, type Account } from '../api/auth'
+import { hasLibraryType, useAdminView, type Account } from '../api/auth'
 import { cn } from '@/lib/utils'
 import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { activeNavClass } from '../lib/navStyles'
@@ -109,8 +109,8 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
           </ul>
         </li>
         <li>
-          <NavItem to="/accounts" icon={UserCog} active={path === '/accounts'} touch={touch} onNavigate={onNavigate}>
-            {t('nav.accounts')}
+          <NavItem to="/users" icon={UserCog} active={path === '/users'} touch={touch} onNavigate={onNavigate}>
+            {t('nav.users')}
           </NavItem>
         </li>
         <li>
@@ -123,7 +123,7 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
   )
 }
 
-/** The library's types that are not built yet. */
+/** The types of titles that are not built yet: only the administrator's catalog lists them, as "Soon" (a library can't hold them). */
 const SOON = [
   ['nav.manga', BookOpen],
   ['nav.books', Book],
@@ -133,6 +133,7 @@ const SOON = [
 export function NavMenu({ account, touch = false, onNavigate }: { account: Account; touch?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
+  const admin = useAdminView(account)
   return (
     <nav aria-label={t('nav.label')} className="px-3 pb-3">
       <ul className="mb-4">
@@ -145,7 +146,7 @@ export function NavMenu({ account, touch = false, onNavigate }: { account: Accou
       <div role="group" aria-labelledby="nav-library">
         <GroupTitle id="nav-library">{t('nav.library')}</GroupTitle>
         <ul className="space-y-0.5">
-          {/* A type the user turned off (Settings → Library) has no item. */}
+          {/* A type that is not in the library (turned off in Settings → Library, or not built yet) has no item. */}
           {hasLibraryType(account, 'movie') && (
             <li>
               <NavItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
@@ -160,16 +161,9 @@ export function NavMenu({ account, touch = false, onNavigate }: { account: Accou
               </NavItem>
             </li>
           )}
-          {SOON.map(([key, icon]) => (
-            <li key={key}>
-              <SoonItem icon={icon} touch={touch}>
-                {t(key)}
-              </SoonItem>
-            </li>
-          ))}
         </ul>
       </div>
-      {account.role === 'admin' && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
+      {admin && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
     </nav>
   )
 }
@@ -225,10 +219,7 @@ function RailItem({ to, icon: I, active, label, children }: { to: string; icon: 
 export function Rail({ account }: { account: Account }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
-  const soon = [
-    ['nav.manga', BookOpen],
-    ['nav.books', Book],
-  ] as const
+  const admin = useAdminView(account)
   return (
     <aside className="sticky top-0 z-30 hidden h-dvh w-19 shrink-0 flex-col items-center border-r border-line bg-surface min-[600px]:flex lg:hidden">
       <div className="py-3">
@@ -255,22 +246,8 @@ export function Rail({ account }: { account: Account }) {
               </RailItem>
             </li>
           )}
-          {soon.map(([key, I]) => (
-            <li key={key}>
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                aria-label={t(key)}
-                className="flex min-h-11 w-full cursor-default flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold text-muted opacity-60 [&_svg]:size-5"
-              >
-                <I strokeWidth={1.75} aria-hidden="true" />
-                <RailLabel>{t(key)}</RailLabel>
-              </button>
-            </li>
-          ))}
         </ul>
-        {account.role === 'admin' && (
+        {admin && (
           <div className="mt-3 border-t border-line pt-3">
             <div role="group" aria-labelledby="rail-admin">
               <div id="rail-admin" className="flex flex-col items-center gap-0.5 pb-1 text-[10px] font-bold tracking-wider text-muted uppercase">
@@ -297,8 +274,8 @@ export function Rail({ account }: { account: Account }) {
             </div>
             <ul className="mt-3 border-t border-line pt-3">
               <li>
-                <RailItem to="/accounts" icon={UserCog} active={path === '/accounts'} label={t('nav.accounts')}>
-                  {t('nav.accountsShort')}
+                <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
+                  {t('nav.usersShort')}
                 </RailItem>
               </li>
               <li>

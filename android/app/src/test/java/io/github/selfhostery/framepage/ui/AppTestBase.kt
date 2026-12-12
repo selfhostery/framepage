@@ -91,6 +91,7 @@ abstract class AppTestBase {
             session.setServer(fake.url)
             val me = io.github.selfhostery.framepage.data.api.Account(
                 account.id, account.email, account.name, account.role, account.libraryTypes, account.libraryTypesChosen,
+                io.github.selfhostery.framepage.data.api.AccountPreferences(account.role == "admin" && account.adminView),
             )
             session.signedIn(fake.url, fake.sessionFor(account), me, account.email)
         }

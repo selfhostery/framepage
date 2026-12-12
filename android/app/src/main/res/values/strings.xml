@@ -60,7 +60,6 @@
     <string name="nav_books">Books</string>
     <string name="nav_soon">Soon</string>
     <string name="nav_settings">Settings</string>
-    <string name="soon_message">%1$s is coming later.</string>
     <string name="library_switch">%1$s, switch the library section</string>
 
     <!-- Errors -->
@@ -241,7 +240,7 @@
     <string name="settings_api">API &amp; MCP</string>
     <string name="settings_api_sub">Access tokens for AI assistants</string>
     <string name="settings_admin">Administration</string>
-    <string name="settings_admin_sub">Accounts, catalog, server settings</string>
+    <string name="settings_admin_sub">Users, catalog, server settings</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_sub">From %1$s on this phone</string>
     <string name="sign_out_title">Sign out?</string>
@@ -377,6 +376,10 @@
     <string name="library_types_turn_on_series">Turn series on</string>
     <!-- The bell and the sync screen -->
     <string name="loading">Loading…</string>
+    <string name="admin_view">Admin view</string>
+    <string name="admin_view_on">On: the administration is shown</string>
+    <string name="admin_view_off">Off: you see the app as a user does</string>
+    <string name="admin_view_failed">The admin view couldn’t be switched. %1$s</string>
     <string name="bell_open">Notifications</string>
     <plurals name="bell_open_waiting">
         <item quantity="one">Notifications, %d waiting</item>

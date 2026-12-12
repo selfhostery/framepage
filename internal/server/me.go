@@ -45,6 +45,22 @@ func (o optString) ptr() *string {
 	return &v
 }
 
+// optBool is a true or false that may be left out; an explicit null is told
+// from "not sent" (refused, like optString).
+type optBool struct {
+	set, null bool
+	value     bool
+}
+
+func (o *optBool) UnmarshalJSON(b []byte) error {
+	o.set = true
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		o.null = true
+		return nil
+	}
+	return json.Unmarshal(b, &o.value)
+}
+
 // optStrings is a list of strings that may be left out; an explicit null is
 // told from "not sent" (refused, like optString).
 type optStrings struct {
@@ -104,11 +120,14 @@ type updateMeRequest struct {
 	DisplayName optString `json:"displayName"`
 	Locale      optString `json:"locale"`
 	Theme       optString `json:"theme"`
+	// AdminView: whether an administrator's clients show the administration;
+	// only for administrators.
+	AdminView optBool `json:"adminView"`
 	// LibraryTypes replace the user's library types and mark the choice made.
 	LibraryTypes optStrings `json:"libraryTypes"`
 }
 
-// PATCH /api/me {displayName?, locale?, theme?, libraryTypes?} → 200 user.
+// PATCH /api/me {displayName?, locale?, theme?, adminView?, libraryTypes?} → 200 user.
 // Only the fields sent are changed.
 func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
@@ -134,13 +153,24 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	if th := req.Theme.ptr(); th != nil && !slices.Contains(supportedThemes, *th) {
 		p.add("theme", problemInvalid)
 	}
+	var adminView *bool
+	switch {
+	case !req.AdminView.set:
+	case req.AdminView.null:
+		p.add("adminView", problemInvalid)
+	case u.Role != store.RoleAdmin:
+		// Only an administrator has an administration to show or hide.
+		p.add("adminView", problemNotAllowed)
+	default:
+		adminView = &req.AdminView.value
+	}
 	var types []string
 	if req.LibraryTypes.set {
 		var problem string
 		types, problem = checkLibraryTypes(req.LibraryTypes)
 		p.add("libraryTypes", problem)
 	}
-	if !req.DisplayName.set && !req.Locale.set && !req.Theme.set && !req.LibraryTypes.set {
+	if !req.DisplayName.set && !req.Locale.set && !req.Theme.set && !req.AdminView.set && !req.LibraryTypes.set {
 		p.add("body", problemRequired)
 	}
 	if len(p) > 0 {
@@ -148,7 +178,7 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := s.Store.UpdateProfile(r.Context(), u.ID, store.Profile{
-		DisplayName: name, Locale: req.Locale.ptr(), Theme: req.Theme.ptr(), LibraryTypes: types,
+		DisplayName: name, Locale: req.Locale.ptr(), Theme: req.Theme.ptr(), AdminView: adminView, LibraryTypes: types,
 	})
 	if err != nil {
 		s.internalError(w, r, err)
