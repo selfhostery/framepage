@@ -237,7 +237,7 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 	}
 	token, err := s.Secrets.Open(a.TokenSealed)
 	if err != nil {
-		log.Warn("media sync: a stored Plex token can't be read (was data/secret.key replaced?)", "account_id", a.ID)
+		log.Warn("media sync: a stored Plex token can't be read (was data/secret.key replaced?)", "media_server_account_id", a.ID)
 		return
 	}
 	tv, info, err := s.plexTV(ctx)
@@ -250,21 +250,21 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 	}
 	switch err := s.readServers(ctx, tv, info, a.ID, token, a.TokenSealed); {
 	case errors.Is(err, ErrTokenInvalid):
-		log.Info("media sync: plex.tv refused an account's sign-in", "account_id", a.ID)
+		log.Info("media sync: plex.tv refused an account's sign-in", "media_server_account_id", a.ID)
 		return
 	case err != nil && ctx.Err() != nil:
 		return
 	case err != nil && a.FirstRead:
 		// Nothing is stored yet to read instead: the first read waits for the next sync.
-		log.Warn("media sync: reading a new account's servers failed; tried again next sync", "account_id", a.ID, "err", err)
+		log.Warn("media sync: reading a new account's servers failed; tried again next sync", "media_server_account_id", a.ID, "err", err)
 		return
 	case err != nil:
 		// The servers are read as they were last stored.
-		log.Warn("media sync: reading the account's servers failed", "account_id", a.ID, "err", err)
+		log.Warn("media sync: reading the account's servers failed", "media_server_account_id", a.ID, "err", err)
 	}
 	targets, err := s.Store.MediaScanTargets(ctx, a.ID)
 	if err != nil {
-		log.Error("media sync: the libraries to read", "account_id", a.ID, "err", err)
+		log.Error("media sync: the libraries to read", "media_server_account_id", a.ID, "err", err)
 		return
 	}
 	var progress *FirstReadProgress
@@ -301,7 +301,7 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		}
 		if code != "" {
 			failed[t.ServerID] = true
-			log.Info("media sync: a server can't be read", "server_id", t.ServerID, "account_id", a.ID, "problem", code)
+			log.Info("media sync: a server can't be read", "server_id", t.ServerID, "media_server_account_id", a.ID, "problem", code)
 			if err := s.Store.SetMediaAccessError(ctx, t.ServerID, a.ID, t.TokenSealed, code, s.now()); err != nil && ctx.Err() == nil {
 				log.Error("media sync: marking a server", "server_id", t.ServerID, "err", err)
 			}
@@ -332,7 +332,7 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		}
 	}
 	if err := s.Store.MediaSyncedAccount(ctx, a.ID, a.TokenSealed, s.now()); err != nil && ctx.Err() == nil {
-		log.Error("media sync: marking the account synced", "account_id", a.ID, "err", err)
+		log.Error("media sync: marking the account synced", "media_server_account_id", a.ID, "err", err)
 	}
 }
 
@@ -452,17 +452,17 @@ func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store
 			return
 		}
 		if !complete {
-			log.Warn("media sync: some titles failed; the first read goes on at the next sync", "account_id", a.ID)
+			log.Warn("media sync: some titles failed; the first read goes on at the next sync", "media_server_account_id", a.ID)
 			return
 		}
 	}
 	switch ready, err := s.Store.FinishFirstRead(ctx, a.ID, s.now()); {
 	case err != nil:
 		if ctx.Err() == nil {
-			log.Error("media sync: ending the first read", "account_id", a.ID, "err", err)
+			log.Error("media sync: ending the first read", "media_server_account_id", a.ID, "err", err)
 		}
 	case ready:
-		log.Info("media sync: the first read is done; the suggestions are ready", "account_id", a.ID)
+		log.Info("media sync: the first read is done; the suggestions are ready", "media_server_account_id", a.ID)
 	}
 }
 

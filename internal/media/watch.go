@@ -92,7 +92,7 @@ func (s *Service) pollAccount(ctx context.Context, log *slog.Logger, a store.Med
 	targets, err := s.Store.MediaPollTargets(ctx, a.ID, polledBefore)
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Error("media poll: the servers", "account_id", a.ID, "err", err)
+			log.Error("media poll: the servers", "media_server_account_id", a.ID, "err", err)
 		}
 		return
 	}
@@ -120,12 +120,12 @@ func (s *Service) pollAccount(ctx context.Context, log *slog.Logger, a store.Med
 			return
 		}
 		if err != nil {
-			log.Error("media poll: storing what was read", "server_id", t.ServerID, "account_id", a.ID, "err", err)
+			log.Error("media poll: storing what was read", "server_id", t.ServerID, "media_server_account_id", a.ID, "err", err)
 			continue
 		}
 		if code == "token_refused" {
 			// The account may not read the server any more: as for a scan.
-			log.Info("media poll: a server refused the token", "server_id", t.ServerID, "account_id", a.ID)
+			log.Info("media poll: a server refused the token", "server_id", t.ServerID, "media_server_account_id", a.ID)
 			if err := s.Store.SetMediaAccessError(ctx, t.ServerID, a.ID, t.TokenSealed, code, s.now()); err != nil && ctx.Err() == nil {
 				log.Error("media poll: marking a server", "server_id", t.ServerID, "err", err)
 			}
@@ -134,7 +134,7 @@ func (s *Service) pollAccount(ctx context.Context, log *slog.Logger, a store.Med
 		if code != "" {
 			// Not marked: a server that is down for a moment would lose its
 			// labels until the hourly read; the next poll tries again.
-			log.Info("media poll: a server can't be read", "server_id", t.ServerID, "account_id", a.ID, "problem", code)
+			log.Info("media poll: a server can't be read", "server_id", t.ServerID, "media_server_account_id", a.ID, "problem", code)
 		}
 	}
 }

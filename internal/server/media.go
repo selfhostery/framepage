@@ -226,7 +226,7 @@ func (s *server) handleCheckPlexPIN(w http.ResponseWriter, r *http.Request) {
 
 // linked logs a new connection.
 func (s *server) linked(accountID, mediaServerAccountID int64) {
-	s.Logger.Info("plex account connected", "account_id", accountID, "account_id", mediaServerAccountID)
+	s.Logger.Info("plex account connected", "account_id", accountID, "media_server_account_id", mediaServerAccountID)
 }
 
 // POST /api/me/media/plex/pin/{id}/profile {profileId, pin} → {state:
@@ -306,7 +306,7 @@ func (s *server) handleDeleteMediaServerAccount(w http.ResponseWriter, r *http.R
 		s.mediaError(w, r, err)
 		return
 	}
-	s.Logger.Info("media server account disconnected", "account_id", u.ID, "account_id", id)
+	s.Logger.Info("media server account disconnected", "account_id", u.ID, "media_server_account_id", id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
