@@ -1,6 +1,6 @@
 # Framepage
 
-A self-hosted tracker of what you watch and read: each user keeps a private list of titles (movies, series, manga and books) with their own statuses and ratings and links their media servers if they wish
+A self-hosted tracker of what you watch and read: each user keeps a private library of titles (movies, series, manga and books) with their own statuses and ratings and links their media servers if they wish
 
 ## Language
 
