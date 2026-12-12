@@ -64,7 +64,7 @@ data class HomeState(
 /**
  * Home: Continue watching, the movies and the series with the status Watching,
  * the user's last action first (`sort=activity`). Each type's list loads and
- * shows on its own; only the types the user tracks are asked. It follows
+ * shows on its own; only the types in the user's library are asked. It follows
  * changes made elsewhere (a title's page, Search, a tick here).
  */
 class HomeViewModel(
@@ -88,9 +88,9 @@ class HomeViewModel(
 
     init {
         load()
-        // After signing in again, and when the tracked types change (Settings, the website), Home is loaded anew.
+        // After signing in again, and when the library types change (Settings, the website), Home is loaded anew.
         viewModelScope.launch {
-            session.state.map { it.generation to it.user?.trackedTypes }.distinctUntilChanged().drop(1).collect { load() }
+            session.state.map { it.generation to it.user?.libraryTypes }.distinctUntilChanged().drop(1).collect { load() }
         }
         viewModelScope.launch { libraryChanges.changes.collect { load(quiet = true) } }
     }
@@ -129,18 +129,18 @@ class HomeViewModel(
         seriesJob?.cancel()
         _state.update { s ->
             s.copy(
-                movies = if (!user.tracks("movie")) null else s.movies?.takeIf { quiet } ?: HomeBlock(),
-                series = if (!user.tracks("series")) null else s.series?.takeIf { quiet } ?: HomeBlock(),
+                movies = if (!user.holds("movie")) null else s.movies?.takeIf { quiet } ?: HomeBlock(),
+                series = if (!user.holds("series")) null else s.series?.takeIf { quiet } ?: HomeBlock(),
             )
         }
-        moviesJob = if (user.tracks("movie")) {
+        moviesJob = if (user.holds("movie")) {
             loadBlock(server, { s -> s.movies }, { s, b -> s.copy(movies = b) }) {
                 server.movies(status = "watching", category = "all", onServer = "any", sort = "activity", lang = lang)
             }
         } else {
             null
         }
-        seriesJob = if (user.tracks("series")) {
+        seriesJob = if (user.holds("series")) {
             loadBlock(server, { s -> s.series }, { s, b -> s.copy(series = b) }) {
                 server.seriesList(status = "watching", category = "all", onServer = "any", sort = "activity", lang = lang)
             }

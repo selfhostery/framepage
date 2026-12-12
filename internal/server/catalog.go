@@ -52,20 +52,13 @@ type tmdbResultJSON struct {
 }
 
 // searchType reads ?type= of a search: all (also when missing), movie or
-// series; false (and a 422 written) for anything else, and not_allowed for
-// a type the user doesn't track. "all" is every type the user tracks.
-func searchType(w http.ResponseWriter, r *http.Request, u store.User) (string, bool) {
+// series; false (and a 422 written) for anything else. A search is of the
+// catalog, so the user's library types don't narrow it.
+func searchType(w http.ResponseWriter, r *http.Request) (string, bool) {
 	switch typ := r.URL.Query().Get("type"); typ {
 	case "", "all":
-		if len(u.TrackedTypes) == 1 {
-			return u.TrackedTypes[0], true
-		}
 		return catalog.SearchAll, true
 	case catalog.SearchMovies, catalog.SearchSeries:
-		if !u.Tracks(typ) {
-			writeValidation(w, problems{"type": problemNotAllowed})
-			return "", false
-		}
 		return typ, true
 	default:
 		writeValidation(w, problems{"type": problemInvalid})
@@ -437,7 +430,7 @@ func (s *server) writeTMDBError(w http.ResponseWriter, err error) bool {
 // from the shared catalog; the user's own titles come first and carry their status.
 func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	typ, ok := searchType(w, r, u)
+	typ, ok := searchType(w, r)
 	if !ok {
 		return
 	}
@@ -462,7 +455,7 @@ func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 // Every result carries its public id, in the catalog or not (and status if in the library).
 func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
-	typ, ok := searchType(w, r, u)
+	typ, ok := searchType(w, r)
 	if !ok {
 		return
 	}
@@ -576,7 +569,7 @@ func (s *server) handleAddToLibrary(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	if !trackedOr422(w, u, req.ID) {
+	if !libraryTypeOr422(w, u, req.ID) {
 		return
 	}
 	e, t, created, err := s.movies.Add(r.Context(), u.ID, req.ID, req.Status)
@@ -638,7 +631,7 @@ func (s *server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	if opts.Type != store.TitleTypeMovie && opts.Type != store.TitleTypeSeries {
 		p.add("type", problemInvalid)
-	} else if !u.Tracks(opts.Type) {
+	} else if !u.HasLibraryType(opts.Type) {
 		// A type the user turned off: its library is kept, but not shown.
 		p.add("type", problemNotAllowed)
 	} else if opts.Status != "" && opts.Status != catalog.StatusAll && !slices.Contains(catalog.StatusesFor(opts.Type), opts.Status) {

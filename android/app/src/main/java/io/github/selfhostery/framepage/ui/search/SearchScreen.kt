@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,16 +88,8 @@ fun SearchScreen(vm: SearchViewModel) {
         if (item.isSeries) shell.openSeries(item.id, item.title, fromTmdb) else shell.openMovie(item.id, item.title, fromTmdb)
     }
 
-    // With one tracked type there is no choice of type, and the texts name that type.
-    val only = session.user?.onlyType
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        val searchLabel = stringResource(
-            when (only) {
-                "movie" -> R.string.search_label_movies
-                "series" -> R.string.search_label_series
-                else -> R.string.search_label
-            },
-        )
+        val searchLabel = stringResource(R.string.search_label)
         TopRow {
             TextField(
                 value = query,
@@ -106,17 +97,7 @@ fun SearchScreen(vm: SearchViewModel) {
                     query = it
                     vm.setQuery(it)
                 },
-                placeholder = {
-                    Text(
-                        stringResource(
-                            when (only) {
-                                "movie" -> R.string.search_hint_movies
-                                "series" -> R.string.search_hint_series
-                                else -> R.string.search_hint
-                            },
-                        ),
-                    )
-                },
+                placeholder = { Text(stringResource(R.string.search_hint)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
@@ -141,24 +122,20 @@ fun SearchScreen(vm: SearchViewModel) {
                     .semantics { contentDescription = searchLabel },
             )
         }
-        if (only == null) {
-            val typeLabel = stringResource(R.string.search_type)
-            SingleChoiceSegmentedButtonRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = typeLabel },
-            ) {
-                TYPES.forEachIndexed { i, (type, label) ->
-                    SegmentedButton(
-                        selected = state.type == type,
-                        onClick = { vm.setType(type) },
-                        shape = SegmentedButtonDefaults.itemShape(i, TYPES.size),
-                    ) { Text(stringResource(label)) }
-                }
+        val typeLabel = stringResource(R.string.search_type)
+        SingleChoiceSegmentedButtonRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = typeLabel },
+        ) {
+            TYPES.forEachIndexed { i, (type, label) ->
+                SegmentedButton(
+                    selected = state.type == type,
+                    onClick = { vm.setType(type) },
+                    shape = SegmentedButtonDefaults.itemShape(i, TYPES.size),
+                ) { Text(stringResource(label)) }
             }
-        } else {
-            Spacer(Modifier.height(8.dp))
         }
         Box(Modifier.fillMaxSize()) {
-            Results(state, session.user?.isAdmin == true, only, session.server?.let(ServerAddress::display).orEmpty(), vm, open) { addFor = it }
+            Results(state, session.user?.isAdmin == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open) { addFor = it }
         }
     }
 
@@ -178,8 +155,6 @@ fun SearchScreen(vm: SearchViewModel) {
 private fun Results(
     state: SearchState,
     admin: Boolean,
-    /** The one type the user tracks, or null. */
-    only: String?,
     server: String,
     vm: SearchViewModel,
     open: (SearchItem, Boolean) -> Unit,
@@ -190,13 +165,7 @@ private fun Results(
     when {
         state.query.isBlank() -> MessageState(
             icon = Icons.Filled.Search,
-            title = stringResource(
-                when (only) {
-                    "movie" -> R.string.search_label_movies
-                    "series" -> R.string.search_label_series
-                    else -> R.string.search_start_title
-                },
-            ),
+            title = stringResource(R.string.search_start_title),
             text = stringResource(R.string.search_start_text),
         )
         state.failure != null -> ErrorState(state.failure, server, onRetry = vm::retry)
@@ -234,13 +203,7 @@ private fun Results(
                 }
             }
             if (state.noKey && admin && !state.tmdbPending) {
-                item(key = "no-key") { Banner(Icons.Outlined.Info, stringResource(
-                            when (only) {
-                                "movie" -> R.string.search_no_key_admin_movies
-                                "series" -> R.string.search_no_key_admin_series
-                                else -> R.string.search_no_key_admin
-                            },
-                        ), error = false, modifier = Modifier.padding(16.dp)) }
+                item(key = "no-key") { Banner(Icons.Outlined.Info, stringResource(R.string.search_no_key_admin), error = false, modifier = Modifier.padding(16.dp)) }
             }
             item(key = "end") { Spacer(Modifier.size(24.dp)) }
         }

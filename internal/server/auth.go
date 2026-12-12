@@ -21,12 +21,12 @@ type userJSON struct {
 	Role        string `json:"role"`
 	// Preferences follow the account to every device.
 	Preferences preferencesJSON `json:"preferences"`
-	// TrackedTypes are the types of titles the user tracks (never empty);
-	// clients hide the others everywhere.
-	TrackedTypes []string `json:"trackedTypes"`
-	// TrackedTypesChosen is false until the user has answered "What do you
-	// want to track?" (clients ask it before anything else).
-	TrackedTypesChosen bool `json:"trackedTypesChosen"`
+	// LibraryTypes are the types of titles the user's library holds (never
+	// empty); clients hide the user's own lists and suggestions of the others.
+	LibraryTypes []string `json:"libraryTypes"`
+	// LibraryTypesChosen is false until the user has answered "What will your
+	// library hold?" (clients ask it before anything else).
+	LibraryTypesChosen bool `json:"libraryTypesChosen"`
 }
 
 // preferencesJSON: Locale is nil until the user chooses a language (clients
@@ -40,7 +40,7 @@ func toUserJSON(u store.User) userJSON {
 	return userJSON{
 		ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, Role: string(u.Role),
 		Preferences:  preferencesJSON{Locale: u.Locale, Theme: u.Theme},
-		TrackedTypes: nonNil(u.TrackedTypes), TrackedTypesChosen: u.TrackedTypesChosen,
+		LibraryTypes: nonNil(u.LibraryTypes), LibraryTypesChosen: u.LibraryTypesChosen,
 	}
 }
 

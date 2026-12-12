@@ -50,19 +50,19 @@ type User struct {
 	CreatedAt time.Time
 	// BlockedAt is when the administrator blocked the account; nil = not blocked.
 	BlockedAt *time.Time
-	// TrackedTypes are the types of titles the user tracks, in TitleTypes'
+	// LibraryTypes are the types of titles the user's library holds, in TitleTypes'
 	// order; never empty. A type not in it is turned off for the user.
-	TrackedTypes []string
-	// TrackedTypesChosen: the user has answered "What do you want to track?".
-	TrackedTypesChosen bool
+	LibraryTypes []string
+	// LibraryTypesChosen: the user has answered "What will your library hold?".
+	LibraryTypesChosen bool
 }
 
-// TitleTypes are the types of titles a user can track today, in their order.
-// A type added later starts turned off for every account (see 0031).
+// TitleTypes are the types of titles a library can hold today, in their order.
+// A type added later starts turned off for every account (see 0031 and 0035).
 var TitleTypes = []string{TitleTypeMovie, TitleTypeSeries}
 
-// Tracks reports whether the user tracks titles of the type.
-func (u User) Tracks(typ string) bool { return slices.Contains(u.TrackedTypes, typ) }
+// HasLibraryType reports whether the user's library holds titles of the type.
+func (u User) HasLibraryType(typ string) bool { return slices.Contains(u.LibraryTypes, typ) }
 
 const timeFormat = "2006-01-02T15:04:05.000Z07:00"
 
@@ -73,14 +73,14 @@ func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
 
 const userColumns = `u.id, u.email, u.display_name, u.password_hash, u.role, u.locale, u.theme, u.created_at, u.blocked_at,
-	u.tracked_types_chosen, (SELECT group_concat(tt.type) FROM user_tracked_types tt WHERE tt.user_id = u.id)`
+	u.library_types_chosen, (SELECT group_concat(lt.type) FROM user_library_types lt WHERE lt.user_id = u.id)`
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var created string
-	var blocked, tracked sql.NullString
+	var blocked, types sql.NullString
 	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Locale, &u.Theme, &created, &blocked,
-		&u.TrackedTypesChosen, &tracked); err != nil {
+		&u.LibraryTypesChosen, &types); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return User{}, ErrNotFound
 		}
@@ -98,10 +98,10 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 		}
 		u.BlockedAt = &b
 	}
-	have := strings.Split(tracked.String, ",")
+	have := strings.Split(types.String, ",")
 	for _, typ := range TitleTypes {
 		if slices.Contains(have, typ) {
-			u.TrackedTypes = append(u.TrackedTypes, typ)
+			u.LibraryTypes = append(u.LibraryTypes, typ)
 		}
 	}
 	return u, nil
@@ -206,16 +206,16 @@ type Profile struct {
 	DisplayName *string
 	Locale      *string
 	Theme       *string
-	// TrackedTypes, when not nil, become the user's tracked types (at least
+	// LibraryTypes, when not nil, become the user's library types (at least
 	// one, each of TitleTypes), and mark the choice made.
-	TrackedTypes []string
+	LibraryTypes []string
 }
 
 // UpdateProfile saves the given fields in one transaction and returns the
 // updated account.
 func (s *Store) UpdateProfile(ctx context.Context, userID int64, p Profile) (User, error) {
-	if p.TrackedTypes != nil && len(p.TrackedTypes) == 0 {
-		return User{}, errors.New("store: a user tracks at least one type")
+	if p.LibraryTypes != nil && len(p.LibraryTypes) == 0 {
+		return User{}, errors.New("store: a library holds at least one type")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -228,21 +228,21 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p Profile) (Use
 			display_name = COALESCE(?, display_name),
 			locale = COALESCE(?, locale),
 			theme = COALESCE(?, theme),
-			tracked_types_chosen = MAX(tracked_types_chosen, ?)
+			library_types_chosen = MAX(library_types_chosen, ?)
 		WHERE id = ?`,
-		p.DisplayName, p.Locale, p.Theme, p.TrackedTypes != nil, userID)
+		p.DisplayName, p.Locale, p.Theme, p.LibraryTypes != nil, userID)
 	if err != nil {
 		return User{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return User{}, ErrNotFound
 	}
-	if p.TrackedTypes != nil {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM user_tracked_types WHERE user_id = ?`, userID); err != nil {
+	if p.LibraryTypes != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM user_library_types WHERE user_id = ?`, userID); err != nil {
 			return User{}, err
 		}
-		for _, typ := range p.TrackedTypes {
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_tracked_types (user_id, type) VALUES (?, ?)`, userID, typ); err != nil {
+		for _, typ := range p.LibraryTypes {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_library_types (user_id, type) VALUES (?, ?)`, userID, typ); err != nil {
 				return User{}, err
 			}
 		}

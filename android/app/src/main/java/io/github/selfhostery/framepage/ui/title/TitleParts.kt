@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -59,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,6 +78,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.ui.librarytypes.AddWithTypeViewModel
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.EpisodeRef
 import io.github.selfhostery.framepage.data.api.LibraryEntry
@@ -642,39 +645,45 @@ fun AddedOn(entry: LibraryEntry, locale: Locale) {
     }
 }
 
-/** Whether the user tracks [type] (`movie`, `series`); a title of a type turned off has no Mine. */
+/** Whether the user's library holds [type] (`movie`, `series`); a title of a type turned off has no Mine, only "Add to library". */
 @Composable
-fun tracksType(type: String): Boolean {
+fun libraryHoldsType(type: String): Boolean {
     val session by LocalAppContainer.current.session.state.collectAsStateWithLifecycle()
-    return session.user?.tracks(type) != false
+    return session.user?.holds(type) != false
 }
 
 /**
- * In place of Mine on a title of a type the user turned off: "You don't track
- * series." and the way to Settings → Tracking on the website.
+ * In place of Mine on a title of a type the user's library doesn't hold: the
+ * ordinary "Add to library" button; after the question it turns the type on
+ * and adds the title (an entry kept from before, [kept], is simply shown again).
  */
 @Composable
-fun NotTracked(type: String) {
+fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?) {
     val container = LocalAppContainer.current
-    val context = LocalContext.current
-    val session by container.session.state.collectAsStateWithLifecycle()
-    Column(
-        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Text(
-            stringResource(if (type == "movie") R.string.tracking_not_tracked_movies else R.string.tracking_not_tracked_series),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 8.dp),
+    val vm: AddWithTypeViewModel = viewModel(key = "add-with-type-$id") {
+        AddWithTypeViewModel(
+            id, type, container.api, container.session, container.network, container.language,
+            container.messages, container.libraryChanges,
         )
-        TextButton(
-            onClick = { session.server?.let { container.browser.open(context, it.resolve("settings/tracking").toString()) } },
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            Text(stringResource(R.string.tracking_turn_on))
-            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.opens_in_browser), Modifier.padding(start = 6.dp).size(18.dp))
-        }
+    }
+    val state by vm.state.collectAsStateWithLifecycle()
+    MineFrame {
+        PrimaryButton(
+            stringResource(if (state.busy) R.string.adding else R.string.add_to_library),
+            onClick = vm::ask,
+            busy = state.busy,
+            icon = Icons.Filled.Add,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (state.asking) {
+        val movie = type == "movie"
+        AlertDialog(
+            onDismissRequest = vm::cancel,
+            title = { Text(stringResource(if (movie) R.string.library_types_add_movies_title else R.string.library_types_add_series_title)) },
+            text = { Text(stringResource(if (movie) R.string.library_types_add_movies_text else R.string.library_types_add_series_text, name)) },
+            confirmButton = { TextButton(onClick = { vm.confirm(name, kept) }) { Text(stringResource(R.string.library_types_add_confirm)) } },
+            dismissButton = { TextButton(onClick = vm::cancel) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

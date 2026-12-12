@@ -63,7 +63,7 @@ Six tools (three for a `read`-only token). Their names are verbs about *my libra
 | `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie in my library |
 | `remove_from_library` | write | destructive | Takes a movie out of my library |
 
-**Tracked types.** The tools work with movies only. While the user has Movies turned off (Settings → **Tracking**), the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user has turned Movies off in Framepage (Settings → Tracking)…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's library as it was.
+**Library types.** The tools work with movies only. While the user's library doesn't hold movies (Movies turned off in Settings → **Library**), the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user's library in Framepage doesn't hold movies…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's library as it was.
 
 The write tools are not marked idempotent, on purpose: a client may repeat an idempotent call by itself (after a dropped connection, say), and if the library changed in between — the movie added again in the web app — a repeated removal or change would undo that.
 

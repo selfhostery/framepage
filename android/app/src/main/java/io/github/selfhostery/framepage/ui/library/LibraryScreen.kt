@@ -88,7 +88,7 @@ fun LibraryScreen() {
             }
         }
     }
-    if (picking) SectionSheet(current, movies = user?.tracks("movie") != false, series = user?.tracks("series") != false, onDismiss = { picking = false })
+    if (picking) SectionSheet(current, movies = user?.holds("movie") != false, series = user?.holds("series") != false, onDismiss = { picking = false })
 }
 
 /** The type of titles of a section, as the API names it. */
@@ -96,7 +96,7 @@ val LibrarySection.type: String get() = if (this == LibrarySection.MOVIES) "movi
 
 /** The section to show: the one chosen, or, when its type is turned off, the first one that is on. */
 fun shownSection(chosen: LibrarySection, user: User?): LibrarySection =
-    if (user == null || user.tracks(chosen.type)) chosen else LibrarySection.entries.firstOrNull { user.tracks(it.type) } ?: chosen
+    if (user == null || user.holds(chosen.type)) chosen else LibrarySection.entries.firstOrNull { user.holds(it.type) } ?: chosen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

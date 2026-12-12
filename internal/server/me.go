@@ -61,14 +61,14 @@ func (o *optStrings) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &o.value)
 }
 
-// comingTypes are the types of titles that are planned but can't be tracked
+// comingTypes are the types of titles that are planned but a library can't hold
 // yet: asking for one is not_allowed rather than invalid.
 var comingTypes = []string{"manga", "book"}
 
-// checkTrackedTypes validates the tracked types sent: at least one, each a
-// type that can be tracked today. It answers them once each, in
+// checkLibraryTypes validates the library types sent: at least one, each a
+// type a library can hold today. It answers them once each, in
 // store.TitleTypes' order, and the problem ("" when none).
-func checkTrackedTypes(o optStrings) ([]string, string) {
+func checkLibraryTypes(o optStrings) ([]string, string) {
 	if o.null {
 		return nil, problemInvalid
 	}
@@ -104,11 +104,11 @@ type updateMeRequest struct {
 	DisplayName optString `json:"displayName"`
 	Locale      optString `json:"locale"`
 	Theme       optString `json:"theme"`
-	// TrackedTypes replace the user's tracked types and mark the choice made.
-	TrackedTypes optStrings `json:"trackedTypes"`
+	// LibraryTypes replace the user's library types and mark the choice made.
+	LibraryTypes optStrings `json:"libraryTypes"`
 }
 
-// PATCH /api/me {displayName?, locale?, theme?, trackedTypes?} → 200 user.
+// PATCH /api/me {displayName?, locale?, theme?, libraryTypes?} → 200 user.
 // Only the fields sent are changed.
 func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
@@ -134,13 +134,13 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	if th := req.Theme.ptr(); th != nil && !slices.Contains(supportedThemes, *th) {
 		p.add("theme", problemInvalid)
 	}
-	var tracked []string
-	if req.TrackedTypes.set {
+	var types []string
+	if req.LibraryTypes.set {
 		var problem string
-		tracked, problem = checkTrackedTypes(req.TrackedTypes)
-		p.add("trackedTypes", problem)
+		types, problem = checkLibraryTypes(req.LibraryTypes)
+		p.add("libraryTypes", problem)
 	}
-	if !req.DisplayName.set && !req.Locale.set && !req.Theme.set && !req.TrackedTypes.set {
+	if !req.DisplayName.set && !req.Locale.set && !req.Theme.set && !req.LibraryTypes.set {
 		p.add("body", problemRequired)
 	}
 	if len(p) > 0 {
@@ -148,7 +148,7 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := s.Store.UpdateProfile(r.Context(), u.ID, store.Profile{
-		DisplayName: name, Locale: req.Locale.ptr(), Theme: req.Theme.ptr(), TrackedTypes: tracked,
+		DisplayName: name, Locale: req.Locale.ptr(), Theme: req.Theme.ptr(), LibraryTypes: types,
 	})
 	if err != nil {
 		s.internalError(w, r, err)

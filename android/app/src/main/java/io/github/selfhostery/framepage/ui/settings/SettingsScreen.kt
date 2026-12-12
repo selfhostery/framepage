@@ -68,9 +68,9 @@ import io.github.selfhostery.framepage.ui.library.SheetTitle
 import io.github.selfhostery.framepage.ui.shell.ScreenTitle
 import io.github.selfhostery.framepage.ui.shell.TopRow
 import androidx.compose.runtime.remember
-import io.github.selfhostery.framepage.ui.tracking.TrackedTypesPicker
-import io.github.selfhostery.framepage.ui.tracking.TrackingFailure
-import io.github.selfhostery.framepage.ui.tracking.trackingViewModel
+import io.github.selfhostery.framepage.ui.librarytypes.LibraryTypesPicker
+import io.github.selfhostery.framepage.ui.librarytypes.LibraryTypesFailure
+import io.github.selfhostery.framepage.ui.librarytypes.libraryTypesViewModel
 
 private enum class SettingsSheet { LANGUAGE, THEME }
 
@@ -136,14 +136,20 @@ fun SettingsScreen() {
             Item(Icons.Outlined.DarkMode, stringResource(R.string.settings_theme), themeLabel(theme)) { sheet = SettingsSheet.THEME }
         }
 
-        SectionTitle(stringResource(R.string.settings_tracking))
+        SectionTitle(stringResource(R.string.settings_library))
+        Text(
+            stringResource(R.string.settings_library_sub),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        )
         Group {
-            val tracking = trackingViewModel()
-            val trackingState by tracking.state.collectAsStateWithLifecycle()
+            val libraryTypes = libraryTypesViewModel()
+            val libraryState by libraryTypes.state.collectAsStateWithLifecycle()
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.settings_tracking_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TrackingFailure(trackingState.failure)
-                TrackedTypesPicker(trackingState.types, enabled = true, onToggle = tracking::toggle)
+                Text(stringResource(R.string.settings_library_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LibraryTypesFailure(libraryState.failure)
+                LibraryTypesPicker(libraryState.types, enabled = true, onToggle = libraryTypes::toggle)
             }
         }
 

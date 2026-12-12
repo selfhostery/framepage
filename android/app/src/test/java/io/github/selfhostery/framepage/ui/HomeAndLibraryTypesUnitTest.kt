@@ -14,7 +14,7 @@ import io.github.selfhostery.framepage.ui.home.HomeState
 import io.github.selfhostery.framepage.ui.home.HomeViewModel
 import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.shell.ShellViewModel
-import io.github.selfhostery.framepage.ui.tracking.TrackingViewModel
+import io.github.selfhostery.framepage.ui.librarytypes.LibraryTypesViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,9 +26,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Home's states, the tracked types in the ViewModels, and the account asked again. */
+/** Home's states, the library types in the ViewModels, and the account asked again. */
 @RunWith(RobolectricTestRunner::class)
-class HomeAndTrackingUnitTest {
+class HomeAndLibraryTypesUnitTest {
     private lateinit var fake: FakeFramepage
     private lateinit var app: TestApp
     private val c get() = app.container
@@ -48,7 +48,7 @@ class HomeAndTrackingUnitTest {
 
     private fun signIn(types: List<String> = listOf("movie", "series")): FakeFramepage.Account {
         val anna = fake.addAccount("anna@example.com")
-        anna.trackedTypes = types
+        anna.libraryTypes = types
         runBlocking {
             c.session.setServer(fake.url)
             c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, anna.name, anna.role, types), anna.email)
@@ -90,7 +90,7 @@ class HomeAndTrackingUnitTest {
     }
 
     @Test
-    fun homeAsksOnlyTheTrackedTypesAndFollowsAChange() {
+    fun homeAsksOnlyTheLibraryTypesAndFollowsAChange() {
         fake.movies += FakeFramepage.sampleMovies()
         FakeFramepage.addSampleSeries(fake)
         signIn(listOf("movie"))
@@ -99,17 +99,17 @@ class HomeAndTrackingUnitTest {
         assertNull(vm.state.value.series)
         assertEquals(listOf("Oppenheimer"), vm.state.value.movies!!.list!!.items.map { it.title })
 
-        fake.accounts[0].trackedTypes = listOf("movie", "series")
+        fake.accounts[0].libraryTypes = listOf("movie", "series")
         val user = c.session.state.value.user!!
-        runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie", "series"))) }
+        runBlocking { c.session.updateUser(user.copy(libraryTypes = listOf("movie", "series"))) }
         awaitUntil { vm.state.value.series?.list != null }
         assertEquals(listOf("Severance", "Dark"), vm.state.value.series!!.list!!.items.map { it.title })
     }
 
     @Test
-    fun trackingKeepsAtLeastOneType() {
+    fun libraryTypesKeepAtLeastOneType() {
         signIn()
-        val vm = TrackingViewModel(c.api, c.session, c.network)
+        val vm = LibraryTypesViewModel(c.api, c.session, c.network)
         assertEquals(listOf("movie"), vm.toggled("series", false))
         assertNull(vm.toggled("movie", false))
         assertEquals(listOf("movie"), vm.state.value.types)
@@ -119,7 +119,7 @@ class HomeAndTrackingUnitTest {
     @Test
     fun aSaveAnsweredAfterAnotherSignInIsNotKept() {
         signIn()
-        val vm = TrackingViewModel(c.api, c.session, c.network)
+        val vm = LibraryTypesViewModel(c.api, c.session, c.network)
         fake.meDelayMs = 500
         vm.toggle("series", false)
         // The session ends and someone else signs in on this phone while the save is on its way.
@@ -128,16 +128,16 @@ class HomeAndTrackingUnitTest {
         awaitUntil { !vm.state.value.saving }
         val user = c.session.state.value.user!!
         assertEquals("bob@example.com", user.email)
-        assertEquals(listOf("movie", "series"), user.trackedTypes)
+        assertEquals(listOf("movie", "series"), user.libraryTypes)
     }
 
     @Test
-    fun theAccountIsAskedAgainForTheTrackedTypes() {
+    fun theAccountIsAskedAgainForTheLibraryTypes() {
         val anna = signIn()
         val vm = ShellViewModel(c.api, c.network, c.prefs, c.session)
-        anna.trackedTypes = listOf("series")
+        anna.libraryTypes = listOf("series")
         vm.refreshUser()
-        awaitUntil { c.session.state.value.user!!.trackedTypes == listOf("series") }
+        awaitUntil { c.session.state.value.user!!.libraryTypes == listOf("series") }
     }
 
     @Test
@@ -150,9 +150,9 @@ class HomeAndTrackingUnitTest {
         awaitUntil { vm.state.value.catalog?.any { it.title == "Dark" } == true }
         vm.setType("series")
         assertEquals("series", vm.state.value.type)
-        anna.trackedTypes = listOf("movie")
+        anna.libraryTypes = listOf("movie")
         val user = c.session.state.value.user!!
-        runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie"))) }
+        runBlocking { c.session.updateUser(user.copy(libraryTypes = listOf("movie"))) }
         awaitUntil { vm.state.value.type == "all" }
         // The query is searched again: the series are gone from the results.
         awaitUntil { vm.state.value.catalog?.let { r -> r.isNotEmpty() && r.none { it.title == "Dark" } } == true }

@@ -90,7 +90,7 @@ abstract class AppTestBase {
             session.load()
             session.setServer(fake.url)
             val user = io.github.selfhostery.framepage.data.api.User(
-                account.id, account.email, account.name, account.role, account.trackedTypes, account.trackedTypesChosen,
+                account.id, account.email, account.name, account.role, account.libraryTypes, account.libraryTypesChosen,
             )
             session.signedIn(fake.url, fake.sessionFor(account), user, account.email)
         }

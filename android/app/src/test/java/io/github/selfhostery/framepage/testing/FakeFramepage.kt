@@ -38,9 +38,9 @@ class FakeFramepage : Dispatcher() {
         val name: String = "",
         val role: String = "user",
         var blocked: Boolean = false,
-        /** The tracked types; a type that is not here is refused where a type is asked for. */
-        @Volatile var trackedTypes: List<String> = listOf("movie", "series"),
-        @Volatile var trackedTypesChosen: Boolean = true,
+        /** The library types; a type that is not here is off: its library and suggestions are refused. */
+        @Volatile var libraryTypes: List<String> = listOf("movie", "series"),
+        @Volatile var libraryTypesChosen: Boolean = true,
     )
 
     data class Movie(
@@ -220,7 +220,7 @@ class FakeFramepage : Dispatcher() {
                     put("unmatched", 0)
                 })
             }
-            path == "/api/library" && request.method == "POST" -> withUser(request) { add(request) }
+            path == "/api/library" && request.method == "POST" -> withUser(request) { add(it, request) }
             path == "/api/library" -> withUser(request) { list(it, request) }
             path == "/api/search" -> withUser(request) { searchCatalog(it, request) }
             path == "/api/search/tmdb" -> withUser(request) { searchTmdb(it, request) }
@@ -262,27 +262,25 @@ class FakeFramepage : Dispatcher() {
     private fun withList(): List<Title> =
         catalog + movies.filter { m -> catalog.none { it.id == m.id } }.map { Title(it.id, it.title, it.year, it.type) }
 
-    /** `all` searches only the tracked types. */
-    private fun matches(a: Account, t: Title, q: String, type: String) =
-        (if (type == "all") t.type in a.trackedTypes else t.type == type) && q.isNotBlank() && t.title.contains(q.trim(), ignoreCase = true)
+    /** Search finds every type, whatever the user's library holds (as the server does). */
+    private fun matches(t: Title, q: String, type: String) =
+        (type == "all" || t.type == type) && q.isNotBlank() && t.title.contains(q.trim(), ignoreCase = true)
 
     private fun searchCatalog(a: Account, request: RecordedRequest): MockResponse {
         val q = request.url.queryParameter("q").orEmpty()
         val type = request.url.queryParameter("type") ?: "all"
         if (type !in listOf("all", "movie", "series")) return error(422, "validation_failed")
-        if (type != "all" && type !in a.trackedTypes) return validation("type", "not_allowed")
-        val found = withList().filter { matches(a, it, q, type) }.sortedBy { if (entryOf(it.id) != null) 0 else 1 }
+        val found = withList().filter { matches(it, q, type) }.sortedBy { if (entryOf(it.id) != null) 0 else 1 }
         return json(200, buildJsonObject { put("results", JsonArray(found.map { summaryJson(it) })) })
     }
 
     private fun searchTmdb(a: Account, request: RecordedRequest): MockResponse {
         val q = request.url.queryParameter("q").orEmpty()
         val type = request.url.queryParameter("type") ?: "all"
-        if (type != "all" && type !in a.trackedTypes) return validation("type", "not_allowed")
         if (tmdbDown) return error(502, "tmdb_unavailable")
         if (!tmdbKey) return json(200, buildJsonObject { put("available", false); put("results", JsonArray(emptyList())) })
         // TMDB knows the catalog's titles too.
-        val found = (tmdb + withList()).filter { matches(a, it, q, type) }.distinctBy { it.id }
+        val found = (tmdb + withList()).filter { matches(it, q, type) }.distinctBy { it.id }
         return json(200, buildJsonObject {
             put("available", true)
             put("results", JsonArray(found.map { summaryJson(it, "voteAverage" to 7.5) }))
@@ -354,7 +352,7 @@ class FakeFramepage : Dispatcher() {
 
     private var added = 100
 
-    private fun add(request: RecordedRequest): MockResponse {
+    private fun add(a: Account, request: RecordedRequest): MockResponse {
         val b = body(request)
         val id = b["id"]?.jsonPrimitive?.content ?: return error(422, "validation_failed")
         val status = b["status"]?.jsonPrimitive?.content ?: return error(422, "validation_failed")
@@ -363,6 +361,8 @@ class FakeFramepage : Dispatcher() {
         } catch (_: TmdbDown) {
             return error(502, "tmdb_unavailable")
         } ?: return error(404, "movie_not_found")
+        // The library of a type that is off is not changed.
+        if (t.type !in a.libraryTypes) return validation("type", "not_allowed")
         val statuses = if (t.type == "series") listOf("planning", "watching", "paused", "completed", "dropped") else listOf("planning", "watching", "completed", "dropped")
         if (status !in statuses) return error(422, "validation_failed")
         val existing = entryOf(id)
@@ -440,10 +440,10 @@ class FakeFramepage : Dispatcher() {
             suggestions.remove(s)
             declined++
         }
-        // Decline all, or Sync on the first connection: the rest of what the screen showed (of the tracked types).
+        // Decline all, or Sync on the first connection: the rest of what the screen showed (of the library types).
         if (b["declineRest"]?.jsonPrimitive?.content == "true") {
             if (b["asOf"] == null) return validation("asOf", "required")
-            for (s in suggestions.filter { titleType(it) in account.trackedTypes }) {
+            for (s in suggestions.filter { titleType(it) in account.libraryTypes }) {
                 suggestions.remove(s)
                 declined++
             }
@@ -487,10 +487,10 @@ class FakeFramepage : Dispatcher() {
         })))
     }
 
-    /** The bell: the titles with suggestions (of the tracked types) and the notifications, both counted. */
+    /** The bell: the titles with suggestions (of the library types) and the notifications, both counted. */
     private fun bell(a: Account): MockResponse {
         bellFailsWith?.let { return error(it, "internal") }
-        val titles = if (suggestionsReading) emptyList() else suggestions.filter { titleType(it) in a.trackedTypes }.map { it.titleId }.distinct()
+        val titles = if (suggestionsReading) emptyList() else suggestions.filter { titleType(it) in a.libraryTypes }.map { it.titleId }.distinct()
         return json(200, buildJsonObject {
             put("count", titles.size + notifications.size)
             put("suggestions", buildJsonObject {
@@ -521,14 +521,14 @@ class FakeFramepage : Dispatcher() {
         suggestionsFailWith?.let { return error(it, "internal") }
         val u = request.url
         val type = u.queryParameter("type")
-        if (type != null && type !in a.trackedTypes) return validation("type", "not_allowed")
+        if (type != null && type !in a.libraryTypes) return validation("type", "not_allowed")
         val server = u.queryParameter("server")?.toLong()
         val library = u.queryParameter("library")
         if (library != null && server == null) return validation("server", "required")
         val q = u.queryParameter("q").orEmpty().lowercase()
         val offset = u.queryParameter("offset")?.toInt() ?: 0
         val groups = listOf("add", "status", "episodes", "rating")
-        val all = if (suggestionsReading) emptyList() else suggestions.filter { titleType(it) in a.trackedTypes }
+        val all = if (suggestionsReading) emptyList() else suggestions.filter { titleType(it) in a.libraryTypes }
         val matching = all.filter { s ->
             (type == null || titleType(s) == type) &&
                 (server == null || (server == 3L && s.server == "Example Home")) &&
@@ -601,27 +601,27 @@ class FakeFramepage : Dispatcher() {
         put("displayName", a.name)
         put("role", a.role)
         put("preferences", buildJsonObject { put("locale", null as String?); put("theme", "system") })
-        put("trackedTypes", JsonArray(a.trackedTypes.map { JsonPrimitive(it) }))
-        put("trackedTypesChosen", a.trackedTypesChosen)
+        put("libraryTypes", JsonArray(a.libraryTypes.map { JsonPrimitive(it) }))
+        put("libraryTypesChosen", a.libraryTypesChosen)
     }
 
-    /** `PATCH /api/me` with `trackedTypes`: at least one, of the known types. */
+    /** `PATCH /api/me` with `libraryTypes`: at least one, of the known types. */
     private fun updateMe(a: Account, request: RecordedRequest): MockResponse {
         if (meDelayMs > 0) Thread.sleep(meDelayMs)
         meFailsWith?.let { return error(it, "internal") }
         val b = body(request)
-        val types = b["trackedTypes"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("body", "required")
-        if (types.isEmpty()) return validation("trackedTypes", "required")
-        if (types.any { it !in listOf("movie", "series") }) return validation("trackedTypes", "invalid")
-        a.trackedTypes = listOf("movie", "series").filter { it in types }
-        a.trackedTypesChosen = true
+        val types = b["libraryTypes"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("body", "required")
+        if (types.isEmpty()) return validation("libraryTypes", "required")
+        if (types.any { it !in listOf("movie", "series") }) return validation("libraryTypes", "invalid")
+        a.libraryTypes = listOf("movie", "series").filter { it in types }
+        a.libraryTypesChosen = true
         return json(200, userJson(a))
     }
 
     private fun list(a: Account, request: RecordedRequest): MockResponse {
         val url = request.url
         val type = url.queryParameter("type") ?: "movie"
-        if (type !in a.trackedTypes) return validation("type", "not_allowed")
+        if (type !in a.libraryTypes) return validation("type", "not_allowed")
         val status = url.queryParameter("status") ?: "all"
         val category = url.queryParameter("category") ?: "all"
         val onServer = url.queryParameter("onServer") ?: "any"

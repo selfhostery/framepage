@@ -39,15 +39,15 @@ class ShellViewModel(
 
     /**
      * Asked whenever the menu opens, so the numbers follow the lists; only of
-     * the types the user tracks (the server refuses the others' lists). A
+     * the types in the user's library (the server refuses the others' lists). A
      * failure keeps the old ones.
      */
     fun refreshCounts() {
         val server = api.api() ?: return
         val user = session.state.value.user ?: return
         viewModelScope.launch {
-            val movies = async { if (user.tracks("movie")) apiCall(network) { server.libraryTotal("movie").total } else null }
-            val series = async { if (user.tracks("series")) apiCall(network) { server.libraryTotal("series").total } else null }
+            val movies = async { if (user.holds("movie")) apiCall(network) { server.libraryTotal("movie").total } else null }
+            val series = async { if (user.holds("series")) apiCall(network) { server.libraryTotal("series").total } else null }
             val m = movies.await()
             val s = series.await()
             _counts.value = LibraryCounts(
@@ -59,7 +59,7 @@ class ShellViewModel(
 
     /**
      * The account again (`GET /api/me`) whenever the app comes to the front:
-     * the tracked types (or the role) may have changed on the website. A
+     * the library types (or the role) may have changed on the website. A
      * failure keeps what the phone has.
      */
     fun refreshUser() {
@@ -68,7 +68,7 @@ class ShellViewModel(
         viewModelScope.launch {
             val me = apiCall(network) { server.me() }
             // An answer that comes after another sign-in belongs to the session before it; and when the account
-            // changed on the phone meanwhile (Settings → Tracking), the answer may be older than that change.
+            // changed on the phone meanwhile (Settings → Library), the answer may be older than that change.
             val now = session.state.value
             if (me is ApiResult.Ok && now.generation == before.generation && now.user == before.user && now.user?.id == me.value.id && now.user != me.value) {
                 session.updateUser(me.value)

@@ -1,4 +1,4 @@
-package io.github.selfhostery.framepage.ui.tracking
+package io.github.selfhostery.framepage.ui.librarytypes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,31 +39,31 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.ApiFailure
-import io.github.selfhostery.framepage.data.api.TRACKED_TYPES
+import io.github.selfhostery.framepage.data.api.LIBRARY_TYPES
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.Logo
 import io.github.selfhostery.framepage.ui.common.PrimaryButton
 import io.github.selfhostery.framepage.ui.common.failureText
 
-/** The ViewModel of the tracked types, one per account. */
+/** The ViewModel of the library types, one per account. */
 @Composable
-fun trackingViewModel(): TrackingViewModel {
+fun libraryTypesViewModel(): LibraryTypesViewModel {
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
-    return viewModel(key = "tracking-${session.server}-${session.user?.id}") {
-        TrackingViewModel(container.api, container.session, container.network)
+    return viewModel(key = "library-types-${session.server}-${session.user?.id}") {
+        LibraryTypesViewModel(container.api, container.session, container.network)
     }
 }
 
 /**
- * "What do you want to track?": asked once, before the app, of an account
+ * "What will your library hold?": asked once, before the app, of an account
  * that hasn't answered it (a new one, signing in on the phone first), as the
  * website asks it. Movies and TV Series are on to begin with; Continue saves
  * the choice and the app opens.
  */
 @Composable
-fun TrackingStepScreen() {
-    val vm = trackingViewModel()
+fun LibraryStepScreen() {
+    val vm = libraryTypesViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
@@ -71,13 +71,13 @@ fun TrackingStepScreen() {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Logo(56)
-        Text(stringResource(R.string.tracking_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        TrackingFailure(state.failure)
-        TrackedTypesPicker(state.types, enabled = !state.saving) { type, on -> vm.toggled(type, on) }
-        Text(stringResource(R.string.tracking_later), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.library_types_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        LibraryTypesFailure(state.failure)
+        LibraryTypesPicker(state.types, enabled = !state.saving) { type, on -> vm.toggled(type, on) }
+        Text(stringResource(R.string.library_types_later), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
         PrimaryButton(
-            stringResource(if (state.saving) R.string.tracking_saving else R.string.tracking_continue),
+            stringResource(if (state.saving) R.string.library_types_saving else R.string.library_types_continue),
             onClick = vm::saveChoice,
             busy = state.saving,
             modifier = Modifier.fillMaxWidth(),
@@ -87,7 +87,7 @@ fun TrackingStepScreen() {
 
 /** Why the last save failed, in the error's color. */
 @Composable
-fun TrackingFailure(failure: ApiFailure?) {
+fun LibraryTypesFailure(failure: ApiFailure?) {
     failure ?: return
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
@@ -97,15 +97,15 @@ fun TrackingFailure(failure: ApiFailure?) {
 }
 
 /**
- * The tracked types with a checkbox each: Movies and TV Series, then Manga
+ * The library types with a checkbox each: Movies and TV Series, then Manga
  * and Books marked "Soon". The last type that is on can't be turned off (its
  * box is disabled and says why). Used by the question and by Settings.
  */
 @Composable
-fun TrackedTypesPicker(types: List<String>, enabled: Boolean, onToggle: (String, Boolean) -> Unit) {
-    val atLeastOne = stringResource(R.string.tracking_at_least_one)
+fun LibraryTypesPicker(types: List<String>, enabled: Boolean, onToggle: (String, Boolean) -> Unit) {
+    val atLeastOne = stringResource(R.string.library_types_at_least_one)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        for (type in TRACKED_TYPES) {
+        for (type in LIBRARY_TYPES) {
             val on = type in types
             val last = on && types.size == 1
             TypeRow(

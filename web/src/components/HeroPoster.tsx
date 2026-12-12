@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { tracks, useMe } from '../api/auth'
+import { hasLibraryType, useMe } from '../api/auth'
 import { useSetPoster, useUndoPoster, type Movie } from '../api/catalog'
 import type { Language } from '../i18n'
 import { errorMessage } from '../lib/errors'
@@ -21,7 +21,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const toast = useToast()
   const me = useMe().data
   // A personal poster is part of the library entry: not while movies are turned off.
-  const id = m.entry && me && tracks(me, 'movie') ? m.id : undefined
+  const id = m.entry && me && hasLibraryType(me, 'movie') ? m.id : undefined
   const set = useSetPoster(id)
   const userId = me?.id ?? 0
   const [viewer, setViewer] = useState(false)

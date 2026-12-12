@@ -6,7 +6,7 @@ import { signInAs, signInWithForm } from './fixtures'
 // each section at its own address; and Security, where the user changes
 // their own password.
 
-const SECTIONS = ['Profile', 'Preferences', 'Tracking', 'Security', 'Media servers', 'API & MCP']
+const SECTIONS = ['Profile', 'Preferences', 'Library', 'Security', 'Media servers', 'API & MCP']
 const sectionsMenu = (page: Page) => page.getByRole('navigation', { name: 'Settings sections' })
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 

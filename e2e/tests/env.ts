@@ -260,21 +260,22 @@ export const ACCOUNT_KEYS = [
   'seriesOffer',
   'seriesBack',
   'seriesSheetToast',
-  // tracking.spec.ts: the tracked types. The trackStep* ones haven't answered "What
-  // do you want to track?" yet (UNCHOSEN_KEYS); the others change their own choice.
-  'trackStep',
-  'trackStepPhone',
-  'trackSeriesOff',
-  'trackMoviesOff',
-  'trackLastType',
-  'trackPhone',
-  'trackStepLocale',
-  'trackSync',
-  'trackTexts',
+  // library-types.spec.ts: the library types. The libStep* ones haven't answered "What
+  // will your library hold?" yet (UNCHOSEN_KEYS); the others change their own choice.
+  'libStep',
+  'libStepPhone',
+  'libSeriesOff',
+  'libMoviesOff',
+  'libLastType',
+  'libPhone',
+  'libStepLocale',
+  'libSync',
+  'libTexts',
+  'libAddSeries',
 ] as const
 
-/** Accounts global.setup.ts leaves at "What do you want to track?"; every other one has answered it. */
-export const UNCHOSEN_KEYS: readonly AccountKey[] = ['trackStep', 'trackStepPhone', 'trackStepLocale']
+/** Accounts global.setup.ts leaves at "What will your library hold?"; every other one has answered it. */
+export const UNCHOSEN_KEYS: readonly AccountKey[] = ['libStep', 'libStepPhone', 'libStepLocale']
 export type AccountKey = (typeof ACCOUNT_KEYS)[number]
 export type Account = { email: string; password: string }
 

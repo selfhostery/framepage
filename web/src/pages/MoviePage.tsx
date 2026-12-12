@@ -3,9 +3,9 @@ import { useParams } from 'react-router'
 import { isPublicId, useMovie, type Movie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { FranchiseStrip } from '../components/FranchiseStrip'
-import { tracks, useUser } from '../api/auth'
+import { hasLibraryType, useUser } from '../api/auth'
 import { MineCard } from '../components/MineCard'
-import { NotTrackedNote } from '../components/NotTrackedNote'
+import { TypeOffMine } from '../components/TypeOffAdd'
 import { MovieCredits } from '../components/MovieCredits'
 import { MovieFacts } from '../components/MovieFacts'
 import { MovieHero, MovieHeroFrame } from '../components/MovieHero'
@@ -53,9 +53,9 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
   const player = useVideoPlayer()
   const playTrailer = () => m.trailer && player.play(m.trailer)
   const ratings = <RatingsCard movie={m} />
-  // Movies turned off (Settings → Tracking): the page as usual, without Mine.
-  const tracked = tracks(useUser(), 'movie')
-  const mine = tracked ? <MineCard movie={m} /> : <NotTrackedNote type="movie" />
+  // Movies turned off (Settings → Library): the page as usual; Mine only offers to add, turning movies on.
+  const typeOn = hasLibraryType(useUser(), 'movie')
+  const mine = typeOn ? <MineCard movie={m} /> : <TypeOffMine title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} />
   const facts = hasFacts(m) ? <MovieFacts movie={m} /> : null
   const main = (
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">
@@ -88,7 +88,7 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
       )}
       <PlayerOverlay player={player} />
       {/* The footer's bottom padding keeps the page's end clear of the bar (AppShell). */}
-      {phone && (tracked || m.trailer) && <MyMovieBar movie={m} onPlayTrailer={playTrailer} tracked={tracked} />}
+      {phone && <MyMovieBar movie={m} onPlayTrailer={playTrailer} typeOn={typeOn} />}
     </div>
   )
 }

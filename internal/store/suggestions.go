@@ -569,7 +569,7 @@ type SuggestionAnswers struct {
 	// "Decline all", and Sync on the first connection).
 	DeclineRest bool
 	AsOf        time.Time
-	// Types are the user's tracked types: a suggestion of another type is
+	// Types are the user's library types: a suggestion of another type is
 	// neither accepted nor declined (SkipChanged), nor counted as open for
 	// the first connection's notification. nil: every type.
 	Types []string
@@ -772,7 +772,7 @@ type Bell struct {
 }
 
 // BellOf reads what waits for the user, with up to limit titles of the
-// types (the user's tracked types; nil: every type).
+// types (the user's library types; nil: every type).
 func (s *Store) BellOf(ctx context.Context, userID int64, types []string, limit int) (Bell, error) {
 	var b Bell
 	// The count and the newest titles in one statement: one snapshot.
@@ -815,8 +815,8 @@ func (s *Store) BellOf(ctx context.Context, userID int64, types []string, limit 
 				THEN (SELECT name FROM media_server_accounts WHERE id = n.ref_id AND user_id = n.user_id) END, '')
 		FROM notifications n
 		WHERE n.user_id = ? AND n.done_at IS NULL
-			-- "Ready" only while something of the tracked types waits; the
-			-- notice stays for when a type is tracked again.
+			-- "Ready" only while something of the library types waits; the
+			-- notice stays for when a type is turned on again.
 			AND (n.kind <> '`+NotificationSyncReady+`' OR EXISTS (SELECT 1 FROM media_suggestions
 				WHERE user_id = n.user_id AND state = 'open'`+cond+`))
 		ORDER BY n.created_at DESC, n.id DESC`, append([]any{userID}, targs...)...)

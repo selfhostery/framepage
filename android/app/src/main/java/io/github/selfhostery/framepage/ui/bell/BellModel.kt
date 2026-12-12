@@ -45,9 +45,9 @@ class BellModel(
     init {
         scope.launch { libraryChanges.changes.collect { refresh() } }
         scope.launch {
-            // Another account, or a new sign-in: nothing of the one before is shown. The tracked types change the count.
+            // Another account, or a new sign-in: nothing of the one before is shown. The library types change the count.
             var before = session.state.value.let { it.generation to it.user?.id }
-            session.state.map { Triple(it.generation, it.user?.id, it.user?.trackedTypes) }.distinctUntilChanged().drop(1).collect { (generation, user, _) ->
+            session.state.map { Triple(it.generation, it.user?.id, it.user?.libraryTypes) }.distinctUntilChanged().drop(1).collect { (generation, user, _) ->
                 if (generation to user != before) {
                     job?.cancel()
                     _state.value = BellState()

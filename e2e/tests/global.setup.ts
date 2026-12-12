@@ -25,9 +25,9 @@ setup('first run: create the administrator and keep the session', async ({ page,
   if (await setupForm.isVisible()) {
     await fillAccountForm(page, ADMIN.email, ADMIN.password)
     await page.getByRole('button', { name: 'Create and sign in' }).click()
-    // The first administrator is asked what to track before anything else
-    // (tracking.spec.ts looks at the step itself): Movies and TV Series, as offered.
-    await expect(page.getByRole('heading', { name: 'What do you want to track?' })).toBeVisible()
+    // The first administrator is asked what its library will hold before anything else
+    // (library-types.spec.ts looks at the step itself): Movies and TV Series, as offered.
+    await expect(page.getByRole('heading', { name: 'What will your library hold?' })).toBeVisible()
     await page.getByRole('button', { name: 'Continue' }).click()
   } else {
     // Not a fresh server (a stand that was reused): sign in as the same administrator.
@@ -68,10 +68,10 @@ setup('first run: create the administrator and keep the session', async ({ page,
       accounts[key] = { email: `${key.toLowerCase()}-${run}@example.com`, password: newPassword() }
       const res = await visitor.post('/api/register', { data: accounts[key] })
       expect(res.status(), await res.text()).toBe(201)
-      // Signed in as it by the sign-up: answer "What do you want to track?" as
+      // Signed in as it by the sign-up: answer "What will your library hold?" as
       // offered, so its tests start in the app (except the accounts kept for the question itself).
       if (UNCHOSEN_KEYS.includes(key)) continue
-      const chosen = await visitor.patch('/api/me', { data: { trackedTypes: ['movie', 'series'] } })
+      const chosen = await visitor.patch('/api/me', { data: { libraryTypes: ['movie', 'series'] } })
       expect(chosen.status(), await chosen.text()).toBe(200)
     }
     await writeFile(ACCOUNTS_FILE, JSON.stringify(accounts))

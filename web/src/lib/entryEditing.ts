@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
+import { useUpdateMe, useUser, withLibraryType, type LibraryType } from '../api/auth'
 import { useAddToLibrary, useUpdateEntry, type LibraryEntry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useAddSeries, type Series } from '../api/series'
@@ -70,4 +71,38 @@ export function useAddSeriesEntry(series: Series) {
         { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) })) },
       ),
   }
+}
+
+/**
+ * Adding a title whose type the user's library doesn't hold (Settings →
+ * Library): the type is turned on first (the server refuses the title
+ * before that), then the title is added with Plan to watch. A title the
+ * library kept from before is not added again: it shows once its type is on.
+ * Promises rather than callbacks: the page swaps this button for Mine as soon
+ * as the type is on, and the adding goes on after that.
+ */
+export function useAddTurningTypeOn(title: { id: string; type: LibraryType; hasEntry: boolean }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const user = useUser()
+  const turnOn = useUpdateMe(user)
+  const addMovie = useAddToLibrary(locale)
+  const addSeries = useAddSeries(locale)
+  const toast = useToast()
+  const add = async () => {
+    try {
+      await turnOn.mutateAsync({ patch: { libraryTypes: withLibraryType(user, title.type) }, userId: user.id })
+    } catch (err) {
+      toast.show(errorMessage(t, err))
+      return
+    }
+    if (title.hasEntry) return
+    try {
+      const item = await (title.type === 'movie' ? addMovie : addSeries).mutateAsync({ id: title.id, status: 'planning' })
+      toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) }))
+    } catch (err) {
+      toast.show(title.type === 'movie' ? movieErrorMessage(t, err) : seriesErrorMessage(t, err))
+    }
+  }
+  return { add, pending: turnOn.isPending || addMovie.isPending || addSeries.isPending }
 }
