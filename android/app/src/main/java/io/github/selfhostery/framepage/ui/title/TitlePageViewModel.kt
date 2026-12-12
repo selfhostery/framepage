@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import io.github.selfhostery.framepage.data.api.TitleCategories
+import io.github.selfhostery.framepage.ui.admin.CategoriesEditor
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -80,6 +82,11 @@ abstract class TitlePageViewModel<T : Any>(
     protected abstract fun withEntry(title: T, entry: LibraryEntry?): T
 
     protected abstract fun nameOf(title: T): String
+
+    protected abstract fun withCategories(title: T, categories: TitleCategories): T
+
+    /** The administrator's edit of the title's categories; the page shows it only with the administrator's view on. */
+    val categories = CategoriesEditor(id, api, network, messages, viewModelScope) { c -> updateTitle { withCategories(it, c) } }
 
     init {
         // After signing in again (the session had ended) the page is loaded anew.

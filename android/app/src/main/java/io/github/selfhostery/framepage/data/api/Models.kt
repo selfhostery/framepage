@@ -211,6 +211,8 @@ data class Movie(
     val runtime: Int? = null,
     val genres: List<String> = emptyList(),
     val categories: List<String> = emptyList(),
+    /** True when an administrator set the categories by hand. */
+    val categoriesManual: Boolean = false,
     val countries: List<String> = emptyList(),
     val originalLanguage: String? = null,
     val budget: Long? = null,
@@ -441,6 +443,8 @@ data class Series(
     val episodeRuntime: Int? = null,
     val genres: List<String> = emptyList(),
     val categories: List<String> = emptyList(),
+    /** True when an administrator set the categories by hand. */
+    val categoriesManual: Boolean = false,
     val countries: List<String> = emptyList(),
     val originalLanguage: String? = null,
     val networks: List<String> = emptyList(),
@@ -545,3 +549,82 @@ data class PasswordReset(val token: String, val expiresAt: String)
 /** Only the total of a page of the administrator's catalog or people, for the menu's counts. */
 @Serializable
 data class AdminTotal(val total: Int)
+
+/** A movie or a series of the shared catalog, as the administrator's catalog lists it (`CatalogItem`, `CatalogSeriesItem`). */
+@Serializable
+data class CatalogItem(
+    val id: String,
+    val title: String,
+    val originalTitle: String = "",
+    val year: Int? = null,
+    val posterPath: String = "",
+    val categories: List<String> = emptyList(),
+    val addedAt: String,
+    val refreshedAt: String,
+    /** When the catalog refresh brings it up to date next; a time in the past: due now. */
+    val nextRefreshAt: String,
+    /** Why its last refresh failed; null when it worked. */
+    val refreshError: RefreshError? = null,
+    // A series' own fields.
+    val firstAirDate: String? = null,
+    val lastAirDate: String? = null,
+    /** TMDB's status of a series: Returning Series, Ended, Canceled, … */
+    val status: String? = null,
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+)
+
+/** `not_found` or `wrong_answer`, and when. */
+@Serializable
+data class RefreshError(val code: String, val at: String)
+
+@Serializable
+data class CatalogPage(val total: Int, val items: List<CatalogItem>)
+
+/** A person of the shared catalog, as the administrator's people list shows them (`AdminPerson`). */
+@Serializable
+data class AdminPerson(
+    val id: String,
+    val name: String,
+    val originalName: String? = null,
+    /** TMDB's department (Acting, Directing, …). */
+    val knownFor: String? = null,
+    val profilePath: String? = null,
+    val movies: Int = 0,
+    val pageLoaded: Boolean = false,
+    val addedAt: String,
+)
+
+@Serializable
+data class AdminPeoplePage(val total: Int, val pagesLoaded: Int = 0, val people: List<AdminPerson>)
+
+/** The catalog refresh at a glance (`RefreshStatus`). */
+@Serializable
+data class RefreshStatus(
+    val keySet: Boolean,
+    val running: Boolean,
+    val dueNow: Int,
+    val dueIn24Hours: Int,
+    val dueIn7Days: Int,
+    val failed: Int,
+    val lastRound: RefreshRound? = null,
+)
+
+@Serializable
+data class RefreshRound(
+    val startedAt: String,
+    /** Null while the round runs. */
+    val finishedAt: String? = null,
+    val refreshed: Int = 0,
+    val failed: Int = 0,
+    /** `tmdb_key_rejected`, `tmdb_rate_limited`, `tmdb_unavailable`, `internal`; null when it went through. */
+    val stoppedBy: String? = null,
+)
+
+/** A title's categories (`TitleCategories`): the answer of setting them by hand or back to automatic. */
+@Serializable
+data class TitleCategories(val categories: List<String>, val categoriesManual: Boolean)
+
+/** `PUT /api/admin/catalog/{id}/categories`. */
+@Serializable
+data class CategoriesUpdate(val categories: List<String>)

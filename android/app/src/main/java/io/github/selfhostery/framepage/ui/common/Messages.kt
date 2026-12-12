@@ -53,6 +53,7 @@ fun failureText(res: Resources, failure: ApiFailure, server: String): String = w
         "season_not_found" -> res.getString(R.string.error_season_not_found)
         "episode_not_found" -> res.getString(R.string.error_episode_not_found)
         "account_not_found" -> res.getString(R.string.error_account_not_found)
+        "title_not_found" -> res.getString(R.string.error_title_not_found)
         "cannot_delete_self" -> res.getString(R.string.error_cannot_delete_self)
         "last_admin" -> res.getString(R.string.error_last_admin)
         "cannot_block_admin" -> res.getString(R.string.error_cannot_block_admin)

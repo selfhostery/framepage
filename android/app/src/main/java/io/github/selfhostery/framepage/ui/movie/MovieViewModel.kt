@@ -12,6 +12,7 @@ import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.title.TitlePageViewModel
 import io.github.selfhostery.framepage.ui.title.TitleState
 import kotlinx.coroutines.CoroutineScope
+import io.github.selfhostery.framepage.data.api.TitleCategories
 
 typealias MovieState = TitleState<Movie>
 
@@ -39,4 +40,7 @@ class MovieViewModel(
     override fun withEntry(title: Movie, entry: LibraryEntry?): Movie = title.copy(entry = entry)
 
     override fun nameOf(title: Movie): String = title.title
+
+    override fun withCategories(title: Movie, categories: TitleCategories): Movie =
+        title.copy(categories = categories.categories, categoriesManual = categories.categoriesManual)
 }

@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.ui.admin.CategoriesSheet
+import io.github.selfhostery.framepage.ui.admin.adminView
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.Series
 import io.github.selfhostery.framepage.ui.LocalAppContainer
@@ -111,6 +113,7 @@ fun SeriesScreen(vm: SeriesViewModel, title: String?, importing: Boolean, onBack
         // A series when series are turned off can't be changed: no Remove either.
         TitleTopActions(series?.let { "series/${it.id}" }, series?.entry != null && libraryHoldsType("series"), onBack, vm::remove)
     }
+    CategoriesSheet(vm.categories)
     if (state.confirmPlanning) {
         PlanningDialog(series?.title.orEmpty(), series?.entry?.rating, vm::confirmPlanning, vm::cancelPlanning)
     }
@@ -125,7 +128,11 @@ private fun SeriesContent(s: Series, state: TitleState<Series>, vm: SeriesViewMo
             s.seasonCount.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.seasons_count, it, it) },
             s.networks.firstOrNull(),
         )
-        Hero(s.title, s.originalTitle, s.posterPath, s.backdropPath, meta, s.categories, s.genres)
+        Hero(
+            s.title, s.originalTitle, s.posterPath, s.backdropPath, meta, s.categories, s.genres,
+            categoriesManual = s.categoriesManual,
+            onEditCategories = if (adminView()) { { vm.categories.open(s.categories, s.categoriesManual) } } else null,
+        )
         if (libraryHoldsType("series")) MineCard(s, state, vm, locale) else AddWithType(s.id, "series", s.title, s.entry) { Progress(s) }
         Seasons(s)
         RatingsBlock(s.voteAverage, s.voteCount, null, locale)

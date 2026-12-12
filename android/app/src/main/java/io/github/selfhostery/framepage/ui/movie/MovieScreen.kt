@@ -25,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.ui.admin.CategoriesSheet
+import io.github.selfhostery.framepage.ui.admin.adminView
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.Movie
 import io.github.selfhostery.framepage.ui.LocalAppContainer
@@ -87,6 +89,7 @@ fun MovieScreen(vm: MovieViewModel, title: String?, importing: Boolean, onBack: 
         // A movie when movies are turned off can't be changed: no Remove either.
         TitleTopActions(movie?.let { "movies/${it.id}" }, movie?.entry != null && libraryHoldsType("movie"), onBack, vm::remove)
     }
+    CategoriesSheet(vm.categories)
     if (state.confirmPlanning) {
         PlanningDialog(movie?.title.orEmpty(), movie?.entry?.rating, vm::confirmPlanning, vm::cancelPlanning)
     }
@@ -97,7 +100,11 @@ private fun MovieContent(m: Movie, state: MovieState, vm: MovieViewModel, locale
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         val runtime = m.runtime?.takeIf { it > 0 }?.let { stringResource(R.string.runtime, it / 60, it % 60) }
         val meta = listOfNotNull(m.year?.toString(), m.release?.certification?.takeIf { it.isNotBlank() }, runtime, m.directors.firstOrNull())
-        Hero(m.title, m.originalTitle, m.posterPath, m.backdropPath, meta, m.categories, m.genres)
+        Hero(
+            m.title, m.originalTitle, m.posterPath, m.backdropPath, meta, m.categories, m.genres,
+            categoriesManual = m.categoriesManual,
+            onEditCategories = if (adminView()) { { vm.categories.open(m.categories, m.categoriesManual) } } else null,
+        )
         if (libraryHoldsType("movie")) MineCard(m, state, vm, locale) else AddWithType(m.id, "movie", m.title, m.entry)
         RatingsBlock(m.voteAverage, m.voteCount, m.ratings, locale)
         Overview(m.overview)
