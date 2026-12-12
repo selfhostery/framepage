@@ -780,6 +780,8 @@ export const en = {
   'adminView.label': 'Admin view',
   'adminView.on': 'Admin view is on: the administration is shown. Turn it off to see the app as a user does.',
   'adminView.off': 'Admin view is off: you see the app as a user does. Turn it on to show the administration.',
+  'adminView.switchedOn': 'Switched to admin view: administration is shown',
+  'adminView.switchedOff': 'Switched to user view: you see the app as a user does',
   'adminView.failed': 'The admin view couldn’t be switched. {{reason}}',
   'bell.open': 'Notifications',
   'bell.openWaiting_one': 'Notifications, {{count}} waiting',
