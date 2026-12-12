@@ -150,4 +150,30 @@ interface FramepageApi {
 
     @POST("api/me/media/suggestions/apply")
     suspend fun applySuggestions(@Body body: SuggestionAnswers): SuggestionsApplied
+
+    // The administrator's endpoints: the server checks the role on every call.
+
+    /** A page of every account, the newest first; [q] narrows it by a part of the e-mail or the name. */
+    @GET("api/admin/accounts")
+    suspend fun adminAccounts(@Query("q") q: String?, @Query("offset") offset: Int, @Query("limit") limit: Int): AdminAccountsPage
+
+    /** The server wants `Content-Type: application/json` even without a body, so `{}` is sent. */
+    @HTTP(method = "DELETE", path = "api/admin/accounts/{id}", hasBody = true)
+    suspend fun deleteAccount(@Path("id") id: Long, @Body body: JsonObject = JsonObject(emptyMap()))
+
+    @POST("api/admin/accounts/{id}/block")
+    suspend fun blockAccount(@Path("id") id: Long, @Body body: JsonObject = JsonObject(emptyMap()))
+
+    @POST("api/admin/accounts/{id}/unblock")
+    suspend fun unblockAccount(@Path("id") id: Long, @Body body: JsonObject = JsonObject(emptyMap()))
+
+    @POST("api/admin/accounts/{id}/password-reset")
+    suspend fun createPasswordReset(@Path("id") id: Long, @Body body: JsonObject = JsonObject(emptyMap())): PasswordReset
+
+    /** The size of the catalog of a type (`movie` or `series`): one row is asked, only `total` is read. */
+    @GET("api/admin/catalog")
+    suspend fun adminCatalogTotal(@Query("type") type: String, @Query("offset") offset: Int = 0, @Query("limit") limit: Int = 1): AdminTotal
+
+    @GET("api/admin/people")
+    suspend fun adminPeopleTotal(@Query("offset") offset: Int = 0, @Query("limit") limit: Int = 1): AdminTotal
 }

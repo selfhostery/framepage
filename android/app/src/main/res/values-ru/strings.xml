@@ -238,8 +238,6 @@
     <string name="settings_media_sub">Подключить Plex, что не распознано</string>
     <string name="settings_api">API и MCP</string>
     <string name="settings_api_sub">Токены доступа для ИИ-ассистентов</string>
-    <string name="settings_admin">Администрирование</string>
-    <string name="settings_admin_sub">Пользователи, каталог, настройки сервера</string>
     <string name="sign_out">Выйти</string>
     <string name="sign_out_sub">Из %1$s на этом телефоне</string>
     <string name="sign_out_title">Выйти?</string>
@@ -544,4 +542,68 @@
         <item quantity="many">%d предложений изменились за это время: посмотрите ещё раз.</item>
         <item quantity="other">%d предложения изменились за это время: посмотрите ещё раз.</item>
     </plurals>
+    <!-- Администрирование (администратор с включённым видом администратора); тексты сайта. -->
+    <string name="nav_administration">Администрирование</string>
+    <string name="nav_catalog">Каталог</string>
+    <string name="nav_people">Люди</string>
+    <string name="nav_users">Пользователи</string>
+    <string name="nav_server">Настройки сервера</string>
+    <string name="users_title">Пользователи</string>
+    <string name="users_about">Все, у кого есть аккаунт на этом сервере. Можно сделать ссылку, по которой человек задаст новый пароль, заблокировать аккаунт или удалить его со всем содержимым.</string>
+    <string name="users_search">Поиск по e-mail или имени</string>
+    <plurals name="users_count">
+        <item quantity="one">%d пользователь</item>
+        <item quantity="few">%d пользователя</item>
+        <item quantity="many">%d пользователей</item>
+        <item quantity="other">%d пользователя</item>
+    </plurals>
+    <string name="users_nobody">Никто не подходит под поиск.</string>
+    <string name="users_admin">Администратор</string>
+    <string name="users_you">Вы</string>
+    <string name="users_joined">С %1$s</string>
+    <string name="users_last_sign_in">последний вход %1$s</string>
+    <string name="users_never_signed_in">входов не записано</string>
+    <plurals name="users_titles">
+        <item quantity="one">%d тайтл в библиотеке</item>
+        <item quantity="few">%d тайтла в библиотеке</item>
+        <item quantity="many">%d тайтлов в библиотеке</item>
+        <item quantity="other">%d тайтла в библиотеке</item>
+    </plurals>
+    <string name="users_reset_password">Сбросить пароль</string>
+    <string name="users_reset_label">Сбросить пароль: %1$s</string>
+    <string name="users_delete">Удалить</string>
+    <string name="users_delete_label">Удалить %1$s</string>
+    <string name="users_self_note">Свой аккаунт удалить нельзя.</string>
+    <string name="users_confirm_title">Удалить %1$s?</string>
+    <string name="users_confirm_text">Аккаунт удаляется вместе с библиотекой, оценками, прогрессом, своими постерами и токенами доступа. Отменить нельзя. Общий каталог не меняется.</string>
+    <string name="users_confirm_yes">Удалить аккаунт</string>
+    <string name="users_deleted">%1$s удалён</string>
+    <string name="users_blocked">Заблокирован</string>
+    <string name="users_blocked_since">заблокирован %1$s</string>
+    <string name="users_block">Заблокировать</string>
+    <string name="users_block_label">Заблокировать %1$s</string>
+    <string name="users_unblock">Разблокировать</string>
+    <string name="users_unblock_label">Разблокировать %1$s</string>
+    <string name="users_block_title">Заблокировать %1$s?</string>
+    <string name="users_block_text">Пользователь сразу выйдет на всех устройствах и не сможет войти, а его токены доступа перестанут работать, пока вы не разблокируете аккаунт. Список, оценки и история сохраняются.</string>
+    <string name="users_block_yes">Заблокировать аккаунт</string>
+    <string name="users_blocked_done">%1$s заблокирован</string>
+    <string name="users_unblocked_done">%1$s разблокирован</string>
+    <string name="users_reset_title">Новый пароль для %1$s</string>
+    <string name="users_reset_ask">Вы получите одноразовую ссылку и сами передадите её пользователю; по ней он задаст новый пароль. Пароль вы не увидите. Ссылка, сделанная раньше, перестанет работать.</string>
+    <string name="users_make_link">Сделать ссылку</string>
+    <string name="users_making_link">Делаем ссылку…</string>
+    <string name="users_reset_text">Передайте эту ссылку пользователю. Она работает один раз, до %1$s. Когда новый пароль задан, пользователь выходит на всех устройствах, а его токены доступа перестают работать.</string>
+    <string name="users_reset_warning">Ссылка показывается только сейчас.</string>
+    <string name="users_link_label">Ссылка для сброса пароля</string>
+    <string name="users_copy">Копировать</string>
+    <string name="users_copied">Скопировано</string>
+    <string name="users_share">Поделиться</string>
+    <string name="users_done">Готово</string>
+    <string name="show_more">Показать ещё</string>
+    <string name="error_account_not_found">Такого аккаунта больше нет.</string>
+    <string name="error_cannot_delete_self">Свой аккаунт удалить нельзя.</string>
+    <string name="error_last_admin">Единственного администратора удалить нельзя.</string>
+    <string name="error_cannot_block_admin">Администратора заблокировать нельзя.</string>
+    <string name="error_admins_only">Это может только администратор.</string>
 </resources>

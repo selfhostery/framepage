@@ -104,6 +104,23 @@ import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.settings.SettingsScreen
 import io.github.selfhostery.framepage.ui.sync.SyncScreen
 import io.github.selfhostery.framepage.ui.sync.SyncViewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import io.github.selfhostery.framepage.ui.admin.UsersScreen
+import io.github.selfhostery.framepage.ui.admin.UsersViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -115,6 +132,12 @@ import kotlinx.serialization.Serializable
 @Serializable object SearchRoute
 
 @Serializable object SettingsRoute
+
+/** The administrator's Users; like Settings, it is opened from the menu. */
+@Serializable object UsersRoute
+
+/** The administration's screens: with the administrator's view off they lead to Home, as on the website. */
+private val adminRoutes = listOf(UsersRoute::class)
 
 /** A movie's page; [importing]: opened from TMDB's results, so the first open may wait for its import. */
 @Serializable data class MovieRoute(val id: String, val title: String? = null, val importing: Boolean = false)
@@ -167,6 +190,8 @@ fun MainShell() {
     }
     val account = session.account
     val counts by vm.counts.collectAsStateWithLifecycle()
+    val catalogCounts by vm.catalog.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val section by vm.section.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -177,6 +202,18 @@ fun MainShell() {
     val destination = backStack?.destination
 
     LaunchedEffect(drawer.currentValue) { if (drawer.currentValue == DrawerValue.Open) vm.refreshCounts() }
+
+    val adminView = account?.adminView == true
+    val onAdminScreen = adminRoutes.any { destination?.hasRoute(it) == true }
+    // The administrator's view switched off (here or on the website) on an administration screen: Home, as for a user.
+    LaunchedEffect(adminView, onAdminScreen) {
+        if (!adminView && onAdminScreen) {
+            nav.navigate(HomeRoute) {
+                popUpTo(nav.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        }
+    }
 
     // The app's messages (added, removed with Undo, why a change failed): the newest replaces the one shown.
     // The message shown, for its second action (the snackbar itself knows one).
@@ -235,6 +272,22 @@ fun MainShell() {
                         scope.launch { drawer.close() }
                         goTo(SettingsRoute)
                     },
+                    admin = if (adminView) {
+                        AdminMenu(
+                            counts = catalogCounts,
+                            usersOpen = destination?.hasRoute<UsersRoute>() == true,
+                            onUsers = {
+                                scope.launch { drawer.close() }
+                                goTo(UsersRoute)
+                            },
+                            onWebsite = { path ->
+                                scope.launch { drawer.close() }
+                                session.server?.let { container.browser.open(context, it.resolve(path).toString()) }
+                            },
+                        )
+                    } else {
+                        null
+                    },
                 )
             },
         ) {
@@ -260,7 +313,7 @@ fun MainShell() {
                         BarItem(destination?.hasRoute<LibraryRoute>() == true, Icons.Filled.VideoLibrary, Icons.Outlined.VideoLibrary, R.string.nav_library) { goTo(LibraryRoute) }
                         BarItem(destination?.hasRoute<SearchRoute>() == true, Icons.Filled.Search, Icons.Filled.Search, R.string.nav_search) { goTo(SearchRoute) }
                         // Settings live in the menu, so the menu's item is the current one there.
-                        BarItem(destination?.hasRoute<SettingsRoute>() == true, Icons.Filled.Menu, Icons.Filled.Menu, R.string.nav_menu) { actions.openMenu() }
+                        BarItem(destination?.hasRoute<SettingsRoute>() == true || onAdminScreen, Icons.Filled.Menu, Icons.Filled.Menu, R.string.nav_menu) { actions.openMenu() }
                     }
                 },
             ) { padding ->
@@ -275,7 +328,7 @@ private const val TAB_FADE_MS = 700
 /** The page underneath moves a fifth of its width (`it / 5`) while the top one slides. */
 private const val PARALLAX = 5
 
-private val tabRoutes = listOf(HomeRoute::class, LibraryRoute::class, SearchRoute::class, SettingsRoute::class)
+private val tabRoutes = listOf(HomeRoute::class, LibraryRoute::class, SearchRoute::class, SettingsRoute::class) + adminRoutes
 
 private fun NavBackStackEntry.isTab() = tabRoutes.any { destination.hasRoute(it) }
 
@@ -310,6 +363,11 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             SearchScreen(vm)
         }
         page<SettingsRoute> { SettingsScreen() }
+        page<UsersRoute> {
+            val container = LocalAppContainer.current
+            val vm = viewModel { UsersViewModel(container.api, container.network, container.messages) }
+            UsersScreen(vm)
+        }
         page<MovieRoute> { entry ->
             val route = entry.toRoute<MovieRoute>()
             val container = LocalAppContainer.current
@@ -432,6 +490,8 @@ private fun MenuDrawer(
     libraryOpen: Boolean,
     onSection: (LibrarySection) -> Unit,
     onSettings: () -> Unit,
+    /** The Administration group; null without the administrator's view (a user never has it). */
+    admin: AdminMenu?,
 ) {
     ModalDrawerSheet {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
@@ -462,10 +522,83 @@ private fun MenuDrawer(
                     onSection(LibrarySection.SERIES)
                 }
             }
+            if (admin != null) AdminGroup(admin)
             HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
             DrawerItem(Icons.Outlined.Settings, stringResource(R.string.nav_settings), null, settingsOpen, onClick = onSettings)
             Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+/** What the menu's Administration group needs from the shell. */
+class AdminMenu(
+    val counts: CatalogCounts,
+    val usersOpen: Boolean,
+    val onUsers: () -> Unit,
+    /** Opens a page of the website ("catalog", "server") in the browser: the screens the app doesn't have yet. */
+    val onWebsite: (String) -> Unit,
+)
+
+/**
+ * The Administration group, as the website's menu (DESIGN.md, Navigation):
+ * Catalog with Movies, People and TV Series and their counts, Manga and Books
+ * as "Soon", then Users and Server settings.
+ */
+@Composable
+private fun AdminGroup(admin: AdminMenu) {
+    GroupTitle(stringResource(R.string.nav_administration), Modifier.padding(top = 20.dp))
+    // The Catalog's own row is a heading over its items, not a link.
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Outlined.GridView, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        Text(stringResource(R.string.nav_catalog), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+    }
+    val catalog = stringResource(R.string.nav_catalog)
+    DrawerItem(Icons.Outlined.Movie, stringResource(R.string.nav_movies), admin.counts.movies?.toString(), false, indent = true, description = catalog) {
+        admin.onWebsite("catalog")
+    }
+    DrawerItem(Icons.Outlined.Groups, stringResource(R.string.nav_people), admin.counts.people?.toString(), false, indent = true, description = catalog) {
+        admin.onWebsite("catalog/people")
+    }
+    DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), admin.counts.series?.toString(), false, indent = true, description = catalog) {
+        admin.onWebsite("catalog/series")
+    }
+    SoonItem(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga))
+    SoonItem(Icons.Outlined.Book, stringResource(R.string.nav_books))
+    DrawerItem(Icons.Outlined.ManageAccounts, stringResource(R.string.nav_users), null, admin.usersOpen, onClick = admin.onUsers)
+    DrawerItem(Icons.Outlined.Dns, stringResource(R.string.nav_server), null, false) { admin.onWebsite("server") }
+}
+
+@Composable
+private fun GroupTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp).semantics { heading() },
+    )
+}
+
+/** A type of the catalog that is not built yet: shown, dimmed, with "Soon"; it does nothing. */
+@Composable
+private fun SoonItem(icon: ImageVector, label: String) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 40.dp, end = 24.dp).alpha(0.6f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        Text(
+            stringResource(R.string.nav_soon),
+            style = MaterialTheme.typography.labelSmall,
+            color = muted,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }
 
@@ -475,9 +608,13 @@ private fun DrawerItem(
     label: String,
     badge: String?,
     selected: Boolean,
+    indent: Boolean = false,
+    /** Said before the label by assistive technology ("Catalog: Movies"), as on the website's rail. */
+    description: String? = null,
     onClick: () -> Unit,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val named = description?.let { "$it: $label" }
     NavigationDrawerItem(
         icon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
         label = { Text(label, color = MaterialTheme.colorScheme.onSurface) },
@@ -486,5 +623,8 @@ private fun DrawerItem(
         },
         selected = selected,
         onClick = onClick,
+        modifier = Modifier.padding(start = if (indent) 24.dp else 0.dp).then(
+            if (named != null) Modifier.semantics { contentDescription = named } else Modifier,
+        ),
     )
 }

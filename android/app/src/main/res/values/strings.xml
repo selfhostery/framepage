@@ -239,8 +239,6 @@
     <string name="settings_media_sub">Connect Plex, what isn’t matched</string>
     <string name="settings_api">API &amp; MCP</string>
     <string name="settings_api_sub">Access tokens for AI assistants</string>
-    <string name="settings_admin">Administration</string>
-    <string name="settings_admin_sub">Users, catalog, server settings</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_sub">From %1$s on this phone</string>
     <string name="sign_out_title">Sign out?</string>
@@ -509,4 +507,64 @@
         <item quantity="one">%d suggestion changed meanwhile: have another look.</item>
         <item quantity="other">%d suggestions changed meanwhile: have another look.</item>
     </plurals>
+    <!-- Administration (administrators with the administrator's view on); the texts are the website's. -->
+    <string name="nav_administration">Administration</string>
+    <string name="nav_catalog">Catalog</string>
+    <string name="nav_people">People</string>
+    <string name="nav_users">Users</string>
+    <string name="nav_server">Server settings</string>
+    <string name="users_title">Users</string>
+    <string name="users_about">Everyone with an account on this server. You can make a link for someone to set a new password, block an account, or delete it with everything in it.</string>
+    <string name="users_search">Search by e-mail or name</string>
+    <plurals name="users_count">
+        <item quantity="one">%d user</item>
+        <item quantity="other">%d users</item>
+    </plurals>
+    <string name="users_nobody">No one matches the search.</string>
+    <string name="users_admin">Administrator</string>
+    <string name="users_you">You</string>
+    <string name="users_joined">Joined %1$s</string>
+    <string name="users_last_sign_in">last signed in %1$s</string>
+    <string name="users_never_signed_in">no sign-in recorded</string>
+    <plurals name="users_titles">
+        <item quantity="one">%d title in the library</item>
+        <item quantity="other">%d titles in the library</item>
+    </plurals>
+    <string name="users_reset_password">Reset password</string>
+    <string name="users_reset_label">Reset the password of %1$s</string>
+    <string name="users_delete">Delete</string>
+    <string name="users_delete_label">Delete %1$s</string>
+    <string name="users_self_note">You can’t delete your own account.</string>
+    <string name="users_confirm_title">Delete %1$s?</string>
+    <string name="users_confirm_text">The account is deleted with its library, ratings, progress, own posters and access tokens. This can’t be undone. The shared catalog stays as it is.</string>
+    <string name="users_confirm_yes">Delete account</string>
+    <string name="users_deleted">%1$s is deleted</string>
+    <string name="users_blocked">Blocked</string>
+    <string name="users_blocked_since">blocked %1$s</string>
+    <string name="users_block">Block</string>
+    <string name="users_block_label">Block %1$s</string>
+    <string name="users_unblock">Unblock</string>
+    <string name="users_unblock_label">Unblock %1$s</string>
+    <string name="users_block_title">Block %1$s?</string>
+    <string name="users_block_text">The user is signed out everywhere at once and can’t sign in, and their access tokens stop working, until you unblock the account. The library, ratings and history are kept.</string>
+    <string name="users_block_yes">Block account</string>
+    <string name="users_blocked_done">%1$s is blocked</string>
+    <string name="users_unblocked_done">%1$s is unblocked</string>
+    <string name="users_reset_title">New password for %1$s</string>
+    <string name="users_reset_ask">You get a one-time link to send to the user yourself; on it they set a new password. You never see the password. A link made earlier stops working.</string>
+    <string name="users_make_link">Make a link</string>
+    <string name="users_making_link">Making a link…</string>
+    <string name="users_reset_text">Send this link to the user. It works once, until %1$s. Once the new password is set, the user is signed out everywhere and their access tokens stop working.</string>
+    <string name="users_reset_warning">The link is shown only now.</string>
+    <string name="users_link_label">Password reset link</string>
+    <string name="users_copy">Copy</string>
+    <string name="users_copied">Copied</string>
+    <string name="users_share">Share</string>
+    <string name="users_done">Done</string>
+    <string name="show_more">Show more</string>
+    <string name="error_account_not_found">There is no such account any more.</string>
+    <string name="error_cannot_delete_self">You can’t delete your own account.</string>
+    <string name="error_last_admin">The only administrator can’t be deleted.</string>
+    <string name="error_cannot_block_admin">Administrators can’t be blocked.</string>
+    <string name="error_admins_only">Only the administrator can do this.</string>
 </resources>

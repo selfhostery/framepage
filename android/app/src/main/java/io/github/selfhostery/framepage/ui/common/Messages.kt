@@ -52,6 +52,11 @@ fun failureText(res: Resources, failure: ApiFailure, server: String): String = w
         "not_in_library" -> res.getString(R.string.error_not_in_library)
         "season_not_found" -> res.getString(R.string.error_season_not_found)
         "episode_not_found" -> res.getString(R.string.error_episode_not_found)
+        "account_not_found" -> res.getString(R.string.error_account_not_found)
+        "cannot_delete_self" -> res.getString(R.string.error_cannot_delete_self)
+        "last_admin" -> res.getString(R.string.error_last_admin)
+        "cannot_block_admin" -> res.getString(R.string.error_cannot_block_admin)
+        "forbidden" -> res.getString(R.string.error_admins_only)
         "validation_failed" ->
             if (failure.fields["episode"] == "not_allowed") res.getString(R.string.error_not_aired) else res.getString(R.string.error_server_text)
         else -> res.getString(R.string.error_server_text)

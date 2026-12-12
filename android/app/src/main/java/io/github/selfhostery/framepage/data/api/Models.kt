@@ -512,3 +512,36 @@ data class WatchResult(
 
 @Serializable
 data class WatchedUpTo(val season: Int, val episode: Int)
+
+// The administrator's endpoints (`/api/admin/…`): the server refuses them to anyone else.
+
+/** An account as the administrator's list of users shows it (`AdminAccount`). */
+@Serializable
+data class AdminAccount(
+    val id: Long,
+    val email: String,
+    val displayName: String = "",
+    val role: String,
+    val createdAt: String,
+    /** Null: no sign-in recorded. */
+    val lastSignInAt: String? = null,
+    /** How many titles are in the user's library. */
+    val titles: Int = 0,
+    /** When the administrator blocked the account; null: not blocked. */
+    val blockedAt: String? = null,
+) {
+    val shownName: String get() = displayName.ifBlank { email }
+    val isAdmin: Boolean get() = role == "admin"
+}
+
+/** `GET /api/admin/accounts`: a page of the accounts; [total] counts every match of the search. */
+@Serializable
+data class AdminAccountsPage(val total: Int, val accounts: List<AdminAccount>)
+
+/** A one-time link to set a new password: the token comes only once. */
+@Serializable
+data class PasswordReset(val token: String, val expiresAt: String)
+
+/** Only the total of a page of the administrator's catalog or people, for the menu's counts. */
+@Serializable
+data class AdminTotal(val total: Int)

@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Lock
@@ -167,12 +166,6 @@ fun SettingsScreen() {
             Divider()
             Item(Icons.Outlined.Tune, stringResource(R.string.settings_api), stringResource(R.string.settings_api_sub), external = true) {
                 open("settings/api")
-            }
-            if (account.adminView) {
-                Divider()
-                Item(Icons.Outlined.AdminPanelSettings, stringResource(R.string.settings_admin), stringResource(R.string.settings_admin_sub), external = true) {
-                    open("server")
-                }
             }
         }
 

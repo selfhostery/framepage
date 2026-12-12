@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 /**
  * The administrator's view (DESIGN.md, Navigation): the switch beside the bell,
  * for administrators only; off, the app shows exactly what an ordinary user
- * sees (Settings' Administration, search's word about the TMDB key). The
+ * sees (the menu's Administration, search's word about the TMDB key). The
  * choice is the account's on the server.
  */
 @RunWith(RobolectricTestRunner::class)

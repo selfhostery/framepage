@@ -7,6 +7,7 @@ import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiResult
+import io.github.selfhostery.framepage.data.api.FramepageApi
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
 import kotlinx.coroutines.async
@@ -20,6 +21,9 @@ import kotlinx.coroutines.launch
 /** The sizes of the user's library sections, next to the sections in the menu; null until known. */
 data class LibraryCounts(val movies: Int? = null, val series: Int? = null)
 
+/** The sizes of the catalog beside the administrator's Catalog items; null until known. */
+data class CatalogCounts(val movies: Int? = null, val people: Int? = null, val series: Int? = null)
+
 /** The menu and the library section: which one is open, and the counts beside them; the account kept up to date. */
 class ShellViewModel(
     private val api: ApiClient,
@@ -29,6 +33,9 @@ class ShellViewModel(
 ) : ViewModel() {
     private val _counts = MutableStateFlow(LibraryCounts())
     val counts: StateFlow<LibraryCounts> = _counts.asStateFlow()
+
+    private val _catalog = MutableStateFlow(CatalogCounts())
+    val catalog: StateFlow<CatalogCounts> = _catalog.asStateFlow()
 
     val section: StateFlow<LibrarySection> =
         prefs.librarySection.stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySection.MOVIES)
@@ -45,6 +52,7 @@ class ShellViewModel(
     fun refreshCounts() {
         val server = api.api() ?: return
         val account = session.state.value.account ?: return
+        if (account.adminView) refreshCatalogCounts(server)
         viewModelScope.launch {
             val movies = async { if (account.holds("movie")) apiCall(network) { server.libraryTotal("movie").total } else null }
             val series = async { if (account.holds("series")) apiCall(network) { server.libraryTotal("series").total } else null }
@@ -53,6 +61,27 @@ class ShellViewModel(
             _counts.value = LibraryCounts(
                 movies = (m as? ApiResult.Ok)?.value ?: _counts.value.movies,
                 series = (s as? ApiResult.Ok)?.value ?: _counts.value.series,
+            )
+        }
+    }
+
+    /**
+     * The catalog's sizes for the Administration group, asked with the menu's
+     * counts; only with the administrator's view on (a user's menu has no such
+     * group, and the server would refuse). A failure keeps the old ones.
+     */
+    private fun refreshCatalogCounts(server: FramepageApi) {
+        viewModelScope.launch {
+            val movies = async { apiCall(network) { server.adminCatalogTotal("movie").total } }
+            val series = async { apiCall(network) { server.adminCatalogTotal("series").total } }
+            val people = async { apiCall(network) { server.adminPeopleTotal().total } }
+            val m = movies.await()
+            val s = series.await()
+            val p = people.await()
+            _catalog.value = CatalogCounts(
+                movies = (m as? ApiResult.Ok)?.value ?: _catalog.value.movies,
+                people = (p as? ApiResult.Ok)?.value ?: _catalog.value.people,
+                series = (s as? ApiResult.Ok)?.value ?: _catalog.value.series,
             )
         }
     }
