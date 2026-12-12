@@ -8,6 +8,7 @@ import io.github.selfhostery.framepage.testing.FakeFramepage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -42,7 +43,10 @@ class NavigationTest : AppTestBase() {
         // The counts come from the server when the menu opens.
         waitForText("6")
         waitForText("4")
-        assertEquals(2, compose.onAllNodesWithText("Soon").fetchSemanticsNodes().size)
+        // Manga and Books are not in a library (they come later): the menu has no item for them.
+        assertFalse(exists("Manga"))
+        assertFalse(exists("Books"))
+        assertFalse(exists("Soon"))
 
         node("TV Series").performClick()
         waitForDescription("Dark, Watching", substring = true)
@@ -56,14 +60,6 @@ class NavigationTest : AppTestBase() {
     }
 
     @Test
-    fun mangaAndBooksComeLater() {
-        signedIn()
-        tab("Menu").performClick()
-        waitForText("Manga").performClick()
-        waitForText("Manga is coming later.")
-    }
-
-    @Test
     fun sectionTitleSwitchesTheSection() {
         signedIn()
         compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
@@ -71,8 +67,9 @@ class NavigationTest : AppTestBase() {
         choose("TV Series")
         waitForDescription("Dark, Watching", substring = true)
         compose.onNodeWithContentDescription("TV Series, switch the library section").performClick()
-        choose("Books")
-        waitForText("Books is coming later.")
+        waitForText("Movies")
+        assertFalse(exists("Manga"))
+        assertFalse(exists("Books"))
     }
 
     @Test

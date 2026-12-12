@@ -123,7 +123,7 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
   )
 }
 
-/** The library's types that are not built yet. */
+/** The types of titles that are not built yet: only the administrator's catalog lists them, as "Soon" (a library can't hold them). */
 const SOON = [
   ['nav.manga', BookOpen],
   ['nav.books', Book],
@@ -146,7 +146,7 @@ export function NavMenu({ account, touch = false, onNavigate }: { account: Accou
       <div role="group" aria-labelledby="nav-library">
         <GroupTitle id="nav-library">{t('nav.library')}</GroupTitle>
         <ul className="space-y-0.5">
-          {/* A type the user turned off (Settings → Library) has no item. */}
+          {/* A type that is not in the library (turned off in Settings → Library, or not built yet) has no item. */}
           {hasLibraryType(account, 'movie') && (
             <li>
               <NavItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
@@ -161,13 +161,6 @@ export function NavMenu({ account, touch = false, onNavigate }: { account: Accou
               </NavItem>
             </li>
           )}
-          {SOON.map(([key, icon]) => (
-            <li key={key}>
-              <SoonItem icon={icon} touch={touch}>
-                {t(key)}
-              </SoonItem>
-            </li>
-          ))}
         </ul>
       </div>
       {admin && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
@@ -227,10 +220,6 @@ export function Rail({ account }: { account: Account }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
   const admin = useAdminView(account)
-  const soon = [
-    ['nav.manga', BookOpen],
-    ['nav.books', Book],
-  ] as const
   return (
     <aside className="sticky top-0 z-30 hidden h-dvh w-19 shrink-0 flex-col items-center border-r border-line bg-surface min-[600px]:flex lg:hidden">
       <div className="py-3">
@@ -257,20 +246,6 @@ export function Rail({ account }: { account: Account }) {
               </RailItem>
             </li>
           )}
-          {soon.map(([key, I]) => (
-            <li key={key}>
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                aria-label={t(key)}
-                className="flex min-h-11 w-full cursor-default flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold text-muted opacity-60 [&_svg]:size-5"
-              >
-                <I strokeWidth={1.75} aria-hidden="true" />
-                <RailLabel>{t(key)}</RailLabel>
-              </button>
-            </li>
-          ))}
         </ul>
         {admin && (
           <div className="mt-3 border-t border-line pt-3">

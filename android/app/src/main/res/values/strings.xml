@@ -60,7 +60,6 @@
     <string name="nav_books">Books</string>
     <string name="nav_soon">Soon</string>
     <string name="nav_settings">Settings</string>
-    <string name="soon_message">%1$s is coming later.</string>
     <string name="library_switch">%1$s, switch the library section</string>
 
     <!-- Errors -->

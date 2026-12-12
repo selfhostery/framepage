@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -110,42 +108,28 @@ private fun SectionSheet(current: LibrarySection, movies: Boolean, series: Boole
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
             if (movies) {
-                SectionRow(Icons.Outlined.Movie, stringResource(R.string.nav_movies), null, current == LibrarySection.MOVIES) {
+                SectionRow(Icons.Outlined.Movie, stringResource(R.string.nav_movies), current == LibrarySection.MOVIES) {
                     onDismiss()
                     shell.chooseSection(LibrarySection.MOVIES)
                 }
             }
             if (series) {
-                SectionRow(Icons.Outlined.Tv, stringResource(R.string.nav_series), null, current == LibrarySection.SERIES) {
+                SectionRow(Icons.Outlined.Tv, stringResource(R.string.nav_series), current == LibrarySection.SERIES) {
                     onDismiss()
                     shell.chooseSection(LibrarySection.SERIES)
                 }
-            }
-            val manga = stringResource(R.string.nav_manga)
-            val books = stringResource(R.string.nav_books)
-            SectionRow(Icons.AutoMirrored.Outlined.MenuBook, manga, stringResource(R.string.nav_soon), false) {
-                onDismiss()
-                shell.comingLater(manga)
-            }
-            SectionRow(Icons.Outlined.AutoStories, books, stringResource(R.string.nav_soon), false) {
-                onDismiss()
-                shell.comingLater(books)
             }
         }
     }
 }
 
 @Composable
-private fun SectionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, soon: String?, selected: Boolean, onClick: () -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+private fun SectionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(label, color = if (soon != null) muted else MaterialTheme.colorScheme.onSurface) },
-        leadingContent = { Icon(icon, contentDescription = null, tint = if (soon != null) muted else MaterialTheme.colorScheme.onSurface) },
+        headlineContent = { Text(label, color = MaterialTheme.colorScheme.onSurface) },
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (soon != null) Text(soon, style = MaterialTheme.typography.labelSmall, color = muted)
-                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            }
+            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         },
         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         modifier = Modifier.semantics(mergeDescendants = true) { role = Role.RadioButton }.clickable(onClick = onClick)
