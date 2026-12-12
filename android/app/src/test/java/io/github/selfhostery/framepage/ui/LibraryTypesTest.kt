@@ -105,11 +105,11 @@ class LibraryTypesTest : AppTestBase() {
     fun aSeriesOfATypeTurnedOffOffersAddToLibraryAndKeepsItsEntry() {
         val anna = signedIn(types = listOf("movie"))
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Dark")
+        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Dar")
         waitForText("Dark").performClick()
-        // No Mine and no status menu: the ordinary button, and the hero is there.
+        // No status menu in Mine: the ordinary button, and the hero is there.
         waitForText("Add to library")
-        assertFalse(exists("Mine"))
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Status:", substring = true)).fetchSemanticsNodes().isEmpty())
         // A season has no ticks, and offers the same button.
         compose.onNodeWithContentDescription("Season 1,", substring = true).performScrollTo().performClick()
         waitForText("Episode name", substring = true)
@@ -147,7 +147,7 @@ class LibraryTypesTest : AppTestBase() {
         compose.onNodeWithContentDescription("Search movies and series").performTextInput("Birds")
         waitForText("Arrival of the Birds").performClick()
         waitForText("Add to library")
-        assertFalse(exists("Mine"))
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Status:", substring = true)).fetchSemanticsNodes().isEmpty())
         addButton().performScrollTo().performClick()
         waitForText("Add movies to your library?")
         waitForText("Your library doesn’t hold movies now. Adding “Arrival of the Birds” turns them on", substring = true)

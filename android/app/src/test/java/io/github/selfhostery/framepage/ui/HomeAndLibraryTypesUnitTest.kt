@@ -141,23 +141,19 @@ class HomeAndLibraryTypesUnitTest {
     }
 
     @Test
-    fun searchNeverAsksForATypeTurnedOff() {
+    fun searchKeepsATypeTurnedOff() {
         val anna = signIn()
         fake.movies += FakeFramepage.sampleMovies()
         FakeFramepage.addSampleSeries(fake)
         val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges)
         vm.setQuery("ar")
         awaitUntil { vm.state.value.catalog?.any { it.title == "Dark" } == true }
-        vm.setType("series")
-        assertEquals("series", vm.state.value.type)
         anna.libraryTypes = listOf("movie")
         val user = c.session.state.value.user!!
         runBlocking { c.session.updateUser(user.copy(libraryTypes = listOf("movie"))) }
-        awaitUntil { vm.state.value.type == "all" }
-        // The query is searched again: the series are gone from the results.
-        awaitUntil { vm.state.value.catalog?.let { r -> r.isNotEmpty() && r.none { it.title == "Dark" } } == true }
-        // With one type left there is no choice.
-        vm.setType("movie")
-        assertEquals("all", vm.state.value.type)
+        // The search is of the catalog: series can still be chosen and found.
+        vm.setType("series")
+        assertEquals("series", vm.state.value.type)
+        awaitUntil { vm.state.value.catalog?.let { r -> r.any { it.title == "Dark" } } == true }
     }
 }
