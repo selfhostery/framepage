@@ -21,7 +21,7 @@ import { ApiSettings, MediaSettings, PreferencesSection, ProfileSection, Securit
 import { TrackingStepPage } from './pages/TrackingStepPage'
 import { TypeOffPage } from './pages/TypeOffPage'
 import { SetupPage } from './pages/SetupPage'
-import { UsersPage } from './pages/UsersPage'
+import { AccountsPage } from './pages/AccountsPage'
 import { UnmatchedMediaPage } from './pages/UnmatchedMediaPage'
 import { SyncPage } from './pages/SyncPage'
 import { Splash } from './pages/Splash'
@@ -32,7 +32,7 @@ import { Splash } from './pages/Splash'
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
  * - signed in, but "What do you want to track?" not answered yet → that question first (whatever the URL);
- * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /users only for administrators.
+ * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /accounts only for administrators.
  */
 export function App() {
   const setup = useSetupStatus()
@@ -93,7 +93,7 @@ export function App() {
         {account?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
         {account?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
         {account?.role === 'admin' && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
-        {account?.role === 'admin' && <Route path="users" element={<UsersPage me={account} />} />}
+        {account?.role === 'admin' && <Route path="accounts" element={<AccountsPage me={account} />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

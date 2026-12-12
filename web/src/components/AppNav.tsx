@@ -109,8 +109,8 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
           </ul>
         </li>
         <li>
-          <NavItem to="/users" icon={UserCog} active={path === '/users'} touch={touch} onNavigate={onNavigate}>
-            {t('nav.users')}
+          <NavItem to="/accounts" icon={UserCog} active={path === '/accounts'} touch={touch} onNavigate={onNavigate}>
+            {t('nav.accounts')}
           </NavItem>
         </li>
         <li>
@@ -297,8 +297,8 @@ export function Rail({ account }: { account: Account }) {
             </div>
             <ul className="mt-3 border-t border-line pt-3">
               <li>
-                <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
-                  {t('nav.usersShort')}
+                <RailItem to="/accounts" icon={UserCog} active={path === '/accounts'} label={t('nav.accounts')}>
+                  {t('nav.accountsShort')}
                 </RailItem>
               </li>
               <li>

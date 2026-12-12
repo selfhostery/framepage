@@ -155,7 +155,7 @@ test.describe('medium', () => {
     const series = nav.getByRole('link', { name: 'TV Series', exact: true })
     await expect(series).toHaveAttribute('href', '/series')
     await expect(series).toHaveText('Series')
-    await expect(nav.getByRole('link', { name: 'Users', exact: true })).toHaveAttribute('href', '/users')
+    await expect(nav.getByRole('link', { name: 'Accounts', exact: true })).toHaveAttribute('href', '/accounts')
     for (const name of SOON) await expect(nav.getByRole('button', { name: name })).toBeDisabled()
     const server = nav.getByRole('link', { name: 'Server settings' })
     await expect(server).toHaveAttribute('href', '/server')
@@ -177,10 +177,10 @@ test.describe('medium', () => {
     test.use({ locale: 'ru-RU' })
 
     test('long labels stay inside their rail items', async ({ page }) => {
-      await page.goto('/users')
+      await page.goto('/accounts')
       const nav = page.getByRole('navigation', { name: 'Основная навигация' })
       // The link's name is the full label, whatever the short one on screen.
-      await expect(nav.getByRole('link', { name: 'Пользователи', exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(nav.getByRole('link', { name: 'Аккаунты', exact: true })).toHaveAttribute('aria-current', 'page')
       for (const name of ['Фильмы', 'Сериалы', 'Манга', 'Книги', 'Каталог: Фильмы', 'Каталог: Люди', 'Каталог: Сериалы']) {
         await expect(nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))).toBeVisible()
       }
@@ -197,7 +197,7 @@ test.describe('medium', () => {
     })
 
     test('no short label of the rail breaks in the middle of a word', async ({ page }) => {
-      await page.goto('/users')
+      await page.goto('/accounts')
       const nav = page.getByRole('navigation', { name: 'Основная навигация' })
       await expect(nav).toBeVisible()
       const labels = nav.locator('a > span:last-child')
