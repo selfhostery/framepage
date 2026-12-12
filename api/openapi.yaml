@@ -1112,7 +1112,9 @@ paths:
       description: |
         Removes the user's account with its tokens and its access to servers
         and libraries; servers no one else can open are forgotten. The library,
-        ratings and plays stay. Nothing is sent to plex.tv. No body, but
+        ratings and plays stay; open suggestions go when no media server
+        account is left (accepted and declined ones stay). Nothing is sent to
+        plex.tv. No body, but
         `Content-Type` must still be `application/json`.
       security:
         - session: []

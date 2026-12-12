@@ -435,7 +435,8 @@ func TestAFirstReadThatBringsNothingNewSaysNothing(t *testing.T) {
 	if p := syncPage(t, anna, nil); p.Total != 1 || p.First {
 		t.Fatalf("a later suggestion: %+v", p)
 	}
-	// She disconnects and connects again; nobody used Plex since.
+	// She disconnects (the open suggestion goes with her last account) and
+	// connects again; nobody used Plex since.
 	resp := anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/"+strconv.FormatInt(myMedia(t, anna)[0].ID, 10), nil)
 	expectStatus(t, resp, http.StatusNoContent)
 	resp.Body.Close()
@@ -452,8 +453,8 @@ func TestAFirstReadThatBringsNothingNewSaysNothing(t *testing.T) {
 	if n := bellNotifications(t, anna); len(n) != 0 {
 		t.Fatalf("notifications: %v", n)
 	}
-	if p := syncPage(t, anna, nil); p.Total != 1 || p.First {
-		t.Fatalf("the open suggestion stays, not as a first connection: %+v", p)
+	if p := syncPage(t, anna, nil); p.Total != 0 || p.First {
+		t.Fatalf("no suggestion, not a first connection: %+v", p)
 	}
 }
 
@@ -523,14 +524,15 @@ func TestAnOlderScreenDoesNotAnswerANewerFirstRead(t *testing.T) {
 	if n := bellNotifications(t, anna); len(n) != 1 {
 		t.Fatalf("notifications: %v", n)
 	}
-	// Decline all from the screen opened before: what it showed goes; the new notice stays.
-	if got := applyAnswers(t, anna, map[string]any{"declineRest": true, "asOf": old.AsOf}); got.Declined != 1 {
-		t.Fatalf("declined %d, want 1", got.Declined)
+	// Decline all from the screen opened before: what it showed went with the
+	// disconnection, so nothing is declined; the new notice stays.
+	if got := applyAnswers(t, anna, map[string]any{"declineRest": true, "asOf": old.AsOf}); got.Declined != 0 {
+		t.Fatalf("declined %d, want 0", got.Declined)
 	}
 	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
 		t.Fatalf("notifications after an older screen's Decline all: %v", n)
 	}
-	if p := syncPage(t, anna, nil); !p.First || p.Total != 1 {
+	if p := syncPage(t, anna, nil); !p.First || p.Total != 2 {
 		t.Fatalf("the first read's screen: %+v", p)
 	}
 }

@@ -59,7 +59,7 @@ A person who has an account in Framepage
 A user whose account has the administrator role: they manage the server's settings, the catalog and the other accounts
 
 **Session**:
-One sign-in to an account in a browser or in the app; it lasts until the user signs out there
+One sign-in to an account in a browser or in the app; it lasts until the user signs out there or it expires
 
 ### Media servers
 
