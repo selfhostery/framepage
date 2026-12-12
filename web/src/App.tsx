@@ -21,7 +21,7 @@ import { ApiSettings, MediaSettings, PreferencesSection, ProfileSection, Securit
 import { LibraryStepPage } from './pages/LibraryStepPage'
 import { TypeOffPage } from './pages/TypeOffPage'
 import { SetupPage } from './pages/SetupPage'
-import { AccountsPage } from './pages/AccountsPage'
+import { UsersPage } from './pages/UsersPage'
 import { UnmatchedMediaPage } from './pages/UnmatchedMediaPage'
 import { SyncPage } from './pages/SyncPage'
 import { Splash } from './pages/Splash'
@@ -32,7 +32,7 @@ import { Splash } from './pages/Splash'
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
  * - signed in, but "What will your library hold?" not answered yet → that question first (whatever the URL);
- * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /accounts only for administrators (with the administrator's view on).
+ * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /users only for administrators (with the administrator's view on).
  */
 export function App() {
   const setup = useSetupStatus()
@@ -96,7 +96,7 @@ export function App() {
         {admin && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
         {admin && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
         {admin && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
-        {admin && account && <Route path="accounts" element={<AccountsPage me={account} />} />}
+        {admin && account && <Route path="users" element={<UsersPage me={account} />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -94,7 +94,7 @@ test.describe('wide', () => {
     }
 
     // The administration's addresses lead back to the start page, as for the user.
-    for (const path of ['/accounts', '/catalog', '/catalog/people', '/server']) {
+    for (const path of ['/users', '/catalog', '/catalog/people', '/server']) {
       for (const p of [page, user]) {
         await p.goto(path)
         await expect(p).toHaveURL(/\/$/)
@@ -110,8 +110,8 @@ test.describe('wide', () => {
     await toggle(page).click()
     await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('group', { name: 'Administration' })).toBeVisible()
-    await page.goto('/accounts')
-    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+    await page.goto('/users')
+    await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible()
     await gotoMovie(page, INCEPTION)
     await expect(page.getByRole('button', { name: 'Edit categories' })).toBeVisible()
     const results = await searchWithoutKey(page)
