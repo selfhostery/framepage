@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
 import { useLibraryMovies, type LibraryMovie } from '../api/catalog'
-import { onlyType, tracks, useAccount } from '../api/auth'
+import { onlyType, hasLibraryType, useAccount } from '../api/auth'
 import { useMedia } from '../api/media'
 import { useMySeries, type SeriesLibraryItem } from '../api/series'
 import { Poster } from '../components/Poster'
@@ -43,11 +43,11 @@ function Home() {
   const { t } = useTranslation()
   const locale = useLocale()
   const account = useAccount()
-  const showMovies = tracks(account, 'movie')
-  const showSeries = tracks(account, 'series')
+  const showMovies = hasLibraryType(account, 'movie')
+  const showSeries = hasLibraryType(account, 'series')
   const movieList = useLibraryMovies(locale, 'watching', 'activity', 'all', 'any', showMovies)
   const seriesList = useMySeries(locale, 'watching', 'activity', 'all', 'any', showSeries)
-  // Only the types the user tracks (Settings → Tracking).
+  // Only the types the user's library holds (Settings → Library).
   const movies = showMovies ? movieList : OFF
   const series = showSeries ? seriesList : OFF
 
@@ -224,7 +224,7 @@ const linkButton =
 /** A new user's Home: what Framepage is for and the first steps; connecting Plex only while no Plex account is linked. */
 function Welcome() {
   const { t } = useTranslation()
-  // With one tracked type the texts name only it.
+  // With one library type the texts name only it.
   const only = onlyType(useAccount())
   const media = useMedia()
   // Shown once the answer says there is none (not while it loads, so it doesn't flash away); also when it can't be asked.
@@ -274,7 +274,7 @@ function Step({ n, title, text, children }: { n: number; title: string; text: st
   )
 }
 
-/** Someone with a library but nothing they are watching right now; links to the library pages of the types they track. */
+/** Someone with a library but nothing they are watching right now; links to the library pages of the types their library holds. */
 function NothingStarted({ movies, series }: { movies: boolean; series: boolean }) {
   const { t } = useTranslation()
   return (

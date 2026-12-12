@@ -29,7 +29,7 @@ class SyncTest : AppTestBase() {
     /** Inception to add, Past Lives Plan to watch → Watched, Arrival's rating 9 → 8, Dark (a series) to add. */
     private fun openSync(types: List<String> = listOf("movie", "series")) {
         val anna = fake.addAccount("anna@example.com")
-        anna.trackedTypes = types
+        anna.libraryTypes = types
         fake.movies += FakeFramepage.sampleMovies()
         fake.catalog += Title("m7", "Inception", 2010)
         fake.catalog += Title("s9", "Dark", 2017, type = "series")
@@ -236,7 +236,7 @@ class SyncTest : AppTestBase() {
     }
 
     @Test
-    fun oneTrackedTypeHasNoTypeChoiceAndOnlyItsLibraries() {
+    fun oneLibraryTypeHasNoTypeChoiceAndOnlyItsLibraries() {
         openSync(types = listOf("movie"))
         waitForText("Inception (2010)")
         assertFalse(exists("Dark (2017)"))

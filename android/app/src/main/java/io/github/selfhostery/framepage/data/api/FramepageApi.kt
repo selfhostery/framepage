@@ -32,7 +32,7 @@ interface FramepageApi {
     suspend fun me(): Account
 
     @PATCH("api/me")
-    suspend fun updateTrackedTypes(@Body body: TrackedTypesUpdate): Account
+    suspend fun updateLibraryTypes(@Body body: LibraryTypesUpdate): Account
 
     @GET("api/me/media")
     suspend fun myMedia(): MediaServerAccounts

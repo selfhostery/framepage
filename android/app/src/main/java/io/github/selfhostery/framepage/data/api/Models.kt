@@ -20,28 +20,28 @@ data class Account(
     val email: String,
     val displayName: String,
     val role: String,
-    /** The types the user tracks (`movie`, `series`); a type that is not here is hidden everywhere. */
-    val trackedTypes: List<String> = TRACKED_TYPES,
-    /** False until the user answered "What do you want to track?". */
-    val trackedTypesChosen: Boolean = true,
+    /** The types the user's library holds (`movie`, `series`); a type that is not here is off: no menu, Home or Plex suggestions. */
+    val libraryTypes: List<String> = LIBRARY_TYPES,
+    /** False until the user answered "What will your library hold?". */
+    val libraryTypesChosen: Boolean = true,
 ) {
     val isAdmin: Boolean get() = role == "admin"
 
-    fun tracks(type: String): Boolean = type in trackedTypes
+    fun holds(type: String): Boolean = type in libraryTypes
 
-    /** The one type the user tracks, or null when they track more. */
-    val onlyType: String? get() = trackedTypes.singleOrNull()
+    /** The one type the library holds, or null when it holds more. */
+    val onlyType: String? get() = libraryTypes.singleOrNull()
 
     /** The name to show: the display name, or the e-mail until one is set. */
     val shownName: String get() = displayName.ifBlank { email }
 }
 
-/** The types of titles a user may track, in the API's order; manga and books come later. */
-val TRACKED_TYPES = listOf("movie", "series")
+/** The types of titles a library may hold, in the API's order; manga and books come later. */
+val LIBRARY_TYPES = listOf("movie", "series")
 
-/** `PATCH /api/me` with the tracked types only. */
+/** `PATCH /api/me` with the library types only. */
 @Serializable
-data class TrackedTypesUpdate(val trackedTypes: List<String>)
+data class LibraryTypesUpdate(val libraryTypes: List<String>)
 
 /** `GET /api/me/media`: the connected media server accounts, with the servers and libraries the sync screen filters by. */
 @Serializable
@@ -316,7 +316,7 @@ data class TitleRef(val id: String, val type: String, val title: String, val yea
     val isSeries: Boolean get() = type == "series"
 }
 
-/** `GET /api/me/notifications`: what waits for the user (only the tracked types are counted). */
+/** `GET /api/me/notifications`: what waits for the user (only the library types are counted). */
 @Serializable
 data class Bell(
     val count: Int = 0,

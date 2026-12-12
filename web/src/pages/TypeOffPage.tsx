@@ -1,29 +1,33 @@
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
-import { SlidersHorizontal } from 'lucide-react'
-import type { TrackedType } from '../api/auth'
+import { Plus } from 'lucide-react'
+import { useUpdateMe, useAccount, withLibraryType, type LibraryType } from '../api/auth'
+import { Button } from '../components/ui/Button'
+import { FormError } from '../components/ui/FormError'
+import { errorMessage } from '../lib/errors'
 
 /**
- * /movies or /series while the user has that type turned off (an old link, a
- * bookmark): says so and leads to Settings → Tracking. The library itself is
- * kept on the server and comes back when the type is turned on.
+ * /movies or /series while the user's library doesn't hold that type (an old
+ * link, a bookmark): says so, with a button that turns the type on, as
+ * Settings → Library does; the page then becomes My movies or My series.
+ * What the library had of the type is kept on the server and comes back.
  */
-export function TypeOffPage({ type }: { type: TrackedType }) {
+export function TypeOffPage({ type }: { type: LibraryType }) {
   const { t } = useTranslation()
+  const account = useAccount()
+  const turnOn = useUpdateMe(account)
+  const movies = type === 'movie'
   return (
     <section aria-labelledby="type-off" className="flex max-w-2xl flex-col gap-4">
       <h1 id="type-off" className="text-fluid-xl font-extrabold tracking-tight text-balance">
-        {t(type === 'movie' ? 'tracking.offMovies' : 'tracking.offSeries')}
+        {t(movies ? 'libraryTypes.offMovies' : 'libraryTypes.offSeries')}
       </h1>
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">
-        <p className="max-w-prose text-muted">{t('tracking.offText')}</p>
-        <Link
-          to="/settings/tracking"
-          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-raised px-4 text-sm font-bold transition-[background-color] duration-150 hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--raised))] active:bg-[color-mix(in_srgb,var(--text)_22%,var(--raised))] motion-reduce:transition-none [@media(any-pointer:coarse)]:min-h-11"
-        >
-          <SlidersHorizontal aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
-          {t('tracking.offAction')}
-        </Link>
+        <p className="max-w-prose text-muted">{t(movies ? 'libraryTypes.offTextMovies' : 'libraryTypes.offTextSeries')}</p>
+        <FormError>{turnOn.error ? errorMessage(t, turnOn.error) : null}</FormError>
+        <Button type="button" disabled={turnOn.isPending} onClick={() => turnOn.save({ libraryTypes: withLibraryType(account, type) })} className="gap-2">
+          <Plus aria-hidden="true" strokeWidth={2} className="size-4.5" />
+          {t(movies ? 'libraryTypes.offActionMovies' : 'libraryTypes.offActionSeries')}
+        </Button>
       </div>
     </section>
   )

@@ -5,9 +5,9 @@ import { ApiError } from '../api/client'
 import { useSeries, type Series } from '../api/series'
 import { MovieHeroFrame } from '../components/MovieHero'
 import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../components/SeriesBits'
-import { tracks, useAccount } from '../api/auth'
-import { NotTrackedNote } from '../components/NotTrackedNote'
-import { SeriesBar, SeriesMine } from '../components/SeriesMine'
+import { hasLibraryType, useAccount } from '../api/auth'
+import { TypeOffMine } from '../components/TypeOffAdd'
+import { ProgressBar, SeriesBar, SeriesMine } from '../components/SeriesMine'
 import { PlayerOverlay } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
 import { SideRail } from '../components/SideRail'
@@ -44,9 +44,13 @@ function SeriesLayout({ series: s }: { series: Series }) {
   const phone = useMediaQuery('(max-width: 599px)')
   const player = useVideoPlayer()
   const playTrailer = () => s.trailer && player.play(s.trailer)
-  // Series turned off (Settings → Tracking): the page as usual, without Mine.
-  const tracked = tracks(useAccount(), 'series')
-  const mine = tracked ? <SeriesMine series={s} /> : <NotTrackedNote type="series" />
+  // Series turned off (Settings → Library): the page as usual; Mine shows a kept entry to read only, with a button that turns series on, or offers to add, turning series on.
+  const typeOn = hasLibraryType(useAccount(), 'series')
+  const mine = typeOn ? <SeriesMine series={s} /> : (
+    <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} entry={s.entry}>
+      <ProgressBar series={s} />
+    </TypeOffMine>
+  )
   const facts = <SeriesFacts series={s} />
   const main = (
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">
@@ -75,7 +79,7 @@ function SeriesLayout({ series: s }: { series: Series }) {
       )}
       <PlayerOverlay player={player} />
       {/* The footer's bottom padding keeps the page's end clear of the bar (AppShell). */}
-      {phone && (tracked || s.trailer) && <SeriesBar series={s} onPlayTrailer={playTrailer} tracked={tracked} />}
+      {phone && <SeriesBar series={s} onPlayTrailer={playTrailer} typeOn={typeOn} />}
     </div>
   )
 }

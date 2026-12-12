@@ -7,7 +7,7 @@ import { fillAccountForm } from './fixtures'
 // real one has its administrator by now (and it can only be created once).
 test.use({ storageState: SIGNED_OUT })
 
-const account = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' }, trackedTypes: ['movie', 'series'], trackedTypesChosen: false }
+const account = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' }, libraryTypes: ['movie', 'series'], libraryTypesChosen: false }
 
 /**
  * The server says "needs setup" (until `state.created` is set, as a real one
@@ -125,7 +125,7 @@ test.describe(() => {
   // as signed out (which would lead back to sign-in).
   test.use({ storageState: ADMIN_STATE })
 
-test('creating the administrator signs you in, asks what to track and opens the app', async ({ page }) => {
+test('creating the administrator signs you in, asks what the library will hold and opens the app', async ({ page }) => {
   let body: unknown
   const state = { created: false }
   await freshServer(
@@ -142,18 +142,18 @@ test('creating the administrator signs you in, asks what to track and opens the 
   await createButton(page).click()
   expect(body).toEqual({ email: 'Admin@Example.com', password: password })
 
-  // A new administrator is asked first what to track (the answer is played: the real administrator exists).
+  // A new administrator is asked first what its library will hold (the answer is played: the real administrator exists).
   let answer: unknown
   await page.route('**/api/me', (route) => {
     if (route.request().method() !== 'PATCH') return route.fallback()
     answer = route.request().postDataJSON()
-    return route.fulfill({ json: { ...account, trackedTypesChosen: true } })
+    return route.fulfill({ json: { ...account, libraryTypesChosen: true } })
   })
-  await expect(page.getByRole('heading', { name: 'What do you want to track?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What will your library hold?' })).toBeVisible()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   await expect(page).toHaveURL('/')
-  expect(answer).toEqual({ trackedTypes: ['movie', 'series'] })
+  expect(answer).toEqual({ libraryTypes: ['movie', 'series'] })
   await page.getByRole('button', { name: 'Account menu' }).click()
   const menu = page.getByRole('menu')
   await expect(menu.getByText('admin@example.com', { exact: true })).toBeVisible()

@@ -2,14 +2,14 @@ import { useState, type ChangeEvent, type ComponentType, type FormEvent } from '
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
-import { ChevronLeft, ChevronRight, HardDrive, Layers, Plug, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
-import { useShownPreferences, useUpdateMe, type TrackedType, type Account } from '../api/auth'
+import { ChevronLeft, ChevronRight, HardDrive, Library, Plug, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
+import { useShownPreferences, useUpdateMe, type LibraryType, type Account } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { MediaServersSection } from '../components/MediaServersSection'
 import { PasswordSection } from '../components/PasswordSection'
 import { TokensSection } from '../components/TokensSection'
-import { TrackedTypesPicker } from '../components/TrackedTypesPicker'
+import { LibraryTypesPicker } from '../components/LibraryTypesPicker'
 import { FormError } from '../components/ui/FormError'
 import { TextField } from '../components/ui/TextField'
 import { LANGUAGE_NAMES, LANGUAGES, currentLanguage, type Language } from '../i18n'
@@ -33,7 +33,7 @@ const isLanguage = (v: string): v is Language => LANGUAGES.some((l) => l === v)
 const SECTIONS = [
   { path: '/settings/profile', label: 'settings.section.profile', icon: UserRound },
   { path: '/settings/preferences', label: 'settings.section.preferences', icon: SlidersHorizontal },
-  { path: '/settings/tracking', label: 'settings.section.tracking', icon: Layers },
+  { path: '/settings/library', label: 'settings.section.library', icon: Library },
   { path: '/settings/security', label: 'settings.section.security', icon: ShieldCheck },
   { path: '/settings/media', label: 'settings.section.media', icon: HardDrive },
   { path: '/settings/api', label: 'settings.section.api', icon: Plug },
@@ -50,7 +50,7 @@ interface FromList {
 
 /**
  * /settings: the user's own settings, in sections (Profile, Preferences,
- * Tracking, Security, Media servers, API & MCP), each at its own address under
+ * Library, Security, Media servers, API & MCP), each at its own address under
  * /settings. Wide: the sections' menu on the left, the chosen one on the
  * right (/settings opens Profile). Narrow: /settings is the list of sections,
  * and a section has a way back to it.
@@ -343,15 +343,15 @@ export function PreferencesSection({ account }: { account: Account }) {
 }
 
 /**
- * Settings → Tracking: the types of titles the user tracks, saved at once.
+ * Settings → Library: the types of titles the user's library holds, saved at once.
  * The last type that is on can't be turned off.
  */
-export function TrackingSection({ account }: { account: Account }) {
+export function LibrarySection({ account }: { account: Account }) {
   const { t } = useTranslation()
   const [outcome, setOutcome] = useState<{ error: unknown } | 'saved' | null>(null)
   // The latest choice shows at once, also while it is being saved; a failed
   // save drops back to what the account has.
-  const [choice, setChoice] = useState<TrackedType[] | null>(null)
+  const [choice, setChoice] = useState<LibraryType[] | null>(null)
   const update = useUpdateMe(account, {
     onSaved: () => setOutcome((o) => (o && o !== 'saved' ? o : 'saved')),
     onFailed: (error) => {
@@ -359,23 +359,26 @@ export function TrackingSection({ account }: { account: Account }) {
       setChoice(null)
     },
   })
-  const types = choice ?? account.trackedTypes
+  const types = choice ?? account.libraryTypes
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-tracking">
+    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-library">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="settings-tracking" className="text-lg font-bold">
-          {t('settings.tracking')}
-        </h2>
+        <div className="flex flex-col gap-1">
+          <h2 id="settings-library" className="text-lg font-bold">
+            {t('settings.library')}
+          </h2>
+          <p className="text-sm font-semibold">{t('settings.librarySubtitle')}</p>
+        </div>
         <Saved show={outcome === 'saved' && !update.isPending} />
       </div>
-      <p className="max-w-prose text-sm text-muted">{t('settings.trackingHint')}</p>
+      <p className="max-w-prose text-sm text-muted">{t('settings.libraryHint')}</p>
       <FormError>{outcome && outcome !== 'saved' ? errorMessage(t, outcome.error) : null}</FormError>
-      <TrackedTypesPicker
+      <LibraryTypesPicker
         value={types}
         onChange={(next) => {
           setOutcome(null)
           setChoice(next)
-          update.save({ trackedTypes: next })
+          update.save({ libraryTypes: next })
         }}
       />
     </section>

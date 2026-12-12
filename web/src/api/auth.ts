@@ -10,11 +10,11 @@ export interface Preferences {
   theme: Theme
 }
 
-/** A type of titles a user can track today (manga and books come later). */
-export type TrackedType = 'movie' | 'series'
+/** A type of titles a library can hold today (manga and books come later). */
+export type LibraryType = 'movie' | 'series'
 
-/** Every type a user can track, in their order. */
-export const TRACKED_TYPES: readonly TrackedType[] = ['movie', 'series']
+/** Every type a library can hold, in their order. */
+export const LIBRARY_TYPES: readonly LibraryType[] = ['movie', 'series']
 
 export interface Account {
   id: number
@@ -23,20 +23,25 @@ export interface Account {
   displayName: string
   role: 'admin' | 'user'
   preferences: Preferences
-  /** The types the user tracks, never empty; the others are hidden everywhere. */
-  trackedTypes: TrackedType[]
-  /** False until the user has answered "What do you want to track?" (asked before anything else). */
-  trackedTypesChosen: boolean
+  /** The types the user's library holds, never empty; the user's own lists and suggestions of the others are hidden. */
+  libraryTypes: LibraryType[]
+  /** False until the user has answered "What will your library hold?" (asked before anything else). */
+  libraryTypesChosen: boolean
 }
 
-/** The one type the user tracks, or null when there are more. */
-export function onlyType(account: Pick<Account, 'trackedTypes'>): TrackedType | null {
-  return account.trackedTypes.length === 1 ? (account.trackedTypes[0] ?? null) : null
+/** The one type the user's library holds, or null when there are more. */
+export function onlyType(account: Pick<Account, 'libraryTypes'>): LibraryType | null {
+  return account.libraryTypes.length === 1 ? (account.libraryTypes[0] ?? null) : null
 }
 
-/** Whether the user tracks titles of the type. */
-export function tracks(account: Pick<Account, 'trackedTypes'>, type: TrackedType): boolean {
-  return account.trackedTypes.includes(type)
+/** Whether the user's library holds titles of the type. */
+export function hasLibraryType(account: Pick<Account, 'libraryTypes'>, type: LibraryType): boolean {
+  return account.libraryTypes.includes(type)
+}
+
+/** The user's library types with one more turned on, in their order. */
+export function withLibraryType(account: Pick<Account, 'libraryTypes'>, type: LibraryType): LibraryType[] {
+  return LIBRARY_TYPES.filter((x) => x === type || account.libraryTypes.includes(x))
 }
 
 /** What a user can change about their own account; only the fields given are changed. */
@@ -44,8 +49,8 @@ export interface MePatch {
   displayName?: string
   locale?: Language
   theme?: Theme
-  /** Replaces the tracked types (at least one) and answers "What do you want to track?". */
-  trackedTypes?: TrackedType[]
+  /** Replaces the library types (at least one) and answers "What will your library hold?". */
+  libraryTypes?: LibraryType[]
 }
 
 /** Body of first-run setup and sign-in. */
@@ -211,16 +216,16 @@ export function useUpdateMe(account: Account, handlers: SaveHandlers = {}) {
       // Only while the same account is still signed in: an answer that arrives
       // after signing out (null) or into another account is dropped.
       qc.setQueryData<Account | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
-      // Other tracked types change what lists, searches, suggestions and the
+      // Other library types change what lists, suggestions and the
       // bell hold: everything of the account is asked again when next shown.
-      if (patch.trackedTypes) void qc.invalidateQueries({ predicate: accountData })
+      if (patch.libraryTypes) void qc.invalidateQueries({ predicate: accountData })
       handlers.onSaved?.(saved, patch)
     },
     onError: (error, { patch }) => {
       // The server may have saved it although the answer was lost: ask again
-      // (and, for tracked types, everything that depends on them).
+      // (and, for library types, everything that depends on them).
       void qc.invalidateQueries({ queryKey: meKey })
-      if (patch.trackedTypes) void qc.invalidateQueries({ predicate: accountData })
+      if (patch.libraryTypes) void qc.invalidateQueries({ predicate: accountData })
       handlers.onFailed?.(error, patch)
     },
   })

@@ -50,7 +50,7 @@ data class Picked(val version: Int, val group: String, val title: String)
 /** The rows an answer couldn't apply: named above the list and marked in it. */
 data class Stale(val ids: Set<Long>, val names: List<String>)
 
-/** A server and its libraries of the tracked types, for the filters. */
+/** A server and its libraries of the library types, for the filters. */
 data class ServerChoice(val id: Long, val name: String, val libraries: List<LibraryChoice>)
 
 data class LibraryChoice(val key: String, val title: String)
@@ -189,7 +189,7 @@ class SyncViewModel(
         }
     }
 
-    /** The servers and their libraries for the filters: not a library of a type the user doesn't track. */
+    /** The servers and their libraries for the filters: not a library of a type the library does not hold. */
     private fun loadServers() {
         val server = api.api() ?: return
         viewModelScope.launch {
@@ -200,7 +200,7 @@ class SyncViewModel(
             for (a in result.value.accounts) {
                 for (s in a.servers) {
                     if (s.id in seen) continue
-                    val libraries = s.libraries.filter { account?.tracks(it.titleType) != false }.map { LibraryChoice(it.key, it.title) }
+                    val libraries = s.libraries.filter { account?.holds(it.titleType) != false }.map { LibraryChoice(it.key, it.title) }
                     seen[s.id] = ServerChoice(s.id, s.name, libraries)
                 }
             }

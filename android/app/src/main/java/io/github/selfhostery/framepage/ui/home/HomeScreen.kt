@@ -344,12 +344,12 @@ private fun Step(n: Int, title: String, text: String, action: @Composable () -> 
     }
 }
 
-/** A library, but nothing Watching: a short note and the way to the library pages of the types the user tracks. */
+/** A library, but nothing Watching: a short note and the way to the library pages of the types in the user's library. */
 @Composable
 private fun NothingStarted(account: Account) {
     val shell = LocalShell.current
-    val movies = account.tracks("movie")
-    val series = account.tracks("series")
+    val movies = account.holds("movie")
+    val series = account.holds("series")
     MessageState(
         icon = Icons.Outlined.PlayCircle,
         title = stringResource(R.string.home_continue_watching),

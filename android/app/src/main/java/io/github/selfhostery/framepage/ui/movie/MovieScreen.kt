@@ -42,8 +42,8 @@ import io.github.selfhostery.framepage.ui.title.FactsBlock
 import io.github.selfhostery.framepage.ui.title.Hero
 import io.github.selfhostery.framepage.ui.title.LoadFailure
 import io.github.selfhostery.framepage.ui.title.MineFrame
-import io.github.selfhostery.framepage.ui.title.NotTracked
-import io.github.selfhostery.framepage.ui.title.tracksType
+import io.github.selfhostery.framepage.ui.title.AddWithType
+import io.github.selfhostery.framepage.ui.title.libraryHoldsType
 import io.github.selfhostery.framepage.ui.title.OnYourServer
 import io.github.selfhostery.framepage.ui.title.Overview
 import io.github.selfhostery.framepage.ui.title.PlanningDialog
@@ -85,7 +85,7 @@ fun MovieScreen(vm: MovieViewModel, title: String?, importing: Boolean, onBack: 
             else -> TitleLoading(title, importing, stringResource(R.string.movie_loading))
         }
         // A movie when movies are turned off can't be changed: no Remove either.
-        TitleTopActions(movie?.let { "movies/${it.id}" }, movie?.entry != null && tracksType("movie"), onBack, vm::remove)
+        TitleTopActions(movie?.let { "movies/${it.id}" }, movie?.entry != null && libraryHoldsType("movie"), onBack, vm::remove)
     }
     if (state.confirmPlanning) {
         PlanningDialog(movie?.title.orEmpty(), movie?.entry?.rating, vm::confirmPlanning, vm::cancelPlanning)
@@ -98,7 +98,7 @@ private fun MovieContent(m: Movie, state: MovieState, vm: MovieViewModel, locale
         val runtime = m.runtime?.takeIf { it > 0 }?.let { stringResource(R.string.runtime, it / 60, it % 60) }
         val meta = listOfNotNull(m.year?.toString(), m.release?.certification?.takeIf { it.isNotBlank() }, runtime, m.directors.firstOrNull())
         Hero(m.title, m.originalTitle, m.posterPath, m.backdropPath, meta, m.categories, m.genres)
-        if (tracksType("movie")) MineCard(m, state, vm, locale) else NotTracked("movie")
+        if (libraryHoldsType("movie")) MineCard(m, state, vm, locale) else AddWithType(m.id, "movie", m.title, m.entry)
         RatingsBlock(m.voteAverage, m.voteCount, m.ratings, locale)
         Overview(m.overview)
         if (m.cast.isNotEmpty()) {

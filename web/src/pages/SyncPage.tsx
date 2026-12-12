@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { tracks, useAccount } from '../api/auth'
+import { hasLibraryType, useAccount } from '../api/auth'
 import type { TFunction } from 'i18next'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { RefreshCw, Search } from 'lucide-react'
@@ -93,11 +93,11 @@ export function SyncPage() {
   const complete = screen.data !== undefined && !hasNextPage
 
   // The servers and their libraries for the filters: not a library of a type
-  // the user has turned off (Settings → Tracking).
+  // the user has turned off (Settings → Library).
   const account = useAccount()
   const servers = useMemo(() => {
     const seen = new Map<number, { id: number; name: string; libraries: { key: string; title: string }[] }>()
-    const shownLibrary = (l: MediaLibrary) => tracks(account, l.type === 'show' ? 'series' : 'movie')
+    const shownLibrary = (l: MediaLibrary) => hasLibraryType(account, l.type === 'show' ? 'series' : 'movie')
     for (const a of media.data?.accounts ?? [])
       for (const s of a.servers) if (!seen.has(s.id)) seen.set(s.id, { id: s.id, name: s.name, libraries: s.libraries.filter(shownLibrary) })
     return [...seen.values()]
@@ -411,8 +411,8 @@ function Filters({
   const shown = filters.server === null ? servers : servers.filter((s) => s.id === filters.server)
   return (
     <div className="flex flex-wrap items-center gap-2.5">
-      {/* With one tracked type (Settings → Tracking) there is nothing to choose. */}
-      {account.trackedTypes.length > 1 && (
+      {/* With one library type (Settings → Library) there is nothing to choose. */}
+      {account.libraryTypes.length > 1 && (
       <div role="group" aria-label={t('sync.type')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
         {types.map(([v, label]) => (
           <button

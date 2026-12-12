@@ -152,7 +152,7 @@ fun MainShell() {
     val vm = viewModel(key = "shell-${session.server}-${session.account?.id}") {
         ShellViewModel(container.api, container.network, container.prefs, container.session)
     }
-    // The account may have changed on the website (the tracked types): asked again whenever the app comes back.
+    // The account may have changed on the website (the library types): asked again whenever the app comes back.
     LifecycleResumeEffect(vm) {
         vm.refreshAccount()
         // The bell's count too: suggestions may have come while the app was away.
@@ -224,8 +224,8 @@ fun MainShell() {
                     server = session.server?.let(ServerAddress::display).orEmpty(),
                     counts = counts,
                     section = shownSection(section, account),
-                    movies = account?.tracks("movie") != false,
-                    series = account?.tracks("series") != false,
+                    movies = account?.holds("movie") != false,
+                    series = account?.holds("series") != false,
                     settingsOpen = destination?.hasRoute<SettingsRoute>() == true,
                     libraryOpen = destination?.hasRoute<LibraryRoute>() == true,
                     onSection = { s ->
@@ -403,7 +403,7 @@ private fun MenuDrawer(
     server: String,
     counts: LibraryCounts,
     section: LibrarySection,
-    /** Whether the user tracks movies and series: a type turned off has no item. */
+    /** Whether the library holds movies and series: a type turned off has no item. */
     movies: Boolean,
     series: Boolean,
     settingsOpen: Boolean,

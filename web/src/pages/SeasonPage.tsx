@@ -6,8 +6,8 @@ import { Check, ChevronLeft, MoreVertical, X } from 'lucide-react'
 import { imageUrl, isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { browseOrder, hasAired, seasonLabel, useSeason, useSeries, useWatch, type Episode, type Season, type Series, type WatchTarget } from '../api/series'
-import { tracks, useAccount } from '../api/auth'
-import { NotTrackedNote } from '../components/NotTrackedNote'
+import { hasLibraryType, useAccount } from '../api/auth'
+import { TypeOffMine } from '../components/TypeOffAdd'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
 import { ShortPlexProgress } from '../components/WatchBits'
@@ -55,8 +55,8 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const offer = useOfferWatched(s.id, s.title)
   const offerWatching = useOfferWatching(s.id, s.title)
   const [open, setOpen] = useState<Episode | null>(null)
-  // Series turned off (Settings → Tracking): the episodes without their ticks.
-  const tracked = tracks(useAccount(), 'series')
+  // Series turned off (Settings → Library): the episodes without their ticks, and the kept entry with a button that turns series on, or an offer to add the series.
+  const typeOn = hasLibraryType(useAccount(), 'series')
   const aired = season.episodes.filter((e) => hasAired(e.airDate))
   const allWatched = aired.length > 0 && aired.every((e) => e.watchedAt)
   const name = seasonLabel(t, season)
@@ -96,7 +96,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
               </div>
             </div>
           )}
-          {tracked && aired.length > 0 && (
+          {typeOn && aired.length > 0 && (
             <Button
               variant={allWatched ? 'secondary' : 'primary'}
               disabled={watch.isPending || stale}
@@ -126,7 +126,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
         ))}
       </nav>
 
-      {!tracked && <NotTrackedNote type="series" />}
+      {!typeOn && <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} entry={s.entry} heading={false} />}
       <FormError>{watch.error ? seriesErrorMessage(t, watch.error) : null}</FormError>
       {season.overview && <p className="max-w-prose text-sm text-muted">{season.overview}</p>}
       {season.episodes.length === 0 ? (
@@ -134,7 +134,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
       ) : (
         <ol aria-label={name} className={cn('flex flex-col', stale && 'opacity-60')}>
           {season.episodes.map((e) => (
-            <EpisodeRow key={e.number} season={season} episode={e} busy={watch.isPending || stale} onOpen={() => setOpen(e)} onMark={tracked ? mark : undefined} />
+            <EpisodeRow key={e.number} season={season} episode={e} busy={watch.isPending || stale} onOpen={() => setOpen(e)} onMark={typeOn ? mark : undefined} />
           ))}
         </ol>
       )}
@@ -145,7 +145,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
           // The open episode as the season has it now, so its tick follows the list.
           episode={season.episodes.find((e) => e.number === open.number) ?? open}
           error={watch.error ? seriesErrorMessage(t, watch.error) : null}
-          onMark={tracked ? mark : undefined}
+          onMark={typeOn ? mark : undefined}
           onClose={() => setOpen(null)}
         />
       )}
@@ -166,7 +166,7 @@ function useEpisodeText(season: Season, e: Episode) {
   return { code, name, aired, when, kind }
 }
 
-/** Without onMark (series not tracked) the row has no tick and no menu. */
+/** Without onMark (series turned off) the row has no tick and no menu. */
 function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Season; episode: Episode; busy: boolean; onOpen: () => void; onMark?: Mark }) {
   const { t } = useTranslation()
   const x = useEpisodeText(season, e)

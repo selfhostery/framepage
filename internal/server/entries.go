@@ -41,12 +41,12 @@ func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bo
 
 // libraryTitleIDParam is titleIDParam for the library's endpoints, which take a
 // movie or a series.
-// trackedOr422 refuses a change to the library of a title whose type the user
-// has turned off (Settings → Tracking): 422 with `type: not_allowed`. What is
+// libraryTypeOr422 refuses a change to the library of a title whose type the user
+// has turned off (Settings → Library): 422 with `type: not_allowed`. What is
 // already in the library stays as it is; reading it is not refused.
-func trackedOr422(w http.ResponseWriter, u store.Account, publicID string) bool {
+func libraryTypeOr422(w http.ResponseWriter, u store.Account, publicID string) bool {
 	k, _, ok := publicid.Parse(publicID)
-	if ok && (k.Type == store.TitleTypeMovie || k.Type == store.TitleTypeSeries) && !u.Tracks(k.Type) {
+	if ok && (k.Type == store.TitleTypeMovie || k.Type == store.TitleTypeSeries) && !u.HasLibraryType(k.Type) {
 		writeValidation(w, problems{"type": problemNotAllowed})
 		return false
 	}
@@ -127,7 +127,7 @@ func (s *server) writeLibraryEntryError(w http.ResponseWriter, r *http.Request, 
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateLibraryEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
-	if !trackedOr422(w, u, r.PathValue("id")) {
+	if !libraryTypeOr422(w, u, r.PathValue("id")) {
 		return
 	}
 	titleID, ok := s.libraryTitleIDParam(w, r)
@@ -181,7 +181,7 @@ func (s *server) handleUpdateLibraryEntry(w http.ResponseWriter, r *http.Request
 // The movie stays in the shared catalog.
 func (s *server) handleRemoveLibraryEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
-	if !trackedOr422(w, u, r.PathValue("id")) {
+	if !libraryTypeOr422(w, u, r.PathValue("id")) {
 		return
 	}
 	titleID, ok := s.libraryTitleIDParam(w, r)
@@ -201,7 +201,7 @@ func (s *server) handleRemoveLibraryEntry(w http.ResponseWriter, r *http.Request
 // Never replaces: an existing entry is 409 already_in_library and stays as it is.
 func (s *server) handleRestoreLibraryEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
-	if !trackedOr422(w, u, r.PathValue("id")) {
+	if !libraryTypeOr422(w, u, r.PathValue("id")) {
 		return
 	}
 	titleID, ok := s.libraryTitleIDParam(w, r)

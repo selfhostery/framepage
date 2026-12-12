@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
-import { tracks, type Account } from '../api/auth'
+import { hasLibraryType, type Account } from '../api/auth'
 import { cn } from '@/lib/utils'
 import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { activeNavClass } from '../lib/navStyles'
@@ -145,15 +145,15 @@ export function NavMenu({ account, touch = false, onNavigate }: { account: Accou
       <div role="group" aria-labelledby="nav-library">
         <GroupTitle id="nav-library">{t('nav.library')}</GroupTitle>
         <ul className="space-y-0.5">
-          {/* A type the user turned off (Settings → Tracking) has no item. */}
-          {tracks(account, 'movie') && (
+          {/* A type the user turned off (Settings → Library) has no item. */}
+          {hasLibraryType(account, 'movie') && (
             <li>
               <NavItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
                 {t('nav.movies')}
               </NavItem>
             </li>
           )}
-          {tracks(account, 'series') && (
+          {hasLibraryType(account, 'series') && (
             <li>
               <NavItem to="/series" icon={Tv} active={isSeriesPath(path)} touch={touch} onNavigate={onNavigate}>
                 {t('nav.series')}
@@ -241,14 +241,14 @@ export function Rail({ account }: { account: Account }) {
               {t('nav.home')}
             </RailItem>
           </li>
-          {tracks(account, 'movie') && (
+          {hasLibraryType(account, 'movie') && (
             <li>
               <RailItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
                 {t('nav.movies')}
               </RailItem>
             </li>
           )}
-          {tracks(account, 'series') && (
+          {hasLibraryType(account, 'series') && (
             <li>
               <RailItem to="/series" icon={Tv} active={isSeriesPath(path)} label={t('nav.series')}>
                 {t('nav.seriesShort')}

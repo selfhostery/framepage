@@ -49,9 +49,9 @@ func (s *Store) AccountsPage(ctx context.Context, query string, offset, limit in
 	for rows.Next() {
 		var r AccountRow
 		var created string
-		var last, blocked, tracked sql.NullString // the tracked types are not listed
+		var last, blocked, types sql.NullString // the library types are not listed
 		if err := rows.Scan(&r.ID, &r.Email, &r.DisplayName, &r.PasswordHash, &r.Role, &r.Locale, &r.Theme, &created, &blocked,
-			&r.TrackedTypesChosen, &tracked, &last, &r.Titles); err != nil {
+			&r.LibraryTypesChosen, &types, &last, &r.Titles); err != nil {
 			return nil, 0, err
 		}
 		if r.CreatedAt, err = parseTime(created); err != nil {

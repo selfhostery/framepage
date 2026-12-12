@@ -7,7 +7,7 @@ Framepage keeps everything in one SQLite file, `framepage.db` in the data folder
 ```mermaid
 erDiagram
     accounts ||--o{ sessions : "signs in as"
-    accounts ||--|{ account_tracked_types : "tracks"
+    accounts ||--|{ account_library_types : "library holds"
     accounts ||--o{ access_tokens : "creates"
     accounts ||--o| password_resets : "may reset with"
     accounts ||--o{ library_entries : "keeps in the library"
@@ -64,9 +64,9 @@ erDiagram
         TEXT created_at
         TEXT last_sign_in_at "NULL = none recorded"
         TEXT blocked_at "NULL = not blocked"
-        INTEGER tracked_types_chosen "0 | 1"
+        INTEGER library_types_chosen "0 | 1"
     }
-    account_tracked_types {
+    account_library_types {
         INTEGER account_id PK,FK
         TEXT type PK "movie | series"
     }
@@ -446,7 +446,7 @@ These apply to Framepage's own tables. `goose_db_version` belongs to goose and f
 
 ### `accounts` — users' accounts
 
-Added in `0002_accounts.sql` (as `users`; renamed in `0035_accounts.sql`); `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`, `blocked_at` with `0023_block_users.sql`, `tracked_types_chosen` with `0031_tracked_types.sql`. The first account, created by `POST /api/setup`, is the administrator.
+Added in `0002_accounts.sql` (as `users`; renamed in `0035_accounts.sql`); `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`, `blocked_at` with `0023_block_users.sql`, `tracked_types_chosen` with `0031_tracked_types.sql` (renamed `library_types_chosen` in `0036_library_types.sql`). The first account, created by `POST /api/setup`, is the administrator.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -460,27 +460,27 @@ Added in `0002_accounts.sql` (as `users`; renamed in `0035_accounts.sql`); `loca
 | `created_at` | TEXT | not null, default now | when the account was created |
 | `last_sign_in_at` | TEXT | | when the account last signed in (setup and sign-up count), written with the new session; `NULL` = none recorded (also for sign-ins before `0020`) |
 | `blocked_at` | TEXT | | when the administrator blocked the account; `NULL` = not blocked. No reason is stored. A blocked account can't sign in, has no sessions (blocking deletes them) and its access tokens are refused; all its data stays |
-| `tracked_types_chosen` | INTEGER | not null, default `0`, `0` or `1` | `1` once the user has answered "What do you want to track?" (`PATCH /api/me` with `trackedTypes`); until then clients ask it before anything else. Accounts that existed before `0031` have `1` |
+| `library_types_chosen` | INTEGER | not null, default `0`, `0` or `1` | `1` once the user has answered "What will your library hold?" (`PATCH /api/me` with `libraryTypes`); until then clients ask it before anything else. Accounts that existed before `0031` have `1` |
 
-`display_name`, `locale` and `theme` are changed by `PATCH /api/me`, and so are the tracked types (`account_tracked_types`, with `tracked_types_chosen`). Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced through a reset link (`password_resets`) or by the user (`POST /api/me/password`, which in the same transaction deletes the account's other sessions and its reset link). Blocking and unblocking (the administrator, `POST /api/admin/accounts/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/accounts/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
+`display_name`, `locale` and `theme` are changed by `PATCH /api/me`, and so are the library types (`account_library_types`, with `library_types_chosen`). Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced through a reset link (`password_resets`) or by the user (`POST /api/me/password`, which in the same transaction deletes the account's other sessions and its reset link). Blocking and unblocking (the administrator, `POST /api/admin/accounts/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/accounts/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
 
 Example rows:
 
-| id | email | display_name | password_hash | role | locale | theme | created_at | last_sign_in_at | blocked_at | tracked_types_chosen |
+| id | email | display_name | password_hash | role | locale | theme | created_at | last_sign_in_at | blocked_at | library_types_chosen |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` | `NULL` | 1 |
 | 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` | `NULL` | `2026-12-08T18:20:11.502Z` | 0 |
 
-### `account_tracked_types` — the types each user tracks
+### `account_library_types` — the types each user's library holds
 
-Added in `0031_tracked_types.sql` (GLOSSARY.md, *Tracked types*; as `user_tracked_types`, renamed in `0035_accounts.sql`). A row per type of titles the user tracks; a type without a row is turned off for that user: the server leaves it out of their searches (`type=all`), refuses their library and search of it and any change to their library entries of it (`not_allowed`), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
+Added in `0031_tracked_types.sql` (as `user_tracked_types`; renamed `account_tracked_types` in `0035_accounts.sql` and `account_library_types` in `0036_library_types.sql`). A row per type of titles the user's library holds; a type without a row is turned off for that user: the server refuses their library of it and any change to their library entries of it (`not_allowed`; a client turns the type on first), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Searches and the catalog don't read it: they show every type. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
 
-A new account gets `movie` and `series` from the trigger `accounts_track_default` (`AFTER INSERT ON accounts`), whichever way it is made; a type added to the `CHECK` later is not in the trigger, so it starts turned off for everyone. The accounts that existed before `0031` got both types and `tracked_types_chosen` = 1.
+A new account gets `movie` and `series` from the trigger `accounts_library_types_default` (`AFTER INSERT ON accounts`), whichever way it is made; a type added to the `CHECK` later is not in the trigger, so it starts turned off for everyone. The accounts that existed before `0031` got both types and `tracked_types_chosen` (now `library_types_chosen`) = 1.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `account_id` | INTEGER | primary key with `type`, → `accounts.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes it |
-| `type` | TEXT | primary key part, `movie` or `series` | a type of titles the user tracks (`titles.type`) |
+| `type` | TEXT | primary key part, `movie` or `series` | a type of titles the user's library holds (`titles.type`) |
 
 `WITHOUT ROWID`. The types are read with the account (`userColumns` in `internal/store/accounts.go`), so every request knows them without another query.
 
@@ -1399,3 +1399,4 @@ Example rows on a fresh database:
 | `0033_library.sql` | the list becomes the library: `list_entries` → `library_entries` (and its index `library_entries_user_added`), `list_removals` → `library_removals`, `media_item_states.list_event_at` → `library_event_at`; `media_suggestions` is rebuilt (ids kept) so its `kind` is `library` instead of `list`; the data stays |
 | `0034_media_server_terms.sql` | media accounts and media items are called media server accounts and media server items now: `media_accounts` → `media_server_accounts`, `media_items` → `media_server_items`, `media_item_states` → `media_server_item_states`, with their indexes under the new names (`media_server_accounts_external`, `media_server_items_tmdb`, `media_server_item_states_events`, …); the foreign keys follow, the data stays |
 | `0035_accounts.sql` | a user's record is an account now: `users` → `accounts`, `user_tracked_types` → `account_tracked_types` (its trigger `accounts_track_default`), every `user_id` → `account_id` (indexes `sessions_account_id`, `access_tokens_account_id`, `library_entries_account_added`, `media_server_accounts_account`); the media server account's own `account_id` in `media_server_access`, `media_library_access` and `media_server_item_states` → `media_server_account_id`, `media_servers.owner_account_id` → `owner_media_server_account_id`; the foreign keys follow, the data stays |
+| `0036_library_types.sql` | tracked types are library types now (what a user's library holds): `account_tracked_types` → `account_library_types`, `accounts.tracked_types_chosen` → `library_types_chosen`, the trigger `accounts_track_default` made again as `accounts_library_types_default`; the data stays |

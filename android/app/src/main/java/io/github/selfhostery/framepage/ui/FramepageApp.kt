@@ -27,7 +27,7 @@ import io.github.selfhostery.framepage.ui.signin.SessionExpiredDialog
 import io.github.selfhostery.framepage.ui.signin.SignInScreen
 import io.github.selfhostery.framepage.ui.theme.FramepageTheme
 import io.github.selfhostery.framepage.ui.theme.isDark
-import io.github.selfhostery.framepage.ui.tracking.TrackingStepScreen
+import io.github.selfhostery.framepage.ui.librarytypes.LibraryStepScreen
 
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("no AppContainer") }
 
@@ -75,9 +75,9 @@ fun FramepageApp(container: AppContainer) {
                         onBack = null,
                     )
                     else -> {
-                        // A new account answers "What do you want to track?" first, as on the website.
+                        // A new account answers "What will your library hold?" first, as on the website.
                         // The shell stays underneath, so after signing in again it is where it was.
-                        if (session.account?.trackedTypesChosen == false) TrackingStepScreen() else MainShell()
+                        if (session.account?.libraryTypesChosen == false) LibraryStepScreen() else MainShell()
                         if (session.expired && !reloginOpen) {
                             SessionExpiredDialog(server = server, onSignIn = { reloginOpen = true })
                         }

@@ -95,7 +95,7 @@ class SyncUnitTest {
     @Test
     fun theLibrariesOfATypeTurnedOffAreNotOffered() {
         val anna = fake.addAccount("anna@example.com")
-        anna.trackedTypes = listOf("movie")
+        anna.libraryTypes = listOf("movie")
         fake.plexLinked = true
         runBlocking {
             c.session.setServer(fake.url)

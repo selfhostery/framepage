@@ -67,8 +67,8 @@ import io.github.selfhostery.framepage.ui.title.FactsBlock
 import io.github.selfhostery.framepage.ui.title.Hero
 import io.github.selfhostery.framepage.ui.title.LoadFailure
 import io.github.selfhostery.framepage.ui.title.MineFrame
-import io.github.selfhostery.framepage.ui.title.NotTracked
-import io.github.selfhostery.framepage.ui.title.tracksType
+import io.github.selfhostery.framepage.ui.title.AddWithType
+import io.github.selfhostery.framepage.ui.title.libraryHoldsType
 import io.github.selfhostery.framepage.ui.title.OnYourServer
 import io.github.selfhostery.framepage.ui.title.Overview
 import io.github.selfhostery.framepage.ui.title.PlanningDialog
@@ -109,7 +109,7 @@ fun SeriesScreen(vm: SeriesViewModel, title: String?, importing: Boolean, onBack
             else -> TitleLoading(title, importing, stringResource(R.string.series_loading))
         }
         // A series when series are turned off can't be changed: no Remove either.
-        TitleTopActions(series?.let { "series/${it.id}" }, series?.entry != null && tracksType("series"), onBack, vm::remove)
+        TitleTopActions(series?.let { "series/${it.id}" }, series?.entry != null && libraryHoldsType("series"), onBack, vm::remove)
     }
     if (state.confirmPlanning) {
         PlanningDialog(series?.title.orEmpty(), series?.entry?.rating, vm::confirmPlanning, vm::cancelPlanning)
@@ -126,7 +126,7 @@ private fun SeriesContent(s: Series, state: TitleState<Series>, vm: SeriesViewMo
             s.networks.firstOrNull(),
         )
         Hero(s.title, s.originalTitle, s.posterPath, s.backdropPath, meta, s.categories, s.genres)
-        if (tracksType("series")) MineCard(s, state, vm, locale) else NotTracked("series")
+        if (libraryHoldsType("series")) MineCard(s, state, vm, locale) else AddWithType(s.id, "series", s.title, s.entry) { Progress(s) }
         Seasons(s)
         RatingsBlock(s.voteAverage, s.voteCount, null, locale)
         Overview(s.overview)

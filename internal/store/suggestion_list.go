@@ -33,7 +33,7 @@ const suggestionGroupSQL = `CASE WHEN g.kind = 'rating' THEN 'rating' WHEN e.sta
 	WHEN json_array_length(g.proposal, '$.episodes') > 0 THEN 'episodes' ELSE 'status' END`
 
 // ofTypes is a condition that the title col names is of one of the types
-// (the user's tracked types), with its arguments; "" for nil (every type).
+// (the user's library types), with its arguments; "" for nil (every type).
 // A suggestion of a type the user turned off stays, unseen, until the type
 // is turned on again.
 func ofTypes(col string, types []string) (string, []any) {
@@ -52,7 +52,7 @@ func ofTypes(col string, types []string) (string, []any) {
 type SuggestionFilter struct {
 	// AsOf: only the suggestions opened at or before it.
 	AsOf time.Time
-	// Types are the user's tracked types: suggestions of other types are
+	// Types are the user's library types: suggestions of other types are
 	// left out of the page and its counts. nil: every type.
 	Types []string
 	// Type is "movie" or "series"; "" for both.
@@ -379,7 +379,7 @@ func declineRest(ctx context.Context, tx *sql.Tx, accountID int64, types []strin
 // finishSyncReady marks the first connection's notification done when the
 // user decided all it brought: Sync or Decline all on a screen read as of
 // asOf (all: only a notice the screen knew, written by then), or nothing
-// open is left (every notice). Suggestions of a type the user doesn't track
+// open is left (every notice). Suggestions of a type the user's library doesn't hold
 // count as left: they are not decided, only not shown.
 func finishSyncReady(ctx context.Context, tx *sql.Tx, accountID int64, all bool, asOf, now time.Time) error {
 	var open bool

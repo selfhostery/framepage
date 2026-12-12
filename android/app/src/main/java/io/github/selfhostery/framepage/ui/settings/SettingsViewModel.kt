@@ -42,7 +42,7 @@ class SettingsViewModel(
             val server = api.api() ?: return@launch
             val before = session.state.value
             val me = apiCall(network) { server.me() }
-            // An answer older than a change made meanwhile (Settings → Tracking) or than another sign-in is dropped.
+            // An answer older than a change made meanwhile (Settings → Library) or than another sign-in is dropped.
             val now = session.state.value
             if (me is ApiResult.Ok && now.generation == before.generation && now.account == before.account && now.account?.id == me.value.id) {
                 session.updateAccount(me.value)

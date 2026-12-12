@@ -65,8 +65,8 @@ func TestMigrationRenamesUsersToAccounts(t *testing.T) {
 			t.Fatalf("%s: %d", table, n)
 		}
 	}
-	if n := count(`SELECT count(*) FROM account_tracked_types WHERE account_id = 1`); n != 2 {
-		t.Fatalf("tracked types: %d", n)
+	if n := count(`SELECT count(*) FROM account_library_types WHERE account_id = 1`); n != 2 {
+		t.Fatalf("library types: %d", n)
 	}
 	for _, table := range []string{"media_server_access", "media_library_access", "media_server_item_states"} {
 		if n := count(`SELECT count(*) FROM ` + table + ` WHERE media_server_account_id = 5`); n != 1 {
@@ -81,7 +81,7 @@ func TestMigrationRenamesUsersToAccounts(t *testing.T) {
 		'media_server_access_account', 'media_library_access_account')`); n != 0 {
 		t.Fatalf("old names left: %d", n)
 	}
-	if n := count(`SELECT count(*) FROM sqlite_master WHERE name IN ('accounts_track_default',
+	if n := count(`SELECT count(*) FROM sqlite_master WHERE name IN ('accounts_library_types_default',
 		'sessions_account_id', 'access_tokens_account_id', 'library_entries_account_added', 'media_server_accounts_account',
 		'media_server_access_media_server_account', 'media_library_access_media_server_account')`); n != 7 {
 		t.Fatalf("new names: %d", n)
@@ -90,13 +90,13 @@ func TestMigrationRenamesUsersToAccounts(t *testing.T) {
 		t.Fatalf("foreign key violations: %d", n)
 	}
 
-	// A new account gets its default tracked types, and the id of a deleted
+	// A new account gets its default library types, and the id of a deleted
 	// account is still never given again.
 	a, err := s.CreateAccount(ctx, "c@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.ID != 3 || len(a.TrackedTypes) != 2 {
+	if a.ID != 3 || len(a.LibraryTypes) != 2 {
 		t.Fatalf("new account: %+v", a)
 	}
 

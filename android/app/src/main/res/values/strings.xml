@@ -355,23 +355,26 @@
     <string name="home_step_plex_title">Connect Plex</string>
     <string name="home_step_plex_text">Framepage then sees what you watch on your Plex servers and suggests changes to your library. Plex is connected on the website.</string>
     <string name="home_watching_movie">Watching</string>
-    <!-- Tracked types -->
-    <string name="tracking_title">What do you want to track?</string>
-    <string name="tracking_later">You can change this later in Settings → Tracking.</string>
-    <string name="tracking_at_least_one">At least one type stays on.</string>
-    <string name="tracking_continue">Continue</string>
-    <string name="tracking_saving">Saving…</string>
-    <string name="settings_tracking">Tracking</string>
-    <string name="settings_tracking_hint">A type you turn off is hidden everywhere: the menu, search, Home and the suggestions from Plex. Nothing is deleted: turn it on again and it is all there.</string>
-    <string name="tracking_not_tracked_movies">You don’t track movies.</string>
-    <string name="tracking_not_tracked_series">You don’t track series.</string>
-    <string name="tracking_turn_on">Turn them on in Settings → Tracking</string>
-    <string name="search_hint_movies">Find a movie…</string>
-    <string name="search_hint_series">Find a series…</string>
-    <string name="search_label_movies">Search movies</string>
-    <string name="search_label_series">Search series</string>
-    <string name="search_no_key_admin_movies">Only the catalog is searched: no TMDB key is set, so movies that aren’t in the catalog yet can’t be found. Add the key in the server settings on the website.</string>
-    <string name="search_no_key_admin_series">Only the catalog is searched: no TMDB key is set, so series that aren’t in the catalog yet can’t be found. Add the key in the server settings on the website.</string>
+    <!-- Library types -->
+    <string name="library_types_title">What will your library hold?</string>
+    <string name="library_types_later">You can change this later in Settings → Library.</string>
+    <string name="library_types_at_least_one">At least one type stays on.</string>
+    <string name="library_types_continue">Continue</string>
+    <string name="library_types_saving">Saving…</string>
+    <string name="settings_library">Library</string>
+    <string name="settings_library_sub">What your library holds</string>
+    <string name="settings_library_hint">A type you turn off leaves the menu, Home and the suggestions from Plex; search still finds every title. Nothing is deleted: turn it on again and it is all there.</string>
+    <string name="library_types_add_movies_title">Add movies to your library?</string>
+    <string name="library_types_add_series_title">Add series to your library?</string>
+    <string name="library_types_add_movies_text">Your library doesn’t hold movies now. Adding “%1$s” turns them on: My movies appears in the menu, and you can set a status and rate.</string>
+    <string name="library_types_add_series_text">Your library doesn’t hold series now. Adding “%1$s” turns them on: My series appears in the menu, and you can tick episodes, set a status and rate.</string>
+    <string name="library_types_add_confirm">Add</string>
+    <string name="library_types_in_library">In your library: %1$s</string>
+    <string name="library_types_your_rating">Your rating: %1$s/10</string>
+    <string name="library_types_kept_movies">Movies are turned off in your library.</string>
+    <string name="library_types_kept_series">Series are turned off in your library.</string>
+    <string name="library_types_turn_on_movies">Turn movies on</string>
+    <string name="library_types_turn_on_series">Turn series on</string>
     <!-- The bell and the sync screen -->
     <string name="loading">Loading…</string>
     <string name="bell_open">Notifications</string>

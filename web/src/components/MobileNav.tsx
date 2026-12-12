@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Clapperboard, House, Menu, Search, Tv, X } from 'lucide-react'
-import { tracks, type Account } from '../api/auth'
+import { hasLibraryType, type Account } from '../api/auth'
 import { focusSearch } from '../lib/search'
 import { cn } from '@/lib/utils'
 import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
@@ -35,21 +35,21 @@ export function BottomBar({ account }: { account: Account }) {
         aria-label={t('nav.quick')}
         className={cn(
           'fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden',
-          // Home, Search and Menu, and one item per type the user tracks.
-          account.trackedTypes.length === 1 ? 'grid-cols-4' : 'grid-cols-5',
+          // Home, Search and Menu, and one item per type the user's library holds.
+          account.libraryTypes.length === 1 ? 'grid-cols-4' : 'grid-cols-5',
         )}
       >
         <Link to="/" aria-current={home ? 'page' : undefined} className={cn(barItem, home ? 'text-accent-text' : 'text-muted')}>
           <House strokeWidth={1.75} aria-hidden="true" />
           {t('nav.home')}
         </Link>
-        {tracks(account, 'movie') && (
+        {hasLibraryType(account, 'movie') && (
           <Link to="/movies" aria-current={library ? 'page' : undefined} className={cn(barItem, library ? 'text-accent-text' : 'text-muted')}>
             <Clapperboard strokeWidth={1.75} aria-hidden="true" />
             {t('nav.movies')}
           </Link>
         )}
-        {tracks(account, 'series') && (
+        {hasLibraryType(account, 'series') && (
           <Link to="/series" aria-current={series ? 'page' : undefined} className={cn(barItem, series ? 'text-accent-text' : 'text-muted')}>
             <Tv strokeWidth={1.75} aria-hidden="true" />
             {t('nav.seriesShort')}
