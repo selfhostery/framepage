@@ -272,6 +272,7 @@ export const ACCOUNT_KEYS = [
   'libSync',
   'libTexts',
   'libAddSeries',
+  'libKept',
 ] as const
 
 /** Accounts global.setup.ts leaves at "What will your library hold?"; every other one has answered it. */

@@ -35,6 +35,7 @@ data class AddWithTypeState(
  * "Add to library" on the page of a title whose type is off: after the
  * confirmation the type is turned on (`PATCH /api/me`), then the title is
  * added as Plan to watch, unless an entry kept from before is still there.
+ * "Turn movies on" for a kept entry turns the type on only.
  */
 class AddWithTypeViewModel(
     private val id: String,
@@ -55,35 +56,60 @@ class AddWithTypeViewModel(
 
     /** [kept]: the entry the title still has from before the type was turned off, if any. */
     fun confirm(name: String, kept: LibraryEntry?) {
-        val server = api.api() ?: return
-        if (_state.value.busy) return
-        _state.update { it.copy(asking = false, busy = true) }
-        val before = session.state.value
+        _state.update { it.copy(asking = false) }
+        once {
+            val server = api.api() ?: return@once false
+            if (!turnTypeOn()) return@once false
+            var entry = kept
+            if (entry == null) {
+                when (val added = apiCall(network) { server.addToLibrary(AddRequest(id, "planning"), language.current()) }) {
+                    is ApiResult.Ok -> entry = added.value.entry
+                    is ApiResult.Err -> {
+                        fail(added.failure)
+                        return@once false
+                    }
+                }
+                libraryChanges.changed(id, entry)
+            }
+            val status = entry.status
+            messages.show { res -> res.getString(R.string.added, name, statusText(res, status)) }
+            true
+        }
+    }
+
+    /** "Turn movies on" for a title the library kept: the type only, nothing is added. */
+    fun turnOn() = once { turnTypeOn() }
+
+    /** Runs [block] once at a time, with the button busy meanwhile. */
+    private fun once(block: suspend () -> Boolean) {
+        if (api.api() == null || _state.value.busy) return
+        _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                val types = before.account?.libraryTypes ?: LIBRARY_TYPES
-                val next = LIBRARY_TYPES.filter { it == type || it in types }
-                val me = apiCall(network) { server.updateLibraryTypes(LibraryTypesUpdate(next)) }
-                if (me is ApiResult.Err) return@launch fail(me.failure)
-                val now = session.state.value
-                // An answer that comes after another sign-in is of the account before it.
-                val user = (me as ApiResult.Ok).value
-                if (now.generation != before.generation || now.account?.id != user.id) return@launch
-                session.updateAccount(user)
-                var entry = kept
-                if (entry == null) {
-                    when (val added = apiCall(network) { server.addToLibrary(AddRequest(id, "planning"), language.current()) }) {
-                        is ApiResult.Ok -> entry = added.value.entry
-                        is ApiResult.Err -> return@launch fail(added.failure)
-                    }
-                    libraryChanges.changed(id, entry)
-                }
-                val status = entry.status
-                messages.show { res -> res.getString(R.string.added, name, statusText(res, status)) }
+                block()
             } finally {
                 _state.update { it.copy(busy = false) }
             }
         }
+    }
+
+    /** Turns the type on (`PATCH /api/me`); false when it failed or another account signed in meanwhile. */
+    private suspend fun turnTypeOn(): Boolean {
+        val server = api.api() ?: return false
+        val before = session.state.value
+        val types = before.account?.libraryTypes ?: LIBRARY_TYPES
+        val next = LIBRARY_TYPES.filter { it == type || it in types }
+        val me = apiCall(network) { server.updateLibraryTypes(LibraryTypesUpdate(next)) }
+        if (me is ApiResult.Err) {
+            fail(me.failure)
+            return false
+        }
+        val now = session.state.value
+        // An answer that comes after another sign-in is of the account before it.
+        val account = (me as ApiResult.Ok).value
+        if (now.generation != before.generation || now.account?.id != account.id) return false
+        session.updateAccount(account)
+        return true
     }
 
     private fun fail(failure: ApiFailure) {

@@ -24,7 +24,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Library types: a type turned off is gone from the menu, the Library and
- * Home (Search still finds it), and a title of it offers "Add to library"
+ * Home (Search still finds it), and a title of it offers "Add to library" (or,
+ * kept from before, shows its entry to read with "Turn series on")
  * instead of Mine; "What will your library hold?" for a new account;
  * Settings → Library with at least one type on.
  */
@@ -104,40 +105,34 @@ class LibraryTypesTest : AppTestBase() {
     private fun addButton() = compose.onAllNodesWithText("Add to library").onFirst()
 
     @Test
-    fun aSeriesOfATypeTurnedOffOffersAddToLibraryAndKeepsItsEntry() {
+    fun aSeriesKeptWhileSeriesAreOffShowsItsEntryToReadAndTurnsSeriesOn() {
         val anna = signedIn(types = listOf("movie"))
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Dar")
-        waitForText("Dark").performClick()
-        // No status menu in Mine: the ordinary button, and the hero is there.
-        waitForText("Add to library")
+        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Far")
+        waitForText("Fargo").performClick()
+        // Mine shows the kept entry to read only: no status menu, no "Add to library".
+        waitForText("In your library: Paused")
+        waitForText("Your rating: 8/10")
+        waitForText("Series are turned off in your library.")
+        waitForText("Turn series on")
+        assertFalse(exists("Add to library"))
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Status:", substring = true)).fetchSemanticsNodes().isEmpty())
-        // A season has no ticks, and offers the same button.
+        // A season has no ticks, and says the same.
         compose.onNodeWithContentDescription("Season 1,", substring = true).performScrollTo().performClick()
         waitForText("Episode name", substring = true)
         assertFalse(exists("Mark season watched"))
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Watched: S1 E1")).fetchSemanticsNodes().isEmpty())
-        waitForText("Add to library")
+        waitForText("Series are turned off in your library.")
+        assertFalse(exists("Add to library"))
         compose.onAllNodesWithContentDescription("Back")[0].performClick()
-        waitForText("Add to library")
 
-        // Cancel changes nothing.
-        addButton().performScrollTo().performClick()
-        waitForText("Add series to your library?")
-        waitForText("Your library doesn’t hold series now. Adding “Dark” turns them on", substring = true)
-        node("Cancel").performClick()
-        waitUntilGone("Add series to your library?")
-        assertEquals(listOf("movie"), anna.libraryTypes)
-        assertTrue(fake.requests.none { it.method == "PATCH" && it.url.encodedPath == "/api/me" })
-
-        // Yes: the type is turned on, and the entry kept from before shows again, without a new add.
-        addButton().performScrollTo().performClick()
-        node("Add").performClick()
+        // The button turns series on, without a question and without adding: Mine is back with the entry as it was.
+        node("Turn series on").performScrollTo().performClick()
         waitFor("series turned on", 5_000) { anna.libraryTypes == listOf("movie", "series") }
         val patch = fake.requests.last { it.method == "PATCH" && it.url.encodedPath == "/api/me" }
         assertEquals("""{"libraryTypes":["movie","series"]}""", patch.body!!.utf8())
-        waitForText("Mine")
-        waitForDescription("Status: Watching. Change")
+        waitForDescription("Status: Paused. Change")
+        assertFalse(exists("Add series to your library?"))
         assertTrue(fake.requests.none { it.method == "POST" && it.url.encodedPath == "/api/library" })
     }
 
@@ -150,6 +145,14 @@ class LibraryTypesTest : AppTestBase() {
         waitForText("Arrival of the Birds").performClick()
         waitForText("Add to library")
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Status:", substring = true)).fetchSemanticsNodes().isEmpty())
+        // Cancel changes nothing.
+        addButton().performScrollTo().performClick()
+        waitForText("Add movies to your library?")
+        node("Cancel").performClick()
+        waitUntilGone("Add movies to your library?")
+        assertEquals(listOf("series"), anna.libraryTypes)
+        assertTrue(fake.requests.none { it.method == "PATCH" && it.url.encodedPath == "/api/me" })
+
         addButton().performScrollTo().performClick()
         waitForText("Add movies to your library?")
         waitForText("Your library doesn’t hold movies now. Adding “Arrival of the Birds” turns them on", substring = true)

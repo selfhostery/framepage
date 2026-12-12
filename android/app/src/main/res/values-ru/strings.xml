@@ -382,6 +382,12 @@
     <string name="library_types_add_movies_text">Сейчас в вашей библиотеке нет фильмов. Если добавить «%1$s», они включатся: в меню появятся «Мои фильмы», можно будет ставить статус и оценку.</string>
     <string name="library_types_add_series_text">Сейчас в вашей библиотеке нет сериалов. Если добавить «%1$s», они включатся: в меню появятся «Мои сериалы», можно будет отмечать серии, ставить статус и оценку.</string>
     <string name="library_types_add_confirm">Добавить</string>
+    <string name="library_types_in_library">В вашей библиотеке: %1$s</string>
+    <string name="library_types_your_rating">Ваша оценка: %1$s/10</string>
+    <string name="library_types_kept_movies">Фильмы в вашей библиотеке выключены.</string>
+    <string name="library_types_kept_series">Сериалы в вашей библиотеке выключены.</string>
+    <string name="library_types_turn_on_movies">Включить фильмы</string>
+    <string name="library_types_turn_on_series">Включить сериалы</string>
     <!-- Колокольчик и экран синхронизации -->
     <string name="loading">Загрузка…</string>
     <string name="bell_open">Уведомления</string>

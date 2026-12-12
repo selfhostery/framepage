@@ -10,7 +10,7 @@ import { useAddMovie, useEntryEditing } from '../lib/entryEditing'
 import { formatRating } from '../lib/rating'
 import { useLocale } from '../lib/useLocale'
 import { AddToLibraryButton } from './AddToLibraryButton'
-import { TypeOffAddButton } from './TypeOffAdd'
+import { TypeOffBar } from './TypeOffAdd'
 import { PlanningConfirm } from './MineCard'
 import { StarRating } from './StarRating'
 import { StatusSelect } from './StatusSelect'
@@ -24,7 +24,7 @@ import { FormError } from './ui/FormError'
  * that is not: "Add to library". It sits in the document's body (a portal), outside
  * the page's layout.
  */
-// With `typeOn` false (movies turned off in Settings → Library) it offers only to add, turning movies on.
+// With `typeOn` false (movies turned off in Settings → Library) it shows a kept entry's status with "Turn movies on", or offers to add, turning movies on.
 export function MyMovieBar({ movie: m, onPlayTrailer, typeOn = true }: { movie: Movie; onPlayTrailer: () => void; typeOn?: boolean }) {
   const { t } = useTranslation()
   // While the bar is on screen, notifications (Toast) rise above it, by its real
@@ -52,7 +52,7 @@ export function MyMovieBar({ movie: m, onPlayTrailer, typeOn = true }: { movie: 
       aria-label={t('movie.myMovie')}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
-      {!typeOn ? <TypeOffControls movie={m} /> : m.entry ? <EntryControls key={m.id} entry={m.entry} movie={m} /> : <AddControls movie={m} />}
+      {!typeOn ? <TypeOffBar title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} entry={m.entry} /> : m.entry ? <EntryControls key={m.id} entry={m.entry} movie={m} /> : <AddControls movie={m} />}
       {m.trailer && <TrailerButton onClick={onPlayTrailer} />}
     </div>,
     document.body,
@@ -66,16 +66,6 @@ function TrailerButton({ onClick }: { onClick: () => void }) {
     <Button variant="secondary" size="icon" aria-label={t('videos.trailerShort')} onClick={onClick} className="min-h-11 shrink-0">
       <Play aria-hidden="true" fill="currentColor" strokeWidth={0} className="size-4.5" />
     </Button>
-  )
-}
-
-function TypeOffControls({ movie: m }: { movie: Movie }) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex min-w-0 flex-1 items-center">
-      <span className="sr-only">{t('movie.notInLibrary')}</span>
-      <TypeOffAddButton title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} className="min-h-11" />
-    </div>
   )
 }
 

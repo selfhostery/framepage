@@ -14,7 +14,7 @@ import { useToast } from '../lib/toast'
 import { returnFocus } from '../lib/focusReturn'
 import { useLocale } from '../lib/useLocale'
 import { AddToLibraryButton } from './AddToLibraryButton'
-import { TypeOffAddButton } from './TypeOffAdd'
+import { TypeOffBar } from './TypeOffAdd'
 import { ConfirmDialog } from './ConfirmDialog'
 import { OnYourServer } from './ServerBits'
 import { PlexSuggestions } from './SuggestionBits'
@@ -25,7 +25,7 @@ import { Button } from './ui/Button'
 import { FormError } from './ui/FormError'
 
 /** The progress bar: "4 of 19 episodes", with the share of the aired ones watched. */
-function ProgressBar({ series: s }: { series: Series }) {
+export function ProgressBar({ series: s }: { series: Series }) {
   const { t } = useTranslation()
   const p = s.progress
   if (p.aired === 0) return null
@@ -240,7 +240,7 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: LibraryEntry
  * The series page's action bar on a phone: the status, the next episode's
  * tick and the trailer, fixed above the bottom navigation bar (like the movie's).
  */
-/** With `typeOn` false (series turned off in Settings → Library) it offers only to add, turning series on. */
+/** With `typeOn` false (series turned off in Settings → Library) it shows a kept entry's status with "Turn series on", or offers to add, turning series on. */
 export function SeriesBar({ series: s, onPlayTrailer, typeOn = true }: { series: Series; onPlayTrailer: () => void; typeOn?: boolean }) {
   const { t } = useTranslation()
   const bar = useRef<HTMLDivElement>(null)
@@ -269,7 +269,7 @@ export function SeriesBar({ series: s, onPlayTrailer, typeOn = true }: { series:
       aria-label={t('series.mySeries')}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
-      {!typeOn ? <BarTypeOff series={s} /> : s.entry ? <BarStatus series={s} entry={s.entry} /> : <BarAdd series={s} />}
+      {!typeOn ? <TypeOffBar title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} entry={s.entry} /> : s.entry ? <BarStatus series={s} entry={s.entry} /> : <BarAdd series={s} />}
       {typeOn && n && s.entry && (
         <Button disabled={next.pending} onClick={() => next.mark(n)} className="min-h-11 shrink-0 gap-1.5">
           <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />
@@ -283,16 +283,6 @@ export function SeriesBar({ series: s, onPlayTrailer, typeOn = true }: { series:
       )}
     </div>,
     document.body,
-  )
-}
-
-function BarTypeOff({ series: s }: { series: Series }) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex min-w-0 flex-1 items-center">
-      <span className="sr-only">{t('series.notInLibraryShort')}</span>
-      <TypeOffAddButton title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} className="min-h-11" />
-    </div>
   )
 }
 

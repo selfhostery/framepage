@@ -158,17 +158,25 @@ test('series turned off leave the menu and Home but not the search, and come bac
   await expect(page.getByText('Anything you added before is kept.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add series to my library' })).toBeVisible()
 
-  // A series' own page opens as usual; Mine only offers to add it, no ticks.
+  // A series' own page opens as usual; Mine shows the kept entry to read only, no ticks.
   await page.goto(seriesPath(SEVERANCE))
   await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
-  await expect(mine(page).getByRole('button', { name: 'Add to library' })).toBeVisible()
+  await expect(mine(page)).toContainText('In your library')
+  await expect(mine(page)).toContainText('Watching')
+  await expect(mine(page)).toContainText('Series are turned off in your library.')
+  await expect(mine(page)).not.toContainText('isn’t in your library')
+  await expect(mine(page).getByRole('button', { name: 'Turn series on' })).toBeVisible()
+  await expect(mine(page).getByRole('button', { name: 'Add to library' })).toHaveCount(0)
   await expect(mine(page).getByRole('button', { name: /^Status / })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Mark S\d+ E\d+ watched$/ })).toHaveCount(0)
   await page.goto(seriesPath(SEVERANCE) + '/seasons/1')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Season 1')
+  await expect(page.getByText(/^\d+ of \d+ watched$/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Watched: S1 E1' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Mark season watched' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add to library' })).toBeVisible()
+  await expect(page.getByText('Series are turned off in your library.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Turn series on' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to library' })).toHaveCount(0)
   // The server refuses it as well.
   const tick = await page.request.put(`/api${seriesPath(SEVERANCE)}/seasons/1/episodes/1/watched`, { headers: JSON_HEADERS })
   expect(tick.status()).toBe(422)
@@ -208,6 +216,40 @@ test('"Add to library" on a series of a type turned off asks, then turns series 
   expect(await libraryTypes(page)).toEqual(['movie', 'series'])
   const entry = await page.request.get(`/api/series/${seriesId(SEVERANCE)}?lang=en`)
   expect(((await entry.json()) as { entry: { status: string } | null }).entry).toMatchObject({ status: 'planning' })
+})
+
+test('a movie the library kept while movies are off shows its status and rating, and “Turn movies on” brings its controls back', async ({ page }) => {
+  await both(page, 'libKept')
+  await add(page, movieId(INTERSTELLAR), 'completed')
+  const rated = await page.request.patch(`/api/library/${movieId(INTERSTELLAR)}`, { data: { rating: 8 }, headers: JSON_HEADERS })
+  expect(rated.status(), await rated.text()).toBe(200)
+  expect((await page.request.patch('/api/me', { data: { libraryTypes: ['series'] } })).status()).toBe(200)
+
+  await page.goto(moviePath(INTERSTELLAR))
+  await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
+  await expect(mine(page)).toContainText('In your library')
+  await expect(mine(page)).toContainText('Watched')
+  await expect(mine(page)).toContainText('Your rating 8')
+  await expect(mine(page)).toContainText('Movies are turned off in your library.')
+  await expect(mine(page)).not.toContainText('isn’t in your library')
+  await expect(mine(page).getByRole('button', { name: 'Add to library' })).toHaveCount(0)
+  await expect(mine(page).getByRole('button', { name: /^Status / })).toHaveCount(0)
+
+  // On a phone the bar says the same, in short.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const movieBar = page.getByRole('toolbar', { name: 'My movie' })
+  await expect(movieBar).toContainText('Watched')
+  await expect(movieBar.getByRole('button', { name: 'Turn movies on' })).toBeVisible()
+  await expect(movieBar.getByRole('button', { name: 'Add to library' })).toHaveCount(0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // The button turns movies on and adds nothing: the entry as it was, now to edit.
+  await mine(page).getByRole('button', { name: 'Turn movies on' }).click()
+  await expect(mine(page).getByRole('button', { name: /^Status Watched/ })).toBeVisible()
+  await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toBeVisible()
+  expect(await libraryTypes(page)).toEqual(['movie', 'series'])
+  const entry = await page.request.get(`/api/movies/${movieId(INTERSTELLAR)}?lang=en`)
+  expect(((await entry.json()) as { entry: { status: string; rating: number } | null }).entry).toMatchObject({ status: 'completed', rating: 8 })
 })
 
 test('movies turned off leave the menu and Home; a movie added from its page turns them on', async ({ page }) => {

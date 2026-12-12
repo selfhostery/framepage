@@ -53,9 +53,9 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
   const player = useVideoPlayer()
   const playTrailer = () => m.trailer && player.play(m.trailer)
   const ratings = <RatingsCard movie={m} />
-  // Movies turned off (Settings → Library): the page as usual; Mine only offers to add, turning movies on.
+  // Movies turned off (Settings → Library): the page as usual; Mine shows a kept entry to read only, with a button that turns movies on, or offers to add, turning movies on.
   const typeOn = hasLibraryType(useAccount(), 'movie')
-  const mine = typeOn ? <MineCard movie={m} /> : <TypeOffMine title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} />
+  const mine = typeOn ? <MineCard movie={m} /> : <TypeOffMine title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} entry={m.entry} />
   const facts = hasFacts(m) ? <MovieFacts movie={m} /> : null
   const main = (
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">

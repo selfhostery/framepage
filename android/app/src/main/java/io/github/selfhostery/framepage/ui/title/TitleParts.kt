@@ -645,7 +645,7 @@ fun AddedOn(entry: LibraryEntry, locale: Locale) {
     }
 }
 
-/** Whether the user's library holds [type] (`movie`, `series`); a title of a type turned off has no Mine, only "Add to library". */
+/** Whether the user's library holds [type] (`movie`, `series`); a title of a type turned off has no Mine, only [AddWithType]. */
 @Composable
 fun libraryHoldsType(type: String): Boolean {
     val session by LocalAppContainer.current.session.state.collectAsStateWithLifecycle()
@@ -653,12 +653,14 @@ fun libraryHoldsType(type: String): Boolean {
 }
 
 /**
- * In place of Mine on a title of a type the user's library doesn't hold: the
- * ordinary "Add to library" button; after the question it turns the type on
- * and adds the title (an entry kept from before, [kept], is simply shown again).
+ * In place of Mine on a title of a type the user's library doesn't hold. A
+ * title the library kept from before ([kept]) shows its status and rating to
+ * read only (with [extra]: a series' progress) and "Turn movies on", which
+ * turns the type on and adds nothing. Any other title has the ordinary "Add
+ * to library" button; after the question it turns the type on and adds it.
  */
 @Composable
-fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?) {
+fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?, extra: (@Composable () -> Unit)? = null) {
     val container = LocalAppContainer.current
     val vm: AddWithTypeViewModel = viewModel(key = "add-with-type-$id") {
         AddWithTypeViewModel(
@@ -667,6 +669,31 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?) {
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val movie = type == "movie"
+    if (kept != null) {
+        MineFrame {
+            Text(
+                stringResource(R.string.library_types_in_library, statusLabel(kept.status)),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            kept.rating?.let {
+                Text(stringResource(R.string.library_types_your_rating, formatRating(it)), style = MaterialTheme.typography.bodyMedium)
+            }
+            extra?.invoke()
+            Text(
+                stringResource(if (movie) R.string.library_types_kept_movies else R.string.library_types_kept_series),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PrimaryButton(
+                stringResource(if (movie) R.string.library_types_turn_on_movies else R.string.library_types_turn_on_series),
+                onClick = vm::turnOn,
+                busy = state.busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        return
+    }
     MineFrame {
         PrimaryButton(
             stringResource(if (state.busy) R.string.adding else R.string.add_to_library),
@@ -677,7 +704,6 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?) {
         )
     }
     if (state.asking) {
-        val movie = type == "movie"
         AlertDialog(
             onDismissRequest = vm::cancel,
             title = { Text(stringResource(if (movie) R.string.library_types_add_movies_title else R.string.library_types_add_series_title)) },

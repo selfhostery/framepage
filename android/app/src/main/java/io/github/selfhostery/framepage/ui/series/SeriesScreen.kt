@@ -126,7 +126,7 @@ private fun SeriesContent(s: Series, state: TitleState<Series>, vm: SeriesViewMo
             s.networks.firstOrNull(),
         )
         Hero(s.title, s.originalTitle, s.posterPath, s.backdropPath, meta, s.categories, s.genres)
-        if (libraryHoldsType("series")) MineCard(s, state, vm, locale) else AddWithType(s.id, "series", s.title, s.entry)
+        if (libraryHoldsType("series")) MineCard(s, state, vm, locale) else AddWithType(s.id, "series", s.title, s.entry) { Progress(s) }
         Seasons(s)
         RatingsBlock(s.voteAverage, s.voteCount, null, locale)
         Overview(s.overview)

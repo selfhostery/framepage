@@ -369,6 +369,12 @@
     <string name="library_types_add_movies_text">Your library doesn’t hold movies now. Adding “%1$s” turns them on: My movies appears in the menu, and you can set a status and rate.</string>
     <string name="library_types_add_series_text">Your library doesn’t hold series now. Adding “%1$s” turns them on: My series appears in the menu, and you can tick episodes, set a status and rate.</string>
     <string name="library_types_add_confirm">Add</string>
+    <string name="library_types_in_library">In your library: %1$s</string>
+    <string name="library_types_your_rating">Your rating: %1$s/10</string>
+    <string name="library_types_kept_movies">Movies are turned off in your library.</string>
+    <string name="library_types_kept_series">Series are turned off in your library.</string>
+    <string name="library_types_turn_on_movies">Turn movies on</string>
+    <string name="library_types_turn_on_series">Turn series on</string>
     <!-- The bell and the sync screen -->
     <string name="loading">Loading…</string>
     <string name="bell_open">Notifications</string>

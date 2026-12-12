@@ -7,7 +7,7 @@ import { MovieHeroFrame } from '../components/MovieHero'
 import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../components/SeriesBits'
 import { hasLibraryType, useAccount } from '../api/auth'
 import { TypeOffMine } from '../components/TypeOffAdd'
-import { SeriesBar, SeriesMine } from '../components/SeriesMine'
+import { ProgressBar, SeriesBar, SeriesMine } from '../components/SeriesMine'
 import { PlayerOverlay } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
 import { SideRail } from '../components/SideRail'
@@ -44,9 +44,13 @@ function SeriesLayout({ series: s }: { series: Series }) {
   const phone = useMediaQuery('(max-width: 599px)')
   const player = useVideoPlayer()
   const playTrailer = () => s.trailer && player.play(s.trailer)
-  // Series turned off (Settings → Library): the page as usual; Mine only offers to add, turning series on.
+  // Series turned off (Settings → Library): the page as usual; Mine shows a kept entry to read only, with a button that turns series on, or offers to add, turning series on.
   const typeOn = hasLibraryType(useAccount(), 'series')
-  const mine = typeOn ? <SeriesMine series={s} /> : <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} />
+  const mine = typeOn ? <SeriesMine series={s} /> : (
+    <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} entry={s.entry}>
+      <ProgressBar series={s} />
+    </TypeOffMine>
+  )
   const facts = <SeriesFacts series={s} />
   const main = (
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">

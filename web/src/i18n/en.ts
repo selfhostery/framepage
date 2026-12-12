@@ -984,6 +984,12 @@ export const en = {
   'libraryTypes.addExplainMovies': 'Your library doesn’t hold movies now. Adding “{{title}}” turns them on: My movies appears in the menu, and you can set a status and rate.',
   'libraryTypes.addExplainSeries': 'Your library doesn’t hold series now. Adding “{{title}}” turns them on: My series appears in the menu, and you can tick episodes, set a status and rate.',
   'libraryTypes.addConfirm': 'Add',
+  'libraryTypes.inLibrary': 'In your library',
+  'libraryTypes.yourRating': 'Your rating',
+  'libraryTypes.keptMovies': 'Movies are turned off in your library.',
+  'libraryTypes.keptSeries': 'Series are turned off in your library.',
+  'libraryTypes.turnOnMovies': 'Turn movies on',
+  'libraryTypes.turnOnSeries': 'Turn series on',
   // With one library type, Home's texts that name both say only it.
   'home.nothingStartedMovies': 'Nothing in progress. Movies you are watching show up here.',
   'home.nothingStartedSeries': 'Nothing in progress. Series you are watching show up here, with the episode that comes next.',

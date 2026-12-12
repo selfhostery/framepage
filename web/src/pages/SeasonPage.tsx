@@ -55,7 +55,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const offer = useOfferWatched(s.id, s.title)
   const offerWatching = useOfferWatching(s.id, s.title)
   const [open, setOpen] = useState<Episode | null>(null)
-  // Series turned off (Settings → Library): the episodes without their ticks, and an offer to add the series.
+  // Series turned off (Settings → Library): the episodes without their ticks, and the kept entry with a button that turns series on, or an offer to add the series.
   const typeOn = hasLibraryType(useAccount(), 'series')
   const aired = season.episodes.filter((e) => hasAired(e.airDate))
   const allWatched = aired.length > 0 && aired.every((e) => e.watchedAt)
@@ -126,7 +126,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
         ))}
       </nav>
 
-      {!typeOn && <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} heading={false} />}
+      {!typeOn && <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} entry={s.entry} heading={false} />}
       <FormError>{watch.error ? seriesErrorMessage(t, watch.error) : null}</FormError>
       {season.overview && <p className="max-w-prose text-sm text-muted">{season.overview}</p>}
       {season.episodes.length === 0 ? (
