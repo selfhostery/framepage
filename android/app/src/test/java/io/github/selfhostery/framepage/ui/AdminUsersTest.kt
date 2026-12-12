@@ -61,12 +61,13 @@ class AdminUsersTest : AppTestBase() {
         assertEquals(2, compose.onAllNodesWithText("Soon").fetchSemanticsNodes().size)
         // The counts of the catalog beside its items.
         waitFor("the counts", 5_000) { exists("7") && exists("2") && exists("1") }
-        // The catalog's sections are the app's screens (AdminCatalogTest); Server settings opens the website for now.
+        // The catalog's sections and Server settings are the app's screens (AdminCatalogTest, ServerSettingsTest).
         described("Catalog: People").performScrollTo().performClick()
         waitForText("Catalog · People")
         tab("Menu").performClick()
         waitForText("Server settings").performScrollTo().performClick()
-        assertEquals(listOf("${fake.url}server"), app.browser.opened.toList())
+        waitForText("Sign-in protection")
+        assertTrue(app.browser.opened.isEmpty())
     }
 
     @Test

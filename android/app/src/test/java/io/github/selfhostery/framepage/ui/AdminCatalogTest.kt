@@ -134,7 +134,7 @@ class AdminCatalogTest : AppTestBase() {
         waitForText("Paused: there is no TMDB key.")
         compose.onNode(androidx.compose.ui.test.hasText("Run now") and androidx.compose.ui.test.hasClickAction()).assertIsNotEnabled()
         node("Server settings →").performScrollTo().performClick()
-        assertEquals("${fake.url}server", app.browser.opened.last())
+        waitForText("Sign-in protection")
         assertEquals(0, fake.refreshRuns)
     }
 

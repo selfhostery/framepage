@@ -207,4 +207,37 @@ interface FramepageApi {
 
     @GET("api/admin/people")
     suspend fun adminPeopleTotal(@Query("offset") offset: Int = 0, @Query("limit") limit: Int = 1): AdminTotal
+
+    /** Whether registration is open; anyone may ask. */
+    @GET("api/registration")
+    suspend fun registration(): Registration
+
+    @PUT("api/admin/registration")
+    suspend fun setRegistration(@Body body: Registration): Registration
+
+    @GET("api/admin/security")
+    suspend fun security(): SecuritySettings
+
+    @PUT("api/admin/security")
+    suspend fun setSecurity(@Body body: SecuritySettings): SecuritySettings
+
+    @GET("api/admin/tmdb")
+    suspend fun tmdbKey(): ServiceKey
+
+    /** Checked with TMDB first; only a working key is saved. */
+    @PUT("api/admin/tmdb")
+    suspend fun setTmdbKey(@Body body: ServiceKeyInput): ServiceKey
+
+    @HTTP(method = "DELETE", path = "api/admin/tmdb", hasBody = true)
+    suspend fun deleteTmdbKey(@Body body: JsonObject = JsonObject(emptyMap()))
+
+    @GET("api/admin/mdblist")
+    suspend fun mdblistKey(): ServiceKey
+
+    /** Checked with MDBList first; only a working key is saved. */
+    @PUT("api/admin/mdblist")
+    suspend fun setMdblistKey(@Body body: ServiceKeyInput): ServiceKey
+
+    @HTTP(method = "DELETE", path = "api/admin/mdblist", hasBody = true)
+    suspend fun deleteMdblistKey(@Body body: JsonObject = JsonObject(emptyMap()))
 }
