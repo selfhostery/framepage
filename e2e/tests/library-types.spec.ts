@@ -244,8 +244,9 @@ test('a movie the library kept while movies are off shows its status and rating,
   await page.setViewportSize({ width: 1280, height: 800 })
 
   // The button turns movies on and adds nothing: the entry as it was, now to edit.
-  await mine(page).getByRole('button', { name: 'Turn movies on' }).click()
-  await expect(mine(page).getByRole('button', { name: /^Status Watched/ })).toBeVisible()
+  await mine(page).getByRole('button', { name: 'Turn movies on' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(mine(page).getByRole('button', { name: /^Status Watched/ })).toBeFocused()
   await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toBeVisible()
   expect(await libraryTypes(page)).toEqual(['movie', 'series'])
   const entry = await page.request.get(`/api/movies/${movieId(INTERSTELLAR)}?lang=en`)

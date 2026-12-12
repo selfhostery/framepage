@@ -4,6 +4,7 @@ import { useAccount, useUpdateMe, withLibraryType, type LibraryType } from '../a
 import type { LibraryEntry } from '../api/catalog'
 import { useAddTurningTypeOn } from '../lib/entryEditing'
 import { errorMessage } from '../lib/errors'
+import { returnFocus } from '../lib/focusReturn'
 import { formatRating } from '../lib/rating'
 import { useLocale } from '../lib/useLocale'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -69,7 +70,17 @@ export function TurnTypeOnButton({ type, className }: { type: LibraryType; class
   const turnOn = useUpdateMe(account)
   return (
     <>
-      <Button type="button" disabled={turnOn.isPending} onClick={() => turnOn.save({ libraryTypes: withLibraryType(account, type) })} className={className}>
+      <Button
+        type="button"
+        disabled={turnOn.isPending}
+        onClick={(e) => {
+          // The type on, this button gives way to the status menu: the keyboard focus goes there (or back here if the save fails).
+          const bar = e.currentTarget.closest<HTMLElement>('[role="toolbar"]')
+          returnFocus(e.currentTarget, () => (bar ?? document).querySelector<HTMLElement>('button[aria-haspopup="listbox"]'))
+          turnOn.save({ libraryTypes: withLibraryType(account, type) })
+        }}
+        className={className}
+      >
         {t(type === 'movie' ? 'libraryTypes.turnOnMovies' : 'libraryTypes.turnOnSeries')}
       </Button>
       <FormError>{turnOn.error ? errorMessage(t, turnOn.error) : null}</FormError>
