@@ -29,6 +29,11 @@ class ServerSettingsTest : AppTestBase() {
 
     private fun clickable(label: String) = compose.onNode(hasText(label) and hasClickAction())
 
+    /** The key's card has its form once the server has said no key is set. */
+    private fun waitForForm(count: Int) = waitFor("the key's form", 5_000) {
+        compose.onAllNodes(hasText("Check and save") and hasClickAction()).fetchSemanticsNodes().size == count
+    }
+
     /** A key of the API Key's shape, made for the test: never a real one. */
     private fun newKey(): String = UUID.randomUUID().toString().replace("-", "")
 
@@ -82,7 +87,7 @@ class ServerSettingsTest : AppTestBase() {
     @Test
     fun aTmdbKeyIsCheckedSavedReplacedAndDeleted() {
         openServerSettings()
-        waitForText("TMDB key").performScrollTo()
+        waitForForm(2)
         val save = compose.onAllNodes(hasText("Check and save") and hasClickAction())[0]
         save.performScrollTo().performClick()
         waitForText("Fill this in.")
@@ -124,7 +129,7 @@ class ServerSettingsTest : AppTestBase() {
     fun anMdblistKeyNotCheckedSaysWhy() {
         fake.tmdbSettingsKey.last4 = "wxyz"
         openServerSettings()
-        waitForText("MDBList key").performScrollTo()
+        waitForForm(1)
         fake.keyCheck = "mdblist_unavailable"
         field("MDBList key").performScrollTo().performTextInput(newKey())
         clickable("Check and save").performScrollTo().performClick()
