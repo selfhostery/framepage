@@ -238,7 +238,10 @@ func deleteUnusedMedia(ctx context.Context, tx *sql.Tx) error {
 
 // DeleteMediaServerAccount disconnects the user's account: the account goes with
 // its tokens and its access to servers and libraries (the library, ratings and
-// plays stay). Servers and libraries no account can open any more go too.
+// plays stay). Servers and libraries no account can open any more go too. When
+// the user has no account left, their open suggestions go as well; the
+// accepted and declined stay, so a declined one is not offered again after
+// connecting anew.
 // ErrNotFound when the user has no such link.
 func (s *Store) DeleteMediaServerAccount(ctx context.Context, userID, accountID int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -254,6 +257,10 @@ func (s *Store) DeleteMediaServerAccount(ctx context.Context, userID, accountID 
 		return ErrNotFound
 	}
 	if err := deleteUnusedMedia(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media_suggestions WHERE user_id = ? AND state = 'open'
+		AND NOT EXISTS (SELECT 1 FROM media_server_accounts WHERE user_id = ?)`, userID, userID); err != nil {
 		return err
 	}
 	return tx.Commit()
