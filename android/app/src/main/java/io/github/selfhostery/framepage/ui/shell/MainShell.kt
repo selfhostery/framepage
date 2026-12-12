@@ -1,5 +1,11 @@
 package io.github.selfhostery.framepage.ui.shell
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -275,9 +282,30 @@ fun MainShell() {
     }
 }
 
+private const val SLIDE_MS = 300
+private const val TAB_FADE_MS = 700
+/** The page underneath moves a fifth of its width (`it / 5`) while the top one slides. */
+private const val PARALLAX = 5
+
+private val tabRoutes = listOf(HomeRoute::class, LibraryRoute::class, SearchRoute::class, SettingsRoute::class)
+
+private fun NavBackStackEntry.isTab() = tabRoutes.any { destination.hasRoute(it) }
+
+/** Between two tabs the pages don't slide; a page opened over a tab, and back, does. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() = initialState.isTab() && targetState.isTab()
+
 @Composable
 private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
-    NavHost(nav, startDestination = HomeRoute, modifier = modifier) {
+    NavHost(
+        nav, startDestination = HomeRoute, modifier = modifier,
+        enterTransition = { if (isTabSwitch()) fadeIn(tween(TAB_FADE_MS)) else slideInHorizontally(tween(SLIDE_MS)) { it } },
+        exitTransition = { if (isTabSwitch()) fadeOut(tween(TAB_FADE_MS)) else slideOutHorizontally(tween(SLIDE_MS)) { -it / PARALLAX } },
+        popEnterTransition = { if (isTabSwitch()) fadeIn(tween(TAB_FADE_MS)) else slideInHorizontally(tween(SLIDE_MS)) { -it / PARALLAX } },
+        popExitTransition = { if (isTabSwitch()) fadeOut(tween(TAB_FADE_MS)) else slideOutHorizontally(tween(SLIDE_MS)) { it } },
+        // The back gesture moves the pages like a plain back does: no shrinking, no fading.
+        predictivePopEnterTransition = { slideInHorizontally(tween(SLIDE_MS)) { -it / PARALLAX } },
+        predictivePopExitTransition = { slideOutHorizontally(tween(SLIDE_MS)) { it } },
+    ) {
         composable<HomeRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {

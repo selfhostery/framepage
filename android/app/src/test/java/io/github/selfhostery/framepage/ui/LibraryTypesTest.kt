@@ -8,6 +8,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -124,7 +125,7 @@ class LibraryTypesTest : AppTestBase() {
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Watched: S1 E1")).fetchSemanticsNodes().isEmpty())
         waitForText("Series are turned off in your library.")
         assertFalse(exists("Add to library"))
-        compose.onAllNodesWithContentDescription("Back")[0].performClick()
+        compose.onAllNodesWithContentDescription("Back").onLast().performClick()
 
         // The button turns series on, without a question and without adding: Mine is back with the entry as it was.
         node("Turn series on").performScrollTo().performClick()

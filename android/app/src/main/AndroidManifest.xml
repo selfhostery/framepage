@@ -20,6 +20,7 @@
     <application
         android:name=".FramepageApplication"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="${predictiveBack}"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"

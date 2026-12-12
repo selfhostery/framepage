@@ -27,6 +27,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        // The one switch for the back gesture: true — predictive back (the page follows the finger, a half-way
+        // release cancels); false — a plain instant back. It sets android:enableOnBackInvokedCallback.
+        manifestPlaceholders["predictiveBack"] = "true"
     }
 
     // Debug builds are signed with android/debug.keystore, the same in every build (local, Docker, CI), so a new
