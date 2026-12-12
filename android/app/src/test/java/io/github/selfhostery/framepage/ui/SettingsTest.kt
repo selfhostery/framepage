@@ -44,10 +44,12 @@ class SettingsTest : AppTestBase() {
     }
 
     @Test
-    fun administratorsGetAdministration() {
+    fun administrationIsInTheMenuNotInSettings() {
         openSettings(role = "admin")
-        waitForText("Administration").performScrollTo().performClick()
-        assertEquals("${fake.url}server", app.browser.opened.last())
+        waitForText("API & MCP")
+        assertFalse(exists("Users, catalog, server settings"))
+        // The menu's group (the drawer is composed while closed too).
+        waitForText("Administration")
     }
 
     @Test
@@ -58,6 +60,7 @@ class SettingsTest : AppTestBase() {
         fake.accounts[0] = anna.copy(role = "admin")
         tab("Menu").performClick()
         waitForText("Settings").performClick()
+        // The menu has the Administration group now.
         waitForText("Administration")
     }
 

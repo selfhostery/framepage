@@ -20,6 +20,18 @@ fun longDate(value: String, locale: Locale): String {
     return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
 }
 
+/** "12 Mar 2025" (the medium style, as the website's lists): an API moment; the text itself when unreadable. */
+fun mediumDate(value: String, locale: Locale): String {
+    val date = runCatching { Instant.parse(value).atZone(ZoneId.systemDefault()) }.getOrNull() ?: return value
+    return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+}
+
+/** "12 Mar 2025, 20:15": an API moment with its time on the phone's clock; the text itself when unreadable. */
+fun dateTime(value: String, locale: Locale): String {
+    val at = runCatching { Instant.parse(value).atZone(ZoneId.systemDefault()) }.getOrNull() ?: return value
+    return at.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale))
+}
+
 /** A position in a play: "1:12:05" for a long one, "42:10" otherwise. */
 fun clockTime(seconds: Int, long: Boolean): String {
     val h = seconds / 3600

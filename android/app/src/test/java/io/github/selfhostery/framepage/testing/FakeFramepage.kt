@@ -43,6 +43,8 @@ class FakeFramepage : Dispatcher() {
         @Volatile var libraryTypesChosen: Boolean = true,
         /** The administrator's view (`preferences.adminView`); always false in the answers for a user. */
         @Volatile var adminView: Boolean = true,
+        /** How many titles the administrator's list of users says are in the library. */
+        val titles: Int = 0,
     )
 
     data class Movie(
@@ -156,6 +158,15 @@ class FakeFramepage : Dispatcher() {
     /** The moment the sync screen's list is read as of. */
     val asOf = "2026-12-11T10:00:00.000Z"
 
+    /** The administrator's endpoints fail with this status (and `internal`) while set. */
+    @Volatile var adminFailsWith: Int? = null
+
+    /** The people of the catalog, as the administrator's count says. */
+    @Volatile var peopleTotal = 0
+
+    /** The last password reset token made for an account, by its id. */
+    val resetTokens = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
     /** `PATCH /api/me` fails with this status (and `internal`) while set. */
     @Volatile var meFailsWith: Int? = null
 
@@ -182,8 +193,8 @@ class FakeFramepage : Dispatcher() {
 
     val url: HttpUrl get() = server.url("/")
 
-    fun addAccount(email: String, role: String = "user", name: String = ""): Account =
-        Account(accounts.size + 1L, email, newPassword(), name, role).also { accounts += it }
+    fun addAccount(email: String, role: String = "user", name: String = "", titles: Int = 0): Account =
+        Account((accounts.maxOfOrNull { it.id } ?: 0L) + 1L, email, newPassword(), name, role, titles = titles).also { accounts += it }
 
     /** A session made on the server side, for tests that start signed in. */
     fun sessionFor(account: Account): String = UUID.randomUUID().toString().also { sessions[it] = account.email }
@@ -235,8 +246,74 @@ class FakeFramepage : Dispatcher() {
                 withAccount(request) { restore(path.removePrefix("/api/library/").removeSuffix("/restore"), request) }
             path.startsWith("/api/library/") && request.method == "PATCH" -> withAccount(request) { patch(path.removePrefix("/api/library/"), request) }
             path.startsWith("/api/library/") && request.method == "DELETE" -> withAccount(request) { remove(path.removePrefix("/api/library/")) }
+            path.startsWith("/api/admin/") -> withAccount(request) { a ->
+                // The role, never the view: the server answers an administrator whatever the app shows.
+                if (a.role != "admin") error(403, "forbidden") else adminFailsWith?.let { error(it, "internal") } ?: admin(a, request)
+            }
             else -> error(404, "not_found")
         }
+    }
+
+    /** The administrator's endpoints: the accounts and the catalog's totals. */
+    private fun admin(me: Account, request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        if (path == "/api/admin/catalog" && request.method == "GET") {
+            val type = request.url.queryParameter("type") ?: "movie"
+            return json(200, buildJsonObject { put("total", withList().count { it.type == type }); put("items", JsonArray(emptyList())) })
+        }
+        if (path == "/api/admin/people" && request.method == "GET") {
+            return json(200, buildJsonObject { put("total", peopleTotal); put("people", JsonArray(emptyList())) })
+        }
+        if (path == "/api/admin/accounts" && request.method == "GET") {
+            val q = request.url.queryParameter("q").orEmpty().lowercase()
+            val offset = request.url.queryParameter("offset")?.toIntOrNull() ?: 0
+            val limit = request.url.queryParameter("limit")?.toIntOrNull() ?: 50
+            if (offset < 0 || limit !in 1..100) return validation("limit", "invalid")
+            val matching = accounts.filter { q.isEmpty() || q in it.email || q in it.name.lowercase() }.sortedByDescending { it.id }
+            return json(200, buildJsonObject {
+                put("total", matching.size)
+                put("accounts", JsonArray(matching.drop(offset).take(limit).map { adminAccountJson(it) }))
+            })
+        }
+        val parts = path.removePrefix("/api/admin/accounts/").split("/")
+        val target = parts[0].toLongOrNull()?.let { id -> accounts.firstOrNull { it.id == id } } ?: return error(404, "account_not_found")
+        return when {
+            parts.size == 1 && request.method == "DELETE" -> when {
+                target.id == me.id -> error(422, "cannot_delete_self")
+                target.role == "admin" && accounts.count { it.role == "admin" } == 1 -> error(422, "last_admin")
+                else -> {
+                    accounts.remove(target)
+                    MockResponse.Builder().code(204).build()
+                }
+            }
+            parts.getOrNull(1) == "block" && request.method == "POST" -> {
+                if (target.role == "admin") return error(403, "cannot_block_admin")
+                target.blocked = true
+                sessions.values.removeAll { it == target.email }
+                MockResponse.Builder().code(204).build()
+            }
+            parts.getOrNull(1) == "unblock" && request.method == "POST" -> {
+                target.blocked = false
+                MockResponse.Builder().code(204).build()
+            }
+            parts.getOrNull(1) == "password-reset" && request.method == "POST" -> {
+                val token = UUID.randomUUID().toString()
+                resetTokens[target.id] = token
+                json(201, buildJsonObject { put("token", token); put("expiresAt", "2026-12-13T10:00:00Z") })
+            }
+            else -> error(404, "not_found")
+        }
+    }
+
+    private fun adminAccountJson(a: Account) = buildJsonObject {
+        put("id", a.id)
+        put("email", a.email)
+        put("displayName", a.name)
+        put("role", a.role)
+        put("createdAt", "2026-12-01T10:00:00.000Z")
+        put("lastSignInAt", if (a.id == 1L) "2026-12-04T19:30:00.000Z" else null)
+        put("titles", a.titles)
+        put("blockedAt", if (a.blocked) "2026-12-05T10:00:00.000Z" else null)
     }
 
     private fun entryOf(id: String): Movie? = movies.firstOrNull { it.id == id }
