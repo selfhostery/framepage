@@ -220,13 +220,13 @@ class FakeFramepage : Dispatcher() {
                     put("unmatched", 0)
                 })
             }
-            path == "/api/library" && request.method == "POST" -> withUser(request) { add(it, request) }
-            path == "/api/library" -> withUser(request) { list(it, request) }
-            path == "/api/search" -> withUser(request) { searchCatalog(it, request) }
-            path == "/api/search/tmdb" -> withUser(request) { searchTmdb(it, request) }
-            path.startsWith("/api/movies/") -> withUser(request) { movie(path.removePrefix("/api/movies/")) }
-            path.startsWith("/api/series/") -> withUser(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
-            path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withUser(request) { a ->
+            path == "/api/library" && request.method == "POST" -> withAccount(request) { add(it, request) }
+            path == "/api/library" -> withAccount(request) { list(it, request) }
+            path == "/api/search" -> withAccount(request) { searchCatalog(it, request) }
+            path == "/api/search/tmdb" -> withAccount(request) { searchTmdb(it, request) }
+            path.startsWith("/api/movies/") -> withAccount(request) { movie(path.removePrefix("/api/movies/")) }
+            path.startsWith("/api/series/") -> withAccount(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
+            path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withAccount(request) { a ->
                 applyFailsWith?.let { error(it, "internal") } ?: apply(a, request)
             }
             path.startsWith("/api/library/") && path.endsWith("/restore") && request.method == "POST" ->
