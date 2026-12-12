@@ -3,6 +3,8 @@ package io.github.selfhostery.framepage.ui
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.OnBackPressedDispatcher
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.testing.FakeFramepage
 import kotlinx.coroutines.flow.first
@@ -88,6 +90,31 @@ class NavigationTest : AppTestBase() {
         waitForText("Mine")
         waitForDescription("Status: Watched. Change")
         compose.onNodeWithContentDescription("Back").performClick()
+        waitForDescription("Past Lives", substring = true)
+    }
+
+    @Test
+    fun theSystemBackComesFromThePageToTheList() {
+        val anna = fake.addAccount("anna@example.com")
+        fake.movies += FakeFramepage.sampleMovies()
+        var dispatcher: OnBackPressedDispatcher? = null
+        runBlocking {
+            app.container.session.load()
+            app.container.session.setServer(fake.url)
+            val me = io.github.selfhostery.framepage.data.api.Account(
+                anna.id, anna.email, anna.name, anna.role, anna.libraryTypes, anna.libraryTypesChosen,
+            )
+            app.container.session.signedIn(fake.url, fake.sessionFor(anna), me, anna.email)
+        }
+        compose.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            FramepageApp(app.container)
+        }
+        tab("Library").performClick()
+        waitForDescription("Arrival", substring = true)
+        compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
+        waitForText("Mine")
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
         waitForDescription("Past Lives", substring = true)
     }
 }
