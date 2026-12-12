@@ -120,14 +120,14 @@ interface FramepageApi {
 
     /** Only what changes; `"rating": null` removes the rating, so the body is built by hand. */
     @PATCH("api/library/{id}")
-    suspend fun updateEntry(@Path("id") id: String, @Body body: JsonObject): Entry
+    suspend fun updateEntry(@Path("id") id: String, @Body body: JsonObject): LibraryEntry
 
     /** The server wants JSON with every change, so the removal sends `{}`. */
     @HTTP(method = "DELETE", path = "api/library/{id}", hasBody = true)
-    suspend fun removeEntry(@Path("id") id: String, @Body body: JsonObject = JsonObject(emptyMap())): Entry
+    suspend fun removeEntry(@Path("id") id: String, @Body body: JsonObject = JsonObject(emptyMap())): LibraryEntry
 
     @POST("api/library/{id}/restore")
-    suspend fun restoreEntry(@Path("id") id: String, @Body body: EntryRestore): Entry
+    suspend fun restoreEntry(@Path("id") id: String, @Body body: LibraryEntryRestore): LibraryEntry
 
     /** The bell: the titles with suggestions (the newest named in [lang]) and the notifications. */
     @GET("api/me/notifications")

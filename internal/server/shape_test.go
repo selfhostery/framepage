@@ -166,7 +166,7 @@ func getPostersNoLang(t *testing.T, c *client, id string) postersBody {
 	return b
 }
 
-// Every movie object has the same fields, with the user's entry nested in
+// Every movie object has the same fields, with the user's library entry nested in
 // "entry" (null when the movie is not in their library).
 func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 	_, _, user := movieEnv(t)

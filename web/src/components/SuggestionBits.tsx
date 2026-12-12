@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
-import type { Entry } from '../api/catalog'
+import type { LibraryEntry } from '../api/catalog'
 import { useApplySuggestions, type Suggestion } from '../api/media'
 import { errorMessage } from '../lib/errors'
 import { returnFocus } from '../lib/focusReturn'
@@ -15,7 +15,7 @@ import { FormError } from './ui/FormError'
  * (docs/media-servers.md): each says what Plex saw and what accepting it
  * changes, with Accept and No thanks. Nothing changes until the user answers.
  */
-export function PlexSuggestions({ suggestions, entry }: { suggestions: Suggestion[]; entry: Entry | null }) {
+export function PlexSuggestions({ suggestions, entry }: { suggestions: Suggestion[]; entry: LibraryEntry | null }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()

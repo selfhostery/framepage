@@ -116,7 +116,7 @@ func TestMarkWatchedMovesTheEntry(t *testing.T) {
 		t.Fatalf("first mark adds it as watching: %+v %v", e, err)
 	}
 	paused := StatusPaused
-	if _, err := s.UpdateEntry(ctx, u.ID, saved.ID, EntryPatch{Status: &paused}, now); err != nil {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, saved.ID, LibraryEntryPatch{Status: &paused}, now); err != nil {
 		t.Fatal(err)
 	}
 	if e, err = s.MarkWatched(ctx, u.ID, saved.ID, all[:1], now.Add(time.Hour)); err != nil || e.Status != StatusWatching {

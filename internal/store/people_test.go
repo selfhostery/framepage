@@ -30,7 +30,7 @@ func TestSavePersonKeepsTheFilmographyPerLanguage(t *testing.T) {
 			"en": {Name: "Christopher Nolan", Biography: "English bio"},
 			"ru": {Name: "Кристофер Нолан", Biography: ""},
 		},
-		Filmography: map[string][]FilmCredit{
+		Filmography: map[string][]MovieCredit{
 			"en": {{TMDBID: 155, Title: "The Dark Knight", ReleaseDate: "2008-07-16", Kind: CreditCrew, Department: "Directing", Job: "Director"}},
 			"ru": {{TMDBID: 155, Title: "Тёмный рыцарь", ReleaseDate: "2008-07-16", Kind: CreditCrew, Department: "Directing", Job: "Director"}},
 		},
@@ -60,7 +60,7 @@ func TestSavePersonKeepsTheFilmographyPerLanguage(t *testing.T) {
 	// and a missing photo does not wipe the known one.
 	d.ProfilePath = ""
 	d.Texts["ru"] = PersonText{}
-	d.Filmography = map[string][]FilmCredit{"en": nil}
+	d.Filmography = map[string][]MovieCredit{"en": nil}
 	if err := s.SavePerson(ctx, d, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}

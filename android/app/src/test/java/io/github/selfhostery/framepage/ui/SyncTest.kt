@@ -104,7 +104,7 @@ class SyncTest : AppTestBase() {
         waitForText("Add 1, ratings 1")
         syncButton().performClick()
         waitForText("Synced: added 1, rated 1.")
-        // The list's changes go before the ratings.
+        // The library changes go before the ratings.
         assertEquals("""{"accept":[{"id":21,"version":1},{"id":23,"version":1}]}""", applied())
         assertEquals("completed", fake.movies.first { it.id == "m7" }.status)
         assertEquals(8.0, fake.movies.first { it.id == "m1" }.rating)

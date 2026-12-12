@@ -506,7 +506,7 @@ func (s *Service) saveStates(ctx context.Context, cl *plex.Client, t store.Media
 	return missed, nil
 }
 
-// storeItems stores items the library scan hasn't seen yet, with the shows
+// storeItems stores items the library scan hasn't seen yet, with the series
 // of their episodes first (read from the server). An item of a library
 // Framepage doesn't read is left out.
 func (s *Service) storeItems(ctx context.Context, cl *plex.Client, serverID int64, items []mediaserver.Item) error {
@@ -542,7 +542,7 @@ func (s *Service) storeItems(ctx context.Context, cl *plex.Client, serverID int6
 			AddedAt: it.AddedAt,
 		})
 	}
-	for _, lib := range libraries { // shows first, in each library
+	for _, lib := range libraries { // series first, in each library
 		if err := s.Store.SaveMediaServerItems(ctx, serverID, lib, byLibrary[lib], s.now()); err != nil {
 			return storeError{err}
 		}

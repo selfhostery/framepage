@@ -42,7 +42,7 @@ type movieBody struct {
 	Entry            *entryBody  `json:"entry"`
 }
 
-// st is the status in the user's entry, "" when the movie is not in their library.
+// st is the status in the user's library entry, "" when the movie is not in their library.
 func (m movieBody) st() string {
 	if m.Entry == nil {
 		return ""

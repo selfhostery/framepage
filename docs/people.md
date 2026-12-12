@@ -2,7 +2,7 @@
 
 > **Status: all four pull requests are built: the data and the API for a movie's people, the screens on a movie page and the full list, and a person's page.** This document is the plan the pull requests follow (see [Pull requests](#pull-requests)). Each of them updates it to say what works. The prototype the screens follow was approved on 2026-11-30.
 
-A movie's page shows who made it and who is in it, and every person has a page of their own with their films. People are a **shared catalog**, like movies: one person, one row, whichever movies and users they appear for.
+A movie's page shows who made it and who is in it, and every person has a page of their own with their movies. People are a **shared catalog**, like movies: one person, one row, whichever movies and users they appear for.
 
 ## Principles
 
@@ -36,7 +36,7 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 **Built** (`web/src/pages/PersonPage.tsx`; the cards and rows of a movie's people link to it). The first open of a person waits for the import (a status line "Loading the person…"); errors read as a movie's do.
 
 - Photo, name (and the original spelling when the language differs), what they are known for (acting, directing, …).
-- Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their films are in the user's library ("2 films · 1 watched"). A fact TMDB doesn't have is left out.
+- Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their movies are in the user's library ("2 movies · 1 watched"). A fact TMDB doesn't have is left out.
 - Biography in the account's language (English when TMDB has none in it); one longer than 800 characters is cut with a "Show all" button.
 - Links to TMDB and IMDb.
 - **Filmography**, all of it, grouped by job (actor, director, screenplay, producer, …), newest first: year, poster, title, character or job, and the user's status for movies in their library. Movies not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
@@ -65,7 +65,7 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 
 ## Import and refresh
 
-- **Built: a movie's import** (first open, add to list, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
+- **Built: a movie's import** (first open, add to library, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
 - **Built: movies already in the catalog** got no credits when they were imported. The catalog refresh ([catalog-refresh.md](catalog-refresh.md)) fills them in, one title at a time; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
 - **Built: a person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
 - **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
@@ -99,7 +99,7 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 
 ## Later
 
-- Refreshing a person's filmography and a movie's credits now and then (new films, corrected credits), in the background.
-- *Known for*: a few of a person's best-known films above the filmography.
+- Refreshing a person's filmography and a movie's credits now and then (new movies, corrected credits), in the background.
+- *Known for*: a few of a person's best-known movies above the filmography.
 - The cast in MCP's `get_movie`, and a tool to look a person up.
 - Series: their credits work the same way (`credits` points at a title, whatever its type).

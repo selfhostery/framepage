@@ -93,8 +93,8 @@ func TestTrackedTypesChoice(t *testing.T) {
 	}
 }
 
-// A type turned off leaves the user's searches and lists (and so Home, made
-// of the lists), while the administrator's catalog shows everything; turned
+// A type turned off leaves the user's searches and libraries (and so Home, made
+// of the libraries), while the administrator's catalog shows everything; turned
 // on again, the library is there as it was.
 func TestTrackedTypesFilterSearchAndLibraries(t *testing.T) {
 	_, admin, user := movieEnv(t)

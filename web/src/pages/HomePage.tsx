@@ -30,13 +30,13 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5'
 
 /**
  * Continue watching: the movies and the series with the status Watching, each
- * from its own list request (the last action first, `sort=activity`), shown as
+ * from its own library request (the last action first, `sort=activity`), shown as
  * soon as it arrives. Another type joins
  * as one more block here (and books or manga as a group of their own,
  * Continue reading). A new user gets the first steps instead; a user with a
- * list but nothing in progress, a short note.
+ * library but nothing in progress, a short note.
  */
-/** A type the user turned off: an empty list that is never asked for. */
+/** A type the user turned off: an empty library that is never asked for. */
 const OFF = { data: { items: [] as never[], total: 0 }, isSuccess: true, isPending: false, isError: false, error: null }
 
 function Home() {
@@ -274,7 +274,7 @@ function Step({ n, title, text, children }: { n: number; title: string; text: st
   )
 }
 
-/** Someone with a list but nothing they are watching right now; links to the lists of the types they track. */
+/** Someone with a library but nothing they are watching right now; links to the library pages of the types they track. */
 function NothingStarted({ movies, series }: { movies: boolean; series: boolean }) {
   const { t } = useTranslation()
   return (

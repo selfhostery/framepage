@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
-import { isMovieId, useMovie, type Movie } from '../api/catalog'
+import { isPublicId, useMovie, type Movie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { FranchiseStrip } from '../components/FranchiseStrip'
 import { tracks, useUser } from '../api/auth'
@@ -26,7 +26,7 @@ export function MoviePage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const { id = '' } = useParams()
-  const valid = isMovieId(id)
+  const valid = isPublicId(id)
   const movie = useMovie(valid ? id : null, locale)
 
   if (!valid) return <FormError>{t('error.movie_not_found')}</FormError>

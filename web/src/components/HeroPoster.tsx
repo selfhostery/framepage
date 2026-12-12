@@ -20,7 +20,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   const locale = useLocale()
   const toast = useToast()
   const me = useMe().data
-  // A personal poster is part of the list's entry: not while movies are turned off.
+  // A personal poster is part of the library entry: not while movies are turned off.
   const id = m.entry && me && tracks(me, 'movie') ? m.id : undefined
   const set = useSetPoster(id)
   const userId = me?.id ?? 0

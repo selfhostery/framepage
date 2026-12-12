@@ -178,7 +178,7 @@ type MediaStateSeen struct {
 type mediaServerItemRef struct {
 	id        int64
 	titleType string // "movie" or "series"
-	show      bool   // a show: it has a state (its rating), never plays
+	show      bool   // a series: it has a state (its rating), never plays
 	tmdb      int64  // the movie's or the series' TMDB id; 0 while not matched
 	episode   int64  // TMDB's id of an episode; 0 when none
 	season    sql.NullInt64
@@ -310,7 +310,7 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 // stateEvents tells what in a state just read is new for the suggestions
 // (docs/media-servers.md, "Sync rules"): a play, a start or a mark of a movie
 // or an episode (its lastViewedAt moved on, or its viewCount grew), and a
-// rating of a movie or a show that is new, changed or removed. It answers
+// rating of a movie or a series that is new, changed or removed. It answers
 // their times, zero for none; a removal has no time of its own, so it is
 // now. Marking unwatched is no event: nothing goes backwards.
 func stateEvents(ref mediaServerItemRef, st MediaStateSeen, oldCount int, oldViewed sql.NullString, oldOffset int64, oldRating sql.NullFloat64, oldRatedAt sql.NullString, now time.Time) (library, rating time.Time) {
@@ -573,7 +573,7 @@ func (s *Store) ClearMediaStates(ctx context.Context, t MediaPollTarget, keys []
 }
 
 // fillWatchTitles gives the plays of items that were not matched when they
-// were read the TMDB id their item (an episode: its show) has now. The
+// were read the TMDB id their item (an episode: its series) has now. The
 // server is found by its machine id: a play stays after its server row is
 // gone (the user disconnected), and the server read again is a new row.
 func fillWatchTitles(ctx context.Context, tx *sql.Tx) error {

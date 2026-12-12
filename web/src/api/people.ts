@@ -5,7 +5,7 @@ import type { MovieSummary } from './catalog'
 
 /** One movie in a filmography group, with what the person did on it. */
 export interface FilmographyItem {
-  /** In the catalog or not: its id opens (and imports) it either way. `entry` is the user's own data when it is on their list. */
+  /** In the catalog or not: its id opens (and imports) it either way. `entry` is the user's own data when it is in their library. */
   movie: MovieSummary
   /** In an acting group: the character; null when unknown. */
   character: string | null

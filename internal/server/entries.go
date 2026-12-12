@@ -105,7 +105,7 @@ func ratingFromHalves(h *int) *float64 {
 	return &v
 }
 
-func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err error) {
+func (s *server) writeLibraryEntryError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, catalog.ErrNotInLibrary):
 		writeError(w, http.StatusNotFound, "not_in_library", "this movie is not in your library")
@@ -125,7 +125,7 @@ func (s *server) writeEntryError(w http.ResponseWriter, r *http.Request, err err
 // PATCH /api/library/{id} {status?, rating?: 0.5–10 step 0.5 | null} → 200 entry.
 // rating: null clears it; a missing field leaves it as it is. A planned movie
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
-func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleUpdateLibraryEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	if !trackedOr422(w, u, r.PathValue("id")) {
 		return
@@ -141,7 +141,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	var patch store.EntryPatch
+	var patch store.LibraryEntryPatch
 	p := problems{}
 	switch {
 	case req.Status.null:
@@ -169,9 +169,9 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	e, err := s.movies.UpdateEntry(r.Context(), u.ID, titleID, patch)
+	e, err := s.movies.UpdateLibraryEntry(r.Context(), u.ID, titleID, patch)
 	if err != nil {
-		s.writeEntryError(w, r, err)
+		s.writeLibraryEntryError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
@@ -179,7 +179,7 @@ func (s *server) handleUpdateEntry(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/library/{id} → 200 with the removed entry (keep it for "Undo").
 // The movie stays in the shared catalog.
-func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleRemoveLibraryEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	if !trackedOr422(w, u, r.PathValue("id")) {
 		return
@@ -190,7 +190,7 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	e, err := s.movies.Remove(r.Context(), u.ID, titleID)
 	if err != nil {
-		s.writeEntryError(w, r, err)
+		s.writeLibraryEntryError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toEntryJSON(e))
@@ -199,7 +199,7 @@ func (s *server) handleRemoveEntry(w http.ResponseWriter, r *http.Request) {
 // POST /api/library/{id}/restore {status, rating, addedAt?} → 201 entry.
 // Inserts the whole entry; used to undo a removal (keeps the original addedAt).
 // Never replaces: an existing entry is 409 already_in_library and stays as it is.
-func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleRestoreLibraryEntry(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	if !trackedOr422(w, u, r.PathValue("id")) {
 		return
@@ -234,13 +234,13 @@ func (s *server) handleRestoreEntry(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	e := store.Entry{UserID: u.ID, TitleID: titleID, Status: req.Status, Rating: ratingHalves(req.Rating)}
+	e := store.LibraryEntry{UserID: u.ID, TitleID: titleID, Status: req.Status, Rating: ratingHalves(req.Rating)}
 	if req.AddedAt != nil && !req.AddedAt.After(s.Now()) {
 		e.AddedAt = req.AddedAt.UTC()
 	}
 	saved, err := s.movies.Restore(r.Context(), e)
 	if err != nil {
-		s.writeEntryError(w, r, err)
+		s.writeLibraryEntryError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, toEntryJSON(saved))

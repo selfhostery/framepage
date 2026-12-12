@@ -4,8 +4,8 @@ import type { TrackedType } from '../api/auth'
 
 /**
  * In place of Mine on the page of a title whose type the user has turned off
- * (Settings → Tracking): the page opens as usual, but nothing of the list
- * changes for it (the server refuses it too). What the list has stays.
+ * (Settings → Tracking): the page opens as usual, but nothing of the library
+ * changes for it (the server refuses it too). What the library has stays.
  */
 export function NotTrackedNote({ type }: { type: TrackedType }) {
   const { t } = useTranslation()

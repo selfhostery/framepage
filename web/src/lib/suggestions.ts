@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { Entry } from '../api/catalog'
+import type { LibraryEntry } from '../api/catalog'
 import type { Suggestion } from '../api/media'
 import { formatRating } from './rating'
 import { STATUS_TEXT } from './status'
@@ -29,7 +29,7 @@ export function episodesText(t: TFunction, episodes: { season: number; number: n
 }
 
 /** A rating suggestion can be accepted only while the title's status allows a rating. */
-export function ratingWaits(s: Suggestion, entry: Entry | null): boolean {
+export function ratingWaits(s: Suggestion, entry: LibraryEntry | null): boolean {
   return s.kind === 'rating' && (entry === null || entry.status === 'planning')
 }
 
@@ -37,7 +37,7 @@ export function ratingWaits(s: Suggestion, entry: Entry | null): boolean {
  * The sentence of a suggestion on a title's page: what Plex saw and what
  * accepting it does, with the user's current value beside the suggested one.
  */
-export function suggestionText(t: TFunction, locale: string, s: Suggestion, entry: Entry | null): string {
+export function suggestionText(t: TFunction, locale: string, s: Suggestion, entry: LibraryEntry | null): string {
   if (s.kind === 'rating') {
     const value = s.rating ?? null
     if (value === null) return t('suggest.ratingRemove')

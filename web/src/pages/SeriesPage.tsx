@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
-import { isMovieId } from '../api/catalog'
+import { isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useSeries, type Series } from '../api/series'
 import { MovieHeroFrame } from '../components/MovieHero'
@@ -21,7 +21,7 @@ export function SeriesPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const { id = '' } = useParams()
-  const valid = isMovieId(id)
+  const valid = isPublicId(id)
   const series = useSeries(valid ? id : null, locale)
 
   if (!valid) return <FormError>{t('error.series_not_found')}</FormError>

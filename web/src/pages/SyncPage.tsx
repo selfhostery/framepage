@@ -50,7 +50,7 @@ const NO_FILTERS: SyncFilters = {
 
 /**
  * /media/sync — the sync screen (docs/media-servers.md, "Screens"): what Plex
- * would change in the list, one row per suggestion, in groups, with filters
+ * would change in the library, one row per suggestion, in groups, with filters
  * and a tick on every row (none ticked at first). Sync accepts the ticked
  * rows; on the first connection it declines the others too. Decline declines
  * the ticked rows, Decline all every row. The list is read as of the moment
@@ -128,7 +128,7 @@ export function SyncPage() {
   const first = head?.first ?? false
   const totals = selectedTotals(picked)
   const total = head?.total ?? 0
-  // The list's changes before the ratings: a rating may need its title in the list.
+  // The library changes before the ratings: a rating may need its title in the library.
   const refs = (): SuggestionRef[] =>
     [...picked].sort(([, a], [, b]) => Number(a.group === 'rating') - Number(b.group === 'rating')).map(([id, p]) => ({ id, version: p.version }))
 

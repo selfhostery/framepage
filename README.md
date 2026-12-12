@@ -10,7 +10,7 @@
 
 ---
 
-Framepage keeps track of the movies you have watched and want to watch: find a movie, put it in your library, rate it. It runs on your own server, so your library and your habits stay with you. A family or a small group can share one server, each with a private list.
+Framepage keeps track of the movies and series you have watched and want to watch: find a movie or a series, put it in your library, rate it. It runs on your own server, so your library and your habits stay with you. A family or a small group can share one server, each with a private library.
 
 Movie data comes from [TMDB](https://www.themoviedb.org/).
 

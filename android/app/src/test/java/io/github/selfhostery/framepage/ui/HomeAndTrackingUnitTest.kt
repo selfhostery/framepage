@@ -3,7 +3,7 @@ package io.github.selfhostery.framepage.ui
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.MovieList
 import io.github.selfhostery.framepage.data.api.MovieLibraryItem
-import io.github.selfhostery.framepage.data.api.Entry
+import io.github.selfhostery.framepage.data.api.LibraryEntry
 import io.github.selfhostery.framepage.data.api.SeriesList
 import io.github.selfhostery.framepage.data.api.User
 import io.github.selfhostery.framepage.testing.FakeFramepage
@@ -57,7 +57,7 @@ class HomeAndTrackingUnitTest {
     }
 
     private fun movies(total: Int, watching: Int) = MovieList(
-        items = (1..watching).map { MovieLibraryItem("m$it", "Movie $it", entry = Entry("watching")) },
+        items = (1..watching).map { MovieLibraryItem("m$it", "Movie $it", entry = LibraryEntry("watching")) },
         total = total,
         hasServers = false,
         counts = emptyMap(),

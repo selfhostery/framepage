@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Play, Star, X } from 'lucide-react'
-import { MOVIE_STATUSES, type Entry, type Movie } from '../api/catalog'
+import { MOVIE_STATUSES, type LibraryEntry, type Movie } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { useAddMovie, useEntryEditing } from '../lib/entryEditing'
 import { formatRating } from '../lib/rating'
@@ -85,7 +85,7 @@ function AddControls({ movie: m }: { movie: Movie }) {
   )
 }
 
-function EntryControls({ entry, movie: m }: { entry: Entry; movie: Movie }) {
+function EntryControls({ entry, movie: m }: { entry: LibraryEntry; movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const editing = useEntryEditing(entry, m)

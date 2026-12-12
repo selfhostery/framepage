@@ -1,6 +1,6 @@
 package io.github.selfhostery.framepage.data
 
-import io.github.selfhostery.framepage.data.api.Entry
+import io.github.selfhostery.framepage.data.api.LibraryEntry
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
  * [id]: titles changed on the server in ways the app didn't see (accepted
  * suggestions of Plex), so a screen that shows any asks for them again.
  */
-data class LibraryChange(val id: String?, val entry: Entry?) {
+data class LibraryChange(val id: String?, val entry: LibraryEntry?) {
     val known: Boolean get() = id != null
 
     fun concerns(titleId: String): Boolean = id == null || id == titleId
@@ -24,7 +24,7 @@ class LibraryChanges {
     private val flow = MutableSharedFlow<LibraryChange>(extraBufferCapacity = 16)
     val changes: SharedFlow<LibraryChange> = flow.asSharedFlow()
 
-    fun changed(id: String, entry: Entry?) {
+    fun changed(id: String, entry: LibraryEntry?) {
         flow.tryEmit(LibraryChange(id, entry))
     }
 

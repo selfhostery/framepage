@@ -344,7 +344,7 @@ private fun Step(n: Int, title: String, text: String, action: @Composable () -> 
     }
 }
 
-/** A list, but nothing Watching: a short note and the way to the lists of the types the user tracks. */
+/** A library, but nothing Watching: a short note and the way to the library pages of the types the user tracks. */
 @Composable
 private fun NothingStarted(user: User) {
     val shell = LocalShell.current

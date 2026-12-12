@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
 import { LIST_SORTS, SERIES_STATUSES, type ListSort, type ServerFilter, type Status } from '../api/catalog'
 import { useMySeries, type SeriesLibraryItem } from '../api/series'
@@ -10,7 +10,7 @@ import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage } from '../lib/errors'
 import { useMarkNext } from '../lib/markNext'
-import { categoryFilterOf, searchWithoutKind, type CategoryFilter } from '../lib/categories'
+import { categoryFilterOf, type CategoryFilter } from '../lib/categories'
 import { serverFilterOf } from '../lib/serverFilter'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
@@ -18,16 +18,8 @@ import { useLocale } from '../lib/useLocale'
 type Filter = 'all' | Status
 const FILTERS: Filter[] = ['all', ...SERIES_STATUSES]
 
-/** An old link with ?kind=… (categories were called kinds) opens the same list with ?category=…. */
-export function SeriesListPage() {
-  const { pathname, search } = useLocation()
-  const renamed = searchWithoutKind(search)
-  if (renamed !== null) return <Navigate to={{ pathname, search: renamed }} replace />
-  return <SeriesList />
-}
-
 /** /series — the user's series: a category and a status filter, sorting, and each one's progress with a tick for the next episode. */
-function SeriesList() {
+export function SeriesListPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()

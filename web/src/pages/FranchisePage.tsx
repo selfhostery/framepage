@@ -1,7 +1,7 @@
 import { Button } from '../components/ui/Button'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { imageUrl, isMovieId } from '../api/catalog'
+import { imageUrl, isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useFranchise, type Franchise, type FranchisePart } from '../api/franchises'
 import { Poster } from '../components/Poster'
@@ -15,7 +15,7 @@ export function FranchisePage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const { id = '' } = useParams()
-  const valid = isMovieId(id)
+  const valid = isPublicId(id)
   const franchise = useFranchise(valid ? id : null, locale)
 
   if (!valid) return <FormError>{t('error.franchise_not_found')}</FormError>

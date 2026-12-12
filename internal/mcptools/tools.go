@@ -88,7 +88,7 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 	}
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_to_library",
-		Description: "Put a movie in the user's library with a status (planning = plan to watch, completed = watched, dropped). Get the id from search_movies first. A movie already in the library is left as it is (added is false).",
+		Description: "Put a movie in the user's library with a status (planning = plan to watch, watching = watching, completed = watched, dropped). Get the id from search_movies first. A movie already in the library is left as it is (added is false).",
 		// Write tools are not idempotent: a client may repeat such a call on its
 		// own, and if the library changed in between, the repeat would undo that.
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &tr},
@@ -121,14 +121,14 @@ func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp
 
 // ---- results ----
 
-// entryOut is the user's entry for a movie.
+// entryOut is the user's library entry for a movie.
 type entryOut struct {
 	Status  string   `json:"status" jsonschema:"planning, watching, completed or dropped"`
 	Rating  *float64 `json:"rating" jsonschema:"0.5 to 10, null if not rated"`
 	AddedAt string   `json:"added_at" jsonschema:"when it was added to the library, RFC 3339"`
 }
 
-func entryFrom(e store.Entry) entryOut {
+func entryFrom(e store.LibraryEntry) entryOut {
 	return entryOut{Status: e.Status, Rating: fromHalves(e.Rating), AddedAt: e.AddedAt.UTC().Format(time.RFC3339)}
 }
 
@@ -252,7 +252,7 @@ type searchOut struct {
 }
 
 // statusPtr is the status of an entry, nil when the movie is not in the library.
-func statusPtr(e *store.Entry) *string {
+func statusPtr(e *store.LibraryEntry) *string {
 	if e == nil {
 		return nil
 	}
@@ -353,7 +353,7 @@ type movieOut struct {
 	IMDbID         *string     `json:"imdb_id" jsonschema:"IMDb id (tt...), null if unknown"`
 	Ratings        ratingsOut  `json:"ratings" jsonschema:"ratings from other sources; every one is null until the server has fetched it or when the source has none"`
 	PageURL        string      `json:"page_url" jsonschema:"the movie's page in the Framepage web app"`
-	MyEntry        *entryOut   `json:"my_entry" jsonschema:"the user's entry, null if the movie is not in their library"`
+	MyEntry        *entryOut   `json:"my_entry" jsonschema:"the user's library entry, null if the movie is not in their library"`
 	OnMyServers    []serverOut `json:"on_my_servers" jsonschema:"the user's media servers (Plex) that have this movie, only ones the user can open; empty when none or when that isn't known"`
 	ServerRating   *float64    `json:"server_rating" jsonschema:"the user's own rating in Plex, 0 to 10 (the one set last over their servers; separate from my_entry's rating), null when none"`
 	TimesWatched   int         `json:"times_watched" jsonschema:"how many plays of the movie the user's media servers reported"`
@@ -608,7 +608,7 @@ type updateIn struct {
 }
 
 func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in updateIn) (*mcp.CallToolResult, entryResult, error) {
-	var patch store.EntryPatch
+	var patch store.LibraryEntryPatch
 	if in.Status != "" {
 		if !slices.Contains(catalog.MovieStatuses, in.Status) {
 			return fail("status must be planning, watching, completed or dropped.", entryResult{})
@@ -636,7 +636,7 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	if msg != "" {
 		return fail(msg, entryResult{})
 	}
-	e, err := t.svc.UpdateEntry(ctx, t.user.ID, p.Title.ID, patch)
+	e, err := t.svc.UpdateLibraryEntry(ctx, t.user.ID, p.Title.ID, patch)
 	switch {
 	case errors.Is(err, catalog.ErrNotInLibrary):
 		return fail(notInLibraryAdd, entryResult{})

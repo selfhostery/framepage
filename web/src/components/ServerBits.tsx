@@ -86,7 +86,7 @@ const SERVER_TEXT = {
   no: 'server.filterOff',
 } as const
 
-/** The list's server filter: any server, on my server, not on my server. A segmented control like the categories. */
+/** The library's server filter: any server, on my server, not on my server. A segmented control like the categories. */
 export function ServerFilterControl({ value, onChange }: { value: ServerFilter; onChange: (v: ServerFilter) => void }) {
   const { t } = useTranslation()
   return (
@@ -113,7 +113,7 @@ export function ServerFilterControl({ value, onChange }: { value: ServerFilter; 
   )
 }
 
-/** The small mark on a poster in the list: the title is on a server. The words are for screen readers. */
+/** The small mark on a poster in the library: the title is on a server. The words are for screen readers. */
 export function OnServerMark() {
   const { t } = useTranslation()
   return (

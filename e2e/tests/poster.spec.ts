@@ -8,7 +8,7 @@ import { gotoMovie, signInAs } from './fixtures'
 // TMDB (plus a textless and a French one that must never be offered);
 // Spirited Away has only its default.
 //
-// A list and a poster choice belong to an account, and tests run in parallel,
+// A library and a poster choice belong to an account, and tests run in parallel,
 // so every test signs in as an account of its own (ACCOUNT_KEYS in env.ts).
 
 /** The fake TMDB's image server: the picker loads posters straight from it, not through our cache. */

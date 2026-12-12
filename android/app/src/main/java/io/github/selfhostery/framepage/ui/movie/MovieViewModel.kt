@@ -3,7 +3,7 @@ package io.github.selfhostery.framepage.ui.movie
 import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
-import io.github.selfhostery.framepage.data.api.Entry
+import io.github.selfhostery.framepage.data.api.LibraryEntry
 import io.github.selfhostery.framepage.data.api.FramepageApi
 import io.github.selfhostery.framepage.data.api.Movie
 import io.github.selfhostery.framepage.data.session.SessionRepository
@@ -34,9 +34,9 @@ class MovieViewModel(
 
     override suspend fun fetch(server: FramepageApi, lang: String): Movie = server.movie(id, lang)
 
-    override fun entryOf(title: Movie): Entry? = title.entry
+    override fun entryOf(title: Movie): LibraryEntry? = title.entry
 
-    override fun withEntry(title: Movie, entry: Entry?): Movie = title.copy(entry = entry)
+    override fun withEntry(title: Movie, entry: LibraryEntry?): Movie = title.copy(entry = entry)
 
     override fun nameOf(title: Movie): String = title.title
 }

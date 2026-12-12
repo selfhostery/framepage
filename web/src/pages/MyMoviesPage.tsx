@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { LIST_SORTS, MOVIE_STATUSES, useLibraryMovies, type ListSort, type ListStatusFilter, type ServerFilter } from '../api/catalog'
 import { CategoryFilterControl } from '../components/CategoryBits'
 import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage } from '../lib/errors'
-import { categoryFilterOf, searchWithoutKind, type CategoryFilter } from '../lib/categories'
+import { categoryFilterOf, type CategoryFilter } from '../lib/categories'
 import { serverFilterOf } from '../lib/serverFilter'
 import { formatRating } from '../lib/rating'
 import { SORT_TEXT, STATUS_TEXT } from '../lib/status'
@@ -15,16 +15,8 @@ import { useLocale } from '../lib/useLocale'
 
 const FILTERS: ListStatusFilter[] = ['all', ...MOVIE_STATUSES]
 
-/** An old link with ?kind=… (categories were called kinds) opens the same list with ?category=…. */
-export function MyMoviesPage() {
-  const { pathname, search } = useLocation()
-  const renamed = searchWithoutKind(search)
-  if (renamed !== null) return <Navigate to={{ pathname, search: renamed }} replace />
-  return <LibraryMovies />
-}
-
 /** /movies — "My movies": every movie the user added, with a category, a status and a server filter and sorting kept in the URL (?category=…&status=…&sort=…&server=…). */
-function LibraryMovies() {
+export function MyMoviesPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()

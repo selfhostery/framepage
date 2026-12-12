@@ -356,7 +356,7 @@ func nullInt(n int) *int {
 	return &n
 }
 
-// GET /api/me/media/unmatched → {items, pending}: the movies and shows of the
+// GET /api/me/media/unmatched → {items, pending}: the movies and series of the
 // libraries the user can open that are not matched to TMDB, with the reason
 // and TMDB's candidates, by server, library and title; pending is how many
 // still wait to be matched. From the database only.

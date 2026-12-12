@@ -293,7 +293,7 @@ func (s *server) handleSeriesVideos(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toVideosJSON(list))
 }
 
-// watchResultJSON answers marking episodes: the user's entry (the status may
+// watchResultJSON answers marking episodes: the user's library entry (the status may
 // have changed, or the series may have been added) and their progress.
 type watchResultJSON struct {
 	Entry    *entryJSON    `json:"entry"`

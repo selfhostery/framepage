@@ -6,7 +6,7 @@ import { gotoMovie, signInAs } from './fixtures'
 // backdrop, with a blurred poster or with neither; the left rail on a wide
 // screen (sticky while it fits the window); the reading order on a narrow one; the phone's action bar.
 // Interstellar has a backdrop, a poster and a franchise; Parasite has a poster
-// and no backdrop. The lists belong to accounts, so the bar's tests each have one.
+// and no backdrop. The libraries belong to accounts, so the bar's tests each have one.
 
 const INTERSTELLAR = 157336
 const PARASITE = 496243

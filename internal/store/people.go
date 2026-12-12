@@ -15,9 +15,9 @@ import (
 	"framepage/internal/publicid"
 )
 
-// FilmCredit is one line of a person's filmography snapshot: a movie TMDB lists
+// MovieCredit is one line of a person's filmography snapshot: a movie TMDB lists
 // for them and what they did on it. The movie may not be in the catalog.
-type FilmCredit struct {
+type MovieCredit struct {
 	TMDBID        int    `json:"tmdbId"`
 	Title         string `json:"title"`
 	OriginalTitle string `json:"originalTitle"`
@@ -46,7 +46,7 @@ type PersonDetails struct {
 	PlaceOfBirth string
 	IMDbID       string
 	Texts        map[string]PersonText
-	Filmography  map[string][]FilmCredit
+	Filmography  map[string][]MovieCredit
 }
 
 // Person is a person of the catalog with everything their page needs.
@@ -62,7 +62,7 @@ type Person struct {
 	IMDbID       string
 	DetailsAt    *time.Time // nil until the page was first opened
 	Texts        map[string]PersonText
-	Filmography  map[string][]FilmCredit
+	Filmography  map[string][]MovieCredit
 }
 
 // SavePerson stores a person's details, texts and filmography: the person is
@@ -108,7 +108,7 @@ func (s *Store) SavePerson(ctx context.Context, d PersonDetails, now time.Time) 
 	}
 	for lang, items := range d.Filmography {
 		if items == nil {
-			items = []FilmCredit{}
+			items = []MovieCredit{}
 		}
 		raw, err := json.Marshal(items)
 		if err != nil {
@@ -166,7 +166,7 @@ func (s *Store) PersonByPublicID(ctx context.Context, publicID string) (Person, 
 		return Person{}, err
 	}
 
-	p.Filmography = map[string][]FilmCredit{}
+	p.Filmography = map[string][]MovieCredit{}
 	frows, err := s.db.QueryContext(ctx, `SELECT lang, items FROM person_filmography WHERE person_id = ?`, p.ID)
 	if err != nil {
 		return Person{}, err
@@ -177,7 +177,7 @@ func (s *Store) PersonByPublicID(ctx context.Context, publicID string) (Person, 
 		if err := frows.Scan(&lang, &raw); err != nil {
 			return Person{}, err
 		}
-		var items []FilmCredit
+		var items []MovieCredit
 		if err := json.Unmarshal([]byte(raw), &items); err != nil {
 			return Person{}, fmt.Errorf("person_filmography.items: %w", err)
 		}

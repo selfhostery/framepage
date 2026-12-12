@@ -16,7 +16,7 @@ import (
 // TitleTypeMovie is a movie (TitleTypeSeries, in series.go, a TV series).
 const TitleTypeMovie = "movie"
 
-// Title is a work in the shared catalog.
+// Title is a movie or a series in the shared catalog.
 type Title struct {
 	ID               int64
 	PublicID         string // the id addresses use (internal/publicid)
@@ -278,7 +278,7 @@ type Facts struct {
 	Releases        map[string]Release
 }
 
-// UpsertTitle saves a work from TMDB (insert, or refresh if it exists) with
+// UpsertTitle saves a title from TMDB (insert, or refresh if it exists) with
 // its texts and search index entry, in one transaction. Its credits stay as
 // they are; ImportTitle replaces them too.
 func (s *Store) UpsertTitle(ctx context.Context, t Title, now time.Time) (Title, error) {
@@ -387,7 +387,7 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 	return s.TitleByID(ctx, id)
 }
 
-// TitleByID loads a work with its texts.
+// TitleByID loads a title with its texts.
 func (s *Store) TitleByID(ctx context.Context, id int64) (Title, error) {
 	t, err := scanTitle(s.db.QueryRowContext(ctx, `SELECT `+titleColumns+` FROM titles t WHERE t.id = ?`, id))
 	if err != nil {
@@ -398,7 +398,7 @@ func (s *Store) TitleByID(ctx context.Context, id int64) (Title, error) {
 	return ts[0], err
 }
 
-// TitleByPublicID loads a work by its public id (the one addresses use).
+// TitleByPublicID loads a title by its public id (the one addresses use).
 func (s *Store) TitleByPublicID(ctx context.Context, publicID string) (Title, error) {
 	t, err := scanTitle(s.db.QueryRowContext(ctx, `SELECT `+titleColumns+` FROM titles t WHERE t.public_id = ?`, publicID))
 	if err != nil {
@@ -409,7 +409,7 @@ func (s *Store) TitleByPublicID(ctx context.Context, publicID string) (Title, er
 	return ts[0], err
 }
 
-// TitleByTMDB loads a work by its TMDB id.
+// TitleByTMDB loads a title by its TMDB id.
 func (s *Store) TitleByTMDB(ctx context.Context, typ string, tmdbID int) (Title, error) {
 	t, err := scanTitle(s.db.QueryRowContext(ctx, `SELECT `+titleColumns+` FROM titles t WHERE t.type = ? AND t.tmdb_id = ?`, typ, tmdbID))
 	if err != nil {
@@ -424,7 +424,7 @@ func (s *Store) TitleByTMDB(ctx context.Context, typ string, tmdbID int) (Title,
 // movie is not in their library.
 type SearchHit struct {
 	Title
-	Entry *Entry
+	Entry *LibraryEntry
 }
 
 // ftsQuery turns user input into an FTS5 query: every word must match the
@@ -442,8 +442,8 @@ func ftsQuery(q string) string {
 	return strings.Join(parts, " ")
 }
 
-// SearchTitles finds works of the type in the catalog by any of their titles
-// (typ "": every type). Works in the user's library come first.
+// SearchTitles finds titles of the type in the catalog by any of their names
+// (typ "": every type). Titles in the user's library come first.
 func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, limit int, typ string) ([]SearchHit, error) {
 	q := ftsQuery(query)
 	if q == "" {
@@ -464,7 +464,7 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 	var hits []SearchHit
 	for rows.Next() {
 		var h SearchHit
-		var ne nullEntry
+		var ne nullLibraryEntry
 		t, err := scanTitle(rows, ne.dest()...)
 		if err != nil {
 			return nil, err
@@ -499,7 +499,7 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 type KnownTMDB struct {
 	TitleID  int64
 	PublicID string
-	Entry    *Entry
+	Entry    *LibraryEntry
 }
 
 // LookupTMDB returns catalog info for the given TMDB ids of one type.
@@ -525,7 +525,7 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	for rows.Next() {
 		var tmdbID int
 		var k KnownTMDB
-		var ne nullEntry
+		var ne nullLibraryEntry
 		if err := rows.Scan(append([]any{&tmdbID, &k.TitleID, &k.PublicID}, ne.dest()...)...); err != nil {
 			return nil, err
 		}

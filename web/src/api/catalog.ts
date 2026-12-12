@@ -8,7 +8,7 @@ import { bellKey, type Suggestion } from './media'
 
 export type MovieStatus = 'planning' | 'watching' | 'completed' | 'dropped'
 
-/** Any status in a list: a series also has paused. */
+/** Any status in a library: a series also has paused. */
 export type Status = MovieStatus | 'paused'
 
 /** A movie's statuses, in the order they are offered. */
@@ -17,7 +17,7 @@ export const MOVIE_STATUSES: MovieStatus[] = ['planning', 'watching', 'completed
 /** A series' statuses, in the order they are offered. */
 export const SERIES_STATUSES: Status[] = ['planning', 'watching', 'paused', 'completed', 'dropped']
 
-/** A movie in search results and in the list: the short form. */
+/** A movie in search results and in the library: the short form. */
 export interface MovieSummary {
   /** Public id: the one id of a movie, also in the movie page's address. Known for any TMDB movie, in the catalog or not. */
   id: string
@@ -25,8 +25,8 @@ export interface MovieSummary {
   originalTitle: string
   year: number | null
   posterPath: string
-  /** The signed-in user's own data; null when the movie is not in their list. */
-  entry: Entry | null
+  /** The signed-in user's own data; null when the movie is not in their library. */
+  entry: LibraryEntry | null
 }
 
 /** What a search looks for: everything, movies or series. */
@@ -142,7 +142,7 @@ export interface OnServer {
   url: string
 }
 
-/** The list's server filter: everything, only what is on a server the user can open, or only what is not. */
+/** The library's server filter: everything, only what is on a server the user can open, or only what is not. */
 export type ServerFilter = 'any' | 'yes' | 'no'
 export const SERVER_FILTERS: ServerFilter[] = ['any', 'yes', 'no']
 
@@ -228,17 +228,17 @@ export function directorNames(m: Pick<Movie, 'makers'>): string[] {
 }
 
 /** A movie that is in the user's library: it has an entry. */
-export type ListedMovie = MovieSummary & { entry: Entry }
+export type ListedMovie = MovieSummary & { entry: LibraryEntry }
 
-/** The user's own data about a movie in their list. */
-export interface Entry {
+/** The user's own data about a movie in their library. */
+export interface LibraryEntry {
   status: Status
   rating: number | null // 0.5 … 10 in steps of 0.5
   addedAt: string
   updatedAt: string
 }
 
-export interface EntryPatch {
+export interface LibraryEntryPatch {
   status?: Status
   rating?: number | null // null removes the rating
 }
@@ -267,8 +267,8 @@ export function useTMDBSearch(q: string, lang: Language, type: SearchType = 'all
   })
 }
 
-/** Looks like a public movie id (the movie page's address). */
-export const isMovieId = (s: string) => /^[0-9a-hjkmnp-tv-z]{10}$/.test(s)
+/** Looks like a public id of a title, a person or a franchise (the address of their page). */
+export const isPublicId = (s: string) => /^[0-9a-hjkmnp-tv-z]{10}$/.test(s)
 
 /**
  * A movie by its public id, for the movie page. The server imports it into the catalog the first time anyone opens it.
@@ -296,7 +296,7 @@ export type LibraryMovie = ListedMovie & { categories: Category[]; onServer: boo
 
 /**
  * The user's library. counts (per status) cover the chosen category and server filter,
- * whatever the status filter; categoryCounts (per category) cover the list narrowed by the server filter, whatever
+ * whatever the status filter; categoryCounts (per category) cover the library narrowed by the server filter, whatever
  * the category and status filters. hasServers: the user can open a media server's library, so the
  * server filter is worth showing.
  */
@@ -304,7 +304,7 @@ export interface LibraryMovies {
   items: LibraryMovie[]
   counts: Record<ListStatusFilter, number>
   categoryCounts: Record<CategoryFilter, number>
-  /** The whole list, whatever the filters (an empty list is not an empty filter). */
+  /** The whole library, whatever the filters (an empty library is not an empty filter). */
   total: number
   hasServers: boolean
 }
@@ -320,7 +320,7 @@ export function useLibraryMovies(lang: Language, status: ListStatusFilter = 'all
   })
 }
 
-/** Adds a movie to the list (the server saves it to the catalog first if needed). */
+/** Adds a movie to the library (the server saves it to the catalog first if needed). */
 export function useAddToLibrary(lang: Language) {
   const qc = useQueryClient()
   return useMutation({
@@ -366,9 +366,9 @@ export function useUpdateEntry(id: string, lang: Language) {
   const m = useMutation({
     mutationKey,
     scope: entryScope(id),
-    mutationFn: (v: { patch: EntryPatch } & Fenced) => {
+    mutationFn: (v: { patch: LibraryEntryPatch } & Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
+      return api<LibraryEntry>(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
     },
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
@@ -416,7 +416,7 @@ export function useUpdateEntry(id: string, lang: Language) {
     },
   })
   // The account is taken when the change is made, not when it is sent (see fence).
-  return { ...m, mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
+  return { ...m, mutate: (v: { patch: LibraryEntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o) }
 }
 
 function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
@@ -429,14 +429,14 @@ function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: bellKey })
 }
 
-/** Removes a movie from the list; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */
+/** Removes a movie from the library; resolves to the removed entry (for "Undo"). Runs after the movie's earlier changes. */
 export function useRemoveEntry(id: string) {
   const qc = useQueryClient()
   const m = useMutation({
     scope: entryScope(id),
     mutationFn: (v: Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/library/${id}`, { method: 'DELETE' })
+      return api<LibraryEntry>(`/library/${id}`, { method: 'DELETE' })
     },
     onSuccess: () => invalidateMovie(qc),
   })
@@ -445,23 +445,23 @@ export function useRemoveEntry(id: string) {
 
 /**
  * Puts a removed entry back exactly as it was. Never replaces: if the movie is in
- * the list again, the server answers `already_in_library` and we just refetch.
+ * the library again, the server answers `already_in_library` and we just refetch.
  * Same scope as the movie's other changes, so it doesn't overtake them.
  */
 export function useRestoreEntry(id: string) {
   const qc = useQueryClient()
   const m = useMutation({
     scope: entryScope(id),
-    mutationFn: (v: { entry: Entry } & Fenced) => {
+    mutationFn: (v: { entry: LibraryEntry } & Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/library/${id}/restore`, post(v.entry))
+      return api<LibraryEntry>(`/library/${id}/restore`, post(v.entry))
     },
     onSuccess: () => invalidateMovie(qc),
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'already_in_library') invalidateMovie(qc)
     },
   })
-  return { ...m, mutateAsync: (entry: Entry) => m.mutateAsync({ entry, account: accountOf(qc) }) }
+  return { ...m, mutateAsync: (entry: LibraryEntry) => m.mutateAsync({ entry, account: accountOf(qc) }) }
 }
 
 /** A TMDB image straight from TMDB's image server (no key needed; nothing saved on our side). */

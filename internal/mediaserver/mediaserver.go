@@ -23,8 +23,8 @@ const (
 // ItemType is what an item is.
 type ItemType string
 
-// The item types Framepage reads. A library holds movies or shows; episodes
-// belong to a show.
+// The item types Framepage reads. A library holds movies or series (`show`, as Plex calls them); episodes
+// belong to a series.
 const (
 	TypeMovie   ItemType = "movie"
 	TypeShow    ItemType = "show"
@@ -87,11 +87,11 @@ type State struct {
 	// Rating is the account's rating, 0 to 10 (halves kept); nil when none.
 	Rating      *float64
 	LastRatedAt time.Time
-	// For a show: its episodes and how many of them are watched.
+	// For a series: its episodes and how many of them are watched.
 	Leaves, ViewedLeaves int
 }
 
-// Item is a movie, a show or an episode on a server.
+// Item is a movie, a series or an episode on a server.
 type Item struct {
 	Key        string // the server's id of the item (Plex ratingKey); changes when it is removed and added again
 	LibraryKey string
@@ -103,7 +103,7 @@ type Item struct {
 	Duration   time.Duration // 0 when unknown
 	// File is a movie's (first) file on the server, "" when not listed.
 	File string
-	// For an episode: its show's key, season and number.
+	// For an episode: its series' key, season and number.
 	ShowKey        string
 	Season, Number int
 	AddedAt        time.Time
@@ -147,7 +147,7 @@ type Source interface {
 	// Libraries lists the libraries the account can open.
 	Libraries(ctx context.Context) ([]Library, error)
 	// LibraryItems lists one page of the movies, shows or episodes of a
-	// library (typ TypeEpisode for a show library's episodes), and the total.
+	// library (typ TypeEpisode for a series library's episodes), and the total.
 	LibraryItems(ctx context.Context, libraryKey string, typ ItemType, page Page) ([]Item, int, error)
 	// ItemsByKey reads the given items again; the ones that are gone are
 	// left out.

@@ -3,7 +3,7 @@ import { movieId, type AccountKey } from './env'
 import { signInAs } from './fixtures'
 
 // "My movies": status filter with counts, sorting, and the choice kept in the URL.
-// A list belongs to its account, and tests run in parallel, so every test signs
+// A library belongs to its account, and tests run in parallel, so every test signs
 // in as an account of its own (ACCOUNT_KEYS in env.ts) and adds the same five
 // movies (see seed).
 

@@ -18,8 +18,8 @@ const (
 	StatusDropped   = "dropped"
 )
 
-// Entry is a work in a user's library.
-type Entry struct {
+// LibraryEntry is a title in a user's library.
+type LibraryEntry struct {
 	UserID    int64
 	TitleID   int64
 	Status    string
@@ -28,15 +28,15 @@ type Entry struct {
 	UpdatedAt time.Time
 }
 
-func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
-	var e Entry
+func scanLibraryEntry(row interface{ Scan(...any) error }) (LibraryEntry, error) {
+	var e LibraryEntry
 	var rating sql.NullInt64
 	var added, updated string
 	if err := row.Scan(&e.UserID, &e.TitleID, &e.Status, &rating, &added, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return Entry{}, ErrNotFound
+			return LibraryEntry{}, ErrNotFound
 		}
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	if rating.Valid {
 		v := int(rating.Int64)
@@ -44,30 +44,30 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	}
 	var err error
 	if e.AddedAt, err = parseTime(added); err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	e.UpdatedAt, err = parseTime(updated)
 	return e, err
 }
 
 // optEntryColumns are the entry's columns of a LEFT JOIN: all NULL when the
-// user has no entry. Scan them into a nullEntry.
+// user has no entry. Scan them into a nullLibraryEntry.
 const optEntryColumns = `e.status, e.rating, e.added_at, e.updated_at`
 
-// nullEntry receives optEntryColumns.
-type nullEntry struct {
+// nullLibraryEntry receives optEntryColumns.
+type nullLibraryEntry struct {
 	status, added, updated sql.NullString
 	rating                 sql.NullInt64
 }
 
-func (n *nullEntry) dest() []any { return []any{&n.status, &n.rating, &n.added, &n.updated} }
+func (n *nullLibraryEntry) dest() []any { return []any{&n.status, &n.rating, &n.added, &n.updated} }
 
-// entry is the user's entry, nil if the columns were NULL.
-func (n nullEntry) entry(userID, titleID int64) (*Entry, error) {
+// entry is the user's library entry, nil if the columns were NULL.
+func (n nullLibraryEntry) entry(userID, titleID int64) (*LibraryEntry, error) {
 	if !n.status.Valid {
 		return nil, nil
 	}
-	e := Entry{UserID: userID, TitleID: titleID, Status: n.status.String}
+	e := LibraryEntry{UserID: userID, TitleID: titleID, Status: n.status.String}
 	if n.rating.Valid {
 		v := int(n.rating.Int64)
 		e.Rating = &v
@@ -84,12 +84,12 @@ func (n nullEntry) entry(userID, titleID int64) (*Entry, error) {
 
 const entryColumns = `e.user_id, e.title_id, e.status, e.rating, e.added_at, e.updated_at`
 
-// AddEntry puts a work into the user's library. If it is already there, the
+// AddLibraryEntry puts a title into the user's library. If it is already there, the
 // existing entry is returned unchanged and created is false.
-func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (e Entry, created bool, err error) {
+func (s *Store) AddLibraryEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (e LibraryEntry, created bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Entry{}, false, err
+		return LibraryEntry{}, false, err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `
@@ -97,15 +97,15 @@ func (s *Store) AddEntry(ctx context.Context, userID, titleID int64, status stri
 		ON CONFLICT (user_id, title_id) DO NOTHING`,
 		userID, titleID, status, formatTime(now), formatTime(now))
 	if err != nil {
-		return Entry{}, false, err
+		return LibraryEntry{}, false, err
 	}
 	n, _ := res.RowsAffected()
 	if err := forgetRemoval(ctx, tx, userID, titleID); err != nil {
-		return Entry{}, false, err
+		return LibraryEntry{}, false, err
 	}
-	e, err = scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	e, err = scanLibraryEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
 	if err != nil {
-		return Entry{}, false, err
+		return LibraryEntry{}, false, err
 	}
 	return e, n == 1, tx.Commit()
 }
@@ -118,28 +118,28 @@ func forgetRemoval(ctx context.Context, tx *sql.Tx, userID, titleID int64) error
 	return err
 }
 
-// EntryFor returns the user's entry for a work.
-func (s *Store) EntryFor(ctx context.Context, userID, titleID int64) (Entry, error) {
-	return scanEntry(s.db.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+// LibraryEntryFor returns the user's library entry for a title.
+func (s *Store) LibraryEntryFor(ctx context.Context, userID, titleID int64) (LibraryEntry, error) {
+	return scanLibraryEntry(s.db.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
 }
 
-// EntryPatch changes parts of an entry; nil fields stay as they are.
+// LibraryEntryPatch changes parts of an entry; nil fields stay as they are.
 // ClearRating removes the rating (Rating is ignored then).
-type EntryPatch struct {
+type LibraryEntryPatch struct {
 	Status      *string
 	Rating      *int
 	ClearRating bool
 }
 
 // RatingAllowed reports whether an entry with this status may have a rating:
-// a work you only plan to watch or read has none.
+// a title you only plan to watch or read has none.
 func RatingAllowed(status string) bool { return status != StatusPlanning }
 
-// UpdateEntry changes the user's entry. ErrNotFound if the work isn't in their
+// UpdateLibraryEntry changes the user's library entry. ErrNotFound if the title isn't in their
 // list. Moving it to planning removes its rating; giving a rating to an entry
 // that is (or becomes) planning is refused with ErrRatingNotAllowed. Both are
 // decided in the one statement, against the entry as it is at that moment.
-func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryPatch, now time.Time) (Entry, error) {
+func (s *Store) UpdateLibraryEntry(ctx context.Context, userID, titleID int64, p LibraryEntryPatch, now time.Time) (LibraryEntry, error) {
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE library_entries SET
 			status = COALESCE(?1, status),
@@ -154,52 +154,52 @@ func (s *Store) UpdateEntry(ctx context.Context, userID, titleID int64, p EntryP
 			AND NOT (?3 IS NOT NULL AND NOT ?2 AND COALESCE(?1, status) = 'planning')`,
 		p.Status, p.ClearRating, p.Rating, formatTime(now), userID, titleID)
 	if err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := s.EntryFor(ctx, userID, titleID); err != nil {
-			return Entry{}, err // ErrNotFound when it isn't in the library
+		if _, err := s.LibraryEntryFor(ctx, userID, titleID); err != nil {
+			return LibraryEntry{}, err // ErrNotFound when it isn't in the library
 		}
-		return Entry{}, ErrRatingNotAllowed
+		return LibraryEntry{}, ErrRatingNotAllowed
 	}
-	return s.EntryFor(ctx, userID, titleID)
+	return s.LibraryEntryFor(ctx, userID, titleID)
 }
 
-// DeleteEntry removes a work from the user's library and returns what was
+// DeleteLibraryEntry removes a title from the user's library and returns what was
 // removed (so it can be put back). ErrNotFound if it wasn't there.
-// The work stays in the shared catalog.
-func (s *Store) DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (Entry, error) {
+// The title stays in the shared catalog.
+func (s *Store) DeleteLibraryEntry(ctx context.Context, userID, titleID int64, now time.Time) (LibraryEntry, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	defer tx.Rollback()
 	// One statement: what comes back is exactly the row that was deleted, even
 	// if another request changes the entry at the same moment.
-	e, err := scanEntry(tx.QueryRowContext(ctx, `
+	e, err := scanLibraryEntry(tx.QueryRowContext(ctx, `
 		DELETE FROM library_entries WHERE user_id = ? AND title_id = ?
 		RETURNING user_id, title_id, status, rating, added_at, updated_at`, userID, titleID))
 	if err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	// Remembered, so older plays in Plex don't suggest adding it again.
 	if _, err := tx.ExecContext(ctx, `INSERT INTO library_removals (user_id, title_id, removed_at) VALUES (?, ?, ?)
 		ON CONFLICT (user_id, title_id) DO UPDATE SET removed_at = excluded.removed_at`, userID, titleID, formatTime(now)); err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	return e, tx.Commit()
 }
 
-// PutEntry inserts a whole entry, e.g. to undo a removal. It never replaces:
-// if the user already has an entry for the work (a newer one), nothing changes
-// and the error is ErrEntryExists.
-func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
+// PutLibraryEntry inserts a whole entry, e.g. to undo a removal. It never replaces:
+// if the user already has an entry for the title (a newer one), nothing changes
+// and the error is ErrLibraryEntryExists.
+func (s *Store) PutLibraryEntry(ctx context.Context, e LibraryEntry) (LibraryEntry, error) {
 	if e.Rating != nil && !RatingAllowed(e.Status) {
-		return Entry{}, ErrRatingNotAllowed
+		return LibraryEntry{}, ErrRatingNotAllowed
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `
@@ -207,26 +207,26 @@ func (s *Store) PutEntry(ctx context.Context, e Entry) (Entry, error) {
 		ON CONFLICT (user_id, title_id) DO NOTHING`,
 		e.UserID, e.TitleID, e.Status, e.Rating, formatTime(e.AddedAt), formatTime(e.UpdatedAt))
 	if err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	} else if n == 0 {
-		return Entry{}, ErrEntryExists
+		return LibraryEntry{}, ErrLibraryEntryExists
 	}
 	if err := forgetRemoval(ctx, tx, e.UserID, e.TitleID); err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
-	saved, err := scanEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, e.UserID, e.TitleID))
+	saved, err := scanLibraryEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, e.UserID, e.TitleID))
 	if err != nil {
-		return Entry{}, err
+		return LibraryEntry{}, err
 	}
 	return saved, tx.Commit()
 }
 
-// LibraryItem is an entry with its work.
+// LibraryItem is an entry with its title.
 type LibraryItem struct {
-	Entry
+	LibraryEntry
 	Title Title
 }
 

@@ -4,7 +4,7 @@ import io.github.selfhostery.framepage.data.LibraryChange
 import io.github.selfhostery.framepage.data.LibraryChanges
 import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
-import io.github.selfhostery.framepage.data.api.Entry
+import io.github.selfhostery.framepage.data.api.LibraryEntry
 import io.github.selfhostery.framepage.data.api.FramepageApi
 import io.github.selfhostery.framepage.data.api.Series
 import io.github.selfhostery.framepage.data.session.SessionRepository
@@ -42,9 +42,9 @@ class SeriesViewModel(
 
     override suspend fun fetch(server: FramepageApi, lang: String): Series = server.series(id, lang)
 
-    override fun entryOf(title: Series): Entry? = title.entry
+    override fun entryOf(title: Series): LibraryEntry? = title.entry
 
-    override fun withEntry(title: Series, entry: Entry?): Series = title.copy(entry = entry)
+    override fun withEntry(title: Series, entry: LibraryEntry?): Series = title.copy(entry = entry)
 
     override fun nameOf(title: Series): String = title.title
 

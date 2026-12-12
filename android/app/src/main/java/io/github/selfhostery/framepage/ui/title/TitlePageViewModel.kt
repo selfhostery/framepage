@@ -11,8 +11,8 @@ import io.github.selfhostery.framepage.data.api.AddRequest
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
-import io.github.selfhostery.framepage.data.api.Entry
-import io.github.selfhostery.framepage.data.api.EntryRestore
+import io.github.selfhostery.framepage.data.api.LibraryEntry
+import io.github.selfhostery.framepage.data.api.LibraryEntryRestore
 import io.github.selfhostery.framepage.data.api.FramepageApi
 import io.github.selfhostery.framepage.data.api.Suggestion
 import io.github.selfhostery.framepage.data.api.SuggestionAnswers
@@ -75,9 +75,9 @@ abstract class TitlePageViewModel<T : Any>(
 
     protected abstract suspend fun fetch(server: FramepageApi, lang: String): T
 
-    protected abstract fun entryOf(title: T): Entry?
+    protected abstract fun entryOf(title: T): LibraryEntry?
 
-    protected abstract fun withEntry(title: T, entry: Entry?): T
+    protected abstract fun withEntry(title: T, entry: LibraryEntry?): T
 
     protected abstract fun nameOf(title: T): String
 
@@ -140,12 +140,12 @@ abstract class TitlePageViewModel<T : Any>(
         messages.show { res -> failureText(res, failure, server) }
     }
 
-    protected fun setEntry(entry: Entry?) {
+    protected fun setEntry(entry: LibraryEntry?) {
         updateTitle { withEntry(it, entry) }
         libraryChanges.changed(id, entry)
     }
 
-    private val entry: Entry? get() = _state.value.title?.let(::entryOf)
+    private val entry: LibraryEntry? get() = _state.value.title?.let(::entryOf)
 
     fun add(status: String) {
         val server = api.api() ?: return
@@ -195,7 +195,7 @@ abstract class TitlePageViewModel<T : Any>(
     }
 
     /** Shown at once; when the server refuses, the entry goes back to what it was and a message says why. */
-    private fun patch(shown: Entry, field: Pair<String, JsonElement>) {
+    private fun patch(shown: LibraryEntry, field: Pair<String, JsonElement>) {
         val server = api.api() ?: return
         val before = entry ?: return
         updateTitle { withEntry(it, shown) }
@@ -240,12 +240,12 @@ abstract class TitlePageViewModel<T : Any>(
     }
 
     /** Undo of a removal: the entry as the server answered it, back. */
-    private fun restore(name: String, removed: Entry, generation: Int) {
+    private fun restore(name: String, removed: LibraryEntry, generation: Int) {
         if (session.state.value.generation != generation) return
         val server = api.api() ?: return
         appScope.launch {
             val result = apiCall(network) {
-                server.restoreEntry(id, EntryRestore(removed.status, removed.rating, removed.addedAt))
+                server.restoreEntry(id, LibraryEntryRestore(removed.status, removed.rating, removed.addedAt))
             }
             if (session.state.value.generation != generation) return@launch
             when (result) {

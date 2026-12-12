@@ -5,7 +5,7 @@ import type { TrackedType } from '../api/auth'
 
 /**
  * /movies or /series while the user has that type turned off (an old link, a
- * bookmark): says so and leads to Settings → Tracking. The list itself is
+ * bookmark): says so and leads to Settings → Tracking. The library itself is
  * kept on the server and comes back when the type is turned on.
  */
 export function TypeOffPage({ type }: { type: TrackedType }) {

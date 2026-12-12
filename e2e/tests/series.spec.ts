@@ -253,7 +253,7 @@ test('▾ on Add to library adds a series with the chosen status, by keyboard to
   await expect(mine(page).getByRole('button', { name: /^Status Dropped/ })).toBeVisible()
 })
 
-test('a series new to the catalog is imported when its page opens, and nobody gets it in a list', async ({ page, playwright, baseURL }) => {
+test('a series new to the catalog is imported when its page opens, and nobody gets it in their library', async ({ page, playwright, baseURL }) => {
   await signInAs(page, 'seriesOpenNew')
   await page.goto('/')
   await page.getByRole('combobox', { name: 'Search movies and series' }).fill('attack on titan')

@@ -133,11 +133,11 @@ func TestMigrationHalfStarRatings(t *testing.T) {
 	old.Close()
 
 	s := openTemp(t, path)
-	a, err := s.EntryFor(ctx, 1, 1)
+	a, err := s.LibraryEntryFor(ctx, 1, 1)
 	if err != nil || a.Rating == nil || *a.Rating != 16 || a.Status != StatusCompleted {
 		t.Fatalf("entry 1: %+v, %v", a, err)
 	}
-	b, err := s.EntryFor(ctx, 1, 2)
+	b, err := s.LibraryEntryFor(ctx, 1, 2)
 	if err != nil || b.Rating != nil {
 		t.Fatalf("entry 2: %+v, %v", b, err)
 	}
@@ -175,10 +175,10 @@ func TestMigrationClearsRatingsOfPlannedEntries(t *testing.T) {
 	old.Close()
 
 	s := openTemp(t, path)
-	if a, err := s.EntryFor(ctx, 1, 1); err != nil || a.Rating == nil || *a.Rating != 16 {
+	if a, err := s.LibraryEntryFor(ctx, 1, 1); err != nil || a.Rating == nil || *a.Rating != 16 {
 		t.Fatalf("watched keeps its rating: %+v, %v", a, err)
 	}
-	if b, err := s.EntryFor(ctx, 1, 2); err != nil || b.Rating != nil || b.Status != StatusPlanning {
+	if b, err := s.LibraryEntryFor(ctx, 1, 2); err != nil || b.Rating != nil || b.Status != StatusPlanning {
 		t.Fatalf("planned loses its rating: %+v, %v", b, err)
 	}
 }

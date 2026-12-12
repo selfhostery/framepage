@@ -52,7 +52,7 @@ class FakeFramepage : Dispatcher() {
         val categories: List<String> = listOf("live_action"),
         val onServer: Boolean = false,
         val addedOrder: Int = 0,
-        /** "movie" or "series": the list holds both, as the real one does. */
+        /** "movie" or "series": the library holds both, as the real one does. */
         val type: String = "movie",
         /** The order of the user's last action with it (`sort=activity`): the highest first. */
         val activity: Int = 0,
@@ -258,7 +258,7 @@ class FakeFramepage : Dispatcher() {
         if (extra != null) put(extra.first, extra.second)
     }
 
-    /** The catalog with the titles of the list (what is in a list is in the catalog). */
+    /** The catalog with the titles of the library (what is in a library is in the catalog). */
     private fun withList(): List<Title> =
         catalog + movies.filter { m -> catalog.none { it.id == m.id } }.map { Title(it.id, it.title, it.year, it.type) }
 
@@ -292,7 +292,7 @@ class FakeFramepage : Dispatcher() {
     /** A title of the catalog; one only TMDB knows is imported (as the real server does on first open or add). */
     private fun catalogTitle(id: String): Title? {
         catalog.firstOrNull { it.id == id }?.let { return it }
-        // What is in the list is in the catalog.
+        // What is in the library is in the catalog.
         entryOf(id)?.let { m -> return Title(m.id, m.title, m.year, m.type).also { catalog += it } }
         val t = tmdb.firstOrNull { it.id == id } ?: return null
         if (tmdbDown) throw TmdbDown()
@@ -931,7 +931,7 @@ class FakeFramepage : Dispatcher() {
         }
 
         /**
-         * A few series in the list: Dark (ended, two seasons of 3 and Specials),
+         * A few series in the library: Dark (ended, two seasons of 3 and Specials),
          * Severance (returning, its last episode not aired yet), Fargo (paused,
          * rated), Lost (planning).
          */

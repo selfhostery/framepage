@@ -99,7 +99,7 @@ type MediaLibrary struct {
 	Type             string // "movie" or "show"
 	ScannedAt        time.Time
 	// Read back only: when its items were last read (nil: never), and how
-	// many movies or shows it has.
+	// many movies or series it has.
 	SyncedAt *time.Time
 	Items    int
 }

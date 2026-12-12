@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SIGNED_OUT } from './env'
 
-// My movies (and the start page, Home, it grew out of) and the app around it. Language and theme live in the
+// My movies and the app around it (the start page is Home: home.spec.ts). Language and theme live in the
 // settings (settings.spec.ts); search and adding movies are in search.spec.ts.
 // Tests start signed in as the administrator (see global.setup.ts). The
 // administrator's library is never filled by any test, so it is empty here.
@@ -9,7 +9,7 @@ import { SIGNED_OUT } from './env'
 const html = (page: Page) => page.locator('html')
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'My movies' })
 
-test('the start page is my movies, empty until a movie is added', async ({ page }) => {
+test('My movies is empty until a movie is added', async ({ page }) => {
   await page.goto('/movies')
   await expect(page).toHaveTitle('Framepage')
   await expect(heading(page)).toBeVisible()

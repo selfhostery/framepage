@@ -127,7 +127,7 @@ test('the status of a movie in the library is shown, and how many of the person�
   await expect(directed.filter({ hasText: 'Interstellar' })).toContainText('Watched')
   await expect(directed.filter({ hasText: 'Inception' })).toContainText('Plan to watch')
   await expect(directed.filter({ hasText: 'Oppenheimer' })).not.toContainText(/Watched|Plan to watch/)
-  await expect(page.getByRole('definition').filter({ hasText: '2 films · 1 watched' })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: '2 movies · 1 watched' })).toBeVisible()
   // The status shows in every group the movie is in.
   await expect(group(page, 'Producer').getByRole('listitem').filter({ hasText: 'Interstellar' })).toContainText('Watched')
 
@@ -137,7 +137,7 @@ test('the status of a movie in the library is shown, and how many of the person�
   const removed = await page.request.delete(`/api/library/${movieId(INCEPTION)}`, { headers: { 'Content-Type': 'application/json' } })
   expect(removed.status()).toBe(200)
   await page.goBack()
-  await expect(page.getByRole('definition').filter({ hasText: '1 film · 1 watched' })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: '1 movie · 1 watched' })).toBeVisible()
 })
 
 test('a movie of the filmography opens (the first open imports it if the catalog lacks it)', async ({ page }) => {

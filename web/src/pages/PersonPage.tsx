@@ -2,7 +2,7 @@ import { Button } from '../components/ui/Button'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { isMovieId as isPublicId } from '../api/catalog'
+import { isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { imdbPersonUrl, tmdbPersonUrl, usePerson, type FilmographyGroup, type FilmographyItem, type PersonPage as PersonData } from '../api/people'
 import { PersonPhoto } from '../components/PeopleBits'
@@ -111,7 +111,7 @@ function Person({ p }: { p: PersonData }) {
           </div>
         </div>
       </div>
-      {p.filmography.length === 0 ? <p className="text-muted">{t('person.noFilms')}</p> : p.filmography.map((g) => <Group key={g.job} group={g} />)}
+      {p.filmography.length === 0 ? <p className="text-muted">{t('person.noMovies')}</p> : p.filmography.map((g) => <Group key={g.job} group={g} />)}
     </div>
   )
 }
@@ -146,7 +146,7 @@ function Group({ group }: { group: FilmographyGroup }) {
       <ul className="divide-y divide-line">
         {group.items.map((it) => (
           <li key={it.movie.id}>
-            <Film item={it} acting={group.job === 'Actor'} />
+            <MovieRow item={it} acting={group.job === 'Actor'} />
           </li>
         ))}
       </ul>
@@ -154,7 +154,7 @@ function Group({ group }: { group: FilmographyGroup }) {
   )
 }
 
-function Film({ item, acting }: { item: FilmographyItem; acting: boolean }) {
+function MovieRow({ item, acting }: { item: FilmographyItem; acting: boolean }) {
   const { t } = useTranslation()
   const { movie } = item
   const line = acting ? item.character : jobsText(t, item.jobs)

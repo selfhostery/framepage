@@ -8,7 +8,7 @@ import (
 	"framepage/internal/store"
 )
 
-func entryWith(status string) *store.Entry { return &store.Entry{Status: status} }
+func entryWith(status string) *store.LibraryEntry { return &store.LibraryEntry{Status: status} }
 
 func TestProposeMovie(t *testing.T) {
 	played := time.Date(2026, 3, 1, 20, 0, 0, 0, time.UTC)
@@ -17,7 +17,7 @@ func TestProposeMovie(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		f       store.PlexTitleFacts
-		entry   *store.Entry
+		entry   *store.LibraryEntry
 		removed time.Time
 		want    string // "" for none
 	}{
@@ -69,7 +69,7 @@ func TestProposeSeries(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		f       store.PlexTitleFacts
-		entry   *store.Entry
+		entry   *store.LibraryEntry
 		ticked  map[int64]time.Time
 		ended   bool
 		removed time.Time

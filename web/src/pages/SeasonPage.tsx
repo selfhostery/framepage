@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { Dialog, DropdownMenu } from 'radix-ui'
 import { Check, ChevronLeft, MoreVertical, X } from 'lucide-react'
-import { imageUrl, isMovieId } from '../api/catalog'
+import { imageUrl, isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { browseOrder, hasAired, seasonLabel, useSeason, useSeries, useWatch, type Episode, type Season, type Series, type WatchTarget } from '../api/series'
 import { tracks, useUser } from '../api/auth'
@@ -25,7 +25,7 @@ export function SeasonPage() {
   const locale = useLocale()
   const { id = '', number = '' } = useParams()
   const n = /^\d+$/.test(number) ? Number(number) : -1
-  const valid = isMovieId(id) && n >= 0
+  const valid = isPublicId(id) && n >= 0
   const series = useSeries(valid ? id : null, locale)
   const season = useSeason(valid ? id : null, n, locale)
 
