@@ -567,13 +567,13 @@ func (s *Service) Accounts(ctx context.Context, userID int64) ([]store.MediaServ
 	return s.Store.MediaServerAccounts(ctx, userID)
 }
 
-// UnmatchedCount is how many movies and shows of the user's libraries are
+// UnmatchedCount is how many movies and series of the user's libraries are
 // not matched, from the database only.
 func (s *Service) UnmatchedCount(ctx context.Context, userID int64) (int, error) {
 	return s.Store.MediaUnmatchedCount(ctx, userID)
 }
 
-// Unmatched lists the movies and shows of the user's libraries that are
+// Unmatched lists the movies and series of the user's libraries that are
 // not matched, and how many still wait to be matched, from the database only.
 func (s *Service) Unmatched(ctx context.Context, userID int64) ([]store.UnmatchedMediaServerItem, int, error) {
 	return s.Store.UnmatchedMediaServerItems(ctx, userID)

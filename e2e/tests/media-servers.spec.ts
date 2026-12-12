@@ -93,12 +93,12 @@ test.describe('media servers', () => {
 
     const check = async () => {
       await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toBeVisible()
-      const servers = s.getByRole('list', { name: 'Servers and libraries you can open' })
+      const servers = s.getByRole('list', { name: 'Plex servers and libraries you can open' })
       const home = servers.getByRole('listitem', { name: 'Example Home' })
       await expect(home.getByText('Your server')).toBeVisible()
       await expect(home.getByText('http · local address')).toBeVisible()
       await expect(home.getByText(/^Last sync /)).toBeVisible()
-      await expect(home.getByRole('list', { name: 'Libraries you can open on Example Home' }).getByRole('listitem')).toHaveText([
+      await expect(home.getByRole('list', { name: 'Plex libraries you can open on Example Home' }).getByRole('listitem')).toHaveText([
         'Family Movies2 movies',
         'Movies8 movies',
         'TV Shows2 series',
@@ -106,7 +106,7 @@ test.describe('media servers', () => {
       // Shared with the owner: only the library the friend shares.
       const friend = servers.getByRole('listitem', { name: "Example Friend" })
       await expect(friend.getByText('Shared with you')).toBeVisible()
-      await expect(friend.getByRole('list', { name: /Libraries you can open/ }).getByRole('listitem')).toHaveText(['Movies1 movie'])
+      await expect(friend.getByRole('list', { name: /Plex libraries you can open/ }).getByRole('listitem')).toHaveText(['Movies1 movie'])
       await expect(s.getByRole('button', { name: 'Connect Plex' })).toHaveCount(0)
       await expect(s.getByText('2 items in your Plex libraries aren’t matched to the catalog.')).toBeVisible()
     }
@@ -211,7 +211,7 @@ test.describe('media servers', () => {
     await page.goto('/settings/media')
     const s = section(page)
 
-    const servers = s.getByRole('list', { name: 'Servers and libraries you can open' }).first()
+    const servers = s.getByRole('list', { name: 'Plex servers and libraries you can open' }).first()
     const remote = servers.getByRole('listitem', { name: 'Example Remote' })
     await expect(remote.getByText('https · remote address')).toBeVisible()
     await expect(remote.getByText('1,204 movies')).toBeVisible()
@@ -370,7 +370,7 @@ test.describe('media servers', () => {
     const s = section(page)
     await expect(s.getByRole('heading', { name: 'Plex account Teen' })).toBeVisible()
     // What Teen can open on the owner's server, once the first sync read it.
-    const home = s.getByRole('list', { name: 'Servers and libraries you can open' }).getByRole('listitem', { name: 'Example Home' })
+    const home = s.getByRole('list', { name: 'Plex servers and libraries you can open' }).getByRole('listitem', { name: 'Example Home' })
     await expect(home.getByText('Shared with you')).toBeVisible({ timeout: 30_000 })
 
     // Another user can't connect the same profile.

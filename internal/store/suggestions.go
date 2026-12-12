@@ -38,7 +38,7 @@ type TitleKey struct {
 }
 
 // PendingSuggestTitles lists the titles the user's usable accounts have
-// something new for, whose items are matched (an episode by its show).
+// something new for, whose items are matched (an episode by its series).
 func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]TitleKey, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT CASE WHEN i.type = 'movie' THEN 'movie' ELSE 'series' END,

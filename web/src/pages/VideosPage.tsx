@@ -2,7 +2,7 @@ import { Button } from '../components/ui/Button'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { isMovieId, useMovie, useMovieVideos, type ListedVideo, type Movie } from '../api/catalog'
+import { isPublicId, useMovie, useMovieVideos, type ListedVideo, type Movie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { PlayBadge, VideoCard, VideoFrame, VideoThumb, YouTubeLink } from '../components/VideoBits'
 import { FormError } from '../components/ui/FormError'
@@ -15,7 +15,7 @@ export function VideosPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const { id = '' } = useParams()
-  const valid = isMovieId(id)
+  const valid = isPublicId(id)
   const movie = useMovie(valid ? id : null, locale)
   // The videos are read from the catalog only: the movie's own request imports a movie it doesn't have yet.
   const videos = useMovieVideos(valid ? id : null, locale, movie.isSuccess)

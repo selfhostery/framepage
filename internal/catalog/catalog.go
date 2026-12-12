@@ -57,12 +57,12 @@ type Store interface {
 	ResetCategories(ctx context.Context, titleID int64) error
 	SeriesInfosOf(ctx context.Context, titleIDs []int64) (map[int64]store.SeriesInfo, error)
 	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
-	AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error)
-	EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error)
+	AddLibraryEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.LibraryEntry, bool, error)
+	LibraryEntryFor(ctx context.Context, userID, titleID int64) (store.LibraryEntry, error)
 	LibraryEntries(ctx context.Context, userID int64, typ string) ([]store.LibraryItem, error)
-	UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error)
-	DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.Entry, error)
-	PutEntry(ctx context.Context, e store.Entry) (store.Entry, error)
+	UpdateLibraryEntry(ctx context.Context, userID, titleID int64, p store.LibraryEntryPatch, now time.Time) (store.LibraryEntry, error)
+	DeleteLibraryEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.LibraryEntry, error)
+	PutLibraryEntry(ctx context.Context, e store.LibraryEntry) (store.LibraryEntry, error)
 	TitleByID(ctx context.Context, id int64) (store.Title, error)
 	SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error)
 	ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error)
@@ -91,7 +91,7 @@ type Store interface {
 	EpisodesByID(ctx context.Context, ids []int64) ([]store.Episode, error)
 	WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error)
 	SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error
-	MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs []int64, now time.Time) (store.Entry, error)
+	MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs []int64, now time.Time) (store.LibraryEntry, error)
 	NextDueTitle(ctx context.Context, now time.Time) (store.TitleRef, bool, error)
 	RecordRefreshFailure(ctx context.Context, titleID int64, code string, at, nextDue time.Time) error
 	RefreshCountsAt(ctx context.Context, now time.Time) (store.RefreshCounts, error)
@@ -116,28 +116,28 @@ var ErrNotInLibrary = errors.New("catalog: not in your library")
 // to watch: a rating needs another status (see store.RatingAllowed).
 var ErrRatingNotAllowed = errors.New("catalog: no rating while planning")
 
-// UpdateEntry changes status or rating of a movie in the user's library.
+// UpdateLibraryEntry changes status or rating of a movie in the user's library.
 // Moving it to planning removes the rating; rating a planned movie is
 // ErrRatingNotAllowed.
-func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch) (store.Entry, error) {
+func (s *Service) UpdateLibraryEntry(ctx context.Context, userID, titleID int64, p store.LibraryEntryPatch) (store.LibraryEntry, error) {
 	if p.Status != nil {
 		t, err := s.Store.TitleByID(ctx, titleID)
 		if errors.Is(err, store.ErrNotFound) {
-			return store.Entry{}, ErrNotInLibrary
+			return store.LibraryEntry{}, ErrNotInLibrary
 		}
 		if err != nil {
-			return store.Entry{}, err
+			return store.LibraryEntry{}, err
 		}
 		if !slices.Contains(StatusesFor(typeOf(t)), *p.Status) {
-			return store.Entry{}, ErrBadStatus
+			return store.LibraryEntry{}, ErrBadStatus
 		}
 	}
-	e, err := s.Store.UpdateEntry(ctx, userID, titleID, p, s.Now())
+	e, err := s.Store.UpdateLibraryEntry(ctx, userID, titleID, p, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
-		return store.Entry{}, ErrNotInLibrary
+		return store.LibraryEntry{}, ErrNotInLibrary
 	}
 	if errors.Is(err, store.ErrRatingNotAllowed) {
-		return store.Entry{}, ErrRatingNotAllowed
+		return store.LibraryEntry{}, ErrRatingNotAllowed
 	}
 	if err == nil {
 		s.resuggest(ctx, userID, titleID)
@@ -147,10 +147,10 @@ func (s *Service) UpdateEntry(ctx context.Context, userID, titleID int64, p stor
 
 // Remove takes a movie out of the user's library and returns the removed entry,
 // so the client can offer "Undo". The movie stays in the shared catalog.
-func (s *Service) Remove(ctx context.Context, userID, titleID int64) (store.Entry, error) {
-	e, err := s.Store.DeleteEntry(ctx, userID, titleID, s.Now())
+func (s *Service) Remove(ctx context.Context, userID, titleID int64) (store.LibraryEntry, error) {
+	e, err := s.Store.DeleteLibraryEntry(ctx, userID, titleID, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
-		return store.Entry{}, ErrNotInLibrary
+		return store.LibraryEntry{}, ErrNotInLibrary
 	}
 	if err == nil {
 		s.resuggest(ctx, userID, titleID)
@@ -164,26 +164,26 @@ var ErrAlreadyInLibrary = errors.New("catalog: already in your library")
 
 // Restore puts an entry back exactly as it was (undo of Remove). If the movie
 // is in the library again, nothing changes: ErrAlreadyInLibrary.
-func (s *Service) Restore(ctx context.Context, e store.Entry) (store.Entry, error) {
+func (s *Service) Restore(ctx context.Context, e store.LibraryEntry) (store.LibraryEntry, error) {
 	t, err := s.Store.TitleByID(ctx, e.TitleID)
 	if errors.Is(err, store.ErrNotFound) {
-		return store.Entry{}, ErrNotFound
+		return store.LibraryEntry{}, ErrNotFound
 	} else if err != nil {
-		return store.Entry{}, err
+		return store.LibraryEntry{}, err
 	}
 	if !slices.Contains(StatusesFor(typeOf(t)), e.Status) {
-		return store.Entry{}, ErrBadStatus
+		return store.LibraryEntry{}, ErrBadStatus
 	}
 	if e.Rating != nil && !store.RatingAllowed(e.Status) {
-		return store.Entry{}, ErrRatingNotAllowed
+		return store.LibraryEntry{}, ErrRatingNotAllowed
 	}
 	e.UpdatedAt = s.Now()
 	if e.AddedAt.IsZero() {
 		e.AddedAt = e.UpdatedAt
 	}
-	saved, err := s.Store.PutEntry(ctx, e)
-	if errors.Is(err, store.ErrEntryExists) {
-		return store.Entry{}, ErrAlreadyInLibrary
+	saved, err := s.Store.PutLibraryEntry(ctx, e)
+	if errors.Is(err, store.ErrLibraryEntryExists) {
+		return store.LibraryEntry{}, ErrAlreadyInLibrary
 	}
 	if err == nil {
 		s.resuggest(ctx, e.UserID, e.TitleID)
@@ -288,9 +288,9 @@ func (s *Service) SearchLocal(ctx context.Context, userID int64, query, typ stri
 // TMDBHit is a TMDB search result, marked if it's already in the catalog.
 type TMDBHit struct {
 	tmdb.SearchResult
-	Type     string       // store.TitleTypeMovie or store.TitleTypeSeries
-	PublicID string       // its public id (known without the catalog: it encodes the TMDB id)
-	Entry    *store.Entry // the user's entry, nil if not in their library
+	Type     string              // store.TitleTypeMovie or store.TitleTypeSeries
+	PublicID string              // its public id (known without the catalog: it encodes the TMDB id)
+	Entry    *store.LibraryEntry // the user's library entry, nil if not in their library
 }
 
 // SearchTMDB searches TMDB in lang for titles of the type: SearchAll is one
@@ -357,10 +357,10 @@ func (s *Service) SearchTMDB(ctx context.Context, userID int64, query, lang, typ
 // (every language), so the catalog fills up as people look at movies.
 type Preview struct {
 	Title   store.Title
-	Entry   *store.Entry      // the user's entry, nil if not in their library
-	Credits []store.CreditRow // cast and crew; Summarize turns them into an answer's fields
-	Videos  []store.Video     // all the movie's videos; MainTrailer and VideosIn pick from them
-	Ratings Ratings           // from the catalog's own data, never fetched while a page opens
+	Entry   *store.LibraryEntry // the user's library entry, nil if not in their library
+	Credits []store.CreditRow   // cast and crew; Summarize turns them into an answer's fields
+	Videos  []store.Video       // all the movie's videos; MainTrailer and VideosIn pick from them
+	Ratings Ratings             // from the catalog's own data, never fetched while a page opens
 	// Franchise is the movie's franchise, nil when it has none; FranchiseKnown
 	// is the user's data on its movies. Both come from the catalog's own data;
 	// FranchiseIn puts them in one language.
@@ -515,7 +515,7 @@ func (s *Service) forUser(ctx context.Context, userID int64, t store.Title) (Pre
 	if p.Suggestions, err = s.TitleSuggestions(ctx, userID, t.ID); err != nil {
 		return Preview{}, err
 	}
-	e, err := s.Store.EntryFor(ctx, userID, t.ID)
+	e, err := s.Store.LibraryEntryFor(ctx, userID, t.ID)
 	switch {
 	case err == nil:
 		p.Entry = &e
@@ -570,7 +570,7 @@ func (s *Service) CatalogPage(ctx context.Context, typ, category, query string, 
 // Add puts a movie into the user's library with status. If the movie isn't in
 // the catalog yet, its data is fetched from TMDB in every language and saved
 // first. created is false if it was already in the library (left unchanged).
-func (s *Service) Add(ctx context.Context, userID int64, publicID, status string) (store.Entry, store.Title, bool, error) {
+func (s *Service) Add(ctx context.Context, userID int64, publicID, status string) (store.LibraryEntry, store.Title, bool, error) {
 	// The id tells the type, so a status the type doesn't have is refused
 	// before anything is imported.
 	k, _, _ := publicid.Parse(publicID)
@@ -579,7 +579,7 @@ func (s *Service) Add(ctx context.Context, userID int64, publicID, status string
 		typ = store.TitleTypeSeries
 	}
 	if !slices.Contains(StatusesFor(typ), status) {
-		return store.Entry{}, store.Title{}, false, ErrBadStatus
+		return store.LibraryEntry{}, store.Title{}, false, ErrBadStatus
 	}
 	var t store.Title
 	var err error
@@ -589,14 +589,14 @@ func (s *Service) Add(ctx context.Context, userID int64, publicID, status string
 		t, err = s.titleOrImport(ctx, publicID)
 	}
 	if err != nil {
-		return store.Entry{}, store.Title{}, false, err
+		return store.LibraryEntry{}, store.Title{}, false, err
 	}
 	if !slices.Contains(StatusesFor(typeOf(t)), status) {
-		return store.Entry{}, store.Title{}, false, ErrBadStatus
+		return store.LibraryEntry{}, store.Title{}, false, ErrBadStatus
 	}
-	e, created, err := s.Store.AddEntry(ctx, userID, t.ID, status, s.Now())
+	e, created, err := s.Store.AddLibraryEntry(ctx, userID, t.ID, status, s.Now())
 	if err != nil {
-		return store.Entry{}, store.Title{}, false, err
+		return store.LibraryEntry{}, store.Title{}, false, err
 	}
 	if created {
 		s.resuggest(ctx, userID, t.ID)

@@ -154,7 +154,7 @@ type MediaServerItemSeen struct {
 	Title   string
 	Year    int
 	File    string
-	ShowKey string // an episode's show
+	ShowKey string // an episode's series
 	Season  int
 	Number  int
 	AddedAt time.Time
@@ -162,7 +162,7 @@ type MediaServerItemSeen struct {
 
 // SaveMediaServerItems stores one batch of a library's items in one transaction:
 // new ones are added, the others updated and marked seen at seenAt. A movie
-// or a show that came with a TMDB id is matched by it; when what the server
+// or a series that came with a TMDB id is matched by it; when what the server
 // says it is changed (its guid, ids, title or year), an earlier match is
 // dropped and done again. An episode whose show isn't stored is left out.
 func (s *Store) SaveMediaServerItems(ctx context.Context, serverID int64, libraryKey string, items []MediaServerItemSeen, seenAt time.Time) error {
@@ -319,7 +319,7 @@ func (s *Store) FinishMediaLibraryScan(ctx context.Context, serverID int64, libr
 	return n, tx.Commit()
 }
 
-// MediaServerItemToMatch is a movie or a show waiting to be matched.
+// MediaServerItemToMatch is a movie or a series waiting to be matched.
 type MediaServerItemToMatch struct {
 	ID    int64
 	Type  string // "movie" or "show"
@@ -329,7 +329,7 @@ type MediaServerItemToMatch struct {
 	TVDB  int
 }
 
-// MediaServerItemsToMatch lists up to limit movies and shows not matched yet, in
+// MediaServerItemsToMatch lists up to limit movies and series not matched yet, in
 // the order they were stored.
 func (s *Store) MediaServerItemsToMatch(ctx context.Context, limit int) ([]MediaServerItemToMatch, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, type, title, COALESCE(year, 0), COALESCE(imdb_id, ''), COALESCE(tvdb_id, 0)
@@ -421,14 +421,14 @@ const userLibraries = `
 	JOIN media_server_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
 	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaServerAccountUsable
 
-// UnmatchedMediaServerItems lists the movies and shows of the libraries the user
+// UnmatchedMediaServerItems lists the movies and series of the libraries the user
 // can open that are not matched, by server, library and title, and how many
 // there still wait to be matched.
 func (s *Store) UnmatchedMediaServerItems(ctx context.Context, userID int64) ([]UnmatchedMediaServerItem, int, error) {
 	return s.unmatchedIn(ctx, userLibraries, userID)
 }
 
-// unmatchedIn lists the not matched movies and shows of the libraries libs
+// unmatchedIn lists the not matched movies and series of the libraries libs
 // selects (server_id, library_key; its one argument is arg), and how many
 // there still wait to be matched.
 func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]UnmatchedMediaServerItem, int, error) {
@@ -473,7 +473,7 @@ func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]Unmatc
 	return out, pending, err
 }
 
-// MediaUnmatchedCount is how many movies and shows of the libraries the
+// MediaUnmatchedCount is how many movies and series of the libraries the
 // user can open are not matched.
 func (s *Store) MediaUnmatchedCount(ctx context.Context, userID int64) (int, error) {
 	var n int

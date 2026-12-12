@@ -202,11 +202,11 @@ class ApiClientTest {
         assertEquals(7.5, removed.rating!!, 0.0)
         assertEquals("2026-11-29T14:20:07Z", removed.addedAt)
         val restored = runBlocking {
-            client.api()!!.restoreEntry("m1", io.github.selfhostery.framepage.data.api.EntryRestore(removed.status, removed.rating, removed.addedAt))
+            client.api()!!.restoreEntry("m1", io.github.selfhostery.framepage.data.api.LibraryEntryRestore(removed.status, removed.rating, removed.addedAt))
         }
         assertEquals(7.5, restored.rating!!, 0.0)
         val again = runBlocking {
-            apiCall(network) { client.api()!!.restoreEntry("m1", io.github.selfhostery.framepage.data.api.EntryRestore("completed")) }
+            apiCall(network) { client.api()!!.restoreEntry("m1", io.github.selfhostery.framepage.data.api.LibraryEntryRestore("completed")) }
         }
         assertEquals("already_in_library", ((again as ApiResult.Err).failure as ApiFailure.Server).code)
     }

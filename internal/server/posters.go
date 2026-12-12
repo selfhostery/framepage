@@ -21,7 +21,7 @@ func (s *server) writePosterError(w http.ResponseWriter, r *http.Request, err er
 		writeValidation(w, problems{"lang": problemInvalid})
 	case s.writeTMDBError(w, err):
 	default:
-		s.writeEntryError(w, r, err)
+		s.writeLibraryEntryError(w, r, err)
 	}
 }
 

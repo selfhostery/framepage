@@ -76,10 +76,10 @@ type WatchTarget struct {
 	UpTo            bool
 }
 
-// WatchResult is the user's entry (nil when the series is not in their library)
+// WatchResult is the user's library entry (nil when the series is not in their library)
 // and progress after marking.
 type WatchResult struct {
-	Entry    *store.Entry
+	Entry    *store.LibraryEntry
 	Progress Progress
 	Episodes []store.Episode // the progress' UpNext with its texts, when there is one
 	// AllWatched: the series is over and the user has watched every regular
@@ -90,7 +90,7 @@ type WatchResult struct {
 	NotAllWatched bool
 }
 
-// SeriesProgress is the user's entry and progress for a series in the catalog.
+// SeriesProgress is the user's library entry and progress for a series in the catalog.
 func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (WatchResult, error) {
 	refs, err := s.Store.EpisodeRefsOf(ctx, []int64{titleID})
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (Wa
 			return WatchResult{}, err
 		}
 	}
-	e, err := s.Store.EntryFor(ctx, userID, titleID)
+	e, err := s.Store.LibraryEntryFor(ctx, userID, titleID)
 	switch {
 	case err == nil:
 		res.Entry = &e

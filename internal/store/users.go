@@ -12,15 +12,15 @@ import (
 
 // Errors callers can check with errors.Is.
 var (
-	ErrNotFound     = errors.New("store: not found")
-	ErrAlreadySetUp = errors.New("store: an administrator already exists")
-	ErrEmailTaken   = errors.New("store: e-mail is already in use")
-	ErrEntryExists  = errors.New("store: the work is already in the library")
+	ErrNotFound           = errors.New("store: not found")
+	ErrAlreadySetUp       = errors.New("store: an administrator already exists")
+	ErrEmailTaken         = errors.New("store: e-mail is already in use")
+	ErrLibraryEntryExists = errors.New("store: the title is already in the library")
 	// ErrPasswordChanged: the account's password changed (or the account is
 	// gone) since the sign-in checked it, so no session is created.
 	ErrPasswordChanged = errors.New("store: the password changed during sign-in")
-	// ErrRatingNotAllowed: a planned work can't have a rating (see RatingAllowed).
-	ErrRatingNotAllowed = errors.New("store: a planned work has no rating")
+	// ErrRatingNotAllowed: a planned title can't have a rating (see RatingAllowed).
+	ErrRatingNotAllowed = errors.New("store: a planned title has no rating")
 	// ErrBlocked: the account is blocked, so it gets no session (and its access
 	// tokens are not accepted).
 	ErrBlocked = errors.New("store: the account is blocked")

@@ -7,7 +7,7 @@ import { signInAs } from './fixtures'
 // The server has a (fake) TMDB key from the start (global.setup.ts); the only
 // spec that removes it, tmdb-key.spec.ts, runs after this one.
 //
-// A list belongs to its account, and tests run in parallel, so every test that
+// A library belongs to its account, and tests run in parallel, so every test that
 // ADDS a movie signs in as an account of its own (ACCOUNT_KEYS in env.ts). The
 // tests that only look share 'searcher', whose list stays empty. The shared
 // CATALOG is another matter: a movie is in it as soon as anyone opens or adds

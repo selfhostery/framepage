@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
 import { Check, Play, Trash2 } from 'lucide-react'
-import { SERIES_STATUSES, imageUrl, useRemoveEntry, useRestoreEntry, type Entry, type Status } from '../api/catalog'
+import { SERIES_STATUSES, imageUrl, useRemoveEntry, useRestoreEntry, type LibraryEntry, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useUpdateSeriesEntry, type Series } from '../api/series'
 import { seriesErrorMessage } from '../lib/errors'
@@ -78,7 +78,7 @@ function UpNextBlock({ series: s }: { series: Series }) {
   )
 }
 
-/** "Mine" for a series: status, rating, progress, up next, the added date and removal; or "Add" when not in the list. */
+/** "Mine" for a series: status, rating, progress, up next, the added date and removal; or "Add" when not in the library. */
 export function SeriesMine({ series: s }: { series: Series }) {
   const { t } = useTranslation()
   const adding = useAddSeriesEntry(s)
@@ -118,7 +118,7 @@ export function SeriesMine({ series: s }: { series: Series }) {
 }
 
 /** Status and rating of a series in my library, shared by the Mine card and the phone's bar. */
-function useSeriesEditing(s: Series, entry: Entry, toastErrors = false) {
+function useSeriesEditing(s: Series, entry: LibraryEntry, toastErrors = false) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
@@ -129,7 +129,7 @@ function useSeriesEditing(s: Series, entry: Entry, toastErrors = false) {
     update.mutate(
       { patch: p },
       {
-        // Not in the list any more: the editor and its error line go away, so a toast says it.
+        // Not in the library any more: the editor and its error line go away, so a toast says it.
         // The phone's bar has no error line at all.
         onError: (err) => {
           if (err instanceof ApiError && err.code === 'not_in_library') toast.show(seriesErrorMessage(t, err))
@@ -144,7 +144,7 @@ function useSeriesEditing(s: Series, entry: Entry, toastErrors = false) {
   return { patch, changeStatus, saving, error: update.error, confirmPlanning, setConfirmPlanning }
 }
 
-function PlanningQuestion({ series: s, entry, editing }: { series: Series; entry: Entry; editing: ReturnType<typeof useSeriesEditing> }) {
+function PlanningQuestion({ series: s, entry, editing }: { series: Series; entry: LibraryEntry; editing: ReturnType<typeof useSeriesEditing> }) {
   const { t } = useTranslation()
   const locale = useLocale()
   if (!editing.confirmPlanning || entry.rating === null) return null
@@ -162,7 +162,7 @@ function PlanningQuestion({ series: s, entry, editing }: { series: Series; entry
   )
 }
 
-function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
+function EntryEditor({ series: s, entry }: { series: Series; entry: LibraryEntry }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const editing = useSeriesEditing(s, entry)
@@ -170,7 +170,7 @@ function EntryEditor({ series: s, entry }: { series: Series; entry: Entry }) {
   const restore = useRestoreEntry(s.id)
   const toast = useToast()
   const failure = editing.error ?? remove.error ?? restore.error
-  const undo = (removed: Entry) => {
+  const undo = (removed: LibraryEntry) => {
     restore.mutateAsync(removed).catch((err: unknown) => {
       if (err instanceof ApiError && err.code === 'already_in_library') toast.show(t('toast.alreadyInLibrary', { title: s.title }))
       else toast.show(t('toast.undoFailed', { title: s.title, reason: seriesErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) })
@@ -302,7 +302,7 @@ function BarAdd({ series: s }: { series: Series }) {
   )
 }
 
-function BarStatus({ series: s, entry }: { series: Series; entry: Entry }) {
+function BarStatus({ series: s, entry }: { series: Series; entry: LibraryEntry }) {
   const { t } = useTranslation()
   const editing = useSeriesEditing(s, entry, true)
   return (

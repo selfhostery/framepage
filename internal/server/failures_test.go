@@ -229,18 +229,18 @@ func (f *flakyStore) CreditsOf(ctx context.Context, titleID int64) ([]store.Cred
 	return f.DataStore.CreditsOf(ctx, titleID)
 }
 
-func (f *flakyStore) AddEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.Entry, bool, error) {
-	if f.failing("AddEntry") {
-		return store.Entry{}, false, errDiskOnFire
+func (f *flakyStore) AddLibraryEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.LibraryEntry, bool, error) {
+	if f.failing("AddLibraryEntry") {
+		return store.LibraryEntry{}, false, errDiskOnFire
 	}
-	return f.DataStore.AddEntry(ctx, userID, titleID, status, now)
+	return f.DataStore.AddLibraryEntry(ctx, userID, titleID, status, now)
 }
 
-func (f *flakyStore) EntryFor(ctx context.Context, userID, titleID int64) (store.Entry, error) {
-	if f.failing("EntryFor") {
-		return store.Entry{}, errDiskOnFire
+func (f *flakyStore) LibraryEntryFor(ctx context.Context, userID, titleID int64) (store.LibraryEntry, error) {
+	if f.failing("LibraryEntryFor") {
+		return store.LibraryEntry{}, errDiskOnFire
 	}
-	return f.DataStore.EntryFor(ctx, userID, titleID)
+	return f.DataStore.LibraryEntryFor(ctx, userID, titleID)
 }
 
 func (f *flakyStore) LibraryEntries(ctx context.Context, userID int64, typ string) ([]store.LibraryItem, error) {
@@ -250,25 +250,25 @@ func (f *flakyStore) LibraryEntries(ctx context.Context, userID int64, typ strin
 	return f.DataStore.LibraryEntries(ctx, userID, typ)
 }
 
-func (f *flakyStore) UpdateEntry(ctx context.Context, userID, titleID int64, p store.EntryPatch, now time.Time) (store.Entry, error) {
-	if f.failing("UpdateEntry") {
-		return store.Entry{}, errDiskOnFire
+func (f *flakyStore) UpdateLibraryEntry(ctx context.Context, userID, titleID int64, p store.LibraryEntryPatch, now time.Time) (store.LibraryEntry, error) {
+	if f.failing("UpdateLibraryEntry") {
+		return store.LibraryEntry{}, errDiskOnFire
 	}
-	return f.DataStore.UpdateEntry(ctx, userID, titleID, p, now)
+	return f.DataStore.UpdateLibraryEntry(ctx, userID, titleID, p, now)
 }
 
-func (f *flakyStore) DeleteEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.Entry, error) {
-	if f.failing("DeleteEntry") {
-		return store.Entry{}, errDiskOnFire
+func (f *flakyStore) DeleteLibraryEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.LibraryEntry, error) {
+	if f.failing("DeleteLibraryEntry") {
+		return store.LibraryEntry{}, errDiskOnFire
 	}
-	return f.DataStore.DeleteEntry(ctx, userID, titleID, now)
+	return f.DataStore.DeleteLibraryEntry(ctx, userID, titleID, now)
 }
 
-func (f *flakyStore) PutEntry(ctx context.Context, e store.Entry) (store.Entry, error) {
-	if f.failing("PutEntry") {
-		return store.Entry{}, errDiskOnFire
+func (f *flakyStore) PutLibraryEntry(ctx context.Context, e store.LibraryEntry) (store.LibraryEntry, error) {
+	if f.failing("PutLibraryEntry") {
+		return store.LibraryEntry{}, errDiskOnFire
 	}
-	return f.DataStore.PutEntry(ctx, e)
+	return f.DataStore.PutLibraryEntry(ctx, e)
 }
 
 func (f *flakyStore) TitleByID(ctx context.Context, id int64) (store.Title, error) {
@@ -497,19 +497,19 @@ func TestPreviewDatabaseErrors(t *testing.T) {
 		})
 	}
 	// A movie in the catalog: the user's status can't be read.
-	t.Run("EntryFor", func(t *testing.T) {
+	t.Run("LibraryEntryFor", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		addToLibrary(t, user, 157336, "planning", http.StatusCreated)
-		fs.set("EntryFor", true)
+		fs.set("LibraryEntryFor", true)
 		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
-		fs.set("EntryFor", false)
+		fs.set("LibraryEntryFor", false)
 		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
 	})
 }
 
 // A failed add changes nothing; the same request works once the database is back.
 func TestAddDatabaseErrors(t *testing.T) {
-	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey", "ImportTitle", "AddEntry"} {
+	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey", "ImportTitle", "AddLibraryEntry"} {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
 			fs.set(method, true)
@@ -537,29 +537,29 @@ func TestEntryDatabaseErrors(t *testing.T) {
 	update := func(user *client, id string) *http.Response {
 		return user.do(t, http.MethodPatch, fmt.Sprintf("/api/library/%s", id), map[string]any{"rating": 8})
 	}
-	t.Run("UpdateEntry", func(t *testing.T) {
+	t.Run("UpdateLibraryEntry", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		m := addToLibrary(t, user, 157336, "completed", http.StatusCreated) // a planned movie can't be rated
-		fs.set("UpdateEntry", true)
+		fs.set("UpdateLibraryEntry", true)
 		expectInternal(t, update(user, m.ID))
-		fs.set("UpdateEntry", false)
+		fs.set("UpdateLibraryEntry", false)
 		if l := inLibrary(t, user, "en"); l[0].Entry.Rating != nil {
 			t.Fatalf("a failed update must not change the entry: %+v", l[0])
 		}
 		expectStatus(t, update(user, m.ID), http.StatusOK)
 	})
-	t.Run("DeleteEntry", func(t *testing.T) {
+	t.Run("DeleteLibraryEntry", func(t *testing.T) {
 		_, fs, user := movieClient(t)
 		m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
-		fs.set("DeleteEntry", true)
+		fs.set("DeleteLibraryEntry", true)
 		expectInternal(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil))
-		fs.set("DeleteEntry", false)
+		fs.set("DeleteLibraryEntry", false)
 		if l := inLibrary(t, user, "en"); len(l) != 1 {
 			t.Fatalf("a failed removal must keep the entry: %+v", l)
 		}
 		expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil), http.StatusOK)
 	})
-	for _, method := range []string{"TitleByID", "PutEntry"} {
+	for _, method := range []string{"TitleByID", "PutLibraryEntry"} {
 		t.Run(method, func(t *testing.T) {
 			_, fs, user := movieClient(t)
 			m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
@@ -581,7 +581,7 @@ func TestEntryDatabaseErrors(t *testing.T) {
 // works once the database is back.
 func TestPosterDatabaseErrors(t *testing.T) {
 	t.Run("posters list", func(t *testing.T) {
-		for _, method := range []string{"EntryFor", "TitleByID", "GetTMDBKey", "ApplyPosterChoices"} {
+		for _, method := range []string{"LibraryEntryFor", "TitleByID", "GetTMDBKey", "ApplyPosterChoices"} {
 			t.Run(method, func(t *testing.T) {
 				_, fs, user := movieClient(t)
 				m := addEN(t, user, 157336)
@@ -594,7 +594,7 @@ func TestPosterDatabaseErrors(t *testing.T) {
 		}
 	})
 	t.Run("set poster", func(t *testing.T) {
-		for _, method := range []string{"EntryFor", "TitleByID", "SetPosterChoice"} {
+		for _, method := range []string{"LibraryEntryFor", "TitleByID", "SetPosterChoice"} {
 			t.Run(method, func(t *testing.T) {
 				_, fs, user := movieClient(t)
 				m := addEN(t, user, 157336)

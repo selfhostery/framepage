@@ -74,18 +74,6 @@ test('My series: a category with nothing in it is not an empty list', async ({ p
   await expect(page.getByRole('list', { name: 'My series' }).getByRole('listitem')).toHaveText([/^Attack on Titan/])
 })
 
-test('an old link with ?kind= opens the list with ?category=', async ({ page }) => {
-  await addAll(page, 'categoriesOldLink', [movieId(129), seriesIdOf(1429)]) // Spirited Away, Attack on Titan: anime
-  await page.goto('/movies?kind=anime&status=planning')
-  await expect(page).toHaveURL(/\/movies\?category=anime&status=planning$/)
-  await expect(categoryFilter(page).getByRole('button', { name: /^Anime/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(cards(page)).toHaveText([/^Spirited Away/])
-
-  await page.goto('/series?kind=anime')
-  await expect(page).toHaveURL(/\/series\?category=anime$/)
-  await expect(categoryFilter(page).getByRole('button', { name: /^Anime/ })).toHaveAttribute('aria-pressed', 'true')
-})
-
 test.describe('a user', () => {
   test.use({ storageState: SIGNED_OUT })
 

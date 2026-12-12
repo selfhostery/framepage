@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Category, CategoryFilter } from '../lib/categories'
-import { accountOf, entryScope, fence, type CastCredit, type Fenced, type Entry, type EntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches } from './catalog'
+import { accountOf, entryScope, fence, type CastCredit, type Fenced, type LibraryEntry, type LibraryEntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches } from './catalog'
 import { ApiError, api, post } from './client'
 import { bellKey, type Suggestion } from './media'
 
@@ -117,13 +117,13 @@ export interface Season extends SeasonSummary {
 
 /** A series in the user's library. */
 export interface SeriesLibraryItem extends MovieSummary {
-  entry: Entry
+  entry: LibraryEntry
   categories: Category[]
   progress: Progress
   onServer: boolean
 }
 
-/** counts (per status) cover the chosen category and server filter; categoryCounts (per category) the list narrowed by the server filter. */
+/** counts (per status) cover the chosen category and server filter; categoryCounts (per category) the library narrowed by the server filter. */
 export interface MySeriesList {
   items: SeriesLibraryItem[]
   counts: Partial<Record<'all' | Status, number>>
@@ -134,7 +134,7 @@ export interface MySeriesList {
 
 /** What marking episodes answers: the entry (maybe new, maybe a new status) and the progress. */
 export interface WatchResult {
-  entry: Entry | null
+  entry: LibraryEntry | null
   progress: Progress
   /** Ended series, every regular episode watched, status not Watched: the status is the user's to set (see useOfferWatched). */
   allWatched: boolean
@@ -237,7 +237,7 @@ function watchRequest(id: string, target: WatchTarget, watched: boolean): Promis
 /**
  * Marks episodes watched, or not. One episode shows its mark at once (and
  * takes it back if the server refuses); then the series, its seasons and the
- * list are fetched again, since the status may have moved. The series' changes
+ * library are fetched again, since the status may have moved. The series' changes
  * share one scope with its status and rating, so they reach the server in order.
  */
 export function useWatch(id: string, lang: Language) {
@@ -280,11 +280,11 @@ export function useWatch(id: string, lang: Language) {
   }
 }
 
-/** Adds a series to the list with a status. */
+/** Adds a series to the library with a status. */
 export function useAddSeries(lang: Language) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { id: string; status: Status }) => api<MovieSummary & { entry: Entry }>(`/library?lang=${lang}`, post(v)),
+    mutationFn: (v: { id: string; status: Status }) => api<MovieSummary & { entry: LibraryEntry }>(`/library?lang=${lang}`, post(v)),
     onSuccess: () => invalidateSeries(qc),
   })
 }
@@ -300,9 +300,9 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
   const m = useMutation({
     mutationKey,
     scope: entryScope(id),
-    mutationFn: (v: { patch: EntryPatch } & Fenced) => {
+    mutationFn: (v: { patch: LibraryEntryPatch } & Fenced) => {
       fence(qc, v)
-      return api<Entry>(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
+      return api<LibraryEntry>(`/library/${id}`, { method: 'PATCH', body: JSON.stringify(v.patch) })
     },
     onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: key })
@@ -334,9 +334,9 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
   })
   return {
     ...m,
-    mutate: (v: { patch: EntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o),
+    mutate: (v: { patch: LibraryEntryPatch }, o?: Parameters<typeof m.mutate>[1]) => m.mutate({ ...v, account: accountOf(qc) }, o),
     // A promise still settles after the component that started it is gone.
-    mutateAsync: (v: { patch: EntryPatch }) => m.mutateAsync({ ...v, account: accountOf(qc) }),
+    mutateAsync: (v: { patch: LibraryEntryPatch }) => m.mutateAsync({ ...v, account: accountOf(qc) }),
   }
 }
 

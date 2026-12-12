@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// SetPosterChoice saves the user's poster for a work in a language
+// SetPosterChoice saves the user's poster for a title in a language
 // (replacing the previous one) and returns the choice it replaced as stored
 // immediately before this write ("" when there was none, i.e. the default).
-// The caller checks that the work is in the library.
+// The caller checks that the title is in the library.
 func (s *Store) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error) {
 	return s.changePosterChoice(ctx, userID, titleID, lang, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
@@ -56,7 +56,7 @@ func (s *Store) changePosterChoice(ctx context.Context, userID, titleID int64, l
 
 // ApplyPosterChoices puts the user's own posters into the titles' Texts (and
 // sets PosterChoices). It is the one place where choices take effect, and only
-// for works that are in the user's library. Titles must have Texts loaded.
+// for titles that are in the user's library. Titles must have Texts loaded.
 func (s *Store) ApplyPosterChoices(ctx context.Context, userID int64, titles []Title) error {
 	if len(titles) == 0 {
 		return nil

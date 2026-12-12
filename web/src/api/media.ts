@@ -9,7 +9,7 @@ export interface MediaLibrary {
   key: string
   title: string
   type: 'movie' | 'show'
-  /** Its movies or shows, as last read. */
+  /** Its movies or series, as last read. */
   items: number
   /** When its items were last read; null: not yet. */
   syncedAt: string | null
@@ -102,7 +102,7 @@ export interface MediaState {
 /** Why an item is not matched. */
 export type UnmatchedReason = 'no_ids' | 'unknown_id' | 'no_year' | 'several'
 
-/** A movie or a show of the user's libraries that is not matched to TMDB. */
+/** A movie or a series (Plex: `show`) of the user's libraries that is not matched to TMDB. */
 export interface UnmatchedItem {
   id: number
   server: { id: number; name: string }
@@ -229,7 +229,7 @@ async function linkedAnyway(qc: QueryClient, request: () => Promise<PlexSignInSt
 }
 
 /** Reads an account's servers and libraries again (asks plex.tv and the servers). */
-/** The media state and what depends on it: "On your server" on the title pages and in the lists. */
+/** The media state and what depends on it: "On your server" on the title pages and in the library. */
 function invalidateMedia(qc: QueryClient) {
   return Promise.all([mediaKey, ['movie'], ['series'], ['library']].map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
@@ -245,8 +245,8 @@ export function useRefreshMediaServerAccount() {
 }
 
 /**
- * A change Plex suggests for a title (docs/media-servers.md): `list` gives
- * the title `status` (adding it when it is not in the list) and ticks the
+ * A change Plex suggests for a title (docs/media-servers.md): `library` gives
+ * the title `status` (adding it when it is not in the library) and ticks the
  * `episodes`; `rating` sets the rating, or removes it when null. Nothing
  * changes until the user accepts it.
  */
@@ -268,7 +268,7 @@ export interface SuggestionsApplied {
   changed: number
   rated: number
   declined: number
-  /** Answers that were not applied: the suggestion changed since (`changed`), or the list doesn't allow the rating now. */
+  /** Answers that were not applied: the suggestion changed since (`changed`), or the library doesn't allow the rating now. */
   skipped: { id: number; reason: 'changed' | 'not_allowed' }[]
 }
 
@@ -301,7 +301,7 @@ export function useBell(lang: Language) {
 
 export type SuggestionRef = { id: number; version: number }
 
-/** Accepts or declines suggestions; the title pages, the lists and the bell follow. */
+/** Accepts or declines suggestions; the title pages, the library and the bell follow. */
 export function useApplySuggestions() {
   const qc = useQueryClient()
   return useMutation({
@@ -310,7 +310,7 @@ export function useApplySuggestions() {
   })
 }
 
-/** What depends on the answers to suggestions: the title pages, the lists, the bell and the sync screen. */
+/** What depends on the answers to suggestions: the title pages, the library, the bell and the sync screen. */
 function invalidateAnswered(qc: QueryClient) {
   return Promise.all([bellKey, syncKey, ['movie'], ['series'], ['season'], ['library'], ['search']].map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
@@ -393,8 +393,8 @@ const ANSWERS_PER_REQUEST = 2000
  * The sync screen's answers: Sync accepts the ticked rows, Decline declines
  * them; `declineRest` (with the list's `asOf`) declines everything else the
  * screen showed — Decline all, and Sync on the first connection. Many
- * answers go in several requests, in the order given (the list's changes
- * before the ratings: a rating may need its title in the list), the rest
+ * answers go in several requests, in the order given (the library changes
+ * before the ratings: a rating may need its title in the library), the rest
  * with the last one.
  */
 export function useSyncAnswers() {
@@ -432,7 +432,7 @@ export function useSyncAnswers() {
   })
 }
 
-/** Disconnects a connected account (its tokens are deleted; the list stays). */
+/** Disconnects a connected account (its tokens are deleted; the library stays). */
 export function useDisconnectMediaServerAccount() {
   const qc = useQueryClient()
   return useMutation({

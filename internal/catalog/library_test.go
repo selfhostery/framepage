@@ -42,8 +42,8 @@ func intp(n int) *int { return &n }
 // item builds a list item; ids grow with "added" time, items are given newest first.
 func item(id int64, ru, en string, year *int, rating *int, status string) store.LibraryItem {
 	return store.LibraryItem{
-		Entry: store.Entry{TitleID: id, Status: status, Rating: rating, AddedAt: time.Unix(id, 0)},
-		Title: store.Title{ID: id, Year: year, Texts: map[string]store.TitleText{"ru": {Title: ru}, "en": {Title: en}}},
+		LibraryEntry: store.LibraryEntry{TitleID: id, Status: status, Rating: rating, AddedAt: time.Unix(id, 0)},
+		Title:        store.Title{ID: id, Year: year, Texts: map[string]store.TitleText{"ru": {Title: ru}, "en": {Title: en}}},
 	}
 }
 

@@ -100,4 +100,4 @@ One part each, in this order. Every part has its tests and updates the docs and 
 
 ## Renamed from kinds
 
-Categories were first called **kinds** (in the code, the database, the API and the screens). They were renamed everywhere before the first release, with no change in behaviour: the table `title_kinds` became `title_categories` (`0032_title_categories.sql`), the API's `kind`, `kinds`, `kindsManual`, `kindCounts` and `/kinds` became `category`, `categories`, `categoriesManual`, `categoryCounts` and `/categories`, and each title type got its own set. An old link to My movies or My series with `?kind=…` opens the same list with `?category=…`.
+Categories were first called **kinds**; they were renamed everywhere before the first release (`0032_title_categories.sql`).

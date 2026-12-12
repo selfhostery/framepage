@@ -25,9 +25,9 @@ type PosterChoices struct {
 	Current string         // what the user sees now: their choice, else Default
 }
 
-// titleInLibrary loads a work the user has in their library.
+// titleInLibrary loads a title the user has in their library.
 func (s *Service) titleInLibrary(ctx context.Context, userID, titleID int64) (store.Title, error) {
-	if _, err := s.Store.EntryFor(ctx, userID, titleID); errors.Is(err, store.ErrNotFound) {
+	if _, err := s.Store.LibraryEntryFor(ctx, userID, titleID); errors.Is(err, store.ErrNotFound) {
 		return store.Title{}, ErrNotInLibrary
 	} else if err != nil {
 		return store.Title{}, err

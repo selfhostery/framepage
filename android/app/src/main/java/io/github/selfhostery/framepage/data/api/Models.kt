@@ -62,7 +62,7 @@ data class MediaLibrary(val key: String, val title: String, val type: String) {
 
 /** The user's own data for a title in their library. */
 @Serializable
-data class Entry(
+data class LibraryEntry(
     val status: String,
     val rating: Double? = null,
     val addedAt: String? = null,
@@ -75,7 +75,7 @@ data class MovieLibraryItem(
     val title: String,
     val year: Int? = null,
     val posterPath: String = "",
-    val entry: Entry,
+    val entry: LibraryEntry,
     val categories: List<String> = emptyList(),
     val onServer: Boolean = false,
     /** A play in progress on the user's media servers. */
@@ -126,7 +126,7 @@ data class SeriesLibraryItem(
     val title: String,
     val year: Int? = null,
     val posterPath: String = "",
-    val entry: Entry,
+    val entry: LibraryEntry,
     val categories: List<String> = emptyList(),
     val onServer: Boolean = false,
     val progress: Progress = Progress(),
@@ -154,7 +154,7 @@ data class SearchItem(
     val originalTitle: String = "",
     val year: Int? = null,
     val posterPath: String = "",
-    val entry: Entry? = null,
+    val entry: LibraryEntry? = null,
 ) {
     val isSeries: Boolean get() = type == "series"
 }
@@ -171,11 +171,11 @@ data class AddRequest(val id: String, val status: String)
 
 /** The answer to adding: the title with its new entry. */
 @Serializable
-data class AddedTitle(val id: String, val title: String, val entry: Entry)
+data class AddedTitle(val id: String, val title: String, val entry: LibraryEntry)
 
 /** A whole entry sent back after a removal (Undo); `updatedAt` is the server's. */
 @Serializable
-data class EntryRestore(val status: String, val rating: Double? = null, val addedAt: String? = null)
+data class LibraryEntryRestore(val status: String, val rating: Double? = null, val addedAt: String? = null)
 
 /** A movie with its details (`GET /api/movies/{id}`): the parts the movie page shows. */
 @Serializable
@@ -207,7 +207,7 @@ data class Movie(
     val serverProgress: ServerProgress? = null,
     val watches: Watches = Watches(),
     val suggestions: List<Suggestion> = emptyList(),
-    val entry: Entry? = null,
+    val entry: LibraryEntry? = null,
 ) {
     val directors: List<String> get() = makers.filter { "Director" in it.jobs }.map { it.person.name }
 }
@@ -437,7 +437,7 @@ data class Series(
     val serverProgress: ServerProgress? = null,
     val watches: Watches = Watches(),
     val suggestions: List<Suggestion> = emptyList(),
-    val entry: Entry? = null,
+    val entry: LibraryEntry? = null,
 ) {
     val creators: List<String> get() = makers.filter { "Creator" in it.jobs }.map { it.person.name }
 
@@ -483,7 +483,7 @@ data class Season(
  */
 @Serializable
 data class WatchResult(
-    val entry: Entry? = null,
+    val entry: LibraryEntry? = null,
     val progress: Progress = Progress(),
     val allWatched: Boolean = false,
     val notAllWatched: Boolean = false,

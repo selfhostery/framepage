@@ -6,7 +6,7 @@
 
 - **What Framepage is:** a self-hosted place to keep the movies you want to see and the ones you have seen (series and books later), shared by a household or a small group of friends on one server.
 - **The one job of every screen:** help a person decide what to watch next, and record what they watched, in a few taps.
-- **Who:** people who love movies, on a phone on the sofa as often as on a laptop. Not film critics, not admins (the admin screens follow the same system, quieter).
+- **Who:** movie lovers, on a phone on the sofa as often as on a laptop. Not film critics, not admins (the admin screens follow the same system, quieter).
 - **Mood:** a small private screening room. Dark and calm, the posters and stills are the color; the interface steps back. Warm golden light (the logo's amber) marks what you can act on and what is yours.
 - **Never:** a dashboard look, neon gradients, glassmorphism, emoji as icons, cards inside cards inside cards, every block with the same border and radius.
 
@@ -53,7 +53,7 @@ Dark is the primary theme; light is designed with the same care (not an inversio
 | `accent` | primary action, selection, "mine" | #FFB91F | #8A5800 (text) / #FFB91F (fills) |
 | `focus` | the keyboard focus ring (`:focus-visible`): 2 px outline, 2 px offset; text fields show it as border and halo | #FFB91F | #071A33 |
 | `accent-ink` | text on accent | #071A33 | #071A33 |
-| `status-plan` / `-done` / `-drop` | list statuses | #8FA6FF / #6BD68F / #FF8A98 | #3F63D8 / #2D8A4E / #C23B4E |
+| `status-plan` / `-done` / `-drop` | library statuses | #8FA6FF / #6BD68F / #FF8A98 | #3F63D8 / #2D8A4E / #C23B4E |
 | `status-watch` / `-pause` | the series' statuses *Watching* and *Paused*; watching also fills progress bars | #5FD3DC / #C3B2F0 | #0E7C86 / #6B55A8 |
 | `danger` | destructive actions | #FF8A98 | #C23B4E |
 
@@ -143,8 +143,8 @@ The movie page's layout and parts (hero, rail, action bar), so a series feels li
 - **What it is for:** what the user is in the middle of. Home (`/`) shows only **Continue watching**: the movies and the series with the status *Watching*. My movies is at `/movies` (old links to `/` with its filters lead there).
 - **Layout:** a page heading for assistive technology only (*Home*), then **Continue watching** as a section heading (`xl`) and one block per type, each with its own heading (`lg`: *Movies*, *TV Series*) and My movies' poster grid; a block with nothing in it is left out. Each block loads and shows on its own, from its list; the cards come by the user's last action with the title, newest first (a change of status or rating, an episode ticked, a play in Plex).
 - **Cards:** the poster card of the library screens. A movie adds its progress in Plex when there is one (*In Plex: 40%* and a thin `status-watch` bar); a series adds the next episode (*Next: S1 E2 · 4 left*, then its name over two lines) and the small tick of My series, *Mark S1 E2 watched*, with *Undo* in the toast; a series with nothing aired left says *You're up to date*. The keyboard stays with the card as it changes: after the tick or Undo it is on the next episode's button (or on *You're up to date*), and when the series is finished and its card leaves, on the *Continue watching* heading. The last episode of a finished series doesn't change the status: the toast says *All episodes watched. Mark <title> as Watched?* with *Mark watched* and, after the next-episode tick, *Undo* (the same toast on the series, season and My series pages, without *Undo* where a season or *Watched up to here* was ticked); *Mark watched* sets the status and the card leaves, ignored it stays *Watching*. The other way round, unticking in a *Watched* series offers *Not all episodes are watched now. Mark <title> as Watching?* with *Mark watching*; ignored, it stays *Watched*.
-- **A new user** (both lists empty): a welcome (*Welcome to Framepage*, a line on what it is for) and numbered steps as `surface` cards: *Find a movie or a series* (a primary **Search** button that puts the keyboard in the top bar's search) and, only while no Plex account is connected, *Connect Plex* (a secondary link to Settings → Media servers).
-- **Nothing in progress** (a list, but nothing *Watching*): Continue watching with a short note in a `surface` card and secondary links to **My movies** and **My series**.
+- **A new user** (My movies and My series empty): a welcome (*Welcome to Framepage*, a line on what it is for) and numbered steps as `surface` cards: *Find a movie or a series* (a primary **Search** button that puts the keyboard in the top bar's search) and, only while no Plex account is connected, *Connect Plex* (a secondary link to Settings → Media servers).
+- **Nothing in progress** (a library, but nothing *Watching*): Continue watching with a short note in a `surface` card and secondary links to **My movies** and **My series**.
 - **Later types:** books and manga would add a **Continue reading** section of their own; nothing of it shows until they exist.
 
 ## Categories of titles (decided on 2026-12-04)

@@ -23,7 +23,7 @@ type FranchisePartView struct {
 	ReleaseDate   string // "" when unknown
 	PosterPath    string
 	InCatalog     bool
-	Entry         *store.Entry // the user's entry, nil if not in their library (or not in the catalog)
+	Entry         *store.LibraryEntry // the user's library entry, nil if not in their library (or not in the catalog)
 }
 
 // FranchiseView is a franchise in one language with the user's own data on its

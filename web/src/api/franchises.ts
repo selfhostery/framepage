@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import { api } from './client'
-import type { Entry } from './catalog'
+import type { LibraryEntry } from './catalog'
 
 /** A movie of a franchise on the movie page: the short form. */
 export interface MovieFranchisePart {
@@ -10,8 +10,8 @@ export interface MovieFranchisePart {
   title: string
   year: number | null
   posterPath: string | null
-  /** The user's own data; null when the movie is not on their list. */
-  entry: Entry | null
+  /** The user's own data; null when the movie is not in their library. */
+  entry: LibraryEntry | null
 }
 
 /** A movie's franchise (`franchise` of `GET /movies/{id}`): the parts in release order, undated last. */
@@ -33,7 +33,7 @@ export interface FranchisePart {
   releaseDate: string | null
   posterPath: string | null
   inCatalog: boolean
-  entry: Entry | null
+  entry: LibraryEntry | null
 }
 
 /** A franchise's page (`GET /franchises/{id}`): every field is there, null when unknown. */

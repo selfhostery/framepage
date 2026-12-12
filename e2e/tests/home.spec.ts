@@ -4,7 +4,7 @@ import { signInAs } from './fixtures'
 
 // Home (/): Continue watching — the movies and series with the status
 // Watching, a series with its next episode and a tick for it — the first
-// steps for a new user, and the note for a list with nothing in progress.
+// steps for a new user, and the note for a library with nothing in progress.
 // My movies itself lives at /movies; old links to / with its filters go there.
 // Each test signs in as an account of its own: lists are per account.
 
@@ -81,7 +81,7 @@ test('a new user is welcomed with the first steps: find a title, connect Plex', 
   await expect(linked.getByRole('link', { name: 'Media servers' })).toHaveCount(0)
 })
 
-test('a list with nothing being watched: a short note with the way to My movies and My series', async ({ page }) => {
+test('a library with nothing being watched: a short note with the way to My movies and My series', async ({ page }) => {
   await freshAccount(page, 'homeNothing')
   await add(page, movieId(ARRIVAL), 'planning')
   await page.goto('/')
@@ -210,11 +210,6 @@ test('old My movies links open /movies with the same filters', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1, name: 'My movies' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Watched/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('list', { name: 'My movies' }).getByRole('listitem')).toHaveText([/Arrival/])
-
-  // An older link still: categories were called kinds (?kind=).
-  await page.goto('/?kind=animation&server=no')
-  await expect(page).toHaveURL(/\/movies\?category=animation&server=no$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'My movies' })).toBeVisible()
 
   // Back does not return to the old link: the redirect replaced it.
   await page.goto('/movies?sort=year')

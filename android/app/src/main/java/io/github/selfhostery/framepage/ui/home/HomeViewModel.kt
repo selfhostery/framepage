@@ -54,7 +54,7 @@ data class HomeState(
     /** Both lists are empty (a type turned off counts as empty): the welcome and the first steps. */
     val newUser: Boolean get() = loaded && blocks.all { (it.list as ListCounts).total == 0 }
 
-    /** A list, but nothing Watching. */
+    /** A library, but nothing Watching. */
     val nothingStarted: Boolean get() = loaded && !newUser && movies?.list?.items.orEmpty().isEmpty() && series?.list?.items.orEmpty().isEmpty()
 
     /** Every list asked for failed, with nothing shown: the whole screen is the error. */

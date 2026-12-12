@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
-import { useAddToLibrary, useUpdateEntry, type Entry, type Movie, type MovieStatus, type Status } from '../api/catalog'
+import { useAddToLibrary, useUpdateEntry, type LibraryEntry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useAddSeries, type Series } from '../api/series'
 import { errorMessage, movieErrorMessage, seriesErrorMessage } from './errors'
@@ -14,7 +14,7 @@ import { useLocale } from './useLocale'
  * plan to watch has no rating, so moving a rated one to "Plan to watch" first
  * asks (`confirmPlanning`). Used by the Mine card and by the phone's action bar.
  */
-export function useEntryEditing(entry: Entry, movie: Movie) {
+export function useEntryEditing(entry: LibraryEntry, movie: Movie) {
   const locale = useLocale()
   const { t } = useTranslation()
   const toast = useToast()

@@ -19,7 +19,7 @@ import (
 // The sync (docs/media-servers.md, "Background jobs"): every hour, and when
 // a user presses "Sync now", each account's servers and libraries are read
 // again (plex.tv and the servers, as Refresh does), then every library it
-// can open is read in pages, and the new movies and shows are matched to
+// can open is read in pages, and the new movies and series are matched to
 // TMDB. One loop does it all, one account and one server at a time, so the
 // same server is never read twice at once. Tokens stay in the database: the
 // loop takes account ids and opens the tokens only to ask.
@@ -409,7 +409,7 @@ func (s *Service) scanLibrary(ctx context.Context, log *slog.Logger, info plex.C
 // libraryTypes are the types of items a library is read in, in order.
 func libraryTypes(t store.MediaScanTarget) []mediaserver.ItemType {
 	if t.LibraryType == string(mediaserver.TypeShow) {
-		// Shows first: an episode is stored with its show.
+		// Series first: an episode is stored with its series.
 		return []mediaserver.ItemType{mediaserver.TypeShow, mediaserver.TypeEpisode}
 	}
 	return []mediaserver.ItemType{mediaserver.TypeMovie}
@@ -480,7 +480,7 @@ func serverProblem(err error) string {
 	return "unreachable"
 }
 
-// matchPending matches the movies and shows that wait, in batches, until
+// matchPending matches the movies and series that wait, in batches, until
 // none is left or TMDB can't be asked (no key, down, rate limited: the next
 // sync goes on).
 func (s *Service) matchPending(ctx context.Context, log *slog.Logger) {
@@ -523,7 +523,7 @@ func (s *Service) matchPending(ctx context.Context, log *slog.Logger) {
 	}
 }
 
-// matchItem matches one movie or show (docs/media-servers.md, "Sync
+// matchItem matches one movie or series (docs/media-servers.md, "Sync
 // rules"): its IMDb or TVDB id through TMDB, else a search by its title that
 // links it only when exactly one title of its type fits its year (±1); else
 // it is not matched, with the reason and TMDB's candidates. (An item with

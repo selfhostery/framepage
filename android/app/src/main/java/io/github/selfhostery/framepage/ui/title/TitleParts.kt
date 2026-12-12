@@ -78,7 +78,7 @@ import androidx.compose.ui.unit.dp
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.EpisodeRef
-import io.github.selfhostery.framepage.data.api.Entry
+import io.github.selfhostery.framepage.data.api.LibraryEntry
 import io.github.selfhostery.framepage.data.api.OnServer
 import io.github.selfhostery.framepage.data.api.Ratings
 import io.github.selfhostery.framepage.data.api.ServerProgress
@@ -316,7 +316,7 @@ fun StatusButton(status: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun RatingBlock(entry: Entry, plex: ServerRating?, onRate: (Double?) -> Unit) {
+fun RatingBlock(entry: LibraryEntry, plex: ServerRating?, onRate: (Double?) -> Unit) {
     val planning = entry.status == "planning"
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -453,7 +453,7 @@ fun OnYourServer(servers: List<OnServer>) {
 }
 
 @Composable
-fun SuggestionBox(s: Suggestion, entry: Entry?, answering: Boolean, onAnswer: (Suggestion, Boolean) -> Unit) {
+fun SuggestionBox(s: Suggestion, entry: LibraryEntry?, answering: Boolean, onAnswer: (Suggestion, Boolean) -> Unit) {
     val waits = s.kind == "rating" && (entry == null || entry.status == "planning")
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -505,7 +505,7 @@ fun episodesText(episodes: List<EpisodeRef>): String =
 
 /** What Plex saw and what accepting it does, with the current value beside the suggested one (as on the website). */
 @Composable
-private fun suggestionText(s: Suggestion, entry: Entry?): String {
+private fun suggestionText(s: Suggestion, entry: LibraryEntry?): String {
     if (s.kind == "rating") {
         val value = s.rating ?: return stringResource(R.string.suggest_rating_remove)
         val mine = entry?.rating
@@ -632,7 +632,7 @@ fun DataFromTmdb() {
 
 /** "Added on 29 November 2026". */
 @Composable
-fun AddedOn(entry: Entry, locale: Locale) {
+fun AddedOn(entry: LibraryEntry, locale: Locale) {
     entry.addedAt?.let {
         Text(
             stringResource(R.string.added_on, longDate(it, locale)),

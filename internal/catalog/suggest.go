@@ -44,7 +44,7 @@ func halves(v float64) int {
 // Watching, finished → Watched; nil when there is nothing to suggest (the
 // user has that already, or it would go backwards, or the user removed the
 // movie after the newest play).
-func proposeMovie(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Time) *store.Suggestion {
+func proposeMovie(f store.PlexTitleFacts, entry *store.LibraryEntry, removedAt time.Time) *store.Suggestion {
 	var want string
 	switch {
 	case f.Watched:
@@ -76,7 +76,7 @@ func proposeMovie(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Tim
 // series gets no new episodes. Nothing is ever unticked. waiting says that
 // an episode watched in Plex can't be ticked yet (the catalog lacks it or
 // doesn't know it as aired): what Plex said is kept for a later try.
-func proposeSeries(f store.PlexTitleFacts, entry *store.Entry, removedAt time.Time, eps []store.EpisodeRef, ticked map[int64]time.Time, ended bool, now time.Time) (sg *store.Suggestion, waiting bool) {
+func proposeSeries(f store.PlexTitleFacts, entry *store.LibraryEntry, removedAt time.Time, eps []store.EpisodeRef, ticked map[int64]time.Time, ended bool, now time.Time) (sg *store.Suggestion, waiting bool) {
 	if entry == nil && !removedAt.IsZero() && !f.EventAt.After(removedAt) {
 		return nil, false
 	}
@@ -342,8 +342,8 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 	if len(open) == 0 && !f.LibraryPending && f.RatingPending.IsZero() {
 		return nil
 	}
-	var entry *store.Entry
-	switch e, err := s.Store.EntryFor(ctx, userID, t.ID); {
+	var entry *store.LibraryEntry
+	switch e, err := s.Store.LibraryEntryFor(ctx, userID, t.ID); {
 	case err == nil:
 		entry = &e
 	case !errors.Is(err, store.ErrNotFound):

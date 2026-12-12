@@ -356,12 +356,12 @@ type entryJSON struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-func toEntryJSON(e store.Entry) *entryJSON {
+func toEntryJSON(e store.LibraryEntry) *entryJSON {
 	return &entryJSON{Status: e.Status, Rating: ratingFromHalves(e.Rating), AddedAt: e.AddedAt, UpdatedAt: e.UpdatedAt}
 }
 
 // optEntryJSON is toEntryJSON for an entry that may not exist.
-func optEntryJSON(e *store.Entry) *entryJSON {
+func optEntryJSON(e *store.LibraryEntry) *entryJSON {
 	if e == nil {
 		return nil
 	}
@@ -383,7 +383,7 @@ func nonNil(v []string) []string {
 	return v
 }
 
-func toSummaryJSON(t store.Title, lang string, e *store.Entry) movieSummaryJSON {
+func toSummaryJSON(t store.Title, lang string, e *store.LibraryEntry) movieSummaryJSON {
 	tx := t.Text(lang)
 	return movieSummaryJSON{
 		ID: t.PublicID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
@@ -661,7 +661,7 @@ func (s *server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]any, 0, len(res.Items))
 	for _, it := range res.Items {
-		e := it.Entry
+		e := it.LibraryEntry
 		item := libraryItemJSON{movieSummaryJSON: toSummaryJSON(it.Title, opts.Lang, &e), Categories: nonNil(it.Title.Categories),
 			OnServer: res.OnServer[it.TitleID]}
 		if p, ok := res.Progress[it.TitleID]; ok {

@@ -5,7 +5,7 @@ import { gotoMovie, signInAs } from './fixtures'
 // The movie page: details and the user's own band "Mine" (status dropdown,
 // half-star rating, removal with undo).
 //
-// A list belongs to its account, and tests run in parallel, so every test signs
+// A library belongs to its account, and tests run in parallel, so every test signs
 // in as an account of its own (ACCOUNT_KEYS in env.ts).
 
 async function start(page: Page, key: AccountKey, tmdbId?: number, status = 'planning') {

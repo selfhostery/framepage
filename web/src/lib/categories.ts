@@ -18,22 +18,6 @@ export const CATEGORY_FILTERS: CategoryFilter[] = ['all', ...CATEGORIES]
 /** Reads ?category= from an address; anything unknown is "all". */
 export const categoryFilterOf = (v: string | null): CategoryFilter => CATEGORY_FILTERS.find((k) => k === v) ?? 'all'
 
-/**
- * Categories were called kinds before: an old link's ?kind=… becomes ?category=…
- * (an existing ?category= wins). The search the list should have instead, or
- * null when it has no ?kind.
- */
-export function searchWithoutKind(search: string): string | null {
-  const old = new URLSearchParams(search)
-  const kind = old.get('kind')
-  if (kind === null) return null
-  const q = new URLSearchParams()
-  const category = old.get('category') ?? kind
-  if (category !== '' && category !== 'all') q.set('category', category)
-  for (const [k, v] of old) if (k !== 'kind' && k !== 'category') q.append(k, v)
-  return `?${q.toString()}`
-}
-
 // Spelled out so TypeScript checks that every category has a text.
 export const CATEGORY_TEXT = {
   live_action: 'category.live_action',

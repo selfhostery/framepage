@@ -35,7 +35,7 @@ func TestMigrationRenamesListToLibrary(t *testing.T) {
 	old.Close()
 
 	s := openTemp(t, path)
-	e, err := s.EntryFor(ctx, 1, 1)
+	e, err := s.LibraryEntryFor(ctx, 1, 1)
 	if err != nil || e.Status != StatusCompleted || e.Rating == nil || *e.Rating != 8 {
 		t.Fatalf("entry: %+v, %v", e, err)
 	}

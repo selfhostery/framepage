@@ -372,7 +372,7 @@ func TestARatingWaitsForAStatusThatAllowsIt(t *testing.T) {
 	}
 	noSuggestions(t, b, "both accepted")
 
-	// The list suggestion declined: the rating it allowed goes, and waits
+	// The library suggestion declined: the rating it allowed goes, and waits
 	// for a status that allows one.
 	addToLibrary(t, anna, arrivalID, "planning", http.StatusCreated)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)

@@ -19,7 +19,7 @@ erDiagram
     media_server_access ||--o{ media_library_access : "with"
     media_libraries ||--o{ media_library_access : "opened through"
     media_libraries ||--o{ media_server_items : "holds"
-    media_server_items |o--o{ media_server_items : "show of"
+    media_server_items |o--o{ media_server_items : "series of"
     media_server_accounts ||--o{ media_server_item_states : "did"
     media_server_items ||--o{ media_server_item_states : "done with"
     users ||--o{ watch_events : "watched"
@@ -48,7 +48,7 @@ erDiagram
     episodes ||--o{ episode_texts : "has texts in"
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
-    people ||--o{ person_filmography : "has films in"
+    people ||--o{ person_filmography : "has movies in"
     franchises ||--o{ titles : "groups"
     franchises ||--o{ franchise_texts : "has texts in"
     credits ||--o{ credit_texts : "has characters in"
@@ -350,7 +350,7 @@ erDiagram
         TEXT title
         INTEGER year
         TEXT file
-        INTEGER show_item_id FK "an episode's show"
+        INTEGER show_item_id FK "an episode's series"
         INTEGER season
         INTEGER number
         TEXT match "NULL | ids | found | search | none"
@@ -430,7 +430,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a work to the people on it; a library entry links one user to one work. A user may link media server accounts (`media_server_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_server_items`: movies, shows and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_server_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a title to the people on it; a library entry links one user to one title. A user may link media server accounts (`media_server_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_server_items`: movies, series and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_server_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -559,14 +559,14 @@ Example row:
 
 ### `titles` — the shared catalog
 
-Added in `0005_catalog.sql`. One row per work, **shared by everyone** who has it in their library; nobody can tell who added what. A row is a movie or, since `0017`, a TV series (`type`); books and the rest will use the same table. For a series the movie columns mean: `original_title` its original name, `release_date` and `year` the first episode's, `runtime` the usual episode length, `countries` the countries it comes from, `companies` the production companies, `releases` the age ratings by country (`{"US": {"certification": "TV-MA"}}`, no dates); `budget`, `revenue` and the franchise stay `NULL`. A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while someone lists it.
+Added in `0005_catalog.sql`. One row per title, **shared by everyone** who has it in their library; nobody can tell who added what. A row is a movie or, since `0017`, a TV series (`type`); books and the rest will use the same table. For a series the movie columns mean: `original_title` its original name, `release_date` and `year` the first episode's, `runtime` the usual episode length, `countries` the countries it comes from, `companies` the production companies, `releases` the age ratings by country (`{"US": {"certification": "TV-MA"}}`, no dates); `budget`, `revenue` and the franchise stay `NULL`. A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while it is in someone's library.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `id` | INTEGER | primary key | the work's id in Framepage |
+| `id` | INTEGER | primary key | the title's id in Framepage |
 | `public_id` | TEXT | unique; set for every row (added in migration 8, so nullable in the schema) | the id people and clients see (`/movies/n8q90q3jgz`): 10 characters of lower-case Crockford base32 that **encode** the source, the type and the source's own id (a reversible mix with a fixed key, see `internal/publicid`), so the same movie has the same id on every server, and the server can turn an id back into the TMDB id and give an id to a TMDB movie before it is in the catalog. Written with the row and never changed |
 | `type` | TEXT | not null | `movie` or `series` |
-| `tmdb_id` | INTEGER | not null; unique together with `type` | the work's id on TMDB |
+| `tmdb_id` | INTEGER | not null; unique together with `type` | the title's id on TMDB |
 | `original_title` | TEXT | not null | the title in the original language |
 | `original_language` | TEXT | not null, default `''` | the original language code, e.g. `ja` |
 | `release_date` | TEXT | not null, default `''` | `YYYY-MM-DD`, or `''` when unknown |
@@ -746,11 +746,11 @@ Example rows:
 
 ### `title_texts` — what is different per language
 
-Added in `0005_catalog.sql`. One row per work and language (`ru` and `en`). TMDB localizes more than titles: the poster and backdrop it picks depend on the language too (people's names are in `person_texts`), so all of it is kept per language, and a client shows the row of the language of the interface. If a language lacks a value, the server falls back to English, then Russian, then the `titles` row.
+Added in `0005_catalog.sql`. One row per title and language (`ru` and `en`). TMDB localizes more than titles: the poster and backdrop it picks depend on the language too (people's names are in `person_texts`), so all of it is kept per language, and a client shows the row of the language of the interface. If a language lacks a value, the server falls back to English, then Russian, then the `titles` row.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `title_id` | INTEGER | primary key with `lang`, → `titles.id`, `ON DELETE CASCADE` | the work |
+| `title_id` | INTEGER | primary key with `lang`, → `titles.id`, `ON DELETE CASCADE` | the title |
 | `lang` | TEXT | primary key with `title_id` | `ru` or `en` |
 | `title` | TEXT | not null | the title in that language |
 | `overview` | TEXT | not null, default `''` | the short description |
@@ -783,7 +783,7 @@ Example rows (an animated documentary):
 
 ### `titles_fts` — the search index
 
-Added in `0005_catalog.sql`. An [FTS5](https://www.sqlite.org/fts5.html) virtual table (so not `STRICT`) with one column, `names`, and `rowid` = `titles.id`. It holds every title of a work (the original and each language) and the names of its directors (in each language, from `credits`) in one text, **normalized by the app**: lower case and `ё` written as `е`. The `unicode61` tokenizer removes accents (`remove_diacritics 2`), so `amelie` finds «Amélie». A query matches when **every word is the start of a word** in `names` (`интерст` finds «Интерстеллар»); works in the user's own list come first. The app writes the row together with the work and its credits, in the same transaction, and writes it again when the work is refreshed.
+Added in `0005_catalog.sql`. An [FTS5](https://www.sqlite.org/fts5.html) virtual table (so not `STRICT`) with one column, `names`, and `rowid` = `titles.id`. It holds every name of a title (the original and each language) and the names of its directors (in each language, from `credits`) in one text, **normalized by the app**: lower case and `ё` written as `е`. The `unicode61` tokenizer removes accents (`remove_diacritics 2`), so `amelie` finds «Amélie». A query matches when **every word is the start of a word** in `names` (`интерст` finds «Интерстеллар»); titles in the user's own library come first. The app writes the row together with the title and its credits, in the same transaction, and writes it again when the title is refreshed.
 
 Example row:
 
@@ -889,13 +889,13 @@ Example row:
 
 ### `credits` — who is on a movie
 
-Added in `0011_people_credits.sql`. One row per credit: a cast member gets one row for each role they play, a crew member one for each department and job (a person with two jobs on one movie has two rows). A work's credits are **replaced as a whole** every time it is imported or refreshed (TMDB sends all of them in the answer the import already asks for), in the same transaction as the work. Movies that were in the catalog before this table have none until a background task fills them in (at start and every hour, one movie at a time, with a pause; a movie it has tried is not tried again until the server restarts).
+Added in `0011_people_credits.sql`. One row per credit: a cast member gets one row for each role they play, a crew member one for each department and job (a person with two jobs on one movie has two rows). A title's credits are **replaced as a whole** every time it is imported or refreshed (TMDB sends all of them in the answer the import already asks for), in the same transaction as the title. Movies that were in the catalog before this table have none until a background task fills them in (at start and every hour, one movie at a time, with a pause; a movie it has tried is not tried again until the server restarts).
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | |
-| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | the work; deleting a work deletes its credits |
-| `person_id` | INTEGER | not null, → `people.id`, `ON DELETE RESTRICT` | the person; a person is never deleted from under their credits, and stays when a work is deleted (they may be on other works) |
+| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | the title; deleting a title deletes its credits |
+| `person_id` | INTEGER | not null, → `people.id`, `ON DELETE RESTRICT` | the person; a person is never deleted from under their credits, and stays when a title is deleted (they may be on other titles) |
 | `kind` | TEXT | not null, `cast` or `crew` | an actor or a member of the crew |
 | `department` | TEXT | not null | `Acting` for cast; TMDB's department for crew (`Directing`, `Writing`, `Production`, `Sound`, `Camera`, …) |
 | `job` | TEXT | not null | `Actor` for cast; TMDB's English job name for crew (`Director`, `Screenplay`, `Producer`, …) |
@@ -934,20 +934,20 @@ Example rows:
 
 ### `library_entries` — users' libraries
 
-Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `rating` column) and in `0018_series_progress.sql` (the series' statuses). A user's own library: one row per user and work. **Private**: an answer for a user never includes anyone else's rows.
+Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `rating` column) and in `0018_series_progress.sql` (the series' statuses). A user's own library: one row per user and title. **Private**: an answer for a user never includes anyone else's rows.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose library; deleting the account deletes its library |
-| `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the work; a work that is in somebody's library can't be deleted from the catalog |
-| `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a work stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie `planning`, `watching`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the library as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended or canceled series becomes `completed` once every known regular episode (Specials don't count) has aired and is watched |
-| `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Before `0006` it held whole points 1 to 10; that migration doubled them. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page. **Always `NULL` while `status` is `planning`**: the app refuses a rating for a planned work and clears it when an entry moves to `planning` (`0009` cleared the ratings planned entries had) |
+| `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the title; a title that is in somebody's library can't be deleted from the catalog |
+| `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a title stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie `planning`, `watching`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the library as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended or canceled series becomes `completed` once every known regular episode (Specials don't count) has aired and is watched |
+| `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Before `0006` it held whole points 1 to 10; that migration doubled them. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page. **Always `NULL` while `status` is `planning`**: the app refuses a rating for a planned title and clears it when an entry moves to `planning` (`0009` cleared the ratings planned entries had) |
 | `added_at` | TEXT | not null | when it was added; My movies and My series show the newest first |
 | `updated_at` | TEXT | not null | when the entry last changed |
 
-Removing a work from the library deletes the row; the work stays in the catalog. "Undo" writes the row back with its original `added_at`.
+Removing a title from the library deletes the row; the title stays in the catalog. "Undo" writes the row back with its original `added_at`.
 
-Index `library_entries_user_added` on (`user_id`, `added_at` descending) — a user's library, newest first. Adding a work that is already in the library changes nothing.
+Index `library_entries_user_added` on (`user_id`, `added_at` descending) — a user's library, newest first. Adding a title that is already in the library changes nothing.
 
 Example row:
 
@@ -958,7 +958,7 @@ Example row:
 
 ### `episode_watches` — the episodes a user watched
 
-Added in `0018_series_progress.sql`. One row per user and watched episode. **Private** like `library_entries`. A user's progress in a series and what is up next are computed from it, counting regular episodes only (not Specials); the watched count of each season, Specials (season 0) included, too. The rows stay when the series is removed from the list, so "Undo" and marking again bring the progress back; deleting the account or the episode deletes them.
+Added in `0018_series_progress.sql`. One row per user and watched episode. **Private** like `library_entries`. A user's progress in a series and what is up next are computed from it, counting regular episodes only (not Specials); the watched count of each season, Specials (season 0) included, too. The rows stay when the series is removed from the library, so "Undo" and marking again bring the progress back; deleting the account or the episode deletes them.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -974,17 +974,17 @@ Example row:
 
 ### `poster_choices` — a user's own posters
 
-Added in `0007_poster_choices.sql`. A user's own poster for a work, **separately for each language** (the posters TMDB has differ by language). **Private**: nobody else sees it, and the shared catalog is never changed. Chosen on the movie page; the picker lists only posters in the interface language.
+Added in `0007_poster_choices.sql`. A user's own poster for a title, **separately for each language** (the posters TMDB has differ by language). **Private**: nobody else sees it, and the shared catalog is never changed. Chosen on the movie page; the picker lists only posters in the interface language.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `user_id` | INTEGER | primary key with `title_id` and `lang`, → `users.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes its choices |
-| `title_id` | INTEGER | primary key with `user_id` and `lang`, → `titles.id`, `ON DELETE RESTRICT` | the work |
+| `title_id` | INTEGER | primary key with `user_id` and `lang`, → `titles.id`, `ON DELETE RESTRICT` | the title |
 | `lang` | TEXT | primary key with the two above | `ru` or `en`: the interface language the choice is for |
 | `poster_path` | TEXT | not null | the TMDB image path, e.g. `/abc.jpg` (one file name; the API refuses anything else) |
 | `updated_at` | TEXT | not null | when it was chosen |
 
-The row is **not tied to `library_entries`**: removing a work from the library keeps the choice, so "Undo" (and adding the work again) brings the poster back. The choice is **applied only while the work is in the user's library**, in one place (`Store.ApplyPosterChoices`) for the list, search, the details and adding. Choosing the default poster (or going back to it) deletes the row, so a row always means "a poster of my own".
+The row is **not tied to `library_entries`**: removing a title from the library keeps the choice, so "Undo" (and adding the title again) brings the poster back. The choice is **applied only while the title is in the user's library**, in one place (`Store.ApplyPosterChoices`) for the library, search, the details and adding. Choosing the default poster (or going back to it) deletes the row, so a row always means "a poster of my own".
 
 Example rows:
 
@@ -1079,7 +1079,7 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 | `checked_at` | TEXT | not null | when it was last checked |
 | `error` | TEXT | `NULL` \| `unreachable` \| `address_not_allowed` \| `wrong_server` \| `token_refused` | why it can't be read: no address answered; only plain http outside the user's own networks; another server answered; the server refused the token |
 | `movie_viewed_cursor`, `episode_viewed_cursor` | TEXT | | the poll's cursors of the movies and of the episodes the account started, finished or marked watched: the newest `lastViewedAt` each read got to, asked again inclusively (`lastViewedAt>=`); `NULL` = never read, so everything is read. Added in `0026_watch_history.sql` |
-| `movie_rated_cursor`, `show_rated_cursor` | TEXT | | the same for the movies and the shows it rated (`lastRatedAt>=`). Added in `0026_watch_history.sql` |
+| `movie_rated_cursor`, `show_rated_cursor` | TEXT | | the same for the movies and the series it rated (`lastRatedAt>=`). Added in `0026_watch_history.sql` |
 | `history_cursor` | TEXT | | on the server owner's row: the newest `viewedAt` of the server's history read with the owner's token (every account's plays). `NULL` = the whole history is read. Added in `0026_watch_history.sql` |
 | `polled_at` | TEXT | | when the poll last read the server with this account (it starts every five minutes, and with every sync). Added in `0026_watch_history.sql` |
 | `full_checked_at` | TEXT | | when the daily check last read the server with this account (everything again from the beginning, not from the cursors); it is due a day after, so each account's checks keep their own time of day. `NULL` = not yet: the next poll does it. Added in `0029_daily_check.sql` |
@@ -1097,7 +1097,7 @@ Example row:
 
 ### `media_libraries` — libraries of a server
 
-Added in `0022_media_servers.sql`. The libraries of movies and shows on a server (Framepage reads no other kind) that some account can open; one no account can open is deleted.
+Added in `0022_media_servers.sql`. The libraries of movies and series on a server (Framepage reads no other kind) that some account can open; one no account can open is deleted.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1105,7 +1105,7 @@ Added in `0022_media_servers.sql`. The libraries of movies and shows on a server
 | `key` | TEXT | not null | the server's id of the library (`1`) |
 | `uuid` | TEXT | not null | its stable id |
 | `title` | TEXT | not null | `Movies` |
-| `type` | TEXT | not null, `movie` \| `show` | |
+| `type` | TEXT | not null, `movie` \| `show` | `show` is Plex's word for a library of series |
 | `scanned_at` | TEXT | | when the server last scanned it |
 | `synced_at` | TEXT | | when Framepage last read all its items; `NULL` = not yet. Added in `0024_media_items.sql` |
 
@@ -1135,7 +1135,7 @@ Example row:
 
 ### `media_server_items` — what is on the servers
 
-Added in `0024_media_items.sql` (as `media_items`; renamed in `0034_media_server_terms.sql`). Every movie, show and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its show), unless the library changed while it was read (its total moved between pages, or the pages ended before it: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
+Added in `0024_media_items.sql` (as `media_items`; renamed in `0034_media_server_terms.sql`). Every movie, series and episode of the libraries Framepage reads, with the ids the server gave it and how it was matched to TMDB ([media-servers.md](media-servers.md#sync-rules)). Shared, never personal: who can open an item comes from `media_library_access`. The sync reads each library in pages of 500, one transaction per page: new items are added, the others updated and marked seen; when the whole library was read, the items it didn't see (`seen_at` older than the scan) are deleted (an episode with its series), unless the library changed while it was read (its total moved between pages, or the pages ended before it: an item may have been missed, so nothing is deleted until the next scan). The catalog is not touched: an item keeps its TMDB id.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1143,16 +1143,16 @@ Added in `0024_media_items.sql` (as `media_items`; renamed in `0034_media_server
 | `server_id` | INTEGER | not null, unique with `external_key`; (`server_id`, `library_key`) → `media_libraries`, `ON DELETE CASCADE` | |
 | `library_key` | TEXT | not null | the library it is in |
 | `external_key` | TEXT | not null | the server's id of the item (Plex `ratingKey`); a new one when the item is removed and added again |
-| `type` | TEXT | not null, `movie` \| `show` \| `episode` | |
+| `type` | TEXT | not null, `movie` \| `show` \| `episode` | `show` is Plex's word for a series |
 | `guid` | TEXT | not null | the server's own id of what it is (`plex://movie/…`, `local://3` when Plex couldn't match it) |
 | `tmdb_id` | INTEGER | | TMDB's id: the server's (`match` = `ids`) or the one matching found; for an episode, TMDB's id of the episode as the server gave it |
 | `imdb_id`, `tvdb_id` | TEXT, INTEGER | | the server's other ids |
 | `title`, `year` | TEXT, INTEGER | `title` not null | as the server gives them; `year` `NULL` when unknown |
 | `file` | TEXT | | a movie's file on the server (shown when it is not matched) |
-| `show_item_id` | INTEGER | → `media_server_items.id`, `ON DELETE CASCADE` | an episode's show; `NULL` for a movie or a show |
-| `season` | INTEGER | | an episode's season; `NULL` for a movie or a show |
-| `number` | INTEGER | | an episode's number in its season; `NULL` for a movie or a show |
-| `match` | TEXT | `NULL` \| `ids` \| `found` \| `search` \| `none` | how a movie or show was matched: the server's TMDB id; its IMDb or TVDB id through TMDB's `find`; a TMDB search by title and type, linked only when exactly one title fits its year (±1); not matched. `NULL`: not tried yet (no TMDB key, TMDB down), and always for an episode |
+| `show_item_id` | INTEGER | → `media_server_items.id`, `ON DELETE CASCADE` | an episode's series; `NULL` for a movie or a series |
+| `season` | INTEGER | | an episode's season; `NULL` for a movie or a series |
+| `number` | INTEGER | | an episode's number in its season; `NULL` for a movie or a series |
+| `match` | TEXT | `NULL` \| `ids` \| `found` \| `search` \| `none` | how a movie or series was matched: the server's TMDB id; its IMDb or TVDB id through TMDB's `find`; a TMDB search by title and type, linked only when exactly one title fits its year (±1); not matched. `NULL`: not tried yet (no TMDB key, TMDB down), and always for an episode |
 | `match_reason` | TEXT | `NULL` \| `no_ids` \| `unknown_id` \| `no_year` \| `several` | why it is not matched: no ids and nothing by its title; TMDB doesn't know its ids; no year (nothing is linked without one); several titles fit |
 | `match_hint` | TEXT | | TMDB's candidates, JSON (`[{"title": "Solaris", "year": 1972}, …]`, up to 5) |
 | `matched_at` | TEXT | | when it was matched |
@@ -1163,7 +1163,7 @@ When the server says something new about an item (its guid, ids, title or year),
 
 Indexes: `media_server_items_library` on `server_id, library_key`; `media_server_items_show` on `show_item_id` (episodes only); `media_server_items_to_match` on `id` where `match` is `NULL` and the item is not an episode; `media_server_items_tmdb` on `type, tmdb_id` where `tmdb_id` is not `NULL` (added in `0025_media_items_tmdb.sql`).
 
-**"On your server"** is read from this table and nothing else: a title is on a server for a user when a movie or show item with its TMDB id (`titles.tmdb_id`; a series is a `show` item) and `match` `ids`, `found` or `search` sits in a library the user can open now. That is a library with a `media_library_access` row for a usable account of the user (connected, no `token_invalid`, a user who isn't blocked) on a server whose `media_server_access.error` is `NULL`. A server that didn't answer, refused the token (`token_refused` also forgets the access rows), or was never read gives no label; so does an item that is not matched. The same title twice on one server counts once; the link opens the lowest `media_server_items.id`.
+**"On your server"** is read from this table and nothing else: a title is on a server for a user when a movie or series item with its TMDB id (`titles.tmdb_id`; a series is a `show` item) and `match` `ids`, `found` or `search` sits in a library the user can open now. That is a library with a `media_library_access` row for a usable account of the user (connected, no `token_invalid`, a user who isn't blocked) on a server whose `media_server_access.error` is `NULL`. A server that didn't answer, refused the token (`token_refused` also forgets the access rows), or was never read gives no label; so does an item that is not matched. The same title twice on one server counts once; the link opens the lowest `media_server_items.id`.
 
 Example rows:
 
@@ -1175,12 +1175,12 @@ Example rows:
 
 ### `media_server_item_states` — what an account did with an item
 
-Added in `0026_watch_history.sql` (as `media_item_states`; renamed in `0034_media_server_terms.sql`). One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the library. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches of a page: the states of the stored items in one transaction; an item the poll meets before the library scan saw it (in the state or in the history) is then stored in `media_server_items` (an episode with its show), and its state in another transaction. An item whose library isn't stored yet waits: the cursor stays at its time, so the next poll reads it again from there. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
+Added in `0026_watch_history.sql` (as `media_item_states`; renamed in `0034_media_server_terms.sql`). One account's state of one item, as the server last said it (Plex's `viewCount`, `lastViewedAt`, `viewOffset`, `userRating`, `lastRatedAt`). Information only: it is shown beside the user's own data (Plex's rating and progress on a title's page) and never changes the library. Written by the poll — every five minutes and with every sync ("Sync now" and the hourly one), each usable account asks each server it can read what it started, finished, marked watched (`lastViewedAt>=` the cursor) or rated (`lastRatedAt>=`) since — in batches of a page: the states of the stored items in one transaction; an item the poll meets before the library scan saw it (in the state or in the history) is then stored in `media_server_items` (an episode with its series), and its state in another transaction. An item whose library isn't stored yet waits: the cursor stays at its time, so the next poll reads it again from there. Since a removed rating or a play marked unwatched leaves no time to ask by, the hourly sync reads again the items whose state still has a rating or a progress (many keys in one request) and clears what is gone; an item the server no longer lists for the account loses its rating and progress too. Goes with the account (disconnecting) and with the item.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `account_id` | INTEGER | primary key with `item_id`, → `media_server_accounts.id`, `ON DELETE CASCADE` | |
-| `item_id` | INTEGER | → `media_server_items.id`, `ON DELETE CASCADE` | a movie, an episode, or a show (only its rating) |
+| `item_id` | INTEGER | → `media_server_items.id`, `ON DELETE CASCADE` | a movie, an episode, or a series (only its rating) |
 | `view_count` | INTEGER | not null, default 0 | how many times it counts as watched (Plex's own threshold); back to 0 when marked unwatched |
 | `last_viewed_at` | TEXT | | the last play, finished or not, or mark |
 | `view_offset` | INTEGER | not null, default 0 | where a play in progress stopped, in ms; 0 when none |
@@ -1189,11 +1189,11 @@ Added in `0026_watch_history.sql` (as `media_item_states`; renamed in `0034_medi
 | `rated_at` | TEXT | | when it was rated |
 | `checked_at` | TEXT | not null | when the server last said it |
 | `library_event_at` | TEXT | | something new for the suggestions of the library (added in `0027_media_suggestions.sql`): a play, a start or a mark (`last_viewed_at` moved on, `view_count` grew, a progress began) of a movie or an episode, at its time; `NULL` when nothing waits. Marking unwatched is no event |
-| `rating_event_at` | TEXT | | something new for the rating suggestions: a movie's or a show's rating set, changed (at `rated_at`) or removed (when Framepage saw it: a removal has no time of its own); `NULL` when nothing waits |
+| `rating_event_at` | TEXT | | something new for the rating suggestions: a movie's or a series' rating set, changed (at `rated_at`) or removed (when Framepage saw it: a removal has no time of its own); `NULL` when nothing waits |
 
-The two event columns are set by the poll in the same writes (a newer event keeps the later time) and cleared, each only if it is still the value read, once `catalog.Service` made the title's suggestions. They stay while the item (an episode: its show) is not matched, while the title can't be imported into the catalog yet (no TMDB key, TMDB down), and, for a rating, while the user's status allows none (it waits for one). When the migration ran, the states read before got them (their `last_viewed_at` and `rated_at`).
+The two event columns are set by the poll in the same writes (a newer event keeps the later time) and cleared, each only if it is still the value read, once `catalog.Service` made the title's suggestions. They stay while the item (an episode: its series) is not matched, while the title can't be imported into the catalog yet (no TMDB key, TMDB down), and, for a rating, while the user's status allows none (it waits for one). When the migration ran, the states read before got them (their `last_viewed_at` and `rated_at`).
 
-**Plex's rating** of a title for a user is the rating of a matched movie or show item (by `type` and `tmdb_id`, as "On your server") over the user's usable accounts that can open its library now (a server that refused the token shows nothing), the one rated last. **Plex's progress** is, under the same condition, the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a show (`show_item_id`); for a season's episodes, the newest per episode number.
+**Plex's rating** of a title for a user is the rating of a matched movie or series item (by `type` and `tmdb_id`, as "On your server") over the user's usable accounts that can open its library now (a server that refused the token shows nothing), the one rated last. **Plex's progress** is, under the same condition, the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a series (`show_item_id`); for a season's episodes, the newest per episode number.
 
 Indexes: `media_server_item_states_item` on `item_id`; `media_server_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check); `media_server_item_states_events` on `account_id` where an event column is not `NULL` (the suggestions to make).
 
@@ -1219,7 +1219,7 @@ How plays are found ([media-servers.md](media-servers.md#sync-rules)), so that o
 | `id` | INTEGER | primary key | |
 | `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
 | `title_type` | TEXT | not null, `movie` \| `series` | |
-| `tmdb_id` | INTEGER | | the movie's or the series' TMDB id; `NULL` while the item (an episode: its show) is not matched — filled when it is |
+| `tmdb_id` | INTEGER | | the movie's or the series' TMDB id; `NULL` while the item (an episode: its series) is not matched — filled when it is |
 | `episode_tmdb_id` | INTEGER | | an episode's TMDB id, when the server gave one |
 | `season`, `number` | INTEGER | | an episode's season and number; `NULL` for a movie |
 | `watched_at` | TEXT | not null | when it was played |
@@ -1372,7 +1372,7 @@ Example rows on a fresh database:
 | `0006_half_star_ratings.sql` | `list_entries.rating` in half points (1 to 20): the table is rebuilt for the new `CHECK` and existing whole ratings (1 to 10) are doubled |
 | `0007_poster_choices.sql` | `poster_choices` |
 | 8 (Go: `internal/store/migrate_public_ids.go`) | `titles.public_id` with its unique index, filled in for the movies already in the catalog (the encoding is written in Go; SQL can't do it) |
-| `0009_no_rating_while_planning.sql` | no new columns: clears `list_entries.rating` of entries with the status `planning` (a planned work has no rating from now on) |
+| `0009_no_rating_while_planning.sql` | no new columns: clears `list_entries.rating` of entries with the status `planning` (a planned title has no rating from now on) |
 | `0010_access_tokens.sql` | `access_tokens` |
 | `0011_people_credits.sql` | `people`, `person_texts`, `credits`, `credit_texts`; removes `titles.directors` and `title_texts.directors` (directors are credits now; the search index takes their names from `credits`). Existing movies get their credits from the background task at server start |
 | `0012_person_filmography.sql` | `person_filmography` (a person's movies, one snapshot per language, taken when their page is first opened; the other details of a person were already columns of `people` and `person_texts`) |

@@ -112,7 +112,7 @@ func TestPeopleOpenedAtOnceShareOneImport(t *testing.T) {
 	}
 }
 
-func groupOf(p catalog.PersonPage, job string) *catalog.FilmGroup {
+func groupOf(p catalog.PersonPage, job string) *catalog.FilmographyGroup {
 	for i := range p.Groups {
 		if p.Groups[i].Job == job {
 			return &p.Groups[i]
@@ -140,7 +140,7 @@ func TestFilmographyIsGroupedByJobNewestFirst(t *testing.T) {
 			t.Fatalf("groups: %v, want %v", jobs, want)
 		}
 	}
-	titles := func(g *catalog.FilmGroup) []string {
+	titles := func(g *catalog.FilmographyGroup) []string {
 		var out []string
 		for _, it := range g.Items {
 			out = append(out, it.Movie.Title)
@@ -163,7 +163,7 @@ func TestFilmographyIsGroupedByJobNewestFirst(t *testing.T) {
 	}
 	// Screenplay and Writer are one group; Following has both jobs and is listed once.
 	sp := groupOf(p, "Screenplay")
-	var following *catalog.FilmItem
+	var following *catalog.FilmographyItem
 	for i, it := range sp.Items {
 		if it.Movie.Title == "Following" {
 			following = &sp.Items[i]
@@ -189,7 +189,7 @@ func TestActingComesFirstAndRolesOfOneMovieAreJoined(t *testing.T) {
 	if len(p.Groups) != 1 || p.Groups[0].Job != "Actor" || p.Groups[0].Department != "Acting" {
 		t.Fatalf("groups: %+v", p.Groups)
 	}
-	var prestige *catalog.FilmItem
+	var prestige *catalog.FilmographyItem
 	for i, it := range p.Groups[0].Items {
 		if it.Movie.Title == "Престиж" {
 			prestige = &p.Groups[0].Items[i]

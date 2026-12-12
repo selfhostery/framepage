@@ -156,7 +156,7 @@ class ViewModelTest {
         assertEquals(emptyList<String>(), vm.state.value.tmdb!!.map { it.id })
 
         // A change made elsewhere shows in the results.
-        c.libraryChanges.changed("s1", io.github.selfhostery.framepage.data.api.Entry("paused"))
+        c.libraryChanges.changed("s1", io.github.selfhostery.framepage.data.api.LibraryEntry("paused"))
         awaitUntil { vm.state.value.catalog!!.single().entry?.status == "paused" }
 
         fake.tmdbDown = true

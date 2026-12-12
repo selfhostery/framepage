@@ -577,7 +577,7 @@ paths:
         Every Plex account (or Plex Home profile) connected to the signed-in
         user, with the servers it can
         open and, on each, the libraries of movies and shows it can open, with
-        when they were last synced and how many movies or shows each has; whether
+        when they were last synced and how many movies or series each has; whether
         a sync the user asked for ("Sync now") waits or runs; and how many items
         of the user's libraries are not matched to TMDB. Read from the database
         only (nothing asks Plex while the page opens). Accounts in the order they
@@ -2278,7 +2278,7 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { $ref: "#/components/schemas/MovieId" }
+          schema: { $ref: "#/components/schemas/TitleId" }
         - $ref: "#/components/parameters/Lang"
       responses:
         "200":
@@ -2386,7 +2386,7 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { $ref: "#/components/schemas/MovieId" }
+          schema: { $ref: "#/components/schemas/TitleId" }
         - $ref: "#/components/parameters/Lang"
       responses:
         "200":
@@ -2436,7 +2436,7 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { $ref: "#/components/schemas/MovieId" }
+          schema: { $ref: "#/components/schemas/TitleId" }
         - $ref: "#/components/parameters/Lang"
       responses:
         "200":
@@ -3275,7 +3275,7 @@ paths:
               additionalProperties: false
               properties:
                 id:
-                  $ref: "#/components/schemas/MovieId"
+                  $ref: "#/components/schemas/TitleId"
                   description: A movie's or a series' public id (`SeriesId`).
                 status: { $ref: "#/components/schemas/Status" }
             example: { id: n8q90q3jgz, status: planning }
@@ -3322,20 +3322,20 @@ paths:
       - name: id
         in: path
         required: true
-        schema: { $ref: "#/components/schemas/MovieId" }
-        description: The movie's or series' public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
+        schema: { $ref: "#/components/schemas/TitleId" }
+        description: The movie's or series' public id. One that is not an id, or that the catalog doesn't have, is answered like a title that is not in the user's library.
     patch:
       tags: [library]
       operationId: updateLibraryEntry
-      summary: Change the status or rating of a movie in the user's library
+      summary: Change the status or rating of a title in the user's library
       description: |
         Send only what changes: the other fields keep their values. `rating`
-        is 0.5 to 10 in steps of 0.5; `null` removes it. A movie the user only
+        is 0.5 to 10 in steps of 0.5; `null` removes it. A title the user only
         plans to watch has no rating: moving it to `planning` removes the
-        rating (the answer shows it gone), and a rating for a movie that is or
+        rating (the answer shows it gone), and a rating for a title that is or
         becomes `planning` is refused. Status and rating can change together,
         e.g. `{"status": "completed", "rating": 7.5}`. An empty object is
-        refused. A movie that is not in the user's library, including one that is
+        refused. A title that is not in the user's library, including one that is
         in somebody else's, is `not_in_library`.
       security:
         - session: []
@@ -3344,14 +3344,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/EntryUpdate" }
+            schema: { $ref: "#/components/schemas/LibraryEntryUpdate" }
             example: { status: completed, rating: 7.5 }
       responses:
         "200":
           description: The entry after the change.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Entry" }
+              schema: { $ref: "#/components/schemas/LibraryEntry" }
               example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -3362,8 +3362,8 @@ paths:
           description: |
             A field is wrong (`validation_failed`). `status`: `invalid` (not a
             status, or `null`). `rating`: `invalid` (not a number from 0.5 to 10 in steps
-            of 0.5), or `not_allowed` (the movie is, or would become,
-            `planning`: a movie the user only plans to watch has no rating).
+            of 0.5), or `not_allowed` (the title is, or would become,
+            `planning`: a title the user only plans to watch has no rating).
             `body`: `required` (no field was sent). `type`: `not_allowed` (the title is of a type the user has turned off in Settings → Tracking: its entry stays, but can't be changed).
           content:
             application/json:
@@ -3377,10 +3377,10 @@ paths:
     delete:
       tags: [library]
       operationId: removeFromLibrary
-      summary: Remove a movie from the user's library
+      summary: Remove a title from the user's library
       description: |
         Answers with the entry that was removed, so a client can offer "Undo"
-        by sending it back to `POST /api/library/{id}/restore`. The movie stays in the shared catalog.
+        by sending it back to `POST /api/library/{id}/restore`. The title stays in the shared catalog.
       security:
         - session: []
         - deviceSession: []
@@ -3389,7 +3389,7 @@ paths:
           description: The removed entry.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Entry" }
+              schema: { $ref: "#/components/schemas/LibraryEntry" }
               example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:02:41.002Z" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -3403,15 +3403,15 @@ paths:
       - name: id
         in: path
         required: true
-        schema: { $ref: "#/components/schemas/MovieId" }
-        description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
+        schema: { $ref: "#/components/schemas/TitleId" }
+        description: The movie's or series' public id. One that is not an id, or that the catalog doesn't have, is answered like a title that is not in the user's library.
     post:
       tags: [library]
       operationId: restoreLibraryEntry
       summary: Put a whole entry back into the user's library (undo of a removal)
       description: |
         Adds the entry back. It never replaces: if the user already has an
-        entry for this movie (a newer one), nothing changes and the answer is
+        entry for this title (a newer one), nothing changes and the answer is
         409 `already_in_library`. It takes exactly what `DELETE` answered, so
         "Undo" sends that back as it is; `updatedAt` is ignored (the server
         decides it). The original `addedAt` is kept, unless it is in the future.
@@ -3422,14 +3422,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/EntryRestore" }
+            schema: { $ref: "#/components/schemas/LibraryEntryRestore" }
             example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z" }
       responses:
         "201":
           description: The entry as saved.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Entry" }
+              schema: { $ref: "#/components/schemas/LibraryEntry" }
               example: { status: completed, rating: 7.5, addedAt: "2026-11-29T14:20:07.518Z", updatedAt: "2026-11-29T15:03:10.440Z" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -3465,7 +3465,7 @@ paths:
       - name: id
         in: path
         required: true
-        schema: { $ref: "#/components/schemas/MovieId" }
+        schema: { $ref: "#/components/schemas/TitleId" }
         description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
     get:
       tags: [library]
@@ -3527,7 +3527,7 @@ paths:
       - name: id
         in: path
         required: true
-        schema: { $ref: "#/components/schemas/MovieId" }
+        schema: { $ref: "#/components/schemas/TitleId" }
         description: The movie's public id. One that is not an id, or that the catalog doesn't have, is answered like a movie that is not in the user's library.
     put:
       tags: [library]
@@ -3914,12 +3914,12 @@ components:
       properties:
         onServer: { $ref: "#/components/schemas/OnServerFlag" }
         serverProgress: { $ref: "#/components/schemas/ServerProgress" }
-        id: { $ref: "#/components/schemas/MovieId" }
+        id: { $ref: "#/components/schemas/TitleId" }
         title: { type: string }
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
         posterPath: { type: string }
-        entry: { $ref: "#/components/schemas/Entry" }
+        entry: { $ref: "#/components/schemas/LibraryEntry" }
         categories:
           type: array
           minItems: 1
@@ -3936,7 +3936,7 @@ components:
         which has more.
       properties:
         id:
-          $ref: "#/components/schemas/MovieId"
+          $ref: "#/components/schemas/TitleId"
           description: Its public id, the one id of a movie in this API and in the movie page's address (`/movies/{id}`).
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
@@ -3949,7 +3949,7 @@ components:
         entry:
           description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their library.
           oneOf:
-            - $ref: "#/components/schemas/Entry"
+            - $ref: "#/components/schemas/LibraryEntry"
             - type: "null"
 
     SearchItem:
@@ -3958,7 +3958,7 @@ components:
       additionalProperties: false
       description: "A search result: a `MovieSummary` (a series' has its `SeriesId`) and what it is."
       properties:
-        id: { $ref: "#/components/schemas/MovieId" }
+        id: { $ref: "#/components/schemas/TitleId" }
         type: { type: string, enum: [movie, series], description: "A movie (opened with `getMovie`) or a series (`getSeries`)." }
         title: { type: string }
         originalTitle: { type: string }
@@ -3966,7 +3966,7 @@ components:
         posterPath: { type: string }
         entry:
           oneOf:
-            - $ref: "#/components/schemas/Entry"
+            - $ref: "#/components/schemas/LibraryEntry"
             - type: "null"
 
     TMDBMovie:
@@ -3975,7 +3975,7 @@ components:
       additionalProperties: false
       description: "A TMDB search result: a `SearchItem` and TMDB's average vote."
       properties:
-        id: { $ref: "#/components/schemas/MovieId" }
+        id: { $ref: "#/components/schemas/TitleId" }
         type: { type: string, enum: [movie, series] }
         title: { type: string }
         originalTitle: { type: string }
@@ -3983,7 +3983,7 @@ components:
         posterPath: { type: string }
         entry:
           oneOf:
-            - $ref: "#/components/schemas/Entry"
+            - $ref: "#/components/schemas/LibraryEntry"
             - type: "null"
         voteAverage: { type: [number, "null"], description: "TMDB's average vote, 0 to 10; `null` when nobody voted." }
 
@@ -3996,7 +3996,7 @@ components:
         what is not known is `null` (lists are `[]`).
       properties:
         id:
-          $ref: "#/components/schemas/MovieId"
+          $ref: "#/components/schemas/TitleId"
           description: Its public id, the one id of a movie in this API and in the movie page's address (`/movies/{id}`).
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
@@ -4009,7 +4009,7 @@ components:
         entry:
           description: The signed-in user's own data for it (status, rating, dates); `null` when it is not in their library.
           oneOf:
-            - $ref: "#/components/schemas/Entry"
+            - $ref: "#/components/schemas/LibraryEntry"
             - type: "null"
         tmdbId:
           type: integer
@@ -4394,21 +4394,21 @@ components:
             required: [id, title, year, posterPath, entry]
             additionalProperties: false
             properties:
-              id: { $ref: "#/components/schemas/MovieId" }
+              id: { $ref: "#/components/schemas/TitleId" }
               title: { type: string }
               year: { type: [integer, "null"] }
               posterPath: { type: [string, "null"], description: "As the movie's `posterPath`, `null` when there is none." }
               entry:
                 description: The signed-in user's own data for it; `null` when it is not in their library (or not in the catalog).
                 oneOf:
-                  - $ref: "#/components/schemas/Entry"
+                  - $ref: "#/components/schemas/LibraryEntry"
                   - type: "null"
 
     FranchiseId:
       type: string
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
       description: |
-        A franchise's public id, made like a movie's (`MovieId`) from the source
+        A franchise's public id, made like a title's (`TitleId`) from the source
         (TMDB), the kind (collection) and the source's own id; the same franchise
         has the same id on every server. It never changes.
       example: 29ns6r7frj
@@ -4434,7 +4434,7 @@ components:
             additionalProperties: false
             properties:
               id:
-                $ref: "#/components/schemas/MovieId"
+                $ref: "#/components/schemas/TitleId"
                 description: The movie's public id, also for a movie the catalog doesn't have yet (opening it with `getMovie` imports it).
               title: { type: string }
               originalTitle: { type: string }
@@ -4445,7 +4445,7 @@ components:
               entry:
                 description: The signed-in user's own data for it; `null` when it is not in their library (or not in the catalog).
                 oneOf:
-                  - $ref: "#/components/schemas/Entry"
+                  - $ref: "#/components/schemas/LibraryEntry"
                   - type: "null"
         counts:
           type: object
@@ -4612,7 +4612,7 @@ components:
       type: string
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
       description: |
-        A person's public id, made like a movie's (`MovieId`) from the source
+        A person's public id, made like a title's (`TitleId`) from the source
         (TMDB), the kind (person) and the source's own id; the same person has
         the same id on every server. It never changes.
       example: m1t2swwg3y
@@ -4620,7 +4620,7 @@ components:
     SeriesId:
       type: string
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
-      description: A series' public id, made like a movie's (`MovieId`) with the type series, so a series and a movie never share one.
+      description: A series' public id, a `TitleId` with the type series, so a series and a movie never share one.
       example: 4kq7c1m8rz
 
     SeriesCast:
@@ -4707,7 +4707,7 @@ components:
             watched now. The status is not changed: the client offers `watching`.
         entry:
           oneOf:
-            - $ref: "#/components/schemas/Entry"
+            - $ref: "#/components/schemas/LibraryEntry"
             - type: "null"
         progress: { $ref: "#/components/schemas/Progress" }
 
@@ -4723,7 +4723,7 @@ components:
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
         posterPath: { type: string }
-        entry: { $ref: "#/components/schemas/Entry" }
+        entry: { $ref: "#/components/schemas/LibraryEntry" }
         categories:
           type: array
           minItems: 1
@@ -4789,7 +4789,7 @@ components:
         entry:
           description: The user's own data for it; `null` when it is not in their library.
           oneOf:
-            - $ref: "#/components/schemas/Entry"
+            - $ref: "#/components/schemas/LibraryEntry"
             - type: "null"
         tmdbId: { type: integer, description: For the link to the series on TMDB; not an id to use with this API. }
         firstAirDate: { type: [string, "null"] }
@@ -4844,14 +4844,14 @@ components:
         seasons: { type: array, items: { $ref: "#/components/schemas/SeasonSummary" } }
         progress: { $ref: "#/components/schemas/Progress" }
 
-    MovieId:
+    TitleId:
       type: string
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
       description: |
-        A movie's public id: 10 characters of Crockford's base32 in lower case.
-        It is an encoding (not a hash) of the source (TMDB), the type (movie) and
+        A title's public id (a movie's or a series'): 10 characters of Crockford's base32 in lower case.
+        It is an encoding (not a hash) of the source (TMDB), the type (movie or series) and
         the source's own id, so the server turns it back into the TMDB id, gives
-        an id to any TMDB movie, also one not in the catalog yet, and a movie has
+        an id to any TMDB movie or series, also one not in the catalog yet, and a title has
         the same id on every server. It never changes. See `internal/publicid`.
       example: n8q90q3jgz
 
@@ -4861,7 +4861,7 @@ components:
       additionalProperties: false
       description: A movie in the shared catalog, as the administrator's catalog lists it.
       properties:
-        id: { $ref: "#/components/schemas/MovieId" }
+        id: { $ref: "#/components/schemas/TitleId" }
         tmdbId: { type: integer, description: "The movie's id on TMDB (the administrator sees the source)." }
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
@@ -5016,18 +5016,18 @@ components:
         The user's rating, 0.5 to 10 in steps of 0.5 (7.5); `null` until they
         give one. The database keeps it as whole half points (15), so it is exact.
 
-    Entry:
+    LibraryEntry:
       type: object
       required: [status, rating, addedAt, updatedAt]
       additionalProperties: false
-      description: A movie in the user's library, with what the user says about it.
+      description: A title in the user's library, with what the user says about it.
       properties:
         status: { $ref: "#/components/schemas/Status" }
         rating: { $ref: "#/components/schemas/Rating" }
         addedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time, description: "When the status or the rating last changed (adding counts); a change to the same value leaves it." }
 
-    EntryUpdate:
+    LibraryEntryUpdate:
       type: object
       additionalProperties: false
       minProperties: 1
@@ -5038,7 +5038,7 @@ components:
           description: 0.5 to 10 in steps of 0.5, or `null` to remove the rating.
           $ref: "#/components/schemas/Rating"
 
-    EntryRestore:
+    LibraryEntryRestore:
       type: object
       required: [status]
       additionalProperties: false
@@ -5240,7 +5240,7 @@ components:
               type: { type: string, enum: [movie, show] }
               title: { type: string, description: "The title the server gives it." }
               year: { type: [integer, "null"], description: "`null`: the server knows no year." }
-              file: { type: [string, "null"], description: "A movie's file on the server; `null` for a show." }
+              file: { type: [string, "null"], description: "A movie's file on the server; `null` for a series (`show`)." }
               imdbId: { type: [string, "null"], description: "The IMDb id the server gave it (TMDB doesn't know it when `reason` is `unknown_id`)." }
               tvdbId: { type: [integer, "null"] }
               reason:
@@ -5348,7 +5348,7 @@ components:
               key: { type: string, description: "The server's id of the library." }
               title: { type: string }
               type: { type: string, enum: [movie, show] }
-              items: { type: integer, minimum: 0, description: "Its movies or shows, as last read." }
+              items: { type: integer, minimum: 0, description: "Its movies or series, as last read." }
               syncedAt: { type: [string, "null"], format: date-time, description: "When its items were last read; `null`: not yet." }
 
     PlexSignIn:

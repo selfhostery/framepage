@@ -149,13 +149,13 @@ func TestSearchTitles(t *testing.T) {
 func TestSearchPutsTheLibraryFirstAndShowsStatus(t *testing.T) {
 	s, u, saved := seedCatalog(t)
 	ctx := context.Background()
-	// A second work whose title shares a word with "Spirited Away".
+	// A second title whose name shares a word with "Spirited Away".
 	extra := Title{Type: TitleTypeMovie, TMDBID: 777, OriginalTitle: "Spirited", Texts: map[string]TitleText{"en": {Title: "Spirited"}}}
 	other, err := s.UpsertTitle(ctx, extra, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.AddEntry(ctx, u.ID, other.ID, StatusPlanning, time.Now()); err != nil {
+	if _, _, err := s.AddLibraryEntry(ctx, u.ID, other.ID, StatusPlanning, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	hits, err := s.SearchTitles(ctx, u.ID, "spirited", 10, "")
@@ -172,19 +172,19 @@ func TestEntriesAndLookup(t *testing.T) {
 	ctx := context.Background()
 	t0 := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
 
-	e, created, err := s.AddEntry(ctx, u.ID, saved[0].ID, StatusPlanning, t0)
+	e, created, err := s.AddLibraryEntry(ctx, u.ID, saved[0].ID, StatusPlanning, t0)
 	if err != nil || !created || e.Status != StatusPlanning || e.Rating != nil || !e.AddedAt.Equal(t0) {
 		t.Fatalf("add: %+v created=%v err=%v", e, created, err)
 	}
 	// Adding again keeps the existing entry.
-	e2, created, err := s.AddEntry(ctx, u.ID, saved[0].ID, StatusCompleted, t0.Add(time.Hour))
+	e2, created, err := s.AddLibraryEntry(ctx, u.ID, saved[0].ID, StatusCompleted, t0.Add(time.Hour))
 	if err != nil || created || e2.Status != StatusPlanning {
 		t.Fatalf("re-add: %+v created=%v err=%v", e2, created, err)
 	}
-	if _, _, err := s.AddEntry(ctx, u.ID, saved[1].ID, "reading", t0); err == nil {
+	if _, _, err := s.AddLibraryEntry(ctx, u.ID, saved[1].ID, "reading", t0); err == nil {
 		t.Fatal("unknown status must be refused by the database")
 	}
-	if _, _, err := s.AddEntry(ctx, u.ID, saved[1].ID, StatusDropped, t0.Add(time.Minute)); err != nil {
+	if _, _, err := s.AddLibraryEntry(ctx, u.ID, saved[1].ID, StatusDropped, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -204,61 +204,61 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	ctx := context.Background()
 	t0 := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
 	id := saved[0].ID
-	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, t0); err != nil {
+	if _, _, err := s.AddLibraryEntry(ctx, u.ID, id, StatusPlanning, t0); err != nil {
 		t.Fatal(err)
 	}
 	done, seven5 := StatusCompleted, 15 // 15 half points = 7.5
-	e, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: &done, Rating: &seven5}, t0.Add(time.Hour))
+	e, err := s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Status: &done, Rating: &seven5}, t0.Add(time.Hour))
 	if err != nil || e.Status != done || *e.Rating != 15 || !e.AddedAt.Equal(t0) || !e.UpdatedAt.Equal(t0.Add(time.Hour)) {
 		t.Fatalf("update: %+v %v", e, err)
 	}
-	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, t0); e.Rating != nil || e.Status != done {
+	if e, _ = s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{ClearRating: true}, t0); e.Rating != nil || e.Status != done {
 		t.Fatalf("clear rating: %+v", e)
 	}
 	tooHigh := 21 // 10.5 of 10
-	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: &tooHigh}, t0); err == nil {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Rating: &tooHigh}, t0); err == nil {
 		t.Fatal("rating 10.5 must be refused by the database")
 	}
 	zero, top := 0, 20
-	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: &zero}, t0); err == nil {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Rating: &zero}, t0); err == nil {
 		t.Fatal("rating 0 must be refused by the database")
 	}
-	if e, err = s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: &top}, t0); err != nil || *e.Rating != 20 {
+	if e, err = s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Rating: &top}, t0); err != nil || *e.Rating != 20 {
 		t.Fatalf("rating 10: %+v %v", e, err)
 	}
-	if e, _ = s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, t0); e.Rating != nil {
+	if e, _ = s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{ClearRating: true}, t0); e.Rating != nil {
 		t.Fatalf("clear rating again: %+v", e)
 	}
-	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Status: &done}, t0); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, saved[1].ID, LibraryEntryPatch{Status: &done}, t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("not in library: %v", err)
 	}
 
-	removed, err := s.DeleteEntry(ctx, u.ID, id, time.Now())
+	removed, err := s.DeleteLibraryEntry(ctx, u.ID, id, time.Now())
 	if err != nil || removed.UserID != u.ID || removed.TitleID != id || removed.Status != done ||
 		removed.Rating != nil || !removed.AddedAt.Equal(t0) || !removed.UpdatedAt.Equal(t0) {
 		t.Fatalf("delete must return the removed row as it was: %+v %v", removed, err)
 	}
-	if _, err := s.EntryFor(ctx, u.ID, id); !errors.Is(err, ErrNotFound) {
+	if _, err := s.LibraryEntryFor(ctx, u.ID, id); !errors.Is(err, ErrNotFound) {
 		t.Fatal("entry must be gone")
 	}
 	if _, err := s.TitleByID(ctx, id); err != nil {
 		t.Fatal("the movie must stay in the catalog")
 	}
-	if _, err := s.DeleteEntry(ctx, u.ID, id, time.Now()); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeleteLibraryEntry(ctx, u.ID, id, time.Now()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 
-	back, err := s.PutEntry(ctx, removed)
+	back, err := s.PutLibraryEntry(ctx, removed)
 	if err != nil || back.Status != removed.Status || !back.AddedAt.Equal(t0) {
 		t.Fatalf("restore: %+v %v", back, err)
 	}
 	// Restoring never replaces an existing entry.
 	newer := removed
 	newer.Status = StatusPlanning
-	if _, err := s.PutEntry(ctx, newer); !errors.Is(err, ErrEntryExists) {
+	if _, err := s.PutLibraryEntry(ctx, newer); !errors.Is(err, ErrLibraryEntryExists) {
 		t.Fatalf("restore over an existing entry: %v", err)
 	}
-	if kept, err := s.EntryFor(ctx, u.ID, id); err != nil || kept.Status != done {
+	if kept, err := s.LibraryEntryFor(ctx, u.ID, id); err != nil || kept.Status != done {
 		t.Fatalf("the existing entry must stay as it was: %+v %v", kept, err)
 	}
 }
@@ -295,15 +295,15 @@ func TestNormalizeSearch(t *testing.T) {
 	}
 }
 
-// A user's entries go with the user; a work that is in someone's library can't be removed from the catalog.
+// A user's entries go with the user; a title that is in someone's library can't be removed from the catalog.
 func TestEntriesAndTheirOwners(t *testing.T) {
 	s, u, saved := seedCatalog(t)
 	ctx := context.Background()
-	if _, _, err := s.AddEntry(ctx, u.ID, saved[0].ID, StatusPlanning, time.Now()); err != nil {
+	if _, _, err := s.AddLibraryEntry(ctx, u.ID, saved[0].ID, StatusPlanning, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM titles WHERE id = ?`, saved[0].ID); err == nil {
-		t.Fatal("a work in a library must not be deleted")
+		t.Fatal("a title in a library must not be deleted")
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestEntriesAndTheirOwners(t *testing.T) {
 	}
 }
 
-// A refreshed work is found under its new names only.
+// A refreshed title is found under its new names only.
 func TestRefreshReplacesTheSearchIndexEntry(t *testing.T) {
 	s, u, _ := seedCatalog(t)
 	ctx := context.Background()
@@ -373,7 +373,7 @@ func TestLookupTMDBWithNoIDs(t *testing.T) {
 	if known, err := s.LookupTMDB(context.Background(), u.ID, TitleTypeMovie, nil); err != nil || len(known) != 0 {
 		t.Fatalf("%+v %v", known, err)
 	}
-	if _, err := s.EntryFor(context.Background(), u.ID, 12345); !errors.Is(err, ErrNotFound) {
+	if _, err := s.LibraryEntryFor(context.Background(), u.ID, 12345); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing entry: %v", err)
 	}
 }
@@ -478,38 +478,38 @@ func TestAPlannedEntryHasNoRating(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	id := saved[0].ID
-	if _, _, err := s.AddEntry(ctx, u.ID, id, StatusPlanning, now); err != nil {
+	if _, _, err := s.AddLibraryEntry(ctx, u.ID, id, StatusPlanning, now); err != nil {
 		t.Fatal(err)
 	}
 	str := func(v string) *string { return &v }
 	// Rating a planned entry is refused, and nothing changes.
-	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrRatingNotAllowed) {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrRatingNotAllowed) {
 		t.Fatalf("rate planned: %v", err)
 	}
 	// So is moving to planning and rating in one go.
-	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusPlanning), Rating: intp(14)}, now); !errors.Is(err, ErrRatingNotAllowed) {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Status: str(StatusPlanning), Rating: intp(14)}, now); !errors.Is(err, ErrRatingNotAllowed) {
 		t.Fatalf("planning + rating: %v", err)
 	}
 	// Watched and rated in one request is fine.
-	e, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusCompleted), Rating: intp(14)}, now)
+	e, err := s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Status: str(StatusCompleted), Rating: intp(14)}, now)
 	if err != nil || e.Rating == nil || *e.Rating != 14 {
 		t.Fatalf("watched + rating: %+v %v", e, err)
 	}
 	// Back to planning: the rating goes.
-	e, err = s.UpdateEntry(ctx, u.ID, id, EntryPatch{Status: str(StatusPlanning)}, now)
+	e, err = s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{Status: str(StatusPlanning)}, now)
 	if err != nil || e.Rating != nil || e.Status != StatusPlanning {
 		t.Fatalf("back to planning: %+v %v", e, err)
 	}
 	// Clearing a rating that isn't there still works.
-	if _, err := s.UpdateEntry(ctx, u.ID, id, EntryPatch{ClearRating: true}, now); err != nil {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, id, LibraryEntryPatch{ClearRating: true}, now); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	// Not in the library at all is still ErrNotFound.
-	if _, err := s.UpdateEntry(ctx, u.ID, saved[1].ID, EntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateLibraryEntry(ctx, u.ID, saved[1].ID, LibraryEntryPatch{Rating: intp(14)}, now); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("not in the library: %v", err)
 	}
 	// Putting back a planned entry with a rating is refused too.
-	if _, err := s.PutEntry(ctx, Entry{UserID: u.ID, TitleID: saved[2].ID, Status: StatusPlanning, Rating: intp(10), AddedAt: now, UpdatedAt: now}); !errors.Is(err, ErrRatingNotAllowed) {
+	if _, err := s.PutLibraryEntry(ctx, LibraryEntry{UserID: u.ID, TitleID: saved[2].ID, Status: StatusPlanning, Rating: intp(10), AddedAt: now, UpdatedAt: now}); !errors.Is(err, ErrRatingNotAllowed) {
 		t.Fatalf("put planned + rating: %v", err)
 	}
 }

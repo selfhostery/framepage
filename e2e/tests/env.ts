@@ -61,7 +61,7 @@ export const ACCOUNT_KEYS = [
   'lockout',
   // settings-sections.spec.ts: changes its own password.
   'passwordChange',
-  // search.spec.ts. A list belongs to its account, so every test that adds a
+  // search.spec.ts. A library belongs to its account, so every test that adds a
   // movie has an account of its own; the others only look, and share 'searcher'
   // (its library stays empty).
   'searcher',
@@ -72,7 +72,7 @@ export const ACCOUNT_KEYS = [
   'catalogReader',
   'searchRu',
   'localized',
-  // movie.spec.ts: the movie page. Each test adds, rates or removes movies in its own list.
+  // movie.spec.ts: the movie page. Each test adds, rates or removes movies in its own library.
   'movieDetails',
   'movieStatus',
   'movieRating',
@@ -94,7 +94,7 @@ export const ACCOUNT_KEYS = [
   'movieUndoConflict',
   'movieLeaveFail',
   'movieTab',
-  // list.spec.ts: status filters and sorting. Each test has its own list.
+  // library.spec.ts: status filters and sorting. Each test has its own library.
   'libraryCounts',
   'libraryFilter',
   'librarySorts',
@@ -108,7 +108,7 @@ export const ACCOUNT_KEYS = [
   'libraryRussian',
   'libraryNarrow',
   'libraryLoading',
-  // poster.spec.ts: the personal poster. Each test has its own list and its own choices.
+  // poster.spec.ts: the personal poster. Each test has its own library and its own choices.
   'posterChange',
   'posterUndo',
   'posterDefault',
@@ -150,7 +150,7 @@ export const ACCOUNT_KEYS = [
   'creditsEmpty',
   'creditsJobs',
   'creditsGone',
-  // people.spec.ts: a person's page. Statuses are in the account's own list, so each test has its own.
+  // people.spec.ts: a person's page. Statuses are in the account's own library, so each test has its own.
   'personFromCast',
   'personFromMakers',
   'personFromList',
@@ -170,7 +170,7 @@ export const ACCOUNT_KEYS = [
   'tokensRevoke',
   'tokensRussian',
   'tokensLimit',
-  // franchise.spec.ts: the franchise strip and page. Statuses are in the account's own list, so each test has its own.
+  // franchise.spec.ts: the franchise strip and page. Statuses are in the account's own library, so each test has its own.
   'franchiseStrip',
   'franchiseNone',
   'franchisePage',
@@ -187,7 +187,7 @@ export const ACCOUNT_KEYS = [
   'ratingsRussian',
   // movie-facts.spec.ts: the Russian one changes its own language.
   'factsRussian',
-  // movie-layout.spec.ts: the phone's action bar changes the account's own list.
+  // movie-layout.spec.ts: the phone's action bar changes the account's own library.
   'layoutBarSpace',
   'layoutBarStatus',
   'layoutBarPlan',
@@ -246,7 +246,7 @@ export const ACCOUNT_KEYS = [
   'plexFriend',
   // media-servers.spec.ts: the answer of the profile's choice is lost, the profile is connected anyway.
   'plexKid',
-  // home.spec.ts: Home's Continue watching. Each test has its own lists.
+  // home.spec.ts: Home's Continue watching. Each test has its own library.
   'homeWelcome',
   'homeNothing',
   'homeWatching',

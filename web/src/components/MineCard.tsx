@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
-import { MOVIE_STATUSES, useRemoveEntry, useRestoreEntry, type Entry, type Movie } from '../api/catalog'
+import { MOVIE_STATUSES, useRemoveEntry, useRestoreEntry, type LibraryEntry, type Movie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { movieErrorMessage } from '../lib/errors'
 import { useAddMovie, useEntryEditing } from '../lib/entryEditing'
@@ -19,7 +19,7 @@ import { PlexProgress, PlexRating, WatchHistory } from './WatchBits'
 import { FormError } from './ui/FormError'
 
 /** The "Planning moves a rated movie back" question, shared by the Mine card and the phone's action bar. */
-export function PlanningConfirm({ movie: m, entry, onConfirm, onCancel }: { movie: Movie; entry: Entry; onConfirm: () => void; onCancel: () => void }) {
+export function PlanningConfirm({ movie: m, entry, onConfirm, onCancel }: { movie: Movie; entry: LibraryEntry; onConfirm: () => void; onCancel: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   if (entry.rating === null) return null
@@ -34,7 +34,7 @@ export function PlanningConfirm({ movie: m, entry, onConfirm, onCancel }: { movi
   )
 }
 
-/** "Mine": the card in the movie page's rail — status, rating, added date and removal; or "Add" when not in the list. */
+/** "Mine": the card in the movie page's rail — status, rating, added date and removal; or "Add" when not in the library. */
 export function MineCard({ movie: m }: { movie: Movie }) {
   const { t } = useTranslation()
   const adding = useAddMovie(m)
@@ -73,7 +73,7 @@ export function MineCard({ movie: m }: { movie: Movie }) {
   )
 }
 
-function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
+function EntryEditor({ entry, movie: m }: { entry: LibraryEntry; movie: Movie }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const editing = useEntryEditing(entry, m)
@@ -83,8 +83,8 @@ function EntryEditor({ entry, movie: m }: { entry: Entry; movie: Movie }) {
   const failure = editing.error ?? remove.error ?? restore.error
   // The restore runs from the toast, after this editor is gone: a failure is shown in
   // a new toast that keeps "Undo", so it can be tried again.
-  // If the movie is already in the list again, Undo has nothing to do: say so, without offering it again.
-  const undo = (removed: Entry) => {
+  // If the movie is already in the library again, Undo has nothing to do: say so, without offering it again.
+  const undo = (removed: LibraryEntry) => {
     restore.mutateAsync(removed).catch((err: unknown) => {
       if (err instanceof ApiError && err.code === 'already_in_library') toast.show(t('toast.alreadyInLibrary', { title: m.title }))
       else toast.show(t('toast.undoFailed', { title: m.title, reason: movieErrorMessage(t, err) }), { label: t('toast.undo'), onClick: () => undo(removed) })

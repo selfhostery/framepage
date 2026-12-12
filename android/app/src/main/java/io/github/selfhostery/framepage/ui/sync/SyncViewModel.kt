@@ -232,7 +232,7 @@ class SyncViewModel(
 
     fun cancelDeclineAll() = _state.update { it.copy(confirmDeclineAll = false) }
 
-    /** The ticked rows, the list's changes before the ratings: a rating may need its title in the library. */
+    /** The ticked rows, the library changes before the ratings: a rating may need its title in the library. */
     private fun refs(): List<SuggestionRef> =
         _state.value.picked.entries.sortedBy { if (it.value.group == "rating") 1 else 0 }.map { SuggestionRef(it.key, it.value.version) }
 

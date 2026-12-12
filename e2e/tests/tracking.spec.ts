@@ -132,7 +132,7 @@ test('series turned off leave the menu, the search and Home, and come back with 
   await page.getByRole('link', { name: 'Open Tracking settings' }).click()
   await expect(page).toHaveURL('/settings/tracking')
 
-  // A series' own page still opens, without Mine: the list can't change for it.
+  // A series' own page still opens, without Mine: the library can't change for it.
   await page.goto(seriesPath(SEVERANCE))
   await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
   await expect(page.getByText("You don't track series.")).toBeVisible()

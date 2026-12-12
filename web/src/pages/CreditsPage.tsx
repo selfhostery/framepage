@@ -2,7 +2,7 @@ import { Button } from '../components/ui/Button'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { isMovieId, useMovie, useMovieCredits, type Credits } from '../api/catalog'
+import { isPublicId, useMovie, useMovieCredits, type Credits } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { PersonRow } from '../components/PeopleBits'
 import { FormError } from '../components/ui/FormError'
@@ -19,7 +19,7 @@ export function CreditsPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const { id = '' } = useParams()
-  const valid = isMovieId(id)
+  const valid = isPublicId(id)
   const movie = useMovie(valid ? id : null, locale)
   // The credits are read from the catalog only: the movie's own request imports a movie it doesn't have yet.
   const credits = useMovieCredits(valid ? id : null, locale, movie.isSuccess)

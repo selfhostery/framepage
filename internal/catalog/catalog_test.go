@@ -283,7 +283,7 @@ func TestTMDBErrorsPassThrough(t *testing.T) {
 		t.Fatalf("preview: %v", err)
 	}
 	if res, _ := e.svc.Library(ctx, e.user.ID, catalog.LibraryOptions{}); len(res.Items) != 0 {
-		t.Fatalf("a failed add must leave the list alone: %+v", res.Items)
+		t.Fatalf("a failed add must leave the library alone: %+v", res.Items)
 	}
 }
 
@@ -336,7 +336,7 @@ func TestAddSurvivesAFailingPosterOverlay(t *testing.T) {
 	if err != nil || !created || entry.TitleID != title.ID || title.ID == 0 {
 		t.Fatalf("add: %+v %+v %v %v", entry, title, created, err)
 	}
-	if _, err := e.store.EntryFor(context.Background(), e.user.ID, title.ID); err != nil {
+	if _, err := e.store.LibraryEntryFor(context.Background(), e.user.ID, title.ID); err != nil {
 		t.Fatalf("the entry must be saved: %v", err)
 	}
 }
