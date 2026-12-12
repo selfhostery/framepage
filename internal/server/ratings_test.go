@@ -29,9 +29,9 @@ func obj(t *testing.T, v any) map[string]any {
 // Before the job has run, the answer has the field with nothing in it; opening
 // a movie never calls MDBList.
 func TestMovieRatingsEmptyUntilFetched(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	mdblistfake.Requests.Store(0)
-	d := detailJSON(t, user, 157336)
+	d := detailJSON(t, account, 157336)
 	r := obj(t, d["ratings"])
 	for _, k := range []string{"imdb", "rottenTomatoes", "metacritic"} {
 		if v, ok := r[k]; !ok || v != nil {
@@ -55,9 +55,9 @@ func TestMovieRatingsEmptyUntilFetched(t *testing.T) {
 // A key saved by the administrator wakes the job; the ratings then show on the
 // movie's page, in the documented shape (specChecked validates every answer).
 func TestRatingsFetchedAfterTheKeyIsSaved(t *testing.T) {
-	env, admin, user := movieEnv(t)
+	env, admin, account := movieEnv(t)
 	for _, id := range []int{157336, 27205, 329865} {
-		detailJSON(t, user, id)
+		detailJSON(t, account, id)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -72,9 +72,9 @@ func TestRatingsFetchedAfterTheKeyIsSaved(t *testing.T) {
 
 	var inter map[string]any
 	waitUntil(t, func() bool {
-		inter = obj(t, detailJSON(t, user, 157336)["ratings"])
+		inter = obj(t, detailJSON(t, account, 157336)["ratings"])
 		// Each movie is saved on its own: wait for both before reading either.
-		return inter["imdb"] != nil && obj(t, detailJSON(t, user, 27205)["ratings"])["imdb"] != nil
+		return inter["imdb"] != nil && obj(t, detailJSON(t, account, 27205)["ratings"])["imdb"] != nil
 	})
 	imdb := obj(t, inter["imdb"])
 	if imdb["value"] != 8.7 || imdb["votes"] != float64(2200000) {
@@ -94,28 +94,28 @@ func TestRatingsFetchedAfterTheKeyIsSaved(t *testing.T) {
 	}
 
 	// Inception: only IMDb, and the IMDb id comes from MDBList (TMDB had none).
-	d := detailJSON(t, user, 27205)
+	d := detailJSON(t, account, 27205)
 	r := obj(t, d["ratings"])
 	if r["imdb"] == nil || r["rottenTomatoes"] != nil || r["metacritic"] != nil || d["imdbId"] != "tt1375666" {
 		t.Fatalf("inception: imdbId %v ratings %v", d["imdbId"], r)
 	}
 	// Arrival: MDBList knows nothing, nothing is shown.
-	d = detailJSON(t, user, 329865)
+	d = detailJSON(t, account, 329865)
 	if r := obj(t, d["ratings"]); r["imdb"] != nil || d["imdbId"] != nil {
 		t.Fatalf("arrival: %v", d)
 	}
 	// Reading the page after that never calls MDBList again.
 	calls := mdblistfake.Requests.Load()
-	detailJSON(t, user, 157336)
+	detailJSON(t, account, 157336)
 	if mdblistfake.Requests.Load() != calls {
 		t.Fatal("opening a movie called MDBList")
 	}
 }
 
 func TestSearchAndLibraryDoNotCarryRatings(t *testing.T) {
-	_, _, user := movieEnv(t)
-	detailJSON(t, user, 157336)
-	resp := user.do(t, http.MethodGet, "/api/search?q=interstellar", nil)
+	_, _, account := movieEnv(t)
+	detailJSON(t, account, 157336)
+	resp := account.do(t, http.MethodGet, "/api/search?q=interstellar", nil)
 	expectStatus(t, resp, http.StatusOK)
 	row := rawJSON(t, resp)["results"].([]any)[0].(map[string]any)
 	if _, has := row["ratings"]; has {

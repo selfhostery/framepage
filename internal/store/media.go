@@ -17,7 +17,7 @@ import (
 
 // ErrMediaServerAccountTaken: the media server account (a Plex account or Plex Home
 // profile) is already connected to another Framepage user.
-var ErrMediaServerAccountTaken = errors.New("store: the media server account belongs to another user")
+var ErrMediaServerAccountTaken = errors.New("store: the media server account belongs to another account")
 
 const settingPlexClientID = "plex_client_id"
 
@@ -40,7 +40,7 @@ func (s *Store) PlexClientID(ctx context.Context) (string, error) {
 
 // MediaLink is a user's sign-in to a media server account.
 type MediaLink struct {
-	UserID      int64
+	AccountID   int64
 	Kind        string // "plex"
 	ExternalID  string // the plex.tv user id
 	Name        string
@@ -59,13 +59,13 @@ func (s *Store) SaveMediaLink(ctx context.Context, l MediaLink) (int64, error) {
 	// sign-in of the same user's account keeps what was read.
 	var id int64
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO media_server_accounts (kind, external_id, name, user_id, linked_at, token_sealed, error, created_at, first_read)
+		INSERT INTO media_server_accounts (kind, external_id, name, account_id, linked_at, token_sealed, error, created_at, first_read)
 		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1)
 		ON CONFLICT (kind, external_id) DO UPDATE SET
 			name = excluded.name, token_sealed = excluded.token_sealed, error = NULL
-		WHERE media_server_accounts.user_id = excluded.user_id
+		WHERE media_server_accounts.account_id = excluded.account_id
 		RETURNING id`,
-		l.Kind, l.ExternalID, l.Name, l.UserID, at, l.TokenSealed, at).Scan(&id)
+		l.Kind, l.ExternalID, l.Name, l.AccountID, at, l.TokenSealed, at).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrMediaServerAccountTaken
 	}
@@ -74,10 +74,10 @@ func (s *Store) SaveMediaLink(ctx context.Context, l MediaLink) (int64, error) {
 
 // MediaServerAccountToken is the sealed token of the user's account.
 // ErrNotFound when the user has no such account.
-func (s *Store) MediaServerAccountToken(ctx context.Context, userID, accountID int64) (string, error) {
+func (s *Store) MediaServerAccountToken(ctx context.Context, accountID, mediaServerAccountID int64) (string, error) {
 	var tok string
-	err := s.db.QueryRowContext(ctx, `SELECT token_sealed FROM media_server_accounts WHERE id = ? AND user_id = ?`,
-		accountID, userID).Scan(&tok)
+	err := s.db.QueryRowContext(ctx, `SELECT token_sealed FROM media_server_accounts WHERE id = ? AND account_id = ?`,
+		mediaServerAccountID, accountID).Scan(&tok)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -87,9 +87,9 @@ func (s *Store) MediaServerAccountToken(ctx context.Context, userID, accountID i
 // SetMediaServerAccountError marks an account (error "" clears the mark), but only
 // while it still has the token that was used (tokenSealed): a check with an
 // old token that ends after a new sign-in must not mark the new one.
-func (s *Store) SetMediaServerAccountError(ctx context.Context, accountID int64, tokenSealed, code string) error {
+func (s *Store) SetMediaServerAccountError(ctx context.Context, mediaServerAccountID int64, tokenSealed, code string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media_server_accounts SET error = NULLIF(?, '') WHERE id = ? AND token_sealed = ?`,
-		code, accountID, tokenSealed)
+		code, mediaServerAccountID, tokenSealed)
 	return err
 }
 
@@ -126,7 +126,7 @@ type MediaServerSeen struct {
 // it answers again); one that refused the token loses them. The account's error is cleared.
 // Nothing is stored when the account no longer has the token that was used
 // (tokenSealed): a newer sign-in has read its servers, or will.
-func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []MediaServerSeen, now time.Time) error {
+func (s *Store) SaveMediaServers(ctx context.Context, mediaServerAccountID int64, tokenSealed string, servers []MediaServerSeen, now time.Time) error {
 	at := formatTime(now)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -135,7 +135,7 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSeal
 	defer tx.Rollback()
 	// Write first, so the write lock is taken at once.
 	res, err := tx.ExecContext(ctx, `UPDATE media_server_accounts SET checked_at = ?, error = NULL WHERE id = ? AND token_sealed = ?`,
-		at, accountID, tokenSealed)
+		at, mediaServerAccountID, tokenSealed)
 	if err != nil {
 		return err
 	}
@@ -158,29 +158,29 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSeal
 		}
 		keep = append(keep, serverID)
 		if sv.Owned {
-			if _, err := tx.ExecContext(ctx, `UPDATE media_servers SET owner_account_id = ? WHERE id = ?`, accountID, serverID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE media_servers SET owner_media_server_account_id = ? WHERE id = ?`, mediaServerAccountID, serverID); err != nil {
 				return err
 			}
-		} else if _, err := tx.ExecContext(ctx, `UPDATE media_servers SET owner_account_id = NULL WHERE id = ? AND owner_account_id = ?`, serverID, accountID); err != nil {
+		} else if _, err := tx.ExecContext(ctx, `UPDATE media_servers SET owner_media_server_account_id = NULL WHERE id = ? AND owner_media_server_account_id = ?`, serverID, mediaServerAccountID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO media_server_access (server_id, account_id, token_sealed, connection, connection_type, checked_at, error, error_since)
+			INSERT INTO media_server_access (server_id, media_server_account_id, token_sealed, connection, connection_type, checked_at, error, error_since)
 			VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), CASE WHEN ? <> '' THEN ? END)
-			ON CONFLICT (server_id, account_id) DO UPDATE SET token_sealed = excluded.token_sealed,
+			ON CONFLICT (server_id, media_server_account_id) DO UPDATE SET token_sealed = excluded.token_sealed,
 				connection = excluded.connection, connection_type = excluded.connection_type,
 				checked_at = excluded.checked_at, error = excluded.error,
 				error_since = CASE WHEN excluded.error IS NULL THEN NULL
 					WHEN media_server_access.error IS excluded.error THEN COALESCE(media_server_access.error_since, excluded.checked_at)
 					ELSE excluded.checked_at END`,
-			serverID, accountID, sv.TokenSealed, sv.Connection, sv.ConnectionType, at, sv.Error, sv.Error, at); err != nil {
+			serverID, mediaServerAccountID, sv.TokenSealed, sv.Connection, sv.ConnectionType, at, sv.Error, sv.Error, at); err != nil {
 			return fmt.Errorf("media server access: %w", err)
 		}
 		// A refused token: what the account may open there is not known any
 		// more, so its access goes. A server that didn't answer keeps it
 		// (it is neither shown nor used while the server has a problem).
 		if sv.Error == "" || sv.Error == "token_refused" {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_access WHERE server_id = ? AND account_id = ?`, serverID, accountID); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_access WHERE server_id = ? AND media_server_account_id = ?`, serverID, mediaServerAccountID); err != nil {
 				return err
 			}
 		}
@@ -199,15 +199,15 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSeal
 				serverID, l.Key, l.UUID, l.Title, l.Type, scanned); err != nil {
 				return fmt.Errorf("media library: %w", err)
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO media_library_access (server_id, library_key, account_id) VALUES (?, ?, ?)`,
-				serverID, l.Key, accountID); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media_library_access (server_id, library_key, media_server_account_id) VALUES (?, ?, ?)`,
+				serverID, l.Key, mediaServerAccountID); err != nil {
 				return err
 			}
 		}
 	}
 	// The servers the account no longer sees.
-	q := `DELETE FROM media_server_access WHERE account_id = ?`
-	args := []any{accountID}
+	q := `DELETE FROM media_server_access WHERE media_server_account_id = ?`
+	args := []any{mediaServerAccountID}
 	if len(keep) > 0 {
 		q += ` AND server_id NOT IN (` + placeholders(len(keep)) + `)`
 		args = append(args, keep...)
@@ -215,8 +215,8 @@ func (s *Store) SaveMediaServers(ctx context.Context, accountID int64, tokenSeal
 	if _, err := tx.ExecContext(ctx, q, args...); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE media_servers SET owner_account_id = NULL WHERE owner_account_id = ?
-		AND id NOT IN (SELECT server_id FROM media_server_access WHERE account_id = ?)`, accountID, accountID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE media_servers SET owner_media_server_account_id = NULL WHERE owner_media_server_account_id = ?
+		AND id NOT IN (SELECT server_id FROM media_server_access WHERE media_server_account_id = ?)`, mediaServerAccountID, mediaServerAccountID); err != nil {
 		return err
 	}
 	if err := deleteUnusedMedia(ctx, tx); err != nil {
@@ -243,13 +243,13 @@ func deleteUnusedMedia(ctx context.Context, tx *sql.Tx) error {
 // accepted and declined stay, so a declined one is not offered again after
 // connecting anew.
 // ErrNotFound when the user has no such link.
-func (s *Store) DeleteMediaServerAccount(ctx context.Context, userID, accountID int64) error {
+func (s *Store) DeleteMediaServerAccount(ctx context.Context, accountID, mediaServerAccountID int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `DELETE FROM media_server_accounts WHERE id = ? AND user_id = ?`, accountID, userID)
+	res, err := tx.ExecContext(ctx, `DELETE FROM media_server_accounts WHERE id = ? AND account_id = ?`, mediaServerAccountID, accountID)
 	if err != nil {
 		return err
 	}
@@ -259,8 +259,8 @@ func (s *Store) DeleteMediaServerAccount(ctx context.Context, userID, accountID 
 	if err := deleteUnusedMedia(ctx, tx); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM media_suggestions WHERE user_id = ? AND state = 'open'
-		AND NOT EXISTS (SELECT 1 FROM media_server_accounts WHERE user_id = ?)`, userID, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media_suggestions WHERE account_id = ? AND state = 'open'
+		AND NOT EXISTS (SELECT 1 FROM media_server_accounts WHERE account_id = ?)`, accountID, accountID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -302,11 +302,11 @@ type MediaServer struct {
 // MediaServerAccounts lists the user's accounts, each with the servers and libraries
 // it can open, in a stable order (accounts as linked, servers and libraries
 // by name). Nothing secret comes out.
-func (s *Store) MediaServerAccounts(ctx context.Context, userID int64) ([]MediaServerAccount, error) {
+func (s *Store) MediaServerAccounts(ctx context.Context, accountID int64) ([]MediaServerAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, a.kind, a.external_id, a.name, a.linked_at, a.checked_at, a.synced_at, a.first_read = 1,
 			COALESCE(a.error, '')
-		FROM media_server_accounts a WHERE a.user_id = ? ORDER BY a.id`, userID)
+		FROM media_server_accounts a WHERE a.account_id = ? ORDER BY a.id`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -350,12 +350,12 @@ func (s *Store) MediaServerAccounts(ctx context.Context, userID int64) ([]MediaS
 	return out, nil
 }
 
-func (s *Store) mediaServersOf(ctx context.Context, accountID int64) ([]MediaServer, error) {
+func (s *Store) mediaServersOf(ctx context.Context, mediaServerAccountID int64) ([]MediaServer, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT sv.id, sv.kind, sv.name, COALESCE(sv.owner_account_id = a.account_id, 0),
+		SELECT sv.id, sv.kind, sv.name, COALESCE(sv.owner_media_server_account_id = a.media_server_account_id, 0),
 			COALESCE(a.connection, ''), COALESCE(a.connection_type, ''), a.checked_at, COALESCE(a.error, '')
 		FROM media_server_access a JOIN media_servers sv ON sv.id = a.server_id
-		WHERE a.account_id = ? ORDER BY sv.name COLLATE NOCASE, sv.id`, accountID)
+		WHERE a.media_server_account_id = ? ORDER BY sv.name COLLATE NOCASE, sv.id`, mediaServerAccountID)
 	if err != nil {
 		return nil, err
 	}
@@ -386,7 +386,7 @@ func (s *Store) mediaServersOf(ctx context.Context, accountID int64) ([]MediaSer
 			SELECT l.key, l.uuid, l.title, l.type, l.scanned_at, l.synced_at,
 				(SELECT COUNT(*) FROM media_server_items i WHERE i.server_id = l.server_id AND i.library_key = l.key AND i.type <> 'episode')
 			FROM media_library_access la JOIN media_libraries l ON l.server_id = la.server_id AND l.key = la.library_key
-			WHERE la.server_id = ? AND la.account_id = ? ORDER BY l.title COLLATE NOCASE, l.key`, out[i].ID, accountID)
+			WHERE la.server_id = ? AND la.media_server_account_id = ? ORDER BY l.title COLLATE NOCASE, l.key`, out[i].ID, mediaServerAccountID)
 		if err != nil {
 			return nil, err
 		}

@@ -35,7 +35,7 @@ class LibraryTypesViewModel(
     private val session: SessionRepository,
     private val network: NetworkMonitor,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(LibraryTypesState(types = session.state.value.user?.libraryTypes ?: LIBRARY_TYPES))
+    private val _state = MutableStateFlow(LibraryTypesState(types = session.state.value.account?.libraryTypes ?: LIBRARY_TYPES))
     val state: StateFlow<LibraryTypesState> = _state.asStateFlow()
     private var job: Job? = null
 
@@ -43,7 +43,7 @@ class LibraryTypesViewModel(
         // A change made elsewhere (the website, seen when the app comes back) shows here too, unless one is being saved.
         viewModelScope.launch {
             session.state.collect { s ->
-                val types = s.user?.libraryTypes ?: return@collect
+                val types = s.account?.libraryTypes ?: return@collect
                 _state.update { if (it.saving || job?.isActive == true) it else it.copy(types = types) }
             }
         }
@@ -78,17 +78,17 @@ class LibraryTypesViewModel(
                 is ApiResult.Ok -> {
                     // An answer that comes after another sign-in (the session ended meanwhile) is of the account before it.
                     val now = session.state.value
-                    if (now.generation != before.generation || now.user?.id != result.value.id) {
+                    if (now.generation != before.generation || now.account?.id != result.value.id) {
                         _state.update { it.copy(saving = false) }
                         return@launch
                     }
-                    session.updateUser(result.value)
+                    session.updateAccount(result.value)
                     _state.update { it.copy(saving = false, types = result.value.libraryTypes) }
                 }
                 is ApiResult.Err -> _state.update {
                     it.copy(
                         saving = false,
-                        types = if (revert) session.state.value.user?.libraryTypes ?: it.types else it.types,
+                        types = if (revert) session.state.value.account?.libraryTypes ?: it.types else it.types,
                         // An ended session has its own dialog.
                         failure = result.failure.takeUnless { f -> f == ApiFailure.SessionExpired },
                     )

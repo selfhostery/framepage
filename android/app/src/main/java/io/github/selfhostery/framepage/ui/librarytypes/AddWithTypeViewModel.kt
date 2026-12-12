@@ -61,15 +61,15 @@ class AddWithTypeViewModel(
         val before = session.state.value
         viewModelScope.launch {
             try {
-                val types = before.user?.libraryTypes ?: LIBRARY_TYPES
+                val types = before.account?.libraryTypes ?: LIBRARY_TYPES
                 val next = LIBRARY_TYPES.filter { it == type || it in types }
                 val me = apiCall(network) { server.updateLibraryTypes(LibraryTypesUpdate(next)) }
                 if (me is ApiResult.Err) return@launch fail(me.failure)
                 val now = session.state.value
                 // An answer that comes after another sign-in is of the account before it.
                 val user = (me as ApiResult.Ok).value
-                if (now.generation != before.generation || now.user?.id != user.id) return@launch
-                session.updateUser(user)
+                if (now.generation != before.generation || now.account?.id != user.id) return@launch
+                session.updateAccount(user)
                 var entry = kept
                 if (entry == null) {
                     when (val added = apiCall(network) { server.addToLibrary(AddRequest(id, "planning"), language.current()) }) {

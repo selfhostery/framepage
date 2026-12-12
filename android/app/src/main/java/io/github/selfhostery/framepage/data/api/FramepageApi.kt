@@ -29,10 +29,10 @@ interface FramepageApi {
     suspend fun logout(@Body body: JsonObject = JsonObject(emptyMap())): Response<Unit>
 
     @GET("api/me")
-    suspend fun me(): User
+    suspend fun me(): Account
 
     @PATCH("api/me")
-    suspend fun updateLibraryTypes(@Body body: LibraryTypesUpdate): User
+    suspend fun updateLibraryTypes(@Body body: LibraryTypesUpdate): Account
 
     @GET("api/me/media")
     suspend fun myMedia(): MediaServerAccounts

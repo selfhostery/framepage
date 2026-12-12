@@ -12,21 +12,21 @@ import (
 // (replacing the previous one) and returns the choice it replaced as stored
 // immediately before this write ("" when there was none, i.e. the default).
 // The caller checks that the title is in the library.
-func (s *Store) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error) {
-	return s.changePosterChoice(ctx, userID, titleID, lang, func(tx *sql.Tx) error {
+func (s *Store) SetPosterChoice(ctx context.Context, accountID, titleID int64, lang, path string, now time.Time) (string, error) {
+	return s.changePosterChoice(ctx, accountID, titleID, lang, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO poster_choices (user_id, title_id, lang, poster_path, updated_at) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (user_id, title_id, lang) DO UPDATE SET poster_path = excluded.poster_path, updated_at = excluded.updated_at`,
-			userID, titleID, lang, path, formatTime(now))
+			INSERT INTO poster_choices (account_id, title_id, lang, poster_path, updated_at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (account_id, title_id, lang) DO UPDATE SET poster_path = excluded.poster_path, updated_at = excluded.updated_at`,
+			accountID, titleID, lang, path, formatTime(now))
 		return err
 	})
 }
 
 // ClearPosterChoice goes back to the default poster; nothing to clear is fine.
 // It returns the choice it removed ("" when there was none).
-func (s *Store) ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error) {
-	return s.changePosterChoice(ctx, userID, titleID, lang, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM poster_choices WHERE user_id = ? AND title_id = ? AND lang = ?`, userID, titleID, lang)
+func (s *Store) ClearPosterChoice(ctx context.Context, accountID, titleID int64, lang string) (string, error) {
+	return s.changePosterChoice(ctx, accountID, titleID, lang, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM poster_choices WHERE account_id = ? AND title_id = ? AND lang = ?`, accountID, titleID, lang)
 		return err
 	})
 }
@@ -34,17 +34,17 @@ func (s *Store) ClearPosterChoice(ctx context.Context, userID, titleID int64, la
 // changePosterChoice reads the stored choice and applies write in one
 // transaction. A no-op write first takes the write lock, so the read cannot
 // be overtaken by another writer between the read and the write.
-func (s *Store) changePosterChoice(ctx context.Context, userID, titleID int64, lang string, write func(*sql.Tx) error) (string, error) {
+func (s *Store) changePosterChoice(ctx context.Context, accountID, titleID int64, lang string, write func(*sql.Tx) error) (string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE poster_choices SET updated_at = updated_at WHERE user_id = ? AND title_id = ? AND lang = ?`, userID, titleID, lang); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE poster_choices SET updated_at = updated_at WHERE account_id = ? AND title_id = ? AND lang = ?`, accountID, titleID, lang); err != nil {
 		return "", err
 	}
 	var previous string
-	err = tx.QueryRowContext(ctx, `SELECT poster_path FROM poster_choices WHERE user_id = ? AND title_id = ? AND lang = ?`, userID, titleID, lang).Scan(&previous)
+	err = tx.QueryRowContext(ctx, `SELECT poster_path FROM poster_choices WHERE account_id = ? AND title_id = ? AND lang = ?`, accountID, titleID, lang).Scan(&previous)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
@@ -57,12 +57,12 @@ func (s *Store) changePosterChoice(ctx context.Context, userID, titleID int64, l
 // ApplyPosterChoices puts the user's own posters into the titles' Texts (and
 // sets PosterChoices). It is the one place where choices take effect, and only
 // for titles that are in the user's library. Titles must have Texts loaded.
-func (s *Store) ApplyPosterChoices(ctx context.Context, userID int64, titles []Title) error {
+func (s *Store) ApplyPosterChoices(ctx context.Context, accountID int64, titles []Title) error {
 	if len(titles) == 0 {
 		return nil
 	}
 	idx := make(map[int64]int, len(titles))
-	args := []any{userID}
+	args := []any{accountID}
 	marks := make([]string, 0, len(titles))
 	for i, t := range titles {
 		if t.ID == 0 {
@@ -78,8 +78,8 @@ func (s *Store) ApplyPosterChoices(ctx context.Context, userID int64, titles []T
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT c.title_id, c.lang, c.poster_path
 		FROM poster_choices c
-		JOIN library_entries e ON e.user_id = c.user_id AND e.title_id = c.title_id
-		WHERE c.user_id = ? AND c.title_id IN (`+strings.Join(marks, ",")+`)`, args...)
+		JOIN library_entries e ON e.account_id = c.account_id AND e.title_id = c.title_id
+		WHERE c.account_id = ? AND c.title_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
 		return err
 	}

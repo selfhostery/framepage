@@ -13,5 +13,5 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
 }
 
-// ErrRegistrationClosed: RegisterUser found sign-up closed.
+// ErrRegistrationClosed: RegisterAccount found sign-up closed.
 var ErrRegistrationClosed = errors.New("store: registration is closed")

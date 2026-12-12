@@ -5,7 +5,7 @@ import io.github.selfhostery.framepage.data.api.MovieList
 import io.github.selfhostery.framepage.data.api.MovieLibraryItem
 import io.github.selfhostery.framepage.data.api.LibraryEntry
 import io.github.selfhostery.framepage.data.api.SeriesList
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.testing.FakeFramepage
 import io.github.selfhostery.framepage.testing.TestApp
 import io.github.selfhostery.framepage.testing.awaitUntil
@@ -51,7 +51,7 @@ class HomeAndLibraryTypesUnitTest {
         anna.libraryTypes = types
         runBlocking {
             c.session.setServer(fake.url)
-            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, anna.name, anna.role, types), anna.email)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), Account(anna.id, anna.email, anna.name, anna.role, types), anna.email)
         }
         return anna
     }
@@ -100,8 +100,8 @@ class HomeAndLibraryTypesUnitTest {
         assertEquals(listOf("Oppenheimer"), vm.state.value.movies!!.list!!.items.map { it.title })
 
         fake.accounts[0].libraryTypes = listOf("movie", "series")
-        val user = c.session.state.value.user!!
-        runBlocking { c.session.updateUser(user.copy(libraryTypes = listOf("movie", "series"))) }
+        val account = c.session.state.value.account!!
+        runBlocking { c.session.updateAccount(account.copy(libraryTypes = listOf("movie", "series"))) }
         awaitUntil { vm.state.value.series?.list != null }
         assertEquals(listOf("Severance", "Dark"), vm.state.value.series!!.list!!.items.map { it.title })
     }
@@ -124,11 +124,11 @@ class HomeAndLibraryTypesUnitTest {
         vm.toggle("series", false)
         // The session ends and someone else signs in on this phone while the save is on its way.
         val bob = fake.addAccount("bob@example.com")
-        runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), User(bob.id, bob.email, bob.name, bob.role), bob.email) }
+        runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), Account(bob.id, bob.email, bob.name, bob.role), bob.email) }
         awaitUntil { !vm.state.value.saving }
-        val user = c.session.state.value.user!!
-        assertEquals("bob@example.com", user.email)
-        assertEquals(listOf("movie", "series"), user.libraryTypes)
+        val account = c.session.state.value.account!!
+        assertEquals("bob@example.com", account.email)
+        assertEquals(listOf("movie", "series"), account.libraryTypes)
     }
 
     @Test
@@ -136,8 +136,8 @@ class HomeAndLibraryTypesUnitTest {
         val anna = signIn()
         val vm = ShellViewModel(c.api, c.network, c.prefs, c.session)
         anna.libraryTypes = listOf("series")
-        vm.refreshUser()
-        awaitUntil { c.session.state.value.user!!.libraryTypes == listOf("series") }
+        vm.refreshAccount()
+        awaitUntil { c.session.state.value.account!!.libraryTypes == listOf("series") }
     }
 
     @Test
@@ -149,8 +149,8 @@ class HomeAndLibraryTypesUnitTest {
         vm.setQuery("ar")
         awaitUntil { vm.state.value.catalog?.any { it.title == "Dark" } == true }
         anna.libraryTypes = listOf("movie")
-        val user = c.session.state.value.user!!
-        runBlocking { c.session.updateUser(user.copy(libraryTypes = listOf("movie"))) }
+        val account = c.session.state.value.account!!
+        runBlocking { c.session.updateAccount(account.copy(libraryTypes = listOf("movie"))) }
         // The search is of the catalog: series can still be chosen and found.
         vm.setType("series")
         assertEquals("series", vm.state.value.type)

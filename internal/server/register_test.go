@@ -33,9 +33,9 @@ func setRegistration(t *testing.T, c *client, open bool) {
 	expectStatus(t, c.do(t, http.MethodPut, "/api/admin/registration", map[string]bool{"open": open}), http.StatusOK)
 }
 
-// registerUser signs up a regular user (registration must be open) and
+// registerAccount signs up a regular user (registration must be open) and
 // returns a client signed in as them.
-func (e *testEnv) registerUser(t *testing.T, email, password string) *client {
+func (e *testEnv) registerAccount(t *testing.T, email, password string) *client {
 	t.Helper()
 	c := e.newClient()
 	expectStatus(t, c.do(t, http.MethodPost, "/api/register", map[string]string{
@@ -58,7 +58,7 @@ func TestRegistrationClosedByDefault(t *testing.T) {
 	if visitor.cookie(sessionCookie) != nil {
 		t.Fatal("a refused sign-up must not sign anyone in")
 	}
-	if _, err := env.store.UserByEmail(context.Background(), annaEmail); err == nil {
+	if _, err := env.store.AccountByEmail(context.Background(), annaEmail); err == nil {
 		t.Fatal("a refused sign-up must not create an account")
 	}
 }
@@ -75,7 +75,7 @@ func TestAdminOpensAndClosesRegistration(t *testing.T) {
 
 	resp := visitor.do(t, http.MethodPost, "/api/register", map[string]string{"email": "  Anna@Example.COM ", "password": annaPassword})
 	expectStatus(t, resp, http.StatusCreated)
-	var u userBody
+	var u accountBody
 	decode(t, resp, &u)
 	if u.Email != annaEmail || u.DisplayName != "" || u.Role != "user" || u.ID == 0 {
 		t.Fatalf("registered user = %+v", u)
@@ -85,7 +85,7 @@ func TestAdminOpensAndClosesRegistration(t *testing.T) {
 	}
 	me := visitor.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, me, http.StatusOK)
-	var meBody userBody
+	var meBody accountBody
 	decode(t, me, &meBody)
 	if meBody != u {
 		t.Fatalf("me = %+v, want %+v", meBody, u)
@@ -109,16 +109,16 @@ func TestOnlyAdminControlsRegistration(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	user := env.registerUser(t, annaEmail, annaPassword)
+	account := env.registerAccount(t, annaEmail, annaPassword)
 
 	closeIt := map[string]bool{"open": false}
-	expectError(t, user.do(t, http.MethodPut, "/api/admin/registration", closeIt), http.StatusForbidden, "forbidden")
+	expectError(t, account.do(t, http.MethodPut, "/api/admin/registration", closeIt), http.StatusForbidden, "forbidden")
 	expectError(t, env.newClient().do(t, http.MethodPut, "/api/admin/registration", closeIt), http.StatusUnauthorized, "unauthenticated")
 	if !registrationOpen(t, admin) {
 		t.Fatal("refused requests must not change registration")
 	}
 	// Anyone may read the status.
-	if !registrationOpen(t, env.newClient()) || !registrationOpen(t, user) {
+	if !registrationOpen(t, env.newClient()) || !registrationOpen(t, account) {
 		t.Fatal("the status is public")
 	}
 }
@@ -142,7 +142,7 @@ func TestRegisterEmailTaken(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	env.registerUser(t, annaEmail, annaPassword)
+	env.registerAccount(t, annaEmail, annaPassword)
 
 	for _, email := range []string{annaEmail, "ANNA@example.com", " Anna@Example.com ", adminEmail} {
 		visitor := env.newClient()
@@ -186,14 +186,14 @@ func TestRegisterValidation(t *testing.T) {
 		})
 	}
 	// Nothing was created by the failed attempts.
-	if _, err := env.store.UserByEmail(context.Background(), annaEmail); err == nil {
+	if _, err := env.store.AccountByEmail(context.Background(), annaEmail); err == nil {
 		t.Fatal("failed sign-ups must not create an account")
 	}
 }
 
 // Nobody can make themselves an administrator by sending extra fields, and
 // a registered user is a regular user everywhere.
-func TestRegisteredUserIsNotAdmin(t *testing.T) {
+func TestRegisteredAccountIsNotAdmin(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
@@ -201,15 +201,15 @@ func TestRegisteredUserIsNotAdmin(t *testing.T) {
 		fmt.Sprintf(`{"email":"mallory@example.com","password":%q,"role":"admin"}`, newPassword())),
 		http.StatusBadRequest, "bad_request")
 
-	user := env.registerUser(t, annaEmail, annaPassword)
-	resp := user.do(t, http.MethodGet, "/api/me", nil)
-	var u userBody
+	account := env.registerAccount(t, annaEmail, annaPassword)
+	resp := account.do(t, http.MethodGet, "/api/me", nil)
+	var u accountBody
 	decode(t, resp, &u)
 	if u.Role != "user" {
 		t.Fatalf("role = %q", u.Role)
 	}
 	// Setup stays closed for registered users too.
-	expectError(t, user.do(t, http.MethodPost, "/api/setup",
+	expectError(t, account.do(t, http.MethodPost, "/api/setup",
 		map[string]string{"email": "anna2@example.com", "password": annaPassword}), http.StatusConflict, "already_set_up")
 }
 
@@ -217,14 +217,14 @@ func TestRegisteredUserCanSignInAgain(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	first := env.registerUser(t, annaEmail, annaPassword)
+	first := env.registerAccount(t, annaEmail, annaPassword)
 	expectStatus(t, first.do(t, http.MethodPost, "/api/auth/logout", nil), http.StatusNoContent)
 
 	again := env.newClient()
 	expectError(t, again.login(t, annaEmail, newPassword()), http.StatusUnauthorized, "invalid_credentials")
 	resp := again.login(t, "ANNA@example.com", annaPassword)
 	expectStatus(t, resp, http.StatusOK)
-	var u userBody
+	var u accountBody
 	decode(t, resp, &u)
 	if u.Email != annaEmail || u.Role != "user" {
 		t.Fatalf("user = %+v", u)
@@ -250,7 +250,7 @@ func TestRegisterCrossSiteRefused(t *testing.T) {
 func TestAdminRoleChecksDatabaseEveryRequest(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	if _, err := env.db.ExecContext(context.Background(), `UPDATE users SET role = 'user'`); err != nil {
+	if _, err := env.db.ExecContext(context.Background(), `UPDATE accounts SET role = 'user'`); err != nil {
 		t.Fatal(err)
 	}
 	expectError(t, admin.do(t, http.MethodPut, "/api/admin/registration", map[string]bool{"open": true}),

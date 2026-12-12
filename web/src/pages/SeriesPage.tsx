@@ -5,7 +5,7 @@ import { ApiError } from '../api/client'
 import { useSeries, type Series } from '../api/series'
 import { MovieHeroFrame } from '../components/MovieHero'
 import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../components/SeriesBits'
-import { hasLibraryType, useUser } from '../api/auth'
+import { hasLibraryType, useAccount } from '../api/auth'
 import { TypeOffMine } from '../components/TypeOffAdd'
 import { SeriesBar, SeriesMine } from '../components/SeriesMine'
 import { PlayerOverlay } from '../components/VideoBits'
@@ -45,7 +45,7 @@ function SeriesLayout({ series: s }: { series: Series }) {
   const player = useVideoPlayer()
   const playTrailer = () => s.trailer && player.play(s.trailer)
   // Series turned off (Settings → Library): the page as usual; Mine only offers to add, turning series on.
-  const typeOn = hasLibraryType(useUser(), 'series')
+  const typeOn = hasLibraryType(useAccount(), 'series')
   const mine = typeOn ? <SeriesMine series={s} /> : <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} />
   const facts = <SeriesFacts series={s} />
   const main = (

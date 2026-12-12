@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
-import { useUpdateMe, useUser, withLibraryType, type LibraryType } from '../api/auth'
+import { useUpdateMe, useAccount, withLibraryType, type LibraryType } from '../api/auth'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
 import { errorMessage } from '../lib/errors'
@@ -13,8 +13,8 @@ import { errorMessage } from '../lib/errors'
  */
 export function TypeOffPage({ type }: { type: LibraryType }) {
   const { t } = useTranslation()
-  const user = useUser()
-  const turnOn = useUpdateMe(user)
+  const account = useAccount()
+  const turnOn = useUpdateMe(account)
   const movies = type === 'movie'
   return (
     <section aria-labelledby="type-off" className="flex max-w-2xl flex-col gap-4">
@@ -24,7 +24,7 @@ export function TypeOffPage({ type }: { type: LibraryType }) {
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">
         <p className="max-w-prose text-muted">{t(movies ? 'libraryTypes.offTextMovies' : 'libraryTypes.offTextSeries')}</p>
         <FormError>{turnOn.error ? errorMessage(t, turnOn.error) : null}</FormError>
-        <Button type="button" disabled={turnOn.isPending} onClick={() => turnOn.save({ libraryTypes: withLibraryType(user, type) })} className="gap-2">
+        <Button type="button" disabled={turnOn.isPending} onClick={() => turnOn.save({ libraryTypes: withLibraryType(account, type) })} className="gap-2">
           <Plus aria-hidden="true" strokeWidth={2} className="size-4.5" />
           {t(movies ? 'libraryTypes.offActionMovies' : 'libraryTypes.offActionSeries')}
         </Button>

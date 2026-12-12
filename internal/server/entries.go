@@ -44,7 +44,7 @@ func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bo
 // libraryTypeOr422 refuses a change to the library of a title whose type the user
 // has turned off (Settings → Library): 422 with `type: not_allowed`. What is
 // already in the library stays as it is; reading it is not refused.
-func libraryTypeOr422(w http.ResponseWriter, u store.User, publicID string) bool {
+func libraryTypeOr422(w http.ResponseWriter, u store.Account, publicID string) bool {
 	k, _, ok := publicid.Parse(publicID)
 	if ok && (k.Type == store.TitleTypeMovie || k.Type == store.TitleTypeSeries) && !u.HasLibraryType(k.Type) {
 		writeValidation(w, problems{"type": problemNotAllowed})
@@ -126,7 +126,7 @@ func (s *server) writeLibraryEntryError(w http.ResponseWriter, r *http.Request, 
 // rating: null clears it; a missing field leaves it as it is. A planned movie
 // has no rating: moving to planning clears it, rating one is 422 not_allowed.
 func (s *server) handleUpdateLibraryEntry(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	if !libraryTypeOr422(w, u, r.PathValue("id")) {
 		return
 	}
@@ -180,7 +180,7 @@ func (s *server) handleUpdateLibraryEntry(w http.ResponseWriter, r *http.Request
 // DELETE /api/library/{id} → 200 with the removed entry (keep it for "Undo").
 // The movie stays in the shared catalog.
 func (s *server) handleRemoveLibraryEntry(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	if !libraryTypeOr422(w, u, r.PathValue("id")) {
 		return
 	}
@@ -200,7 +200,7 @@ func (s *server) handleRemoveLibraryEntry(w http.ResponseWriter, r *http.Request
 // Inserts the whole entry; used to undo a removal (keeps the original addedAt).
 // Never replaces: an existing entry is 409 already_in_library and stays as it is.
 func (s *server) handleRestoreLibraryEntry(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	if !libraryTypeOr422(w, u, r.PathValue("id")) {
 		return
 	}
@@ -234,7 +234,7 @@ func (s *server) handleRestoreLibraryEntry(w http.ResponseWriter, r *http.Reques
 		writeValidation(w, p)
 		return
 	}
-	e := store.LibraryEntry{UserID: u.ID, TitleID: titleID, Status: req.Status, Rating: ratingHalves(req.Rating)}
+	e := store.LibraryEntry{AccountID: u.ID, TitleID: titleID, Status: req.Status, Rating: ratingHalves(req.Rating)}
 	if req.AddedAt != nil && !req.AddedAt.After(s.Now()) {
 		e.AddedAt = req.AddedAt.UTC()
 	}

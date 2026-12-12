@@ -56,11 +56,11 @@ func TestRefreshInterval(t *testing.T) {
 func TestTheImportSetsTheNextRefresh(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	m, err := e.svc.Movie(ctx, e.user.ID, pid(157336)) // 2014: monthly
+	m, err := e.svc.Movie(ctx, e.account.ID, pid(157336)) // 2014: monthly
 	if err != nil || !m.Title.RefreshDueAt.Equal(e.now.Add(catalog.RefreshMonthly)) {
 		t.Fatalf("movie: %v %v", m.Title.RefreshDueAt, err)
 	}
-	s, err := e.svc.Series(ctx, e.user.ID, seriesPid(95396)) // returning, last episode in 2025: weekly
+	s, err := e.svc.Series(ctx, e.account.ID, seriesPid(95396)) // returning, last episode in 2025: weekly
 	if err != nil || !s.Title.RefreshDueAt.Equal(e.now.Add(catalog.RefreshWeekly)) {
 		t.Fatalf("series: %v %v", s.Title.RefreshDueAt, err)
 	}
@@ -209,7 +209,7 @@ func TestARefreshMissingAPartKeepsTheTitleDue(t *testing.T) {
 
 	// Lupin's videos in French fail (the fake's TMDB is down for them): the
 	// first open shows it, a refresh keeps it due.
-	if _, err := e.svc.Series(ctx, e.user.ID, seriesPid(61)); err != nil {
+	if _, err := e.svc.Series(ctx, e.account.ID, seriesPid(61)); err != nil {
 		t.Fatalf("first open: %v", err)
 	}
 	if _, err := e.svc.RefreshNow(ctx, seriesPid(61)); !errors.Is(err, tmdb.ErrUnavailable) {
@@ -285,7 +285,7 @@ func TestOpeningAnOverdueTitleMovesItFirst(t *testing.T) {
 	var asked []int
 	e.svc.TMDB = recordingTMDB{TMDB: e.svc.TMDB, mu: &sync.Mutex{}, ids: &asked}
 	oldTitles(t, e, store.TitleTypeMovie, 157336, 27205, 129) // due in this order
-	p, err := e.svc.Movie(ctx, e.user.ID, pid(129))
+	p, err := e.svc.Movie(ctx, e.account.ID, pid(129))
 	if err != nil || p.Title.OriginalTitle != "Old" || len(asked) != 0 {
 		t.Fatalf("open: %q %v, asked %v", p.Title.OriginalTitle, err, asked)
 	}
@@ -295,7 +295,7 @@ func TestOpeningAnOverdueTitleMovesItFirst(t *testing.T) {
 	}
 	// A title that is not due is not moved: opening it changes nothing.
 	asked = asked[:0]
-	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, pid(129)); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.RefreshRound(ctx, 0, quietLog())
@@ -318,7 +318,7 @@ func TestATitleOpenedDuringThePauseIsNext(t *testing.T) {
 		e.svc.RefreshRound(ctx, 500*time.Millisecond, quietLog())
 	}()
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(asked) > 0 })
-	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, pid(129)); err != nil {
 		t.Fatal(err)
 	}
 	<-done
@@ -336,7 +336,7 @@ func TestATitleMovedFirstKeepsItsPlaceWhenTheRoundStops(t *testing.T) {
 	var asked []int
 	e.svc.TMDB = recordingTMDB{TMDB: e.svc.TMDB, mu: &mu, ids: &asked}
 	oldTitles(t, e, store.TitleTypeMovie, 157336, 129)
-	if _, err := e.svc.Movie(ctx, e.user.ID, pid(129)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, pid(129)); err != nil {
 		t.Fatal(err)
 	}
 	e.setKey(t, tmdbfake.BusyAPIKey, "api_key")

@@ -223,11 +223,11 @@ export const ACCOUNT_KEYS = [
   'focusSeries',
   'focusTokens',
   'focusRemove',
-  // users.spec.ts: the administrator resets the password of one, blocks another and deletes a third.
-  'usersList',
-  'usersReset',
-  'usersDelete',
-  'usersBlock',
+  // accounts.spec.ts: the administrator resets the password of one, blocks another and deletes a third.
+  'accountsList',
+  'accountsReset',
+  'accountsDelete',
+  'accountsBlock',
   // footer.spec.ts: a regular user sees the footer too.
   'footerUser',
   // media-servers.spec.ts: connects the fake Plex; the others only see answers the test makes up.

@@ -63,7 +63,7 @@ import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.MovieLibraryItem
 import io.github.selfhostery.framepage.data.api.SeriesLibraryItem
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.Logo
@@ -89,7 +89,7 @@ fun HomeScreen(vm: HomeViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
-    val user = session.user ?: return
+    val account = session.account ?: return
     val serverName = session.server?.let(ServerAddress::display).orEmpty()
     val locale = LocalConfiguration.current.locales[0]
     LaunchedEffect(locale) { vm.languageMaybeChanged() }
@@ -100,10 +100,10 @@ fun HomeScreen(vm: HomeViewModel) {
         when {
             failure != null -> ErrorState(failure, serverName, onRetry = vm::retry)
             state.newUser -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
-                Welcome(user, state.plexLinked == false)
+                Welcome(account, state.plexLinked == false)
             }
             state.nothingStarted -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
-                NothingStarted(user)
+                NothingStarted(account)
             }
             else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                 ContinueWatching(state, vm)
@@ -271,12 +271,12 @@ private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, o
 
 /** A new user's Home: what Framepage is for and the first steps; connecting Plex only while none is connected. */
 @Composable
-private fun Welcome(user: User, offerPlex: Boolean) {
+private fun Welcome(account: Account, offerPlex: Boolean) {
     val shell = LocalShell.current
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val only = user.onlyType
+    val only = account.onlyType
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -346,10 +346,10 @@ private fun Step(n: Int, title: String, text: String, action: @Composable () -> 
 
 /** A library, but nothing Watching: a short note and the way to the library pages of the types in the user's library. */
 @Composable
-private fun NothingStarted(user: User) {
+private fun NothingStarted(account: Account) {
     val shell = LocalShell.current
-    val movies = user.holds("movie")
-    val series = user.holds("series")
+    val movies = account.holds("movie")
+    val series = account.holds("series")
     MessageState(
         icon = Icons.Outlined.PlayCircle,
         title = stringResource(R.string.home_continue_watching),

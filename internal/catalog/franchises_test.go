@@ -30,7 +30,7 @@ func partIDs(parts []catalog.FranchisePartView) []string {
 func TestImportStoresTheFranchise(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	in, err := e.svc.Movie(ctx, e.user.ID, pid(27205))
+	in, err := e.svc.Movie(ctx, e.account.ID, pid(27205))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,20 +57,20 @@ func TestImportStoresTheFranchise(t *testing.T) {
 		t.Fatalf("ru: %+v", ru)
 	}
 
-	alone, err := e.svc.Movie(ctx, e.user.ID, pid(129))
+	alone, err := e.svc.Movie(ctx, e.account.ID, pid(129))
 	if err != nil || alone.FranchiseIn("en") != nil {
 		t.Fatalf("a movie without a collection: %+v %v", alone.FranchiseIn("en"), err)
 	}
 
 	// The page of a franchise never calls TMDB and counts the user's movies.
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(27205), store.StatusCompleted); err != nil {
+	if _, _, _, err := e.svc.Add(ctx, e.account.ID, pid(27205), store.StatusCompleted); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, pid(157336), store.StatusPlanning); err != nil {
+	if _, _, _, err := e.svc.Add(ctx, e.account.ID, pid(157336), store.StatusPlanning); err != nil {
 		t.Fatal(err)
 	}
 	before := tmdbfake.Requests.Load()
-	page, err := e.svc.Franchise(ctx, e.user.ID, franchisePid(), "ru")
+	page, err := e.svc.Franchise(ctx, e.account.ID, franchisePid(), "ru")
 	if err != nil || tmdbfake.Requests.Load() != before {
 		t.Fatalf("%v, %d requests", err, tmdbfake.Requests.Load()-before)
 	}
@@ -83,13 +83,13 @@ func TestImportStoresTheFranchise(t *testing.T) {
 func TestFranchiseIsNotFoundForWhatIsNotOne(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	if _, err := e.svc.Movie(ctx, e.user.ID, pid(27205)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, pid(27205)); err != nil {
 		t.Fatal(err)
 	}
 	other := publicid.MustFor(publicid.TMDBCollection, 1) // a collection nobody imported
 	for _, id := range []string{"", "nothing", pid(27205), publicid.MustFor(publicid.TMDBPerson, tmdbfake.CollectionID), other} {
 		before := tmdbfake.Requests.Load()
-		if _, err := e.svc.Franchise(ctx, e.user.ID, id, "en"); !errors.Is(err, catalog.ErrNotFound) {
+		if _, err := e.svc.Franchise(ctx, e.account.ID, id, "en"); !errors.Is(err, catalog.ErrNotFound) {
 			t.Errorf("Franchise(%q) = %v, want ErrNotFound", id, err)
 		}
 		if tmdbfake.Requests.Load() != before {
@@ -115,7 +115,7 @@ func TestAFailedCollectionDoesNotFailTheImport(t *testing.T) {
 	e := newEnv(t, true)
 	real := e.svc.TMDB
 	e.svc.TMDB = failingCollections{TMDB: real, err: tmdb.ErrUnavailable}
-	p, err := e.svc.Movie(ctx, e.user.ID, pid(27205))
+	p, err := e.svc.Movie(ctx, e.account.ID, pid(27205))
 	if err != nil || p.FranchiseIn("en") != nil {
 		t.Fatalf("import: %v, franchise %+v", err, p.FranchiseIn("en"))
 	}
@@ -123,7 +123,7 @@ func TestAFailedCollectionDoesNotFailTheImport(t *testing.T) {
 	if _, err := e.svc.RefreshNow(ctx, pid(27205)); err != nil {
 		t.Fatal(err)
 	}
-	again, err := e.svc.Movie(ctx, e.user.ID, pid(27205))
+	again, err := e.svc.Movie(ctx, e.account.ID, pid(27205))
 	if err != nil || again.FranchiseIn("en") == nil || len(again.FranchiseIn("en").Parts) != 5 {
 		t.Fatalf("after the refresh: %+v %v", again.FranchiseIn("en"), err)
 	}

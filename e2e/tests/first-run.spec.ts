@@ -7,7 +7,7 @@ import { fillAccountForm } from './fixtures'
 // real one has its administrator by now (and it can only be created once).
 test.use({ storageState: SIGNED_OUT })
 
-const user = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' }, libraryTypes: ['movie', 'series'], libraryTypesChosen: false }
+const account = { id: 1, email: 'admin@example.com', displayName: '', role: 'admin', preferences: { locale: null, theme: 'system' }, libraryTypes: ['movie', 'series'], libraryTypesChosen: false }
 
 /**
  * The server says "needs setup" (until `state.created` is set, as a real one
@@ -133,7 +133,7 @@ test('creating the administrator signs you in, asks what the library will hold a
     (route, request) => {
       body = request.postDataJSON()
       state.created = true
-      return route.fulfill({ status: 201, json: user })
+      return route.fulfill({ status: 201, json: account })
     },
     state,
   )
@@ -147,7 +147,7 @@ test('creating the administrator signs you in, asks what the library will hold a
   await page.route('**/api/me', (route) => {
     if (route.request().method() !== 'PATCH') return route.fallback()
     answer = route.request().postDataJSON()
-    return route.fulfill({ json: { ...user, libraryTypesChosen: true } })
+    return route.fulfill({ json: { ...account, libraryTypesChosen: true } })
   })
   await expect(page.getByRole('heading', { name: 'What will your library hold?' })).toBeVisible()
   await page.getByRole('button', { name: 'Continue' }).click()

@@ -649,7 +649,7 @@ fun AddedOn(entry: LibraryEntry, locale: Locale) {
 @Composable
 fun libraryHoldsType(type: String): Boolean {
     val session by LocalAppContainer.current.session.state.collectAsStateWithLifecycle()
-    return session.user?.holds(type) != false
+    return session.account?.holds(type) != false
 }
 
 /**

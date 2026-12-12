@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { isPublicId, useMovie, type Movie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { FranchiseStrip } from '../components/FranchiseStrip'
-import { hasLibraryType, useUser } from '../api/auth'
+import { hasLibraryType, useAccount } from '../api/auth'
 import { MineCard } from '../components/MineCard'
 import { TypeOffMine } from '../components/TypeOffAdd'
 import { MovieCredits } from '../components/MovieCredits'
@@ -54,7 +54,7 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
   const playTrailer = () => m.trailer && player.play(m.trailer)
   const ratings = <RatingsCard movie={m} />
   // Movies turned off (Settings → Library): the page as usual; Mine only offers to add, turning movies on.
-  const typeOn = hasLibraryType(useUser(), 'movie')
+  const typeOn = hasLibraryType(useAccount(), 'movie')
   const mine = typeOn ? <MineCard movie={m} /> : <TypeOffMine title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} />
   const facts = hasFacts(m) ? <MovieFacts movie={m} /> : null
   const main = (

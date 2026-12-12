@@ -30,7 +30,7 @@ func (s *server) writePosterError(w http.ResponseWriter, r *http.Request, err er
 // "defaultPath", "currentPath", "imageBaseUrl"}. Asks TMDB, so the web UI
 // calls it only when the picker opens.
 func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	titleID, ok := s.titleIDParam(w, r)
 	if !ok {
 		return
@@ -62,7 +62,7 @@ func (s *server) handlePosters(w http.ResponseWriter, r *http.Request) {
 // write replaced (null: the default was shown), read in the same transaction.
 // No TMDB call.
 func (s *server) handleSetPoster(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	if !libraryTypeOr422(w, u, r.PathValue("id")) {
 		return
 	}

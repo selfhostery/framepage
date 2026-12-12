@@ -90,7 +90,7 @@ class HomeViewModel(
         load()
         // After signing in again, and when the library types change (Settings, the website), Home is loaded anew.
         viewModelScope.launch {
-            session.state.map { it.generation to it.user?.libraryTypes }.distinctUntilChanged().drop(1).collect { load() }
+            session.state.map { it.generation to it.account?.libraryTypes }.distinctUntilChanged().drop(1).collect { load() }
         }
         viewModelScope.launch { libraryChanges.changes.collect { load(quiet = true) } }
     }
@@ -122,25 +122,25 @@ class HomeViewModel(
     /** [quiet]: what is shown stays as it is while it loads, and a failure keeps it. */
     private fun load(quiet: Boolean = false) {
         val server = api.api() ?: return
-        val user = session.state.value.user ?: return
+        val account = session.state.value.account ?: return
         val lang = language.current()
         loadedLanguage = lang
         moviesJob?.cancel()
         seriesJob?.cancel()
         _state.update { s ->
             s.copy(
-                movies = if (!user.holds("movie")) null else s.movies?.takeIf { quiet } ?: HomeBlock(),
-                series = if (!user.holds("series")) null else s.series?.takeIf { quiet } ?: HomeBlock(),
+                movies = if (!account.holds("movie")) null else s.movies?.takeIf { quiet } ?: HomeBlock(),
+                series = if (!account.holds("series")) null else s.series?.takeIf { quiet } ?: HomeBlock(),
             )
         }
-        moviesJob = if (user.holds("movie")) {
+        moviesJob = if (account.holds("movie")) {
             loadBlock(server, { s -> s.movies }, { s, b -> s.copy(movies = b) }) {
                 server.movies(status = "watching", category = "all", onServer = "any", sort = "activity", lang = lang)
             }
         } else {
             null
         }
-        seriesJob = if (user.holds("series")) {
+        seriesJob = if (account.holds("series")) {
             loadBlock(server, { s -> s.series }, { s, b -> s.copy(series = b) }) {
                 server.seriesList(status = "watching", category = "all", onServer = "any", sort = "activity", lang = lang)
             }

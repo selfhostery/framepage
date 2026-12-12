@@ -372,7 +372,7 @@ func (s *Store) EpisodesByID(ctx context.Context, ids []int64) ([]Episode, error
 
 // WatchedOf returns, for the given series, the user's watched episodes and
 // when they were marked: series → episode id → time.
-func (s *Store) WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error) {
+func (s *Store) WatchedOf(ctx context.Context, accountID int64, titleIDs []int64) (map[int64]map[int64]time.Time, error) {
 	out := map[int64]map[int64]time.Time{}
 	if len(titleIDs) == 0 {
 		return out, nil
@@ -380,7 +380,7 @@ func (s *Store) WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (
 	args, marks := idArgs(titleIDs)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT e.title_id, w.episode_id, w.watched_at FROM episode_watches w JOIN episodes e ON e.id = w.episode_id
-		WHERE w.user_id = ? AND e.title_id IN (`+marks+`)`, append([]any{userID}, args...)...)
+		WHERE w.account_id = ? AND e.title_id IN (`+marks+`)`, append([]any{accountID}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("watched: %w", err)
 	}
@@ -405,7 +405,7 @@ func (s *Store) WatchedOf(ctx context.Context, userID int64, titleIDs []int64) (
 
 // SetWatched marks the episodes as watched by the user (an episode already
 // marked keeps its time) or removes the marks, in one transaction.
-func (s *Store) SetWatched(ctx context.Context, userID int64, episodeIDs []int64, watched bool, now time.Time) error {
+func (s *Store) SetWatched(ctx context.Context, accountID int64, episodeIDs []int64, watched bool, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -413,10 +413,10 @@ func (s *Store) SetWatched(ctx context.Context, userID int64, episodeIDs []int64
 	defer tx.Rollback()
 	for _, id := range episodeIDs {
 		if watched {
-			_, err = tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at) VALUES (?, ?, ?)
-				ON CONFLICT (user_id, episode_id) DO NOTHING`, userID, id, formatTime(now))
+			_, err = tx.ExecContext(ctx, `INSERT INTO episode_watches (account_id, episode_id, watched_at) VALUES (?, ?, ?)
+				ON CONFLICT (account_id, episode_id) DO NOTHING`, accountID, id, formatTime(now))
 		} else {
-			_, err = tx.ExecContext(ctx, `DELETE FROM episode_watches WHERE user_id = ? AND episode_id = ?`, userID, id)
+			_, err = tx.ExecContext(ctx, `DELETE FROM episode_watches WHERE account_id = ? AND episode_id = ?`, accountID, id)
 		}
 		if err != nil {
 			return fmt.Errorf("set watched: %w", err)
@@ -445,7 +445,7 @@ func idArgs(ids []int64) ([]any, string) {
 // only offers it to the user (docs/tv-series.md).
 //
 // An episode already marked keeps its time.
-func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeIDs []int64, now time.Time) (LibraryEntry, error) {
+func (s *Store) MarkWatched(ctx context.Context, accountID, titleID int64, episodeIDs []int64, now time.Time) (LibraryEntry, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return LibraryEntry{}, err
@@ -454,21 +454,21 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 	// The writes come first, so the transaction holds the write lock before it
 	// reads the entry (see upsertTitle).
 	for _, id := range episodeIDs {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at) VALUES (?, ?, ?)
-			ON CONFLICT (user_id, episode_id) DO NOTHING`, userID, id, formatTime(now)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (account_id, episode_id, watched_at) VALUES (?, ?, ?)
+			ON CONFLICT (account_id, episode_id) DO NOTHING`, accountID, id, formatTime(now)); err != nil {
 			return LibraryEntry{}, fmt.Errorf("mark watched: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO library_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, titleID, StatusWatching, formatTime(now), formatTime(now)); err != nil {
+		INSERT INTO library_entries (account_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (account_id, title_id) DO NOTHING`, accountID, titleID, StatusWatching, formatTime(now), formatTime(now)); err != nil {
 		return LibraryEntry{}, fmt.Errorf("add watching: %w", err)
 	}
-	if err := forgetRemoval(ctx, tx, userID, titleID); err != nil {
+	if err := forgetRemoval(ctx, tx, accountID, titleID); err != nil {
 		return LibraryEntry{}, err
 	}
 	var status string
-	if err := tx.QueryRowContext(ctx, `SELECT status FROM library_entries WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&status); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM library_entries WHERE account_id = ? AND title_id = ?`, accountID, titleID).Scan(&status); err != nil {
 		return LibraryEntry{}, err
 	}
 	next := status
@@ -476,14 +476,14 @@ func (s *Store) MarkWatched(ctx context.Context, userID, titleID int64, episodeI
 		next = StatusWatching
 	}
 	if next != status {
-		if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET status = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
-			next, formatTime(now), userID, titleID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET status = ?, updated_at = ? WHERE account_id = ? AND title_id = ?`,
+			next, formatTime(now), accountID, titleID); err != nil {
 			return LibraryEntry{}, fmt.Errorf("update status: %w", err)
 		}
 	}
 	// The entry as this transaction left it: read before the commit, so a
 	// removal right after can't turn saved marks into an error.
-	e, err := scanLibraryEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.user_id = ? AND e.title_id = ?`, userID, titleID))
+	e, err := scanLibraryEntry(tx.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM library_entries e WHERE e.account_id = ? AND e.title_id = ?`, accountID, titleID))
 	if err != nil {
 		return LibraryEntry{}, err
 	}

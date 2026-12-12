@@ -1,15 +1,15 @@
 import { DropdownMenu } from 'radix-ui'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { shownName, useLogout, type User } from '../api/auth'
+import { shownName, useLogout, type Account } from '../api/auth'
 import { errorMessage } from '../lib/errors'
 
 const item = 'block w-full cursor-default rounded-lg px-2.5 py-2 text-left text-sm outline-none data-[disabled]:opacity-60 data-[highlighted]:bg-raised data-[highlighted]:ring-2 data-[highlighted]:ring-focus data-[highlighted]:ring-inset'
 
 /** Up to two initials of the display name; the first letter of the e-mail without one. */
-function initials(user: User): string {
-  const words = user.displayName?.split(/\s+/).filter(Boolean) ?? []
-  const letters = words.length ? words.slice(0, 2).map((w) => [...w][0]) : [[...user.email][0]]
+function initials(account: Account): string {
+  const words = account.displayName?.split(/\s+/).filter(Boolean) ?? []
+  const letters = words.length ? words.slice(0, 2).map((w) => [...w][0]) : [[...account.email][0]]
   return letters.join('').toUpperCase()
 }
 
@@ -18,10 +18,10 @@ function initials(user: User): string {
  * name beside it from 1024 px) that opens a menu with who is signed in,
  * Settings and Sign out.
  */
-export function UserMenu({ user }: { user: User }) {
+export function UserMenu({ account }: { account: Account }) {
   const { t } = useTranslation()
   const logout = useLogout()
-  const name = shownName(user)
+  const name = shownName(account)
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
@@ -30,7 +30,7 @@ export function UserMenu({ user }: { user: User }) {
       >
         <span className="grid size-11 place-items-center">
           <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-raised text-sm font-bold text-text">
-            {initials(user)}
+            {initials(account)}
           </span>
         </span>
         <span className="hidden max-w-40 truncate min-[1024px]:block">{name}</span>
@@ -44,8 +44,8 @@ export function UserMenu({ user }: { user: User }) {
         >
           <div className="border-b border-line px-2.5 pt-1.5 pb-2.5 text-sm">
             <div className="truncate font-bold">{name}</div>
-            {user.displayName && <div className="truncate text-xs text-muted">{user.email}</div>}
-            <div className="text-xs text-muted">{t(`role.${user.role}`)}</div>
+            {account.displayName && <div className="truncate text-xs text-muted">{account.email}</div>}
+            <div className="text-xs text-muted">{t(`role.${account.role}`)}</div>
           </div>
           <DropdownMenu.Item asChild className={`${item} mt-1`}>
             <Link to="/settings">{t('menu.settings')}</Link>

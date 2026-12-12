@@ -92,7 +92,7 @@ func toFranchiseJSON(v catalog.FranchiseView) franchiseJSON {
 // database only and never imports: a franchise is in the catalog because one
 // of its movies was imported.
 func (s *server) handleFranchise(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	v, err := s.movies.Franchise(r.Context(), u.ID, r.PathValue("id"), langOf(r))
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):

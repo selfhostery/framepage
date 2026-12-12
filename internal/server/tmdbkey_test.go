@@ -219,7 +219,7 @@ func TestTMDBKeyAdministratorsOnly(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	user := env.registerUser(t, annaEmail, annaPassword)
+	account := env.registerAccount(t, annaEmail, annaPassword)
 	guest := env.newClient()
 	expectStatus(t, putTMDBKey(admin, t, tmdbfake.ValidToken), http.StatusOK)
 	raw := rawTMDBSetting(t, env)
@@ -230,7 +230,7 @@ func TestTMDBKeyAdministratorsOnly(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"user", user, http.StatusForbidden, "forbidden"},
+		{"user", account, http.StatusForbidden, "forbidden"},
 		{"guest", guest, http.StatusUnauthorized, "unauthenticated"},
 	} {
 		expectError(t, c.client.do(t, http.MethodGet, "/api/admin/tmdb", nil), c.status, c.code)
@@ -310,10 +310,10 @@ func TestSetupStatusVersionOnlyForSignedIn(t *testing.T) {
 
 	admin := env.setupAdmin(t)
 	expectStatus(t, admin.do(t, http.MethodPut, "/api/admin/registration", map[string]bool{"open": true}), http.StatusOK)
-	user := env.registerUser(t, "reader@example.com", goodPassword)
+	account := env.registerAccount(t, "reader@example.com", goodPassword)
 	expectStatus(t, putTMDBKey(admin, t, tmdbfake.ValidAPIKey), http.StatusOK)
 	k := tmdbfake.ValidAPIKey
-	for name, c := range map[string]*client{"admin": admin, "user": user, "visitor": visitor} {
+	for name, c := range map[string]*client{"admin": admin, "user": account, "visitor": visitor} {
 		b, raw := setupStatus(t, c)
 		signedIn := name != "visitor"
 		if b.NeedsSetup || signedIn != (b.Version != nil) || (signedIn && *b.Version != version.Version) {

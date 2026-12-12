@@ -23,7 +23,7 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   // A personal poster is part of the library entry: not while movies are turned off.
   const id = m.entry && me && hasLibraryType(me, 'movie') ? m.id : undefined
   const set = useSetPoster(id)
-  const userId = me?.id ?? 0
+  const accountId = me?.id ?? 0
   const [viewer, setViewer] = useState(false)
   const [picker, setPicker] = useState(false)
   // Read in the save's continuation, which outlives the render it started in.
@@ -47,11 +47,11 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
   // it is saved in its own movie's scope. A failure is shown in a new toast that keeps "Undo",
   // so it can be tried again. It restores the language the choice was made in, whatever the
   // interface language is by then.
-  const undo = (id: string, lang: Language, path: string | null, user: number) => {
-    savePoster({ id, lang, path, userId: user }).catch((err: unknown) => {
+  const undo = (id: string, lang: Language, path: string | null, account: number) => {
+    savePoster({ id, lang, path, accountId: account }).catch((err: unknown) => {
       toast.show(t('poster.undoFailed', { reason: errorMessage(t, err) }), {
         label: t('toast.undo'),
-        onClick: () => undo(id, lang, path, user),
+        onClick: () => undo(id, lang, path, account),
       })
     })
   }
@@ -63,11 +63,11 @@ export function HeroPoster({ movie: m }: { movie: Movie }) {
     // and the toast must appear anyway. Undo restores what the server says this save replaced;
     // the picker's "current" can be stale while an earlier save is still queued.
     set
-      .mutateAsync({ id, lang, path: next, userId })
+      .mutateAsync({ id, lang, path: next, accountId })
       .then(({ previous }) => {
         toast.show(next === null ? t('poster.changedToDefault') : t('poster.changed'), {
           label: t('toast.undo'),
-          onClick: () => undo(id, lang, previous, userId),
+          onClick: () => undo(id, lang, previous, accountId),
         })
         if (here.current) {
           setPicker(false)

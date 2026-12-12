@@ -83,7 +83,7 @@ func (s *server) handleSetTMDBKey(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.Logger.Info("tmdb key saved", "format", format, "by_user_id", u.ID)
 	writeJSON(w, http.StatusOK, toTMDBKeyJSON(stored, true))
 }
@@ -95,7 +95,7 @@ func (s *server) handleDeleteTMDBKey(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.Logger.Info("tmdb key deleted", "by_user_id", u.ID)
 	w.WriteHeader(http.StatusNoContent)
 }

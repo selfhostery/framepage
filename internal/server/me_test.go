@@ -11,28 +11,28 @@ func patchMe(t *testing.T, c *client, body any) *http.Response {
 	return c.do(t, http.MethodPatch, "/api/me", body)
 }
 
-func getMe(t *testing.T, c *client) userBody {
+func getMe(t *testing.T, c *client) accountBody {
 	t.Helper()
 	resp := c.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, resp, http.StatusOK)
-	var u userBody
+	var u accountBody
 	decode(t, resp, &u)
 	return u
 }
 
-func TestNewUserPreferencesDefaults(t *testing.T) {
+func TestNewAccountPreferencesDefaults(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	user := env.registerUser(t, annaEmail, annaPassword)
-	for name, c := range map[string]*client{"admin": admin, "user": user} {
+	account := env.registerAccount(t, annaEmail, annaPassword)
+	for name, c := range map[string]*client{"admin": admin, "user": account} {
 		u := getMe(t, c)
 		if u.Preferences.Locale != nil || u.Preferences.Theme != "system" {
 			t.Fatalf("%s: preferences = %+v, want locale null and theme system", name, u.Preferences)
 		}
 	}
 	// Sign-in returns them too.
-	var u userBody
+	var u accountBody
 	decode(t, env.newClient().login(t, adminEmail, adminPassword), &u)
 	if u.Preferences.Locale != nil || u.Preferences.Theme != "system" {
 		t.Fatalf("login: preferences = %+v", u.Preferences)
@@ -43,7 +43,7 @@ func TestUpdateMeEachField(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
 
-	var u userBody
+	var u accountBody
 	resp := patchMe(t, c, map[string]string{"displayName": "Victor"})
 	expectStatus(t, resp, http.StatusOK)
 	decode(t, resp, &u)
@@ -75,11 +75,11 @@ func TestUpdateMeChangesOnlyGivenFields(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	user := env.registerUser(t, annaEmail, annaPassword)
+	account := env.registerAccount(t, annaEmail, annaPassword)
 
-	expectStatus(t, patchMe(t, user, map[string]string{"displayName": "Anna", "locale": "en", "theme": "light"}), http.StatusOK)
-	expectStatus(t, patchMe(t, user, map[string]string{"theme": "dark"}), http.StatusOK)
-	got := getMe(t, user)
+	expectStatus(t, patchMe(t, account, map[string]string{"displayName": "Anna", "locale": "en", "theme": "light"}), http.StatusOK)
+	expectStatus(t, patchMe(t, account, map[string]string{"theme": "dark"}), http.StatusOK)
+	got := getMe(t, account)
 	if got.DisplayName != "Anna" || got.Preferences.Locale != "en" || got.Preferences.Theme != "dark" {
 		t.Fatalf("user = %+v", got)
 	}
@@ -92,7 +92,7 @@ func TestUpdateMeDisplayName(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
 
-	var u userBody
+	var u accountBody
 	resp := patchMe(t, c, map[string]string{"displayName": "  Victor  "})
 	expectStatus(t, resp, http.StatusOK)
 	decode(t, resp, &u)
@@ -225,7 +225,7 @@ func TestPreferencesFollowTheAccount(t *testing.T) {
 			t.Fatalf("%s: %+v", name, u)
 		}
 	}
-	var u userBody
+	var u accountBody
 	decode(t, env.newClient().login(t, adminEmail, adminPassword), &u)
 	if u.Preferences.Locale != "ru" || u.Preferences.Theme != "dark" {
 		t.Fatalf("login answer: %+v", u.Preferences)

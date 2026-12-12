@@ -50,7 +50,7 @@ import io.github.selfhostery.framepage.ui.common.failureText
 fun libraryTypesViewModel(): LibraryTypesViewModel {
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
-    return viewModel(key = "library-types-${session.server}-${session.user?.id}") {
+    return viewModel(key = "library-types-${session.server}-${session.account?.id}") {
         LibraryTypesViewModel(container.api, container.session, container.network)
     }
 }

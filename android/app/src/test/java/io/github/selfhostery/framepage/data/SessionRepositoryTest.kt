@@ -1,7 +1,7 @@
 package io.github.selfhostery.framepage.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.data.session.TokenCipher
 import io.github.selfhostery.framepage.testing.FakeCipher
@@ -25,7 +25,7 @@ class SessionRepositoryTest {
     private val dir: File = Files.createTempDirectory("session-test").toFile()
     private val file = File(dir, "session.preferences_pb")
     private val server = "https://framepage.example.com/".toHttpUrl()
-    private val user = User(2, "anna@example.com", "Anna", "user")
+    private val account = Account(2, "anna@example.com", "Anna", "user")
 
     @After
     fun tearDown() {
@@ -46,12 +46,12 @@ class SessionRepositoryTest {
 
     @Test
     fun theSessionSurvivesARestart() {
-        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com") }
+        run { it.setServer(server); it.signedIn(server, "the-key", account, "anna@example.com") }
         run { repo ->
             val s = repo.state.value
             assertEquals(server, s.server)
             assertEquals("the-key", s.token)
-            assertEquals(user, s.user)
+            assertEquals(account, s.account)
             assertEquals("anna@example.com", s.email)
             assertFalse(s.expired)
         }
@@ -60,7 +60,7 @@ class SessionRepositoryTest {
 
     @Test
     fun aKeyThatCantBeOpenedMeansSignedOut() {
-        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com") }
+        run { it.setServer(server); it.signedIn(server, "the-key", account, "anna@example.com") }
         val broken = object : TokenCipher {
             override fun encrypt(plain: String) = plain
             override fun decrypt(sealed: String): String? = null
@@ -73,10 +73,10 @@ class SessionRepositoryTest {
 
     @Test
     fun signingOutKeepsTheServerAndTheEmail() {
-        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com"); it.signOut() }
+        run { it.setServer(server); it.signedIn(server, "the-key", account, "anna@example.com"); it.signOut() }
         run { repo ->
             assertNull(repo.state.value.token)
-            assertNull(repo.state.value.user)
+            assertNull(repo.state.value.account)
             assertEquals(server, repo.state.value.server)
             assertEquals("anna@example.com", repo.state.value.email)
         }
@@ -84,7 +84,7 @@ class SessionRepositoryTest {
 
     @Test
     fun anotherServerForgetsTheSession() {
-        run { it.setServer(server); it.signedIn(server, "the-key", user, "anna@example.com") }
+        run { it.setServer(server); it.signedIn(server, "the-key", account, "anna@example.com") }
         run { it.setServer("https://other.example.com/".toHttpUrl()) }
         run { repo ->
             assertNull(repo.state.value.token)
@@ -99,7 +99,7 @@ class SessionRepositoryTest {
         run { repo ->
             repo.setServer(server)
             repo.setServer(other)
-            assertFalse(repo.signedIn(server, "the-key", user, "anna@example.com"))
+            assertFalse(repo.signedIn(server, "the-key", account, "anna@example.com"))
             assertNull(repo.state.value.token)
             assertEquals(other, repo.state.value.server)
         }
@@ -110,8 +110,8 @@ class SessionRepositoryTest {
     fun onlyTheCurrentKeyCanExpire() {
         run { repo ->
             repo.setServer(server)
-            repo.signedIn(server, "old-key", user, "anna@example.com")
-            repo.signedIn(server, "new-key", user, "anna@example.com")
+            repo.signedIn(server, "old-key", account, "anna@example.com")
+            repo.signedIn(server, "new-key", account, "anna@example.com")
             repo.markExpired("old-key")
             assertFalse(repo.state.value.expired)
             repo.markExpired("new-key")

@@ -38,7 +38,7 @@ func (s *server) mcpHandler() http.Handler {
 		Stateless: true, JSONResponse: true, DisableLocalhostProtection: true,
 	})
 	verify := func(r *http.Request, token string) (*auth.TokenInfo, error) {
-		u, t, err := s.userByAccessToken(r.Context(), token)
+		u, t, err := s.accountByAccessToken(r.Context(), token)
 		if errors.Is(err, store.ErrBlocked) {
 			if f, ok := r.Context().Value(blockedKey{}).(*bool); ok {
 				*f = true // challengeWriter says why
@@ -57,7 +57,7 @@ func (s *server) mcpHandler() http.Handler {
 		}
 		return &auth.TokenInfo{
 			UserID: strconv.FormatInt(u.ID, 10), Scopes: t.Scopes, Expiration: exp,
-			Extra: map[string]any{"user": u},
+			Extra: map[string]any{"account": u},
 		}, nil
 	}
 	bearer := auth.RequireBearerToken(func(ctx context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
@@ -72,7 +72,7 @@ func (s *server) mcpServerFor(r *http.Request) *mcp.Server {
 	if info == nil {
 		return nil
 	}
-	u, _ := info.Extra["user"].(store.User)
+	u, _ := info.Extra["account"].(store.Account)
 	scheme := "http"
 	if isHTTPS(r) {
 		scheme = "https"

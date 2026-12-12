@@ -50,14 +50,14 @@ func TestMigrationRenamesMediaServerTerms(t *testing.T) {
 	if n := count(`SELECT count(*) FROM media_server_items WHERE server_id = 3`); n != 2 {
 		t.Fatalf("items: %d", n)
 	}
-	if n := count(`SELECT count(*) FROM media_server_item_states WHERE account_id = 5`); n != 2 {
+	if n := count(`SELECT count(*) FROM media_server_item_states WHERE media_server_account_id = 5`); n != 2 {
 		t.Fatalf("states: %d", n)
 	}
 	if n := count(`SELECT count(*) FROM sqlite_master WHERE name IN ('media_accounts', 'media_items', 'media_item_states')`); n != 0 {
 		t.Fatalf("old tables left: %d", n)
 	}
 	if n := count(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN (
-		'media_server_accounts_external', 'media_server_accounts_user',
+		'media_server_accounts_external', 'media_server_accounts_account',
 		'media_server_items_library', 'media_server_items_show', 'media_server_items_to_match', 'media_server_items_tmdb',
 		'media_server_item_states_item', 'media_server_item_states_to_check', 'media_server_item_states_events')`); n != 9 {
 		t.Fatalf("indexes: %d", n)
@@ -80,7 +80,7 @@ func TestMigrationRenamesMediaServerTerms(t *testing.T) {
 	if n := count(`SELECT count(*) FROM media_server_access`) + count(`SELECT count(*) FROM media_library_access`); n != 0 {
 		t.Fatalf("access rows after disconnecting: %d", n)
 	}
-	if n := count(`SELECT count(*) FROM media_servers WHERE id = 3 AND owner_account_id IS NULL`); n != 1 {
+	if n := count(`SELECT count(*) FROM media_servers WHERE id = 3 AND owner_media_server_account_id IS NULL`); n != 1 {
 		t.Fatalf("server owner after disconnecting: %d", n)
 	}
 }

@@ -12,10 +12,10 @@ data class Health(val status: String? = null)
 data class DeviceCredentials(val email: String, val password: String, val deviceName: String)
 
 @Serializable
-data class DeviceSession(val token: String, val expiresAt: String, val user: User)
+data class DeviceSession(val token: String, val expiresAt: String, val account: Account)
 
 @Serializable
-data class User(
+data class Account(
     val id: Long,
     val email: String,
     val displayName: String,

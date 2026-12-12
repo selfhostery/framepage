@@ -51,7 +51,7 @@ func putCategories(t *testing.T, c *client, id string, categories []string, want
 
 // The automatic rule at import: genres and the original language decide.
 func TestImportedTitlesGetTheirCategories(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	for _, c := range []struct {
 		tmdbID string
 		want   []string
@@ -62,7 +62,7 @@ func TestImportedTitlesGetTheirCategories(t *testing.T) {
 		{"515042", []string{"documentary"}},            // Free Solo
 		{"8885", []string{"animation", "documentary"}}, // Waltz with Bashir
 	} {
-		m := preview(t, user, c.tmdbID, "ru")
+		m := preview(t, account, c.tmdbID, "ru")
 		if !slices.Equal(m.Categories, c.want) || m.CategoriesManual {
 			t.Errorf("%s: %v (manual %v), want %v", c.tmdbID, m.Categories, m.CategoriesManual, c.want)
 		}
@@ -75,7 +75,7 @@ func TestImportedTitlesGetTheirCategories(t *testing.T) {
 		{456, []string{"animation"}},     // The Simpsons
 		{1429, []string{"anime"}},        // Attack on Titan
 	} {
-		s := getSeries(t, user, seriesPid(c.tmdbID), "en")
+		s := getSeries(t, account, seriesPid(c.tmdbID), "en")
 		if !slices.Equal(s.Categories, c.want) || s.CategoriesManual {
 			t.Errorf("series %d: %v (manual %v), want %v", c.tmdbID, s.Categories, s.CategoriesManual, c.want)
 		}
@@ -83,15 +83,15 @@ func TestImportedTitlesGetTheirCategories(t *testing.T) {
 }
 
 func TestLibraryFiltersByCategory(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	for _, id := range []int{27205, 129, 812, 8885, 515042} {
 		env.advance(time.Minute)
-		addToLibrary(t, user, id, "planning", http.StatusCreated)
+		addToLibrary(t, account, id, "planning", http.StatusCreated)
 	}
-	e := addToLibrary(t, user, 8885, "planning", http.StatusOK)
-	patchEntry(t, user, e.ID, map[string]any{"status": "completed"}, http.StatusOK)
+	e := addToLibrary(t, account, 8885, "planning", http.StatusOK)
+	patchEntry(t, account, e.ID, map[string]any{"status": "completed"}, http.StatusOK)
 
-	all := categoriesList(t, user, "")
+	all := categoriesList(t, account, "")
 	wantCategoryCounts := map[string]int{"all": 5, "live_action": 1, "animation": 2, "anime": 1, "documentary": 2}
 	if !mapsEqual(all.CategoryCounts, wantCategoryCounts) || all.Counts["all"] != 5 || all.Counts["planning"] != 4 {
 		t.Fatalf("no filter: counts %v, categories %v", all.Counts, all.CategoryCounts)
@@ -101,7 +101,7 @@ func TestLibraryFiltersByCategory(t *testing.T) {
 	}
 
 	// Waltz with Bashir is animation and documentary: it is in both.
-	anim := categoriesList(t, user, "category=animation")
+	anim := categoriesList(t, account, "category=animation")
 	if !slices.Equal(anim.titles(), []string{"Waltz with Bashir", "Aladdin"}) {
 		t.Fatalf("animation: %v", anim.titles())
 	}
@@ -109,36 +109,36 @@ func TestLibraryFiltersByCategory(t *testing.T) {
 	if anim.Counts["all"] != 2 || anim.Counts["completed"] != 1 || anim.Counts["planning"] != 1 || !mapsEqual(anim.CategoryCounts, wantCategoryCounts) {
 		t.Fatalf("animation counts: %v %v", anim.Counts, anim.CategoryCounts)
 	}
-	doc := categoriesList(t, user, "category=documentary&status=completed")
+	doc := categoriesList(t, account, "category=documentary&status=completed")
 	if !slices.Equal(doc.titles(), []string{"Waltz with Bashir"}) || doc.Counts["all"] != 2 {
 		t.Fatalf("documentary and completed: %v %v", doc.titles(), doc.Counts)
 	}
-	if b := categoriesList(t, user, "category=all"); len(b.Items) != 5 {
+	if b := categoriesList(t, account, "category=all"); len(b.Items) != 5 {
 		t.Fatalf("category=all: %v", b.titles())
 	}
 
 	// A series library has its own categories.
-	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(1429), "status": "planning"})
+	resp := account.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(1429), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
-	series := categoriesList(t, user, "type=series&category=anime")
+	series := categoriesList(t, account, "type=series&category=anime")
 	if len(series.Items) != 1 || !slices.Equal(series.Items[0].Categories, []string{"anime"}) || series.CategoryCounts["all"] != 1 {
 		t.Fatalf("series: %+v %v", series.Items, series.CategoryCounts)
 	}
-	if b := categoriesList(t, user, "type=series&category=animation"); len(b.Items) != 0 || b.Counts["all"] != 0 || b.CategoryCounts["all"] != 1 {
+	if b := categoriesList(t, account, "type=series&category=animation"); len(b.Items) != 0 || b.Counts["all"] != 0 || b.CategoryCounts["all"] != 1 {
 		t.Fatalf("an empty category is not an empty library: %+v", b)
 	}
 
 	for _, q := range []string{"category=cartoon", "category=Anime", "category=performance"} {
-		expectError(t, user.do(t, http.MethodGet, "/api/library?"+q, nil), http.StatusUnprocessableEntity, "validation_failed")
+		expectError(t, account.do(t, http.MethodGet, "/api/library?"+q, nil), http.StatusUnprocessableEntity, "validation_failed")
 	}
 }
 
 func TestAdminCatalogFiltersByCategory(t *testing.T) {
-	_, admin, user := movieEnv(t)
+	_, admin, account := movieEnv(t)
 	for _, id := range []string{"27205", "129", "8885"} {
-		preview(t, user, id, "en")
+		preview(t, account, id, "en")
 	}
-	getSeries(t, user, seriesPid(456), "en")
+	getSeries(t, account, seriesPid(456), "en")
 
 	var b struct {
 		Total int `json:"total"`
@@ -166,18 +166,18 @@ func TestAdminCatalogFiltersByCategory(t *testing.T) {
 }
 
 func TestAdminSetsCategoriesByHand(t *testing.T) {
-	_, admin, user := movieEnv(t)
-	preview(t, user, "27205", "en") // Inception: live action by the rule
+	_, admin, account := movieEnv(t)
+	preview(t, account, "27205", "en") // Inception: live action by the rule
 	id := pidOf(27205)
 
 	got := putCategories(t, admin, id, []string{"animation", "live_action"}, http.StatusOK)
 	if !slices.Equal(got.Categories, []string{"live_action", "animation"}) || !got.CategoriesManual {
 		t.Fatalf("set: %+v", got)
 	}
-	if m := preview(t, user, "27205", "en"); !slices.Equal(m.Categories, []string{"live_action", "animation"}) || !m.CategoriesManual {
+	if m := preview(t, account, "27205", "en"); !slices.Equal(m.Categories, []string{"live_action", "animation"}) || !m.CategoriesManual {
 		t.Fatalf("the movie shows them: %v %v", m.Categories, m.CategoriesManual)
 	}
-	if b := categoriesList(t, user, ""); len(b.Items) != 0 {
+	if b := categoriesList(t, account, ""); len(b.Items) != 0 {
 		t.Fatalf("setting categories adds nothing to a library: %v", b.titles())
 	}
 
@@ -191,26 +191,26 @@ func TestAdminSetsCategoriesByHand(t *testing.T) {
 	}
 
 	// A series too.
-	getSeries(t, user, seriesPid(456), "en")
+	getSeries(t, account, seriesPid(456), "en")
 	if got := putCategories(t, admin, seriesPid(456), []string{"animation", "anime"}, http.StatusOK); !slices.Equal(got.Categories, []string{"animation", "anime"}) {
 		t.Fatalf("series: %+v", got)
 	}
-	if s := getSeries(t, user, seriesPid(456), "en"); !slices.Equal(s.Categories, []string{"animation", "anime"}) || !s.CategoriesManual {
+	if s := getSeries(t, account, seriesPid(456), "en"); !slices.Equal(s.Categories, []string{"animation", "anime"}) || !s.CategoriesManual {
 		t.Fatalf("the series shows them: %v %v", s.Categories, s.CategoriesManual)
 	}
 }
 
 func TestSettingCategoriesIsChecked(t *testing.T) {
-	env, admin, user := movieEnv(t)
-	preview(t, user, "27205", "en")
+	env, admin, account := movieEnv(t)
+	preview(t, account, "27205", "en")
 	id := pidOf(27205)
 	path := "/api/admin/catalog/" + id + "/categories"
 
 	// Administrators only, signed in.
-	expectError(t, user.do(t, http.MethodPut, path, map[string]any{"categories": []string{"anime"}}), http.StatusForbidden, "forbidden")
-	expectError(t, user.do(t, http.MethodDelete, path, nil), http.StatusForbidden, "forbidden")
+	expectError(t, account.do(t, http.MethodPut, path, map[string]any{"categories": []string{"anime"}}), http.StatusForbidden, "forbidden")
+	expectError(t, account.do(t, http.MethodDelete, path, nil), http.StatusForbidden, "forbidden")
 	expectError(t, env.newClient().do(t, http.MethodPut, path, map[string]any{"categories": []string{"anime"}}), http.StatusUnauthorized, "unauthenticated")
-	if m := preview(t, user, "27205", "en"); !slices.Equal(m.Categories, []string{"live_action"}) || m.CategoriesManual {
+	if m := preview(t, account, "27205", "en"); !slices.Equal(m.Categories, []string{"live_action"}) || m.CategoriesManual {
 		t.Fatalf("a user changed nothing: %v", m.Categories)
 	}
 

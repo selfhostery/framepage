@@ -38,7 +38,7 @@ func (e *testEnv) viewCount(t *testing.T, email, key string) int {
 	var n int
 	if err := e.db.QueryRow(`SELECT COALESCE(SUM(st.view_count), 0) FROM media_server_item_states st
 		JOIN media_server_items i ON i.id = st.item_id JOIN media_servers sv ON sv.id = i.server_id
-		JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 		WHERE u.email = ? AND sv.machine_id = ? AND i.external_key = ?`, email, plexfake.HomeMachineID, key).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
@@ -159,8 +159,8 @@ func TestPlexDailyCheckOnceADayPerAccountAndNotForTheBlocked(t *testing.T) {
 		t.Fatalf("checks after a day: %d", n)
 	}
 
-	// A blocked user's account is skipped, and checked once unblocked.
-	if _, err := env.db.Exec(`UPDATE users SET blocked_at = ? WHERE email = 'anna@example.com'`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	// A blocked account's media server account is skipped, and checked once unblocked.
+	if _, err := env.db.Exec(`UPDATE accounts SET blocked_at = ? WHERE email = 'anna@example.com'`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
 	env.advance(DailyCheck)
@@ -168,7 +168,7 @@ func TestPlexDailyCheckOnceADayPerAccountAndNotForTheBlocked(t *testing.T) {
 	if n := fulls(); n != 1 {
 		t.Fatalf("checks while blocked: %d", n)
 	}
-	if _, err := env.db.Exec(`UPDATE users SET blocked_at = NULL`); err != nil {
+	if _, err := env.db.Exec(`UPDATE accounts SET blocked_at = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	env.poll(t)
@@ -216,7 +216,7 @@ func bellProblems(t *testing.T, c *client) []string {
 func (e *testEnv) notificationRows(t *testing.T, email, kind string) int {
 	t.Helper()
 	var n int
-	if err := e.db.QueryRow(`SELECT COUNT(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? AND n.kind = ?`,
+	if err := e.db.QueryRow(`SELECT COUNT(*) FROM notifications n JOIN accounts u ON u.id = n.account_id WHERE u.email = ? AND n.kind = ?`,
 		email, kind).Scan(&n); err != nil {
 		t.Fatal(err)
 	}

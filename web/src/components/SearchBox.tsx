@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { hasLibraryType, type User } from '../api/auth'
+import { hasLibraryType, type Account } from '../api/auth'
 import { useAddToLibrary, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID } from '../lib/search'
@@ -24,7 +24,7 @@ import { Search } from 'lucide-react'
  * turned off has no "+ Add" here, its page asks first. People don't see where a title comes from;
  * opening one's page puts it in the catalog. A result opens its page (a click or Enter). Without a TMDB key only the catalog is searched (the administrator is told).
  */
-export function SearchBox({ user }: { user: User }) {
+export function SearchBox({ account }: { account: Account }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const [q, setQ] = useState('')
@@ -177,7 +177,7 @@ export function SearchBox({ user }: { user: User }) {
           />
           <div id="search-results" role="listbox" aria-label={t('search.results')}>
             {rows.map((m, i) => (
-              <ResultRow key={m.id} movie={m} typeOn={hasLibraryType(user, m.type)} active={i === activeIndex} id={`search-row-${i}`} onOpen={(e) => {
+              <ResultRow key={m.id} movie={m} typeOn={hasLibraryType(account, m.type)} active={i === activeIndex} id={`search-row-${i}`} onOpen={(e) => {
                   // Ctrl/⌘/Shift-click opens a new tab or window: the list stays.
                   if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
                   setOpen(false)
@@ -191,7 +191,7 @@ export function SearchBox({ user }: { user: User }) {
             ) : rows.length === 0 ? (
               <Note>{t('search.nothing')}</Note>
             ) : null}
-            {noKey && user.role === 'admin' && !searching && (
+            {noKey && account.role === 'admin' && !searching && (
               <Note>
                 {t('search.noKeyAdmin')}{' '}
                 <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">

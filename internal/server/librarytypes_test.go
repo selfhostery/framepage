@@ -42,7 +42,7 @@ func TestLibraryTypesChoice(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	anna := env.registerUser(t, annaEmail, annaPassword)
+	anna := env.registerAccount(t, annaEmail, annaPassword)
 	for name, c := range map[string]*client{"admin": admin, "user": anna} {
 		b := libraryTypesOf(t, c.do(t, http.MethodGet, "/api/me", nil))
 		if !slices.Equal(b.LibraryTypes, []string{"movie", "series"}) || b.LibraryTypesChosen {
@@ -98,15 +98,15 @@ func TestLibraryTypesChoice(t *testing.T) {
 // administrator's catalog shows everything; turned on again, the library is
 // there as it was.
 func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
-	_, admin, user := movieEnv(t)
-	getSeries(t, user, seriesPid(95396), "en")
-	addToLibrary(t, user, 157336, "watching", http.StatusCreated)
-	expectStatus(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(95396), "status": "watching"}), http.StatusCreated)
+	_, admin, account := movieEnv(t)
+	getSeries(t, account, seriesPid(95396), "en")
+	addToLibrary(t, account, 157336, "watching", http.StatusCreated)
+	expectStatus(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(95396), "status": "watching"}), http.StatusCreated)
 
 	type hit struct{ ID, Type string }
 	search := func(path string) []hit {
 		t.Helper()
-		resp := user.do(t, http.MethodGet, path, nil)
+		resp := account.do(t, http.MethodGet, path, nil)
 		expectStatus(t, resp, http.StatusOK)
 		var out struct{ Results []hit }
 		decode(t, resp, &out)
@@ -114,14 +114,14 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 	}
 	libraryLen := func(typ string) int {
 		t.Helper()
-		resp := user.do(t, http.MethodGet, "/api/library?type="+typ, nil)
+		resp := account.do(t, http.MethodGet, "/api/library?type="+typ, nil)
 		expectStatus(t, resp, http.StatusOK)
 		var out struct{ Items []hit }
 		decode(t, resp, &out)
 		return len(out.Items)
 	}
 
-	setLibraryTypes(t, user, "movie")
+	setLibraryTypes(t, account, "movie")
 	for _, path := range []string{"/api/search?q=severance", "/api/search?q=severance&type=series"} {
 		if got := search(path); len(got) != 1 || got[0].Type != "series" {
 			t.Fatalf("%s, series off: %+v", path, got)
@@ -133,7 +133,7 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/api/library?type=series", "/api/me/media/suggestions?type=series"} {
-		if e := expectValidation(t, user.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
+		if e := expectValidation(t, account.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
 			t.Fatalf("%s: %+v", path, e)
 		}
 	}
@@ -141,13 +141,13 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 		t.Fatalf("movies: %d", n)
 	}
 
-	setLibraryTypes(t, user, "series")
+	setLibraryTypes(t, account, "series")
 	if got := search("/api/search?q=interstellar&type=movie"); len(got) == 0 || got[0].Type != "movie" {
 		t.Fatalf("catalog, movies off: %+v", got)
 	}
 	// Without type the library is of movies: turned off too.
 	for _, path := range []string{"/api/library", "/api/library?type=movie"} {
-		if e := expectValidation(t, user.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
+		if e := expectValidation(t, account.do(t, http.MethodGet, path, nil)); e["type"] != "not_allowed" {
 			t.Fatalf("%s: %+v", path, e)
 		}
 	}
@@ -159,7 +159,7 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 	}
 
 	// On again: the library as it was.
-	setLibraryTypes(t, user, "movie", "series")
+	setLibraryTypes(t, account, "movie", "series")
 	if n, m := libraryLen("movie"), libraryLen("series"); n != 1 || m != 1 {
 		t.Fatalf("back on: movies %d, series %d", n, m)
 	}
@@ -169,14 +169,14 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 // of it, but nothing of the library changes for it: adding, the status and the
 // rating, removing and restoring, the poster, ticks. On again, it all works.
 func TestLibraryTypesRefuseLibraryChanges(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	sev := seriesPid(95396)
-	getSeries(t, user, sev, "en")
-	getSeries(t, user, seriesPid(456), "en")
-	expectStatus(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": sev, "status": "watching"}), http.StatusCreated)
-	addToLibrary(t, user, 157336, "watching", http.StatusCreated)
+	getSeries(t, account, sev, "en")
+	getSeries(t, account, seriesPid(456), "en")
+	expectStatus(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": sev, "status": "watching"}), http.StatusCreated)
+	addToLibrary(t, account, 157336, "watching", http.StatusCreated)
 
-	setLibraryTypes(t, user, "movie")
+	setLibraryTypes(t, account, "movie")
 	refused := []struct {
 		method, path string
 		body         any
@@ -193,12 +193,12 @@ func TestLibraryTypesRefuseLibraryChanges(t *testing.T) {
 		{http.MethodPost, "/api/series/" + sev + "/watched-up-to", map[string]any{"season": 1, "episode": 2}},
 	}
 	for _, c := range refused {
-		if e := expectValidation(t, user.do(t, c.method, c.path, c.body)); e["type"] != "not_allowed" {
+		if e := expectValidation(t, account.do(t, c.method, c.path, c.body)); e["type"] != "not_allowed" {
 			t.Fatalf("%s %s: %+v", c.method, c.path, e)
 		}
 	}
 	// The page still opens, with the entry as it was.
-	resp := user.do(t, http.MethodGet, "/api/series/"+sev, nil)
+	resp := account.do(t, http.MethodGet, "/api/series/"+sev, nil)
 	expectStatus(t, resp, http.StatusOK)
 	var page struct {
 		Entry *struct{ Status string } `json:"entry"`
@@ -208,29 +208,29 @@ func TestLibraryTypesRefuseLibraryChanges(t *testing.T) {
 		t.Fatalf("the series page: %+v", page.Entry)
 	}
 	// Movies are on: their library changes as before.
-	expectStatus(t, user.do(t, http.MethodPatch, "/api/library/"+pidOf(157336), map[string]any{"rating": 9}), http.StatusOK)
+	expectStatus(t, account.do(t, http.MethodPatch, "/api/library/"+pidOf(157336), map[string]any{"rating": 9}), http.StatusOK)
 
-	setLibraryTypes(t, user, "movie", "series")
-	expectStatus(t, user.do(t, http.MethodPatch, "/api/library/"+sev, map[string]any{"rating": 8}), http.StatusOK)
-	expectStatus(t, user.do(t, http.MethodPut, "/api/series/"+sev+"/seasons/1/episodes/1/watched", nil), http.StatusOK)
-	expectStatus(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(456), "status": "planning"}), http.StatusCreated)
+	setLibraryTypes(t, account, "movie", "series")
+	expectStatus(t, account.do(t, http.MethodPatch, "/api/library/"+sev, map[string]any{"rating": 8}), http.StatusOK)
+	expectStatus(t, account.do(t, http.MethodPut, "/api/series/"+sev+"/seasons/1/episodes/1/watched", nil), http.StatusOK)
+	expectStatus(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(456), "status": "planning"}), http.StatusCreated)
 }
 
 // Plex's suggestions of a type the user turned off are not listed, counted
 // or answered, and the bell doesn't count them; they wait for the type to
 // come back.
 func TestLibraryTypesFilterSuggestions(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	ctx := context.Background()
-	getSeries(t, user, seriesPid(95396), "en")
-	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
-	me := getMe(t, user)
+	getSeries(t, account, seriesPid(95396), "en")
+	expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
+	me := getMe(t, account)
 	for _, pid := range []string{pidOf(157336), seriesPid(95396)} {
 		title, err := env.store.TitleByPublicID(ctx, pid)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := env.store.SaveSuggestion(ctx, store.SuggestionWrite{UserID: me.ID, TitleID: title.ID, Kind: store.SuggestLibrary,
+		if _, err := env.store.SaveSuggestion(ctx, store.SuggestionWrite{AccountID: me.ID, TitleID: title.ID, Kind: store.SuggestLibrary,
 			Proposal: &store.Suggestion{Status: "watching"}, EventAt: env.now().Add(-time.Hour), Create: true}, env.now()); err != nil {
 			t.Fatal(err)
 		}
@@ -248,11 +248,11 @@ func TestLibraryTypesFilterSuggestions(t *testing.T) {
 	}
 	read := func() (page, int) {
 		t.Helper()
-		resp := user.do(t, http.MethodGet, "/api/me/media/suggestions", nil)
+		resp := account.do(t, http.MethodGet, "/api/me/media/suggestions", nil)
 		expectStatus(t, resp, http.StatusOK)
 		var p page
 		decode(t, resp, &p)
-		resp = user.do(t, http.MethodGet, "/api/me/notifications", nil)
+		resp = account.do(t, http.MethodGet, "/api/me/notifications", nil)
 		expectStatus(t, resp, http.StatusOK)
 		var bell struct {
 			Count int `json:"count"`
@@ -271,13 +271,13 @@ func TestLibraryTypesFilterSuggestions(t *testing.T) {
 		}
 	}
 
-	setLibraryTypes(t, user, "movie")
+	setLibraryTypes(t, account, "movie")
 	p, count := read()
 	if p.Total != 1 || len(p.Items) != 1 || p.Items[0].Title.Type != "movie" || count != 1 {
 		t.Fatalf("series off: %+v, bell %d", p, count)
 	}
 	// Accepting the hidden one does nothing; declining the rest leaves it.
-	resp := user.do(t, http.MethodPost, "/api/me/media/suggestions/apply", map[string]any{
+	resp := account.do(t, http.MethodPost, "/api/me/media/suggestions/apply", map[string]any{
 		"accept": []any{seriesRef}, "declineRest": true, "asOf": p.AsOf})
 	expectStatus(t, resp, http.StatusOK)
 	var res struct {
@@ -292,7 +292,7 @@ func TestLibraryTypesFilterSuggestions(t *testing.T) {
 		t.Fatalf("apply: %+v", res)
 	}
 
-	setLibraryTypes(t, user, "movie", "series")
+	setLibraryTypes(t, account, "movie", "series")
 	p, count = read()
 	if p.Total != 1 || len(p.Items) != 1 || p.Items[0].Title.Type != "series" || count != 1 {
 		t.Fatalf("series back: %+v, bell %d", p, count)

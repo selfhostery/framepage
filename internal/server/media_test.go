@@ -98,9 +98,9 @@ type plexProfileBody struct {
 }
 
 type pinStateBody struct {
-	State     string            `json:"state"`
-	AccountID *int64            `json:"accountId"`
-	Profiles  []plexProfileBody `json:"profiles"`
+	State                string            `json:"state"`
+	MediaServerAccountID *int64            `json:"accountId"`
+	Profiles             []plexProfileBody `json:"profiles"`
 }
 
 func checkPIN(t *testing.T, c *client, id string) pinStateBody {
@@ -141,30 +141,30 @@ func connectPlexProfile(t *testing.T, c *client, profileID int) int64 {
 			t.Fatal(err)
 		}
 	}
-	if s.State != "linked" || s.AccountID == nil {
+	if s.State != "linked" || s.MediaServerAccountID == nil {
 		t.Fatalf("check: %+v", s)
 	}
-	readServers(t, c, *s.AccountID)
-	return *s.AccountID
+	readServers(t, c, *s.MediaServerAccountID)
+	return *s.MediaServerAccountID
 }
 
 // readServers reads the account's servers and libraries at once, as its
 // first sync would in the background (the rest of the sync is left to the
 // test).
-func readServers(t *testing.T, c *client, accountID int64) {
+func readServers(t *testing.T, c *client, mediaServerAccountID int64) {
 	t.Helper()
-	var me userBody
+	var me accountBody
 	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &me)
-	if err := c.env.media.Refresh(context.Background(), me.ID, accountID); err != nil {
+	if err := c.env.media.Refresh(context.Background(), me.ID, mediaServerAccountID); err != nil {
 		t.Fatalf("reading the servers: %v", err)
 	}
 }
 
 // checkAgain presses "Check again": the answer comes at once, the sync reads
 // the servers in the background (here: env.sync).
-func checkAgain(t *testing.T, c *client, accountID int64) {
+func checkAgain(t *testing.T, c *client, mediaServerAccountID int64) {
 	t.Helper()
-	resp := c.do(t, http.MethodPost, "/api/me/media/server-accounts/"+strconv.FormatInt(accountID, 10)+"/refresh", nil)
+	resp := c.do(t, http.MethodPost, "/api/me/media/server-accounts/"+strconv.FormatInt(mediaServerAccountID, 10)+"/refresh", nil)
 	expectStatus(t, resp, http.StatusAccepted)
 	var b struct {
 		Syncing bool `json:"syncing"`
@@ -228,7 +228,7 @@ func (e *testEnv) rewriteResources(t *testing.T, change func(servers []map[strin
 func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 
 	if got := myMedia(t, anna); len(got) != 0 {
 		t.Fatalf("before: %+v", got)
@@ -240,12 +240,12 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	}
 	// The owner's Plex Home has other profiles: the user says who they are.
 	s := checkPIN(t, anna, p.ID)
-	if s.State != "choose_profile" || s.AccountID != nil || len(s.Profiles) != 3 {
+	if s.State != "choose_profile" || s.MediaServerAccountID != nil || len(s.Profiles) != 3 {
 		t.Fatalf("check: %+v", s)
 	}
 	resp := chooseProfile(t, anna, p.ID, plexfake.OwnerID, nil)
 	expectStatus(t, resp, http.StatusOK)
-	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
+	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.State != "linked" || s.MediaServerAccountID == nil || s.Profiles != nil {
 		t.Fatalf("chosen: %+v %v", s, err)
 	}
 	// The sign-in is finished.
@@ -264,7 +264,7 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	}
 	// Named after the Plex Home profile picked (not the plex.tv user name).
 	a := accounts[0]
-	if a.ID != *s.AccountID || a.Kind != "plex" || a.Name != "Owner" ||
+	if a.ID != *s.MediaServerAccountID || a.Kind != "plex" || a.Name != "Owner" ||
 		a.LinkedAt == nil || a.CheckedAt == nil || a.Error != nil || len(a.Servers) != 2 {
 		t.Fatalf("account: %+v", a)
 	}
@@ -335,15 +335,15 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	// The friend has no Plex Home: connected at once, no profiles to pick.
 	env.plex.SignInAs("friend")
 	p := startPIN(t, boris)
 	s := checkPIN(t, boris, p.ID)
-	if s.State != "linked" || s.AccountID == nil || s.Profiles != nil {
+	if s.State != "linked" || s.MediaServerAccountID == nil || s.Profiles != nil {
 		t.Fatalf("without a Home: %+v", s)
 	}
-	readServers(t, boris, *s.AccountID)
+	readServers(t, boris, *s.MediaServerAccountID)
 
 	a := myMedia(t, boris)[0]
 	if a.Name != "friend" || len(a.Servers) != 2 {
@@ -359,7 +359,7 @@ func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 	}
 
 	// The owner links too: the same servers, each with what that account sees.
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	env.plex.SignInAs("owner")
 	connectPlex(t, anna)
 	home := myMedia(t, anna)[0].Servers[1]
@@ -371,11 +371,11 @@ func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 	}
 }
 
-func TestPlexAccountBelongsToOneUser(t *testing.T) {
+func TestPlexAccountBelongsToOneAccount(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	env.plex.SignInAs("friend")
 	connectPlex(t, anna)
 
@@ -392,8 +392,8 @@ func TestPlexAccountBelongsToOneUser(t *testing.T) {
 func TestPlexSignInIsPrivateAndExpires(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 
 	p := startPIN(t, anna)
 	expectError(t, boris.do(t, http.MethodPost, "/api/me/media/plex/pin/"+p.ID, nil), http.StatusNotFound, "pin_not_found")
@@ -408,7 +408,7 @@ func TestPlexSignInIsPrivateAndExpires(t *testing.T) {
 		_, _ = io.WriteString(w, `{"id": 7001, "code": "x", "authToken": null}`)
 		return true
 	})
-	if s := checkPIN(t, anna, p.ID); s.State != "waiting" || s.AccountID != nil {
+	if s := checkPIN(t, anna, p.ID); s.State != "waiting" || s.MediaServerAccountID != nil {
 		t.Fatalf("waiting: %+v", s)
 	}
 	env.setPlexHook(nil)
@@ -421,7 +421,7 @@ func TestPlexSignInIsPrivateAndExpires(t *testing.T) {
 func TestPlexServerProblemsAreShown(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closedURL := closed.URL
 	closed.Close()
@@ -483,7 +483,7 @@ func TestPlexServerProblemsAreShown(t *testing.T) {
 func TestPlexAddressesOfAServerAreCheckedAtOnce(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	id := connectPlex(t, anna)
 
 	// Three addresses that never answer come before the one that does.
@@ -529,7 +529,7 @@ func TestPlexAddressesOfAServerAreCheckedAtOnce(t *testing.T) {
 func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	id := connectPlex(t, anna)
 	path := "/api/me/media/server-accounts/" + strconv.FormatInt(id, 10) + "/refresh"
 
@@ -597,8 +597,8 @@ func TestPlexRefreshDropsWhatIsGoneAndMarksARefusedSignIn(t *testing.T) {
 func TestPlexDisconnect(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	id := connectPlex(t, anna)
 	path := "/api/me/media/server-accounts/" + strconv.FormatInt(id, 10)
 
@@ -623,12 +623,12 @@ func TestPlexDisconnect(t *testing.T) {
 	connectPlex(t, boris)
 }
 
-func TestPlexLinkGoesWithTheUser(t *testing.T) {
+func TestPlexLinkGoesWithTheAccount(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, annaID := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, annaID := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	connectPlex(t, anna)
-	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/users/"+strconv.FormatInt(annaID, 10), nil), http.StatusNoContent)
+	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/accounts/"+strconv.FormatInt(annaID, 10), nil), http.StatusNoContent)
 	for _, table := range []string{"media_server_accounts", "media_servers", "media_libraries"} {
 		var n int
 		if err := env.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
@@ -689,7 +689,7 @@ func plexStored(t *testing.T, env *testEnv, tokens ...string) {
 func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 
 	// The owner of the Plex Home enters Anna's code: Anna sees the profiles.
 	p := startPIN(t, anna)
@@ -733,11 +733,11 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 	// Anna is the managed Kid: no PIN, the profile's own token is stored.
 	resp := chooseProfile(t, anna, p.ID, plexfake.KidID, nil)
 	expectStatus(t, resp, http.StatusOK)
-	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.State != "linked" || s.AccountID == nil {
+	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.State != "linked" || s.MediaServerAccountID == nil {
 		t.Fatalf("kid: %+v %v", s, err)
 	}
 	expectError(t, chooseProfile(t, anna, p.ID, plexfake.KidID, nil), http.StatusNotFound, "pin_not_found")
-	readServers(t, anna, *s.AccountID)
+	readServers(t, anna, *s.MediaServerAccountID)
 	a := myMedia(t, anna)
 	if len(a) != 1 || a[0].Name != "Kid" || len(a[0].Servers) != 1 {
 		t.Fatalf("kid's account: %+v", a)
@@ -747,7 +747,7 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 		t.Fatalf("kid's server: %+v", sv)
 	}
 	var sealed string
-	if err := env.db.QueryRow(`SELECT token_sealed FROM media_server_accounts WHERE id = ?`, *s.AccountID).Scan(&sealed); err != nil {
+	if err := env.db.QueryRow(`SELECT token_sealed FROM media_server_accounts WHERE id = ?`, *s.MediaServerAccountID).Scan(&sealed); err != nil {
 		t.Fatal(err)
 	}
 	if tok, err := env.box.Open(sealed); err != nil || tok != plexfake.KidToken {
@@ -790,7 +790,7 @@ func TestPlexHomeProfileIsChosenAndTheOwnersTokenIsNotKept(t *testing.T) {
 func TestPlexHomeProfileWithAPIN(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	p := startPIN(t, anna)
 	if s := checkPIN(t, anna, p.ID); s.State != "choose_profile" {
 		t.Fatalf("check: %+v", s)
@@ -816,10 +816,10 @@ func TestPlexHomeProfileWithAPIN(t *testing.T) {
 	resp := chooseProfile(t, anna, p.ID, plexfake.TeenID, &right)
 	expectStatus(t, resp, http.StatusOK)
 	var s pinStateBody
-	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.AccountID == nil {
+	if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil || s.MediaServerAccountID == nil {
 		t.Fatalf("teen: %+v %v", s, err)
 	}
-	readServers(t, anna, *s.AccountID)
+	readServers(t, anna, *s.MediaServerAccountID)
 	a := myMedia(t, anna)
 	if len(a) != 1 || a[0].Name != "Teen" || len(a[0].Servers) != 1 || libraryTitles(a[0].Servers[0]) != "Movies/movie, TV Shows/show" {
 		t.Fatalf("teen's account: %+v", a)
@@ -827,11 +827,11 @@ func TestPlexHomeProfileWithAPIN(t *testing.T) {
 	plexStored(t, env, plexSecrets()...)
 }
 
-func TestPlexHomeProfileBelongsToOneUser(t *testing.T) {
+func TestPlexHomeProfileBelongsToOneAccount(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	connectPlexProfile(t, anna, plexfake.KidID)
 
 	// The owner enters Boris's code; Boris picks the Kid too.
@@ -861,8 +861,8 @@ func TestPlexHomeProfileBelongsToOneUser(t *testing.T) {
 func TestPlexConnectDoesNotWaitForTheServers(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	const delay = 2 * time.Second
 	if err := env.plex.Slow(plexfake.Control{Delay: int(delay / time.Millisecond)}); err != nil {
 		t.Fatal(err)
@@ -916,8 +916,8 @@ func TestPlexConnectDoesNotWaitForTheServers(t *testing.T) {
 func TestPlexProfileNeedsAChoiceToMake(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	p := startPIN(t, anna)
 	// Before the code was entered there is nothing to choose.
 	expectError(t, chooseProfile(t, anna, p.ID, plexfake.KidID, nil), http.StatusNotFound, "plex_profile_not_found")
@@ -945,7 +945,7 @@ func TestPlexProfileNeedsAChoiceToMake(t *testing.T) {
 func TestPlexSignInReplacedWhileItIsChecked(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	p1 := startPIN(t, anna)
 	plex := env.plex.Handler()
 	asking, goOn := make(chan struct{}), make(chan struct{})

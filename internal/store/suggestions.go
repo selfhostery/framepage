@@ -39,16 +39,16 @@ type TitleKey struct {
 
 // PendingSuggestTitles lists the titles the user's usable accounts have
 // something new for, whose items are matched (an episode by its series).
-func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]TitleKey, error) {
+func (s *Store) PendingSuggestTitles(ctx context.Context, accountID int64) ([]TitleKey, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT CASE WHEN i.type = 'movie' THEN 'movie' ELSE 'series' END,
 			CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END
-		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 		JOIN media_server_items i ON i.id = st.item_id LEFT JOIN media_server_items sh ON sh.id = i.show_item_id
-		WHERE a.user_id = ? AND (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaServerAccountUsable+`
+		WHERE a.account_id = ? AND (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaServerAccountUsable+`
 			AND CASE WHEN i.type = 'episode' THEN sh.match ELSE i.match END IN ('ids', 'found', 'search')
 			AND CASE WHEN i.type = 'episode' THEN sh.tmdb_id ELSE i.tmdb_id END IS NOT NULL
-		ORDER BY 1, 2`, userID)
+		ORDER BY 1, 2`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -64,11 +64,11 @@ func (s *Store) PendingSuggestTitles(ctx context.Context, userID int64) ([]Title
 	return out, rows.Err()
 }
 
-// UsersWithPendingSuggestions lists the users (not blocked, with a usable
+// AccountsWithPendingSuggestions lists the accounts (not blocked, with a usable
 // account) that have something new waiting to become suggestions.
-func (s *Store) UsersWithPendingSuggestions(ctx context.Context) ([]int64, error) {
+func (s *Store) AccountsWithPendingSuggestions(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT a.user_id FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		SELECT DISTINCT a.account_id FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 		WHERE (st.library_event_at IS NOT NULL OR st.rating_event_at IS NOT NULL) AND `+mediaServerAccountUsable+` ORDER BY 1`)
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ type PlexTitleFacts struct {
 
 // PlexTitleFacts reads what the user's usable accounts did with a title (by
 // its type and TMDB id) on their servers, from the local database.
-func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType string, tmdbID int) (PlexTitleFacts, error) {
+func (s *Store) PlexTitleFacts(ctx context.Context, accountID int64, titleType string, tmdbID int) (PlexTitleFacts, error) {
 	var f PlexTitleFacts
 	var from string
 	var args []any
@@ -139,12 +139,12 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 		args = []any{tmdbID}
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT st.account_id, st.item_id, i.type, COALESCE(i.tmdb_id, 0), COALESCE(i.season, 0), COALESCE(i.number, 0), i.server_id,
+		SELECT st.media_server_account_id, st.item_id, i.type, COALESCE(i.tmdb_id, 0), COALESCE(i.season, 0), COALESCE(i.number, 0), i.server_id,
 			st.view_count, st.view_offset, st.last_viewed_at, st.library_event_at, st.rating_event_at
-		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 		JOIN (SELECT i.* FROM `+from+`) i ON i.id = st.item_id
-		WHERE a.user_id = ? AND `+mediaServerAccountUsable+`
-		ORDER BY st.item_id, st.account_id`, append(args, userID)...)
+		WHERE a.account_id = ? AND `+mediaServerAccountUsable+`
+		ORDER BY st.item_id, st.media_server_account_id`, append(args, accountID)...)
 	if err != nil {
 		return f, err
 	}
@@ -226,8 +226,8 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 	// count (nothing goes backwards).
 	plays, err := s.db.QueryContext(ctx, `
 		SELECT COALESCE(season, 0), COALESCE(number, 0), COALESCE(episode_tmdb_id, 0), MAX(watched_at), COALESCE(server_id, 0)
-		FROM watch_events WHERE user_id = ? AND title_type = ? AND tmdb_id = ?
-		GROUP BY 1, 2, 3`, userID, titleType, tmdbID)
+		FROM watch_events WHERE account_id = ? AND title_type = ? AND tmdb_id = ?
+		GROUP BY 1, 2, 3`, accountID, titleType, tmdbID)
 	if err != nil {
 		return f, err
 	}
@@ -270,7 +270,7 @@ func (s *Store) PlexTitleFacts(ctx context.Context, userID int64, titleType stri
 	if f.Watched {
 		f.Started = false
 	}
-	f.Rating, f.RatingServerID, err = s.shownServerRating(ctx, userID, titleType, tmdbID)
+	f.Rating, f.RatingServerID, err = s.shownServerRating(ctx, accountID, titleType, tmdbID)
 	return f, err
 }
 
@@ -289,13 +289,13 @@ func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, librar
 	for _, fl := range f.flags {
 		if library && fl.library.Valid {
 			if _, err := tx.ExecContext(ctx, `UPDATE media_server_item_states SET library_event_at = NULL
-				WHERE account_id = ? AND item_id = ? AND library_event_at = ?`, fl.account, fl.item, fl.library.String); err != nil {
+				WHERE media_server_account_id = ? AND item_id = ? AND library_event_at = ?`, fl.account, fl.item, fl.library.String); err != nil {
 				return err
 			}
 		}
 		if rating && fl.rating.Valid {
 			if _, err := tx.ExecContext(ctx, `UPDATE media_server_item_states SET rating_event_at = NULL
-				WHERE account_id = ? AND item_id = ? AND rating_event_at = ?`, fl.account, fl.item, fl.rating.String); err != nil {
+				WHERE media_server_account_id = ? AND item_id = ? AND rating_event_at = ?`, fl.account, fl.item, fl.rating.String); err != nil {
 				return err
 			}
 		}
@@ -305,8 +305,8 @@ func (s *Store) ClearSuggestEvents(ctx context.Context, f PlexTitleFacts, librar
 
 // Suggestion is one change Plex suggests for one title.
 type Suggestion struct {
-	ID, UserID, TitleID int64
-	Kind                string
+	ID, AccountID, TitleID int64
+	Kind                   string
 	// The proposal. library: the status the title gets and the episodes to
 	// tick; rating: the rating in half points (1 to 20), nil to remove it.
 	Status   string
@@ -353,7 +353,7 @@ func sameProposal(a, b Suggestion) bool {
 	return a.Status == b.Status && slices.Equal(a.Episodes, b.Episodes)
 }
 
-const suggestionColumns = `g.id, g.user_id, g.title_id, g.kind, g.proposal, COALESCE(g.server_id, 0), COALESCE(sv.name, ''),
+const suggestionColumns = `g.id, g.account_id, g.title_id, g.kind, g.proposal, COALESCE(g.server_id, 0), COALESCE(sv.name, ''),
 	g.event_at, g.version, g.state, g.decided_at`
 
 const suggestionFrom = `media_suggestions g LEFT JOIN media_servers sv ON sv.id = g.server_id`
@@ -363,7 +363,7 @@ func scanSuggestion(row interface{ Scan(...any) error }, extra ...any) (Suggesti
 	var sg Suggestion
 	var proposal, eventAt string
 	var decided sql.NullString
-	dest := append([]any{&sg.ID, &sg.UserID, &sg.TitleID, &sg.Kind, &proposal, &sg.ServerID, &sg.ServerName,
+	dest := append([]any{&sg.ID, &sg.AccountID, &sg.TitleID, &sg.Kind, &proposal, &sg.ServerID, &sg.ServerName,
 		&eventAt, &sg.Version, &sg.State, &decided}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -398,9 +398,9 @@ func scanSuggestion(row interface{ Scan(...any) error }, extra ...any) (Suggesti
 
 // OpenSuggestions lists the user's open suggestions for a title, the library's
 // first.
-func (s *Store) OpenSuggestions(ctx context.Context, userID, titleID int64) ([]Suggestion, error) {
+func (s *Store) OpenSuggestions(ctx context.Context, accountID, titleID int64) ([]Suggestion, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
-		WHERE g.user_id = ? AND g.title_id = ? AND g.state = 'open' ORDER BY g.kind`, userID, titleID)
+		WHERE g.account_id = ? AND g.title_id = ? AND g.state = 'open' ORDER BY g.kind`, accountID, titleID)
 	if err != nil {
 		return nil, err
 	}
@@ -419,11 +419,11 @@ func (s *Store) OpenSuggestions(ctx context.Context, userID, titleID int64) ([]S
 // SuggestionWrite is what the rules made of a title for one kind: a
 // proposal, or none (Proposal nil).
 type SuggestionWrite struct {
-	UserID, TitleID int64
-	Kind            string
-	Proposal        *Suggestion // Status/Episodes or Rating; nil: nothing to suggest
-	EventAt         time.Time
-	ServerID        int64
+	AccountID, TitleID int64
+	Kind               string
+	Proposal           *Suggestion // Status/Episodes or Rating; nil: nothing to suggest
+	EventAt            time.Time
+	ServerID           int64
 	// Create allows a new open row; without it only an open row is
 	// updated or deleted.
 	Create bool
@@ -445,11 +445,11 @@ func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.
 	defer tx.Rollback()
 	// A no-op write first takes the write lock.
 	if _, err := tx.ExecContext(ctx, `UPDATE media_suggestions SET version = version
-		WHERE user_id = ? AND title_id = ? AND kind = ? AND state = 'open'`, w.UserID, w.TitleID, w.Kind); err != nil {
+		WHERE account_id = ? AND title_id = ? AND kind = ? AND state = 'open'`, w.AccountID, w.TitleID, w.Kind); err != nil {
 		return false, err
 	}
 	open, err := scanSuggestion(tx.QueryRowContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
-		WHERE g.user_id = ? AND g.title_id = ? AND g.kind = ? AND g.state = 'open'`, w.UserID, w.TitleID, w.Kind))
+		WHERE g.account_id = ? AND g.title_id = ? AND g.kind = ? AND g.state = 'open'`, w.AccountID, w.TitleID, w.Kind))
 	hasOpen := err == nil
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return false, err
@@ -497,8 +497,8 @@ func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.
 			return false, nil
 		}
 		last, err := scanSuggestion(tx.QueryRowContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
-			WHERE g.user_id = ? AND g.title_id = ? AND g.kind = ? AND g.state <> 'open'
-			ORDER BY g.event_at DESC, g.id DESC LIMIT 1`, w.UserID, w.TitleID, w.Kind))
+			WHERE g.account_id = ? AND g.title_id = ? AND g.kind = ? AND g.state <> 'open'
+			ORDER BY g.event_at DESC, g.id DESC LIMIT 1`, w.AccountID, w.TitleID, w.Kind))
 		var lastDecided *Suggestion
 		switch {
 		case err == nil:
@@ -512,8 +512,8 @@ func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.
 		// A removal saved while the proposal was made: only a newer event brings the title back.
 		if w.Kind == SuggestLibrary {
 			var newer bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library_removals WHERE user_id = ? AND title_id = ? AND removed_at >= ?)`,
-				w.UserID, w.TitleID, formatTime(w.EventAt)).Scan(&newer); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library_removals WHERE account_id = ? AND title_id = ? AND removed_at >= ?)`,
+				w.AccountID, w.TitleID, formatTime(w.EventAt)).Scan(&newer); err != nil {
 				return false, err
 			}
 			if newer {
@@ -526,9 +526,9 @@ func (s *Store) SaveSuggestion(ctx context.Context, w SuggestionWrite, now time.
 		if err != nil {
 			return false, err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO media_suggestions (user_id, title_id, kind, proposal, server_id, event_at, created_at, updated_at)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO media_suggestions (account_id, title_id, kind, proposal, server_id, event_at, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			w.UserID, w.TitleID, w.Kind, proposal, server, formatTime(w.EventAt), formatTime(now), formatTime(now)); err != nil {
+			w.AccountID, w.TitleID, w.Kind, proposal, server, formatTime(w.EventAt), formatTime(now), formatTime(now)); err != nil {
 			return false, err
 		}
 	}
@@ -584,7 +584,7 @@ type SuggestionAnswers struct {
 // allow (SkipNotAllowed). With DeclineRest the rest the user saw is
 // declined too, and the first connection's notification is done; it is
 // done as well when nothing open is left.
-func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a SuggestionAnswers, now time.Time) (ApplyResult, error) {
+func (s *Store) ApplySuggestions(ctx context.Context, accountID int64, a SuggestionAnswers, now time.Time) (ApplyResult, error) {
 	accept, decline := a.Accept, a.Decline
 	var res ApplyResult
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -592,7 +592,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 		return res, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE media_suggestions SET version = version WHERE user_id = ? AND state = 'open'`, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE media_suggestions SET version = version WHERE account_id = ? AND state = 'open'`, accountID); err != nil {
 		return res, err
 	}
 	touched := map[int64]bool{}
@@ -602,8 +602,8 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 	typesCond, typesArgs := ofTypes("g.title_id", a.Types)
 	load := func(ref SuggestionRef) (Suggestion, bool, error) {
 		sg, err := scanSuggestion(tx.QueryRowContext(ctx, `SELECT `+suggestionColumns+` FROM `+suggestionFrom+`
-			WHERE g.id = ? AND g.user_id = ? AND g.state = 'open' AND g.version = ?`+typesCond,
-			append([]any{ref.ID, userID, ref.Version}, typesArgs...)...))
+			WHERE g.id = ? AND g.account_id = ? AND g.state = 'open' AND g.version = ?`+typesCond,
+			append([]any{ref.ID, accountID, ref.Version}, typesArgs...)...))
 		if errors.Is(err, ErrNotFound) {
 			skip(ref.ID, SkipChanged)
 			return sg, false, nil
@@ -652,7 +652,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 	for _, sg := range accepted {
 		switch sg.Kind {
 		case SuggestLibrary:
-			added, err := applyLibrarySuggestion(ctx, tx, userID, sg, now)
+			added, err := applyLibrarySuggestion(ctx, tx, accountID, sg, now)
 			if err != nil {
 				return res, err
 			}
@@ -663,7 +663,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			}
 		case SuggestRating:
 			var status string
-			err := tx.QueryRowContext(ctx, `SELECT status FROM library_entries WHERE user_id = ? AND title_id = ?`, userID, sg.TitleID).Scan(&status)
+			err := tx.QueryRowContext(ctx, `SELECT status FROM library_entries WHERE account_id = ? AND title_id = ?`, accountID, sg.TitleID).Scan(&status)
 			if errors.Is(err, sql.ErrNoRows) || (err == nil && !RatingAllowed(status)) {
 				skip(sg.ID, SkipNotAllowed)
 				continue
@@ -671,8 +671,8 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			if err != nil {
 				return res, err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET rating = ?, updated_at = ? WHERE user_id = ? AND title_id = ?`,
-				sg.Rating, formatTime(now), userID, sg.TitleID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET rating = ?, updated_at = ? WHERE account_id = ? AND title_id = ?`,
+				sg.Rating, formatTime(now), accountID, sg.TitleID); err != nil {
 				return res, err
 			}
 			res.Rated++
@@ -687,7 +687,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 		for _, ref := range accept {
 			keep[ref.ID] = true
 		}
-		n, titles, err := declineRest(ctx, tx, userID, a.Types, a.AsOf, keep, now)
+		n, titles, err := declineRest(ctx, tx, accountID, a.Types, a.AsOf, keep, now)
 		if err != nil {
 			return res, err
 		}
@@ -696,7 +696,7 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 			touched[id] = true
 		}
 	}
-	if err := finishSyncReady(ctx, tx, userID, a.DeclineRest, a.AsOf, now); err != nil {
+	if err := finishSyncReady(ctx, tx, accountID, a.DeclineRest, a.AsOf, now); err != nil {
 		return res, err
 	}
 	for id := range touched {
@@ -709,17 +709,17 @@ func (s *Store) ApplySuggestions(ctx context.Context, userID int64, a Suggestion
 // applyLibrarySuggestion ticks the episodes and gives the entry the status (a
 // title not in the library is added with it), never moving a finished title
 // back to Watching. It answers whether the title was added.
-func applyLibrarySuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Suggestion, now time.Time) (bool, error) {
+func applyLibrarySuggestion(ctx context.Context, tx *sql.Tx, accountID int64, sg Suggestion, now time.Time) (bool, error) {
 	for _, id := range sg.Episodes {
 		// Only episodes of this series.
-		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (user_id, episode_id, watched_at)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (account_id, episode_id, watched_at)
 			SELECT ?, id, ? FROM episodes WHERE id = ? AND title_id = ?
-			ON CONFLICT (user_id, episode_id) DO NOTHING`, userID, formatTime(now), id, sg.TitleID); err != nil {
+			ON CONFLICT (account_id, episode_id) DO NOTHING`, accountID, formatTime(now), id, sg.TitleID); err != nil {
 			return false, fmt.Errorf("tick episodes: %w", err)
 		}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO library_entries (user_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, title_id) DO NOTHING`, userID, sg.TitleID, sg.Status, formatTime(now), formatTime(now))
+	res, err := tx.ExecContext(ctx, `INSERT INTO library_entries (account_id, title_id, status, added_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (account_id, title_id) DO NOTHING`, accountID, sg.TitleID, sg.Status, formatTime(now), formatTime(now))
 	if err != nil {
 		return false, err
 	}
@@ -729,19 +729,19 @@ func applyLibrarySuggestion(ctx context.Context, tx *sql.Tx, userID int64, sg Su
 	}
 	if n == 0 {
 		if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET status = ?, updated_at = ?
-			WHERE user_id = ? AND title_id = ? AND status <> ? AND NOT (status = 'completed' AND ? = 'watching')`,
-			sg.Status, formatTime(now), userID, sg.TitleID, sg.Status, sg.Status); err != nil {
+			WHERE account_id = ? AND title_id = ? AND status <> ? AND NOT (status = 'completed' AND ? = 'watching')`,
+			sg.Status, formatTime(now), accountID, sg.TitleID, sg.Status, sg.Status); err != nil {
 			return false, err
 		}
 	}
-	return n == 1, forgetRemoval(ctx, tx, userID, sg.TitleID)
+	return n == 1, forgetRemoval(ctx, tx, accountID, sg.TitleID)
 }
 
 // LibraryRemovedAt is when the user last removed the title from their library;
 // zero when never (or it was added again since).
-func (s *Store) LibraryRemovedAt(ctx context.Context, userID, titleID int64) (time.Time, error) {
+func (s *Store) LibraryRemovedAt(ctx context.Context, accountID, titleID int64) (time.Time, error) {
 	var at string
-	err := s.db.QueryRowContext(ctx, `SELECT removed_at FROM library_removals WHERE user_id = ? AND title_id = ?`, userID, titleID).Scan(&at)
+	err := s.db.QueryRowContext(ctx, `SELECT removed_at FROM library_removals WHERE account_id = ? AND title_id = ?`, accountID, titleID).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, nil
 	}
@@ -773,13 +773,13 @@ type Bell struct {
 
 // BellOf reads what waits for the user, with up to limit titles of the
 // types (the user's library types; nil: every type).
-func (s *Store) BellOf(ctx context.Context, userID int64, types []string, limit int) (Bell, error) {
+func (s *Store) BellOf(ctx context.Context, accountID int64, types []string, limit int) (Bell, error) {
 	var b Bell
 	// The count and the newest titles in one statement: one snapshot.
 	// An account read for the first time holds them: they come all together.
 	cond, targs := ofTypes("title_id", types)
-	args := append(append([]any{userID, userID}, targs...), limit)
-	rows, err := s.db.QueryContext(ctx, `SELECT title_id, COUNT(*) OVER () FROM media_suggestions WHERE user_id = ? AND state = 'open'
+	args := append(append([]any{accountID, accountID}, targs...), limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT title_id, COUNT(*) OVER () FROM media_suggestions WHERE account_id = ? AND state = 'open'
 		AND NOT `+firstReadingSQL+cond+`
 		GROUP BY title_id ORDER BY MAX(updated_at) DESC, title_id DESC LIMIT ?`, args...)
 	if err != nil {
@@ -808,18 +808,18 @@ func (s *Store) BellOf(ctx context.Context, userID int64, types []string, limit 
 	nrows, err := s.db.QueryContext(ctx, `SELECT n.id, n.kind, COALESCE(n.ref_id, 0), n.created_at,
 			COALESCE(CASE n.kind
 				WHEN '`+NotificationServerDown+`' THEN (SELECT sv.name FROM media_servers sv WHERE sv.id = n.ref_id
-					AND EXISTS (SELECT 1 FROM media_server_access x JOIN media_server_accounts ma ON ma.id = x.account_id
-						WHERE x.server_id = sv.id AND ma.user_id = n.user_id))
+					AND EXISTS (SELECT 1 FROM media_server_access x JOIN media_server_accounts ma ON ma.id = x.media_server_account_id
+						WHERE x.server_id = sv.id AND ma.account_id = n.account_id))
 				END, ''),
 			COALESCE(CASE WHEN n.kind = '`+NotificationPlexSignIn+`'
-				THEN (SELECT name FROM media_server_accounts WHERE id = n.ref_id AND user_id = n.user_id) END, '')
+				THEN (SELECT name FROM media_server_accounts WHERE id = n.ref_id AND account_id = n.account_id) END, '')
 		FROM notifications n
-		WHERE n.user_id = ? AND n.done_at IS NULL
+		WHERE n.account_id = ? AND n.done_at IS NULL
 			-- "Ready" only while something of the library types waits; the
 			-- notice stays for when a type is turned on again.
 			AND (n.kind <> '`+NotificationSyncReady+`' OR EXISTS (SELECT 1 FROM media_suggestions
-				WHERE user_id = n.user_id AND state = 'open'`+cond+`))
-		ORDER BY n.created_at DESC, n.id DESC`, append([]any{userID}, targs...)...)
+				WHERE account_id = n.account_id AND state = 'open'`+cond+`))
+		ORDER BY n.created_at DESC, n.id DESC`, append([]any{accountID}, targs...)...)
 	if err != nil {
 		return b, err
 	}

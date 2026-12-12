@@ -2,25 +2,25 @@ import { expect, test, type Page } from '@playwright/test'
 import { ADMIN, account, newPassword, type AccountKey } from './env'
 import { signInAs, signInWithForm } from './fixtures'
 
-// The administrator's list of users: a password reset link and deleting an
+// The administrator's list of accounts: a password reset link and deleting an
 // account. Tests start as the shared administrator; every test works on an
 // account of its own (env.ts), since a reset or a deletion changes it for good.
 
-/** Opens Users from the navigation and narrows the list to one account. */
-async function openUsers(page: Page, email: string) {
+/** Opens Accounts from the navigation and narrows the list to one account. */
+async function openAccounts(page: Page, email: string) {
   await page.goto('/')
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Users' }).click()
-  await expect(page).toHaveURL(/\/users$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Accounts' }).click()
+  await expect(page).toHaveURL(/\/accounts$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(email)
-  await expect(page.getByText('1 user', { exact: true })).toBeVisible()
+  await expect(page.getByText('1 account', { exact: true })).toBeVisible()
 }
 
-const row = (page: Page, email: string) => page.getByRole('list', { name: 'Users' }).getByRole('listitem').filter({ hasText: email })
+const row = (page: Page, email: string) => page.getByRole('list', { name: 'Accounts' }).getByRole('listitem').filter({ hasText: email })
 
 test('the list shows every account with its dates, and the administrator can’t delete themselves', async ({ page }) => {
-  const a = account('usersList')
-  await openUsers(page, a.email)
+  const a = account('accountsList')
+  await openAccounts(page, a.email)
   const r = row(page, a.email)
   await expect(r).toContainText('Joined')
   await expect(r).toContainText('last signed in')
@@ -39,7 +39,7 @@ test('the list shows every account with its dates, and the administrator can’t
 })
 
 test('a reset link: the user sets a new password, is signed out everywhere and signs in with it', async ({ page, browser }) => {
-  const key: AccountKey = 'usersReset'
+  const key: AccountKey = 'accountsReset'
   // The user is signed in on another device; the reset must end that session.
   const device = await browser.newContext({ storageState: { cookies: [], origins: [] } })
   const devicePage = await device.newPage()
@@ -57,7 +57,7 @@ test('a reset link: the user sets a new password, is signed out everywhere and s
       value: { writeText: (text: string) => ((copied = text), Promise.resolve()), readText: () => Promise.resolve(copied) },
     })
   })
-  await openUsers(page, a.email)
+  await openAccounts(page, a.email)
   await row(page, a.email).getByRole('button', { name: `Reset the password of ${a.email}` }).click()
   const dialog = page.getByRole('dialog', { name: `New password for ${a.email}` })
   await expect(dialog).toContainText('A link made earlier stops working.')
@@ -106,8 +106,8 @@ test('a reset link: the user sets a new password, is signed out everywhere and s
 })
 
 test('deleting an account asks first, then the account is gone', async ({ page, browser }) => {
-  const a = account('usersDelete')
-  await openUsers(page, a.email)
+  const a = account('accountsDelete')
+  await openAccounts(page, a.email)
   const del = row(page, a.email).getByRole('button', { name: `Delete ${a.email}` })
 
   // Cancel keeps it.
@@ -133,7 +133,7 @@ test('deleting an account asks first, then the account is gone', async ({ page, 
 })
 
 test('blocking asks first, signs the user out, and the sign-in says so only with the right password; unblocking lets them in', async ({ page, browser }) => {
-  const key: AccountKey = 'usersBlock'
+  const key: AccountKey = 'accountsBlock'
   // The user is signed in in another browser.
   const device = await browser.newContext({ storageState: { cookies: [], origins: [] } })
   const devicePage = await device.newPage()
@@ -141,13 +141,13 @@ test('blocking asks first, signs the user out, and the sign-in says so only with
   await devicePage.goto('/')
   await expect(devicePage.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
 
-  await openUsers(page, a.email)
+  await openAccounts(page, a.email)
   // An administrator has no Block button.
   await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(ADMIN.email)
   await expect(row(page, ADMIN.email)).toBeVisible()
   await expect(row(page, ADMIN.email).getByRole('button', { name: /^Block / })).toHaveCount(0)
   await page.getByRole('searchbox', { name: 'Search by e-mail or name' }).fill(a.email)
-  await expect(page.getByText('1 user', { exact: true })).toBeVisible()
+  await expect(page.getByText('1 account', { exact: true })).toBeVisible()
 
   // Cancel keeps the account as it was.
   const block = row(page, a.email).getByRole('button', { name: `Block ${a.email}` })
@@ -189,13 +189,13 @@ test('blocking asks first, signs the user out, and the sign-in says so only with
 test.describe('on a phone, in Russian', () => {
   test.use({ locale: 'ru-RU' })
 
-  test('no horizontal scrolling at 390 px on the users page, the row buttons wrap and the dialog fits', async ({ page }) => {
-    const a = account('usersList')
+  test('no horizontal scrolling at 390 px on the accounts page, the row buttons wrap and the dialog fits', async ({ page }) => {
+    const a = account('accountsList')
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/users')
-    await expect(page.getByRole('heading', { level: 1, name: 'Пользователи' })).toBeVisible()
+    await page.goto('/accounts')
+    await expect(page.getByRole('heading', { level: 1, name: 'Аккаунты' })).toBeVisible()
     await page.getByRole('searchbox', { name: 'Поиск по e-mail или имени' }).fill(a.email)
-    const r = page.getByRole('list', { name: 'Пользователи' }).getByRole('listitem').filter({ hasText: a.email })
+    const r = page.getByRole('list', { name: 'Аккаунты' }).getByRole('listitem').filter({ hasText: a.email })
     await expect(r.getByRole('button', { name: `Удалить ${a.email}` })).toBeVisible()
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     expect(await fits()).toBe(true)

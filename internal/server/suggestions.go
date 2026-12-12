@@ -95,7 +95,7 @@ const maxSuggestionAnswers = 5000
 // version), is no longer open or isn't theirs is left as it is and listed
 // in skipped, as is a rating the library doesn't allow now.
 func (s *server) handleApplySuggestions(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	var req applySuggestionsRequest
 	if !decodeJSON(w, r, &req) {
 		return
@@ -187,7 +187,7 @@ type bellJSON struct {
 
 // handleNotifications is the bell: what waits for the user's decision.
 func (s *server) handleNotifications(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	b, err := s.movies.Bell(r.Context(), u.ID, u.LibraryTypes)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -277,7 +277,7 @@ const (
 // asOf, given back by the first page, keeps the list stable while the user
 // looks at it.
 func (s *server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	q := r.URL.Query()
 	p := problems{}
 	f := store.SuggestionFilter{Limit: suggestionPageSize, Types: u.LibraryTypes, Type: q.Get("type"), Group: q.Get("group"),

@@ -148,7 +148,7 @@ func TestMigrationHalfStarRatings(t *testing.T) {
 		t.Fatal("rating 21 must be refused")
 	}
 	var idx int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='index' AND name='library_entries_user_added'`).Scan(&idx); err != nil || idx != 1 {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type='index' AND name='library_entries_account_added'`).Scan(&idx); err != nil || idx != 1 {
 		t.Fatalf("index kept: %d, %v", idx, err)
 	}
 }

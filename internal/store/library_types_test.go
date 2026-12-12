@@ -25,7 +25,7 @@ func TestMigrationHoldsEverythingForExistingAccounts(t *testing.T) {
 
 	s := openTemp(t, path)
 	for _, email := range []string{"admin@example.com", "anna@example.com"} {
-		u, err := s.UserByEmail(ctx, email)
+		u, err := s.AccountByEmail(ctx, email)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +34,7 @@ func TestMigrationHoldsEverythingForExistingAccounts(t *testing.T) {
 		}
 	}
 	// A new account holds movies and series too, but hasn't chosen yet.
-	u, err := s.CreateUser(ctx, "boris@example.com", "hash", RoleUser)
+	u, err := s.CreateAccount(ctx, "boris@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,37 +75,37 @@ func TestUpdateLibraryTypes(t *testing.T) {
 	if _, err := s.UpdateProfile(ctx, u.ID, Profile{LibraryTypes: []string{}}); err == nil {
 		t.Fatal("no types: want an error")
 	}
-	if got, err = s.UserByID(ctx, u.ID); err != nil || len(got.LibraryTypes) != 2 {
+	if got, err = s.AccountByID(ctx, u.ID); err != nil || len(got.LibraryTypes) != 2 {
 		t.Fatalf("after the refused change: %+v %v", got, err)
 	}
 	// Deleting the account deletes its types.
 	var n int
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_library_types`).Scan(&n); err != nil || n != 0 {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_library_types`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("rows left: %d %v", n, err)
 	}
 }
 
-// Tracked types became library types (0035): each account keeps its choice.
+// Tracked types became library types (0036): each account keeps its choice.
 func TestMigrationKeepsLibraryTypes(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "test.db")
-	old, err := openUpTo(ctx, path, 34)
+	old, err := openUpTo(ctx, path, 35)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, email := range []string{"anna@example.com", "boris@example.com"} {
-		if _, err := old.db.ExecContext(ctx, `INSERT INTO users (email, password_hash, role) VALUES (?, 'hash', 'user')`, email); err != nil {
+		if _, err := old.db.ExecContext(ctx, `INSERT INTO accounts (email, password_hash, role) VALUES (?, 'hash', 'user')`, email); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := old.db.ExecContext(ctx, `DELETE FROM user_tracked_types WHERE type = 'movie'
-		AND user_id = (SELECT id FROM users WHERE email = 'anna@example.com')`); err != nil {
+	if _, err := old.db.ExecContext(ctx, `DELETE FROM account_tracked_types WHERE type = 'movie'
+		AND account_id = (SELECT id FROM accounts WHERE email = 'anna@example.com')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.db.ExecContext(ctx, `UPDATE users SET tracked_types_chosen = 1 WHERE email = 'anna@example.com'`); err != nil {
+	if _, err := old.db.ExecContext(ctx, `UPDATE accounts SET tracked_types_chosen = 1 WHERE email = 'anna@example.com'`); err != nil {
 		t.Fatal(err)
 	}
 	old.Close()
@@ -118,7 +118,7 @@ func TestMigrationKeepsLibraryTypes(t *testing.T) {
 		"anna@example.com":  {[]string{TitleTypeSeries}, true},
 		"boris@example.com": {[]string{TitleTypeMovie, TitleTypeSeries}, false},
 	} {
-		u, err := s.UserByEmail(ctx, email)
+		u, err := s.AccountByEmail(ctx, email)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +127,7 @@ func TestMigrationKeepsLibraryTypes(t *testing.T) {
 		}
 	}
 	// The trigger under its new name still gives a new account both types.
-	u, err := s.CreateUser(ctx, "clara@example.com", "hash", RoleUser)
+	u, err := s.CreateAccount(ctx, "clara@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}

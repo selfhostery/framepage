@@ -36,7 +36,7 @@ func (l libraryBody) titles() []string {
 //
 //	Interstellar 2014 completed 9, Inception 2010 completed 9, Arrival 2016 planning,
 //	Spirited Away 2001 dropped 7.5, Parasite 2019 planning.
-func seedLibrary(t *testing.T, env *testEnv, user *client) {
+func seedLibrary(t *testing.T, env *testEnv, account *client) {
 	t.Helper()
 	for _, m := range []struct {
 		id     int
@@ -46,18 +46,18 @@ func seedLibrary(t *testing.T, env *testEnv, user *client) {
 		{157336, "completed", 9}, {27205, "completed", 9}, {329865, "planning", nil}, {129, "dropped", 7.5}, {496243, "planning", nil},
 	} {
 		env.advance(time.Minute) // a different "added" time for each
-		e := addToLibrary(t, user, m.id, "planning", http.StatusCreated)
+		e := addToLibrary(t, account, m.id, "planning", http.StatusCreated)
 		patch := map[string]any{"status": m.status}
 		if m.rating != nil {
 			patch["rating"] = m.rating
 		}
-		patchEntry(t, user, e.ID, patch, http.StatusOK)
+		patchEntry(t, account, e.ID, patch, http.StatusOK)
 	}
 }
 
 func TestLibrarySortsAndFilters(t *testing.T) {
-	env, _, user := movieEnv(t)
-	seedLibrary(t, env, user)
+	env, _, account := movieEnv(t)
+	seedLibrary(t, env, account)
 
 	cases := []struct {
 		name  string
@@ -78,7 +78,7 @@ func TestLibrarySortsAndFilters(t *testing.T) {
 		{"rating within a filter", "lang=en&status=completed&sort=rating", []string{"Inception", "Interstellar"}},
 	}
 	for _, c := range cases {
-		got := getLibrary(t, user, c.query)
+		got := getLibrary(t, account, c.query)
 		if !slices.Equal(got.titles(), c.want) {
 			t.Errorf("%s (%s): got %v, want %v", c.name, c.query, got.titles(), c.want)
 		}
@@ -97,55 +97,55 @@ func TestLibrarySortsAndFilters(t *testing.T) {
 }
 
 func TestLibraryItemsKeepRating(t *testing.T) {
-	env, _, user := movieEnv(t)
-	seedLibrary(t, env, user)
-	l := getLibrary(t, user, "lang=en&sort=rating")
+	env, _, account := movieEnv(t)
+	seedLibrary(t, env, account)
+	l := getLibrary(t, account, "lang=en&sort=rating")
 	if l.Items[0].Entry.Rating == nil || *l.Items[0].Entry.Rating != 9 || l.Items[2].Entry.Rating == nil || *l.Items[2].Entry.Rating != 7.5 || l.Items[4].Entry.Rating != nil {
 		t.Fatalf("ratings: %+v", l.Items)
 	}
 }
 
 func TestMovieWatchingStatus(t *testing.T) {
-	env, _, user := movieEnv(t)
-	seedLibrary(t, env, user)
+	env, _, account := movieEnv(t)
+	seedLibrary(t, env, account)
 	// A movie can be set to watching and back (even with a rating); paused is a series' status.
-	e := patchEntry(t, user, pidOf(157336), map[string]any{"status": "watching", "rating": 8}, http.StatusOK)
+	e := patchEntry(t, account, pidOf(157336), map[string]any{"status": "watching", "rating": 8}, http.StatusOK)
 	if e.Status != "watching" || e.Rating == nil || *e.Rating != 8 {
 		t.Fatalf("set watching: %+v", e)
 	}
-	got := getLibrary(t, user, "lang=en&status=watching")
+	got := getLibrary(t, account, "lang=en&status=watching")
 	if !slices.Equal(got.titles(), []string{"Interstellar"}) {
 		t.Fatalf("watching filter: %v", got.titles())
 	}
 	if got.Counts["watching"] != 1 || got.Counts["completed"] != 1 || got.Counts["all"] != 5 {
 		t.Fatalf("counts: %v", got.Counts)
 	}
-	expectError(t, user.do(t, http.MethodGet, "/api/library?lang=en&status=paused", nil), http.StatusUnprocessableEntity, "validation_failed")
-	expectError(t, user.do(t, http.MethodPatch, "/api/library/"+pidOf(157336), map[string]any{"status": "paused"}), http.StatusUnprocessableEntity, "validation_failed")
-	expectError(t, user.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": pidOf(1), "status": "paused"}), http.StatusUnprocessableEntity, "validation_failed")
-	patchEntry(t, user, pidOf(157336), map[string]any{"status": "completed"}, http.StatusOK)
-	if got := getLibrary(t, user, "lang=en&status=watching"); len(got.Items) != 0 || got.Counts["watching"] != 0 {
+	expectError(t, account.do(t, http.MethodGet, "/api/library?lang=en&status=paused", nil), http.StatusUnprocessableEntity, "validation_failed")
+	expectError(t, account.do(t, http.MethodPatch, "/api/library/"+pidOf(157336), map[string]any{"status": "paused"}), http.StatusUnprocessableEntity, "validation_failed")
+	expectError(t, account.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": pidOf(1), "status": "paused"}), http.StatusUnprocessableEntity, "validation_failed")
+	patchEntry(t, account, pidOf(157336), map[string]any{"status": "completed"}, http.StatusOK)
+	if got := getLibrary(t, account, "lang=en&status=watching"); len(got.Items) != 0 || got.Counts["watching"] != 0 {
 		t.Fatalf("taken off watching: %+v", got)
 	}
 }
 
 func TestEmptyLibraryHasZeroCounts(t *testing.T) {
-	_, _, user := movieEnv(t)
-	l := getLibrary(t, user, "lang=en&status=completed&sort=year")
+	_, _, account := movieEnv(t)
+	l := getLibrary(t, account, "lang=en&status=completed&sort=year")
 	if len(l.Items) != 0 || l.Counts["all"] != 0 || len(l.Counts) != 5 {
 		t.Fatalf("empty: %+v", l)
 	}
 }
 
 func TestLibraryRejectsUnknownStatusAndSort(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	for query, field := range map[string]string{"status=watched": "status", "status=paused": "status", "sort=popularity": "sort", "status=Completed": "status"} {
-		e := expectError(t, user.do(t, http.MethodGet, "/api/library?"+query, nil), http.StatusUnprocessableEntity, "validation_failed")
+		e := expectError(t, account.do(t, http.MethodGet, "/api/library?"+query, nil), http.StatusUnprocessableEntity, "validation_failed")
 		if e.Fields[field] != "invalid" {
 			t.Errorf("%s: fields %v", query, e.Fields)
 		}
 	}
-	e := expectError(t, user.do(t, http.MethodGet, "/api/library?status=x&sort=y", nil), http.StatusUnprocessableEntity, "validation_failed")
+	e := expectError(t, account.do(t, http.MethodGet, "/api/library?status=x&sort=y", nil), http.StatusUnprocessableEntity, "validation_failed")
 	if e.Fields["status"] == "" || e.Fields["sort"] == "" {
 		t.Errorf("both fields expected: %v", e.Fields)
 	}
@@ -153,7 +153,7 @@ func TestLibraryRejectsUnknownStatusAndSort(t *testing.T) {
 
 func TestLibraryCountsOnlyMyEntries(t *testing.T) {
 	env, _, anna := movieEnv(t)
-	boris := env.registerUser(t, "boris@example.com", newPassword())
+	boris := env.registerAccount(t, "boris@example.com", newPassword())
 	seedLibrary(t, env, anna)
 	addToLibrary(t, boris, 157336, "dropped", http.StatusCreated)
 

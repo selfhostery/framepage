@@ -12,7 +12,7 @@ import { signInWithForm } from './fixtures'
 //   - auth.spec.ts: wrong password (1) and the Russian sign-in page (1)
 //   - this file: 5 on the "lockout" account (the 6th and later attempts are
 //     refused without counting)
-//   - users.spec.ts: a used reset link (1), the deleted account's sign-in (1)
+//   - accounts.spec.ts: a used reset link (1), the deleted account's sign-in (1)
 //     and a blocked account's wrong password (1)
 // = 10 of 20. Keep the total well under 20 when adding failed sign-ins; the
 // address limit itself is covered by API tests (Go), never by a UI test.

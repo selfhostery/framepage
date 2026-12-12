@@ -183,7 +183,7 @@ class LibraryTypesTest : AppTestBase() {
         assertEquals("""{"libraryTypes":["movie"]}""", patch.body!!.utf8())
         assertEquals(listOf("movie"), anna.libraryTypes)
         assertTrue(anna.libraryTypesChosen)
-        assertEquals(listOf("movie"), app.container.session.state.value.user!!.libraryTypes)
+        assertEquals(listOf("movie"), app.container.session.state.value.account!!.libraryTypes)
     }
 
     @Test
@@ -195,7 +195,7 @@ class LibraryTypesTest : AppTestBase() {
         waitForText("What your library holds")
         waitForText("A type you turn off leaves the menu", substring = true)
         box("TV Series").performScrollTo().performClick()
-        waitFor("series turned off", 5_000) { app.container.session.state.value.user!!.libraryTypes == listOf("movie") }
+        waitFor("series turned off", 5_000) { app.container.session.state.value.account!!.libraryTypes == listOf("movie") }
         assertEquals(listOf("movie"), anna.libraryTypes)
         box("Movies").performScrollTo().assertIsNotEnabled()
 
@@ -221,6 +221,6 @@ class LibraryTypesTest : AppTestBase() {
         box("TV Series").performScrollTo().performClick()
         waitForText("The server couldn’t do it.", substring = true)
         box("TV Series").assertIsOn()
-        assertEquals(listOf("movie", "series"), app.container.session.state.value.user!!.libraryTypes)
+        assertEquals(listOf("movie", "series"), app.container.session.state.value.account!!.libraryTypes)
     }
 }

@@ -6,12 +6,12 @@ Framepage keeps everything in one SQLite file, `framepage.db` in the data folder
 
 ```mermaid
 erDiagram
-    users ||--o{ sessions : "signs in as"
-    users ||--|{ user_library_types : "library holds"
-    users ||--o{ access_tokens : "creates"
-    users ||--o| password_resets : "may reset with"
-    users ||--o{ library_entries : "keeps in the library"
-    users ||--o{ media_server_accounts : "links"
+    accounts ||--o{ sessions : "signs in as"
+    accounts ||--|{ account_library_types : "library holds"
+    accounts ||--o{ access_tokens : "creates"
+    accounts ||--o| password_resets : "may reset with"
+    accounts ||--o{ library_entries : "keeps in the library"
+    accounts ||--o{ media_server_accounts : "links"
     media_server_accounts ||--o{ media_server_access : "opens"
     media_servers ||--o{ media_server_access : "is opened by"
     media_server_accounts |o--o{ media_servers : "owns"
@@ -22,16 +22,16 @@ erDiagram
     media_server_items |o--o{ media_server_items : "series of"
     media_server_accounts ||--o{ media_server_item_states : "did"
     media_server_items ||--o{ media_server_item_states : "done with"
-    users ||--o{ watch_events : "watched"
+    accounts ||--o{ watch_events : "watched"
     media_servers |o--o{ watch_events : "played on"
-    users ||--o{ library_removals : "removed"
+    accounts ||--o{ library_removals : "removed"
     titles ||--o{ library_removals : "was removed"
-    users ||--o{ media_suggestions : "decides"
+    accounts ||--o{ media_suggestions : "decides"
     titles ||--o{ media_suggestions : "is suggested"
     media_servers |o--o{ media_suggestions : "suggested from"
-    users ||--o{ notifications : "is told"
-    users ||--o{ poster_choices : "picks posters"
-    users ||--o{ episode_watches : "watched"
+    accounts ||--o{ notifications : "is told"
+    accounts ||--o{ poster_choices : "picks posters"
+    accounts ||--o{ episode_watches : "watched"
     episodes ||--o{ episode_watches : "is watched in"
     titles ||--o{ poster_choices : "has own posters"
     titles ||--o{ library_entries : "is in the library of"
@@ -53,7 +53,7 @@ erDiagram
     franchises ||--o{ franchise_texts : "has texts in"
     credits ||--o{ credit_texts : "has characters in"
 
-    users {
+    accounts {
         INTEGER id PK
         TEXT email UK "lower-case"
         TEXT display_name "'' = not set"
@@ -66,26 +66,26 @@ erDiagram
         TEXT blocked_at "NULL = not blocked"
         INTEGER library_types_chosen "0 | 1"
     }
-    user_library_types {
-        INTEGER user_id PK,FK
+    account_library_types {
+        INTEGER account_id PK,FK
         TEXT type PK "movie | series"
     }
     password_resets {
-        INTEGER user_id PK,FK
+        INTEGER account_id PK,FK
         TEXT token_hash UK "SHA-256 of the token"
         TEXT created_at
         TEXT expires_at
     }
     sessions {
         TEXT id PK "SHA-256 of the cookie token or the app's key"
-        INTEGER user_id FK
+        INTEGER account_id FK
         TEXT created_at
         TEXT expires_at
         TEXT device "an app's device; NULL for a browser"
     }
     access_tokens {
         INTEGER id PK
-        INTEGER user_id FK
+        INTEGER account_id FK
         TEXT name
         TEXT token_hash UK "SHA-256 of the token"
         TEXT scopes "JSON array: read, write"
@@ -259,7 +259,7 @@ erDiagram
         TEXT character
     }
     library_entries {
-        INTEGER user_id PK, FK
+        INTEGER account_id PK, FK
         INTEGER title_id PK, FK
         TEXT status "planning | watching | paused | completed | dropped"
         INTEGER rating "half points 1-20, NULL = none"
@@ -267,12 +267,12 @@ erDiagram
         TEXT updated_at
     }
     episode_watches {
-        INTEGER user_id PK, FK
+        INTEGER account_id PK, FK
         INTEGER episode_id PK, FK
         TEXT watched_at
     }
     poster_choices {
-        INTEGER user_id PK, FK
+        INTEGER account_id PK, FK
         INTEGER title_id PK, FK
         TEXT lang PK "ru | en"
         TEXT poster_path "TMDB image path"
@@ -289,7 +289,7 @@ erDiagram
         TEXT kind "plex"
         TEXT external_id "plex.tv user or profile id"
         TEXT name
-        INTEGER user_id FK
+        INTEGER account_id FK
         TEXT linked_at
         TEXT token_sealed "encrypted"
         TEXT checked_at
@@ -303,12 +303,12 @@ erDiagram
         TEXT kind "plex"
         TEXT machine_id "unique with kind"
         TEXT name
-        INTEGER owner_account_id FK "NULL = owner not linked"
+        INTEGER owner_media_server_account_id FK "NULL = owner not linked"
         TEXT last_seen_at
     }
     media_server_access {
         INTEGER server_id PK, FK
-        INTEGER account_id PK, FK
+        INTEGER media_server_account_id PK, FK
         TEXT token_sealed "encrypted"
         TEXT connection "the address that answered"
         TEXT connection_type "local | remote | relay"
@@ -335,7 +335,7 @@ erDiagram
     media_library_access {
         INTEGER server_id PK, FK
         TEXT library_key PK, FK
-        INTEGER account_id PK, FK
+        INTEGER media_server_account_id PK, FK
     }
     media_server_items {
         INTEGER id PK
@@ -361,7 +361,7 @@ erDiagram
         TEXT seen_at
     }
     media_server_item_states {
-        INTEGER account_id PK, FK
+        INTEGER media_server_account_id PK, FK
         INTEGER item_id PK, FK
         INTEGER view_count
         TEXT last_viewed_at
@@ -374,13 +374,13 @@ erDiagram
         TEXT rating_event_at "NULL = nothing new"
     }
     library_removals {
-        INTEGER user_id PK, FK
+        INTEGER account_id PK, FK
         INTEGER title_id PK, FK
         TEXT removed_at
     }
     media_suggestions {
         INTEGER id PK
-        INTEGER user_id FK
+        INTEGER account_id FK
         INTEGER title_id FK
         TEXT kind "library | rating"
         TEXT proposal "JSON"
@@ -394,7 +394,7 @@ erDiagram
     }
     notifications {
         INTEGER id PK
-        INTEGER user_id FK
+        INTEGER account_id FK
         TEXT kind "sync_ready | plex_signin | server_down"
         INTEGER ref_id
         TEXT created_at
@@ -402,7 +402,7 @@ erDiagram
     }
     watch_events {
         INTEGER id PK
-        INTEGER user_id FK
+        INTEGER account_id FK
         TEXT title_type "movie | series"
         INTEGER tmdb_id "NULL = not matched yet"
         INTEGER episode_tmdb_id
@@ -415,7 +415,7 @@ erDiagram
         TEXT server_name
         TEXT item_key
         INTEGER play_number
-        TEXT external_key "unique with user_id, server_machine_id"
+        TEXT external_key "unique with account_id, server_machine_id"
     }
     app_settings {
         TEXT key PK
@@ -430,7 +430,7 @@ erDiagram
     }
 ```
 
-One user has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a title to the people on it; a library entry links one user to one title. A user may link media server accounts (`media_server_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_server_items`: movies, series and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_server_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One account has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a title to the people on it; a library entry links one user to one title. A user may link media server accounts (`media_server_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_server_items`: movies, series and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_server_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -440,13 +440,13 @@ These apply to Framepage's own tables. `goose_db_version` belongs to goose and f
 - **Ids** are `INTEGER PRIMARY KEY` (SQLite's row id), except where noted.
 - **Times** are `TEXT` in UTC, ISO 8601 with milliseconds: `2026-11-29T14:05:31.204Z`. Sorting them as text sorts them by time.
 - **Foreign keys** are enforced (`PRAGMA foreign_keys = ON`).
-- **Empty text instead of NULL** for optional text: `''` means "not set". The exception is a choice that has a different meaning when it was never made, like `users.locale` (`NULL` = not chosen yet, the browser's language is used).
+- **Empty text instead of NULL** for optional text: `''` means "not set". The exception is a choice that has a different meaning when it was never made, like `accounts.locale` (`NULL` = not chosen yet, the browser's language is used).
 
 ## Tables
 
-### `users` — accounts
+### `accounts` — users' accounts
 
-Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`, `blocked_at` with `0023_block_users.sql`, `tracked_types_chosen` with `0031_tracked_types.sql` (renamed `library_types_chosen` in `0035_library_types.sql`). The first account, created by `POST /api/setup`, is the administrator.
+Added in `0002_accounts.sql` (as `users`; renamed in `0035_accounts.sql`); `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`, `blocked_at` with `0023_block_users.sql`, `tracked_types_chosen` with `0031_tracked_types.sql` (renamed `library_types_chosen` in `0036_library_types.sql`). The first account, created by `POST /api/setup`, is the administrator.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -462,7 +462,7 @@ Added in `0002_accounts.sql`; `locale` and `theme` came with `0003_user_preferen
 | `blocked_at` | TEXT | | when the administrator blocked the account; `NULL` = not blocked. No reason is stored. A blocked account can't sign in, has no sessions (blocking deletes them) and its access tokens are refused; all its data stays |
 | `library_types_chosen` | INTEGER | not null, default `0`, `0` or `1` | `1` once the user has answered "What will your library hold?" (`PATCH /api/me` with `libraryTypes`); until then clients ask it before anything else. Accounts that existed before `0031` have `1` |
 
-`display_name`, `locale` and `theme` are changed by `PATCH /api/me`, and so are the library types (`user_library_types`, with `library_types_chosen`). Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced through a reset link (`password_resets`) or by the user (`POST /api/me/password`, which in the same transaction deletes the account's other sessions and its reset link). Blocking and unblocking (the administrator, `POST /api/admin/users/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/users/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
+`display_name`, `locale` and `theme` are changed by `PATCH /api/me`, and so are the library types (`account_library_types`, with `library_types_chosen`). Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced through a reset link (`password_resets`) or by the user (`POST /api/me/password`, which in the same transaction deletes the account's other sessions and its reset link). Blocking and unblocking (the administrator, `POST /api/admin/accounts/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/accounts/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
 
 Example rows:
 
@@ -471,22 +471,22 @@ Example rows:
 | 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` | `NULL` | 1 |
 | 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` | `NULL` | `2026-12-08T18:20:11.502Z` | 0 |
 
-### `user_library_types` — the types each user's library holds
+### `account_library_types` — the types each user's library holds
 
-Added in `0031_tracked_types.sql` (as `user_tracked_types`; renamed in `0035_library_types.sql`). A row per type of titles the user's library holds; a type without a row is turned off for that user: the server refuses their library of it and any change to their library entries of it (`not_allowed`; a client turns the type on first), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Searches and the catalog don't read it: they show every type. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
+Added in `0031_tracked_types.sql` (as `user_tracked_types`; renamed `account_tracked_types` in `0035_accounts.sql` and `account_library_types` in `0036_library_types.sql`). A row per type of titles the user's library holds; a type without a row is turned off for that user: the server refuses their library of it and any change to their library entries of it (`not_allowed`; a client turns the type on first), and hides its suggestions from Plex (they stay open, unseen, in `media_suggestions`) and its MCP tools. Searches and the catalog don't read it: they show every type. Nothing of the user's is deleted when a type is turned off. The server never leaves an account without a row (`PATCH /api/me` refuses an empty set). The administrator's catalog screens don't read it.
 
-A new account gets `movie` and `series` from the trigger `users_library_types_default` (`AFTER INSERT ON users`), whichever way it is made; a type added to the `CHECK` later is not in the trigger, so it starts turned off for everyone. The accounts that existed before `0031` got both types and `tracked_types_chosen` (now `library_types_chosen`) = 1.
+A new account gets `movie` and `series` from the trigger `accounts_library_types_default` (`AFTER INSERT ON accounts`), whichever way it is made; a type added to the `CHECK` later is not in the trigger, so it starts turned off for everyone. The accounts that existed before `0031` got both types and `tracked_types_chosen` (now `library_types_chosen`) = 1.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `user_id` | INTEGER | primary key with `type`, → `users.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes it |
+| `account_id` | INTEGER | primary key with `type`, → `accounts.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes it |
 | `type` | TEXT | primary key part, `movie` or `series` | a type of titles the user's library holds (`titles.type`) |
 
-`WITHOUT ROWID`. The types are read with the account (`userColumns` in `internal/store/users.go`), so every request knows them without another query.
+`WITHOUT ROWID`. The types are read with the account (`userColumns` in `internal/store/accounts.go`), so every request knows them without another query.
 
 Example rows:
 
-| user_id | type |
+| account_id | type |
 |---|---|
 | 1 | `movie` |
 | 1 | `series` |
@@ -499,16 +499,16 @@ Added in `0002_accounts.sql`. One row per sign-in. The browser keeps a random to
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | TEXT | primary key | SHA-256 of the cookie token, 64 hex characters |
-| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose session it is; deleting the account deletes its sessions |
+| `account_id` | INTEGER | not null, → `accounts.id`, `ON DELETE CASCADE` | whose session it is; deleting the account deletes its sessions |
 | `created_at` | TEXT | not null | when the user signed in |
 | `expires_at` | TEXT | not null | 30 days after sign-in; an expired session no longer signs anyone in |
 | `device` | TEXT | 1–64 characters (`CHECK`) | the name of the device an app signed in on, as the app sent it (`Android · Pixel 8`); `NULL` for a browser's session. Kept for a future list of the user's sessions. Added in `0030_device_sessions.sql` |
 
-Index `sessions_user_id` on `user_id` — finding all sessions of an account.
+Index `sessions_account_id` on `account_id` — finding all sessions of an account.
 
 Example row:
 
-| id | user_id | created_at | expires_at | device |
+| id | account_id | created_at | expires_at | device |
 |---|---|---|---|---|
 | `9f86d081884c7d65…` (64 hex) | 1 | `2026-11-29T14:05:31.311Z` | `2026-12-29T14:05:31.311Z` | `NULL` |
 | `3c2e1f0a7b9d4e58…` (64 hex) | 2 | `2026-12-08T18:20:11.502Z` | `2027-01-07T18:20:11.502Z` | `Android · Pixel 8` |
@@ -522,7 +522,7 @@ Added in `0010_access_tokens.sql`. How an assistant (MCP) signs in instead of a 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key, `AUTOINCREMENT` | the token's id in the API; never given to another token after this one is deleted, so a late revoke can't hit a newer token |
-| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose token it is; deleting the account deletes its tokens |
+| `account_id` | INTEGER | not null, → `accounts.id`, `ON DELETE CASCADE` | whose token it is; deleting the account deletes its tokens |
 | `name` | TEXT | not null | what the user calls it ("Claude Code on the laptop"), up to 100 characters |
 | `token_hash` | TEXT | not null, unique | SHA-256 of the token (`fpat_` + 43 characters), 64 hex characters |
 | `scopes` | TEXT | not null | JSON array: `["read"]` or `["read","write"]` |
@@ -530,21 +530,21 @@ Added in `0010_access_tokens.sql`. How an assistant (MCP) signs in instead of a 
 | `expires_at` | TEXT | | when it stops working; `NULL` = never |
 | `last_used_at` | TEXT | | when it was last used, rewritten at most once an hour; `NULL` = never used |
 
-Index `access_tokens_user_id` on `user_id` — listing and counting an account's tokens (at most 25 each).
+Index `access_tokens_account_id` on `account_id` — listing and counting an account's tokens (at most 25 each).
 
 Example row:
 
-| id | user_id | name | token_hash | scopes | created_at | expires_at | last_used_at |
+| id | account_id | name | token_hash | scopes | created_at | expires_at | last_used_at |
 |---|---|---|---|---|---|---|---|
 | 1 | 2 | `Claude Code on the laptop` | `e3b0c44298fc1c14…` (64 hex) | `["read","write"]` | `2026-11-30T09:00:00.000Z` | `2027-02-28T09:00:00.000Z` | `2026-11-30T10:15:00.000Z` |
 
 ### `password_resets` — links to set a new password
 
-Added in `0020_user_management.sql`. There is no e-mail yet, so the administrator makes a one-time link (`POST /api/admin/users/{id}/password-reset`) and gives it to the user. The link is deleted when it is used, replaced by a new one, or when the user changes the password in the settings (`POST /api/me/password`). Like sessions, the table stores only the SHA-256 of the link's token.
+Added in `0020_user_management.sql`. There is no e-mail yet, so the administrator makes a one-time link (`POST /api/admin/accounts/{id}/password-reset`) and gives it to the user. The link is deleted when it is used, replaced by a new one, or when the user changes the password in the settings (`POST /api/me/password`). Like sessions, the table stores only the SHA-256 of the link's token.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `user_id` | INTEGER | primary key, → `users.id`, `ON DELETE CASCADE` | whose password the link resets; one link per account, so a new link replaces the old one |
+| `account_id` | INTEGER | primary key, → `accounts.id`, `ON DELETE CASCADE` | whose password the link resets; one link per account, so a new link replaces the old one |
 | `token_hash` | TEXT | not null, unique | SHA-256 of the link's token, 64 hex characters |
 | `created_at` | TEXT | not null | when the administrator made the link |
 | `expires_at` | TEXT | not null | 24 hours later; an expired link no longer works |
@@ -553,7 +553,7 @@ Using the link deletes the row in the same transaction that replaces the passwor
 
 Example row:
 
-| user_id | token_hash | created_at | expires_at |
+| account_id | token_hash | created_at | expires_at |
 |---|---|---|---|
 | 2 | `2c26b46b68ffc68f…` (64 hex) | `2026-12-05T10:00:00.000Z` | `2026-12-06T10:00:00.000Z` |
 
@@ -938,8 +938,8 @@ Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `r
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | whose library; deleting the account deletes its library |
-| `title_id` | INTEGER | primary key with `user_id`, → `titles.id`, `ON DELETE RESTRICT` | the title; a title that is in somebody's library can't be deleted from the catalog |
+| `account_id` | INTEGER | primary key with `title_id`, → `accounts.id`, `ON DELETE CASCADE` | whose library; deleting the account deletes its library |
+| `title_id` | INTEGER | primary key with `account_id`, → `titles.id`, `ON DELETE RESTRICT` | the title; a title that is in somebody's library can't be deleted from the catalog |
 | `status` | TEXT | not null, one of `planning`, `watching`, `paused`, `completed`, `dropped` (a `CHECK`) | where a title stands: plan to watch, watching now, paused, watched, dropped. Which type may have which is decided by the app (`catalog.StatusesFor`): a movie `planning`, `watching`, `completed` and `dropped`, a series all five. For a series the status also follows its episodes: marking one puts it in the library as `watching` (or moves it there from `planning`, `paused` and `dropped`), and an ended or canceled series becomes `completed` once every known regular episode (Specials don't count) has aired and is watched |
 | `rating` | INTEGER | nullable, 1 to 20 | the user's rating in **half points**: 15 means 7.5 out of 10, 1 means 0.5, 20 means 10. Before `0006` it held whole points 1 to 10; that migration doubled them. Half stars stay exact integers, with no floating-point numbers. The API shows it as 0.5 to 10 in steps of 0.5; `NULL` = none yet. Set on the movie page. **Always `NULL` while `status` is `planning`**: the app refuses a rating for a planned title and clears it when an entry moves to `planning` (`0009` cleared the ratings planned entries had) |
 | `added_at` | TEXT | not null | when it was added; My movies and My series show the newest first |
@@ -947,11 +947,11 @@ Added in `0005_catalog.sql`; rebuilt in `0006_half_star_ratings.sql` (see the `r
 
 Removing a title from the library deletes the row; the title stays in the catalog. "Undo" writes the row back with its original `added_at`.
 
-Index `library_entries_user_added` on (`user_id`, `added_at` descending) — a user's library, newest first. Adding a title that is already in the library changes nothing.
+Index `library_entries_account_added` on (`account_id`, `added_at` descending) — a user's library, newest first. Adding a title that is already in the library changes nothing.
 
 Example row:
 
-| user_id | title_id | status | rating | added_at | updated_at |
+| account_id | title_id | status | rating | added_at | updated_at |
 |---|---|---|---|---|---|
 | 2 | 1 | `planning` | `NULL` | `2026-11-29T15:20:11.050Z` | `2026-11-29T15:20:11.050Z` |
 | 2 | 2 | `completed` | `15` (7.5 out of 10) | `2026-11-29T15:22:40.310Z` | `2026-11-29T15:31:02.774Z` |
@@ -962,13 +962,13 @@ Added in `0018_series_progress.sql`. One row per user and watched episode. **Pri
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `user_id` | INTEGER | primary key with `episode_id`, → `users.id`, `ON DELETE CASCADE` | who watched |
-| `episode_id` | INTEGER | primary key with `user_id`, → `episodes.id`, `ON DELETE CASCADE`, indexed | the episode |
+| `account_id` | INTEGER | primary key with `episode_id`, → `accounts.id`, `ON DELETE CASCADE` | who watched |
+| `episode_id` | INTEGER | primary key with `account_id`, → `episodes.id`, `ON DELETE CASCADE`, indexed | the episode |
 | `watched_at` | TEXT | not null | when it was marked; marking again keeps the first time |
 
 Example row:
 
-| user_id | episode_id | watched_at |
+| account_id | episode_id | watched_at |
 |---|---|---|
 | 2 | 1 | `2026-12-02T20:15:00.000Z` |
 
@@ -978,8 +978,8 @@ Added in `0007_poster_choices.sql`. A user's own poster for a title, **separatel
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `user_id` | INTEGER | primary key with `title_id` and `lang`, → `users.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes its choices |
-| `title_id` | INTEGER | primary key with `user_id` and `lang`, → `titles.id`, `ON DELETE RESTRICT` | the title |
+| `account_id` | INTEGER | primary key with `title_id` and `lang`, → `accounts.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes its choices |
+| `title_id` | INTEGER | primary key with `account_id` and `lang`, → `titles.id`, `ON DELETE RESTRICT` | the title |
 | `lang` | TEXT | primary key with the two above | `ru` or `en`: the interface language the choice is for |
 | `poster_path` | TEXT | not null | the TMDB image path, e.g. `/abc.jpg` (one file name; the API refuses anything else) |
 | `updated_at` | TEXT | not null | when it was chosen |
@@ -988,7 +988,7 @@ The row is **not tied to `library_entries`**: removing a title from the library 
 
 Example rows:
 
-| user_id | title_id | lang | poster_path | updated_at |
+| account_id | title_id | lang | poster_path | updated_at |
 |---|---|---|---|---|
 | 2 | 1 | `en` | `/example-en-2.jpg` | `2026-11-29T16:05:12.440Z` |
 | 2 | 1 | `ru` | `/example-ru-2.jpg` | `2026-11-29T16:05:40.118Z` |
@@ -1026,7 +1026,7 @@ Added in `0022_media_servers.sql` (as `media_accounts`; renamed in `0034_media_s
 | `kind` | TEXT | not null, `plex` | the kind of service (`jellyfin` later) |
 | `external_id` | TEXT | not null, unique with `kind` | the service's id of the account: the plex.tv user id (a Plex Home profile has its own) |
 | `name` | TEXT | not null | the name of the Plex Home profile picked; without a choice, the Plex user name (its shown name when it has none) |
-| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | whose account it is; deleting the user deletes the link with its tokens |
+| `account_id` | INTEGER | not null, → `accounts.id`, `ON DELETE CASCADE` | the Framepage account it belongs to; deleting that account deletes the link with its tokens |
 | `linked_at` | TEXT | not null | when the user connected it (connecting the same account again keeps it) |
 | `token_sealed` | TEXT | not null | the account's (or the profile's) plex.tv token, **encrypted** with `secret.key` like the TMDB key |
 | `checked_at` | TEXT | | when its servers and libraries were last read; `NULL` = not yet |
@@ -1035,13 +1035,13 @@ Added in `0022_media_servers.sql` (as `media_accounts`; renamed in `0034_media_s
 | `synced_at` | TEXT | | when its last sync ended (servers, libraries, matching; hourly and "Sync now"); `NULL` = never. Added in `0024_media_items.sql` |
 | `first_read` | INTEGER | not null, `0` \| `1`, default `0` | `1` from the first connection until the end of its first sync: meanwhile no suggestions are made for the user, then all of them at once and the bell says they are ready (`notifications.kind` `sync_ready`). Signing in again to the same account keeps it. Added in `0028_first_read.sql` |
 
-Indexes: `media_server_accounts_external` (unique) on `kind, external_id`; `media_server_accounts_user` on `user_id`.
+Indexes: `media_server_accounts_external` (unique) on `kind, external_id`; `media_server_accounts_account` on `account_id`.
 
-The sync reads only accounts with no `error`, of a user who is not blocked (`users.blocked_at`).
+The sync reads only accounts with no `error`, of an account that is not blocked (`accounts.blocked_at`).
 
 Example row:
 
-| id | kind | external_id | name | user_id | linked_at | token_sealed | checked_at | error | created_at | synced_at | first_read |
+| id | kind | external_id | name | account_id | linked_at | token_sealed | checked_at | error | created_at | synced_at | first_read |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `plex` | `1001` | `example_user` | 2 | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` | 0 |
 | 4 | `plex` | `1003` | `Kid` (a managed profile of user 1001's Plex Home) | 3 | `2026-12-09T18:30:00.000Z` | `<encrypted, base64>` | `2026-12-09T18:30:02.000Z` | `NULL` | `2026-12-09T18:30:00.000Z` | `2026-12-09T18:31:00.000Z` | 0 |
@@ -1056,12 +1056,12 @@ Added in `0022_media_servers.sql`. A server any linked account can open; shared,
 | `kind` | TEXT | not null, `plex` | |
 | `machine_id` | TEXT | not null, unique with `kind` | Plex's `machineIdentifier`, the server's stable id |
 | `name` | TEXT | not null | its latest name |
-| `owner_account_id` | INTEGER | → `media_server_accounts.id`, `ON DELETE SET NULL` | the linked account that owns it; `NULL` while its owner isn't linked |
+| `owner_media_server_account_id` | INTEGER | → `media_server_accounts.id`, `ON DELETE SET NULL` | the linked account that owns it; `NULL` while its owner isn't linked |
 | `last_seen_at` | TEXT | | when any account last reached it |
 
 Example row:
 
-| id | kind | machine_id | name | owner_account_id | last_seen_at |
+| id | kind | machine_id | name | owner_media_server_account_id | last_seen_at |
 |---|---|---|---|---|---|
 | 3 | `plex` | `<machine id>` (40 hex) | `Example Home` | 1 | `2026-12-08T09:00:02.000Z` |
 
@@ -1071,8 +1071,8 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `server_id` | INTEGER | primary key with `account_id`, → `media_servers.id`, `ON DELETE CASCADE` | |
-| `account_id` | INTEGER | → `media_server_accounts.id`, `ON DELETE CASCADE` | |
+| `server_id` | INTEGER | primary key with `media_server_account_id`, → `media_servers.id`, `ON DELETE CASCADE` | |
+| `media_server_account_id` | INTEGER | → `media_server_accounts.id`, `ON DELETE CASCADE` | |
 | `token_sealed` | TEXT | | the server's `accessToken` for the account (for a shared server it is not the account's own), **encrypted** like the account's |
 | `connection` | TEXT | | the address that answered with the server's own identity; `NULL` while none did. Never shown in the API |
 | `connection_type` | TEXT | `local` \| `remote` \| `relay` | where that address is |
@@ -1087,11 +1087,11 @@ Added in `0022_media_servers.sql`. Which account can open which server, with tha
 
 Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the library while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
-Index `media_server_access_account` on `account_id`.
+Index `media_server_access_media_server_account` on `media_server_account_id`.
 
 Example row:
 
-| server_id | account_id | token_sealed | connection | connection_type | checked_at | error | movie_viewed_cursor | episode_viewed_cursor | movie_rated_cursor | show_rated_cursor | history_cursor | polled_at |
+| server_id | media_server_account_id | token_sealed | connection | connection_type | checked_at | error | movie_viewed_cursor | episode_viewed_cursor | movie_rated_cursor | show_rated_cursor | history_cursor | polled_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-05T22:10:00.000Z` | `2026-12-08T20:41:00.000Z` | `2026-03-02T21:40:00.000Z` | `NULL` | `2026-12-08T20:41:00.000Z` | `2026-12-08T21:00:00.000Z` |
 
@@ -1121,15 +1121,15 @@ Added in `0022_media_servers.sql`. Written only from an exact source: the librar
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `server_id` | INTEGER | primary key with `library_key` and `account_id` | |
+| `server_id` | INTEGER | primary key with `library_key` and `media_server_account_id` | |
 | `library_key` | TEXT | (`server_id`, `library_key`) → `media_libraries`, `ON DELETE CASCADE` | |
-| `account_id` | INTEGER | (`server_id`, `account_id`) → `media_server_access`, `ON DELETE CASCADE` | |
+| `media_server_account_id` | INTEGER | (`server_id`, `media_server_account_id`) → `media_server_access`, `ON DELETE CASCADE` | |
 
-Index `media_library_access_account` on `account_id`.
+Index `media_library_access_media_server_account` on `media_server_account_id`.
 
 Example row:
 
-| server_id | library_key | account_id |
+| server_id | library_key | media_server_account_id |
 |---|---|---|
 | 3 | `1` | 1 |
 
@@ -1179,7 +1179,7 @@ Added in `0026_watch_history.sql` (as `media_item_states`; renamed in `0034_medi
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `account_id` | INTEGER | primary key with `item_id`, → `media_server_accounts.id`, `ON DELETE CASCADE` | |
+| `media_server_account_id` | INTEGER | primary key with `item_id`, → `media_server_accounts.id`, `ON DELETE CASCADE` | |
 | `item_id` | INTEGER | → `media_server_items.id`, `ON DELETE CASCADE` | a movie, an episode, or a series (only its rating) |
 | `view_count` | INTEGER | not null, default 0 | how many times it counts as watched (Plex's own threshold); back to 0 when marked unwatched |
 | `last_viewed_at` | TEXT | | the last play, finished or not, or mark |
@@ -1195,11 +1195,11 @@ The two event columns are set by the poll in the same writes (a newer event keep
 
 **Plex's rating** of a title for a user is the rating of a matched movie or series item (by `type` and `tmdb_id`, as "On your server") over the user's usable accounts that can open its library now (a server that refused the token shows nothing), the one rated last. **Plex's progress** is, under the same condition, the newest state with `view_offset` > 0 and a known `duration` of such a movie, or of an episode of such a series (`show_item_id`); for a season's episodes, the newest per episode number.
 
-Indexes: `media_server_item_states_item` on `item_id`; `media_server_item_states_to_check` on `account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check); `media_server_item_states_events` on `account_id` where an event column is not `NULL` (the suggestions to make).
+Indexes: `media_server_item_states_item` on `item_id`; `media_server_item_states_to_check` on `media_server_account_id` where `rating` is not `NULL` or `view_offset` > 0 (the hourly check); `media_server_item_states_events` on `media_server_account_id` where an event column is not `NULL` (the suggestions to make).
 
 Example rows:
 
-| account_id | item_id | view_count | last_viewed_at | view_offset | duration | rating | rated_at | checked_at | library_event_at | rating_event_at |
+| media_server_account_id | item_id | view_count | last_viewed_at | view_offset | duration | rating | rated_at | checked_at | library_event_at | rating_event_at |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 5 | 3 | `2026-12-05T22:10:00.000Z` | 4260000 | 10140000 | 9 | `2026-03-02T21:40:00.000Z` | `2026-12-08T21:00:01.000Z` | `NULL` | `NULL` |
 | 1 | 12 | 1 | `2026-12-02T20:15:00.000Z` | 0 | 3480000 | `NULL` | `NULL` | `2026-12-08T21:00:01.000Z` | `2026-12-02T20:15:00.000Z` | `NULL` |
@@ -1217,7 +1217,7 @@ How plays are found ([media-servers.md](media-servers.md#sync-rules)), so that o
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | |
-| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
+| `account_id` | INTEGER | not null, → `accounts.id`, `ON DELETE CASCADE` | |
 | `title_type` | TEXT | not null, `movie` \| `series` | |
 | `tmdb_id` | INTEGER | | the movie's or the series' TMDB id; `NULL` while the item (an episode: its series) is not matched — filled when it is |
 | `episode_tmdb_id` | INTEGER | | an episode's TMDB id, when the server gave one |
@@ -1229,13 +1229,13 @@ How plays are found ([media-servers.md](media-servers.md#sync-rules)), so that o
 | `server_name` | TEXT | not null | the server's name then |
 | `item_key` | TEXT | | the item's key on the server when it was read |
 | `play_number` | INTEGER | | counted from the state: the `viewCount` this play reached; `NULL` for a play read only from the history |
-| `external_key` | TEXT | not null, unique with `user_id` and `server_machine_id` | `h:<history row id>` or `rk:<ratingKey>:<viewCount>` |
+| `external_key` | TEXT | not null, unique with `account_id` and `server_machine_id` | `h:<history row id>` or `rk:<ratingKey>:<viewCount>` |
 
-Indexes: `watch_events_title` on `user_id, title_type, tmdb_id, watched_at` (a title's page); `watch_events_item` on `user_id, server_machine_id, item_key, play_number`; `watch_events_unmatched` on `server_machine_id, item_key` where `tmdb_id` is `NULL`.
+Indexes: `watch_events_title` on `account_id, title_type, tmdb_id, watched_at` (a title's page); `watch_events_item` on `account_id, server_machine_id, item_key, play_number`; `watch_events_unmatched` on `server_machine_id, item_key` where `tmdb_id` is `NULL`.
 
 Example rows:
 
-| id | user_id | title_type | tmdb_id | episode_tmdb_id | season | number | watched_at | source | server_id | server_machine_id | server_name | item_key | play_number | external_key |
+| id | account_id | title_type | tmdb_id | episode_tmdb_id | season | number | watched_at | source | server_id | server_machine_id | server_name | item_key | play_number | external_key |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 1 | `movie` | 157336 | `NULL` | `NULL` | `NULL` | `2025-03-12T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `5` | 2 | `h:41` |
 | 2 | 1 | `series` | 1396 | 62085 | 1 | 1 | `2026-12-02T20:15:00.000Z` | `plex` | 3 | `ce4f17…` | `Example Home` | `12` | 1 | `rk:12:1` |
@@ -1246,13 +1246,13 @@ Added in `0027_media_suggestions.sql`. One row per user and title they removed f
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
-| `user_id` | INTEGER | primary key with `title_id`, → `users.id`, `ON DELETE CASCADE` | |
+| `account_id` | INTEGER | primary key with `title_id`, → `accounts.id`, `ON DELETE CASCADE` | |
 | `title_id` | INTEGER | → `titles.id`, `ON DELETE CASCADE` | |
 | `removed_at` | TEXT | not null | when it was removed |
 
 Example row:
 
-| user_id | title_id | removed_at |
+| account_id | title_id | removed_at |
 |---|---|---|
 | 1 | 7 | `2026-12-01T18:00:00.000Z` |
 
@@ -1268,7 +1268,7 @@ Added in `0027_media_suggestions.sql`. One change a media server suggests for on
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key, `AUTOINCREMENT` | used in the API; never given again, so a late answer to a suggestion that went can't reach a newer one |
-| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
+| `account_id` | INTEGER | not null, → `accounts.id`, `ON DELETE CASCADE` | |
 | `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | |
 | `kind` | TEXT | not null, `library` \| `rating` | |
 | `proposal` | TEXT | not null, valid JSON | `library`: `{"status": "watching", "episodes": [episode ids]}`; `rating`: `{"rating": 14}` (half points, 1 to 20) or `{"rating": null}` (remove) |
@@ -1279,11 +1279,11 @@ Added in `0027_media_suggestions.sql`. One change a media server suggests for on
 | `created_at`, `updated_at` | TEXT | not null | |
 | `decided_at` | TEXT | | when the user accepted or declined it |
 
-Indexes: `media_suggestions_open` unique on (`user_id`, `title_id`, `kind`) where `state` is `open`; `media_suggestions_decided` on (`user_id`, `title_id`, `kind`, `event_at`) where `state` is not `open`.
+Indexes: `media_suggestions_open` unique on (`account_id`, `title_id`, `kind`) where `state` is `open`; `media_suggestions_decided` on (`account_id`, `title_id`, `kind`, `event_at`) where `state` is not `open`.
 
 Example rows:
 
-| id | user_id | title_id | kind | proposal | server_id | event_at | version | state | created_at | updated_at | decided_at |
+| id | account_id | title_id | kind | proposal | server_id | event_at | version | state | created_at | updated_at | decided_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 1 | 7 | `library` | `{"status":"watching","episodes":[41,42,43]}` | 3 | `2026-12-03T21:00:00.000Z` | 3 | `open` | `2026-12-01T21:00:04.000Z` | `2026-12-03T21:05:02.000Z` | `NULL` |
 | 2 | 1 | 2 | `rating` | `{"rating":18}` | 3 | `2026-03-02T21:40:00.000Z` | 1 | `declined` | `2026-12-01T21:00:04.000Z` | `2026-12-02T08:10:00.000Z` | `2026-12-02T08:10:00.000Z` |
@@ -1295,17 +1295,17 @@ Added in `0027_media_suggestions.sql`. Something other than a suggestion that wa
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | |
-| `user_id` | INTEGER | not null, → `users.id`, `ON DELETE CASCADE` | |
+| `account_id` | INTEGER | not null, → `accounts.id`, `ON DELETE CASCADE` | |
 | `kind` | TEXT | not null, `sync_ready` \| `plex_signin` \| `server_down` | |
 | `ref_id` | INTEGER | | what it is about (see above) |
 | `created_at` | TEXT | not null | |
 | `done_at` | TEXT | | when it was answered, seen or the problem was gone; `NULL` while it waits |
 
-Index `notifications_waiting` on (`user_id`, `created_at`) where `done_at` is `NULL`.
+Index `notifications_waiting` on (`account_id`, `created_at`) where `done_at` is `NULL`.
 
 Example row:
 
-| id | user_id | kind | ref_id | created_at | done_at |
+| id | account_id | kind | ref_id | created_at | done_at |
 |---|---|---|---|---|---|
 | 1 | 1 | `sync_ready` | 1 | `2026-12-01T21:10:00.000Z` | `NULL` |
 
@@ -1398,4 +1398,5 @@ Example rows on a fresh database:
 | `0032_title_categories.sql` | `title_kinds` becomes `title_categories` (its column `kind` → `category`, its index `title_categories_category`) and `titles.kinds_set_at` becomes `categories_set_at`: kinds are called categories now; the data stays |
 | `0033_library.sql` | the list becomes the library: `list_entries` → `library_entries` (and its index `library_entries_user_added`), `list_removals` → `library_removals`, `media_item_states.list_event_at` → `library_event_at`; `media_suggestions` is rebuilt (ids kept) so its `kind` is `library` instead of `list`; the data stays |
 | `0034_media_server_terms.sql` | media accounts and media items are called media server accounts and media server items now: `media_accounts` → `media_server_accounts`, `media_items` → `media_server_items`, `media_item_states` → `media_server_item_states`, with their indexes under the new names (`media_server_accounts_external`, `media_server_items_tmdb`, `media_server_item_states_events`, …); the foreign keys follow, the data stays |
-| `0035_library_types.sql` | tracked types are library types now (what a user's library holds): `user_tracked_types` → `user_library_types`, `users.tracked_types_chosen` → `library_types_chosen`, the trigger `users_track_default` made again as `users_library_types_default`; the data stays |
+| `0035_accounts.sql` | a user's record is an account now: `users` → `accounts`, `user_tracked_types` → `account_tracked_types` (its trigger `accounts_track_default`), every `user_id` → `account_id` (indexes `sessions_account_id`, `access_tokens_account_id`, `library_entries_account_added`, `media_server_accounts_account`); the media server account's own `account_id` in `media_server_access`, `media_library_access` and `media_server_item_states` → `media_server_account_id`, `media_servers.owner_account_id` → `owner_media_server_account_id`; the foreign keys follow, the data stays |
+| `0036_library_types.sql` | tracked types are library types now (what a user's library holds): `account_tracked_types` → `account_library_types`, `accounts.tracked_types_chosen` → `library_types_chosen`, the trigger `accounts_track_default` made again as `accounts_library_types_default`; the data stays |

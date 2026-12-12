@@ -21,7 +21,7 @@ func langOf(r *http.Request) string {
 	if l := r.URL.Query().Get("lang"); slices.Contains(catalog.Languages, l) {
 		return l
 	}
-	if u, ok := currentUser(r); ok && u.Locale != nil && slices.Contains(catalog.Languages, *u.Locale) {
+	if u, ok := currentAccount(r); ok && u.Locale != nil && slices.Contains(catalog.Languages, *u.Locale) {
 		return *u.Locale
 	}
 	return "en"
@@ -429,7 +429,7 @@ func (s *server) writeTMDBError(w http.ResponseWriter, err error) bool {
 // GET /api/search?q=…&lang=ru|en&type=all|movie|series → {"results": [...]}
 // from the shared catalog; the user's own titles come first and carry their status.
 func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	typ, ok := searchType(w, r)
 	if !ok {
 		return
@@ -454,7 +454,7 @@ func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 // available=false when no TMDB key is set (search the catalog only).
 // Every result carries its public id, in the catalog or not (and status if in the library).
 func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	typ, ok := searchType(w, r)
 	if !ok {
 		return
@@ -495,7 +495,7 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 // always from the catalog: the first time anyone opens a movie the catalog
 // lacks, it is imported from TMDB (the only time it waits on TMDB).
 func (s *server) handleMovie(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	p, err := s.movies.Movie(r.Context(), u.ID, r.PathValue("id"))
 	s.writeMovie(w, r, p, err)
 }
@@ -544,7 +544,7 @@ func toCreditsJSON(full catalog.Full) creditsJSON {
 // its entry. The status must be one of the title's type (a movie can't be
 // paused).
 func (s *server) handleAddToLibrary(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	var req struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
@@ -618,7 +618,7 @@ type movieLibraryItemJSON struct {
 // Counts cover the chosen category and server filter, categoryCounts the server filter
 // only, both whatever the status filter; total is the whole library. Defaults: every category and status, newest added first.
 func (s *server) handleLibrary(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	q := r.URL.Query()
 	opts := catalog.LibraryOptions{Type: q.Get("type"), Category: q.Get("category"), Status: q.Get("status"), Sort: q.Get("sort"), Lang: langOf(r),
 		OnServer: q.Get("onServer")}

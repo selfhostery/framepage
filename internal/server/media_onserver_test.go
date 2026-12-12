@@ -66,8 +66,8 @@ func serverEnv(t *testing.T) (env *testEnv, admin, anna, boris *client) {
 	env = newTestEnv(t)
 	admin = env.setupAdmin(t)
 	withMovieKey(t, admin)
-	anna, _ = userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ = userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ = accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ = accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	env.plex.SignInAs("owner")
 	connectPlex(t, anna)
 	env.plex.SignInAs("friend")
@@ -141,7 +141,7 @@ func TestOnServersListsEveryServerByName(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	withMovieKey(t, admin)
-	boris, _ := userWithClient(t, env, admin, "boris@example.com", newPassword())
+	boris, _ := accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	// The friend's own server has Arrival too.
 	if err := env.plex.Match(plexfake.Control{Server: plexfake.Other, Key: plexfake.KeyParasite, GUID: "plex://movie/5d776b83fb0d55001f56a04b",
 		GUIDs: []string{"tmdb://" + strconv.Itoa(arrivalID)}}); err != nil {
@@ -207,7 +207,7 @@ func TestOnServersIsHiddenWhenAccessIsNotKnownForSure(t *testing.T) {
 	}
 }
 
-func TestOnServersNeedsAMatchAndALinkedUser(t *testing.T) {
+func TestOnServersNeedsAMatchAndALinkedAccount(t *testing.T) {
 	env, admin, anna, _ := serverEnv(t)
 	// An item that isn't matched to a title gives nothing, even with ids left over.
 	if _, err := env.db.Exec(`UPDATE media_server_items SET match = 'none' WHERE tmdb_id = ?`, arrivalID); err != nil {

@@ -7,9 +7,9 @@ import (
 )
 
 // shown is the poster the user sees for a title (ids from seedCatalog) via the library.
-func shownInLibrary(t *testing.T, s *Store, userID, titleID int64, lang string) (string, bool) {
+func shownInLibrary(t *testing.T, s *Store, accountID, titleID int64, lang string) (string, bool) {
 	t.Helper()
-	items, err := s.LibraryEntries(context.Background(), userID, "")
+	items, err := s.LibraryEntries(context.Background(), accountID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestPosterChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := saved[0].ID
-	other, err := s.CreateUser(ctx, "anna@example.com", "hash", RoleUser)
+	other, err := s.CreateAccount(ctx, "anna@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}

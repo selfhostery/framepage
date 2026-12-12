@@ -57,7 +57,7 @@ type FilmographyGroup struct {
 // details the catalog doesn't have yet (not known at all, or known only from a
 // movie's credits) is imported from TMDB first, the only time this waits on
 // TMDB, like a movie's first open. A malformed id is ErrNotFound.
-func (s *Service) Person(ctx context.Context, userID int64, publicID, lang string) (PersonPage, error) {
+func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang string) (PersonPage, error) {
 	p, err := s.personOrImport(ctx, publicID)
 	if err != nil {
 		return PersonPage{}, err
@@ -79,7 +79,7 @@ func (s *Service) Person(ctx context.Context, userID int64, publicID, lang strin
 		}
 	}
 	// One query for every movie of the filmography.
-	known, err := s.Store.LookupTMDB(ctx, userID, store.TitleTypeMovie, ids)
+	known, err := s.Store.LookupTMDB(ctx, accountID, store.TitleTypeMovie, ids)
 	if err != nil {
 		return PersonPage{}, err
 	}

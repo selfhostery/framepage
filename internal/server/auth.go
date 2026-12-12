@@ -12,8 +12,8 @@ import (
 	"framepage/internal/version"
 )
 
-// userJSON is how an account is shown to clients.
-type userJSON struct {
+// accountJSON is how an account is shown to clients.
+type accountJSON struct {
 	ID    int64  `json:"id"`
 	Email string `json:"email"`
 	// DisplayName is "" until the user sets a name.
@@ -36,8 +36,8 @@ type preferencesJSON struct {
 	Theme  string  `json:"theme"`
 }
 
-func toUserJSON(u store.User) userJSON {
-	return userJSON{
+func toAccountJSON(u store.Account) accountJSON {
+	return accountJSON{
 		ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, Role: string(u.Role),
 		Preferences:  preferencesJSON{Locale: u.Locale, Theme: u.Theme},
 		LibraryTypes: nonNil(u.LibraryTypes), LibraryTypesChosen: u.LibraryTypesChosen,
@@ -56,13 +56,13 @@ type setupStatusJSON struct {
 // "version": the build for a signed-in user, else null}. Public: the sign-in
 // screens need it too.
 func (s *server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
-	has, err := s.Store.HasUsers(r.Context())
+	has, err := s.Store.HasAccounts(r.Context())
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	res := setupStatusJSON{NeedsSetup: !has}
-	if _, ok := currentUser(r); ok {
+	if _, ok := currentAccount(r); ok {
 		v := version.Version
 		res.Version = &v
 	}
@@ -85,7 +85,7 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	// Answer "already set up" before validating or hashing: after the first
 	// run this endpoint must cost nothing. CreateFirstAdmin below still
 	// guards the race between two setups.
-	has, err := s.Store.HasUsers(r.Context())
+	has, err := s.Store.HasAccounts(r.Context())
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -123,8 +123,8 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	s.Logger.Info("administrator created", "user_id", u.ID)
-	writeJSON(w, http.StatusCreated, toUserJSON(u))
+	s.Logger.Info("administrator created", "account_id", u.ID)
+	writeJSON(w, http.StatusCreated, toAccountJSON(u))
 }
 
 // POST /api/auth/login {email, password} → 200 user + session cookie, or
@@ -151,7 +151,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.sessionRefused(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toUserJSON(u))
+	writeJSON(w, http.StatusOK, toAccountJSON(u))
 }
 
 // deviceLoginRequest is the body of an app's sign-in.
@@ -164,9 +164,9 @@ type deviceLoginRequest struct {
 // deviceSessionJSON answers an app's sign-in: the session's key, which the
 // app sends as "Authorization: Bearer <token>", is shown only here.
 type deviceSessionJSON struct {
-	Token     string    `json:"token"`
-	ExpiresAt time.Time `json:"expiresAt"`
-	User      userJSON  `json:"user"`
+	Token     string      `json:"token"`
+	ExpiresAt time.Time   `json:"expiresAt"`
+	Account   accountJSON `json:"account"`
 }
 
 // POST /api/auth/sessions {email, password, deviceName} → 201 {token,
@@ -196,7 +196,7 @@ func (s *server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
 		s.sessionRefused(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, deviceSessionJSON{Token: token, ExpiresAt: expires.UTC(), User: toUserJSON(u)})
+	writeJSON(w, http.StatusCreated, deviceSessionJSON{Token: token, ExpiresAt: expires.UTC(), Account: toAccountJSON(u)})
 }
 
 // checkSignInFields adds "required" for a missing e-mail or password and
@@ -229,19 +229,19 @@ func (s *server) sessionRefused(w http.ResponseWriter, r *http.Request, err erro
 // protection and returns the account, or answers the request itself and
 // returns false: 401 invalid_credentials, 403 account_blocked (only after the
 // right password), 429 too_many_attempts or an error.
-func (s *server) checkSignIn(w http.ResponseWriter, r *http.Request, email, password string) (store.User, bool) {
+func (s *server) checkSignIn(w http.ResponseWriter, r *http.Request, email, password string) (store.Account, bool) {
 	ctx := r.Context()
 	// Counted before the password is checked; refused at once while locked.
 	attempt, ok := s.reserveSignInAttempt(w, r, email)
 	if !ok {
-		return store.User{}, false
+		return store.Account{}, false
 	}
-	u, err := s.Store.UserByEmail(ctx, email)
+	u, err := s.Store.AccountByEmail(ctx, email)
 	known := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		attempt.giveBack()
 		s.internalError(w, r, err)
-		return store.User{}, false
+		return store.Account{}, false
 	}
 	ok = false
 	switch {
@@ -256,28 +256,28 @@ func (s *server) checkSignIn(w http.ResponseWriter, r *http.Request, email, pass
 	}
 	if ctx.Err() != nil {
 		attempt.giveBack()
-		return store.User{}, false // the client went away while waiting for a derivation slot
+		return store.Account{}, false // the client went away while waiting for a derivation slot
 	}
 	if err != nil {
 		attempt.giveBack()
 		s.internalError(w, r, err)
-		return store.User{}, false
+		return store.Account{}, false
 	}
 	if !ok {
 		// Already counted (unknown e-mails like known ones).
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
-		return store.User{}, false
+		return store.Account{}, false
 	}
 	// The password was right, so now (and only now) the account may say it is
 	// blocked: a wrong password gets the usual answer and reveals nothing about
 	// the account. The attempt counts as a success, like a sign-in.
 	if err := attempt.succeeded(); err != nil {
 		s.internalError(w, r, err)
-		return store.User{}, false
+		return store.Account{}, false
 	}
 	if u.BlockedAt != nil {
 		writeAccountBlocked(w)
-		return store.User{}, false
+		return store.Account{}, false
 	}
 	return u, true
 }
@@ -311,8 +311,8 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/me → the signed-in user, or 401 unauthenticated.
 func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
-	writeJSON(w, http.StatusOK, toUserJSON(u))
+	u, _ := currentAccount(r)
+	writeJSON(w, http.StatusOK, toAccountJSON(u))
 }
 
 // refuseLogin answers a sign-in that was not let through: 500 on a database

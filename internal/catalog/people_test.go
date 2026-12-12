@@ -24,7 +24,7 @@ func TestPersonIsImportedOnceThenReadLocally(t *testing.T) {
 	e := newEnv(t, true)
 	ctx := context.Background()
 	before := tmdbfake.Requests.Load()
-	p, err := e.svc.Person(ctx, e.user.ID, personID(nolanID), "ru")
+	p, err := e.svc.Person(ctx, e.account.ID, personID(nolanID), "ru")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestPersonIsImportedOnceThenReadLocally(t *testing.T) {
 	if p.Name != "Кристофер Нолан" || p.OriginalName != "Christopher Nolan" || p.Person.Birthday != "1970-07-30" || p.Person.DetailsAt == nil {
 		t.Fatalf("person: %+v", p)
 	}
-	en, err := e.svc.Person(ctx, e.user.ID, personID(nolanID), "en")
+	en, err := e.svc.Person(ctx, e.account.ID, personID(nolanID), "en")
 	if err != nil || en.Name != "Christopher Nolan" || en.OriginalName != "" {
 		t.Fatalf("en: %+v %v", en, err)
 	}
@@ -44,7 +44,7 @@ func TestPersonIsImportedOnceThenReadLocally(t *testing.T) {
 	}
 	// Even without a key: the details are ours now.
 	offline := &catalog.Service{Store: e.store, Secrets: e.box, Now: e.svc.Now}
-	if _, err := offline.Person(ctx, e.user.ID, personID(nolanID), "en"); err != nil {
+	if _, err := offline.Person(ctx, e.account.ID, personID(nolanID), "en"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -52,7 +52,7 @@ func TestPersonIsImportedOnceThenReadLocally(t *testing.T) {
 func TestPersonKnownOnlyFromCreditsIsImportedOnTheFirstOpen(t *testing.T) {
 	e := newEnv(t, true)
 	ctx := context.Background()
-	if _, err := e.svc.Movie(ctx, e.user.ID, publicid.MustFor(publicid.TMDBMovie, 157336)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, publicid.MustFor(publicid.TMDBMovie, 157336)); err != nil {
 		t.Fatal(err)
 	}
 	p, err := e.store.PersonByPublicID(ctx, personID(nolanID))
@@ -60,7 +60,7 @@ func TestPersonKnownOnlyFromCreditsIsImportedOnTheFirstOpen(t *testing.T) {
 		t.Fatalf("from credits: %+v %v", p, err)
 	}
 	before := tmdbfake.Requests.Load()
-	if _, err := e.svc.Person(ctx, e.user.ID, personID(nolanID), "en"); err != nil {
+	if _, err := e.svc.Person(ctx, e.account.ID, personID(nolanID), "en"); err != nil {
 		t.Fatal(err)
 	}
 	if tmdbfake.Requests.Load() == before {
@@ -76,16 +76,16 @@ func TestPersonNotFoundAndErrors(t *testing.T) {
 	e := newEnv(t, true)
 	ctx := context.Background()
 	for _, id := range []string{"nonsense", publicid.MustFor(publicid.TMDBMovie, nolanID), personID(1)} {
-		if _, err := e.svc.Person(ctx, e.user.ID, id, "en"); !errors.Is(err, catalog.ErrNotFound) {
+		if _, err := e.svc.Person(ctx, e.account.ID, id, "en"); !errors.Is(err, catalog.ErrNotFound) {
 			t.Fatalf("%q: %v", id, err)
 		}
 	}
 	noKey := newEnv(t, false)
-	if _, err := noKey.svc.Person(ctx, noKey.user.ID, personID(nolanID), "en"); !errors.Is(err, catalog.ErrNoKey) {
+	if _, err := noKey.svc.Person(ctx, noKey.account.ID, personID(nolanID), "en"); !errors.Is(err, catalog.ErrNoKey) {
 		t.Fatalf("no key: %v", err)
 	}
 	e.setKey(t, tmdbfake.BrokenAPIKey, "api_key")
-	if _, err := e.svc.Person(ctx, e.user.ID, personID(nolanID), "en"); !errors.Is(err, tmdb.ErrUnavailable) {
+	if _, err := e.svc.Person(ctx, e.account.ID, personID(nolanID), "en"); !errors.Is(err, tmdb.ErrUnavailable) {
 		t.Fatalf("TMDB down: %v", err)
 	}
 	if _, err := e.store.PersonByPublicID(ctx, personID(nolanID)); !errors.Is(err, store.ErrNotFound) {
@@ -101,7 +101,7 @@ func TestPeopleOpenedAtOnceShareOneImport(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := e.svc.Person(context.Background(), e.user.ID, personID(caineID), "en"); err != nil {
+			if _, err := e.svc.Person(context.Background(), e.account.ID, personID(caineID), "en"); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -123,7 +123,7 @@ func groupOf(p catalog.PersonPage, job string) *catalog.FilmographyGroup {
 
 func TestFilmographyIsGroupedByJobNewestFirst(t *testing.T) {
 	e := newEnv(t, true)
-	p, err := e.svc.Person(context.Background(), e.user.ID, personID(nolanID), "en")
+	p, err := e.svc.Person(context.Background(), e.account.ID, personID(nolanID), "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestFilmographyIsGroupedByJobNewestFirst(t *testing.T) {
 
 func TestActingComesFirstAndRolesOfOneMovieAreJoined(t *testing.T) {
 	e := newEnv(t, true)
-	p, err := e.svc.Person(context.Background(), e.user.ID, personID(caineID), "ru")
+	p, err := e.svc.Person(context.Background(), e.account.ID, personID(caineID), "ru")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,17 +208,17 @@ func TestFilmographyKnowsTheCatalogAndTheUsersLibrary(t *testing.T) {
 	e := newEnv(t, true)
 	ctx := context.Background()
 	// Interstellar is in the library (completed), Inception only in the catalog.
-	if _, _, _, err := e.svc.Add(ctx, e.user.ID, publicid.MustFor(publicid.TMDBMovie, 157336), store.StatusCompleted); err != nil {
+	if _, _, _, err := e.svc.Add(ctx, e.account.ID, publicid.MustFor(publicid.TMDBMovie, 157336), store.StatusCompleted); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Movie(ctx, e.user.ID, publicid.MustFor(publicid.TMDBMovie, 27205)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, publicid.MustFor(publicid.TMDBMovie, 27205)); err != nil {
 		t.Fatal(err)
 	}
-	other, err := e.store.CreateUser(ctx, "other@example.com", "hash", store.RoleUser)
+	other, err := e.store.CreateAccount(ctx, "other@example.com", "hash", store.RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.svc.Person(ctx, e.user.ID, personID(nolanID), "en")
+	p, err := e.svc.Person(ctx, e.account.ID, personID(nolanID), "en")
 	if err != nil {
 		t.Fatal(err)
 	}

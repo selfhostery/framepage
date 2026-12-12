@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router'
-import { useShownPreferences, type User } from '../api/auth'
+import { useShownPreferences, type Account } from '../api/auth'
 import { AppFooter } from './AppFooter'
 import { BellMenu } from './BellMenu'
 import { Brand, Rail, Sidebar } from './AppNav'
@@ -14,15 +14,15 @@ import { UserMenu } from './UserMenu'
  * screen, an icon rail on a medium one and a bottom bar with a drawer on a
  * phone; the search sits in a slim bar over the page, with the bell and the account's avatar menu in its right corner.
  */
-export function AppShell({ user }: { user: User }) {
-  const preferences = useShownPreferences(user)
+export function AppShell({ account }: { account: Account }) {
+  const preferences = useShownPreferences(account)
   return (
     <ToastProvider>
       {/* A column on a phone, a row beside the sidebar or rail: either way the content column fills the height, so the footer sits at the bottom of a short page. */}
       <div className="flex min-h-dvh flex-col min-[600px]:flex-row">
         <PreferencesSync preferences={preferences} />
-        <Sidebar user={user} />
-        <Rail user={user} />
+        <Sidebar account={account} />
+        <Rail account={account} />
         {/* A size container: the movie page's hero is as wide as this column (100cqw), beyond the page's own max width. */}
         <div className="flex min-w-0 flex-1 flex-col [container-type:inline-size]">
           <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
@@ -33,11 +33,11 @@ export function AppShell({ user }: { user: User }) {
               </div>
               <div className="hidden min-[600px]:block" />
               <div className="min-w-0 flex-1">
-                <SearchBox user={user} />
+                <SearchBox account={account} />
               </div>
               <div className="flex items-center justify-end min-[600px]:gap-1">
                 <BellMenu />
-                <UserMenu user={user} />
+                <UserMenu account={account} />
               </div>
             </div>
           </header>
@@ -50,7 +50,7 @@ export function AppShell({ user }: { user: User }) {
             <AppFooter className="mx-auto w-full max-w-6xl px-4 py-3 max-[599px]:pb-[max(calc(6.5rem+env(safe-area-inset-bottom,0px)),calc(var(--toast-bottom,0px)+1rem))]" />
           </div>
         </div>
-        <BottomBar user={user} />
+        <BottomBar account={account} />
       </div>
     </ToastProvider>
   )

@@ -11,9 +11,9 @@ import (
 )
 
 type deviceSessionBody struct {
-	Token     string   `json:"token"`
-	ExpiresAt string   `json:"expiresAt"`
-	User      userBody `json:"user"`
+	Token     string      `json:"token"`
+	ExpiresAt string      `json:"expiresAt"`
+	Account   accountBody `json:"account"`
 }
 
 // deviceLogin is an app's sign-in; the client keeps no cookie from it.
@@ -45,7 +45,7 @@ func TestDeviceSignInGivesKeyNotCookie(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	pw := newPassword()
-	_, id := userWithClient(t, env, admin, "anna@example.com", pw)
+	_, id := accountWithClient(t, env, admin, "anna@example.com", pw)
 
 	c := env.app()
 	before := env.now()
@@ -57,7 +57,7 @@ func TestDeviceSignInGivesKeyNotCookie(t *testing.T) {
 	}
 	var b deviceSessionBody
 	decode(t, resp, &b)
-	if b.Token == "" || strings.HasPrefix(b.Token, auth.AccessTokenPrefix) || b.User.ID != id || b.User.Email != "anna@example.com" {
+	if b.Token == "" || strings.HasPrefix(b.Token, auth.AccessTokenPrefix) || b.Account.ID != id || b.Account.Email != "anna@example.com" {
 		t.Fatalf("answer = %+v", b)
 	}
 	exp, err := time.Parse(time.RFC3339Nano, b.ExpiresAt)
@@ -67,12 +67,12 @@ func TestDeviceSignInGivesKeyNotCookie(t *testing.T) {
 
 	// The same kind of session as a browser's: only its hash is stored, with the device's name.
 	var device string
-	var userID int64
-	if err := env.db.QueryRow(`SELECT user_id, device FROM sessions WHERE id = ?`, auth.HashToken(b.Token)).Scan(&userID, &device); err != nil {
+	var accountID int64
+	if err := env.db.QueryRow(`SELECT account_id, device FROM sessions WHERE id = ?`, auth.HashToken(b.Token)).Scan(&accountID, &device); err != nil {
 		t.Fatal(err)
 	}
-	if userID != id || device != "Android · Pixel 8" {
-		t.Fatalf("session row: user %d, device %q", userID, device)
+	if accountID != id || device != "Android · Pixel 8" {
+		t.Fatalf("session row: account %d, device %q", accountID, device)
 	}
 	var raw int
 	if err := env.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE id = ?`, b.Token).Scan(&raw); err != nil || raw != 0 {
@@ -80,7 +80,7 @@ func TestDeviceSignInGivesKeyNotCookie(t *testing.T) {
 	}
 
 	// Requests with the key work, with the rights of a session.
-	var me userBody
+	var me accountBody
 	decode(t, withKey(t, c, b.Token, http.MethodGet, "/api/me", nil), &me)
 	if me.ID != id {
 		t.Fatalf("me = %+v", me)
@@ -103,7 +103,7 @@ func TestDeviceSignInValidation(t *testing.T) {
 	admin := env.setupAdmin(t)
 	setMaxAttempts(t, admin, 3)
 	pw := newPassword()
-	userWithClient(t, env, admin, "anna@example.com", pw)
+	accountWithClient(t, env, admin, "anna@example.com", pw)
 	c := env.app()
 
 	for name, tc := range map[string]struct {
@@ -135,7 +135,7 @@ func TestDeviceKeyRefusals(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	pw := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", pw)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", pw)
 	key := signInDevice(t, env, "anna@example.com", pw)
 	tok := createToken(t, anna, good("assistant"), http.StatusCreated)
 	c := env.app()
@@ -158,8 +158,8 @@ func TestDeviceKeyRefusals(t *testing.T) {
 	// The table decides, not the shape: a random session key that happens to
 	// start like an access token still works, and signing out ends it.
 	odd := auth.AccessTokenPrefix + strings.Repeat("y", 38)
-	if _, err := env.db.Exec(`INSERT INTO sessions (id, user_id, created_at, expires_at, device)
-		SELECT ?, user_id, created_at, expires_at, device FROM sessions WHERE id = ?`, auth.HashToken(odd), auth.HashToken(key)); err != nil {
+	if _, err := env.db.Exec(`INSERT INTO sessions (id, account_id, created_at, expires_at, device)
+		SELECT ?, account_id, created_at, expires_at, device FROM sessions WHERE id = ?`, auth.HashToken(odd), auth.HashToken(key)); err != nil {
 		t.Fatal(err)
 	}
 	expectStatus(t, withKey(t, c, odd, http.MethodGet, "/api/me", nil), http.StatusOK)
@@ -186,7 +186,7 @@ func TestDeviceSignOutEndsOnlyThatSession(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	pw := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", pw)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", pw)
 	phone := signInDevice(t, env, "anna@example.com", pw)
 	tablet := signInDevice(t, env, "anna@example.com", pw)
 	c := env.app()
@@ -220,7 +220,7 @@ func TestPasswordChangeAndDeviceSessions(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	pw := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", pw)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", pw)
 	key := signInDevice(t, env, "anna@example.com", pw)
 	c := env.app()
 
@@ -237,7 +237,7 @@ func TestPasswordChangeAndDeviceSessions(t *testing.T) {
 	expectStatus(t, withKey(t, c, phone, http.MethodGet, "/api/me", nil), http.StatusOK)
 	expectError(t, withKey(t, c, tablet, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 	expectError(t, anna.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
-	if _, _, err := verifier(env).userByAccessToken(t.Context(), tok.Token); err != nil {
+	if _, _, err := verifier(env).accountByAccessToken(t.Context(), tok.Token); err != nil {
 		t.Fatalf("access tokens are kept: %v", err)
 	}
 	expectStatus(t, deviceLogin(t, env.app(), "anna@example.com", last, "Pixel"), http.StatusCreated)
@@ -247,19 +247,19 @@ func TestBlockingAndDeletingEndDeviceSessions(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	pw := newPassword()
-	_, id := userWithClient(t, env, admin, "anna@example.com", pw)
+	_, id := accountWithClient(t, env, admin, "anna@example.com", pw)
 	key := signInDevice(t, env, "anna@example.com", pw)
 	c := env.app()
 
-	expectStatus(t, admin.do(t, http.MethodPost, userURL(id, "block"), nil), http.StatusNoContent)
+	expectStatus(t, admin.do(t, http.MethodPost, accountURL(id, "block"), nil), http.StatusNoContent)
 	expectError(t, withKey(t, c, key, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 	expectError(t, deviceLogin(t, c, "anna@example.com", pw, "Pixel"), http.StatusForbidden, "account_blocked")
 	// Blocked or not, a wrong password reveals nothing.
 	expectError(t, deviceLogin(t, c, "anna@example.com", wrongPassword, "Pixel"), http.StatusUnauthorized, "invalid_credentials")
 
-	expectStatus(t, admin.do(t, http.MethodPost, userURL(id, "unblock"), nil), http.StatusNoContent)
+	expectStatus(t, admin.do(t, http.MethodPost, accountURL(id, "unblock"), nil), http.StatusNoContent)
 	key = signInDevice(t, env, "anna@example.com", pw)
-	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/users/"+strconv.FormatInt(id, 10), nil), http.StatusNoContent)
+	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/accounts/"+strconv.FormatInt(id, 10), nil), http.StatusNoContent)
 	expectError(t, withKey(t, c, key, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 }
 
@@ -270,7 +270,7 @@ func TestDeviceSignInLocksLikeWebsite(t *testing.T) {
 	admin := env.setupAdmin(t)
 	setMaxAttempts(t, admin, 3)
 	pw := newPassword()
-	userWithClient(t, env, admin, "anna@example.com", pw)
+	accountWithClient(t, env, admin, "anna@example.com", pw)
 	c := env.app()
 
 	for range 3 {
@@ -293,7 +293,7 @@ func TestCrossSiteChecksAndDeviceKeys(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	pw := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", pw)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", pw)
 	key := signInDevice(t, env, "anna@example.com", pw)
 	c := env.app()
 	patch := map[string]string{"displayName": "Anna"}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useShownPreferences, useUpdateMe, type LibraryType, type User } from '../api/auth'
+import { useShownPreferences, useUpdateMe, type LibraryType, type Account } from '../api/auth'
 import { AuthLayout } from '../components/AuthLayout'
 import { PreferencesSync } from '../components/PreferencesSync'
 import { LibraryTypesPicker } from '../components/LibraryTypesPicker'
@@ -15,12 +15,12 @@ import { errorMessage } from '../lib/errors'
  * TV Series are on to begin with. Continue saves the choice; the app then
  * opens where the user was going.
  */
-export function LibraryStepPage({ user }: { user: User }) {
+export function LibraryStepPage({ account }: { account: Account }) {
   const { t } = useTranslation()
-  const [types, setTypes] = useState<LibraryType[]>(user.libraryTypes)
-  const update = useUpdateMe(user)
+  const [types, setTypes] = useState<LibraryType[]>(account.libraryTypes)
+  const update = useUpdateMe(account)
   // Asked before the app's shell: the account's language and theme apply here already.
-  const preferences = useShownPreferences(user)
+  const preferences = useShownPreferences(account)
   return (
     <AuthLayout title={t('libraryTypes.title')}>
       <PreferencesSync preferences={preferences} />

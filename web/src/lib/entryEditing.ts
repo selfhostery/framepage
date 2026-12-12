@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsMutating } from '@tanstack/react-query'
-import { useUpdateMe, useUser, withLibraryType, type LibraryType } from '../api/auth'
+import { useUpdateMe, useAccount, withLibraryType, type LibraryType } from '../api/auth'
 import { useAddToLibrary, useUpdateEntry, type LibraryEntry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useAddSeries, type Series } from '../api/series'
@@ -84,14 +84,14 @@ export function useAddSeriesEntry(series: Series) {
 export function useAddTurningTypeOn(title: { id: string; type: LibraryType; hasEntry: boolean }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const user = useUser()
-  const turnOn = useUpdateMe(user)
+  const account = useAccount()
+  const turnOn = useUpdateMe(account)
   const addMovie = useAddToLibrary(locale)
   const addSeries = useAddSeries(locale)
   const toast = useToast()
   const add = async () => {
     try {
-      await turnOn.mutateAsync({ patch: { libraryTypes: withLibraryType(user, title.type) }, userId: user.id })
+      await turnOn.mutateAsync({ patch: { libraryTypes: withLibraryType(account, title.type) }, accountId: account.id })
     } catch (err) {
       toast.show(errorMessage(t, err))
       return
