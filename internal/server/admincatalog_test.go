@@ -27,13 +27,13 @@ func adminCatalog(t *testing.T, c *client, query string) catalogBody {
 }
 
 func TestAdminSeesTheWholeCatalog(t *testing.T) {
-	_, admin, user := movieEnv(t)
+	_, admin, account := movieEnv(t)
 	if b := adminCatalog(t, admin, ""); b.Total != 0 || len(b.Items) != 0 {
 		t.Fatalf("empty catalog: %+v", b)
 	}
 	// One movie only looked at, one added to a library: both are in the catalog.
-	preview(t, user, "129", "en")
-	addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+	preview(t, account, "129", "en")
+	addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 
 	b := adminCatalog(t, admin, "?lang=ru")
 	if b.Total != 2 || len(b.Items) != 2 || b.Items[0].TMDBID != 157336 || b.Items[0].Title != "Интерстеллар" ||
@@ -52,10 +52,10 @@ func TestAdminSeesTheWholeCatalog(t *testing.T) {
 }
 
 func TestOnlyAdminsSeeTheCatalog(t *testing.T) {
-	env, _, user := movieEnv(t)
-	expectError(t, user.do(t, http.MethodGet, "/api/admin/catalog", nil), http.StatusForbidden, "forbidden")
+	env, _, account := movieEnv(t)
+	expectError(t, account.do(t, http.MethodGet, "/api/admin/catalog", nil), http.StatusForbidden, "forbidden")
 	expectError(t, env.newClient().do(t, http.MethodGet, "/api/admin/catalog", nil), http.StatusUnauthorized, "unauthenticated")
-	expectError(t, user.do(t, http.MethodGet, "/api/admin/catalog?type=series", nil), http.StatusForbidden, "forbidden")
+	expectError(t, account.do(t, http.MethodGet, "/api/admin/catalog?type=series", nil), http.StatusForbidden, "forbidden")
 	expectError(t, env.newClient().do(t, http.MethodGet, "/api/admin/catalog?type=series", nil), http.StatusUnauthorized, "unauthenticated")
 }
 
@@ -86,10 +86,10 @@ func seriesCatalog(t *testing.T, c *client, query string) seriesCatalogBody {
 // ?type=series lists the catalog's series with their years and size; without
 // a type the catalog stays movies only, as current clients expect.
 func TestAdminSeesTheSeriesCatalog(t *testing.T) {
-	_, admin, user := movieEnv(t)
-	preview(t, user, "129", "en")
-	getSeries(t, user, seriesPid(95396), "en")
-	getSeries(t, user, seriesPid(1429), "en")
+	_, admin, account := movieEnv(t)
+	preview(t, account, "129", "en")
+	getSeries(t, account, seriesPid(95396), "en")
+	getSeries(t, account, seriesPid(1429), "en")
 
 	b := seriesCatalog(t, admin, "&lang=ru")
 	if b.Total != 2 || len(b.Items) != 2 || b.Items[0].TMDBID != 1429 || b.Items[1].TMDBID != 95396 {

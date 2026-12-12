@@ -91,12 +91,12 @@ type WatchResult struct {
 }
 
 // SeriesProgress is the user's library entry and progress for a series in the catalog.
-func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (WatchResult, error) {
+func (s *Service) SeriesProgress(ctx context.Context, accountID, titleID int64) (WatchResult, error) {
 	refs, err := s.Store.EpisodeRefsOf(ctx, []int64{titleID})
 	if err != nil {
 		return WatchResult{}, err
 	}
-	w, err := s.Store.WatchedOf(ctx, userID, []int64{titleID})
+	w, err := s.Store.WatchedOf(ctx, accountID, []int64{titleID})
 	if err != nil {
 		return WatchResult{}, err
 	}
@@ -106,7 +106,7 @@ func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (Wa
 			return WatchResult{}, err
 		}
 	}
-	e, err := s.Store.LibraryEntryFor(ctx, userID, titleID)
+	e, err := s.Store.LibraryEntryFor(ctx, accountID, titleID)
 	switch {
 	case err == nil:
 		res.Entry = &e
@@ -130,7 +130,7 @@ func (s *Service) SeriesProgress(ctx context.Context, userID, titleID int64) (Wa
 // An episode that hasn't aired can't be marked (ErrNotAired); marking a
 // season marks its aired episodes. It never imports: ErrNotFound for a series
 // the catalog lacks.
-func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string, tgt WatchTarget, watched bool) (WatchResult, error) {
+func (s *Service) SetWatched(ctx context.Context, accountID int64, publicID string, tgt WatchTarget, watched bool) (WatchResult, error) {
 	titleID, err := s.titleIDOf(ctx, publicID, store.TitleTypeSeries)
 	if err != nil {
 		return WatchResult{}, err
@@ -146,11 +146,11 @@ func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string,
 		return WatchResult{}, err
 	}
 	if !watched {
-		if err := s.Store.SetWatched(ctx, userID, ids, false, now); err != nil {
+		if err := s.Store.SetWatched(ctx, accountID, ids, false, now); err != nil {
 			return WatchResult{}, err
 		}
-		s.resuggest(ctx, userID, titleID)
-		res, err := s.SeriesProgress(ctx, userID, titleID)
+		s.resuggest(ctx, accountID, titleID)
+		res, err := s.SeriesProgress(ctx, accountID, titleID)
 		if err != nil {
 			return WatchResult{}, err
 		}
@@ -159,11 +159,11 @@ func (s *Service) SetWatched(ctx context.Context, userID int64, publicID string,
 		res.NotAllWatched = res.Entry != nil && res.Entry.Status == store.StatusCompleted && res.Progress.Watched < res.Progress.Aired
 		return res, nil
 	}
-	if _, err := s.Store.MarkWatched(ctx, userID, titleID, ids, now); err != nil {
+	if _, err := s.Store.MarkWatched(ctx, accountID, titleID, ids, now); err != nil {
 		return WatchResult{}, err
 	}
-	s.resuggest(ctx, userID, titleID)
-	res, err := s.SeriesProgress(ctx, userID, titleID)
+	s.resuggest(ctx, accountID, titleID)
+	res, err := s.SeriesProgress(ctx, accountID, titleID)
 	if err != nil {
 		return WatchResult{}, err
 	}

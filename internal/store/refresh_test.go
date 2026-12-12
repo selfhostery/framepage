@@ -109,7 +109,7 @@ func TestADroppedEpisodeTakesItsWatchedMarks(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
-	user, err := s.CreateFirstAdmin(ctx, "admin@example.com", "hash")
+	account, err := s.CreateFirstAdmin(ctx, "admin@example.com", "hash")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestADroppedEpisodeTakesItsWatchedMarks(t *testing.T) {
 	if err != nil || len(eps) != 2 {
 		t.Fatalf("episodes: %+v %v", eps, err)
 	}
-	if err := s.SetWatched(ctx, user.ID, []int64{eps[0].ID, eps[1].ID}, true, now); err != nil {
+	if err := s.SetWatched(ctx, account.ID, []int64{eps[0].ID, eps[1].ID}, true, now); err != nil {
 		t.Fatal(err)
 	}
 

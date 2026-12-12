@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
-import { tracks, type User } from '../api/auth'
+import { tracks, type Account } from '../api/auth'
 import { cn } from '@/lib/utils'
 import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { activeNavClass } from '../lib/navStyles'
@@ -109,8 +109,8 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
           </ul>
         </li>
         <li>
-          <NavItem to="/users" icon={UserCog} active={path === '/users'} touch={touch} onNavigate={onNavigate}>
-            {t('nav.users')}
+          <NavItem to="/accounts" icon={UserCog} active={path === '/accounts'} touch={touch} onNavigate={onNavigate}>
+            {t('nav.accounts')}
           </NavItem>
         </li>
         <li>
@@ -130,7 +130,7 @@ const SOON = [
 ] as const
 
 /** The whole menu: the sidebar on a wide screen and the content of the drawer on a phone. */
-export function NavMenu({ user, touch = false, onNavigate }: { user: User; touch?: boolean; onNavigate?: () => void }) {
+export function NavMenu({ account, touch = false, onNavigate }: { account: Account; touch?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
   return (
@@ -146,14 +146,14 @@ export function NavMenu({ user, touch = false, onNavigate }: { user: User; touch
         <GroupTitle id="nav-library">{t('nav.library')}</GroupTitle>
         <ul className="space-y-0.5">
           {/* A type the user turned off (Settings → Tracking) has no item. */}
-          {tracks(user, 'movie') && (
+          {tracks(account, 'movie') && (
             <li>
               <NavItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} touch={touch} onNavigate={onNavigate}>
                 {t('nav.movies')}
               </NavItem>
             </li>
           )}
-          {tracks(user, 'series') && (
+          {tracks(account, 'series') && (
             <li>
               <NavItem to="/series" icon={Tv} active={isSeriesPath(path)} touch={touch} onNavigate={onNavigate}>
                 {t('nav.series')}
@@ -169,20 +169,20 @@ export function NavMenu({ user, touch = false, onNavigate }: { user: User; touch
           ))}
         </ul>
       </div>
-      {user.role === 'admin' && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
+      {account.role === 'admin' && <AdminGroup path={path} touch={touch} onNavigate={onNavigate} />}
     </nav>
   )
 }
 
 /** Expanded (1024 px and wider): the full sidebar. */
-export function Sidebar({ user }: { user: User }) {
+export function Sidebar({ account }: { account: Account }) {
   return (
     <aside className="sticky top-0 z-30 hidden h-dvh w-62 shrink-0 flex-col border-r border-line bg-surface lg:flex">
       <div className="p-3 pb-4">
         <Brand />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <NavMenu user={user} />
+        <NavMenu account={account} />
       </div>
     </aside>
   )
@@ -222,7 +222,7 @@ function RailItem({ to, icon: I, active, label, children }: { to: string; icon: 
 }
 
 /** Medium (600 to 1023 px): the icon rail. */
-export function Rail({ user }: { user: User }) {
+export function Rail({ account }: { account: Account }) {
   const { t } = useTranslation()
   const path = useLocation().pathname
   const soon = [
@@ -241,14 +241,14 @@ export function Rail({ user }: { user: User }) {
               {t('nav.home')}
             </RailItem>
           </li>
-          {tracks(user, 'movie') && (
+          {tracks(account, 'movie') && (
             <li>
               <RailItem to="/movies" icon={Clapperboard} active={isLibraryPath(path)} label={t('nav.movies')}>
                 {t('nav.movies')}
               </RailItem>
             </li>
           )}
-          {tracks(user, 'series') && (
+          {tracks(account, 'series') && (
             <li>
               <RailItem to="/series" icon={Tv} active={isSeriesPath(path)} label={t('nav.series')}>
                 {t('nav.seriesShort')}
@@ -270,7 +270,7 @@ export function Rail({ user }: { user: User }) {
             </li>
           ))}
         </ul>
-        {user.role === 'admin' && (
+        {account.role === 'admin' && (
           <div className="mt-3 border-t border-line pt-3">
             <div role="group" aria-labelledby="rail-admin">
               <div id="rail-admin" className="flex flex-col items-center gap-0.5 pb-1 text-[10px] font-bold tracking-wider text-muted uppercase">
@@ -297,8 +297,8 @@ export function Rail({ user }: { user: User }) {
             </div>
             <ul className="mt-3 border-t border-line pt-3">
               <li>
-                <RailItem to="/users" icon={UserCog} active={path === '/users'} label={t('nav.users')}>
-                  {t('nav.usersShort')}
+                <RailItem to="/accounts" icon={UserCog} active={path === '/accounts'} label={t('nav.accounts')}>
+                  {t('nav.accountsShort')}
                 </RailItem>
               </li>
               <li>

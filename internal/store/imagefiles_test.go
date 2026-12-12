@@ -36,11 +36,11 @@ func TestReferencedImageFilesCoversEverySource(t *testing.T) {
 		Texts: map[string]FranchiseText{"en": {Name: "F", Parts: []FranchisePart{{TMDBID: 7, Title: "P", PosterPath: "/franchise-part.jpg"}}}}}, now); err != nil {
 		t.Fatal(err)
 	}
-	u, err := s.CreateUser(ctx, "anna@example.com", "hash", RoleUser)
+	u, err := s.CreateAccount(ctx, "anna@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec(`INSERT INTO poster_choices (user_id, title_id, lang, poster_path, updated_at) VALUES (?, ?, 'en', '/own-poster.jpg', 'x')`, u.ID, title.ID)
+	exec(`INSERT INTO poster_choices (account_id, title_id, lang, poster_path, updated_at) VALUES (?, ?, 'en', '/own-poster.jpg', 'x')`, u.ID, title.ID)
 	exec(`INSERT INTO title_videos (title_id, key, type, name) VALUES (?, 'abcdefghijk', 'Trailer', 'T')`, title.ID)
 
 	got, err := s.ReferencedImageFiles(ctx)

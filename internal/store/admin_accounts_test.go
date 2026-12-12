@@ -10,20 +10,20 @@ import (
 
 // A deleted account's id is never given to a new account, so a late delete
 // from an old page can't hit someone else.
-func TestDeletedUserIDIsNotReused(t *testing.T) {
+func TestDeletedAccountIDIsNotReused(t *testing.T) {
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	ctx := context.Background()
 	if _, err := s.CreateFirstAdmin(ctx, "admin@example.com", "hash"); err != nil {
 		t.Fatal(err)
 	}
-	u, err := s.CreateUser(ctx, "anna@example.com", "hash", RoleUser)
+	u, err := s.CreateAccount(ctx, "anna@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteUser(ctx, u.ID); err != nil {
+	if err := s.DeleteAccount(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	next, err := s.CreateUser(ctx, "boris@example.com", "hash", RoleUser)
+	next, err := s.CreateAccount(ctx, "boris@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestNoSessionAfterThePasswordChanged(t *testing.T) {
 	if err := s.CreateSession(ctx, "late", u.ID, "old-hash", now, now.Add(time.Hour)); !errors.Is(err, ErrPasswordChanged) {
 		t.Fatalf("session with the old password: %v", err)
 	}
-	if _, err := s.UserBySession(ctx, "late", now); !errors.Is(err, ErrNotFound) {
+	if _, err := s.AccountBySession(ctx, "late", now); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the late session must not exist: %v", err)
 	}
 	if err := s.CreateSession(ctx, "fresh", u.ID, "new-hash", now, now.Add(time.Hour)); err != nil {

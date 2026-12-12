@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useShownPreferences, useUpdateMe, type TrackedType, type User } from '../api/auth'
+import { useShownPreferences, useUpdateMe, type TrackedType, type Account } from '../api/auth'
 import { AuthLayout } from '../components/AuthLayout'
 import { PreferencesSync } from '../components/PreferencesSync'
 import { TrackedTypesPicker } from '../components/TrackedTypesPicker'
@@ -15,12 +15,12 @@ import { errorMessage } from '../lib/errors'
  * TV Series are on to begin with. Continue saves the choice; the app then
  * opens where the user was going.
  */
-export function TrackingStepPage({ user }: { user: User }) {
+export function TrackingStepPage({ account }: { account: Account }) {
   const { t } = useTranslation()
-  const [types, setTypes] = useState<TrackedType[]>(user.trackedTypes)
-  const update = useUpdateMe(user)
+  const [types, setTypes] = useState<TrackedType[]>(account.trackedTypes)
+  const update = useUpdateMe(account)
   // Asked before the app's shell: the account's language and theme apply here already.
-  const preferences = useShownPreferences(user)
+  const preferences = useShownPreferences(account)
   return (
     <AuthLayout title={t('tracking.title')}>
       <PreferencesSync preferences={preferences} />

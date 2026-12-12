@@ -11,7 +11,7 @@ import (
 func TestImportStoresTheFacts(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	in, err := e.svc.Movie(ctx, e.user.ID, pid(157336))
+	in, err := e.svc.Movie(ctx, e.account.ID, pid(157336))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestImportStoresTheFacts(t *testing.T) {
 		t.Fatalf("facts: %+v", m)
 	}
 	// A movie with nothing known is still marked as fetched.
-	none, err := e.svc.Movie(ctx, e.user.ID, pid(496243))
+	none, err := e.svc.Movie(ctx, e.account.ID, pid(496243))
 	if err != nil || !none.Title.FactsChecked || none.Title.Budget != nil || none.Title.Revenue != nil ||
 		len(none.Title.Companies) != 0 || len(none.Title.Releases) != 0 {
 		t.Fatalf("none: %+v %v", none.Title, err)

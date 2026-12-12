@@ -33,32 +33,32 @@ func (f *flakyStore) failing(method string) bool {
 	return f.fail[method]
 }
 
-func (f *flakyStore) HasUsers(ctx context.Context) (bool, error) {
-	if f.failing("HasUsers") {
+func (f *flakyStore) HasAccounts(ctx context.Context) (bool, error) {
+	if f.failing("HasAccounts") {
 		return false, errDiskOnFire
 	}
-	return f.DataStore.HasUsers(ctx)
+	return f.DataStore.HasAccounts(ctx)
 }
 
-func (f *flakyStore) CreateFirstAdmin(ctx context.Context, email, hash string) (store.User, error) {
+func (f *flakyStore) CreateFirstAdmin(ctx context.Context, email, hash string) (store.Account, error) {
 	if f.failing("CreateFirstAdmin") {
-		return store.User{}, errDiskOnFire
+		return store.Account{}, errDiskOnFire
 	}
 	return f.DataStore.CreateFirstAdmin(ctx, email, hash)
 }
 
-func (f *flakyStore) RegisterUser(ctx context.Context, email, hash string) (store.User, error) {
-	if f.failing("RegisterUser") {
-		return store.User{}, errDiskOnFire
+func (f *flakyStore) RegisterAccount(ctx context.Context, email, hash string) (store.Account, error) {
+	if f.failing("RegisterAccount") {
+		return store.Account{}, errDiskOnFire
 	}
-	return f.DataStore.RegisterUser(ctx, email, hash)
+	return f.DataStore.RegisterAccount(ctx, email, hash)
 }
 
-func (f *flakyStore) UpdateProfile(ctx context.Context, userID int64, p store.Profile) (store.User, error) {
+func (f *flakyStore) UpdateProfile(ctx context.Context, accountID int64, p store.Profile) (store.Account, error) {
 	if f.failing("UpdateProfile") {
-		return store.User{}, errDiskOnFire
+		return store.Account{}, errDiskOnFire
 	}
-	return f.DataStore.UpdateProfile(ctx, userID, p)
+	return f.DataStore.UpdateProfile(ctx, accountID, p)
 }
 
 func (f *flakyStore) RegistrationOpen(ctx context.Context) (bool, error) {
@@ -75,25 +75,25 @@ func (f *flakyStore) SetRegistrationOpen(ctx context.Context, open bool) error {
 	return f.DataStore.SetRegistrationOpen(ctx, open)
 }
 
-func (f *flakyStore) UserByEmail(ctx context.Context, email string) (store.User, error) {
+func (f *flakyStore) AccountByEmail(ctx context.Context, email string) (store.Account, error) {
 	if f.failing("UserByEmail") {
-		return store.User{}, errDiskOnFire
+		return store.Account{}, errDiskOnFire
 	}
-	return f.DataStore.UserByEmail(ctx, email)
+	return f.DataStore.AccountByEmail(ctx, email)
 }
 
-func (f *flakyStore) CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error {
+func (f *flakyStore) CreateSession(ctx context.Context, tokenHash string, accountID int64, passwordHash string, now, expires time.Time) error {
 	if f.failing("CreateSession") {
 		return errDiskOnFire
 	}
-	return f.DataStore.CreateSession(ctx, tokenHash, userID, passwordHash, now, expires)
+	return f.DataStore.CreateSession(ctx, tokenHash, accountID, passwordHash, now, expires)
 }
 
-func (f *flakyStore) UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error) {
+func (f *flakyStore) AccountBySession(ctx context.Context, tokenHash string, now time.Time) (store.Account, error) {
 	if f.failing("UserBySession") {
-		return store.User{}, errDiskOnFire
+		return store.Account{}, errDiskOnFire
 	}
-	return f.DataStore.UserBySession(ctx, tokenHash, now)
+	return f.DataStore.AccountBySession(ctx, tokenHash, now)
 }
 
 func (f *flakyStore) DeleteSession(ctx context.Context, tokenHash string) error {
@@ -187,18 +187,18 @@ func (f *flakyStore) DeleteMDBListKey(ctx context.Context) error {
 	return f.DataStore.DeleteMDBListKey(ctx)
 }
 
-func (f *flakyStore) SearchTitles(ctx context.Context, userID int64, query string, limit int, typ string) ([]store.SearchHit, error) {
+func (f *flakyStore) SearchTitles(ctx context.Context, accountID int64, query string, limit int, typ string) ([]store.SearchHit, error) {
 	if f.failing("SearchTitles") {
 		return nil, errDiskOnFire
 	}
-	return f.DataStore.SearchTitles(ctx, userID, query, limit, typ)
+	return f.DataStore.SearchTitles(ctx, accountID, query, limit, typ)
 }
 
-func (f *flakyStore) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error) {
+func (f *flakyStore) LookupTMDB(ctx context.Context, accountID int64, typ string, tmdbIDs []int) (map[int]store.KnownTMDB, error) {
 	if f.failing("LookupTMDB") {
 		return nil, errDiskOnFire
 	}
-	return f.DataStore.LookupTMDB(ctx, userID, typ, tmdbIDs)
+	return f.DataStore.LookupTMDB(ctx, accountID, typ, tmdbIDs)
 }
 
 func (f *flakyStore) TitleByTMDB(ctx context.Context, typ string, tmdbID int) (store.Title, error) {
@@ -229,39 +229,39 @@ func (f *flakyStore) CreditsOf(ctx context.Context, titleID int64) ([]store.Cred
 	return f.DataStore.CreditsOf(ctx, titleID)
 }
 
-func (f *flakyStore) AddLibraryEntry(ctx context.Context, userID, titleID int64, status string, now time.Time) (store.LibraryEntry, bool, error) {
+func (f *flakyStore) AddLibraryEntry(ctx context.Context, accountID, titleID int64, status string, now time.Time) (store.LibraryEntry, bool, error) {
 	if f.failing("AddLibraryEntry") {
 		return store.LibraryEntry{}, false, errDiskOnFire
 	}
-	return f.DataStore.AddLibraryEntry(ctx, userID, titleID, status, now)
+	return f.DataStore.AddLibraryEntry(ctx, accountID, titleID, status, now)
 }
 
-func (f *flakyStore) LibraryEntryFor(ctx context.Context, userID, titleID int64) (store.LibraryEntry, error) {
+func (f *flakyStore) LibraryEntryFor(ctx context.Context, accountID, titleID int64) (store.LibraryEntry, error) {
 	if f.failing("LibraryEntryFor") {
 		return store.LibraryEntry{}, errDiskOnFire
 	}
-	return f.DataStore.LibraryEntryFor(ctx, userID, titleID)
+	return f.DataStore.LibraryEntryFor(ctx, accountID, titleID)
 }
 
-func (f *flakyStore) LibraryEntries(ctx context.Context, userID int64, typ string) ([]store.LibraryItem, error) {
+func (f *flakyStore) LibraryEntries(ctx context.Context, accountID int64, typ string) ([]store.LibraryItem, error) {
 	if f.failing("LibraryEntries") {
 		return nil, errDiskOnFire
 	}
-	return f.DataStore.LibraryEntries(ctx, userID, typ)
+	return f.DataStore.LibraryEntries(ctx, accountID, typ)
 }
 
-func (f *flakyStore) UpdateLibraryEntry(ctx context.Context, userID, titleID int64, p store.LibraryEntryPatch, now time.Time) (store.LibraryEntry, error) {
+func (f *flakyStore) UpdateLibraryEntry(ctx context.Context, accountID, titleID int64, p store.LibraryEntryPatch, now time.Time) (store.LibraryEntry, error) {
 	if f.failing("UpdateLibraryEntry") {
 		return store.LibraryEntry{}, errDiskOnFire
 	}
-	return f.DataStore.UpdateLibraryEntry(ctx, userID, titleID, p, now)
+	return f.DataStore.UpdateLibraryEntry(ctx, accountID, titleID, p, now)
 }
 
-func (f *flakyStore) DeleteLibraryEntry(ctx context.Context, userID, titleID int64, now time.Time) (store.LibraryEntry, error) {
+func (f *flakyStore) DeleteLibraryEntry(ctx context.Context, accountID, titleID int64, now time.Time) (store.LibraryEntry, error) {
 	if f.failing("DeleteLibraryEntry") {
 		return store.LibraryEntry{}, errDiskOnFire
 	}
-	return f.DataStore.DeleteLibraryEntry(ctx, userID, titleID, now)
+	return f.DataStore.DeleteLibraryEntry(ctx, accountID, titleID, now)
 }
 
 func (f *flakyStore) PutLibraryEntry(ctx context.Context, e store.LibraryEntry) (store.LibraryEntry, error) {
@@ -278,25 +278,25 @@ func (f *flakyStore) TitleByID(ctx context.Context, id int64) (store.Title, erro
 	return f.DataStore.TitleByID(ctx, id)
 }
 
-func (f *flakyStore) SetPosterChoice(ctx context.Context, userID, titleID int64, lang, path string, now time.Time) (string, error) {
+func (f *flakyStore) SetPosterChoice(ctx context.Context, accountID, titleID int64, lang, path string, now time.Time) (string, error) {
 	if f.failing("SetPosterChoice") {
 		return "", errDiskOnFire
 	}
-	return f.DataStore.SetPosterChoice(ctx, userID, titleID, lang, path, now)
+	return f.DataStore.SetPosterChoice(ctx, accountID, titleID, lang, path, now)
 }
 
-func (f *flakyStore) ClearPosterChoice(ctx context.Context, userID, titleID int64, lang string) (string, error) {
+func (f *flakyStore) ClearPosterChoice(ctx context.Context, accountID, titleID int64, lang string) (string, error) {
 	if f.failing("ClearPosterChoice") {
 		return "", errDiskOnFire
 	}
-	return f.DataStore.ClearPosterChoice(ctx, userID, titleID, lang)
+	return f.DataStore.ClearPosterChoice(ctx, accountID, titleID, lang)
 }
 
-func (f *flakyStore) ApplyPosterChoices(ctx context.Context, userID int64, titles []store.Title) error {
+func (f *flakyStore) ApplyPosterChoices(ctx context.Context, accountID int64, titles []store.Title) error {
 	if f.failing("ApplyPosterChoices") {
 		return errDiskOnFire
 	}
-	return f.DataStore.ApplyPosterChoices(ctx, userID, titles)
+	return f.DataStore.ApplyPosterChoices(ctx, accountID, titles)
 }
 
 func newFlakyEnv(t *testing.T) (*testEnv, *flakyStore) {
@@ -321,12 +321,12 @@ var adminCreds = map[string]string{"email": adminEmail, "password": adminPasswor
 
 func TestSetupStatusDatabaseError(t *testing.T) {
 	env, fs := newFlakyEnv(t)
-	fs.set("HasUsers", true)
+	fs.set("HasAccounts", true)
 	expectInternal(t, env.newClient().do(t, http.MethodGet, "/api/setup", nil))
 }
 
 func TestSetupDatabaseErrors(t *testing.T) {
-	for _, method := range []string{"HasUsers", "CreateFirstAdmin"} {
+	for _, method := range []string{"HasAccounts", "CreateFirstAdmin"} {
 		t.Run(method, func(t *testing.T) {
 			env, fs := newFlakyEnv(t)
 			fs.set(method, true)
@@ -425,7 +425,7 @@ func TestSetRegistrationDatabaseError(t *testing.T) {
 }
 
 func TestRegisterDatabaseErrors(t *testing.T) {
-	for _, method := range []string{"RegistrationOpen", "RegisterUser", "CreateSession"} {
+	for _, method := range []string{"RegistrationOpen", "RegisterAccount", "CreateSession"} {
 		t.Run(method, func(t *testing.T) {
 			env, fs := newFlakyEnv(t)
 			setRegistration(t, env.setupAdmin(t), true)
@@ -436,7 +436,7 @@ func TestRegisterDatabaseErrors(t *testing.T) {
 				t.Fatal("a failed sign-up must not set a session cookie")
 			}
 			fs.set(method, false)
-			if method == "RegisterUser" {
+			if method == "RegisterAccount" {
 				// Nothing was created, so the same sign-up works once the database is back.
 				expectStatus(t, c.do(t, http.MethodPost, "/api/register", anna), http.StatusCreated)
 			}
@@ -450,7 +450,7 @@ func TestUpdateMeDatabaseError(t *testing.T) {
 	c := env.setupAdmin(t)
 	fs.set("UpdateProfile", true)
 	expectInternal(t, c.do(t, http.MethodPatch, "/api/me", map[string]string{"displayName": "Victor", "theme": "dark"}))
-	var u userBody
+	var u accountBody
 	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &u)
 	if u.DisplayName != "" || u.Preferences.Theme != "system" {
 		t.Fatalf("a failed save must change nothing: %+v", u)
@@ -466,7 +466,7 @@ func movieClient(t *testing.T) (*testEnv, *flakyStore, *client) {
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
 	withMovieKey(t, admin)
-	return env, fs, env.registerUser(t, annaEmail, annaPassword)
+	return env, fs, env.registerAccount(t, annaEmail, annaPassword)
 }
 
 func TestSearchDatabaseErrors(t *testing.T) {
@@ -476,11 +476,11 @@ func TestSearchDatabaseErrors(t *testing.T) {
 		{"LookupTMDB", "/api/search/tmdb?q=inter"},
 	} {
 		t.Run(tc.method, func(t *testing.T) {
-			_, fs, user := movieClient(t)
+			_, fs, account := movieClient(t)
 			fs.set(tc.method, true)
-			expectInternal(t, user.do(t, http.MethodGet, tc.path, nil))
+			expectInternal(t, account.do(t, http.MethodGet, tc.path, nil))
 			fs.set(tc.method, false)
-			expectStatus(t, user.do(t, http.MethodGet, tc.path, nil), http.StatusOK)
+			expectStatus(t, account.do(t, http.MethodGet, tc.path, nil), http.StatusOK)
 		})
 	}
 }
@@ -489,21 +489,21 @@ func TestPreviewDatabaseErrors(t *testing.T) {
 	// A movie that is not in the catalog yet: looking it up, or reading the key, fails.
 	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey"} {
 		t.Run(method, func(t *testing.T) {
-			_, fs, user := movieClient(t)
+			_, fs, account := movieClient(t)
 			fs.set(method, true)
-			expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
+			expectInternal(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
 			fs.set(method, false)
-			expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
+			expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
 		})
 	}
 	// A movie in the catalog: the user's status can't be read.
 	t.Run("LibraryEntryFor", func(t *testing.T) {
-		_, fs, user := movieClient(t)
-		addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+		_, fs, account := movieClient(t)
+		addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 		fs.set("LibraryEntryFor", true)
-		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
+		expectInternal(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
 		fs.set("LibraryEntryFor", false)
-		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
+		expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
 	})
 }
 
@@ -511,68 +511,68 @@ func TestPreviewDatabaseErrors(t *testing.T) {
 func TestAddDatabaseErrors(t *testing.T) {
 	for _, method := range []string{"TitleByPublicID", "TitleByTMDB", "GetTMDBKey", "ImportTitle", "AddLibraryEntry"} {
 		t.Run(method, func(t *testing.T) {
-			_, fs, user := movieClient(t)
+			_, fs, account := movieClient(t)
 			fs.set(method, true)
-			expectInternal(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}))
+			expectInternal(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}))
 			fs.set(method, false)
-			if l := inLibrary(t, user, "en"); len(l) != 0 {
+			if l := inLibrary(t, account, "en"); len(l) != 0 {
 				t.Fatalf("a failed add must not change the library: %+v", l)
 			}
-			addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+			addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 		})
 	}
 }
 
 func TestLibraryDatabaseError(t *testing.T) {
-	_, fs, user := movieClient(t)
+	_, fs, account := movieClient(t)
 	fs.set("LibraryEntries", true)
-	expectInternal(t, user.do(t, http.MethodGet, "/api/library", nil))
+	expectInternal(t, account.do(t, http.MethodGet, "/api/library", nil))
 	fs.set("LibraryEntries", false)
-	expectStatus(t, user.do(t, http.MethodGet, "/api/library", nil), http.StatusOK)
+	expectStatus(t, account.do(t, http.MethodGet, "/api/library", nil), http.StatusOK)
 }
 
 // Changing, removing and restoring an entry: a failed request changes nothing,
 // and the same request works once the database is back.
 func TestEntryDatabaseErrors(t *testing.T) {
-	update := func(user *client, id string) *http.Response {
-		return user.do(t, http.MethodPatch, fmt.Sprintf("/api/library/%s", id), map[string]any{"rating": 8})
+	update := func(account *client, id string) *http.Response {
+		return account.do(t, http.MethodPatch, fmt.Sprintf("/api/library/%s", id), map[string]any{"rating": 8})
 	}
 	t.Run("UpdateLibraryEntry", func(t *testing.T) {
-		_, fs, user := movieClient(t)
-		m := addToLibrary(t, user, 157336, "completed", http.StatusCreated) // a planned movie can't be rated
+		_, fs, account := movieClient(t)
+		m := addToLibrary(t, account, 157336, "completed", http.StatusCreated) // a planned movie can't be rated
 		fs.set("UpdateLibraryEntry", true)
-		expectInternal(t, update(user, m.ID))
+		expectInternal(t, update(account, m.ID))
 		fs.set("UpdateLibraryEntry", false)
-		if l := inLibrary(t, user, "en"); l[0].Entry.Rating != nil {
+		if l := inLibrary(t, account, "en"); l[0].Entry.Rating != nil {
 			t.Fatalf("a failed update must not change the entry: %+v", l[0])
 		}
-		expectStatus(t, update(user, m.ID), http.StatusOK)
+		expectStatus(t, update(account, m.ID), http.StatusOK)
 	})
 	t.Run("DeleteLibraryEntry", func(t *testing.T) {
-		_, fs, user := movieClient(t)
-		m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+		_, fs, account := movieClient(t)
+		m := addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 		fs.set("DeleteLibraryEntry", true)
-		expectInternal(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil))
+		expectInternal(t, account.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil))
 		fs.set("DeleteLibraryEntry", false)
-		if l := inLibrary(t, user, "en"); len(l) != 1 {
+		if l := inLibrary(t, account, "en"); len(l) != 1 {
 			t.Fatalf("a failed removal must keep the entry: %+v", l)
 		}
-		expectStatus(t, user.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil), http.StatusOK)
+		expectStatus(t, account.do(t, http.MethodDelete, fmt.Sprintf("/api/library/%s", m.ID), nil), http.StatusOK)
 	})
 	for _, method := range []string{"TitleByID", "PutLibraryEntry"} {
 		t.Run(method, func(t *testing.T) {
-			_, fs, user := movieClient(t)
-			m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+			_, fs, account := movieClient(t)
+			m := addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 			body := map[string]any{"status": "completed"}
 			path := fmt.Sprintf("/api/library/%s", m.ID)
-			expectStatus(t, user.do(t, http.MethodDelete, path, nil), http.StatusOK)
+			expectStatus(t, account.do(t, http.MethodDelete, path, nil), http.StatusOK)
 			fs.set(method, true)
-			expectInternal(t, user.do(t, http.MethodPost, path+"/restore", body))
+			expectInternal(t, account.do(t, http.MethodPost, path+"/restore", body))
 			fs.set(method, false)
-			if l := inLibrary(t, user, "en"); len(l) != 0 {
+			if l := inLibrary(t, account, "en"); len(l) != 0 {
 				t.Fatalf("a failed restore must not add the entry: %+v", l)
 			}
-			expectStatus(t, user.do(t, http.MethodPost, path+"/restore", body), http.StatusCreated)
+			expectStatus(t, account.do(t, http.MethodPost, path+"/restore", body), http.StatusCreated)
 		})
 	}
 }
@@ -583,42 +583,42 @@ func TestPosterDatabaseErrors(t *testing.T) {
 	t.Run("posters list", func(t *testing.T) {
 		for _, method := range []string{"LibraryEntryFor", "TitleByID", "GetTMDBKey", "ApplyPosterChoices"} {
 			t.Run(method, func(t *testing.T) {
-				_, fs, user := movieClient(t)
-				m := addEN(t, user, 157336)
+				_, fs, account := movieClient(t)
+				m := addEN(t, account, 157336)
 				path := fmt.Sprintf("/api/library/%s/posters?lang=en", m.ID)
 				fs.set(method, true)
-				expectInternal(t, user.do(t, http.MethodGet, path, nil))
+				expectInternal(t, account.do(t, http.MethodGet, path, nil))
 				fs.set(method, false)
-				expectStatus(t, user.do(t, http.MethodGet, path, nil), http.StatusOK)
+				expectStatus(t, account.do(t, http.MethodGet, path, nil), http.StatusOK)
 			})
 		}
 	})
 	t.Run("set poster", func(t *testing.T) {
 		for _, method := range []string{"LibraryEntryFor", "TitleByID", "SetPosterChoice"} {
 			t.Run(method, func(t *testing.T) {
-				_, fs, user := movieClient(t)
-				m := addEN(t, user, 157336)
+				_, fs, account := movieClient(t)
+				m := addEN(t, account, 157336)
 				fs.set(method, true)
-				expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=en", m.ID), map[string]any{"path": "/interstellar-en-2.jpg"}))
+				expectInternal(t, account.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=en", m.ID), map[string]any{"path": "/interstellar-en-2.jpg"}))
 				fs.set(method, false)
-				if d := details(t, user, 157336, "en"); d.PosterCustom {
+				if d := details(t, account, 157336, "en"); d.PosterCustom {
 					t.Fatalf("a failed save must change nothing: %+v", d)
 				}
-				setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
+				setPoster(t, account, m.ID, "en", "/interstellar-en-2.jpg")
 			})
 		}
 	})
 	t.Run("clear poster", func(t *testing.T) {
-		_, fs, user := movieClient(t)
-		m := addEN(t, user, 157336)
-		setPoster(t, user, m.ID, "en", "/interstellar-en-2.jpg")
+		_, fs, account := movieClient(t)
+		m := addEN(t, account, 157336)
+		setPoster(t, account, m.ID, "en", "/interstellar-en-2.jpg")
 		fs.set("ClearPosterChoice", true)
-		expectInternal(t, user.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=en", m.ID), map[string]any{"path": nil}))
+		expectInternal(t, account.do(t, http.MethodPut, fmt.Sprintf("/api/library/%s/poster?lang=en", m.ID), map[string]any{"path": nil}))
 		fs.set("ClearPosterChoice", false)
-		if d := details(t, user, 157336, "en"); !d.PosterCustom {
+		if d := details(t, account, 157336, "en"); !d.PosterCustom {
 			t.Fatalf("a failed clear must keep the choice: %+v", d)
 		}
-		if got := setPoster(t, user, m.ID, "en", nil); got.PosterCustom {
+		if got := setPoster(t, account, m.ID, "en", nil); got.PosterCustom {
 			t.Fatalf("clear: %+v", got)
 		}
 	})
@@ -626,40 +626,40 @@ func TestPosterDatabaseErrors(t *testing.T) {
 	// the store itself (not through the wrapper), so only the places where the
 	// service calls it can fail here: details and add.
 	t.Run("apply in details", func(t *testing.T) {
-		_, fs, user := movieClient(t)
-		addEN(t, user, 157336)
+		_, fs, account := movieClient(t)
+		addEN(t, account, 157336)
 		fs.set("ApplyPosterChoices", true)
-		expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil))
+		expectInternal(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil))
 		fs.set("ApplyPosterChoices", false)
-		expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil), http.StatusOK)
+		expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil), http.StatusOK)
 	})
 	t.Run("apply in add", func(t *testing.T) {
-		_, fs, user := movieClient(t)
+		_, fs, account := movieClient(t)
 		fs.set("ApplyPosterChoices", true)
 		// The entry is saved, so the add succeeds (with the default poster) even
 		// though the user's own poster could not be applied.
-		resp := user.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": pidOf(157336), "status": "planning"})
+		resp := account.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": pidOf(157336), "status": "planning"})
 		expectStatus(t, resp, http.StatusCreated)
 		fs.set("ApplyPosterChoices", false)
-		if d := details(t, user, 157336, "en"); d.PosterPath == "" {
+		if d := details(t, account, 157336, "en"); d.PosterPath == "" {
 			t.Fatalf("the movie must still show its default poster: %+v", d)
 		}
-		if got := libraryPoster(t, user, "en"); got != "/interstellar.jpg" {
+		if got := libraryPoster(t, account, "en"); got != "/interstellar.jpg" {
 			t.Fatalf("the entry must be in the user's library with the default poster, got %q", got)
 		}
 	})
 }
 
-func (f *flakyStore) MediaUnmatchedCount(ctx context.Context, userID int64) (int, error) {
+func (f *flakyStore) MediaUnmatchedCount(ctx context.Context, accountID int64) (int, error) {
 	if f.failing("MediaUnmatchedCount") {
 		return 0, errDiskOnFire
 	}
-	return f.DataStore.MediaUnmatchedCount(ctx, userID)
+	return f.DataStore.MediaUnmatchedCount(ctx, accountID)
 }
 
-func (f *flakyStore) UnmatchedMediaServerItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaServerItem, int, error) {
+func (f *flakyStore) UnmatchedMediaServerItems(ctx context.Context, accountID int64) ([]store.UnmatchedMediaServerItem, int, error) {
 	if f.failing("UnmatchedMediaServerItems") {
 		return nil, 0, errDiskOnFire
 	}
-	return f.DataStore.UnmatchedMediaServerItems(ctx, userID)
+	return f.DataStore.UnmatchedMediaServerItems(ctx, accountID)
 }

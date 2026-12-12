@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { onlyType, type User } from '../api/auth'
+import { onlyType, type Account } from '../api/auth'
 import { useAddToLibrary, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID } from '../lib/search'
@@ -23,7 +23,7 @@ import { Search } from 'lucide-react'
  * (Settings → Tracking). People don't see where a title comes from;
  * opening one's page puts it in the catalog. A result opens its page (a click or Enter). Without a TMDB key only the catalog is searched (the administrator is told).
  */
-export function SearchBox({ user }: { user: User }) {
+export function SearchBox({ account }: { account: Account }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const [q, setQ] = useState('')
@@ -32,8 +32,8 @@ export function SearchBox({ user }: { user: User }) {
   const [chosenType, setType] = useState<SearchType>('all')
   // Only the types the user tracks: with one, there is nothing to choose (the
   // search is of that type); a type turned off meanwhile falls back to All.
-  const single = onlyType(user)
-  const type: SearchType = single ?? (chosenType === 'all' || user.trackedTypes.includes(chosenType) ? chosenType : 'all')
+  const single = onlyType(account)
+  const type: SearchType = single ?? (chosenType === 'all' || account.trackedTypes.includes(chosenType) ? chosenType : 'all')
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // On a phone the field is narrow (the logo and the avatar share the bar): a short hint fits whole.
@@ -51,10 +51,10 @@ export function SearchBox({ user }: { user: User }) {
   // While a new type's answer is on its way the previous one is kept on screen:
   // only its titles of the chosen type are shown.
   // Results kept from before a type was turned off never show it either.
-  const ofType = (m: SearchItem) => (type === 'all' ? user.trackedTypes.includes(m.type) : m.type === type)
+  const ofType = (m: SearchItem) => (type === 'all' ? account.trackedTypes.includes(m.type) : m.type === type)
   const localResults = useMemo(
-    () => (localQ ? (local.data?.results ?? []).filter((m) => (type === 'all' ? user.trackedTypes.includes(m.type) : m.type === type)) : []),
-    [localQ, local.data, type, user.trackedTypes],
+    () => (localQ ? (local.data?.results ?? []).filter((m) => (type === 'all' ? account.trackedTypes.includes(m.type) : m.type === type)) : []),
+    [localQ, local.data, type, account.trackedTypes],
   )
   const shownIds = new Set(localResults.map((m) => m.id))
   const tmdbPending = !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
@@ -197,7 +197,7 @@ export function SearchBox({ user }: { user: User }) {
             ) : rows.length === 0 ? (
               <Note>{t('search.nothing')}</Note>
             ) : null}
-            {noKey && user.role === 'admin' && !searching && (
+            {noKey && account.role === 'admin' && !searching && (
               <Note>
                 {t(single === 'movie' ? 'search.noKeyAdminMovies' : single === 'series' ? 'search.noKeyAdminSeries' : 'search.noKeyAdmin')}{' '}
                 <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">

@@ -70,7 +70,7 @@ func TestCreateTokenWorksAndIsListedWithoutSecret(t *testing.T) {
 		t.Fatalf("default expiry is 90 days: %s -> %s", tok.CreatedAt, *tok.ExpiresAt)
 	}
 
-	u, rec, err := v.userByAccessToken(context.Background(), tok.Token)
+	u, rec, err := v.accountByAccessToken(context.Background(), tok.Token)
 	if err != nil || u.Email != adminEmail || rec.ID != tok.ID || len(rec.Scopes) != 2 {
 		t.Fatalf("verify: %+v %+v %v", u, rec, err)
 	}
@@ -169,7 +169,7 @@ func TestDeleteTokenRevokesIt(t *testing.T) {
 	v := verifier(env)
 	tok := createToken(t, c, good("t"), http.StatusCreated)
 	expectStatus(t, c.do(t, http.MethodDelete, "/api/me/tokens/"+itoa(tok.ID), nil), http.StatusNoContent)
-	if _, _, err := v.userByAccessToken(context.Background(), tok.Token); !errors.Is(err, store.ErrNotFound) {
+	if _, _, err := v.accountByAccessToken(context.Background(), tok.Token); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("revoked token: %v", err)
 	}
 	if n := len(listTokens(t, c)); n != 0 {
@@ -185,7 +185,7 @@ func TestTokensArePrivate(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	anna := env.registerUser(t, annaEmail, annaPassword)
+	anna := env.registerAccount(t, annaEmail, annaPassword)
 	v := verifier(env)
 
 	mine := createToken(t, admin, good("admin's"), http.StatusCreated)
@@ -193,7 +193,7 @@ func TestTokensArePrivate(t *testing.T) {
 		t.Fatalf("anna sees %d tokens", n)
 	}
 	expectError(t, anna.do(t, http.MethodDelete, "/api/me/tokens/"+itoa(mine.ID), nil), http.StatusNotFound, "token_not_found")
-	if _, _, err := v.userByAccessToken(context.Background(), mine.Token); err != nil {
+	if _, _, err := v.accountByAccessToken(context.Background(), mine.Token); err != nil {
 		t.Fatalf("owner's token must still work: %v", err)
 	}
 	if n := len(listTokens(t, admin)); n != 1 {
@@ -223,10 +223,10 @@ func TestExpiredTokenStopsWorking(t *testing.T) {
 
 	env.advance(31 * 24 * time.Hour)
 	expectStatus(t, c.login(t, adminEmail, adminPassword), http.StatusOK) // the session ran out too
-	if _, _, err := v.userByAccessToken(context.Background(), short.Token); !errors.Is(err, store.ErrNotFound) {
+	if _, _, err := v.accountByAccessToken(context.Background(), short.Token); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("expired token: %v", err)
 	}
-	if _, _, err := v.userByAccessToken(context.Background(), forever.Token); err != nil {
+	if _, _, err := v.accountByAccessToken(context.Background(), forever.Token); err != nil {
 		t.Fatalf("token without expiry: %v", err)
 	}
 	byID := map[int64]tokenBody{}
@@ -245,7 +245,7 @@ func TestVerifierRejectsStrangers(t *testing.T) {
 	env.setupAdmin(t)
 	v := verifier(env)
 	for _, tok := range []string{"", "fpat_", "fpat_unknown", "not-a-token", "Bearer x"} {
-		if _, _, err := v.userByAccessToken(context.Background(), tok); !errors.Is(err, store.ErrNotFound) {
+		if _, _, err := v.accountByAccessToken(context.Background(), tok); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("%q: %v", tok, err)
 		}
 	}
@@ -258,7 +258,7 @@ func TestLastUsedIsRecordedOncePerHour(t *testing.T) {
 	tok := createToken(t, c, good("t"), http.StatusCreated)
 	use := func() {
 		t.Helper()
-		if _, _, err := v.userByAccessToken(context.Background(), tok.Token); err != nil {
+		if _, _, err := v.accountByAccessToken(context.Background(), tok.Token); err != nil {
 			t.Fatal(err)
 		}
 	}

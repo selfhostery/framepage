@@ -21,7 +21,7 @@ import { ApiSettings, MediaSettings, PreferencesSection, ProfileSection, Securit
 import { TrackingStepPage } from './pages/TrackingStepPage'
 import { TypeOffPage } from './pages/TypeOffPage'
 import { SetupPage } from './pages/SetupPage'
-import { UsersPage } from './pages/UsersPage'
+import { AccountsPage } from './pages/AccountsPage'
 import { UnmatchedMediaPage } from './pages/UnmatchedMediaPage'
 import { SyncPage } from './pages/SyncPage'
 import { Splash } from './pages/Splash'
@@ -32,7 +32,7 @@ import { Splash } from './pages/Splash'
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
  * - signed in, but "What do you want to track?" not answered yet → that question first (whatever the URL);
- * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /users only for administrators.
+ * - signed in → the app: Home at /, My movies at /movies, /settings and its sections for everyone, /server, /catalog and /accounts only for administrators.
  */
 export function App() {
   const setup = useSetupStatus()
@@ -52,48 +52,48 @@ export function App() {
   if (me.isError) return <Splash error onRetry={retry} />
   if (me.isPending) return <Splash />
 
-  const user = me.data
+  const account = me.data
   const next = new URLSearchParams(location.search).get('next')
   const loginTarget = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
   // Asked once, before anything else; then the app opens at the same address.
-  if (user && !user.trackedTypesChosen && location.pathname !== '/reset-password') return <TrackingStepPage user={user} />
+  if (account && !account.trackedTypesChosen && location.pathname !== '/reset-password') return <TrackingStepPage account={account} />
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to={safeNext(next)} replace /> : <LoginPage />} />
-      <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
+      <Route path="/login" element={account ? <Navigate to={safeNext(next)} replace /> : <LoginPage />} />
+      <Route path="/register" element={account ? <Navigate to="/" replace /> : <RegisterPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route element={user ? <AppShell user={user} /> : <Navigate to={loginTarget} replace />}>
+      <Route element={account ? <AppShell account={account} /> : <Navigate to={loginTarget} replace />}>
         <Route index element={<HomePage />} />
-        <Route path="movies" element={user && !tracks(user, 'movie') ? <TypeOffPage type="movie" /> : <MyMoviesPage />} />
+        <Route path="movies" element={account && !tracks(account, 'movie') ? <TypeOffPage type="movie" /> : <MyMoviesPage />} />
         <Route path="movies/:id" element={<MoviePage />} />
         <Route path="movies/:id/credits" element={<CreditsPage />} />
         <Route path="movies/:id/videos" element={<VideosPage />} />
         <Route path="people/:id" element={<PersonPage />} />
         <Route path="franchises/:id" element={<FranchisePage />} />
-        <Route path="series" element={user && !tracks(user, 'series') ? <TypeOffPage type="series" /> : <SeriesListPage />} />
+        <Route path="series" element={account && !tracks(account, 'series') ? <TypeOffPage type="series" /> : <SeriesListPage />} />
         <Route path="series/:id" element={<SeriesPage />} />
         <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
-        {user && (
+        {account && (
           <Route path="settings" element={<SettingsPage />}>
             {/* The layout itself decides: Profile on a wide screen, the list of sections on a phone. */}
             <Route index element={null} />
-            <Route path="profile" element={<ProfileSection user={user} />} />
-            <Route path="preferences" element={<PreferencesSection user={user} />} />
-            <Route path="tracking" element={<TrackingSection user={user} />} />
-            <Route path="security" element={<SecuritySettings user={user} />} />
+            <Route path="profile" element={<ProfileSection account={account} />} />
+            <Route path="preferences" element={<PreferencesSection account={account} />} />
+            <Route path="tracking" element={<TrackingSection account={account} />} />
+            <Route path="security" element={<SecuritySettings account={account} />} />
             <Route path="media" element={<MediaSettings />} />
             <Route path="media/unmatched" element={<UnmatchedMediaPage />} />
             <Route path="api" element={<ApiSettings />} />
             <Route path="*" element={<Navigate to="/settings" replace />} />
           </Route>
         )}
-        {user && <Route path="media/sync" element={<SyncPage />} />}
-        {user?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
-        {user?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
-        {user?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
-        {user?.role === 'admin' && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
-        {user?.role === 'admin' && <Route path="users" element={<UsersPage me={user} />} />}
+        {account && <Route path="media/sync" element={<SyncPage />} />}
+        {account?.role === 'admin' && <Route path="server" element={<ServerSettingsPage />} />}
+        {account?.role === 'admin' && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
+        {account?.role === 'admin' && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
+        {account?.role === 'admin' && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
+        {account?.role === 'admin' && <Route path="accounts" element={<AccountsPage me={account} />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

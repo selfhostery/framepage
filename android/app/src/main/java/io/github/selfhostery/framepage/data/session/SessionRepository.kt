@@ -5,7 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.selfhostery.framepage.data.api.ApiClient
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +23,7 @@ data class SessionState(
     /** The last e-mail signed in with, to fill in the sign-in form. */
     val email: String = "",
     val token: String? = null,
-    val user: User? = null,
+    val account: Account? = null,
     /** The server refused the key (401): the session ended elsewhere or ran out. */
     val expired: Boolean = false,
     /** Grows with every sign-in, so screens know to load their data again. */
@@ -47,14 +47,14 @@ class SessionRepository(
         val prefs = store.data.first()
         val server = prefs[SERVER]?.toHttpUrlOrNull()
         val token = prefs[TOKEN]?.let(cipher::decrypt)
-        val user = prefs[USER]?.let { runCatching { ApiClient.json.decodeFromString(User.serializer(), it) }.getOrNull() }
-        val signedIn = server != null && token != null && user != null
+        val account = prefs[ACCOUNT]?.let { runCatching { ApiClient.json.decodeFromString(Account.serializer(), it) }.getOrNull() }
+        val signedIn = server != null && token != null && account != null
         _state.value = SessionState(
             loaded = true,
             server = server,
             email = prefs[EMAIL].orEmpty(),
             token = if (signedIn) token else null,
-            user = if (signedIn) user else null,
+            account = if (signedIn) account else null,
         )
     }
 
@@ -67,12 +67,12 @@ class SessionRepository(
             it[SERVER] = server.toString()
             if (changed) {
                 it.remove(TOKEN)
-                it.remove(USER)
+                it.remove(ACCOUNT)
                 it.remove(EMAIL)
             }
         }
         _state.update { s ->
-            if (changed) s.copy(server = server, token = null, user = null, email = "", expired = false) else s
+            if (changed) s.copy(server = server, token = null, account = null, email = "", expired = false) else s
         }
     }
 
@@ -80,14 +80,14 @@ class SessionRepository(
      * Keeps the key [server] gave. If another server was chosen while the
      * sign-in was on its way, the key is dropped: it belongs to the old one.
      */
-    suspend fun signedIn(server: HttpUrl, token: String, user: User, email: String): Boolean = serverLock.withLock {
+    suspend fun signedIn(server: HttpUrl, token: String, account: Account, email: String): Boolean = serverLock.withLock {
         if (_state.value.server != server) return@withLock false
         store.edit {
             it[TOKEN] = cipher.encrypt(token)
-            it[USER] = ApiClient.json.encodeToString(User.serializer(), user)
+            it[ACCOUNT] = ApiClient.json.encodeToString(Account.serializer(), account)
             it[EMAIL] = email
         }
-        _state.update { it.copy(token = token, user = user, email = email, expired = false, generation = it.generation + 1) }
+        _state.update { it.copy(token = token, account = account, email = email, expired = false, generation = it.generation + 1) }
         true
     }
 
@@ -96,10 +96,10 @@ class SessionRepository(
      * meanwhile sees it, then kept on the phone (the newest one, when several
      * were on their way).
      */
-    suspend fun updateUser(user: User) {
-        _state.update { it.copy(user = user) }
+    suspend fun updateAccount(account: Account) {
+        _state.update { it.copy(account = account) }
         store.edit { prefs ->
-            _state.value.user?.let { prefs[USER] = ApiClient.json.encodeToString(User.serializer(), it) }
+            _state.value.account?.let { prefs[ACCOUNT] = ApiClient.json.encodeToString(Account.serializer(), it) }
         }
     }
 
@@ -112,15 +112,15 @@ class SessionRepository(
     suspend fun signOut() {
         store.edit {
             it.remove(TOKEN)
-            it.remove(USER)
+            it.remove(ACCOUNT)
         }
-        _state.update { it.copy(token = null, user = null, expired = false) }
+        _state.update { it.copy(token = null, account = null, expired = false) }
     }
 
     private companion object {
         val SERVER = stringPreferencesKey("server")
         val EMAIL = stringPreferencesKey("email")
         val TOKEN = stringPreferencesKey("session_key")
-        val USER = stringPreferencesKey("user")
+        val ACCOUNT = stringPreferencesKey("account")
     }
 }

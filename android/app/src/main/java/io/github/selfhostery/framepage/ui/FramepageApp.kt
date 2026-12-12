@@ -77,7 +77,7 @@ fun FramepageApp(container: AppContainer) {
                     else -> {
                         // A new account answers "What do you want to track?" first, as on the website.
                         // The shell stays underneath, so after signing in again it is where it was.
-                        if (session.user?.trackedTypesChosen == false) TrackingStepScreen() else MainShell()
+                        if (session.account?.trackedTypesChosen == false) TrackingStepScreen() else MainShell()
                         if (session.expired && !reloginOpen) {
                             SessionExpiredDialog(server = server, onSignIn = { reloginOpen = true })
                         }

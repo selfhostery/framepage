@@ -32,7 +32,7 @@ var (
 	ErrPINExpired = errors.New("media: the sign-in expired")
 	// ErrAccountTaken: another Framepage user connected this Plex account or
 	// Plex Home profile.
-	ErrAccountTaken = errors.New("media: the Plex account belongs to another user")
+	ErrAccountTaken = errors.New("media: the Plex account belongs to another account")
 	// ErrTokenInvalid: plex.tv refused the account's token; sign in again.
 	ErrTokenInvalid = errors.New("media: plex.tv refused the sign-in")
 	// ErrUnavailable: plex.tv did not answer.
@@ -53,37 +53,37 @@ var (
 type Store interface {
 	PlexClientID(ctx context.Context) (string, error)
 	SaveMediaLink(ctx context.Context, l store.MediaLink) (int64, error)
-	MediaServerAccountToken(ctx context.Context, userID, accountID int64) (string, error)
-	SetMediaServerAccountError(ctx context.Context, accountID int64, tokenSealed, code string) error
-	SaveMediaServers(ctx context.Context, accountID int64, tokenSealed string, servers []store.MediaServerSeen, now time.Time) error
-	DeleteMediaServerAccount(ctx context.Context, userID, accountID int64) error
-	MediaServerAccounts(ctx context.Context, userID int64) ([]store.MediaServerAccount, error)
-	MediaServerAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error)
-	MediaUnmatchedCount(ctx context.Context, userID int64) (int, error)
-	UnmatchedMediaServerItems(ctx context.Context, userID int64) ([]store.UnmatchedMediaServerItem, int, error)
+	MediaServerAccountToken(ctx context.Context, accountID, mediaServerAccountID int64) (string, error)
+	SetMediaServerAccountError(ctx context.Context, mediaServerAccountID int64, tokenSealed, code string) error
+	SaveMediaServers(ctx context.Context, mediaServerAccountID int64, tokenSealed string, servers []store.MediaServerSeen, now time.Time) error
+	DeleteMediaServerAccount(ctx context.Context, accountID, mediaServerAccountID int64) error
+	MediaServerAccounts(ctx context.Context, accountID int64) ([]store.MediaServerAccount, error)
+	MediaServerAccountSyncable(ctx context.Context, mediaServerAccountID int64, tokenSealed string) (bool, error)
+	MediaUnmatchedCount(ctx context.Context, accountID int64) (int, error)
+	UnmatchedMediaServerItems(ctx context.Context, accountID int64) ([]store.UnmatchedMediaServerItem, int, error)
 
 	// The sync (sync.go).
-	MediaServerAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
-	FinishFirstRead(ctx context.Context, accountID int64, now time.Time) (bool, error)
-	MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error
-	MediaScanTargets(ctx context.Context, accountID int64) ([]store.MediaScanTarget, error)
-	SetMediaAccessError(ctx context.Context, serverID, accountID int64, tokenSealed, code string, at time.Time) error
+	MediaServerAccountsToSync(ctx context.Context, accountID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
+	FinishFirstRead(ctx context.Context, mediaServerAccountID int64, now time.Time) (bool, error)
+	MediaSyncedAccount(ctx context.Context, mediaServerAccountID int64, tokenSealed string, at time.Time) error
+	MediaScanTargets(ctx context.Context, mediaServerAccountID int64) ([]store.MediaScanTarget, error)
+	SetMediaAccessError(ctx context.Context, serverID, mediaServerAccountID int64, tokenSealed, code string, at time.Time) error
 	SaveMediaServerItems(ctx context.Context, serverID int64, libraryKey string, items []store.MediaServerItemSeen, seenAt time.Time) error
 	FinishMediaLibraryScan(ctx context.Context, serverID int64, libraryKey string, scanStart, at time.Time) (int64, error)
 	MediaServerItemsToMatch(ctx context.Context, limit int) ([]store.MediaServerItemToMatch, error)
 	SaveMediaMatches(ctx context.Context, matches []store.MediaMatch, at time.Time) error
 
 	// The poll (watch.go).
-	MediaPollTargets(ctx context.Context, accountID int64, polledBefore time.Time) ([]store.MediaPollTarget, error)
-	MediaPolled(ctx context.Context, serverID, accountID int64, tokenSealed string, c store.MediaPollCursors, at time.Time) error
+	MediaPollTargets(ctx context.Context, mediaServerAccountID int64, polledBefore time.Time) ([]store.MediaPollTarget, error)
+	MediaPolled(ctx context.Context, serverID, mediaServerAccountID int64, tokenSealed string, c store.MediaPollCursors, at time.Time) error
 	SaveMediaStates(ctx context.Context, t store.MediaPollTarget, states []store.MediaStateSeen, now time.Time) ([]string, error)
 	SaveMediaPlays(ctx context.Context, t store.MediaPollTarget, plays []store.MediaPlaySeen) ([]string, error)
-	MediaStateKeysToCheck(ctx context.Context, serverID, accountID int64) ([]string, error)
+	MediaStateKeysToCheck(ctx context.Context, serverID, mediaServerAccountID int64) ([]string, error)
 	ClearMediaStates(ctx context.Context, t store.MediaPollTarget, keys []string, now time.Time) error
 
 	// The daily check and the bell's problems (watch.go).
 	MediaFullChecked(ctx context.Context, t store.MediaPollTarget, at time.Time) error
-	MediaWatchedKeys(ctx context.Context, serverID, accountID int64) ([]string, error)
+	MediaWatchedKeys(ctx context.Context, serverID, mediaServerAccountID int64) ([]string, error)
 	SyncMediaProblems(ctx context.Context, now time.Time) error
 }
 
@@ -149,10 +149,10 @@ type Service struct {
 // sign-in expires or the user starts another one. A restart forgets it too:
 // the user then starts again.
 type pending struct {
-	userID  int64
-	pin     plextv.PIN
-	expires time.Time
-	busy    bool // a request is asking plex.tv right now
+	accountID int64
+	pin       plextv.PIN
+	expires   time.Time
+	busy      bool // a request is asking plex.tv right now
 	// dropped: the sign-in was forgotten while a request was asking
 	// plex.tv; that request forgets its token when it ends.
 	dropped bool
@@ -212,9 +212,9 @@ type PIN struct {
 // entered yet), SignInChooseProfile (Profiles lists the Plex Home profiles
 // to pick from) or SignInLinked (AccountID is the connected account).
 type SignIn struct {
-	State     string
-	Profiles  []Profile
-	AccountID int64
+	State                string
+	Profiles             []Profile
+	MediaServerAccountID int64
 }
 
 // States of a sign-in.
@@ -251,7 +251,7 @@ func (s *Service) forget(id string, p *pending) {
 // StartPIN starts a sign-in to Plex for the user: a short code that whoever
 // is signed in to the right Plex account enters on plex.tv/link. The user's
 // earlier sign-ins in progress are forgotten.
-func (s *Service) StartPIN(ctx context.Context, userID int64) (PIN, error) {
+func (s *Service) StartPIN(ctx context.Context, accountID int64) (PIN, error) {
 	tv, _, err := s.plexTV(ctx)
 	if err != nil {
 		return PIN{}, err
@@ -276,11 +276,11 @@ func (s *Service) StartPIN(ctx context.Context, userID int64) (PIN, error) {
 	}
 	s.sweep(now)
 	for k, v := range s.pins {
-		if v.userID == userID {
+		if v.accountID == accountID {
 			s.forget(k, v)
 		}
 	}
-	s.pins[id] = &pending{userID: userID, pin: p, expires: exp}
+	s.pins[id] = &pending{accountID: accountID, pin: p, expires: exp}
 	s.mu.Unlock()
 	return PIN{ID: id, Code: p.Code, LinkURL: plextv.LinkURL, ExpiresAt: exp}, nil
 }
@@ -288,12 +288,12 @@ func (s *Service) StartPIN(ctx context.Context, userID int64) (PIN, error) {
 // take marks the user's sign-in busy (one request at a time), or answers
 // why it can't: ErrPINNotFound, ErrPINExpired, or nil with nil when another
 // request is asking right now. The caller calls release.
-func (s *Service) take(userID int64, id string) (*pending, error) {
+func (s *Service) take(accountID int64, id string) (*pending, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.pins[id]
 	switch {
-	case p == nil || p.userID != userID:
+	case p == nil || p.accountID != accountID:
 		return nil, ErrPINNotFound
 	case p.busy:
 		return nil, nil
@@ -329,8 +329,8 @@ func (s *Service) stale(p *pending) bool {
 // them from memory). Otherwise the account is connected to the user and
 // SignInLinked comes back at once; its servers and libraries are read by
 // its first sync, in the background.
-func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn, error) {
-	p, err := s.take(userID, id)
+func (s *Service) CheckPIN(ctx context.Context, accountID int64, id string) (SignIn, error) {
+	p, err := s.take(accountID, id)
 	if p == nil {
 		return SignIn{State: SignInWaiting}, err
 	}
@@ -391,14 +391,14 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 		// Replaced or expired meanwhile: nothing is connected.
 		return SignIn{}, ErrPINNotFound
 	}
-	accountID, err := s.link(ctx, tv, userID, p.signedIn, "")
-	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
+	mediaServerAccountID, err := s.link(ctx, tv, accountID, p.signedIn, "")
+	if mediaServerAccountID != 0 || errors.Is(err, ErrAccountTaken) {
 		done = true
 	}
 	if err != nil {
 		return SignIn{}, err
 	}
-	return SignIn{State: SignInLinked, AccountID: accountID}, nil
+	return SignIn{State: SignInLinked, MediaServerAccountID: mediaServerAccountID}, nil
 }
 
 // ChooseProfile connects the Plex Home profile the user picked (pin is its
@@ -409,8 +409,8 @@ func (s *Service) CheckPIN(ctx context.Context, userID int64, id string) (SignIn
 // and ErrProfilePIN: the PIN is missing or wrong (the user may try again).
 // Like CheckPIN, it answers once the profile is connected; its servers are
 // read in the background.
-func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, profileID int, pin string) (int64, error) {
-	p, err := s.take(userID, id)
+func (s *Service) ChooseProfile(ctx context.Context, accountID int64, id string, profileID int, pin string) (int64, error) {
+	p, err := s.take(accountID, id)
 	if p == nil {
 		if err == nil {
 			err = ErrBusy
@@ -453,13 +453,13 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 		// Replaced or expired meanwhile: nothing is connected.
 		return 0, ErrPINNotFound
 	}
-	accountID, err := s.link(ctx, tv, userID, token, prof.Name)
-	if accountID != 0 || errors.Is(err, ErrAccountTaken) {
+	mediaServerAccountID, err := s.link(ctx, tv, accountID, token, prof.Name)
+	if mediaServerAccountID != 0 || errors.Is(err, ErrAccountTaken) {
 		// The profile is connected (or is someone else's): the account's
 		// token is forgotten either way.
 		done = true
 	}
-	return accountID, err
+	return mediaServerAccountID, err
 }
 
 // link connects the Plex account (or Home profile) whose token this is to
@@ -469,7 +469,7 @@ func (s *Service) ChooseProfile(ctx context.Context, userID int64, id string, pr
 // far longer than a request may wait. profile is the name of the Plex Home
 // profile picked ("" without a choice: the account's plex.tv user name is
 // shown).
-func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, token, profile string) (int64, error) {
+func (s *Service) link(ctx context.Context, tv *plextv.Client, accountID int64, token, profile string) (int64, error) {
 	u, err := tv.User(ctx, token)
 	if err != nil {
 		return 0, plexTVError(err)
@@ -485,8 +485,8 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, tok
 	if name == "" {
 		name = u.Title
 	}
-	accountID, err := s.Store.SaveMediaLink(ctx, store.MediaLink{
-		UserID: userID, Kind: string(mediaserver.KindPlex), ExternalID: strconv.Itoa(u.ID), Name: name, TokenSealed: sealed, At: s.now(),
+	mediaServerAccountID, err := s.Store.SaveMediaLink(ctx, store.MediaLink{
+		AccountID: accountID, Kind: string(mediaserver.KindPlex), ExternalID: strconv.Itoa(u.ID), Name: name, TokenSealed: sealed, At: s.now(),
 	})
 	if errors.Is(err, store.ErrMediaServerAccountTaken) {
 		return 0, ErrAccountTaken
@@ -496,8 +496,8 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, tok
 	}
 	// A sign-in again ends the problem of a refused one in the bell.
 	s.syncProblems(ctx)
-	s.syncAgain(userID)
-	return accountID, nil
+	s.syncAgain(accountID)
+	return mediaServerAccountID, nil
 }
 
 // CheckAgain ("Check again") asks the background sync to read the servers
@@ -505,22 +505,22 @@ func (s *Service) link(ctx context.Context, tv *plextv.Client, userID int64, tok
 // the user that runs right now reads them already, so pressing again doesn't
 // queue another); like connecting, it doesn't wait for it (checking the
 // addresses can take long). ErrNotFound: the user has no such account.
-func (s *Service) CheckAgain(ctx context.Context, userID, accountID int64) error {
-	_, err := s.Store.MediaServerAccountToken(ctx, userID, accountID)
+func (s *Service) CheckAgain(ctx context.Context, accountID, mediaServerAccountID int64) error {
+	_, err := s.Store.MediaServerAccountToken(ctx, accountID, mediaServerAccountID)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	s.SyncNow(userID)
+	s.SyncNow(accountID)
 	return nil
 }
 
 // Refresh reads the servers and libraries of the user's account now, in
 // the caller's request (the API tests use it to read them at once).
-func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
-	sealed, err := s.Store.MediaServerAccountToken(ctx, userID, accountID)
+func (s *Service) Refresh(ctx context.Context, accountID, mediaServerAccountID int64) error {
+	sealed, err := s.Store.MediaServerAccountToken(ctx, accountID, mediaServerAccountID)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
@@ -535,13 +535,13 @@ func (s *Service) Refresh(ctx context.Context, userID, accountID int64) error {
 	if err != nil {
 		return err
 	}
-	return s.readServers(ctx, tv, info, accountID, token, sealed)
+	return s.readServers(ctx, tv, info, mediaServerAccountID, token, sealed)
 }
 
 // Disconnect removes the user's account with its tokens. Nothing is asked
 // of plex.tv.
-func (s *Service) Disconnect(ctx context.Context, userID, accountID int64) error {
-	err := s.Store.DeleteMediaServerAccount(ctx, userID, accountID)
+func (s *Service) Disconnect(ctx context.Context, accountID, mediaServerAccountID int64) error {
+	err := s.Store.DeleteMediaServerAccount(ctx, accountID, mediaServerAccountID)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
@@ -563,29 +563,29 @@ func (s *Service) syncProblems(ctx context.Context) {
 
 // Accounts lists the user's links with their servers and libraries, from
 // the database only.
-func (s *Service) Accounts(ctx context.Context, userID int64) ([]store.MediaServerAccount, error) {
-	return s.Store.MediaServerAccounts(ctx, userID)
+func (s *Service) Accounts(ctx context.Context, accountID int64) ([]store.MediaServerAccount, error) {
+	return s.Store.MediaServerAccounts(ctx, accountID)
 }
 
 // UnmatchedCount is how many movies and series of the user's libraries are
 // not matched, from the database only.
-func (s *Service) UnmatchedCount(ctx context.Context, userID int64) (int, error) {
-	return s.Store.MediaUnmatchedCount(ctx, userID)
+func (s *Service) UnmatchedCount(ctx context.Context, accountID int64) (int, error) {
+	return s.Store.MediaUnmatchedCount(ctx, accountID)
 }
 
 // Unmatched lists the movies and series of the user's libraries that are
 // not matched, and how many still wait to be matched, from the database only.
-func (s *Service) Unmatched(ctx context.Context, userID int64) ([]store.UnmatchedMediaServerItem, int, error) {
-	return s.Store.UnmatchedMediaServerItems(ctx, userID)
+func (s *Service) Unmatched(ctx context.Context, accountID int64) ([]store.UnmatchedMediaServerItem, int, error) {
+	return s.Store.UnmatchedMediaServerItems(ctx, accountID)
 }
 
 // readServers asks plex.tv for the account's servers, checks each one at its
 // addresses and stores what the account sees. sealed is the stored form of
 // token: what is found is kept only while the account still has it.
-func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, accountID int64, token, sealed string) error {
+func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.ClientInfo, mediaServerAccountID int64, token, sealed string) error {
 	servers, err := tv.Resources(ctx, token)
 	if errors.Is(err, plextv.ErrUnauthorized) {
-		if err := s.Store.SetMediaServerAccountError(ctx, accountID, sealed, "token_invalid"); err != nil {
+		if err := s.Store.SetMediaServerAccountError(ctx, mediaServerAccountID, sealed, "token_invalid"); err != nil {
 			return err
 		}
 		s.syncProblems(ctx)
@@ -608,7 +608,7 @@ func (s *Service) readServers(ctx context.Context, tv *plextv.Client, info plex.
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	if err := s.Store.SaveMediaServers(ctx, accountID, sealed, seen, s.now()); err != nil {
+	if err := s.Store.SaveMediaServers(ctx, mediaServerAccountID, sealed, seen, s.now()); err != nil {
 		return err
 	}
 	// A sign-in again ends its problem.

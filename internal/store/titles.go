@@ -444,7 +444,7 @@ func ftsQuery(q string) string {
 
 // SearchTitles finds titles of the type in the catalog by any of their names
 // (typ "": every type). Titles in the user's library come first.
-func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, limit int, typ string) ([]SearchHit, error) {
+func (s *Store) SearchTitles(ctx context.Context, accountID int64, query string, limit int, typ string) ([]SearchHit, error) {
 	q := ftsQuery(query)
 	if q == "" {
 		return nil, nil
@@ -453,10 +453,10 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 		SELECT `+titleColumns+`, `+optEntryColumns+`
 		FROM titles_fts f
 		JOIN titles t ON t.id = f.rowid
-		LEFT JOIN library_entries e ON e.title_id = t.id AND e.user_id = ?
+		LEFT JOIN library_entries e ON e.title_id = t.id AND e.account_id = ?
 		WHERE titles_fts MATCH ? AND (? = '' OR t.type = ?)
 		ORDER BY e.status IS NULL, bm25(titles_fts), t.vote_count DESC
-		LIMIT ?`, userID, q, typ, typ, limit)
+		LIMIT ?`, accountID, q, typ, typ, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
@@ -470,7 +470,7 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 			return nil, err
 		}
 		h.Title = t
-		if h.Entry, err = ne.entry(userID, t.ID); err != nil {
+		if h.Entry, err = ne.entry(accountID, t.ID); err != nil {
 			return nil, err
 		}
 		hits = append(hits, h)
@@ -485,7 +485,7 @@ func (s *Store) SearchTitles(ctx context.Context, userID int64, query string, li
 	if err := s.loadTexts(ctx, titles); err != nil {
 		return nil, err
 	}
-	if err := s.ApplyPosterChoices(ctx, userID, titles); err != nil {
+	if err := s.ApplyPosterChoices(ctx, accountID, titles); err != nil {
 		return nil, err
 	}
 	for i := range hits {
@@ -503,12 +503,12 @@ type KnownTMDB struct {
 }
 
 // LookupTMDB returns catalog info for the given TMDB ids of one type.
-func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbIDs []int) (map[int]KnownTMDB, error) {
+func (s *Store) LookupTMDB(ctx context.Context, accountID int64, typ string, tmdbIDs []int) (map[int]KnownTMDB, error) {
 	out := map[int]KnownTMDB{}
 	if len(tmdbIDs) == 0 {
 		return out, nil
 	}
-	args := []any{userID, typ}
+	args := []any{accountID, typ}
 	marks := make([]string, len(tmdbIDs))
 	for i, id := range tmdbIDs {
 		args = append(args, id)
@@ -516,7 +516,7 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT t.tmdb_id, t.id, COALESCE(t.public_id, ''), `+optEntryColumns+`
-		FROM titles t LEFT JOIN library_entries e ON e.title_id = t.id AND e.user_id = ?
+		FROM titles t LEFT JOIN library_entries e ON e.title_id = t.id AND e.account_id = ?
 		WHERE t.type = ? AND t.tmdb_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
 		return nil, err
@@ -530,7 +530,7 @@ func (s *Store) LookupTMDB(ctx context.Context, userID int64, typ string, tmdbID
 			return nil, err
 		}
 		var err error
-		if k.Entry, err = ne.entry(userID, k.TitleID); err != nil {
+		if k.Entry, err = ne.entry(accountID, k.TitleID); err != nil {
 			return nil, err
 		}
 		out[tmdbID] = k

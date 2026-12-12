@@ -101,20 +101,20 @@ func (s *server) toMediaServerAccountsJSON(accounts []store.MediaServerAccount) 
 	return out
 }
 
-func (s *server) writeMediaServerAccounts(w http.ResponseWriter, r *http.Request, userID int64) {
-	s.writeMediaServerAccountsStatus(w, r, userID, http.StatusOK)
+func (s *server) writeMediaServerAccounts(w http.ResponseWriter, r *http.Request, accountID int64) {
+	s.writeMediaServerAccountsStatus(w, r, accountID, http.StatusOK)
 }
 
-func (s *server) writeMediaServerAccountsStatus(w http.ResponseWriter, r *http.Request, userID int64, status int) {
+func (s *server) writeMediaServerAccountsStatus(w http.ResponseWriter, r *http.Request, accountID int64, status int) {
 	// Asked before the data is read: a sync that ends meanwhile still says
 	// "syncing" here, so the web app reads once more and gets its result.
-	syncing := s.media.Syncing(userID)
-	accounts, err := s.media.Accounts(r.Context(), userID)
+	syncing := s.media.Syncing(accountID)
+	accounts, err := s.media.Accounts(r.Context(), accountID)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	unmatched, err := s.media.UnmatchedCount(r.Context(), userID)
+	unmatched, err := s.media.UnmatchedCount(r.Context(), accountID)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -135,7 +135,7 @@ func (s *server) writeMediaServerAccountsStatus(w http.ResponseWriter, r *http.R
 // for waits or runs, and how many items of their libraries are not matched;
 // from the database only.
 func (s *server) handleMedia(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.writeMediaServerAccounts(w, r, u.ID)
 }
 
@@ -147,7 +147,7 @@ func (s *server) mediaError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, media.ErrPINExpired):
 		writeError(w, http.StatusGone, "pin_expired", "the Plex sign-in expired; start again")
 	case errors.Is(err, media.ErrAccountTaken):
-		writeError(w, http.StatusConflict, "plex_account_taken", "this Plex profile is already connected to another user")
+		writeError(w, http.StatusConflict, "plex_account_taken", "this Plex profile is already connected to another account")
 	case errors.Is(err, media.ErrBusy):
 		writeError(w, http.StatusConflict, "pin_busy", "this Plex sign-in is being checked right now; try again")
 	case errors.Is(err, media.ErrProfileNotFound):
@@ -171,7 +171,7 @@ func (s *server) mediaError(w http.ResponseWriter, r *http.Request, err error) {
 // or the owner of their Plex Home) enters code on linkUrl (plex.tv/link);
 // the web app then checks the sign-in by its id.
 func (s *server) handleStartPlexPIN(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	p, err := s.media.StartPIN(r.Context(), u.ID)
 	if err != nil {
 		s.mediaError(w, r, err)
@@ -191,8 +191,8 @@ type plexProfileJSON struct {
 // writeSignIn answers how far a sign-in got.
 func writeSignIn(w http.ResponseWriter, si media.SignIn) {
 	out := map[string]any{"state": si.State, "accountId": nil, "profiles": nil}
-	if si.AccountID != 0 {
-		out["accountId"] = si.AccountID
+	if si.MediaServerAccountID != 0 {
+		out["accountId"] = si.MediaServerAccountID
 	}
 	if si.State == media.SignInChooseProfile {
 		profiles := make([]plexProfileJSON, 0, len(si.Profiles))
@@ -212,21 +212,21 @@ func writeSignIn(w http.ResponseWriter, si media.SignIn) {
 // libraries are read by its first sync, in the background. Each call asks
 // plex.tv at most once (an explicit action of the open dialog).
 func (s *server) handleCheckPlexPIN(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	si, err := s.media.CheckPIN(r.Context(), u.ID, r.PathValue("id"))
 	if err != nil {
 		s.mediaError(w, r, err)
 		return
 	}
-	if si.AccountID != 0 {
-		s.linked(u.ID, si.AccountID)
+	if si.MediaServerAccountID != 0 {
+		s.linked(u.ID, si.MediaServerAccountID)
 	}
 	writeSignIn(w, si)
 }
 
 // linked logs a new connection.
-func (s *server) linked(userID, accountID int64) {
-	s.Logger.Info("plex account connected", "user_id", userID, "account_id", accountID)
+func (s *server) linked(accountID, mediaServerAccountID int64) {
+	s.Logger.Info("plex account connected", "account_id", accountID, "media_server_account_id", mediaServerAccountID)
 }
 
 // POST /api/me/media/plex/pin/{id}/profile {profileId, pin} → {state:
@@ -237,7 +237,7 @@ func (s *server) linked(userID, accountID int64) {
 // profile is connected: the servers are read by the first sync, in the
 // background.
 func (s *server) handleChoosePlexProfile(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	var in struct {
 		ProfileID *int    `json:"profileId"`
 		PIN       *string `json:"pin"`
@@ -257,13 +257,13 @@ func (s *server) handleChoosePlexProfile(w http.ResponseWriter, r *http.Request)
 		writeValidation(w, map[string]string{"pin": "too_long"})
 		return
 	}
-	accountID, err := s.media.ChooseProfile(r.Context(), u.ID, r.PathValue("id"), *in.ProfileID, pin)
+	mediaServerAccountID, err := s.media.ChooseProfile(r.Context(), u.ID, r.PathValue("id"), *in.ProfileID, pin)
 	if err != nil {
 		s.mediaError(w, r, err)
 		return
 	}
-	s.linked(u.ID, accountID)
-	writeSignIn(w, media.SignIn{State: media.SignInLinked, AccountID: accountID})
+	s.linked(u.ID, mediaServerAccountID)
+	writeSignIn(w, media.SignIn{State: media.SignInLinked, MediaServerAccountID: mediaServerAccountID})
 }
 
 func mediaServerAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -282,7 +282,7 @@ func mediaServerAccountID(w http.ResponseWriter, r *http.Request) (int64, bool) 
 // can take longer than a request may wait. The web app reads GET
 // /api/me/media until syncing is false.
 func (s *server) handleRefreshMediaServerAccount(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	id, ok := mediaServerAccountID(w, r)
 	if !ok {
 		return
@@ -297,7 +297,7 @@ func (s *server) handleRefreshMediaServerAccount(w http.ResponseWriter, r *http.
 // DELETE /api/me/media/server-accounts/{id} → 204: disconnects the user's account;
 // its tokens are deleted, the library, ratings and plays stay.
 func (s *server) handleDeleteMediaServerAccount(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	id, ok := mediaServerAccountID(w, r)
 	if !ok {
 		return
@@ -306,7 +306,7 @@ func (s *server) handleDeleteMediaServerAccount(w http.ResponseWriter, r *http.R
 		s.mediaError(w, r, err)
 		return
 	}
-	s.Logger.Info("media server account disconnected", "user_id", u.ID, "account_id", id)
+	s.Logger.Info("media server account disconnected", "account_id", u.ID, "media_server_account_id", id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -315,7 +315,7 @@ func (s *server) handleDeleteMediaServerAccount(w http.ResponseWriter, r *http.R
 // libraries again and matches what is new; asking while it waits or runs
 // changes nothing. The web app reads GET /api/me/media until syncing is false.
 func (s *server) handleSyncMedia(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.media.SyncNow(u.ID)
 	s.writeMediaServerAccountsStatus(w, r, u.ID, http.StatusAccepted)
 }
@@ -361,7 +361,7 @@ func nullInt(n int) *int {
 // and TMDB's candidates, by server, library and title; pending is how many
 // still wait to be matched. From the database only.
 func (s *server) handleUnmatchedMedia(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	list, pending, err := s.media.Unmatched(r.Context(), u.ID)
 	if err != nil {
 		s.internalError(w, r, err)

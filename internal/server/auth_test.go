@@ -109,14 +109,14 @@ func expectError(t *testing.T, resp *http.Response, status int, code string) err
 	return e.Error
 }
 
-type userBody struct {
+type accountBody struct {
 	ID          int64  `json:"id"`
 	Email       string `json:"email"`
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
 	Preferences struct {
 		// Locale is nil (JSON null) until a language is chosen; kept as an
-		// interface so userBody stays comparable with ==.
+		// interface so accountBody stays comparable with ==.
 		Locale any    `json:"locale"`
 		Theme  string `json:"theme"`
 	} `json:"preferences"`
@@ -159,7 +159,7 @@ func TestSetupCreatesAdminAndSignsIn(t *testing.T) {
 		"email": "  Victor@Example.COM ", "password": goodPassword,
 	})
 	expectStatus(t, resp, http.StatusCreated)
-	var u userBody
+	var u accountBody
 	decode(t, resp, &u)
 	if u.Email != "victor@example.com" || u.DisplayName != "" || u.Role != "admin" || u.ID == 0 {
 		t.Fatalf("unexpected user: %+v", u)
@@ -173,7 +173,7 @@ func TestSetupCreatesAdminAndSignsIn(t *testing.T) {
 
 	me := c.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, me, http.StatusOK)
-	var meBody userBody
+	var meBody accountBody
 	decode(t, me, &meBody)
 	if meBody != u {
 		t.Fatalf("me = %+v, want %+v", meBody, u)
@@ -212,10 +212,10 @@ func TestOnlyTokenHashIsStored(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
 	token := c.cookie(sessionCookie).Value
-	if _, err := env.store.UserBySession(context.Background(), auth.HashToken(token), time.Now()); err != nil {
+	if _, err := env.store.AccountBySession(context.Background(), auth.HashToken(token), time.Now()); err != nil {
 		t.Fatalf("session under the token's hash: %v", err)
 	}
-	if _, err := env.store.UserBySession(context.Background(), token, time.Now()); err == nil {
+	if _, err := env.store.AccountBySession(context.Background(), token, time.Now()); err == nil {
 		t.Fatal("the raw token must not be a session key")
 	}
 }
@@ -257,7 +257,7 @@ func TestSetupOnlyOnce(t *testing.T) {
 	if other.cookie(sessionCookie) != nil {
 		t.Fatal("a refused setup must not sign anyone in")
 	}
-	if _, err := env.store.UserByEmail(context.Background(), "eve@example.com"); err == nil {
+	if _, err := env.store.AccountByEmail(context.Background(), "eve@example.com"); err == nil {
 		t.Fatal("a refused setup must not create an account")
 	}
 }
@@ -376,7 +376,7 @@ func TestLoginAndMe(t *testing.T) {
 
 	resp := c.login(t, strings.ToUpper(adminEmail), adminPassword) // e-mails are case-insensitive
 	expectStatus(t, resp, http.StatusOK)
-	var u userBody
+	var u accountBody
 	decode(t, resp, &u)
 	if u.Email != adminEmail || u.Role != "admin" || u.ID == 0 {
 		t.Fatalf("unexpected user: %+v", u)
@@ -386,7 +386,7 @@ func TestLoginAndMe(t *testing.T) {
 	}
 	me := c.do(t, http.MethodGet, "/api/me", nil)
 	expectStatus(t, me, http.StatusOK)
-	var meBody userBody
+	var meBody accountBody
 	decode(t, me, &meBody)
 	if meBody != u {
 		t.Fatalf("me = %+v, want %+v", meBody, u)
@@ -493,12 +493,12 @@ func TestGarbageSessionCookieIsIgnored(t *testing.T) {
 func TestRoleIsReadFromDatabaseEveryRequest(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
-	var u userBody
+	var u accountBody
 	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &u)
 	if u.Role != "admin" {
 		t.Fatalf("role = %q", u.Role)
 	}
-	if _, err := env.db.ExecContext(context.Background(), `UPDATE users SET role = 'user' WHERE id = ?`, u.ID); err != nil {
+	if _, err := env.db.ExecContext(context.Background(), `UPDATE accounts SET role = 'user' WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
 	decode(t, c.do(t, http.MethodGet, "/api/me", nil), &u)
@@ -508,10 +508,10 @@ func TestRoleIsReadFromDatabaseEveryRequest(t *testing.T) {
 }
 
 // Deleting the account ends its sessions.
-func TestSessionDiesWithItsUser(t *testing.T) {
+func TestSessionDiesWithItsAccount(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.setupAdmin(t)
-	if _, err := env.db.ExecContext(context.Background(), `DELETE FROM users`); err != nil {
+	if _, err := env.db.ExecContext(context.Background(), `DELETE FROM accounts`); err != nil {
 		t.Fatal(err)
 	}
 	expectError(t, c.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")

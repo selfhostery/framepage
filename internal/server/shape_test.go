@@ -82,11 +82,11 @@ func TestGetMeIsTheRouteAndTheOldOneIsGone(t *testing.T) {
 // ?lang is the one way to ask for a language; when it is missing or unknown the
 // account's saved language is used, else English.
 func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	titles := func(q string) []string {
 		out := []string{}
 		for _, path := range []string{"/api/search?q=interstellar&", "/api/library?", "/api/movies/" + pidOf(157336) + "?"} {
-			resp := user.do(t, http.MethodGet, path+q, nil)
+			resp := account.do(t, http.MethodGet, path+q, nil)
 			expectStatus(t, resp, http.StatusOK)
 			var m map[string]any
 			decode(t, resp, &m)
@@ -106,13 +106,13 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 		}
 		return out
 	}
-	addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+	addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 
 	// No saved language: English.
 	if got := titles(""); !slices.Equal(got, []string{"Interstellar", "Interstellar", "Interstellar"}) {
 		t.Fatalf("no lang, no locale: %v", got)
 	}
-	expectStatus(t, patchMe(t, user, map[string]string{"locale": "ru"}), http.StatusOK)
+	expectStatus(t, patchMe(t, account, map[string]string{"locale": "ru"}), http.StatusOK)
 	for _, q := range []string{"", "lang=", "lang=de", "lang=RU"} {
 		if got := titles(q); !slices.Equal(got, []string{"Интерстеллар", "Интерстеллар", "Интерстеллар"}) {
 			t.Fatalf("?%s with locale ru: %v", q, got)
@@ -124,8 +124,8 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 	}
 
 	// Adding: the answer is in the account's language, ?lang overrides it.
-	expectStatus(t, user.do(t, http.MethodDelete, "/api/library/"+pidOf(157336), nil), http.StatusOK)
-	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"})
+	expectStatus(t, account.do(t, http.MethodDelete, "/api/library/"+pidOf(157336), nil), http.StatusOK)
+	resp := account.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	var m movieBody
 	decode(t, resp, &m)
@@ -133,17 +133,17 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 		t.Fatalf("add without lang: %q", m.Title)
 	}
 	// The poster choice is for the language the same rule picks.
-	set := setPosterNoLang(t, user, pidOf(157336), "/interstellar-ru-2.jpg")
+	set := setPosterNoLang(t, account, pidOf(157336), "/interstellar-ru-2.jpg")
 	if !set.PosterCustom {
 		t.Fatalf("choice: %+v", set)
 	}
-	if d := details(t, user, 157336, "ru"); !d.PosterCustom || d.PosterPath != "/interstellar-ru-2.jpg" {
+	if d := details(t, account, 157336, "ru"); !d.PosterCustom || d.PosterPath != "/interstellar-ru-2.jpg" {
 		t.Fatalf("ru details: %+v", d)
 	}
-	if d := details(t, user, 157336, "en"); d.PosterCustom {
+	if d := details(t, account, 157336, "en"); d.PosterCustom {
 		t.Fatalf("the english poster must not change: %+v", d)
 	}
-	if got := getPostersNoLang(t, user, pidOf(157336)); got.CurrentPath != "/interstellar-ru-2.jpg" {
+	if got := getPostersNoLang(t, account, pidOf(157336)); got.CurrentPath != "/interstellar-ru-2.jpg" {
 		t.Fatalf("posters without lang: %+v", got)
 	}
 }
@@ -169,13 +169,13 @@ func getPostersNoLang(t *testing.T, c *client, id string) postersBody {
 // Every movie object has the same fields, with the user's library entry nested in
 // "entry" (null when the movie is not in their library).
 func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	id := pidOf(157336)
 
 	check := func(inLibrary bool) {
 		t.Helper()
 		// Local search
-		resp := user.do(t, http.MethodGet, "/api/search?q=interstellar&lang=en", nil)
+		resp := account.do(t, http.MethodGet, "/api/search?q=interstellar&lang=en", nil)
 		expectStatus(t, resp, http.StatusOK)
 		rows := rawJSON(t, resp)["results"].([]any)
 		if len(rows) != 1 {
@@ -186,7 +186,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 		checkEntryField(t, "local search row", row, inLibrary)
 
 		// TMDB search
-		resp = user.do(t, http.MethodGet, "/api/search/tmdb?q=interstellar&lang=en", nil)
+		resp = account.do(t, http.MethodGet, "/api/search/tmdb?q=interstellar&lang=en", nil)
 		expectStatus(t, resp, http.StatusOK)
 		rows = rawJSON(t, resp)["results"].([]any)
 		if len(rows) != 1 {
@@ -197,14 +197,14 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 		checkEntryField(t, "tmdb search row", row, inLibrary)
 
 		// Detail
-		resp = user.do(t, http.MethodGet, "/api/movies/"+id+"?lang=en", nil)
+		resp = account.do(t, http.MethodGet, "/api/movies/"+id+"?lang=en", nil)
 		expectStatus(t, resp, http.StatusOK)
 		d := rawJSON(t, resp)
 		wantKeys(t, "detail", d, detailKeys...)
 		checkEntryField(t, "detail", d, inLibrary)
 
 		// List
-		resp = user.do(t, http.MethodGet, "/api/library?lang=en", nil)
+		resp = account.do(t, http.MethodGet, "/api/library?lang=en", nil)
 		expectStatus(t, resp, http.StatusOK)
 		items := rawJSON(t, resp)["items"].([]any)
 		if inLibrary != (len(items) == 1) {
@@ -217,10 +217,10 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 	}
 
 	// Make the movie known to the catalog, and not in the library.
-	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusOK)
+	expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusOK)
 	check(false)
 
-	resp := user.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": id, "status": "planning"})
+	resp := account.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": id, "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	added := rawJSON(t, resp)
 	wantKeys(t, "add answer", added, summaryKeys...)
@@ -228,7 +228,7 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 	check(true)
 
 	// Adding again answers 200 with the same shape.
-	resp = user.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": id, "status": "dropped"})
+	resp = account.do(t, http.MethodPost, "/api/library?lang=en", map[string]any{"id": id, "status": "dropped"})
 	expectStatus(t, resp, http.StatusOK)
 	again := rawJSON(t, resp)
 	wantKeys(t, "re-add answer", again, summaryKeys...)
@@ -246,25 +246,25 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 		{http.MethodPatch, path, map[string]any{"status": "completed", "rating": 8}, http.StatusOK},
 		{http.MethodDelete, path, nil, http.StatusOK},
 	} {
-		resp = user.do(t, step.method, step.path, step.body)
+		resp = account.do(t, step.method, step.path, step.body)
 		expectStatus(t, resp, step.status)
 		e := rawJSON(t, resp)
 		wantKeys(t, step.method+" answer", e, entryKeys...)
 		if step.method == http.MethodDelete {
-			resp = user.do(t, http.MethodPost, path+"/restore", e)
+			resp = account.do(t, http.MethodPost, path+"/restore", e)
 			expectStatus(t, resp, http.StatusCreated)
 			wantKeys(t, "restore answer", rawJSON(t, resp), entryKeys...)
 		}
 	}
 	// The old way to restore is gone.
-	expectError(t, user.do(t, http.MethodPut, path, map[string]any{"status": "planning"}), http.StatusNotFound, "not_found")
+	expectError(t, account.do(t, http.MethodPut, path, map[string]any{"status": "planning"}), http.StatusNotFound, "not_found")
 	// Restoring never replaces an entry.
-	expectError(t, user.do(t, http.MethodPost, path+"/restore", map[string]any{"status": "dropped"}), http.StatusConflict, "already_in_library")
+	expectError(t, account.do(t, http.MethodPost, path+"/restore", map[string]any{"status": "dropped"}), http.StatusConflict, "already_in_library")
 }
 
 // A field of an answer is always there; what is not known is null.
 func TestMovieDetailsHaveEveryFieldAndNullWhenUnknown(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	// A movie with almost nothing known, as an import may leave it.
 	bare, err := env.store.UpsertTitle(context.Background(), store.Title{
 		Type: store.TitleTypeMovie, TMDBID: 4242, OriginalTitle: "Bare",
@@ -273,7 +273,7 @@ func TestMovieDetailsHaveEveryFieldAndNullWhenUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := user.do(t, http.MethodGet, "/api/movies/"+bare.PublicID+"?lang=ru", nil)
+	resp := account.do(t, http.MethodGet, "/api/movies/"+bare.PublicID+"?lang=ru", nil)
 	expectStatus(t, resp, http.StatusOK)
 	d := rawJSON(t, resp)
 	wantKeys(t, "bare detail", d, detailKeys...)
@@ -294,7 +294,7 @@ func TestMovieDetailsHaveEveryFieldAndNullWhenUnknown(t *testing.T) {
 		t.Fatalf("bare detail: %v", d)
 	}
 	// A known movie has real values in the same keys.
-	resp = user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil)
+	resp = account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"?lang=en", nil)
 	expectStatus(t, resp, http.StatusOK)
 	full := rawJSON(t, resp)
 	wantKeys(t, "full detail", full, detailKeys...)
@@ -328,17 +328,17 @@ func TestAdminTMDBKeyFieldsAreNullWithoutAKey(t *testing.T) {
 }
 
 func TestPatchWithNullStatusIsRefused(t *testing.T) {
-	_, _, user := movieEnv(t)
-	m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+	_, _, account := movieEnv(t)
+	m := addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 	for _, body := range []string{`{"status":null}`, `{"status":null,"rating":null}`} {
-		e := expectError(t, user.do(t, http.MethodPatch, "/api/library/"+m.ID, body), http.StatusUnprocessableEntity, "validation_failed")
+		e := expectError(t, account.do(t, http.MethodPatch, "/api/library/"+m.ID, body), http.StatusUnprocessableEntity, "validation_failed")
 		if e.Fields["status"] != "invalid" {
 			t.Fatalf("%s: fields = %v, want status: invalid", body, e.Fields)
 		}
 	}
 	// A null rating alone still clears the rating.
-	patchEntry(t, user, m.ID, map[string]any{"status": "completed", "rating": 8}, http.StatusOK)
-	if e := patchEntry(t, user, m.ID, `{"rating":null}`, http.StatusOK); e.Rating != nil || e.Status != "completed" {
+	patchEntry(t, account, m.ID, map[string]any{"status": "completed", "rating": 8}, http.StatusOK)
+	if e := patchEntry(t, account, m.ID, `{"rating":null}`, http.StatusOK); e.Rating != nil || e.Status != "completed" {
 		t.Fatalf("clear rating: %+v", e)
 	}
 }

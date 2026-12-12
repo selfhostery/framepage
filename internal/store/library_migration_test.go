@@ -59,18 +59,18 @@ func TestMigrationRenamesListToLibrary(t *testing.T) {
 	if !slices.Equal(got, []string{"1:library", "2:rating"}) {
 		t.Fatalf("suggestions: %v", got)
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO media_suggestions (user_id, title_id, kind, proposal, event_at, created_at, updated_at) VALUES (1, 2, 'library', '{}', '2026', '2026', '2026')`)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO media_suggestions (account_id, title_id, kind, proposal, event_at, created_at, updated_at) VALUES (1, 2, 'library', '{}', '2026', '2026', '2026')`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if id, _ := res.LastInsertId(); id != 4 {
 		t.Fatalf("new suggestion id = %d, want 4 (3 was used before)", id)
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO media_suggestions (user_id, title_id, kind, proposal, event_at, created_at, updated_at) VALUES (1, 2, 'list', '{}', '2026', '2026', '2026')`); err == nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO media_suggestions (account_id, title_id, kind, proposal, event_at, created_at, updated_at) VALUES (1, 2, 'list', '{}', '2026', '2026', '2026')`); err == nil {
 		t.Fatal("kind list must be refused")
 	}
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE name IN ('library_entries_user_added', 'media_server_item_states_events', 'media_suggestions_open', 'media_suggestions_decided')`).Scan(&n); err != nil || n != 4 {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE name IN ('library_entries_account_added', 'media_server_item_states_events', 'media_suggestions_open', 'media_suggestions_decided')`).Scan(&n); err != nil || n != 4 {
 		t.Fatalf("indexes: %d, %v", n, err)
 	}
 }

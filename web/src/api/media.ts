@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
-import { meKey, type User } from './auth'
+import { meKey, type Account } from './auth'
 import type { Status } from './catalog'
 import { ApiError, api, post } from './client'
 
@@ -146,7 +146,7 @@ export function useMedia() {
 /** "Sync now": nudges the background sync; useMedia follows it. */
 export function useSyncMedia() {
   const qc = useQueryClient()
-  const account = () => qc.getQueryData<User | null>(meKey)?.id ?? null
+  const account = () => qc.getQueryData<Account | null>(meKey)?.id ?? null
   return useMutation({
     mutationFn: () => api<MediaState>('/me/media/sync', post()),
     onMutate: () => ({ account: account() }),
@@ -403,7 +403,7 @@ export function useSyncAnswers() {
     mutationFn: async (a: { accept?: SuggestionRef[]; decline?: SuggestionRef[]; declineRest?: boolean; asOf?: string }) => {
       // The requests go one after another: if the account signed out meanwhile
       // (or another one signed in), the rest must not go with someone else's cookie.
-      const userId = qc.getQueryData<User | null>(meKey)?.id
+      const accountId = qc.getQueryData<Account | null>(meKey)?.id
       const all = [...(a.accept ?? []).map((r) => ['accept', r] as const), ...(a.decline ?? []).map((r) => ['decline', r] as const)]
       const sum: SuggestionsApplied = { added: 0, changed: 0, rated: 0, declined: 0, skipped: [] }
       let i = 0
@@ -416,7 +416,7 @@ export function useSyncAnswers() {
           decline: chunk.filter(([k]) => k === 'decline').map(([, r]) => r),
           ...(last && a.declineRest ? { declineRest: true, asOf: a.asOf } : {}),
         }
-        if (qc.getQueryData<User | null>(meKey)?.id !== userId) {
+        if (qc.getQueryData<Account | null>(meKey)?.id !== accountId) {
           throw new ApiError(401, 'account_changed', 'the account that gave these answers is no longer signed in')
         }
         const r = await api<SuggestionsApplied>('/me/media/suggestions/apply', post(body))

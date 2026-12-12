@@ -87,7 +87,7 @@ fun SettingsScreen() {
     val signingOut by vm.signingOut.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val server = session.server ?: return
-    val user = session.user ?: return
+    val account = session.account ?: return
     val host = ServerAddress.display(server)
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
@@ -102,12 +102,12 @@ fun SettingsScreen() {
                     Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(initials(user.shownName), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(initials(account.shownName), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 Column {
-                    Text(user.shownName, style = MaterialTheme.typography.titleMedium)
-                    if (user.displayName.isNotBlank()) {
-                        Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(account.shownName, style = MaterialTheme.typography.titleMedium)
+                    if (account.displayName.isNotBlank()) {
+                        Text(account.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Dns, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -160,7 +160,7 @@ fun SettingsScreen() {
             Item(Icons.Outlined.Tune, stringResource(R.string.settings_api), stringResource(R.string.settings_api_sub), external = true) {
                 open("settings/api")
             }
-            if (user.isAdmin) {
+            if (account.isAdmin) {
                 Divider()
                 Item(Icons.Outlined.AdminPanelSettings, stringResource(R.string.settings_admin), stringResource(R.string.settings_admin_sub), external = true) {
                     open("server")

@@ -49,14 +49,14 @@ func personPage(t *testing.T, c *client, tmdbID int, lang string) personPageBody
 }
 
 func TestPersonPageIsImportedOnceThenLocal(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	before := tmdbfake.Requests.Load()
-	en := personPage(t, user, 525, "en")
+	en := personPage(t, account, 525, "en")
 	if tmdbfake.Requests.Load() == before {
 		t.Fatal("the first open must import the person")
 	}
 	after := tmdbfake.Requests.Load()
-	ru := personPage(t, user, 525, "ru")
+	ru := personPage(t, account, 525, "ru")
 	if tmdbfake.Requests.Load() != after {
 		t.Fatal("the second open must not call TMDB")
 	}
@@ -84,10 +84,10 @@ func TestPersonPageIsImportedOnceThenLocal(t *testing.T) {
 }
 
 func TestPersonPageShowsTheUsersLibrary(t *testing.T) {
-	env, _, user := movieEnv(t)
-	addToLibrary(t, user, 157336, "completed", http.StatusCreated)
-	addToLibrary(t, user, 27205, "planning", http.StatusCreated)
-	p := personPage(t, user, 525, "en")
+	env, _, account := movieEnv(t)
+	addToLibrary(t, account, 157336, "completed", http.StatusCreated)
+	addToLibrary(t, account, 27205, "planning", http.StatusCreated)
+	p := personPage(t, account, 525, "en")
 	if p.InLibrary.Total != 2 || p.InLibrary.Completed != 1 {
 		t.Fatalf("my library: %+v", p.InLibrary)
 	}
@@ -105,43 +105,43 @@ func TestPersonPageShowsTheUsersLibrary(t *testing.T) {
 		t.Fatal("a movie not in the library has no entry")
 	}
 	// Someone else's library is theirs.
-	if bob := env.registerUser(t, "bob@example.com", newPassword()); personPage(t, bob, 525, "en").InLibrary.Total != 0 {
+	if bob := env.registerAccount(t, "bob@example.com", newPassword()); personPage(t, bob, 525, "en").InLibrary.Total != 0 {
 		t.Fatal("the library of another user is shown")
 	}
 	// Acting: roles come with the character.
-	caine := personPage(t, user, 3895, "en")
+	caine := personPage(t, account, 3895, "en")
 	if caine.Filmography[0].Job != "Actor" || caine.Filmography[0].Items[0].Character == nil || len(caine.Filmography[0].Items[0].Jobs) != 0 {
 		t.Fatalf("caine: %+v", caine.Filmography)
 	}
 }
 
 func TestPersonPageFieldsAreNullWhenUnknownAndBiographyFallsBack(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	// Michael Caine has no Russian biography: the English one is shown.
-	ru := rawJSON(t, user.do(t, http.MethodGet, "/api/people/"+personPid(3895)+"?lang=ru", nil))
+	ru := rawJSON(t, account.do(t, http.MethodGet, "/api/people/"+personPid(3895)+"?lang=ru", nil))
 	wantKeys(t, "person", ru, "id", "name", "originalName", "knownFor", "profilePath", "birthday", "deathday", "placeOfBirth",
 		"biography", "tmdbId", "imdbId", "inLibrary", "filmography")
 	if ru["biography"] != "Michael Caine is a made-up biography for the tests." {
 		t.Fatalf("biography: %v", ru["biography"])
 	}
 	// A person with only a name on TMDB: null, never missing.
-	bare := rawJSON(t, user.do(t, http.MethodGet, "/api/people/"+personPid(1114)+"?lang=en", nil))
+	bare := rawJSON(t, account.do(t, http.MethodGet, "/api/people/"+personPid(1114)+"?lang=en", nil))
 	for _, k := range []string{"birthday", "deathday", "placeOfBirth", "imdbId", "originalName"} {
 		if v, ok := bare[k]; !ok || v != nil {
 			t.Fatalf("%s = %v (present %v), want null", k, v, ok)
 		}
 	}
 	// Someone who died.
-	dead := personPage(t, user, 1129, "en")
+	dead := personPage(t, account, 1129, "en")
 	if dead.Deathday == nil || *dead.Deathday != "2018-02-09" || dead.Birthday == nil || *dead.Birthday != "1969-09-19" {
 		t.Fatalf("dead: %+v", dead)
 	}
 }
 
 func TestPersonPageErrors(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	for _, id := range []string{"nonsense", pidOf(525), personPid(1)} {
-		expectError(t, user.do(t, http.MethodGet, "/api/people/"+id, nil), http.StatusNotFound, "person_not_found")
+		expectError(t, account.do(t, http.MethodGet, "/api/people/"+id, nil), http.StatusNotFound, "person_not_found")
 	}
 	expectError(t, env.newClient().do(t, http.MethodGet, "/api/people/"+personPid(525), nil), http.StatusUnauthorized, "unauthenticated")
 }
@@ -157,20 +157,20 @@ func TestPersonPageTMDBTrouble(t *testing.T) {
 		{"TMDB busy", tmdbfake.BusyAPIKey, "tmdb_rate_limited", http.StatusTooManyRequests},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env, _, user := movieEnv(t)
+			env, _, account := movieEnv(t)
 			storeKey(t, env, tc.key)
-			expectError(t, user.do(t, http.MethodGet, "/api/people/"+personPid(525), nil), tc.status, tc.code)
+			expectError(t, account.do(t, http.MethodGet, "/api/people/"+personPid(525), nil), tc.status, tc.code)
 		})
 	}
 	t.Run("a person already opened needs no TMDB", func(t *testing.T) {
-		env, _, user := movieEnv(t)
-		personPage(t, user, 525, "en")
+		env, _, account := movieEnv(t)
+		personPage(t, account, 525, "en")
 		env.tmdb.Close()
-		personPage(t, user, 525, "ru")
+		personPage(t, account, 525, "ru")
 	})
 	t.Run("unreachable", func(t *testing.T) {
-		env, _, user := movieEnv(t)
+		env, _, account := movieEnv(t)
 		env.tmdb.Close()
-		expectError(t, user.do(t, http.MethodGet, "/api/people/"+personPid(525), nil), http.StatusBadGateway, "tmdb_unavailable")
+		expectError(t, account.do(t, http.MethodGet, "/api/people/"+personPid(525), nil), http.StatusBadGateway, "tmdb_unavailable")
 	})
 }

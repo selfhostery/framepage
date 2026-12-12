@@ -383,7 +383,7 @@ test.describe('media servers', () => {
     await connect.click()
     // The sign-in ends: a new code is needed to try another profile.
     const ended = page.getByRole('dialog', { name: 'Connect Plex' })
-    await expect(ended.getByRole('alert')).toHaveText('This Plex profile is already connected to another user.')
+    await expect(ended.getByRole('alert')).toHaveText('This Plex profile is already connected to another Framepage account.')
     await expect(ended.getByRole('button', { name: 'Start again' })).toBeVisible()
   })
 

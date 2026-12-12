@@ -18,7 +18,7 @@ func TestChangePassword(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	old := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", old)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", old)
 	tok := createToken(t, anna, good("assistant"), http.StatusCreated)
 	other := env.newClient()
 	expectStatus(t, other.login(t, "anna@example.com", old), http.StatusOK)
@@ -37,7 +37,7 @@ func TestChangePassword(t *testing.T) {
 	// The other session of the account has ended.
 	expectError(t, other.do(t, http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "unauthenticated")
 	// Access tokens are kept.
-	if _, _, err := verifier(env).userByAccessToken(context.Background(), tok.Token); err != nil {
+	if _, _, err := verifier(env).accountByAccessToken(context.Background(), tok.Token); err != nil {
 		t.Fatalf("the access token must keep working: %v", err)
 	}
 	// Another account's session is untouched.
@@ -54,7 +54,7 @@ func TestChangePasswordEndsResetLink(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	old := newPassword()
-	anna, id := userWithClient(t, env, admin, "anna@example.com", old)
+	anna, id := accountWithClient(t, env, admin, "anna@example.com", old)
 	token := createReset(t, admin, id)
 
 	expectStatus(t, changePassword(t, anna, old, newPassword()), http.StatusNoContent)
@@ -72,7 +72,7 @@ func TestChangePasswordEndsResetLink(t *testing.T) {
 func TestChangePasswordRefusedKeepsResetLink(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, id := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, id := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	token := createReset(t, admin, id)
 
 	expectValidation(t, changePassword(t, anna, wrongPassword, newPassword()))
@@ -83,7 +83,7 @@ func TestChangePasswordWrongCurrent(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	old := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", old)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", old)
 	other := env.newClient()
 	expectStatus(t, other.login(t, "anna@example.com", old), http.StatusOK)
 
@@ -101,7 +101,7 @@ func TestChangePasswordValidation(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	old := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", old)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", old)
 
 	for _, tc := range []struct {
 		name          string
@@ -134,7 +134,7 @@ func TestChangePasswordGuarded(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	old := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", old)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", old)
 	other := env.newClient()
 	expectStatus(t, other.login(t, "anna@example.com", old), http.StatusOK)
 	body := map[string]string{"currentPassword": old, "newPassword": newPassword()}
@@ -162,7 +162,7 @@ func TestChangePasswordGuessingIsLimited(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	old := newPassword()
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", old)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", old)
 
 	for i := 0; i < 5; i++ {
 		expectValidation(t, changePassword(t, anna, wrongPassword, newPassword()))

@@ -23,21 +23,21 @@ const mediaServerAccountUsable = `a.error IS NULL AND u.blocked_at IS NULL`
 // MediaSyncAccount is an account the sync reads: its id and its sealed
 // plex.tv token.
 type MediaSyncAccount struct {
-	ID, UserID  int64
-	TokenSealed string
+	ID, AccountID int64
+	TokenSealed   string
 	// FirstRead: this sync is the account's first read (docs/media-servers.md,
 	// "the first connection").
 	FirstRead bool
 }
 
 // MediaServerAccountsToSync lists the accounts whose last sync ended before
-// syncedBefore (or that never synced), oldest first; userID other than 0
+// syncedBefore (or that never synced), oldest first; accountID other than 0
 // limits it to that user's accounts.
-func (s *Store) MediaServerAccountsToSync(ctx context.Context, userID int64, syncedBefore time.Time) ([]MediaSyncAccount, error) {
+func (s *Store) MediaServerAccountsToSync(ctx context.Context, accountID int64, syncedBefore time.Time) ([]MediaSyncAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.user_id, a.token_sealed, a.first_read = 1 FROM media_server_accounts a JOIN users u ON u.id = a.user_id
-		WHERE `+mediaServerAccountUsable+` AND (? = 0 OR a.user_id = ?) AND (a.synced_at IS NULL OR a.synced_at < ?)
-		ORDER BY a.synced_at IS NOT NULL, a.synced_at, a.id`, userID, userID, formatTime(syncedBefore))
+		SELECT a.id, a.account_id, a.token_sealed, a.first_read = 1 FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
+		WHERE `+mediaServerAccountUsable+` AND (? = 0 OR a.account_id = ?) AND (a.synced_at IS NULL OR a.synced_at < ?)
+		ORDER BY a.synced_at IS NOT NULL, a.synced_at, a.id`, accountID, accountID, formatTime(syncedBefore))
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func (s *Store) MediaServerAccountsToSync(ctx context.Context, userID int64, syn
 	var out []MediaSyncAccount
 	for rows.Next() {
 		var a MediaSyncAccount
-		if err := rows.Scan(&a.ID, &a.UserID, &a.TokenSealed, &a.FirstRead); err != nil {
+		if err := rows.Scan(&a.ID, &a.AccountID, &a.TokenSealed, &a.FirstRead); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -56,19 +56,19 @@ func (s *Store) MediaServerAccountsToSync(ctx context.Context, userID int64, syn
 // MediaServerAccountSyncable tells whether the account may still be synced with
 // this token: checked again when its turn comes, as its user may have been
 // blocked (or it disconnected) since the round began.
-func (s *Store) MediaServerAccountSyncable(ctx context.Context, accountID int64, tokenSealed string) (bool, error) {
+func (s *Store) MediaServerAccountSyncable(ctx context.Context, mediaServerAccountID int64, tokenSealed string) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT count(*) FROM media_server_accounts a JOIN users u ON u.id = a.user_id
-		WHERE a.id = ? AND a.token_sealed = ? AND `+mediaServerAccountUsable, accountID, tokenSealed).Scan(&n)
+		SELECT count(*) FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
+		WHERE a.id = ? AND a.token_sealed = ? AND `+mediaServerAccountUsable, mediaServerAccountID, tokenSealed).Scan(&n)
 	return n > 0, err
 }
 
 // MediaSyncedAccount marks the end of an account's sync, while it still has
 // the token the sync used.
-func (s *Store) MediaSyncedAccount(ctx context.Context, accountID int64, tokenSealed string, at time.Time) error {
+func (s *Store) MediaSyncedAccount(ctx context.Context, mediaServerAccountID int64, tokenSealed string, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media_server_accounts SET synced_at = ? WHERE id = ? AND token_sealed = ?`,
-		formatTime(at), accountID, tokenSealed)
+		formatTime(at), mediaServerAccountID, tokenSealed)
 	return err
 }
 
@@ -86,17 +86,17 @@ type MediaScanTarget struct {
 
 // MediaScanTargets lists the libraries the account can open on the servers
 // that answered it with its token, in a stable order.
-func (s *Store) MediaScanTargets(ctx context.Context, accountID int64) ([]MediaScanTarget, error) {
+func (s *Store) MediaScanTargets(ctx context.Context, mediaServerAccountID int64) ([]MediaScanTarget, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT sv.id, sv.machine_id, sv.name, x.connection, x.token_sealed, l.key, l.type
 		FROM media_library_access la
-		JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
+		JOIN media_server_access x ON x.server_id = la.server_id AND x.media_server_account_id = la.media_server_account_id
 		JOIN media_servers sv ON sv.id = la.server_id
 		JOIN media_libraries l ON l.server_id = la.server_id AND l.key = la.library_key
-		JOIN media_server_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
-		WHERE la.account_id = ? AND x.error IS NULL AND x.connection IS NOT NULL AND x.token_sealed IS NOT NULL
+		JOIN media_server_accounts a ON a.id = la.media_server_account_id JOIN accounts u ON u.id = a.account_id
+		WHERE la.media_server_account_id = ? AND x.error IS NULL AND x.connection IS NOT NULL AND x.token_sealed IS NOT NULL
 			AND `+mediaServerAccountUsable+`
-		ORDER BY sv.id, l.type = 'show', l.key`, accountID)
+		ORDER BY sv.id, l.type = 'show', l.key`, mediaServerAccountID)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (s *Store) MediaScanTargets(ctx context.Context, accountID int64) ([]MediaS
 // token the scan used. A refused token takes the account's access to the
 // server's libraries away: Framepage no longer knows what it may open (the
 // libraries no account can open go, with their items).
-func (s *Store) SetMediaAccessError(ctx context.Context, serverID, accountID int64, tokenSealed, code string, at time.Time) error {
+func (s *Store) SetMediaAccessError(ctx context.Context, serverID, mediaServerAccountID int64, tokenSealed, code string, at time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -125,7 +125,7 @@ func (s *Store) SetMediaAccessError(ctx context.Context, serverID, accountID int
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE media_server_access SET error = ?1, checked_at = ?2,
 			error_since = CASE WHEN error IS ?1 THEN COALESCE(error_since, ?2) ELSE ?2 END
-		WHERE server_id = ?3 AND account_id = ?4 AND token_sealed = ?5`, code, formatTime(at), serverID, accountID, tokenSealed)
+		WHERE server_id = ?3 AND media_server_account_id = ?4 AND token_sealed = ?5`, code, formatTime(at), serverID, mediaServerAccountID, tokenSealed)
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (s *Store) SetMediaAccessError(ctx context.Context, serverID, accountID int
 		return err
 	}
 	if code == "token_refused" {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_access WHERE server_id = ? AND account_id = ?`, serverID, accountID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_access WHERE server_id = ? AND media_server_account_id = ?`, serverID, mediaServerAccountID); err != nil {
 			return err
 		}
 		if err := deleteUnusedMedia(ctx, tx); err != nil {
@@ -413,19 +413,19 @@ type UnmatchedMediaServerItem struct {
 	Candidates   []MediaCandidate
 }
 
-// userLibraries is the libraries a user can open now: their usable
-// accounts' access, on servers that answered them. It needs ? = the user id.
-const userLibraries = `
+// accountLibraries is the libraries a user can open now: their usable
+// accounts' access, on servers that answered them. It needs ? = the account id.
+const accountLibraries = `
 	SELECT DISTINCT la.server_id, la.library_key FROM media_library_access la
-	JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
-	JOIN media_server_accounts a ON a.id = la.account_id JOIN users u ON u.id = a.user_id
-	WHERE a.user_id = ? AND x.error IS NULL AND ` + mediaServerAccountUsable
+	JOIN media_server_access x ON x.server_id = la.server_id AND x.media_server_account_id = la.media_server_account_id
+	JOIN media_server_accounts a ON a.id = la.media_server_account_id JOIN accounts u ON u.id = a.account_id
+	WHERE a.account_id = ? AND x.error IS NULL AND ` + mediaServerAccountUsable
 
 // UnmatchedMediaServerItems lists the movies and series of the libraries the user
 // can open that are not matched, by server, library and title, and how many
 // there still wait to be matched.
-func (s *Store) UnmatchedMediaServerItems(ctx context.Context, userID int64) ([]UnmatchedMediaServerItem, int, error) {
-	return s.unmatchedIn(ctx, userLibraries, userID)
+func (s *Store) UnmatchedMediaServerItems(ctx context.Context, accountID int64) ([]UnmatchedMediaServerItem, int, error) {
+	return s.unmatchedIn(ctx, accountLibraries, accountID)
 }
 
 // unmatchedIn lists the not matched movies and series of the libraries libs
@@ -475,11 +475,11 @@ func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]Unmatc
 
 // MediaUnmatchedCount is how many movies and series of the libraries the
 // user can open are not matched.
-func (s *Store) MediaUnmatchedCount(ctx context.Context, userID int64) (int, error) {
+func (s *Store) MediaUnmatchedCount(ctx context.Context, accountID int64) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `
-		WITH libs AS (`+userLibraries+`)
+		WITH libs AS (`+accountLibraries+`)
 		SELECT COUNT(*) FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
-		WHERE i.match = 'none'`, userID).Scan(&n)
+		WHERE i.match = 'none'`, accountID).Scan(&n)
 	return n, err
 }

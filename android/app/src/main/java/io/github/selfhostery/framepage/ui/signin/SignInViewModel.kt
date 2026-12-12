@@ -64,7 +64,7 @@ class SignInViewModel(
             }
             when (result) {
                 is ApiResult.Ok -> {
-                    session.signedIn(server, result.value.token, result.value.user, email)
+                    session.signedIn(server, result.value.token, result.value.account, email)
                     _state.update { it.copy(busy = false, password = "") }
                 }
                 is ApiResult.Err -> {

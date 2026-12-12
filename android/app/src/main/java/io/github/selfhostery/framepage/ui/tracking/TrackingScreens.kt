@@ -50,7 +50,7 @@ import io.github.selfhostery.framepage.ui.common.failureText
 fun trackingViewModel(): TrackingViewModel {
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
-    return viewModel(key = "tracking-${session.server}-${session.user?.id}") {
+    return viewModel(key = "tracking-${session.server}-${session.account?.id}") {
         TrackingViewModel(container.api, container.session, container.network)
     }
 }

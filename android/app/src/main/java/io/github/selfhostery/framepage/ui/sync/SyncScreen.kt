@@ -325,7 +325,7 @@ private fun Filters(state: SyncState, vm: SyncViewModel, query: String, onQuery:
     val f = state.filters
     Column(Modifier.padding(vertical = 4.dp)) {
         // With one tracked type (Settings → Tracking) there is nothing to choose.
-        if ((session.user?.trackedTypes?.size ?: 2) > 1) {
+        if ((session.account?.trackedTypes?.size ?: 2) > 1) {
             val types = listOf(null to R.string.sync_all, "movie" to R.string.sync_movies, "series" to R.string.sync_series)
             val typeLabel = stringResource(R.string.sync_type)
             SingleChoiceSegmentedButtonRow(

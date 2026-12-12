@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { tracks, useUser } from '../api/auth'
+import { tracks, useAccount } from '../api/auth'
 import type { TFunction } from 'i18next'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { RefreshCw, Search } from 'lucide-react'
@@ -94,14 +94,14 @@ export function SyncPage() {
 
   // The servers and their libraries for the filters: not a library of a type
   // the user has turned off (Settings → Tracking).
-  const user = useUser()
+  const account = useAccount()
   const servers = useMemo(() => {
     const seen = new Map<number, { id: number; name: string; libraries: { key: string; title: string }[] }>()
-    const shownLibrary = (l: MediaLibrary) => tracks(user, l.type === 'show' ? 'series' : 'movie')
+    const shownLibrary = (l: MediaLibrary) => tracks(account, l.type === 'show' ? 'series' : 'movie')
     for (const a of media.data?.accounts ?? [])
       for (const s of a.servers) if (!seen.has(s.id)) seen.set(s.id, { id: s.id, name: s.name, libraries: s.libraries.filter(shownLibrary) })
     return [...seen.values()]
-  }, [media.data, user])
+  }, [media.data, account])
 
   const lines = useMemo(() => {
     const out: Line[] = []
@@ -400,7 +400,7 @@ function Filters({
   }[]
 }) {
   const { t } = useTranslation()
-  const user = useUser()
+  const account = useAccount()
   const types = [
     [null, 'sync.all'],
     ['movie', 'sync.movies'],
@@ -412,7 +412,7 @@ function Filters({
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       {/* With one tracked type (Settings → Tracking) there is nothing to choose. */}
-      {user.trackedTypes.length > 1 && (
+      {account.trackedTypes.length > 1 && (
       <div role="group" aria-label={t('sync.type')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
         {types.map(([v, label]) => (
           <button

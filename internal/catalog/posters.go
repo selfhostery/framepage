@@ -26,8 +26,8 @@ type PosterChoices struct {
 }
 
 // titleInLibrary loads a title the user has in their library.
-func (s *Service) titleInLibrary(ctx context.Context, userID, titleID int64) (store.Title, error) {
-	if _, err := s.Store.LibraryEntryFor(ctx, userID, titleID); errors.Is(err, store.ErrNotFound) {
+func (s *Service) titleInLibrary(ctx context.Context, accountID, titleID int64) (store.Title, error) {
+	if _, err := s.Store.LibraryEntryFor(ctx, accountID, titleID); errors.Is(err, store.ErrNotFound) {
 		return store.Title{}, ErrNotInLibrary
 	} else if err != nil {
 		return store.Title{}, err
@@ -42,11 +42,11 @@ func (s *Service) titleInLibrary(ctx context.Context, userID, titleID int64) (st
 // Posters lists the posters TMDB has for a movie in the user's library, in lang.
 // This is the only place that asks TMDB for them, and only when the user
 // opens the picker.
-func (s *Service) Posters(ctx context.Context, userID, titleID int64, lang string) (PosterChoices, error) {
+func (s *Service) Posters(ctx context.Context, accountID, titleID int64, lang string) (PosterChoices, error) {
 	if !slices.Contains(Languages, lang) {
 		return PosterChoices{}, ErrBadLang
 	}
-	t, err := s.titleInLibrary(ctx, userID, titleID)
+	t, err := s.titleInLibrary(ctx, accountID, titleID)
 	if err != nil {
 		return PosterChoices{}, err
 	}
@@ -70,7 +70,7 @@ func (s *Service) Posters(ctx context.Context, userID, titleID int64, lang strin
 		out.Posters = append(out.Posters, PosterOption{Path: i.FilePath, Width: i.Width, Height: i.Height})
 	}
 	ts := []store.Title{t}
-	if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
+	if err := s.Store.ApplyPosterChoices(ctx, accountID, ts); err != nil {
 		return PosterChoices{}, err
 	}
 	out.Current = ts[0].Text(lang).PosterPath
@@ -90,23 +90,23 @@ func (s *Service) Posters(ctx context.Context, userID, titleID int64, lang strin
 // the poster the user now sees, whether it is their own choice, and the own
 // choice it replaced ("" when the default was shown) as stored right before
 // this write. No TMDB call.
-func (s *Service) SetPoster(ctx context.Context, userID, titleID int64, lang string, path *string) (string, bool, string, error) {
+func (s *Service) SetPoster(ctx context.Context, accountID, titleID int64, lang string, path *string) (string, bool, string, error) {
 	if !slices.Contains(Languages, lang) {
 		return "", false, "", ErrBadLang
 	}
-	t, err := s.titleInLibrary(ctx, userID, titleID)
+	t, err := s.titleInLibrary(ctx, accountID, titleID)
 	if err != nil {
 		return "", false, "", err
 	}
 	def := t.Text(lang).PosterPath
 	if path == nil || *path == def {
-		prev, err := s.Store.ClearPosterChoice(ctx, userID, titleID, lang)
+		prev, err := s.Store.ClearPosterChoice(ctx, accountID, titleID, lang)
 		if err != nil {
 			return "", false, "", err
 		}
 		return def, false, prev, nil
 	}
-	prev, err := s.Store.SetPosterChoice(ctx, userID, titleID, lang, *path, s.Now())
+	prev, err := s.Store.SetPosterChoice(ctx, accountID, titleID, lang, *path, s.Now())
 	if err != nil {
 		return "", false, "", err
 	}

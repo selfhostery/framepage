@@ -74,7 +74,7 @@ func logTo(buf *bytes.Buffer) *slog.Logger {
 func importMovies(t *testing.T, e *env, tmdbIDs ...int) {
 	t.Helper()
 	for _, id := range tmdbIDs {
-		if _, err := e.svc.Movie(context.Background(), e.user.ID, pid(id)); err != nil {
+		if _, err := e.svc.Movie(context.Background(), e.account.ID, pid(id)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -102,7 +102,7 @@ func TestRefreshRatingsStoresWhatMDBListKnows(t *testing.T) {
 	if strings.Contains(buf.String(), "the-mdblist-key") {
 		t.Fatal("the key was logged")
 	}
-	inter, _ := e.svc.Movie(ctx, e.user.ID, pid(157336))
+	inter, _ := e.svc.Movie(ctx, e.account.ID, pid(157336))
 	r := inter.Ratings
 	if r.IMDb == nil || r.IMDb.Value != 8.7 || r.IMDb.Votes != nil || r.RTCritics == nil || r.RTAudience == nil || *r.RTAudience.Votes != 250000 ||
 		r.MCCritics != nil || r.MCUsers == nil || r.RottenTomatoesURL == nil || *r.RottenTomatoesURL != "https://www.rottentomatoes.com/m/interstellar_2014" ||
@@ -113,12 +113,12 @@ func TestRefreshRatingsStoresWhatMDBListKnows(t *testing.T) {
 		t.Fatalf("Interstellar keeps TMDB's imdb id, got %v", inter.Title.IMDbID)
 	}
 	// TMDB had no IMDb id for Inception: MDBList's fills it.
-	inc, _ := e.svc.Movie(ctx, e.user.ID, pid(27205))
+	inc, _ := e.svc.Movie(ctx, e.account.ID, pid(27205))
 	if inc.Title.IMDbID == nil || *inc.Title.IMDbID != "tt1375666" || inc.Ratings.IMDb == nil || inc.Ratings.RTCritics != nil {
 		t.Fatalf("Inception = %v %+v", inc.Title.IMDbID, inc.Ratings)
 	}
 	// MDBList knows nothing about Arrival: fetched, empty.
-	arr, _ := e.svc.Movie(ctx, e.user.ID, pid(329865))
+	arr, _ := e.svc.Movie(ctx, e.account.ID, pid(329865))
 	if arr.Ratings != (catalog.Ratings{}) {
 		t.Fatalf("Arrival ratings = %+v, want none", arr.Ratings)
 	}

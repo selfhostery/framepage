@@ -28,17 +28,17 @@ func TestChangePassword(t *testing.T) {
 	if err := s.ChangePassword(ctx, u.ID, "old", "new", "gone", testNow); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session gone: err = %v, want ErrNotFound", err)
 	}
-	if _, err := s.UserBySession(ctx, "other", testNow); err != nil {
+	if _, err := s.AccountBySession(ctx, "other", testNow); err != nil {
 		t.Fatalf("a refused change must end no session: %v", err)
 	}
 	if err := s.ChangePassword(ctx, u.ID, "old", "new", "mine", testNow); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.UserBySession(ctx, "mine", testNow)
+	got, err := s.AccountBySession(ctx, "mine", testNow)
 	if err != nil || got.PasswordHash != "new" {
 		t.Fatalf("mine: %+v, %v", got, err)
 	}
-	if _, err := s.UserBySession(ctx, "other", testNow); !errors.Is(err, ErrNotFound) {
+	if _, err := s.AccountBySession(ctx, "other", testNow); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other session: err = %v, want ErrNotFound", err)
 	}
 }

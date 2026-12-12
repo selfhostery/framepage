@@ -6,7 +6,7 @@ import { Check, ChevronLeft, MoreVertical, X } from 'lucide-react'
 import { imageUrl, isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { browseOrder, hasAired, seasonLabel, useSeason, useSeries, useWatch, type Episode, type Season, type Series, type WatchTarget } from '../api/series'
-import { tracks, useUser } from '../api/auth'
+import { tracks, useAccount } from '../api/auth'
 import { NotTrackedNote } from '../components/NotTrackedNote'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
@@ -56,7 +56,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
   const offerWatching = useOfferWatching(s.id, s.title)
   const [open, setOpen] = useState<Episode | null>(null)
   // Series turned off (Settings → Tracking): the episodes without their ticks.
-  const tracked = tracks(useUser(), 'series')
+  const tracked = tracks(useAccount(), 'series')
   const aired = season.episodes.filter((e) => hasAired(e.airDate))
   const allWatched = aired.length > 0 && aired.every((e) => e.watchedAt)
   const name = seasonLabel(t, season)

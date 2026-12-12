@@ -46,7 +46,7 @@ The series itself is a row of `titles` with `type = 'series'`; what only series 
 | `season_texts` | (`season_id`, `lang`) | `name`, `overview`, `poster_path` | TMDB picks a season poster per language |
 | `episodes` | `id`; unique (`title_id`, `season_number`, `number`); unique `tmdb_id` | `title_id`, `season_number`, `number`, `tmdb_id`, `air_date`, `runtime`, `still_path`, `vote_average`, `vote_count`, `kind` (`standard`, `finale`, `mid_season`) | |
 | `episode_texts` | (`episode_id`, `lang`) | `name`, `overview` | placeholder names are stored as `''` |
-| `episode_watches` | (`user_id`, `episode_id`) | `watched_at` | **private** like `library_entries`; deleting the account deletes them |
+| `episode_watches` | (`account_id`, `episode_id`) | `watched_at` | **private** like `library_entries`; deleting the account deletes them |
 
 - **Episodes keep their row id when a series is refreshed:** the refresh upserts by TMDB's episode id, so a watched mark survives renumbering and moves between seasons. An episode TMDB no longer has is deleted, with its marks.
 - **Credits** use the existing `credits` table: cast from `aggregate_credits` with the character of the role with most episodes (several characters joined with " / "), crew with one row per job, plus the creators. A new nullable column `credits.episodes` holds the episode count ("62 episodes"); movies leave it `NULL`.

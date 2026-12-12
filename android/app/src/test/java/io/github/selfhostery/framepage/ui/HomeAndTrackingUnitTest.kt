@@ -5,7 +5,7 @@ import io.github.selfhostery.framepage.data.api.MovieList
 import io.github.selfhostery.framepage.data.api.MovieLibraryItem
 import io.github.selfhostery.framepage.data.api.LibraryEntry
 import io.github.selfhostery.framepage.data.api.SeriesList
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.testing.FakeFramepage
 import io.github.selfhostery.framepage.testing.TestApp
 import io.github.selfhostery.framepage.testing.awaitUntil
@@ -51,7 +51,7 @@ class HomeAndTrackingUnitTest {
         anna.trackedTypes = types
         runBlocking {
             c.session.setServer(fake.url)
-            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, anna.name, anna.role, types), anna.email)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), Account(anna.id, anna.email, anna.name, anna.role, types), anna.email)
         }
         return anna
     }
@@ -100,8 +100,8 @@ class HomeAndTrackingUnitTest {
         assertEquals(listOf("Oppenheimer"), vm.state.value.movies!!.list!!.items.map { it.title })
 
         fake.accounts[0].trackedTypes = listOf("movie", "series")
-        val user = c.session.state.value.user!!
-        runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie", "series"))) }
+        val account = c.session.state.value.account!!
+        runBlocking { c.session.updateAccount(account.copy(trackedTypes = listOf("movie", "series"))) }
         awaitUntil { vm.state.value.series?.list != null }
         assertEquals(listOf("Severance", "Dark"), vm.state.value.series!!.list!!.items.map { it.title })
     }
@@ -124,11 +124,11 @@ class HomeAndTrackingUnitTest {
         vm.toggle("series", false)
         // The session ends and someone else signs in on this phone while the save is on its way.
         val bob = fake.addAccount("bob@example.com")
-        runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), User(bob.id, bob.email, bob.name, bob.role), bob.email) }
+        runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), Account(bob.id, bob.email, bob.name, bob.role), bob.email) }
         awaitUntil { !vm.state.value.saving }
-        val user = c.session.state.value.user!!
-        assertEquals("bob@example.com", user.email)
-        assertEquals(listOf("movie", "series"), user.trackedTypes)
+        val account = c.session.state.value.account!!
+        assertEquals("bob@example.com", account.email)
+        assertEquals(listOf("movie", "series"), account.trackedTypes)
     }
 
     @Test
@@ -136,8 +136,8 @@ class HomeAndTrackingUnitTest {
         val anna = signIn()
         val vm = ShellViewModel(c.api, c.network, c.prefs, c.session)
         anna.trackedTypes = listOf("series")
-        vm.refreshUser()
-        awaitUntil { c.session.state.value.user!!.trackedTypes == listOf("series") }
+        vm.refreshAccount()
+        awaitUntil { c.session.state.value.account!!.trackedTypes == listOf("series") }
     }
 
     @Test
@@ -151,8 +151,8 @@ class HomeAndTrackingUnitTest {
         vm.setType("series")
         assertEquals("series", vm.state.value.type)
         anna.trackedTypes = listOf("movie")
-        val user = c.session.state.value.user!!
-        runBlocking { c.session.updateUser(user.copy(trackedTypes = listOf("movie"))) }
+        val account = c.session.state.value.account!!
+        runBlocking { c.session.updateAccount(account.copy(trackedTypes = listOf("movie"))) }
         awaitUntil { vm.state.value.type == "all" }
         // The query is searched again: the series are gone from the results.
         awaitUntil { vm.state.value.catalog?.let { r -> r.isNotEmpty() && r.none { it.title == "Dark" } } == true }

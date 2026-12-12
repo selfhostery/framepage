@@ -36,7 +36,7 @@ const (
 
 type tools struct {
 	svc     *catalog.Service
-	user    store.User
+	account store.Account
 	lang    string
 	baseURL string
 }
@@ -48,8 +48,8 @@ const MoviesOff = "The user has turned Movies off in Framepage (Settings → Tra
 // New builds the MCP server for one user. The write tools exist only when
 // canWrite is set, so a read-only token never sees them; and no tool exists
 // while the user doesn't track movies (the tools offer nothing else yet).
-func New(svc *catalog.Service, u store.User, canWrite bool, baseURL string) *mcp.Server {
-	t := &tools{svc: svc, user: u, lang: "en", baseURL: strings.TrimRight(baseURL, "/")}
+func New(svc *catalog.Service, u store.Account, canWrite bool, baseURL string) *mcp.Server {
+	t := &tools{svc: svc, account: u, lang: "en", baseURL: strings.TrimRight(baseURL, "/")}
 	if u.Locale != nil && slices.Contains(catalog.Languages, *u.Locale) {
 		t.lang = *u.Locale
 	}
@@ -206,7 +206,7 @@ func unknownID(id string) string {
 // have it yet (an id encodes the TMDB id, see internal/publicid). A problem the
 // model can act on comes back as msg; err is unexpected.
 func (t *tools) resolve(ctx context.Context, id string) (p catalog.Preview, msg string, err error) {
-	p, err = t.svc.Movie(ctx, t.user.ID, id)
+	p, err = t.svc.Movie(ctx, t.account.ID, id)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
 		return p, unknownID(id), nil
@@ -228,7 +228,7 @@ func (t *tools) inCatalog(ctx context.Context, id, notThere string) (p catalog.P
 	} else if err != nil {
 		return p, "", err
 	}
-	p, err = t.svc.Movie(ctx, t.user.ID, id)
+	p, err = t.svc.Movie(ctx, t.account.ID, id)
 	return p, "", err
 }
 
@@ -271,7 +271,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 	case limit < 1 || limit > maxSearchLimit:
 		return fail(fmt.Sprintf("limit must be from 1 to %d.", maxSearchLimit), searchOut{Results: []searchItem{}})
 	}
-	local, err := t.svc.SearchLocal(ctx, t.user.ID, q, catalog.SearchMovies) // assistants know movies only
+	local, err := t.svc.SearchLocal(ctx, t.account.ID, q, catalog.SearchMovies) // assistants know movies only
 	if err != nil {
 		return nil, searchOut{}, internal(err)
 	}
@@ -284,7 +284,7 @@ func (t *tools) searchMovies(ctx context.Context, _ *mcp.CallToolRequest, in sea
 		})
 	}
 	note := ""
-	hits, err := t.svc.SearchTMDB(ctx, t.user.ID, q, t.lang, catalog.SearchMovies)
+	hits, err := t.svc.SearchTMDB(ctx, t.account.ID, q, t.lang, catalog.SearchMovies)
 	switch {
 	case errors.Is(err, catalog.ErrNoKey):
 		// Without a TMDB key only the catalog is searched.
@@ -511,7 +511,7 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lib
 	if in.Offset < 0 {
 		return fail("offset can't be negative.", libraryOut{Items: []libraryItem{}, Counts: map[string]int{}})
 	}
-	res, err := t.svc.Library(ctx, t.user.ID, catalog.LibraryOptions{Status: status, Sort: in.Sort, Lang: t.lang})
+	res, err := t.svc.Library(ctx, t.account.ID, catalog.LibraryOptions{Status: status, Sort: in.Sort, Lang: t.lang})
 	if err != nil {
 		return nil, libraryOut{}, internal(err)
 	}
@@ -566,7 +566,7 @@ func (t *tools) addToLibrary(ctx context.Context, _ *mcp.CallToolRequest, in add
 	if msg != "" {
 		return fail(msg, addOut{})
 	}
-	e, title, created, err := t.svc.Add(ctx, t.user.ID, p.Title.PublicID, status)
+	e, title, created, err := t.svc.Add(ctx, t.account.ID, p.Title.PublicID, status)
 	if err != nil {
 		return nil, addOut{}, internal(err)
 	}
@@ -636,7 +636,7 @@ func (t *tools) updateMyMovie(ctx context.Context, _ *mcp.CallToolRequest, in up
 	if msg != "" {
 		return fail(msg, entryResult{})
 	}
-	e, err := t.svc.UpdateLibraryEntry(ctx, t.user.ID, p.Title.ID, patch)
+	e, err := t.svc.UpdateLibraryEntry(ctx, t.account.ID, p.Title.ID, patch)
 	switch {
 	case errors.Is(err, catalog.ErrNotInLibrary):
 		return fail(notInLibraryAdd, entryResult{})
@@ -668,7 +668,7 @@ func (t *tools) removeFromLibrary(ctx context.Context, _ *mcp.CallToolRequest, i
 	if msg != "" {
 		return fail(msg, entryResult{})
 	}
-	e, err := t.svc.Remove(ctx, t.user.ID, p.Title.ID)
+	e, err := t.svc.Remove(ctx, t.account.ID, p.Title.ID)
 	switch {
 	case errors.Is(err, catalog.ErrNotInLibrary):
 		return fail(notInLibrary, entryResult{})

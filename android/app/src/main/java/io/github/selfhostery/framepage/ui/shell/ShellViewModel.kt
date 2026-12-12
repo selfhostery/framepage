@@ -44,10 +44,10 @@ class ShellViewModel(
      */
     fun refreshCounts() {
         val server = api.api() ?: return
-        val user = session.state.value.user ?: return
+        val account = session.state.value.account ?: return
         viewModelScope.launch {
-            val movies = async { if (user.tracks("movie")) apiCall(network) { server.libraryTotal("movie").total } else null }
-            val series = async { if (user.tracks("series")) apiCall(network) { server.libraryTotal("series").total } else null }
+            val movies = async { if (account.tracks("movie")) apiCall(network) { server.libraryTotal("movie").total } else null }
+            val series = async { if (account.tracks("series")) apiCall(network) { server.libraryTotal("series").total } else null }
             val m = movies.await()
             val s = series.await()
             _counts.value = LibraryCounts(
@@ -62,7 +62,7 @@ class ShellViewModel(
      * the tracked types (or the role) may have changed on the website. A
      * failure keeps what the phone has.
      */
-    fun refreshUser() {
+    fun refreshAccount() {
         val server = api.api() ?: return
         val before = session.state.value
         viewModelScope.launch {
@@ -70,8 +70,8 @@ class ShellViewModel(
             // An answer that comes after another sign-in belongs to the session before it; and when the account
             // changed on the phone meanwhile (Settings → Tracking), the answer may be older than that change.
             val now = session.state.value
-            if (me is ApiResult.Ok && now.generation == before.generation && now.user == before.user && now.user?.id == me.value.id && now.user != me.value) {
-                session.updateUser(me.value)
+            if (me is ApiResult.Ok && now.generation == before.generation && now.account == before.account && now.account?.id == me.value.id && now.account != me.value) {
+                session.updateAccount(me.value)
             }
         }
     }

@@ -122,13 +122,13 @@ func withMovieKey(t *testing.T, admin *client) {
 }
 
 // movieEnv is a server with the administrator, a working TMDB key and one regular user.
-func movieEnv(t *testing.T) (env *testEnv, admin, user *client) {
+func movieEnv(t *testing.T) (env *testEnv, admin, account *client) {
 	t.Helper()
 	env = newTestEnv(t)
 	admin = env.setupAdmin(t)
 	setRegistration(t, admin, true)
 	withMovieKey(t, admin)
-	return env, admin, env.registerUser(t, annaEmail, annaPassword)
+	return env, admin, env.registerAccount(t, annaEmail, annaPassword)
 }
 
 // storeKey replaces the stored TMDB key with another one (as if the
@@ -189,8 +189,8 @@ func TestWithoutTMDBKeyOnlyTheCatalogWorks(t *testing.T) {
 }
 
 func TestTMDBSearch(t *testing.T) {
-	_, _, user := movieEnv(t)
-	s := searchTMDB(t, user, "интерст", "ru")
+	_, _, account := movieEnv(t)
+	s := searchTMDB(t, account, "интерст", "ru")
 	if !s.Available || len(s.Results) != 1 {
 		t.Fatalf("tmdb search: %+v", s)
 	}
@@ -199,39 +199,39 @@ func TestTMDBSearch(t *testing.T) {
 		r.PosterPath != "/interstellar-ru.jpg" || r.Entry != nil || *r.VoteAverage != 8.4 {
 		t.Fatalf("result: %+v", r)
 	}
-	if e := searchTMDB(t, user, "interstellar", "en").Results[0]; e.Title != "Interstellar" || e.PosterPath != "/interstellar.jpg" {
+	if e := searchTMDB(t, account, "interstellar", "en").Results[0]; e.Title != "Interstellar" || e.PosterPath != "/interstellar.jpg" {
 		t.Fatalf("English result: %+v", e)
 	}
 
 	// An empty query and a query nothing matches are answers, not errors.
 	for _, q := range []string{"", "   ", "nothing like this"} {
-		if s := searchTMDB(t, user, q, "en"); !s.Available || len(s.Results) != 0 {
+		if s := searchTMDB(t, account, q, "en"); !s.Available || len(s.Results) != 0 {
 			t.Fatalf("%q: %+v", q, s)
 		}
 	}
 	// An unknown language is English.
-	if r := searchTMDB(t, user, "interstellar", "de").Results; len(r) != 1 || r[0].Title != "Interstellar" {
+	if r := searchTMDB(t, account, "interstellar", "de").Results; len(r) != 1 || r[0].Title != "Interstellar" {
 		t.Fatalf("unknown language: %+v", r)
 	}
 }
 
 func TestPreviewImportsIntoTheCatalog(t *testing.T) {
-	_, _, user := movieEnv(t)
-	p := preview(t, user, "129", "en")
+	_, _, account := movieEnv(t)
+	p := preview(t, account, "129", "en")
 	if p.Title != "Spirited Away" || p.OriginalTitle != "千と千尋の神隠し" || *p.Runtime != 125 || directorsOf(p)[0] != "Hayao Miyazaki" ||
 		p.Genres[0] != "Animation" || p.Countries[0] != "JP" || p.Overview == "" || *p.VoteAverage != 8.5 || p.ID == "" || p.Entry != nil {
 		t.Fatalf("preview: %+v", p)
 	}
 	// Looking at a movie puts it in the shared catalog (in both languages),
 	// not in the user's library; opening it again doesn't call TMDB.
-	if r := searchLocal(t, user, "унесенные", "ru"); len(r) != 1 || r[0].ID != p.ID || r[0].Entry != nil {
+	if r := searchLocal(t, account, "унесенные", "ru"); len(r) != 1 || r[0].ID != p.ID || r[0].Entry != nil {
 		t.Fatalf("imported into the catalog: %+v", r)
 	}
-	if l := inLibrary(t, user, "en"); len(l) != 0 {
+	if l := inLibrary(t, account, "en"); len(l) != 0 {
 		t.Fatalf("a preview must not touch the library: %+v", l)
 	}
 	before := tmdbfake.Requests.Load()
-	if again := preview(t, user, "129", "ru"); again.ID != p.ID || again.Title != "Унесённые призраками" || tmdbfake.Requests.Load() != before {
+	if again := preview(t, account, "129", "ru"); again.ID != p.ID || again.Title != "Унесённые призраками" || tmdbfake.Requests.Load() != before {
 		t.Fatalf("second open: %+v (TMDB calls: %d)", again, tmdbfake.Requests.Load()-before)
 	}
 	// Its public id is the same on every server (derived from the TMDB id).
@@ -242,50 +242,50 @@ func TestPreviewImportsIntoTheCatalog(t *testing.T) {
 
 // Adding a movie that is already rated answers with the entry as it is, rating included.
 func TestAddingARatedMovieAgainShowsItsRating(t *testing.T) {
-	_, _, user := movieEnv(t)
-	m := addToLibrary(t, user, 157336, "completed", http.StatusCreated)
-	patchEntry(t, user, m.ID, map[string]any{"rating": 8.5}, http.StatusOK)
-	again := addToLibrary(t, user, 157336, "planning", http.StatusOK)
+	_, _, account := movieEnv(t)
+	m := addToLibrary(t, account, 157336, "completed", http.StatusCreated)
+	patchEntry(t, account, m.ID, map[string]any{"rating": 8.5}, http.StatusOK)
+	again := addToLibrary(t, account, 157336, "planning", http.StatusOK)
 	if again.Entry == nil || again.st() != "completed" || again.Entry.Rating == nil || *again.Entry.Rating != 8.5 {
 		t.Fatalf("re-add: %+v", again)
 	}
 }
 
 func TestAddSavesToCatalogInBothLanguages(t *testing.T) {
-	_, _, user := movieEnv(t)
-	m := addToLibrary(t, user, 157336, "planning", http.StatusCreated)
+	_, _, account := movieEnv(t)
+	m := addToLibrary(t, account, 157336, "planning", http.StatusCreated)
 	if m.ID == "" || m.Title != "Интерстеллар" || m.Entry == nil || m.st() != "planning" || m.Entry.AddedAt.IsZero() || m.Entry.Rating != nil {
 		t.Fatalf("added: %+v", m)
 	}
 	// Adding again keeps the entry as it was.
-	again := addToLibrary(t, user, 157336, "completed", http.StatusOK)
+	again := addToLibrary(t, account, 157336, "completed", http.StatusOK)
 	if again.st() != "planning" || again.ID != m.ID {
 		t.Fatalf("re-add: %+v", again)
 	}
 
 	// Found in the catalog by any of its titles, with the user's status.
 	for q, lang := range map[string]string{"Интерстеллар": "ru", "interstellar": "en", "INTER": "en"} {
-		r := searchLocal(t, user, q, lang)
+		r := searchLocal(t, account, q, lang)
 		if len(r) != 1 || r[0].ID != m.ID || r[0].Entry == nil || r[0].st() != "planning" {
 			t.Fatalf("%q: %+v", q, r)
 		}
 	}
-	if r := searchLocal(t, user, "interstellar", "en"); r[0].Title != "Interstellar" {
+	if r := searchLocal(t, account, "interstellar", "en"); r[0].Title != "Interstellar" {
 		t.Fatalf("English title: %+v", r[0])
 	}
-	if r := searchLocal(t, user, "", "en"); len(r) != 0 {
+	if r := searchLocal(t, account, "", "en"); len(r) != 0 {
 		t.Fatalf("empty query: %+v", r)
 	}
 	// TMDB results show it is already in the library.
-	s := searchTMDB(t, user, "inter", "en")
+	s := searchTMDB(t, account, "inter", "en")
 	if len(s.Results) != 1 || s.Results[0].ID != m.ID || s.Results[0].st() != "planning" {
 		t.Fatalf("tmdb marks: %+v", s)
 	}
 
 	// Searching the catalog and looking at a catalog movie do not call TMDB.
 	before := tmdbfake.Requests.Load()
-	searchLocal(t, user, "inter", "en")
-	p := preview(t, user, "157336", "ru")
+	searchLocal(t, account, "inter", "en")
+	p := preview(t, account, "157336", "ru")
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("the catalog must not call TMDB")
 	}
@@ -294,21 +294,21 @@ func TestAddSavesToCatalogInBothLanguages(t *testing.T) {
 	}
 
 	// My library, in the language asked for.
-	list := inLibrary(t, user, "en")
+	list := inLibrary(t, account, "en")
 	if len(list) != 1 || list[0].Title != "Interstellar" || list[0].st() != "planning" || list[0].Overview != "" {
 		t.Fatalf("library: %+v", list)
 	}
 }
 
 func TestLibraryIsNewestFirst(t *testing.T) {
-	env, _, user := movieEnv(t)
-	addToLibrary(t, user, 27205, "completed", http.StatusCreated)
+	env, _, account := movieEnv(t)
+	addToLibrary(t, account, 27205, "completed", http.StatusCreated)
 	env.advance(time.Minute)
-	addToLibrary(t, user, 129, "dropped", http.StatusCreated)
+	addToLibrary(t, account, 129, "dropped", http.StatusCreated)
 	env.advance(time.Hour)
-	addToLibrary(t, user, 329865, "planning", http.StatusCreated)
+	addToLibrary(t, account, 329865, "planning", http.StatusCreated)
 	var ids []string
-	for _, m := range inLibrary(t, user, "en") {
+	for _, m := range inLibrary(t, account, "en") {
 		ids = append(ids, m.ID)
 	}
 	if len(ids) != 3 || ids[0] != pidOf(329865) || ids[1] != pidOf(129) || ids[2] != pidOf(27205) {
@@ -319,21 +319,21 @@ func TestLibraryIsNewestFirst(t *testing.T) {
 // Regression: directors and posters used to be saved from the Russian answer
 // only, so an English interface showed "Зак Креггер" and a Russian poster.
 func TestLocalizedNamesAndPostersFollowTheLanguage(t *testing.T) {
-	_, _, user := movieEnv(t)
-	addToLibrary(t, user, 129, "planning", http.StatusCreated) // added from a Russian interface (lang=ru)
+	_, _, account := movieEnv(t)
+	addToLibrary(t, account, 129, "planning", http.StatusCreated) // added from a Russian interface (lang=ru)
 
 	for _, tc := range []struct{ lang, title, director, poster, backdrop string }{
 		{"en", "Spirited Away", "Hayao Miyazaki", "/spirited.jpg", "/spirited-bg.jpg"},
 		{"ru", "Унесённые призраками", "Хаяо Миядзаки", "/spirited-ru.jpg", "/spirited-bg-ru.jpg"},
 	} {
-		p := preview(t, user, "129", tc.lang)
+		p := preview(t, account, "129", tc.lang)
 		if p.Title != tc.title || len(directorsOf(p)) != 1 || directorsOf(p)[0] != tc.director || p.PosterPath != tc.poster || p.BackdropPath != tc.backdrop {
 			t.Fatalf("%s preview: %+v", tc.lang, p)
 		}
-		if r := searchLocal(t, user, "spirited", tc.lang); len(r) != 1 || r[0].PosterPath != tc.poster {
+		if r := searchLocal(t, account, "spirited", tc.lang); len(r) != 1 || r[0].PosterPath != tc.poster {
 			t.Fatalf("%s search poster: %+v", tc.lang, r)
 		}
-		if l := inLibrary(t, user, tc.lang); len(l) != 1 || l[0].PosterPath != tc.poster {
+		if l := inLibrary(t, account, tc.lang); len(l) != 1 || l[0].PosterPath != tc.poster {
 			t.Fatalf("%s list poster: %+v", tc.lang, l)
 		}
 	}
@@ -343,7 +343,7 @@ func TestCatalogIsSharedButLibrariesArePrivate(t *testing.T) {
 	env, admin, anna := movieEnv(t)
 	addToLibrary(t, anna, 27205, "completed", http.StatusCreated)
 
-	boris := env.registerUser(t, "boris@example.com", newPassword())
+	boris := env.registerAccount(t, "boris@example.com", newPassword())
 	// Boris finds the movie in the shared catalog, without anyone's status.
 	r := searchLocal(t, boris, "начало", "ru")
 	if len(r) != 1 || r[0].Entry != nil {
@@ -379,7 +379,7 @@ func TestCatalogIsSharedButLibrariesArePrivate(t *testing.T) {
 }
 
 func TestAddValidation(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	for _, body := range []map[string]any{
 		{"id": pidOf(157336), "status": "in_progress"},
 		{"id": pidOf(157336), "status": ""},
@@ -389,32 +389,32 @@ func TestAddValidation(t *testing.T) {
 		{"id": "129", "status": "planning"},
 		{"id": strings.ToUpper(pidOf(157336)), "status": "planning"},
 	} {
-		expectError(t, user.do(t, http.MethodPost, "/api/library", body), http.StatusUnprocessableEntity, "validation_failed")
+		expectError(t, account.do(t, http.MethodPost, "/api/library", body), http.StatusUnprocessableEntity, "validation_failed")
 	}
-	e := expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": "", "status": "x"}),
+	e := expectError(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": "", "status": "x"}),
 		http.StatusUnprocessableEntity, "validation_failed")
 	if e.Fields["id"] != "required" || e.Fields["status"] != "invalid" {
 		t.Fatalf("fields = %v", e.Fields)
 	}
 	// No status is `required`, an unknown one stays `invalid`.
-	e = expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336)}),
+	e = expectError(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336)}),
 		http.StatusUnprocessableEntity, "validation_failed")
 	if e.Fields["status"] != "required" || len(e.Fields) != 1 {
 		t.Fatalf("fields = %v, want only status: required", e.Fields)
 	}
-	if e := expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": "abc", "status": "planning"}),
+	if e := expectError(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": "abc", "status": "planning"}),
 		http.StatusUnprocessableEntity, "validation_failed"); e.Fields["id"] != "invalid" {
 		t.Fatalf("fields = %v", e.Fields)
 	}
-	expectError(t, user.do(t, http.MethodPost, "/api/library", `{"id": "`+pidOf(157336)+`", "status": "planning", "lang": "en"}`),
+	expectError(t, account.do(t, http.MethodPost, "/api/library", `{"id": "`+pidOf(157336)+`", "status": "planning", "lang": "en"}`),
 		http.StatusBadRequest, "bad_request")
-	expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(1), "status": "planning"}),
+	expectError(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(1), "status": "planning"}),
 		http.StatusNotFound, "movie_not_found")
-	if l := inLibrary(t, user, "en"); len(l) != 0 {
+	if l := inLibrary(t, account, "en"); len(l) != 0 {
 		t.Fatalf("a refused add must not change the library: %+v", l)
 	}
 	// An unknown ?lang means the account's language, else English.
-	resp := user.do(t, http.MethodPost, "/api/library?lang=de", map[string]any{"id": pidOf(157336), "status": "planning"})
+	resp := account.do(t, http.MethodPost, "/api/library?lang=de", map[string]any{"id": pidOf(157336), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	var m movieBody
 	decode(t, resp, &m)
@@ -435,12 +435,12 @@ func TestTMDBTroubleIsReported(t *testing.T) {
 		{"TMDB busy", tmdbfake.BusyAPIKey, "tmdb_rate_limited", http.StatusTooManyRequests},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env, _, user := movieEnv(t)
+			env, _, account := movieEnv(t)
 			storeKey(t, env, tc.key)
-			expectError(t, user.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil), tc.status, tc.code)
-			expectError(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), tc.status, tc.code)
-			expectError(t, user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}), tc.status, tc.code)
-			if l := inLibrary(t, user, "en"); len(l) != 0 {
+			expectError(t, account.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil), tc.status, tc.code)
+			expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), tc.status, tc.code)
+			expectError(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}), tc.status, tc.code)
+			if l := inLibrary(t, account, "en"); len(l) != 0 {
 				t.Fatalf("a failed add must not change the library: %+v", l)
 			}
 		})
@@ -448,32 +448,32 @@ func TestTMDBTroubleIsReported(t *testing.T) {
 }
 
 func TestTMDBUnreachable(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	env.tmdb.Close()
-	expectError(t, user.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil), http.StatusBadGateway, "tmdb_unavailable")
-	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusBadGateway, "tmdb_unavailable")
+	expectError(t, account.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil), http.StatusBadGateway, "tmdb_unavailable")
+	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusBadGateway, "tmdb_unavailable")
 	// The catalog keeps working.
-	if r := searchLocal(t, user, "inter", "en"); len(r) != 0 {
+	if r := searchLocal(t, account, "inter", "en"); len(r) != 0 {
 		t.Fatalf("catalog: %+v", r)
 	}
 }
 
 // The stored key can't be read when secret.key was replaced: a server problem, not the user's.
 func TestUnreadableStoredKeyIsAnInternalError(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	stored, _, _ := env.store.GetTMDBKey(context.Background())
 	stored.Sealed = "not a sealed key"
 	if err := env.store.SetTMDBKey(context.Background(), stored); err != nil {
 		t.Fatal(err)
 	}
-	expectInternal(t, user.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil))
-	expectInternal(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
+	expectInternal(t, account.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil))
+	expectInternal(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
 }
 
 func TestImagesAreDownloadedOnceAndServedFromOurDisk(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	before := tmdbfake.Requests.Load()
-	resp := user.do(t, http.MethodGet, "/api/images/w92/interstellar.jpg", nil)
+	resp := account.do(t, http.MethodGet, "/api/images/w92/interstellar.jpg", nil)
 	expectStatus(t, resp, http.StatusOK)
 	body, _ := io.ReadAll(resp.Body)
 	if resp.Header.Get("Content-Type") != "image/jpeg" || string(body) != string(tmdbfake.PNG) {
@@ -492,23 +492,23 @@ func TestImagesAreDownloadedOnceAndServedFromOurDisk(t *testing.T) {
 
 	// The second time it comes from the disk: it still works with TMDB gone.
 	env.tmdb.Close()
-	expectStatus(t, user.do(t, http.MethodGet, "/api/images/w92/interstellar.jpg", nil), http.StatusOK)
+	expectStatus(t, account.do(t, http.MethodGet, "/api/images/w92/interstellar.jpg", nil), http.StatusOK)
 
 	// The browser can ask whether its copy is still good.
-	notModified := user.doWith(t, http.MethodGet, "/api/images/w92/interstellar.jpg", nil,
+	notModified := account.doWith(t, http.MethodGet, "/api/images/w92/interstellar.jpg", nil,
 		map[string]string{"If-Modified-Since": time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)})
 	expectStatus(t, notModified, http.StatusNotModified)
 }
 
 func TestImageRequestsAreChecked(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	for _, p := range []string{
 		"/api/images/w9999/interstellar.jpg", // a size we don't use
 		"/api/images/w92/..%2Fsecret.key",    // leaves the folder
 		"/api/images/w92/x.exe",              // not an image name
 		"/api/images/%7Bsize%7D/%7Bfile%7D",  // what the spec check sends
 	} {
-		expectError(t, user.do(t, http.MethodGet, p, nil), http.StatusNotFound, "image_not_found")
+		expectError(t, account.do(t, http.MethodGet, p, nil), http.StatusNotFound, "image_not_found")
 	}
 	if _, err := os.Stat(filepath.Join(env.dataDir, "images", "w9999")); err == nil {
 		t.Fatal("a refused size must not create a folder")
@@ -516,21 +516,21 @@ func TestImageRequestsAreChecked(t *testing.T) {
 }
 
 func TestImageThatTMDBDoesNotHaveOrCannotServe(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	for _, file := range []string{tmdbfake.ImageMissing, tmdbfake.ImageBroken} {
-		expectError(t, user.do(t, http.MethodGet, "/api/images/w92/"+file, nil), http.StatusBadGateway, "image_unavailable")
+		expectError(t, account.do(t, http.MethodGet, "/api/images/w92/"+file, nil), http.StatusBadGateway, "image_unavailable")
 		if _, err := os.Stat(filepath.Join(env.dataDir, "images", "w92", file)); err == nil {
 			t.Fatalf("%s: a failed download must leave nothing behind", file)
 		}
 	}
 	env.tmdb.Close()
-	expectError(t, user.do(t, http.MethodGet, "/api/images/w92/never-seen.jpg", nil), http.StatusBadGateway, "image_unavailable")
+	expectError(t, account.do(t, http.MethodGet, "/api/images/w92/never-seen.jpg", nil), http.StatusBadGateway, "image_unavailable")
 }
 
 // The catalog is in the database: the movie is there for whoever asks the store.
 func TestAddedMovieIsInTheDatabase(t *testing.T) {
-	env, _, user := movieEnv(t)
-	m := addToLibrary(t, user, 27205, "planning", http.StatusCreated)
+	env, _, account := movieEnv(t)
+	m := addToLibrary(t, account, 27205, "planning", http.StatusCreated)
 	got, err := env.store.TitleByTMDB(context.Background(), store.TitleTypeMovie, 27205)
 	if err != nil || got.PublicID != m.ID || got.Text("ru").Title != "Начало" || got.Text("en").Title != "Inception" {
 		t.Fatalf("catalog row: %+v %v", got, err)
@@ -538,24 +538,24 @@ func TestAddedMovieIsInTheDatabase(t *testing.T) {
 }
 
 func TestMovieByPublicID(t *testing.T) {
-	_, _, user := movieEnv(t)
-	imported := preview(t, user, "129", "en")
-	added := addToLibrary(t, user, 129, "completed", http.StatusCreated)
+	_, _, account := movieEnv(t)
+	imported := preview(t, account, "129", "en")
+	added := addToLibrary(t, account, 129, "completed", http.StatusCreated)
 	if added.ID != imported.ID {
 		t.Fatalf("library item id = %q, want %q", added.ID, imported.ID)
 	}
-	if l := inLibrary(t, user, "en"); len(l) != 1 || l[0].ID != imported.ID {
+	if l := inLibrary(t, account, "en"); len(l) != 1 || l[0].ID != imported.ID {
 		t.Fatalf("library: %+v", l)
 	}
-	if r := searchLocal(t, user, "spirited", "en"); len(r) != 1 || r[0].ID != imported.ID {
+	if r := searchLocal(t, account, "spirited", "en"); len(r) != 1 || r[0].ID != imported.ID {
 		t.Fatalf("catalog search: %+v", r)
 	}
-	if r := searchTMDB(t, user, "spirited", "en"); len(r.Results) == 0 || r.Results[0].ID != imported.ID {
+	if r := searchTMDB(t, account, "spirited", "en"); len(r.Results) == 0 || r.Results[0].ID != imported.ID {
 		t.Fatalf("TMDB search of a catalog movie: %+v", r)
 	}
 
 	before := tmdbfake.Requests.Load()
-	resp := user.do(t, http.MethodGet, "/api/movies/"+imported.ID+"?lang=ru", nil)
+	resp := account.do(t, http.MethodGet, "/api/movies/"+imported.ID+"?lang=ru", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var m movieBody
 	decode(t, resp, &m)
@@ -568,24 +568,24 @@ func TestMovieByPublicID(t *testing.T) {
 
 	// Things that aren't ids.
 	for _, id := range []string{"129", "GR8GHVG26M", "abc", "0000000000"} {
-		expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusNotFound, "movie_not_found")
+		expectError(t, account.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusNotFound, "movie_not_found")
 	}
 }
 
 // A movie the catalog lacks is imported when its id is opened: the id alone
 // says which TMDB movie it is.
 func TestMovieImportsByIDOnOpen(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	id := pidOf(157336)
-	if r := searchLocal(t, user, "interstellar", "en"); len(r) != 0 {
+	if r := searchLocal(t, account, "interstellar", "en"); len(r) != 0 {
 		t.Fatalf("the catalog should be empty: %+v", r)
 	}
 	// The id of a TMDB search result is the id the movie has once opened or added.
-	s := searchTMDB(t, user, "interstellar", "en")
+	s := searchTMDB(t, account, "interstellar", "en")
 	if len(s.Results) != 1 || s.Results[0].ID != id {
 		t.Fatalf("search id: %+v", s.Results)
 	}
-	resp := user.do(t, http.MethodGet, "/api/movies/"+id+"?lang=ru", nil)
+	resp := account.do(t, http.MethodGet, "/api/movies/"+id+"?lang=ru", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var m movieBody
 	decode(t, resp, &m)
@@ -596,35 +596,35 @@ func TestMovieImportsByIDOnOpen(t *testing.T) {
 	if err != nil || got.TMDBID != 157336 {
 		t.Fatalf("catalog row: %+v %v", got, err)
 	}
-	if l := inLibrary(t, user, "en"); len(l) != 0 {
+	if l := inLibrary(t, account, "en"); len(l) != 0 {
 		t.Fatalf("opening must not touch the library: %+v", l)
 	}
-	if again := searchTMDB(t, user, "interstellar", "en").Results[0]; again.ID != id {
+	if again := searchTMDB(t, account, "interstellar", "en").Results[0]; again.ID != id {
 		t.Fatalf("search id after import: %+v", again)
 	}
 	// Adding by the id works for a movie not yet in the catalog, too.
-	added := addToLibrary(t, user, 27205, "planning", http.StatusCreated)
+	added := addToLibrary(t, account, 27205, "planning", http.StatusCreated)
 	if added.ID != pidOf(27205) {
 		t.Fatalf("added id = %q", added.ID)
 	}
 }
 
 func TestMovieByIDUnknownToTMDB(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	// Well-formed, but TMDB has no such movie.
-	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(1), nil), http.StatusNotFound, "movie_not_found")
-	if r := searchLocal(t, user, "a", "en"); len(r) != 0 {
+	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(1), nil), http.StatusNotFound, "movie_not_found")
+	if r := searchLocal(t, account, "a", "en"); len(r) != 0 {
 		t.Fatalf("nothing should be imported: %+v", r)
 	}
 }
 
 func TestMovieByIDWithoutKey(t *testing.T) {
-	_, admin, user := movieEnv(t)
-	imported := preview(t, user, "129", "en")
+	_, admin, account := movieEnv(t)
+	imported := preview(t, account, "129", "en")
 	expectStatus(t, admin.do(t, http.MethodDelete, "/api/admin/tmdb", nil), http.StatusNoContent)
 	// What the catalog has still opens; what it lacks needs the key.
-	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+imported.ID, nil), http.StatusOK)
-	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusConflict, "tmdb_key_missing")
+	expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+imported.ID, nil), http.StatusOK)
+	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusConflict, "tmdb_key_missing")
 }
 
 func readBody(t *testing.T, resp *http.Response) string {
@@ -638,18 +638,18 @@ func readBody(t *testing.T, resp *http.Response) string {
 }
 
 func TestAnswersHaveNoInternalIDs(t *testing.T) {
-	_, admin, user := movieEnv(t)
-	addToLibrary(t, user, 129, "planning", http.StatusCreated)
+	_, admin, account := movieEnv(t)
+	addToLibrary(t, account, 129, "planning", http.StatusCreated)
 	id := pidOf(129)
 	for _, tc := range []struct {
 		c    *client
 		path string
 		want bool // tmdbId expected
 	}{
-		{user, "/api/search?q=spirited", false},
-		{user, "/api/search/tmdb?q=spirited", false},
-		{user, "/api/library", false},
-		{user, "/api/movies/" + id, true},
+		{account, "/api/search?q=spirited", false},
+		{account, "/api/search/tmdb?q=spirited", false},
+		{account, "/api/library", false},
+		{account, "/api/movies/" + id, true},
 		{admin, "/api/admin/catalog", true},
 	} {
 		resp := tc.c.do(t, http.MethodGet, tc.path, nil)
@@ -659,10 +659,10 @@ func TestAnswersHaveNoInternalIDs(t *testing.T) {
 			t.Errorf("%s: unexpected ids in %s", tc.path, body)
 		}
 	}
-	resp := user.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(27205), "status": "planning"})
+	resp := account.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(27205), "status": "planning"})
 	expectStatus(t, resp, http.StatusCreated)
 	add := readBody(t, resp)
-	resp = user.do(t, http.MethodDelete, "/api/library/"+id, nil)
+	resp = account.do(t, http.MethodDelete, "/api/library/"+id, nil)
 	expectStatus(t, resp, http.StatusOK)
 	del := readBody(t, resp)
 	if strings.Contains(add+del, "titleId") || strings.Contains(add, "tmdbId") {

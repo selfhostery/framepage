@@ -26,30 +26,30 @@ type DataStore interface {
 
 	Ping(ctx context.Context) error
 
-	HasUsers(ctx context.Context) (bool, error)
-	CreateFirstAdmin(ctx context.Context, email, passwordHash string) (store.User, error)
-	UserByEmail(ctx context.Context, email string) (store.User, error)
-	RegisterUser(ctx context.Context, email, passwordHash string) (store.User, error)
-	UpdateProfile(ctx context.Context, userID int64, p store.Profile) (store.User, error)
+	HasAccounts(ctx context.Context) (bool, error)
+	CreateFirstAdmin(ctx context.Context, email, passwordHash string) (store.Account, error)
+	AccountByEmail(ctx context.Context, email string) (store.Account, error)
+	RegisterAccount(ctx context.Context, email, passwordHash string) (store.Account, error)
+	UpdateProfile(ctx context.Context, accountID int64, p store.Profile) (store.Account, error)
 
-	UsersPage(ctx context.Context, query string, offset, limit int) ([]store.UserRow, int, error)
-	DeleteUser(ctx context.Context, id int64) error
-	BlockUser(ctx context.Context, id int64, now time.Time) error
-	UnblockUser(ctx context.Context, id int64) error
-	CreatePasswordReset(ctx context.Context, userID int64, tokenHash string, now, expires time.Time) error
-	UserByPasswordReset(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
-	ResetPassword(ctx context.Context, tokenHash, passwordHash string, now time.Time) (store.User, error)
+	AccountsPage(ctx context.Context, query string, offset, limit int) ([]store.AccountRow, int, error)
+	DeleteAccount(ctx context.Context, id int64) error
+	BlockAccount(ctx context.Context, id int64, now time.Time) error
+	UnblockAccount(ctx context.Context, id int64) error
+	CreatePasswordReset(ctx context.Context, accountID int64, tokenHash string, now, expires time.Time) error
+	AccountByPasswordReset(ctx context.Context, tokenHash string, now time.Time) (store.Account, error)
+	ResetPassword(ctx context.Context, tokenHash, passwordHash string, now time.Time) (store.Account, error)
 
-	CreateSession(ctx context.Context, tokenHash string, userID int64, passwordHash string, now, expires time.Time) error
-	CreateDeviceSession(ctx context.Context, tokenHash string, userID int64, passwordHash, device string, now, expires time.Time) error
-	ChangePassword(ctx context.Context, userID int64, oldHash, newHash, keepSession string, now time.Time) error
-	UserBySession(ctx context.Context, tokenHash string, now time.Time) (store.User, error)
+	CreateSession(ctx context.Context, tokenHash string, accountID int64, passwordHash string, now, expires time.Time) error
+	CreateDeviceSession(ctx context.Context, tokenHash string, accountID int64, passwordHash, device string, now, expires time.Time) error
+	ChangePassword(ctx context.Context, accountID int64, oldHash, newHash, keepSession string, now time.Time) error
+	AccountBySession(ctx context.Context, tokenHash string, now time.Time) (store.Account, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 
 	CreateAccessToken(ctx context.Context, t store.AccessToken, hash string) (store.AccessToken, error)
-	AccessTokens(ctx context.Context, userID int64) ([]store.AccessToken, error)
-	DeleteAccessToken(ctx context.Context, userID, id int64) error
-	UserByAccessToken(ctx context.Context, hash string, now time.Time) (store.User, store.AccessToken, error)
+	AccessTokens(ctx context.Context, accountID int64) ([]store.AccessToken, error)
+	DeleteAccessToken(ctx context.Context, accountID, id int64) error
+	AccountByAccessToken(ctx context.Context, hash string, now time.Time) (store.Account, store.AccessToken, error)
 	TouchAccessToken(ctx context.Context, id int64, now time.Time) error
 
 	RegistrationOpen(ctx context.Context) (bool, error)
@@ -156,23 +156,23 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/sessions", s.handleDeviceLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	mux.Handle("GET /api/me", s.requireUser(http.HandlerFunc(s.handleMe)))
-	mux.Handle("PATCH /api/me", s.requireUser(http.HandlerFunc(s.handleUpdateMe)))
-	mux.Handle("POST /api/me/password", s.requireUser(http.HandlerFunc(s.handleChangePassword)))
-	mux.Handle("GET /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleListTokens)))
-	mux.Handle("POST /api/me/tokens", s.requireUser(http.HandlerFunc(s.handleCreateToken)))
-	mux.Handle("DELETE /api/me/tokens/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteToken)))
-	mux.Handle("GET /api/me/media", s.requireUser(http.HandlerFunc(s.handleMedia)))
-	mux.Handle("POST /api/me/media/plex/pin", s.requireUser(http.HandlerFunc(s.handleStartPlexPIN)))
-	mux.Handle("POST /api/me/media/plex/pin/{id}", s.requireUser(http.HandlerFunc(s.handleCheckPlexPIN)))
-	mux.Handle("POST /api/me/media/plex/pin/{id}/profile", s.requireUser(http.HandlerFunc(s.handleChoosePlexProfile)))
-	mux.Handle("POST /api/me/media/sync", s.requireUser(http.HandlerFunc(s.handleSyncMedia)))
-	mux.Handle("GET /api/me/media/unmatched", s.requireUser(http.HandlerFunc(s.handleUnmatchedMedia)))
-	mux.Handle("GET /api/me/media/suggestions", s.requireUser(http.HandlerFunc(s.handleSuggestions)))
-	mux.Handle("POST /api/me/media/suggestions/apply", s.requireUser(http.HandlerFunc(s.handleApplySuggestions)))
-	mux.Handle("GET /api/me/notifications", s.requireUser(http.HandlerFunc(s.handleNotifications)))
-	mux.Handle("POST /api/me/media/server-accounts/{id}/refresh", s.requireUser(http.HandlerFunc(s.handleRefreshMediaServerAccount)))
-	mux.Handle("DELETE /api/me/media/server-accounts/{id}", s.requireUser(http.HandlerFunc(s.handleDeleteMediaServerAccount)))
+	mux.Handle("GET /api/me", s.requireAccount(http.HandlerFunc(s.handleMe)))
+	mux.Handle("PATCH /api/me", s.requireAccount(http.HandlerFunc(s.handleUpdateMe)))
+	mux.Handle("POST /api/me/password", s.requireAccount(http.HandlerFunc(s.handleChangePassword)))
+	mux.Handle("GET /api/me/tokens", s.requireAccount(http.HandlerFunc(s.handleListTokens)))
+	mux.Handle("POST /api/me/tokens", s.requireAccount(http.HandlerFunc(s.handleCreateToken)))
+	mux.Handle("DELETE /api/me/tokens/{id}", s.requireAccount(http.HandlerFunc(s.handleDeleteToken)))
+	mux.Handle("GET /api/me/media", s.requireAccount(http.HandlerFunc(s.handleMedia)))
+	mux.Handle("POST /api/me/media/plex/pin", s.requireAccount(http.HandlerFunc(s.handleStartPlexPIN)))
+	mux.Handle("POST /api/me/media/plex/pin/{id}", s.requireAccount(http.HandlerFunc(s.handleCheckPlexPIN)))
+	mux.Handle("POST /api/me/media/plex/pin/{id}/profile", s.requireAccount(http.HandlerFunc(s.handleChoosePlexProfile)))
+	mux.Handle("POST /api/me/media/sync", s.requireAccount(http.HandlerFunc(s.handleSyncMedia)))
+	mux.Handle("GET /api/me/media/unmatched", s.requireAccount(http.HandlerFunc(s.handleUnmatchedMedia)))
+	mux.Handle("GET /api/me/media/suggestions", s.requireAccount(http.HandlerFunc(s.handleSuggestions)))
+	mux.Handle("POST /api/me/media/suggestions/apply", s.requireAccount(http.HandlerFunc(s.handleApplySuggestions)))
+	mux.Handle("GET /api/me/notifications", s.requireAccount(http.HandlerFunc(s.handleNotifications)))
+	mux.Handle("POST /api/me/media/server-accounts/{id}/refresh", s.requireAccount(http.HandlerFunc(s.handleRefreshMediaServerAccount)))
+	mux.Handle("DELETE /api/me/media/server-accounts/{id}", s.requireAccount(http.HandlerFunc(s.handleDeleteMediaServerAccount)))
 
 	mux.HandleFunc("POST /api/password-reset/check", s.handleCheckPasswordReset)
 	mux.HandleFunc("POST /api/password-reset", s.handleResetPassword)
@@ -194,38 +194,38 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/admin/catalog/{id}/refresh", s.requireAdmin(http.HandlerFunc(s.handleRefreshTitle)))
 	mux.Handle("GET /api/admin/refresh", s.requireAdmin(http.HandlerFunc(s.handleRefreshStatus)))
 	mux.Handle("POST /api/admin/refresh/run", s.requireAdmin(http.HandlerFunc(s.handleRunRefresh)))
-	mux.Handle("GET /api/admin/users", s.requireAdmin(http.HandlerFunc(s.handleAdminUsers)))
-	mux.Handle("DELETE /api/admin/users/{id}", s.requireAdmin(http.HandlerFunc(s.handleDeleteUser)))
-	mux.Handle("POST /api/admin/users/{id}/block", s.requireAdmin(http.HandlerFunc(s.handleBlockUser)))
-	mux.Handle("POST /api/admin/users/{id}/unblock", s.requireAdmin(http.HandlerFunc(s.handleUnblockUser)))
-	mux.Handle("POST /api/admin/users/{id}/password-reset", s.requireAdmin(http.HandlerFunc(s.handleCreatePasswordReset)))
+	mux.Handle("GET /api/admin/accounts", s.requireAdmin(http.HandlerFunc(s.handleAdminAccounts)))
+	mux.Handle("DELETE /api/admin/accounts/{id}", s.requireAdmin(http.HandlerFunc(s.handleDeleteAccount)))
+	mux.Handle("POST /api/admin/accounts/{id}/block", s.requireAdmin(http.HandlerFunc(s.handleBlockAccount)))
+	mux.Handle("POST /api/admin/accounts/{id}/unblock", s.requireAdmin(http.HandlerFunc(s.handleUnblockAccount)))
+	mux.Handle("POST /api/admin/accounts/{id}/password-reset", s.requireAdmin(http.HandlerFunc(s.handleCreatePasswordReset)))
 	mux.Handle("GET /api/admin/people", s.requireAdmin(http.HandlerFunc(s.handleAdminPeople)))
 
-	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearchLocal)))
-	mux.Handle("GET /api/search/tmdb", s.requireUser(http.HandlerFunc(s.handleSearchTMDB)))
-	mux.Handle("GET /api/movies/{id}", s.requireUser(http.HandlerFunc(s.handleMovie)))
-	mux.Handle("GET /api/movies/{id}/credits", s.requireUser(http.HandlerFunc(s.handleCredits)))
-	mux.Handle("GET /api/movies/{id}/videos", s.requireUser(http.HandlerFunc(s.handleVideos)))
-	mux.Handle("GET /api/videos/{key}/thumb", s.requireUser(http.HandlerFunc(s.handleVideoThumb)))
-	mux.Handle("GET /api/series/{id}", s.requireUser(http.HandlerFunc(s.handleSeries)))
-	mux.Handle("GET /api/series/{id}/seasons/{number}", s.requireUser(http.HandlerFunc(s.handleSeason)))
-	mux.Handle("GET /api/series/{id}/credits", s.requireUser(http.HandlerFunc(s.handleSeriesCredits)))
-	mux.Handle("GET /api/series/{id}/videos", s.requireUser(http.HandlerFunc(s.handleSeriesVideos)))
-	mux.Handle("PUT /api/series/{id}/seasons/{number}/episodes/{episode}/watched", s.requireUser(http.HandlerFunc(s.handleEpisodeWatched)))
-	mux.Handle("DELETE /api/series/{id}/seasons/{number}/episodes/{episode}/watched", s.requireUser(http.HandlerFunc(s.handleEpisodeWatched)))
-	mux.Handle("PUT /api/series/{id}/seasons/{number}/watched", s.requireUser(http.HandlerFunc(s.handleSeasonWatched)))
-	mux.Handle("DELETE /api/series/{id}/seasons/{number}/watched", s.requireUser(http.HandlerFunc(s.handleSeasonWatched)))
-	mux.Handle("POST /api/series/{id}/watched-up-to", s.requireUser(http.HandlerFunc(s.handleWatchedUpTo)))
-	mux.Handle("GET /api/people/{id}", s.requireUser(http.HandlerFunc(s.handlePerson)))
-	mux.Handle("GET /api/franchises/{id}", s.requireUser(http.HandlerFunc(s.handleFranchise)))
-	mux.Handle("GET /api/library", s.requireUser(http.HandlerFunc(s.handleLibrary)))
-	mux.Handle("POST /api/library", s.requireUser(http.HandlerFunc(s.handleAddToLibrary)))
-	mux.Handle("PATCH /api/library/{id}", s.requireUser(http.HandlerFunc(s.handleUpdateLibraryEntry)))
-	mux.Handle("POST /api/library/{id}/restore", s.requireUser(http.HandlerFunc(s.handleRestoreLibraryEntry)))
-	mux.Handle("DELETE /api/library/{id}", s.requireUser(http.HandlerFunc(s.handleRemoveLibraryEntry)))
-	mux.Handle("GET /api/library/{id}/posters", s.requireUser(http.HandlerFunc(s.handlePosters)))
-	mux.Handle("PUT /api/library/{id}/poster", s.requireUser(http.HandlerFunc(s.handleSetPoster)))
-	mux.Handle("GET /api/images/{size}/{file}", s.requireUser(http.HandlerFunc(s.handleImage)))
+	mux.Handle("GET /api/search", s.requireAccount(http.HandlerFunc(s.handleSearchLocal)))
+	mux.Handle("GET /api/search/tmdb", s.requireAccount(http.HandlerFunc(s.handleSearchTMDB)))
+	mux.Handle("GET /api/movies/{id}", s.requireAccount(http.HandlerFunc(s.handleMovie)))
+	mux.Handle("GET /api/movies/{id}/credits", s.requireAccount(http.HandlerFunc(s.handleCredits)))
+	mux.Handle("GET /api/movies/{id}/videos", s.requireAccount(http.HandlerFunc(s.handleVideos)))
+	mux.Handle("GET /api/videos/{key}/thumb", s.requireAccount(http.HandlerFunc(s.handleVideoThumb)))
+	mux.Handle("GET /api/series/{id}", s.requireAccount(http.HandlerFunc(s.handleSeries)))
+	mux.Handle("GET /api/series/{id}/seasons/{number}", s.requireAccount(http.HandlerFunc(s.handleSeason)))
+	mux.Handle("GET /api/series/{id}/credits", s.requireAccount(http.HandlerFunc(s.handleSeriesCredits)))
+	mux.Handle("GET /api/series/{id}/videos", s.requireAccount(http.HandlerFunc(s.handleSeriesVideos)))
+	mux.Handle("PUT /api/series/{id}/seasons/{number}/episodes/{episode}/watched", s.requireAccount(http.HandlerFunc(s.handleEpisodeWatched)))
+	mux.Handle("DELETE /api/series/{id}/seasons/{number}/episodes/{episode}/watched", s.requireAccount(http.HandlerFunc(s.handleEpisodeWatched)))
+	mux.Handle("PUT /api/series/{id}/seasons/{number}/watched", s.requireAccount(http.HandlerFunc(s.handleSeasonWatched)))
+	mux.Handle("DELETE /api/series/{id}/seasons/{number}/watched", s.requireAccount(http.HandlerFunc(s.handleSeasonWatched)))
+	mux.Handle("POST /api/series/{id}/watched-up-to", s.requireAccount(http.HandlerFunc(s.handleWatchedUpTo)))
+	mux.Handle("GET /api/people/{id}", s.requireAccount(http.HandlerFunc(s.handlePerson)))
+	mux.Handle("GET /api/franchises/{id}", s.requireAccount(http.HandlerFunc(s.handleFranchise)))
+	mux.Handle("GET /api/library", s.requireAccount(http.HandlerFunc(s.handleLibrary)))
+	mux.Handle("POST /api/library", s.requireAccount(http.HandlerFunc(s.handleAddToLibrary)))
+	mux.Handle("PATCH /api/library/{id}", s.requireAccount(http.HandlerFunc(s.handleUpdateLibraryEntry)))
+	mux.Handle("POST /api/library/{id}/restore", s.requireAccount(http.HandlerFunc(s.handleRestoreLibraryEntry)))
+	mux.Handle("DELETE /api/library/{id}", s.requireAccount(http.HandlerFunc(s.handleRemoveLibraryEntry)))
+	mux.Handle("GET /api/library/{id}/posters", s.requireAccount(http.HandlerFunc(s.handlePosters)))
+	mux.Handle("PUT /api/library/{id}/poster", s.requireAccount(http.HandlerFunc(s.handleSetPoster)))
+	mux.Handle("GET /api/images/{size}/{file}", s.requireAccount(http.HandlerFunc(s.handleImage)))
 
 	// MCP is another protocol with its own errors and no cookies, so it sits outside /api.
 	mux.Handle("/mcp", s.mcpHandler())

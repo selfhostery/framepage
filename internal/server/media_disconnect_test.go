@@ -16,7 +16,7 @@ func TestDisconnectingTheLastAccountDropsOpenSuggestionsOnly(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	withMovieKey(t, admin)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	env.plex.SignInAs("owner")
 	connectPlex(t, anna)
 	env.sync(t)

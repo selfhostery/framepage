@@ -72,7 +72,7 @@ func TestMainTrailerRule(t *testing.T) {
 func TestImportStoresTheYouTubeVideos(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	p, err := e.svc.Movie(ctx, e.user.ID, pid(157336))
+	p, err := e.svc.Movie(ctx, e.account.ID, pid(157336))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,12 +99,12 @@ func TestImportStoresTheYouTubeVideos(t *testing.T) {
 		t.Errorf("main trailer in en: %+v", m)
 	}
 	// A movie with none has no trailer.
-	none, err := e.svc.Movie(ctx, e.user.ID, pid(496243))
+	none, err := e.svc.Movie(ctx, e.account.ID, pid(496243))
 	if err != nil || len(none.Videos) != 0 || catalog.MainTrailer(none.Videos, "en", "ko") != nil {
 		t.Fatalf("none: %+v %v", none.Videos, err)
 	}
 	// Spirited Away is Japanese: its Japanese trailer comes with one more request.
-	ja, err := e.svc.Movie(ctx, e.user.ID, pid(129))
+	ja, err := e.svc.Movie(ctx, e.account.ID, pid(129))
 	if err != nil || len(ja.Videos) != 2 {
 		t.Fatalf("Spirited Away: %+v %v", ja.Videos, err)
 	}
@@ -116,7 +116,7 @@ func TestImportStoresTheYouTubeVideos(t *testing.T) {
 func TestMovieVideosGroupsByTypeAndLanguage(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t, true)
-	if _, err := e.svc.Movie(ctx, e.user.ID, pid(157336)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, pid(157336)); err != nil {
 		t.Fatal(err)
 	}
 	before := tmdbfake.Requests.Load()
@@ -147,7 +147,7 @@ func TestMovieVideosGroupsByTypeAndLanguage(t *testing.T) {
 		t.Fatalf("en: %+v %v", en.Languages, err)
 	}
 	// Inception has only English videos: a Russian page lists just that language.
-	if _, err := e.svc.Movie(ctx, e.user.ID, pid(27205)); err != nil {
+	if _, err := e.svc.Movie(ctx, e.account.ID, pid(27205)); err != nil {
 		t.Fatal(err)
 	}
 	in, err := e.svc.MovieVideos(ctx, pid(27205), "ru")

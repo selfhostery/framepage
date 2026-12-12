@@ -646,7 +646,7 @@ fun AddedOn(entry: LibraryEntry, locale: Locale) {
 @Composable
 fun tracksType(type: String): Boolean {
     val session by LocalAppContainer.current.session.state.collectAsStateWithLifecycle()
-    return session.user?.tracks(type) != false
+    return session.account?.tracks(type) != false
 }
 
 /**

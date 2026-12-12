@@ -34,8 +34,8 @@ func movieTrailer(t *testing.T, c *client, tmdbID int, lang string) trailerAnswe
 }
 
 func TestMovieAnswerHasItsTrailerAndVideoCount(t *testing.T) {
-	_, _, user := movieEnv(t)
-	ru := movieTrailer(t, user, 157336, "ru")
+	_, _, account := movieEnv(t)
+	ru := movieTrailer(t, account, 157336, "ru")
 	if ru.Trailer == nil || ru.Trailer.Key != "ruTrailer01" || ru.Trailer.Lang != "ru" || ru.Trailer.Type != "Trailer" ||
 		ru.Trailer.Name != "Интерстеллар - Официальный трейлер" || ru.Trailer.PublishedAt == nil || *ru.Trailer.PublishedAt != "2014-10-10T12:00:00.000Z" {
 		t.Fatalf("ru: %+v", ru.Trailer)
@@ -44,17 +44,17 @@ func TestMovieAnswerHasItsTrailerAndVideoCount(t *testing.T) {
 	if ru.VideoCount != 12 {
 		t.Fatalf("ru videoCount = %d", ru.VideoCount)
 	}
-	en := movieTrailer(t, user, 157336, "en")
+	en := movieTrailer(t, account, 157336, "en")
 	if en.Trailer == nil || en.Trailer.Key != "enTrailer01" || en.Trailer.Lang != "en" || en.VideoCount != 10 {
 		t.Fatalf("en: %+v %d", en.Trailer, en.VideoCount)
 	}
 	// Inception has English videos only: the Russian page falls back to them.
-	if in := movieTrailer(t, user, 27205, "ru"); in.Trailer == nil || in.Trailer.Key != "inTrailer01" || in.VideoCount != 2 {
+	if in := movieTrailer(t, account, 27205, "ru"); in.Trailer == nil || in.Trailer.Key != "inTrailer01" || in.VideoCount != 2 {
 		t.Fatalf("inception ru: %+v %d", in.Trailer, in.VideoCount)
 	}
 	// A movie with no videos: null and 0, in both languages.
 	for _, lang := range []string{"en", "ru"} {
-		if none := movieTrailer(t, user, 496243, lang); none.Trailer != nil || none.VideoCount != 0 {
+		if none := movieTrailer(t, account, 496243, lang); none.Trailer != nil || none.VideoCount != 0 {
 			t.Fatalf("%s: %+v", lang, none)
 		}
 	}
@@ -81,10 +81,10 @@ func movieVideos(t *testing.T, c *client, tmdbID int, lang string) videosBody {
 }
 
 func TestVideosEndpointGroupsByTypeAndLanguage(t *testing.T) {
-	_, _, user := movieEnv(t)
-	preview(t, user, "157336", "en") // imports it
+	_, _, account := movieEnv(t)
+	preview(t, account, "157336", "en") // imports it
 	before := tmdbfake.Requests.Load()
-	ru := movieVideos(t, user, 157336, "ru")
+	ru := movieVideos(t, account, 157336, "ru")
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("the videos endpoint called TMDB")
 	}
@@ -113,28 +113,28 @@ func TestVideosEndpointGroupsByTypeAndLanguage(t *testing.T) {
 		t.Fatalf("second: %+v", second)
 	}
 	// No videos: empty lists, not nulls.
-	preview(t, user, "496243", "en")
-	if none := movieVideos(t, user, 496243, "en"); none.Languages == nil || none.Videos == nil || len(none.Videos) != 0 {
+	preview(t, account, "496243", "en")
+	if none := movieVideos(t, account, 496243, "en"); none.Languages == nil || none.Videos == nil || len(none.Videos) != 0 {
 		t.Fatalf("none: %+v", none)
 	}
 }
 
 func TestVideosEndpointDoesNotImportAndKnowsOnlyTheCatalog(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	before := tmdbfake.Requests.Load()
-	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"/videos", nil), http.StatusNotFound, "movie_not_found")
-	expectError(t, user.do(t, http.MethodGet, "/api/movies/nope/videos", nil), http.StatusNotFound, "movie_not_found")
+	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336)+"/videos", nil), http.StatusNotFound, "movie_not_found")
+	expectError(t, account.do(t, http.MethodGet, "/api/movies/nope/videos", nil), http.StatusNotFound, "movie_not_found")
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("it called TMDB")
 	}
 }
 
 func TestVideoThumbIsDownloadedOnceAndOnlyForKnownVideos(t *testing.T) {
-	env, _, user := movieEnv(t)
-	preview(t, user, "157336", "en")
+	env, _, account := movieEnv(t)
+	preview(t, account, "157336", "en")
 	before := tmdbfake.ThumbRequests.Load()
 	for i := 0; i < 3; i++ {
-		resp := user.do(t, http.MethodGet, "/api/videos/ruTrailer01/thumb", nil)
+		resp := account.do(t, http.MethodGet, "/api/videos/ruTrailer01/thumb", nil)
 		expectStatus(t, resp, http.StatusOK)
 		if cc := resp.Header.Get("Cache-Control"); cc != "private, max-age=31536000, immutable" {
 			t.Fatalf("Cache-Control = %q", cc)
@@ -153,13 +153,13 @@ func TestVideoThumbIsDownloadedOnceAndOnlyForKnownVideos(t *testing.T) {
 	}
 	// A key no movie has, a key of the wrong shape and the Vimeo one: 404, and nothing is fetched.
 	for _, key := range []string{"zzzzzzzzzzz", "short", "vimeo000001", "frTrailer01", "..%2Fsecret"} {
-		expectError(t, user.do(t, http.MethodGet, "/api/videos/"+key+"/thumb", nil), http.StatusNotFound, "video_not_found")
+		expectError(t, account.do(t, http.MethodGet, "/api/videos/"+key+"/thumb", nil), http.StatusNotFound, "video_not_found")
 	}
 	if n := tmdbfake.ThumbRequests.Load() - before; n != 1 {
 		t.Fatalf("downloads after refusals = %d, want 1", n)
 	}
 	// YouTube without the thumbnail: 502, nothing kept.
-	expectError(t, user.do(t, http.MethodGet, "/api/videos/"+tmdbfake.ThumbMissing+"/thumb", nil), http.StatusBadGateway, "image_unavailable")
+	expectError(t, account.do(t, http.MethodGet, "/api/videos/"+tmdbfake.ThumbMissing+"/thumb", nil), http.StatusBadGateway, "image_unavailable")
 	if _, err := os.Stat(filepath.Join(env.dataDir, "video-thumbs", tmdbfake.ThumbMissing+".jpg")); err == nil {
 		t.Fatal("a failed download must leave nothing behind")
 	}

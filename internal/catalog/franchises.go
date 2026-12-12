@@ -49,7 +49,7 @@ func (p Preview) FranchiseIn(lang string) *FranchiseView {
 // Franchise returns a franchise by its public id for its page. It never
 // imports: a franchise is in the catalog because one of its movies was
 // imported. A malformed id, or one of another kind, is ErrNotFound.
-func (s *Service) Franchise(ctx context.Context, userID int64, publicID, lang string) (FranchiseView, error) {
+func (s *Service) Franchise(ctx context.Context, accountID int64, publicID, lang string) (FranchiseView, error) {
 	if k, _, ok := publicid.Parse(publicID); !ok || k != publicid.TMDBCollection {
 		return FranchiseView{}, ErrNotFound
 	}
@@ -60,24 +60,24 @@ func (s *Service) Franchise(ctx context.Context, userID int64, publicID, lang st
 	if err != nil {
 		return FranchiseView{}, err
 	}
-	return s.franchiseView(ctx, userID, f, lang)
+	return s.franchiseView(ctx, accountID, f, lang)
 }
 
 // franchiseKnown looks up the movies of a franchise in the catalog with the
 // user's entries, in one query (a franchise has parts in every language, the
 // same movies).
-func (s *Service) franchiseKnown(ctx context.Context, userID int64, f store.Franchise) (map[int]store.KnownTMDB, error) {
+func (s *Service) franchiseKnown(ctx context.Context, accountID int64, f store.Franchise) (map[int]store.KnownTMDB, error) {
 	ids := []int{}
 	for _, t := range f.Texts {
 		for _, p := range t.Parts {
 			ids = append(ids, p.TMDBID)
 		}
 	}
-	return s.Store.LookupTMDB(ctx, userID, store.TitleTypeMovie, ids)
+	return s.Store.LookupTMDB(ctx, accountID, store.TitleTypeMovie, ids)
 }
 
-func (s *Service) franchiseView(ctx context.Context, userID int64, f store.Franchise, lang string) (FranchiseView, error) {
-	known, err := s.franchiseKnown(ctx, userID, f)
+func (s *Service) franchiseView(ctx context.Context, accountID int64, f store.Franchise, lang string) (FranchiseView, error) {
+	known, err := s.franchiseKnown(ctx, accountID, f)
 	if err != nil {
 		return FranchiseView{}, err
 	}

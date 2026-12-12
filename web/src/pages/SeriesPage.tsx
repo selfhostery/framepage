@@ -5,7 +5,7 @@ import { ApiError } from '../api/client'
 import { useSeries, type Series } from '../api/series'
 import { MovieHeroFrame } from '../components/MovieHero'
 import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../components/SeriesBits'
-import { tracks, useUser } from '../api/auth'
+import { tracks, useAccount } from '../api/auth'
 import { NotTrackedNote } from '../components/NotTrackedNote'
 import { SeriesBar, SeriesMine } from '../components/SeriesMine'
 import { PlayerOverlay } from '../components/VideoBits'
@@ -45,7 +45,7 @@ function SeriesLayout({ series: s }: { series: Series }) {
   const player = useVideoPlayer()
   const playTrailer = () => s.trailer && player.play(s.trailer)
   // Series turned off (Settings → Tracking): the page as usual, without Mine.
-  const tracked = tracks(useUser(), 'series')
+  const tracked = tracks(useAccount(), 'series')
   const mine = tracked ? <SeriesMine series={s} /> : <NotTrackedNote type="series" />
   const facts = <SeriesFacts series={s} />
   const main = (

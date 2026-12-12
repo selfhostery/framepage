@@ -63,7 +63,7 @@ func (s *server) tokenJSON(t store.AccessToken) accessTokenJSON {
 
 // GET /api/me/tokens → {"tokens": [...]}, newest first.
 func (s *server) handleListTokens(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	list, err := s.Store.AccessTokens(r.Context(), u.ID)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -85,7 +85,7 @@ type createTokenRequest struct {
 // POST /api/me/tokens {name, scopes, expiresInDays?} → 201 with the token,
 // shown only in this answer.
 func (s *server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	var req createTokenRequest
 	if !decodeJSON(w, r, &req) {
 		return
@@ -121,7 +121,7 @@ func (s *server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := s.Now()
-	t := store.AccessToken{UserID: u.ID, Name: name, Scopes: scopes, CreatedAt: now}
+	t := store.AccessToken{AccountID: u.ID, Name: name, Scopes: scopes, CreatedAt: now}
 	if days > 0 {
 		exp := now.AddDate(0, 0, days)
 		t.ExpiresAt = &exp
@@ -140,7 +140,7 @@ func (s *server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	s.Logger.Info("access token created", "user_id", u.ID, "token_id", t.ID)
+	s.Logger.Info("access token created", "account_id", u.ID, "token_id", t.ID)
 	writeJSON(w, http.StatusCreated, struct {
 		Token string `json:"token"`
 		accessTokenJSON
@@ -149,7 +149,7 @@ func (s *server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/me/tokens/{id} → 204.
 func (s *server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		writeError(w, http.StatusNotFound, "token_not_found", "no such access token")
@@ -157,7 +157,7 @@ func (s *server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err = s.Store.DeleteAccessToken(r.Context(), u.ID, id); {
 	case err == nil:
-		s.Logger.Info("access token deleted", "user_id", u.ID, "token_id", id)
+		s.Logger.Info("access token deleted", "account_id", u.ID, "token_id", id)
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "token_not_found", "no such access token")
@@ -166,23 +166,23 @@ func (s *server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// userByAccessToken is what the MCP endpoint uses to sign a request in: the
+// accountByAccessToken is what the MCP endpoint uses to sign a request in: the
 // account and the record (with its scopes) of a live token. An unknown,
 // deleted or expired token is store.ErrNotFound, a token of a blocked account
 // store.ErrBlocked. Using a token records the
 // time (at most once an hour); a failure to record it never refuses the
 // request.
-func (s *server) userByAccessToken(ctx context.Context, token string) (store.User, store.AccessToken, error) {
+func (s *server) accountByAccessToken(ctx context.Context, token string) (store.Account, store.AccessToken, error) {
 	if !strings.HasPrefix(token, auth.AccessTokenPrefix) {
-		return store.User{}, store.AccessToken{}, store.ErrNotFound
+		return store.Account{}, store.AccessToken{}, store.ErrNotFound
 	}
 	now := s.Now()
-	u, t, err := s.Store.UserByAccessToken(ctx, auth.HashToken(token), now)
+	u, t, err := s.Store.AccountByAccessToken(ctx, auth.HashToken(token), now)
 	if err != nil {
-		return store.User{}, store.AccessToken{}, err
+		return store.Account{}, store.AccessToken{}, err
 	}
 	if u.BlockedAt != nil {
-		return store.User{}, store.AccessToken{}, store.ErrBlocked // the token stays, it just doesn't work
+		return store.Account{}, store.AccessToken{}, store.ErrBlocked // the token stays, it just doesn't work
 	}
 	if err := s.Store.TouchAccessToken(ctx, t.ID, now); err != nil {
 		s.Logger.Warn("access token last-used not saved", "token_id", t.ID, "err", err)

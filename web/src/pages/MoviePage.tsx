@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { isPublicId, useMovie, type Movie } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { FranchiseStrip } from '../components/FranchiseStrip'
-import { tracks, useUser } from '../api/auth'
+import { tracks, useAccount } from '../api/auth'
 import { MineCard } from '../components/MineCard'
 import { NotTrackedNote } from '../components/NotTrackedNote'
 import { MovieCredits } from '../components/MovieCredits'
@@ -54,7 +54,7 @@ function MovieLayout({ movie: m }: { movie: Movie }) {
   const playTrailer = () => m.trailer && player.play(m.trailer)
   const ratings = <RatingsCard movie={m} />
   // Movies turned off (Settings → Tracking): the page as usual, without Mine.
-  const tracked = tracks(useUser(), 'movie')
+  const tracked = tracks(useAccount(), 'movie')
   const mine = tracked ? <MineCard movie={m} /> : <NotTrackedNote type="movie" />
   const facts = hasFacts(m) ? <MovieFacts movie={m} /> : null
   const main = (

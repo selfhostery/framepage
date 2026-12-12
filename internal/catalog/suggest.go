@@ -162,16 +162,16 @@ func proposeSeries(f store.PlexTitleFacts, entry *store.LibraryEntry, removedAt 
 // the poll, which must not wait for TMDB. A title the catalog lacks is left
 // to the import job (SuggestImportLoop), which imports it and then makes
 // its suggestions.
-func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, userID int64) {
-	if s.firstReading(ctx, log, userID) {
+func (s *Service) SuggestPending(ctx context.Context, log *slog.Logger, accountID int64) {
+	if s.firstReading(ctx, log, accountID) {
 		return // the first read makes them all at its end (SuggestFirst)
 	}
-	if missing, _ := s.suggestTitles(ctx, log, userID, false, nil); missing {
+	if missing, _ := s.suggestTitles(ctx, log, accountID, false, nil); missing {
 		s.suggestMu.Lock()
-		if s.suggestUsers == nil {
-			s.suggestUsers = map[int64]bool{}
+		if s.suggestAccounts == nil {
+			s.suggestAccounts = map[int64]bool{}
 		}
-		s.suggestUsers[userID] = true
+		s.suggestAccounts[accountID] = true
 		s.suggestMu.Unlock()
 		select {
 		case s.suggestNudgeChan() <- struct{}{}:
@@ -203,17 +203,17 @@ func (s *Service) SuggestImportLoop(ctx context.Context, log *slog.Logger) {
 // for the users SuggestPending left titles to.
 func (s *Service) ImportForSuggestions(ctx context.Context, log *slog.Logger) {
 	s.suggestMu.Lock()
-	users := s.suggestUsers
-	s.suggestUsers = nil
+	accounts := s.suggestAccounts
+	s.suggestAccounts = nil
 	s.suggestMu.Unlock()
-	for userID := range users {
+	for accountID := range accounts {
 		if ctx.Err() != nil {
 			return
 		}
-		if s.firstReading(ctx, log, userID) {
+		if s.firstReading(ctx, log, accountID) {
 			continue
 		}
-		s.suggestTitles(ctx, log, userID, true, nil)
+		s.suggestTitles(ctx, log, accountID, true, nil)
 	}
 }
 
@@ -221,10 +221,10 @@ func (s *Service) ImportForSuggestions(ctx context.Context, log *slog.Logger) {
 // the first time: until it is done, no suggestion is made for the user, so
 // the sync screen opens complete (docs/media-servers.md, "the first
 // connection"). When it can't be told, suggestions are made.
-func (s *Service) firstReading(ctx context.Context, log *slog.Logger, userID int64) bool {
-	reading, err := s.Store.MediaFirstReading(ctx, userID)
+func (s *Service) firstReading(ctx context.Context, log *slog.Logger, accountID int64) bool {
+	reading, err := s.Store.MediaFirstReading(ctx, accountID)
 	if err != nil && ctx.Err() == nil {
-		log.Error("suggestions: the first read", "user_id", userID, "err", err)
+		log.Error("suggestions: the first read", "account_id", accountID, "err", err)
 	}
 	return reading
 }
@@ -237,8 +237,8 @@ func (s *Service) firstReading(ctx context.Context, log *slog.Logger, userID int
 // database) keeps the first read open until the next sync, so the first
 // connection's suggestions come all together. Without a TMDB key the titles
 // the catalog lacks wait for it, as in every later sync.
-func (s *Service) SuggestFirst(ctx context.Context, log *slog.Logger, userID int64, progress func(done, total int)) bool {
-	_, complete := s.suggestTitles(ctx, log, userID, true, progress)
+func (s *Service) SuggestFirst(ctx context.Context, log *slog.Logger, accountID int64, progress func(done, total int)) bool {
+	_, complete := s.suggestTitles(ctx, log, accountID, true, progress)
 	return complete && ctx.Err() == nil
 }
 
@@ -250,11 +250,11 @@ func (s *Service) SuggestFirst(ctx context.Context, log *slog.Logger, userID int
 // and the answer says whether there were any. progress, when not nil, is
 // told how many titles are done of how many. complete says that no title
 // failed for a reason that may pass (a missing TMDB key doesn't).
-func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID int64, imports bool, progress func(done, total int)) (missing, complete bool) {
-	keys, err := s.Store.PendingSuggestTitles(ctx, userID)
+func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, accountID int64, imports bool, progress func(done, total int)) (missing, complete bool) {
+	keys, err := s.Store.PendingSuggestTitles(ctx, accountID)
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Error("suggestions: the titles", "user_id", userID, "err", err)
+			log.Error("suggestions: the titles", "account_id", accountID, "err", err)
 		}
 		return false, false
 	}
@@ -296,10 +296,10 @@ func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID in
 			}
 			continue
 		}
-		if err := s.suggest(ctx, userID, t); err != nil {
+		if err := s.suggest(ctx, accountID, t); err != nil {
 			complete = false
 			if ctx.Err() == nil {
-				log.Error("suggestions", "user_id", userID, "title_id", t.ID, "err", err)
+				log.Error("suggestions", "account_id", accountID, "title_id", t.ID, "err", err)
 			}
 		}
 	}
@@ -315,11 +315,11 @@ func (s *Service) suggestTitles(ctx context.Context, log *slog.Logger, userID in
 // allows it comes. Nothing is opened without something new from Plex. A
 // failure is logged: the library's change is saved already. It runs to the end
 // even when the request that made the change is gone.
-func (s *Service) resuggest(ctx context.Context, userID, titleID int64) {
+func (s *Service) resuggest(ctx context.Context, accountID, titleID int64) {
 	ctx = context.WithoutCancel(ctx)
 	t, err := s.Store.TitleByID(ctx, titleID)
 	if err == nil {
-		err = s.suggest(ctx, userID, t)
+		err = s.suggest(ctx, accountID, t)
 	}
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("suggestions not updated after a change of the library", "title_id", titleID, "err", err)
@@ -329,13 +329,13 @@ func (s *Service) resuggest(ctx context.Context, userID, titleID int64) {
 // suggest applies the rules to one title in the catalog (docs/media-servers.md,
 // "Sync rules"): at most one library and one rating suggestion, opened only for
 // something new from Plex that is newer than the last decided one.
-func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) error {
+func (s *Service) suggest(ctx context.Context, accountID int64, t store.Title) error {
 	typ := typeOf(t)
-	f, err := s.Store.PlexTitleFacts(ctx, userID, typ, t.TMDBID)
+	f, err := s.Store.PlexTitleFacts(ctx, accountID, typ, t.TMDBID)
 	if err != nil {
 		return err
 	}
-	open, err := s.Store.OpenSuggestions(ctx, userID, t.ID)
+	open, err := s.Store.OpenSuggestions(ctx, accountID, t.ID)
 	if err != nil {
 		return err
 	}
@@ -343,13 +343,13 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 		return nil
 	}
 	var entry *store.LibraryEntry
-	switch e, err := s.Store.LibraryEntryFor(ctx, userID, t.ID); {
+	switch e, err := s.Store.LibraryEntryFor(ctx, accountID, t.ID); {
 	case err == nil:
 		entry = &e
 	case !errors.Is(err, store.ErrNotFound):
 		return err
 	}
-	removedAt, err := s.Store.LibraryRemovedAt(ctx, userID, t.ID)
+	removedAt, err := s.Store.LibraryRemovedAt(ctx, accountID, t.ID)
 	if err != nil {
 		return err
 	}
@@ -363,7 +363,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 		if err != nil {
 			return err
 		}
-		ticked, err := s.Store.WatchedOf(ctx, userID, []int64{t.ID})
+		ticked, err := s.Store.WatchedOf(ctx, accountID, []int64{t.ID})
 		if err != nil {
 			return err
 		}
@@ -380,7 +380,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 		eventAt = now
 	}
 	if _, err := s.Store.SaveSuggestion(ctx, store.SuggestionWrite{
-		UserID: userID, TitleID: t.ID, Kind: store.SuggestLibrary, Proposal: library,
+		AccountID: accountID, TitleID: t.ID, Kind: store.SuggestLibrary, Proposal: library,
 		EventAt: eventAt, ServerID: f.ServerID, Create: f.LibraryPending,
 		Allow: func(last *store.Suggestion) bool { return last == nil || eventAt.After(last.EventAt) },
 	}, now); err != nil {
@@ -411,7 +411,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 	own := entry != nil && store.RatingAllowed(entry.Status)
 	allowed := own
 	if !allowed {
-		now, err := s.Store.OpenSuggestions(ctx, userID, t.ID)
+		now, err := s.Store.OpenSuggestions(ctx, accountID, t.ID)
 		if err != nil {
 			return err
 		}
@@ -426,7 +426,7 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 		rating = &store.Suggestion{Rating: target}
 	}
 	if _, err := s.Store.SaveSuggestion(ctx, store.SuggestionWrite{
-		UserID: userID, TitleID: t.ID, Kind: store.SuggestRating, Proposal: rating,
+		AccountID: accountID, TitleID: t.ID, Kind: store.SuggestRating, Proposal: rating,
 		EventAt: ratingAt, ServerID: f.RatingServerID, Create: !f.RatingPending.IsZero(),
 		Allow: func(last *store.Suggestion) bool {
 			if last == nil {
@@ -449,8 +449,8 @@ func (s *Service) suggest(ctx context.Context, userID int64, t store.Title) erro
 
 // TitleSuggestions are the user's open suggestions for a title in the
 // catalog, with a series' episodes by season and number.
-func (s *Service) TitleSuggestions(ctx context.Context, userID, titleID int64) ([]SuggestionView, error) {
-	open, err := s.Store.OpenSuggestions(ctx, userID, titleID)
+func (s *Service) TitleSuggestions(ctx context.Context, accountID, titleID int64) ([]SuggestionView, error) {
+	open, err := s.Store.OpenSuggestions(ctx, accountID, titleID)
 	if err != nil {
 		return nil, err
 	}
@@ -479,25 +479,25 @@ func (s *Service) TitleSuggestions(ctx context.Context, userID, titleID int64) (
 
 // ApplySuggestions applies the user's answers (store.ApplySuggestions), then
 // brings the other suggestions of the titles in line with the library.
-func (s *Service) ApplySuggestions(ctx context.Context, userID int64, a store.SuggestionAnswers) (store.ApplyResult, error) {
-	res, err := s.Store.ApplySuggestions(ctx, userID, a, s.Now())
+func (s *Service) ApplySuggestions(ctx context.Context, accountID int64, a store.SuggestionAnswers) (store.ApplyResult, error) {
+	res, err := s.Store.ApplySuggestions(ctx, accountID, a, s.Now())
 	if err != nil {
 		return res, err
 	}
 	for _, id := range res.Titles {
-		s.resuggest(ctx, userID, id)
+		s.resuggest(ctx, accountID, id)
 	}
 	return res, nil
 }
 
 // Bell is what waits for the user: the titles with suggestions (the newest
 // few named) of the types the user tracks, and the notifications.
-func (s *Service) Bell(ctx context.Context, userID int64, types []string) (store.Bell, error) {
-	b, err := s.Store.BellOf(ctx, userID, types, bellTitles)
+func (s *Service) Bell(ctx context.Context, accountID int64, types []string) (store.Bell, error) {
+	b, err := s.Store.BellOf(ctx, accountID, types, bellTitles)
 	if err != nil {
 		return b, err
 	}
-	if err := s.Store.ApplyPosterChoices(ctx, userID, b.Titles); err != nil {
+	if err := s.Store.ApplyPosterChoices(ctx, accountID, b.Titles); err != nil {
 		return b, err
 	}
 	return b, nil
@@ -505,8 +505,8 @@ func (s *Service) Bell(ctx context.Context, userID int64, types []string) (store
 
 // SuggestionsPage is one page of the sync screen (store.SuggestionsPage),
 // with the user's own poster choices.
-func (s *Service) SuggestionsPage(ctx context.Context, userID int64, f store.SuggestionFilter) (store.SuggestionPage, error) {
-	p, err := s.Store.SuggestionsPage(ctx, userID, f)
+func (s *Service) SuggestionsPage(ctx context.Context, accountID int64, f store.SuggestionFilter) (store.SuggestionPage, error) {
+	p, err := s.Store.SuggestionsPage(ctx, accountID, f)
 	if err != nil || len(p.Rows) == 0 {
 		return p, err
 	}
@@ -519,7 +519,7 @@ func (s *Service) SuggestionsPage(ctx context.Context, userID int64, f store.Sug
 			titles = append(titles, r.Title)
 		}
 	}
-	if err := s.Store.ApplyPosterChoices(ctx, userID, titles); err != nil {
+	if err := s.Store.ApplyPosterChoices(ctx, accountID, titles); err != nil {
 		return p, err
 	}
 	for i := range p.Rows {

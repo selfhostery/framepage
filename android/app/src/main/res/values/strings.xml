@@ -241,7 +241,7 @@
     <string name="settings_api">API &amp; MCP</string>
     <string name="settings_api_sub">Access tokens for AI assistants</string>
     <string name="settings_admin">Administration</string>
-    <string name="settings_admin_sub">Users, catalog, server settings</string>
+    <string name="settings_admin_sub">Accounts, catalog, server settings</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_sub">From %1$s on this phone</string>
     <string name="sign_out_title">Sign out?</string>

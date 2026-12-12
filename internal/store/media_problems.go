@@ -30,14 +30,14 @@ const ServerDownAfter = 24 * time.Hour
 const downErrors = `('unreachable', 'wrong_server', 'address_not_allowed')`
 
 // mediaProblemsSQL lists the problems that should be in the bell now, as
-// (user_id, kind, ref_id). Its argument: the time before which an error
+// (account_id, kind, ref_id). Its argument: the time before which an error
 // started for a server to count as down.
 const mediaProblemsSQL = `
-	SELECT a.user_id AS user_id, '` + NotificationPlexSignIn + `' AS kind, a.id AS ref_id FROM media_server_accounts a JOIN users u ON u.id = a.user_id
+	SELECT a.account_id AS account_id, '` + NotificationPlexSignIn + `' AS kind, a.id AS ref_id FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
 	WHERE a.error = 'token_invalid' AND u.blocked_at IS NULL
 	UNION
-	SELECT a.user_id, '` + NotificationServerDown + `', x.server_id FROM media_server_accounts a JOIN users u ON u.id = a.user_id
-	JOIN media_server_access x ON x.account_id = a.id
+	SELECT a.account_id, '` + NotificationServerDown + `', x.server_id FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
+	JOIN media_server_access x ON x.media_server_account_id = a.id
 	WHERE a.error IS NULL AND u.blocked_at IS NULL AND x.error IN ` + downErrors + ` AND x.error_since <= ?1
 `
 
@@ -57,12 +57,12 @@ func (s *Store) SyncMediaProblems(ctx context.Context, now time.Time) error {
 	// no longer a problem.
 	if _, err := tx.ExecContext(ctx, `UPDATE notifications SET done_at = ?2
 		WHERE done_at IS NULL AND kind IN ('`+NotificationPlexSignIn+`', '`+NotificationServerDown+`')
-			AND (user_id, kind, ref_id) NOT IN (`+mediaProblemsSQL+`)`, since, at); err != nil {
+			AND (account_id, kind, ref_id) NOT IN (`+mediaProblemsSQL+`)`, since, at); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO notifications (user_id, kind, ref_id, created_at)
-		SELECT p.user_id, p.kind, p.ref_id, ?2 FROM (`+mediaProblemsSQL+`) AS p
-		WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = p.user_id AND n.kind = p.kind
+	if _, err := tx.ExecContext(ctx, `INSERT INTO notifications (account_id, kind, ref_id, created_at)
+		SELECT p.account_id, p.kind, p.ref_id, ?2 FROM (`+mediaProblemsSQL+`) AS p
+		WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.account_id = p.account_id AND n.kind = p.kind
 			AND n.ref_id = p.ref_id AND n.done_at IS NULL)`, since, at); err != nil {
 		return err
 	}

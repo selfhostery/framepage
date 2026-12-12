@@ -67,8 +67,8 @@ func jobsEqual(a, b []string) bool {
 }
 
 func TestMovieHasTheFirstCastAndTheMakers(t *testing.T) {
-	_, _, user := movieEnv(t)
-	en := preview(t, user, "157336", "en")
+	_, _, account := movieEnv(t)
+	en := preview(t, account, "157336", "en")
 	// 14 actors on the movie, 12 in the answer, in billing order.
 	if len(en.Cast) != 12 || en.CastCount != 14 || en.CrewCount != 12 {
 		t.Fatalf("cast %d, counts %d/%d", len(en.Cast), en.CastCount, en.CrewCount)
@@ -104,13 +104,13 @@ func TestMovieHasTheFirstCastAndTheMakers(t *testing.T) {
 	}
 
 	// Names and characters follow the language; job names stay TMDB's.
-	ru := preview(t, user, "157336", "ru")
+	ru := preview(t, account, "157336", "ru")
 	if ru.Cast[0].Person.Name != "Мэттью МакКонахи" || ru.Cast[0].Character == nil || *ru.Cast[0].Character != "Купер" ||
 		ru.Makers[0].Person.Name != "Кристофер Нолан" || !jobsEqual(ru.Makers[0].Jobs, want[0].jobs) {
 		t.Fatalf("ru: %+v / %+v", ru.Cast[0], ru.Makers[0])
 	}
 	// Someone on two movies is one person, with one id.
-	if inc := preview(t, user, "27205", "en"); inc.Makers[0].Person.ID != en.Makers[0].Person.ID {
+	if inc := preview(t, account, "27205", "en"); inc.Makers[0].Person.ID != en.Makers[0].Person.ID {
 		t.Fatalf("Nolan has two ids: %q / %q", inc.Makers[0].Person.ID, en.Makers[0].Person.ID)
 	}
 	if directorsOf(en)[0] != "Christopher Nolan" {
@@ -119,10 +119,10 @@ func TestMovieHasTheFirstCastAndTheMakers(t *testing.T) {
 }
 
 func TestFullCredits(t *testing.T) {
-	_, _, user := movieEnv(t)
-	preview(t, user, "157336", "en") // the movie page imports the movie first
+	_, _, account := movieEnv(t)
+	preview(t, account, "157336", "en") // the movie page imports the movie first
 	before := tmdbfake.Requests.Load()
-	en := credits(t, user, 157336, "en")
+	en := credits(t, account, 157336, "en")
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("the credits come from the catalog, not from TMDB")
 	}
@@ -149,18 +149,18 @@ func TestFullCredits(t *testing.T) {
 	if len(vfx) != 1 || vfx[0].Person.Name != "Paul Franklin" || vfx[0].Person.ProfilePath != nil {
 		t.Fatalf("visual effects: %+v", vfx)
 	}
-	ru := credits(t, user, 157336, "ru")
+	ru := credits(t, account, 157336, "ru")
 	if ru.Cast[0].Person.Name != "Мэттью МакКонахи" || *ru.Cast[0].Character != "Купер" || ru.Departments[0].People[0].Person.Name != "Кристофер Нолан" {
 		t.Fatalf("ru: %+v", ru.Cast[0])
 	}
 }
 
 func TestCreditsNeverImport(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	before := tmdbfake.Requests.Load()
 	// A movie only TMDB has, a malformed id and a person's id (not a movie's).
 	for _, id := range []string{pidOf(129), "nonsense", publicid.MustFor(publicid.TMDBPerson, 129)} {
-		expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id+"/credits", nil), http.StatusNotFound, "movie_not_found")
+		expectError(t, account.do(t, http.MethodGet, "/api/movies/"+id+"/credits", nil), http.StatusNotFound, "movie_not_found")
 	}
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("the credits endpoint must not call TMDB")
@@ -170,10 +170,10 @@ func TestCreditsNeverImport(t *testing.T) {
 }
 
 func TestProfileImageSizes(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	for _, size := range []string{"w185", "h632"} {
-		resp := user.do(t, http.MethodGet, "/api/images/"+size+"/nolan.jpg", nil)
+		resp := account.do(t, http.MethodGet, "/api/images/"+size+"/nolan.jpg", nil)
 		expectStatus(t, resp, http.StatusOK)
 	}
-	expectError(t, user.do(t, http.MethodGet, "/api/images/h633/nolan.jpg", nil), http.StatusNotFound, "image_not_found")
+	expectError(t, account.do(t, http.MethodGet, "/api/images/h633/nolan.jpg", nil), http.StatusNotFound, "image_not_found")
 }

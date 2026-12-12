@@ -111,7 +111,7 @@ type updateMeRequest struct {
 // PATCH /api/me {displayName?, locale?, theme?, trackedTypes?} → 200 user.
 // Only the fields sent are changed.
 func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	var req updateMeRequest
 	if !decodeJSON(w, r, &req) {
 		return
@@ -154,7 +154,7 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toUserJSON(updated))
+	writeJSON(w, http.StatusOK, toAccountJSON(updated))
 }
 
 // POST /api/me/password {currentPassword, newPassword} → 204: the password is
@@ -167,7 +167,7 @@ func (s *server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 // limit, by the account's e-mail and the client address): 429
 // too_many_attempts while locked, even when the password is right.
 func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	var req struct {
 		CurrentPassword string `json:"currentPassword"`
 		NewPassword     string `json:"newPassword"`
@@ -184,7 +184,7 @@ func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	// The session to keep: the one requireUser let the request in by (this
+	// The session to keep: the one requireAccount let the request in by (this
 	// browser's cookie or the app's Bearer key).
 	keep, ok := currentSession(r)
 	if !ok {
@@ -228,7 +228,7 @@ func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err := s.Store.ChangePassword(ctx, u.ID, u.PasswordHash, hash, keep, s.Now()); {
 	case err == nil:
-		s.Logger.Info("password changed", "user_id", u.ID)
+		s.Logger.Info("password changed", "account_id", u.ID)
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, store.ErrNotFound):
 		// The session that asked ended meanwhile (signed out, blocked). A

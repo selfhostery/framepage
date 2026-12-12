@@ -327,7 +327,7 @@ func TestAdminSecurityAdministratorsOnly(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	user := env.registerUser(t, annaEmail, annaPassword)
+	account := env.registerAccount(t, annaEmail, annaPassword)
 	guest := env.newClient()
 
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
@@ -335,7 +335,7 @@ func TestAdminSecurityAdministratorsOnly(t *testing.T) {
 		if method == http.MethodPut {
 			body = map[string]int{"maxLoginAttempts": 4}
 		}
-		expectError(t, user.do(t, method, "/api/admin/security", body), http.StatusForbidden, "forbidden")
+		expectError(t, account.do(t, method, "/api/admin/security", body), http.StatusForbidden, "forbidden")
 		expectError(t, guest.do(t, method, "/api/admin/security", body), http.StatusUnauthorized, "unauthenticated")
 	}
 	var b securityBody

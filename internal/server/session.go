@@ -20,16 +20,16 @@ const (
 type ctxKey int
 
 const (
-	userKey ctxKey = iota
+	accountKey ctxKey = iota
 	// sessionKey holds the hash of the session the request came with: the
 	// one a password change keeps and a sign-out ends.
 	sessionKey
 )
 
-// currentUser returns the signed-in user, if any. Use it in handlers behind
-// requireUser; the role in it comes from the database, read on every request.
-func currentUser(r *http.Request) (store.User, bool) {
-	u, ok := r.Context().Value(userKey).(store.User)
+// currentAccount returns the signed-in user, if any. Use it in handlers behind
+// requireAccount; the role in it comes from the database, read on every request.
+func currentAccount(r *http.Request) (store.Account, bool) {
+	u, ok := r.Context().Value(accountKey).(store.Account)
 	return u, ok
 }
 
@@ -73,10 +73,10 @@ func (s *server) loadSession(next http.Handler) http.Handler {
 			token = c.Value
 		}
 		hash := auth.HashToken(token)
-		u, err := s.Store.UserBySession(r.Context(), hash, s.Now())
+		u, err := s.Store.AccountBySession(r.Context(), hash, s.Now())
 		switch {
 		case err == nil:
-			ctx := context.WithValue(r.Context(), userKey, u)
+			ctx := context.WithValue(r.Context(), accountKey, u)
 			r = r.WithContext(context.WithValue(ctx, sessionKey, hash))
 		case errors.Is(err, store.ErrNotFound):
 			if !bearer {
@@ -90,11 +90,11 @@ func (s *server) loadSession(next http.Handler) http.Handler {
 	})
 }
 
-// requireUser answers 401 unless someone is signed in. Wrap every endpoint
+// requireAccount answers 401 unless someone is signed in. Wrap every endpoint
 // that needs an account with it.
-func (s *server) requireUser(next http.Handler) http.Handler {
+func (s *server) requireAccount(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := currentUser(r); !ok {
+		if _, ok := currentAccount(r); !ok {
 			writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in first")
 			return
 		}
@@ -105,8 +105,8 @@ func (s *server) requireUser(next http.Handler) http.Handler {
 // requireAdmin answers 401 when signed out and 403 for non-administrators.
 // The role is the one just read from the database.
 func (s *server) requireAdmin(next http.Handler) http.Handler {
-	return s.requireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if u, _ := currentUser(r); u.Role != store.RoleAdmin {
+	return s.requireAccount(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, _ := currentAccount(r); u.Role != store.RoleAdmin {
 			writeError(w, http.StatusForbidden, "forbidden", "administrators only")
 			return
 		}
@@ -167,7 +167,7 @@ func bearerOnly(r *http.Request) bool {
 // came with (if any) is deleted once the new one exists: a new sign-in
 // replaces it rather than piling up next to it, and a failure on the way
 // leaves the old one as it was.
-func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.User) error {
+func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.Account) error {
 	token, hash, err := auth.NewSessionToken()
 	if err != nil {
 		return err
@@ -199,7 +199,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.Us
 // browser's, with the device's name, but its key is returned instead of set
 // as a cookie. The session the app came with (its Bearer key), if any, is
 // deleted once the new one exists, as in startSession.
-func (s *server) startDeviceSession(r *http.Request, u store.User, device string) (token string, expires time.Time, err error) {
+func (s *server) startDeviceSession(r *http.Request, u store.Account, device string) (token string, expires time.Time, err error) {
 	token, hash, err := auth.NewSessionToken()
 	if err != nil {
 		return "", time.Time{}, err
