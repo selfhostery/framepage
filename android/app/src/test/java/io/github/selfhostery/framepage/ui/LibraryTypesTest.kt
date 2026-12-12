@@ -85,6 +85,8 @@ class LibraryTypesTest : AppTestBase() {
         }
         waitForText("Dark")
         assertTrue(seriesLists().isEmpty())
+        // No quick Add for a series: its page asks first and turns series on.
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Add Dark to library")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

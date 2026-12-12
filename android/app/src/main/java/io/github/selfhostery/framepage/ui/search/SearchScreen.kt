@@ -135,7 +135,7 @@ fun SearchScreen(vm: SearchViewModel) {
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Results(state, session.user?.isAdmin == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open) { addFor = it }
+            Results(state, session.user?.isAdmin == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open, { session.user?.holds(it) != false }) { addFor = it }
         }
     }
 
@@ -158,6 +158,8 @@ private fun Results(
     server: String,
     vm: SearchViewModel,
     open: (SearchItem, Boolean) -> Unit,
+    // A title of a type the library doesn't hold has no quick Add: its page asks first and turns the type on.
+    holds: (String) -> Boolean,
     onAdd: (SearchItem) -> Unit,
 ) {
     val catalog = state.catalog
@@ -178,7 +180,7 @@ private fun Results(
             if (!catalog.isNullOrEmpty()) {
                 item(key = "h-catalog") { Section(stringResource(R.string.search_in_catalog)) }
                 items(catalog, key = { "c-" + it.id }) { item ->
-                    ResultRow(item, adding = item.id in state.adding, onOpen = { open(item, false) }, onAdd = { onAdd(item) })
+                    ResultRow(item, holds(item.type), adding = item.id in state.adding, onOpen = { open(item, false) }, onAdd = { onAdd(item) })
                 }
             }
             if (catalog == null || state.catalogPending && catalog.isEmpty()) {
@@ -190,7 +192,7 @@ private fun Results(
             } else if (!tmdb.isNullOrEmpty()) {
                 item(key = "h-tmdb") { Section(stringResource(R.string.search_from_tmdb)) }
                 items(tmdb, key = { "t-" + it.id }) { item ->
-                    ResultRow(item, adding = item.id in state.adding, onOpen = { open(item, true) }, onAdd = { onAdd(item) })
+                    ResultRow(item, holds(item.type), adding = item.id in state.adding, onOpen = { open(item, true) }, onAdd = { onAdd(item) })
                 }
             } else if (catalog.isEmpty()) {
                 item(key = "nothing") {
@@ -240,7 +242,7 @@ private fun Searching() {
 }
 
 @Composable
-private fun ResultRow(item: SearchItem, adding: Boolean, onOpen: () -> Unit, onAdd: () -> Unit) {
+private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen: () -> Unit, onAdd: () -> Unit) {
     val badge = stringResource(if (item.isSeries) R.string.badge_series else R.string.badge_movie)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp),
@@ -279,6 +281,7 @@ private fun ResultRow(item: SearchItem, adding: Boolean, onOpen: () -> Unit, onA
         Box(Modifier.padding(end = 8.dp)) {
             val entry = item.entry
             when {
+                !typeOn -> Unit
                 entry != null -> StatusPill(entry.status)
                 adding -> {
                     val label = stringResource(R.string.adding)
