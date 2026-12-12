@@ -161,8 +161,24 @@ class FakeFramepage : Dispatcher() {
     /** The administrator's endpoints fail with this status (and `internal`) while set. */
     @Volatile var adminFailsWith: Int? = null
 
-    /** The people of the catalog, as the administrator's count says. */
-    @Volatile var peopleTotal = 0
+    /** A person of the shared catalog, for the administrator's list. */
+    data class FakePerson(val id: String, val name: String, val knownFor: String? = "Acting", val movies: Int = 1, val pageLoaded: Boolean = false)
+
+    /** The people of the catalog (the administrator's list), the newest last. */
+    val people = CopyOnWriteArrayList<FakePerson>()
+
+    /** The categories set by hand, and the automatic ones other than live action, by title id. */
+    val titleCategories = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    val autoCategories = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    val manualCategories: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** The catalog refresh: the key, a round running, its runs asked for, the titles refreshed by hand, the failed ones. */
+    @Volatile var refreshKeySet = true
+    @Volatile var refreshRunning = false
+    @Volatile var refreshRuns = 0
+    @Volatile var refreshStoppedBy: String? = null
+    val refreshedTitles = CopyOnWriteArrayList<String>()
+    val refreshErrors = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** The last password reset token made for an account, by its id. */
     val resetTokens = java.util.concurrent.ConcurrentHashMap<Long, String>()
@@ -257,12 +273,57 @@ class FakeFramepage : Dispatcher() {
     /** The administrator's endpoints: the accounts and the catalog's totals. */
     private fun admin(me: Account, request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
+        val q = request.url.queryParameter("q").orEmpty().trim().lowercase()
+        val offset = request.url.queryParameter("offset")?.toIntOrNull() ?: 0
+        val limit = request.url.queryParameter("limit")?.toIntOrNull() ?: 50
         if (path == "/api/admin/catalog" && request.method == "GET") {
             val type = request.url.queryParameter("type") ?: "movie"
-            return json(200, buildJsonObject { put("total", withList().count { it.type == type }); put("items", JsonArray(emptyList())) })
+            val category = request.url.queryParameter("category") ?: "all"
+            // The newest first: the last added to the fake's catalog.
+            val matching = withList().filter { it.type == type && (q.isEmpty() || q in it.title.lowercase()) && (category == "all" || category in categoriesOf(it.id)) }.reversed()
+            return json(200, buildJsonObject {
+                put("total", matching.size)
+                put("items", JsonArray(matching.drop(offset).take(limit).map { catalogRowJson(it) }))
+            })
         }
         if (path == "/api/admin/people" && request.method == "GET") {
-            return json(200, buildJsonObject { put("total", peopleTotal); put("people", JsonArray(emptyList())) })
+            val matching = people.filter { q.isEmpty() || q in it.name.lowercase() }.reversed()
+            return json(200, buildJsonObject {
+                put("total", matching.size)
+                put("pagesLoaded", people.count { it.pageLoaded })
+                put("people", JsonArray(matching.drop(offset).take(limit).map { personJson(it) }))
+            })
+        }
+        if (path == "/api/admin/refresh" && request.method == "GET") return json(200, refreshStatusJson())
+        if (path == "/api/admin/refresh/run" && request.method == "POST") {
+            refreshRuns++
+            val answer = refreshStatusJson()
+            if (refreshKeySet) refreshRunning = true
+            return json(202, answer)
+        }
+        if (path.startsWith("/api/admin/catalog/")) {
+            val parts = path.removePrefix("/api/admin/catalog/").split("/")
+            val t = withList().firstOrNull { it.id == parts[0] } ?: return error(404, "title_not_found")
+            return when {
+                parts.getOrNull(1) == "refresh" && request.method == "POST" -> {
+                    if (!refreshKeySet) return error(409, "tmdb_key_missing")
+                    refreshedTitles += t.id
+                    json(200, catalogRowJson(t, refreshedAt = "2026-12-12T09:00:00Z"))
+                }
+                parts.getOrNull(1) == "categories" && request.method == "PUT" -> {
+                    val wanted = body(request)["categories"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("categories", "required")
+                    if (wanted.isEmpty() || wanted.any { it !in listOf("live_action", "animation", "anime", "documentary") }) return validation("categories", "invalid")
+                    titleCategories[t.id] = listOf("live_action", "animation", "anime", "documentary").filter { it in wanted }
+                    manualCategories += t.id
+                    json(200, categoriesJson(t.id))
+                }
+                parts.getOrNull(1) == "categories" && request.method == "DELETE" -> {
+                    titleCategories.remove(t.id)
+                    manualCategories -= t.id
+                    json(200, categoriesJson(t.id))
+                }
+                else -> error(404, "not_found")
+            }
         }
         if (path == "/api/admin/accounts" && request.method == "GET") {
             val q = request.url.queryParameter("q").orEmpty().lowercase()
@@ -303,6 +364,63 @@ class FakeFramepage : Dispatcher() {
             }
             else -> error(404, "not_found")
         }
+    }
+
+    /** A title's categories: those set by hand, else the automatic ones (live action). */
+    fun categoriesOf(id: String): List<String> = titleCategories[id] ?: autoCategories[id] ?: listOf("live_action")
+
+    private fun categoriesJson(id: String) = buildJsonObject {
+        put("categories", JsonArray(categoriesOf(id).map { JsonPrimitive(it) }))
+        put("categoriesManual", id in manualCategories)
+    }
+
+    private fun catalogRowJson(t: Title, refreshedAt: String = "2026-12-01T10:00:00Z") = buildJsonObject {
+        put("id", t.id)
+        put("tmdbId", 100)
+        put("title", t.title)
+        put("originalTitle", t.originalTitle)
+        put("year", t.year)
+        put("posterPath", "")
+        put("categories", JsonArray(categoriesOf(t.id).map { JsonPrimitive(it) }))
+        put("addedAt", "2026-11-29T12:00:00Z")
+        put("refreshedAt", refreshedAt)
+        put("nextRefreshAt", "2099-01-01T12:00:00Z")
+        val err = refreshErrors[t.id]
+        put("refreshError", if (err != null) buildJsonObject { put("code", err); put("at", "2026-12-10T10:00:00Z") } else JsonNull)
+        if (t.type == "series") {
+            put("firstAirDate", t.year?.let { "$it-01-01" })
+            put("lastAirDate", t.year?.let { "${it + 2}-01-01" })
+            put("status", seriesData[t.id]?.status ?: "Ended")
+            put("seasonCount", 2)
+            put("episodeCount", 16)
+        }
+    }
+
+    private fun personJson(p: FakePerson) = buildJsonObject {
+        put("id", p.id)
+        put("name", p.name)
+        put("originalName", JsonNull)
+        put("knownFor", p.knownFor)
+        put("profilePath", JsonNull)
+        put("movies", p.movies)
+        put("pageLoaded", p.pageLoaded)
+        put("addedAt", "2026-11-29T12:00:00Z")
+    }
+
+    private fun refreshStatusJson() = buildJsonObject {
+        put("keySet", refreshKeySet)
+        put("running", refreshRunning)
+        put("dueNow", 12)
+        put("dueIn24Hours", 140)
+        put("dueIn7Days", 820)
+        put("failed", refreshErrors.size)
+        put("lastRound", buildJsonObject {
+            put("startedAt", "2026-12-07T14:05:00Z")
+            put("finishedAt", "2026-12-07T14:07:00Z")
+            put("refreshed", 37)
+            put("failed", 1)
+            put("stoppedBy", refreshStoppedBy)
+        })
     }
 
     private fun adminAccountJson(a: Account) = buildJsonObject {
@@ -394,7 +512,8 @@ class FakeFramepage : Dispatcher() {
             put("releaseDate", t.year?.let { "$it-11-05" })
             put("runtime", 116)
             put("genres", JsonArray(listOf(JsonPrimitive("Drama"))))
-            put("categories", JsonArray(listOf(JsonPrimitive("live_action"))))
+            put("categories", JsonArray(categoriesOf(t.id).map { JsonPrimitive(it) }))
+            put("categoriesManual", t.id in manualCategories)
             put("countries", JsonArray(listOf(JsonPrimitive("US"))))
             put("overview", "A short example.")
             put("backdropPath", JsonNull)
@@ -818,7 +937,8 @@ class FakeFramepage : Dispatcher() {
         put("episodeCount", data.episodes.count { it.season > 0 })
         put("episodeRuntime", 50)
         put("genres", JsonArray(listOf(JsonPrimitive("Drama"))))
-        put("categories", JsonArray(listOf(JsonPrimitive("live_action"))))
+        put("categories", JsonArray(categoriesOf(t.id).map { JsonPrimitive(it) }))
+        put("categoriesManual", t.id in manualCategories)
         put("countries", JsonArray(listOf(JsonPrimitive("DE"))))
         put("originalLanguage", "de")
         put("networks", JsonArray(listOf(JsonPrimitive("Example Network"))))

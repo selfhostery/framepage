@@ -120,6 +120,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.selfhostery.framepage.ui.admin.UsersScreen
+import io.github.selfhostery.framepage.ui.admin.CatalogScreen
+import io.github.selfhostery.framepage.ui.admin.CatalogSection
+import io.github.selfhostery.framepage.ui.admin.CatalogViewModel
 import io.github.selfhostery.framepage.ui.admin.UsersViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -137,7 +140,21 @@ import kotlinx.serialization.Serializable
 @Serializable object UsersRoute
 
 /** The administration's screens: with the administrator's view off they lead to Home, as on the website. */
-private val adminRoutes = listOf(UsersRoute::class)
+private val adminRoutes = listOf(UsersRoute::class, CatalogMoviesRoute::class, CatalogPeopleRoute::class, CatalogSeriesRoute::class)
+
+// The administrator's catalog, one route per section (as the website's /catalog, /catalog/people, /catalog/series),
+// so that each keeps its own list and search.
+@Serializable object CatalogMoviesRoute
+
+@Serializable object CatalogPeopleRoute
+
+@Serializable object CatalogSeriesRoute
+
+private fun catalogRoute(section: CatalogSection): Any = when (section) {
+    CatalogSection.MOVIES -> CatalogMoviesRoute
+    CatalogSection.PEOPLE -> CatalogPeopleRoute
+    CatalogSection.SERIES -> CatalogSeriesRoute
+}
 
 /** A movie's page; [importing]: opened from TMDB's results, so the first open may wait for its import. */
 @Serializable data class MovieRoute(val id: String, val title: String? = null, val importing: Boolean = false)
@@ -276,9 +293,19 @@ fun MainShell() {
                         AdminMenu(
                             counts = catalogCounts,
                             usersOpen = destination?.hasRoute<UsersRoute>() == true,
+                            catalogOpen = when {
+                                destination?.hasRoute<CatalogMoviesRoute>() == true -> CatalogSection.MOVIES
+                                destination?.hasRoute<CatalogPeopleRoute>() == true -> CatalogSection.PEOPLE
+                                destination?.hasRoute<CatalogSeriesRoute>() == true -> CatalogSection.SERIES
+                                else -> null
+                            },
                             onUsers = {
                                 scope.launch { drawer.close() }
                                 goTo(UsersRoute)
+                            },
+                            onCatalog = { section ->
+                                scope.launch { drawer.close() }
+                                goTo(catalogRoute(section))
                             },
                             onWebsite = { path ->
                                 scope.launch { drawer.close() }
@@ -363,6 +390,9 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             SearchScreen(vm)
         }
         page<SettingsRoute> { SettingsScreen() }
+        catalogPage<CatalogMoviesRoute>(nav, CatalogSection.MOVIES)
+        catalogPage<CatalogPeopleRoute>(nav, CatalogSection.PEOPLE)
+        catalogPage<CatalogSeriesRoute>(nav, CatalogSection.SERIES)
         page<UsersRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel { UsersViewModel(container.api, container.network, container.messages) }
@@ -408,6 +438,24 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             SyncScreen(vm, onBack = { nav.popBackStack() })
         }
+    }
+}
+
+/** A section of the administrator's catalog: a title opens its page in the app, a person (no page in the app) the website's. */
+private inline fun <reified T : Any> NavGraphBuilder.catalogPage(nav: NavHostController, section: CatalogSection) {
+    page<T> {
+        val container = LocalAppContainer.current
+        val context = LocalContext.current
+        val vm = viewModel {
+            CatalogViewModel(section, container.api, container.session, container.network, container.language, container.messages)
+        }
+        CatalogScreen(
+            vm,
+            onOpenTitle = { m ->
+                nav.navigate(if (section == CatalogSection.SERIES) SeriesRoute(m.id, m.title) else MovieRoute(m.id, m.title))
+            },
+            onWebsite = { path -> container.session.state.value.server?.let { container.browser.open(context, it.resolve(path).toString()) } },
+        )
     }
 }
 
@@ -534,8 +582,11 @@ private fun MenuDrawer(
 class AdminMenu(
     val counts: CatalogCounts,
     val usersOpen: Boolean,
+    /** The catalog's section open now, if any. */
+    val catalogOpen: CatalogSection?,
     val onUsers: () -> Unit,
-    /** Opens a page of the website ("catalog", "server") in the browser: the screens the app doesn't have yet. */
+    val onCatalog: (CatalogSection) -> Unit,
+    /** Opens a page of the website ("server") in the browser: the screens the app doesn't have yet. */
     val onWebsite: (String) -> Unit,
 )
 
@@ -557,14 +608,14 @@ private fun AdminGroup(admin: AdminMenu) {
         Text(stringResource(R.string.nav_catalog), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
     }
     val catalog = stringResource(R.string.nav_catalog)
-    DrawerItem(Icons.Outlined.Movie, stringResource(R.string.nav_movies), admin.counts.movies?.toString(), false, indent = true, description = catalog) {
-        admin.onWebsite("catalog")
+    DrawerItem(Icons.Outlined.Movie, stringResource(R.string.nav_movies), admin.counts.movies?.toString(), admin.catalogOpen == CatalogSection.MOVIES, indent = true, description = catalog) {
+        admin.onCatalog(CatalogSection.MOVIES)
     }
-    DrawerItem(Icons.Outlined.Groups, stringResource(R.string.nav_people), admin.counts.people?.toString(), false, indent = true, description = catalog) {
-        admin.onWebsite("catalog/people")
+    DrawerItem(Icons.Outlined.Groups, stringResource(R.string.nav_people), admin.counts.people?.toString(), admin.catalogOpen == CatalogSection.PEOPLE, indent = true, description = catalog) {
+        admin.onCatalog(CatalogSection.PEOPLE)
     }
-    DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), admin.counts.series?.toString(), false, indent = true, description = catalog) {
-        admin.onWebsite("catalog/series")
+    DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), admin.counts.series?.toString(), admin.catalogOpen == CatalogSection.SERIES, indent = true, description = catalog) {
+        admin.onCatalog(CatalogSection.SERIES)
     }
     SoonItem(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga))
     SoonItem(Icons.Outlined.Book, stringResource(R.string.nav_books))

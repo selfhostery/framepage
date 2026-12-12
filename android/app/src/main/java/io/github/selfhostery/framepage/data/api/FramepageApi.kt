@@ -174,6 +174,37 @@ interface FramepageApi {
     @GET("api/admin/catalog")
     suspend fun adminCatalogTotal(@Query("type") type: String, @Query("offset") offset: Int = 0, @Query("limit") limit: Int = 1): AdminTotal
 
+    /** A page of the catalog of a type, the newest first; [q] and [category] (null: every category) narrow it. */
+    @GET("api/admin/catalog")
+    suspend fun adminCatalog(
+        @Query("type") type: String,
+        @Query("q") q: String?,
+        @Query("category") category: String?,
+        @Query("lang") lang: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): CatalogPage
+
+    /** Fetches one title from TMDB now; the answer is its catalog row. */
+    @POST("api/admin/catalog/{id}/refresh")
+    suspend fun refreshTitle(@Path("id") id: String, @Query("lang") lang: String, @Body body: JsonObject = JsonObject(emptyMap())): CatalogItem
+
+    @PUT("api/admin/catalog/{id}/categories")
+    suspend fun setCategories(@Path("id") id: String, @Body body: CategoriesUpdate): TitleCategories
+
+    @HTTP(method = "DELETE", path = "api/admin/catalog/{id}/categories", hasBody = true)
+    suspend fun resetCategories(@Path("id") id: String, @Body body: JsonObject = JsonObject(emptyMap())): TitleCategories
+
+    @GET("api/admin/people")
+    suspend fun adminPeople(@Query("q") q: String?, @Query("lang") lang: String, @Query("offset") offset: Int, @Query("limit") limit: Int): AdminPeoplePage
+
+    @GET("api/admin/refresh")
+    suspend fun refreshStatus(): RefreshStatus
+
+    /** Starts a round of the catalog refresh; it doesn't wait for it. */
+    @POST("api/admin/refresh/run")
+    suspend fun runRefresh(@Body body: JsonObject = JsonObject(emptyMap())): RefreshStatus
+
     @GET("api/admin/people")
     suspend fun adminPeopleTotal(@Query("offset") offset: Int = 0, @Query("limit") limit: Int = 1): AdminTotal
 }

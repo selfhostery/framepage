@@ -51,7 +51,7 @@ class AdminUsersTest : AppTestBase() {
     fun theMenuHasTheAdministrationAsOnTheWebsite() {
         accounts()
         fake.catalog += listOf(Title("m1", "Arrival", 2016), Title("m2", "Past Lives", 2023), Title("s1", "Dark", 2017, type = "series"))
-        fake.peopleTotal = 7
+        repeat(7) { fake.people += FakeFramepage.FakePerson("p$it", "Person $it") }
         launchSignedIn(ada)
         tab("Menu").performClick()
         waitForText("Administration")
@@ -61,16 +61,12 @@ class AdminUsersTest : AppTestBase() {
         assertEquals(2, compose.onAllNodesWithText("Soon").fetchSemanticsNodes().size)
         // The counts of the catalog beside its items.
         waitFor("the counts", 5_000) { exists("7") && exists("2") && exists("1") }
-        // Movies, People and TV Series and Server settings open the website for now.
-        described("Catalog: Movies").performScrollTo().performClick()
-        tab("Menu").performClick()
+        // The catalog's sections are the app's screens (AdminCatalogTest); Server settings opens the website for now.
         described("Catalog: People").performScrollTo().performClick()
-        tab("Menu").performClick()
-        described("Catalog: TV Series").performScrollTo().performClick()
+        waitForText("Catalog · People")
         tab("Menu").performClick()
         waitForText("Server settings").performScrollTo().performClick()
-        val base = fake.url.toString()
-        assertEquals(listOf("${base}catalog", "${base}catalog/people", "${base}catalog/series", "${base}server"), app.browser.opened.toList())
+        assertEquals(listOf("${fake.url}server"), app.browser.opened.toList())
     }
 
     @Test

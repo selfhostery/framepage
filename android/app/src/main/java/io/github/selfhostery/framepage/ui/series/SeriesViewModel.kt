@@ -12,6 +12,7 @@ import io.github.selfhostery.framepage.platform.AppLanguage
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.title.TitlePageViewModel
 import kotlinx.coroutines.CoroutineScope
+import io.github.selfhostery.framepage.data.api.TitleCategories
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +48,9 @@ class SeriesViewModel(
     override fun withEntry(title: Series, entry: LibraryEntry?): Series = title.copy(entry = entry)
 
     override fun nameOf(title: Series): String = title.title
+
+    override fun withCategories(title: Series, categories: TitleCategories): Series =
+        title.copy(categories = categories.categories, categoriesManual = categories.categoriesManual)
 
     /** Marks of episodes change the progress and the seasons as well: the page is read again. */
     override fun onLibraryChange(change: LibraryChange) {

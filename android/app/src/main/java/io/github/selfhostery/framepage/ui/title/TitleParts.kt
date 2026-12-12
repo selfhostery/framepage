@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.ui.admin.EditCategoriesButton
 import io.github.selfhostery.framepage.ui.librarytypes.AddWithTypeViewModel
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.EpisodeRef
@@ -230,6 +231,10 @@ fun Hero(
     meta: List<String>,
     categories: List<String>,
     genres: List<String>,
+    /** Administrator's view only: the categories were set by hand (a note under them). */
+    categoriesManual: Boolean = false,
+    /** Administrator's view only: opens the edit of the categories; null hides the button. */
+    onEditCategories: (() -> Unit)? = null,
 ) {
     val backdrop = imageUrl(backdropPath, "w780")
     val blurred = if (backdrop == null) imageUrl(posterPath, "w342") else null
@@ -271,9 +276,13 @@ fun Hero(
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(Amber).padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
+                    if (onEditCategories != null) EditCategoriesButton(onEditCategories)
                     if (genres.isNotEmpty()) {
                         Text(genres.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                     }
+                }
+                if (onEditCategories != null && categoriesManual) {
+                    Text(stringResource(R.string.category_by_hand), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
                 }
             }
         }
