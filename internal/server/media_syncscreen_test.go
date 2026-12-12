@@ -126,8 +126,8 @@ func firstConnection(t *testing.T) (env *testEnv, anna, boris *client) {
 	env = newTestEnv(t)
 	admin := env.setupAdmin(t)
 	withMovieKey(t, admin)
-	anna, _ = userWithClient(t, env, admin, "anna@example.com", newPassword())
-	boris, _ = userWithClient(t, env, admin, "boris@example.com", newPassword())
+	anna, _ = accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	boris, _ = accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	at := time.Date(2026, 3, 1, 20, 0, 0, 0, time.UTC)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)                       // watched
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0.4, at.Add(time.Hour))    // started

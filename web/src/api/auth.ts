@@ -16,7 +16,7 @@ export type TrackedType = 'movie' | 'series'
 /** Every type a user can track, in their order. */
 export const TRACKED_TYPES: readonly TrackedType[] = ['movie', 'series']
 
-export interface User {
+export interface Account {
   id: number
   email: string
   /** "" until the user sets a name in the settings. */
@@ -30,13 +30,13 @@ export interface User {
 }
 
 /** The one type the user tracks, or null when there are more. */
-export function onlyType(user: Pick<User, 'trackedTypes'>): TrackedType | null {
-  return user.trackedTypes.length === 1 ? (user.trackedTypes[0] ?? null) : null
+export function onlyType(account: Pick<Account, 'trackedTypes'>): TrackedType | null {
+  return account.trackedTypes.length === 1 ? (account.trackedTypes[0] ?? null) : null
 }
 
 /** Whether the user tracks titles of the type. */
-export function tracks(user: Pick<User, 'trackedTypes'>, type: TrackedType): boolean {
-  return user.trackedTypes.includes(type)
+export function tracks(account: Pick<Account, 'trackedTypes'>, type: TrackedType): boolean {
+  return account.trackedTypes.includes(type)
 }
 
 /** What a user can change about their own account; only the fields given are changed. */
@@ -55,7 +55,7 @@ export interface Credentials {
 }
 
 /** Name to show for a user: their name if set, otherwise the e-mail. */
-export function shownName(u: Pick<User, 'displayName' | 'email'>): string {
+export function shownName(u: Pick<Account, 'displayName' | 'email'>): string {
   return u.displayName || u.email
 }
 
@@ -88,7 +88,7 @@ export function isSessionLost(error: unknown): boolean {
  * password) is left to the form that sent it.
  */
 export function signOutLostSession(qc: QueryClient, error: unknown) {
-  if (!isSessionLost(error) || !qc.getQueryData<User | null>(meKey)) return
+  if (!isSessionLost(error) || !qc.getQueryData<Account | null>(meKey)) return
   void qc.cancelQueries({ queryKey: meKey })
   qc.setQueryData(meKey, null)
   clearAccountCache(qc)
@@ -112,9 +112,9 @@ export function useSetupStatus() {
 }
 
 /** The signed-in user, inside the app's pages (they are shown only to a signed-in user). */
-export function useUser(): User {
+export function useAccount(): Account {
   const { data } = useMe()
-  if (!data) throw new Error('useUser outside the signed-in app')
+  if (!data) throw new Error('useAccount outside the signed-in app')
   return data
 }
 
@@ -124,7 +124,7 @@ export function useMe() {
     queryKey: meKey,
     queryFn: async () => {
       try {
-        return await api<User>('/me')
+        return await api<Account>('/me')
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
         throw e
@@ -137,13 +137,13 @@ export function useMe() {
 export function useSetup() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: Credentials) => api<User>('/setup', post(input)),
-    onSuccess: async (user) => {
+    mutationFn: (input: Credentials) => api<Account>('/setup', post(input)),
+    onSuccess: async (account) => {
       // A /me started before setup (answering "signed out") must not
       // overwrite the administrator stored here.
       await qc.cancelQueries({ queryKey: meKey })
       clearAccountCache(qc)
-      qc.setQueryData(meKey, user)
+      qc.setQueryData(meKey, account)
       qc.setQueryData<SetupStatus>(setupKey, (s) => s && { ...s, needsSetup: false })
     },
   })
@@ -152,11 +152,11 @@ export function useSetup() {
 export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: Credentials) => api<User>('/auth/login', post(input)),
-    onSuccess: async (user) => {
+    mutationFn: (input: Credentials) => api<Account>('/auth/login', post(input)),
+    onSuccess: async (account) => {
       await qc.cancelQueries({ queryKey: meKey })
       clearAccountCache(qc)
-      qc.setQueryData(meKey, user)
+      qc.setQueryData(meKey, account)
     },
   })
 }
@@ -175,7 +175,7 @@ const updateMeKey = ['update-me'] as const
 /** A save and the account it was made for. */
 interface QueuedPatch {
   patch: MePatch
-  userId: number
+  accountId: number
 }
 
 /**
@@ -183,26 +183,26 @@ interface QueuedPatch {
  * called for every save even when a newer one has started meanwhile.
  */
 export interface SaveHandlers {
-  onSaved?: (saved: User, patch: MePatch) => void
+  onSaved?: (saved: Account, patch: MePatch) => void
   onFailed?: (error: unknown, patch: MePatch) => void
 }
 
 /** Every query of the signed-in account's data (not the server's setup state or the sign-in). */
 const accountData = (q: Query) => q.queryKey[0] !== 'setup' && q.queryKey[0] !== 'auth'
 
-export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
+export function useUpdateMe(account: Account, handlers: SaveHandlers = {}) {
   const qc = useQueryClient()
   const mutation = useMutation({
     mutationKey: updateMeKey,
     scope: { id: 'update-me' },
-    mutationFn: async ({ patch, userId }: QueuedPatch) => {
+    mutationFn: async ({ patch, accountId }: QueuedPatch) => {
       // A save waits in line behind earlier ones. If its account signed out
       // meanwhile (or another one signed in), it must not be sent at all:
       // the browser's session cookie would now belong to someone else.
-      if (qc.getQueryData<User | null>(meKey)?.id !== userId) {
+      if (qc.getQueryData<Account | null>(meKey)?.id !== accountId) {
         throw new ApiError(401, 'account_changed', 'the account that made this change is no longer signed in')
       }
-      return api<User>('/me', { method: 'PATCH', body: JSON.stringify(patch) })
+      return api<Account>('/me', { method: 'PATCH', body: JSON.stringify(patch) })
     },
     onSuccess: async (saved, { patch }) => {
       // A refetch started after an earlier failed save may carry older data:
@@ -210,7 +210,7 @@ export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
       await qc.cancelQueries({ queryKey: meKey })
       // Only while the same account is still signed in: an answer that arrives
       // after signing out (null) or into another account is dropped.
-      qc.setQueryData<User | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
+      qc.setQueryData<Account | null>(meKey, (current) => (current && current.id === saved.id ? saved : current))
       // Other tracked types change what lists, searches, suggestions and the
       // bell hold: everything of the account is asked again when next shown.
       if (patch.trackedTypes) void qc.invalidateQueries({ predicate: accountData })
@@ -225,20 +225,20 @@ export function useUpdateMe(user: User, handlers: SaveHandlers = {}) {
     },
   })
   /** Saves the given fields for this user. */
-  const save = (patch: MePatch, options?: { onSuccess?: (saved: User) => void }) =>
-    mutation.mutate({ patch, userId: user.id }, options)
+  const save = (patch: MePatch, options?: { onSuccess?: (saved: Account) => void }) =>
+    mutation.mutate({ patch, accountId: account.id }, options)
   return { ...mutation, save }
 }
 
 /** The account's language and theme, with choices that are still being saved on top. */
-export function useShownPreferences(user: User): Preferences {
+export function useShownPreferences(account: Account): Preferences {
   const pending = useMutationState({
     filters: { mutationKey: updateMeKey, status: 'pending' },
     select: (m) => m.state.variables as QueuedPatch | undefined,
   })
-  const shown = { ...user.preferences }
+  const shown = { ...account.preferences }
   for (const queued of pending) {
-    if (!queued || queued.userId !== user.id) continue
+    if (!queued || queued.accountId !== account.id) continue
     const { patch } = queued
     if (patch.locale) shown.locale = patch.locale
     if (patch.theme) shown.theme = patch.theme

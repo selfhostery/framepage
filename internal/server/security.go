@@ -84,7 +84,7 @@ func (s *server) handleSetSecurity(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.Logger.Info("sign-in protection changed", "max_login_attempts", n, "by_user_id", u.ID)
 	writeJSON(w, http.StatusOK, securityJSON{MaxLoginAttempts: n})
 }

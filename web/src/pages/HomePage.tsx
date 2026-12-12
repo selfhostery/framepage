@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
 import { useLibraryMovies, type LibraryMovie } from '../api/catalog'
-import { onlyType, tracks, useUser } from '../api/auth'
+import { onlyType, tracks, useAccount } from '../api/auth'
 import { useMedia } from '../api/media'
 import { useMySeries, type SeriesLibraryItem } from '../api/series'
 import { Poster } from '../components/Poster'
@@ -42,9 +42,9 @@ const OFF = { data: { items: [] as never[], total: 0 }, isSuccess: true, isPendi
 function Home() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const user = useUser()
-  const showMovies = tracks(user, 'movie')
-  const showSeries = tracks(user, 'series')
+  const account = useAccount()
+  const showMovies = tracks(account, 'movie')
+  const showSeries = tracks(account, 'series')
   const movieList = useLibraryMovies(locale, 'watching', 'activity', 'all', 'any', showMovies)
   const seriesList = useMySeries(locale, 'watching', 'activity', 'all', 'any', showSeries)
   // Only the types the user tracks (Settings → Tracking).
@@ -225,7 +225,7 @@ const linkButton =
 function Welcome() {
   const { t } = useTranslation()
   // With one tracked type the texts name only it.
-  const only = onlyType(useUser())
+  const only = onlyType(useAccount())
   const media = useMedia()
   // Shown once the answer says there is none (not while it loads, so it doesn't flash away); also when it can't be asked.
   const plexLinked = media.data ? media.data.accounts.length > 0 : !media.isError

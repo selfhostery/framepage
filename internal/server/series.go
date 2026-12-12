@@ -211,7 +211,7 @@ func (s *server) writeSeriesError(w http.ResponseWriter, r *http.Request, err er
 // catalog: the first time anyone opens a series the catalog lacks, it is
 // imported from TMDB with all its seasons and episodes (the only wait on TMDB).
 func (s *server) handleSeries(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	p, err := s.movies.Series(r.Context(), u.ID, r.PathValue("id"))
 	if err != nil {
 		s.writeSeriesError(w, r, err)
@@ -229,7 +229,7 @@ func (s *server) handleSeason(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	v, err := s.movies.Season(r.Context(), u.ID, id, number)
 	if errors.Is(err, catalog.ErrNotFound) {
 		// Tell a missing series from a missing season of a series we have.
@@ -308,7 +308,7 @@ type watchResultJSON struct {
 
 // writeWatch marks or unmarks the target and answers with the result.
 func (s *server) writeWatch(w http.ResponseWriter, r *http.Request, tgt catalog.WatchTarget, watched bool) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	if !trackedOr422(w, u, r.PathValue("id")) {
 		return
 	}

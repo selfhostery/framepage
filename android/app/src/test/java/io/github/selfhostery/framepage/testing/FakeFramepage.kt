@@ -209,30 +209,30 @@ class FakeFramepage : Dispatcher() {
                 MockResponse.Builder().code(204).build()
             }
             request.method != "GET" && request.headers["Content-Type"]?.startsWith("application/json") != true -> error(415, "json_required")
-            path == "/api/me" && request.method == "PATCH" -> withUser(request) { updateMe(it, request) }
-            path == "/api/me" -> withUser(request) { json(200, userJson(it)) }
-            path == "/api/me/notifications" -> withUser(request) { bell(it) }
-            path == "/api/me/media/suggestions" -> withUser(request) { suggestionsPage(it, request) }
-            path == "/api/me/media" -> withUser(request) {
+            path == "/api/me" && request.method == "PATCH" -> withAccount(request) { updateMe(it, request) }
+            path == "/api/me" -> withAccount(request) { json(200, accountJson(it)) }
+            path == "/api/me/notifications" -> withAccount(request) { bell(it) }
+            path == "/api/me/media/suggestions" -> withAccount(request) { suggestionsPage(it, request) }
+            path == "/api/me/media" -> withAccount(request) {
                 json(200, buildJsonObject {
                     put("accounts", JsonArray(if (plexLinked) listOf(mediaServerAccountJson()) else emptyList()))
                     put("syncing", false)
                     put("unmatched", 0)
                 })
             }
-            path == "/api/library" && request.method == "POST" -> withUser(request) { add(request) }
-            path == "/api/library" -> withUser(request) { list(it, request) }
-            path == "/api/search" -> withUser(request) { searchCatalog(it, request) }
-            path == "/api/search/tmdb" -> withUser(request) { searchTmdb(it, request) }
-            path.startsWith("/api/movies/") -> withUser(request) { movie(path.removePrefix("/api/movies/")) }
-            path.startsWith("/api/series/") -> withUser(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
-            path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withUser(request) { a ->
+            path == "/api/library" && request.method == "POST" -> withAccount(request) { add(request) }
+            path == "/api/library" -> withAccount(request) { list(it, request) }
+            path == "/api/search" -> withAccount(request) { searchCatalog(it, request) }
+            path == "/api/search/tmdb" -> withAccount(request) { searchTmdb(it, request) }
+            path.startsWith("/api/movies/") -> withAccount(request) { movie(path.removePrefix("/api/movies/")) }
+            path.startsWith("/api/series/") -> withAccount(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
+            path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withAccount(request) { a ->
                 applyFailsWith?.let { error(it, "internal") } ?: apply(a, request)
             }
             path.startsWith("/api/library/") && path.endsWith("/restore") && request.method == "POST" ->
-                withUser(request) { restore(path.removePrefix("/api/library/").removeSuffix("/restore"), request) }
-            path.startsWith("/api/library/") && request.method == "PATCH" -> withUser(request) { patch(path.removePrefix("/api/library/"), request) }
-            path.startsWith("/api/library/") && request.method == "DELETE" -> withUser(request) { remove(path.removePrefix("/api/library/")) }
+                withAccount(request) { restore(path.removePrefix("/api/library/").removeSuffix("/restore"), request) }
+            path.startsWith("/api/library/") && request.method == "PATCH" -> withAccount(request) { patch(path.removePrefix("/api/library/"), request) }
+            path.startsWith("/api/library/") && request.method == "DELETE" -> withAccount(request) { remove(path.removePrefix("/api/library/")) }
             else -> error(404, "not_found")
         }
     }
@@ -568,7 +568,7 @@ class FakeFramepage : Dispatcher() {
     private fun bearer(request: RecordedRequest): String? =
         request.headers["Authorization"]?.removePrefix("Bearer ")
 
-    private fun withUser(request: RecordedRequest, block: (Account) -> MockResponse): MockResponse {
+    private fun withAccount(request: RecordedRequest, block: (Account) -> MockResponse): MockResponse {
         val email = bearer(request)?.let { sessions[it] } ?: return error(401, "unauthenticated")
         val account = accounts.first { it.email == email }
         return block(account)
@@ -590,12 +590,12 @@ class FakeFramepage : Dispatcher() {
         val answer = buildJsonObject {
             put("token", token)
             put("expiresAt", "2030-01-01T00:00:00Z")
-            put("user", userJson(account))
+            put("account", accountJson(account))
         }
         return json(201, answer)
     }
 
-    private fun userJson(a: Account): JsonObject = buildJsonObject {
+    private fun accountJson(a: Account): JsonObject = buildJsonObject {
         put("id", a.id)
         put("email", a.email)
         put("displayName", a.name)
@@ -615,7 +615,7 @@ class FakeFramepage : Dispatcher() {
         if (types.any { it !in listOf("movie", "series") }) return validation("trackedTypes", "invalid")
         a.trackedTypes = listOf("movie", "series").filter { it in types }
         a.trackedTypesChosen = true
-        return json(200, userJson(a))
+        return json(200, accountJson(a))
     }
 
     private fun list(a: Account, request: RecordedRequest): MockResponse {

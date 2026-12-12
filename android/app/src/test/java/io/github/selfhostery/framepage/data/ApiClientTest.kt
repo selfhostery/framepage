@@ -5,7 +5,7 @@ import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
 import io.github.selfhostery.framepage.data.api.DeviceCredentials
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.testing.FakeCipher
@@ -55,7 +55,7 @@ class ApiClientTest {
     private fun signIn(): String = runBlocking {
         val anna = fake.addAccount("anna@example.com")
         val answer = client.api(fake.url).createSession(DeviceCredentials(anna.email, anna.password, "Android · Test"))
-        session.signedIn(fake.url, answer.token, answer.user, anna.email)
+        session.signedIn(fake.url, answer.token, answer.account, anna.email)
         answer.token
     }
 

@@ -25,7 +25,7 @@ func TestMigrationTracksEverythingForExistingAccounts(t *testing.T) {
 
 	s := openTemp(t, path)
 	for _, email := range []string{"admin@example.com", "anna@example.com"} {
-		u, err := s.UserByEmail(ctx, email)
+		u, err := s.AccountByEmail(ctx, email)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +34,7 @@ func TestMigrationTracksEverythingForExistingAccounts(t *testing.T) {
 		}
 	}
 	// A new account tracks movies and series too, but hasn't chosen yet.
-	u, err := s.CreateUser(ctx, "boris@example.com", "hash", RoleUser)
+	u, err := s.CreateAccount(ctx, "boris@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,15 +75,15 @@ func TestUpdateTrackedTypes(t *testing.T) {
 	if _, err := s.UpdateProfile(ctx, u.ID, Profile{TrackedTypes: []string{}}); err == nil {
 		t.Fatal("no types: want an error")
 	}
-	if got, err = s.UserByID(ctx, u.ID); err != nil || len(got.TrackedTypes) != 2 {
+	if got, err = s.AccountByID(ctx, u.ID); err != nil || len(got.TrackedTypes) != 2 {
 		t.Fatalf("after the refused change: %+v %v", got, err)
 	}
 	// Deleting the account deletes its types.
 	var n int
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_tracked_types`).Scan(&n); err != nil || n != 0 {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_tracked_types`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("rows left: %d %v", n, err)
 	}
 }

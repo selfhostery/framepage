@@ -512,20 +512,20 @@ func TestApplyingSuggestionsRefusesBadAnswers(t *testing.T) {
 	resp.Body.Close()
 }
 
-func TestNoSuggestionsForABlockedUser(t *testing.T) {
+func TestNoSuggestionsForABlockedAccount(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 10, 1, 20, 0, 0, 0, time.UTC))
 	env.syncNow(t, anna)
 	only(t, movieSuggestions(t, anna, arrivalID), "library")
 	// As if the play were new and Anna were blocked meanwhile.
-	var userID int64
-	if err := env.db.QueryRow(`SELECT id FROM users WHERE email = 'anna@example.com'`).Scan(&userID); err != nil {
+	var accountID int64
+	if err := env.db.QueryRow(`SELECT id FROM accounts WHERE email = 'anna@example.com'`).Scan(&accountID); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
 		`DELETE FROM media_suggestions`,
 		`UPDATE media_server_item_states SET library_event_at = last_viewed_at WHERE view_count > 0`,
-		`UPDATE users SET blocked_at = '2026-10-02T00:00:00.000Z' WHERE email = 'anna@example.com'`,
+		`UPDATE accounts SET blocked_at = '2026-10-02T00:00:00.000Z' WHERE email = 'anna@example.com'`,
 	} {
 		if _, err := env.db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -538,14 +538,14 @@ func TestNoSuggestionsForABlockedUser(t *testing.T) {
 		}
 		return n
 	}
-	env.suggestPending(userID)
+	env.suggestPending(accountID)
 	if n := count(); n != 0 {
 		t.Fatalf("a blocked user got %d suggestions", n)
 	}
-	if _, err := env.db.Exec(`UPDATE users SET blocked_at = NULL`); err != nil {
+	if _, err := env.db.Exec(`UPDATE accounts SET blocked_at = NULL`); err != nil {
 		t.Fatal(err)
 	}
-	env.suggestPending(userID)
+	env.suggestPending(accountID)
 	if n := count(); n != 1 {
 		t.Fatalf("unblocked: %d suggestions, want 1", n)
 	}
@@ -575,8 +575,8 @@ func TestThePollLeavesImportsToTheImportJob(t *testing.T) {
 
 func TestNoPlexTokenInTheSuggestionsOrTheirLog(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
-	var userID int64
-	if err := env.db.QueryRow(`SELECT id FROM users WHERE email = 'anna@example.com'`).Scan(&userID); err != nil {
+	var accountID int64
+	if err := env.db.QueryRow(`SELECT id FROM accounts WHERE email = 'anna@example.com'`).Scan(&accountID); err != nil {
 		t.Fatal(err)
 	}
 	// A title that is imported, and one the catalog can't import (logged).
@@ -585,7 +585,7 @@ func TestNoPlexTokenInTheSuggestionsOrTheirLog(t *testing.T) {
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyBB101, 0, at)
 	env.syncNow(t, anna)
 	var logged bytes.Buffer
-	env.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), userID)
+	env.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), accountID)
 	env.movies.ImportForSuggestions(context.Background(), slog.New(slog.NewTextHandler(&logged, nil)))
 	if logged.Len() == 0 {
 		t.Fatal("the title that can't be imported was not logged")

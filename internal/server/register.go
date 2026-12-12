@@ -39,7 +39,7 @@ func (s *server) handleSetRegistration(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.Logger.Info("registration changed", "open", *req.Open, "by_user_id", u.ID)
 	writeJSON(w, http.StatusOK, registrationJSON{Open: *req.Open})
 }
@@ -79,9 +79,9 @@ func (s *server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	// RegisterUser checks the switch again in the same statement: closing
+	// RegisterAccount checks the switch again in the same statement: closing
 	// registration also stops sign-ups that passed the check above.
-	u, err := s.Store.RegisterUser(r.Context(), email, hash)
+	u, err := s.Store.RegisterAccount(r.Context(), email, hash)
 	if errors.Is(err, store.ErrRegistrationClosed) {
 		writeError(w, http.StatusForbidden, "registration_closed", "registration is closed")
 		return
@@ -102,6 +102,6 @@ func (s *server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	s.Logger.Info("user registered", "user_id", u.ID)
-	writeJSON(w, http.StatusCreated, toUserJSON(u))
+	s.Logger.Info("account registered", "account_id", u.ID)
+	writeJSON(w, http.StatusCreated, toAccountJSON(u))
 }

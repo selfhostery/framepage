@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { resetLink, useCreatePasswordReset, type AdminUser, type PasswordReset } from '../api/admin-users'
+import { resetLink, useCreatePasswordReset, type AdminAccount, type PasswordReset } from '../api/admin-accounts'
 import { shownName } from '../api/auth'
 import { copyText } from '../lib/copy'
 import { errorMessage } from '../lib/errors'
@@ -14,7 +14,7 @@ import { FormError } from './ui/FormError'
  * first a question (a new link cancels an earlier one), then the link, shown
  * once with "Copy". The link lives only in this component's state.
  */
-export function ResetLinkDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+export function ResetLinkDialog({ account, onClose }: { account: AdminAccount; onClose: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const ref = useRef<HTMLDialogElement>(null)
@@ -23,7 +23,7 @@ export function ResetLinkDialog({ user, onClose }: { user: AdminUser; onClose: (
   const [made, setMade] = useState<PasswordReset | null>(null)
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
   useReturnFocusOnUnmount()
-  const name = shownName(user)
+  const name = shownName(account)
 
   useEffect(() => {
     const dialog = ref.current
@@ -69,7 +69,7 @@ export function ResetLinkDialog({ user, onClose }: { user: AdminUser; onClose: (
             <Button
               disabled={create.isPending}
               onClick={() =>
-                create.mutate(user.id, {
+                create.mutate(account.id, {
                   onSuccess: (r) => {
                     setMade(r)
                     // The result holds the token: don't leave it in the mutation.

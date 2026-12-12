@@ -41,7 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.shell.TopRow
@@ -55,9 +55,9 @@ fun LibraryScreen() {
     val container = LocalAppContainer.current
     val section by container.prefs.librarySection.collectAsStateWithLifecycle(initialValue = null)
     val session by container.session.state.collectAsStateWithLifecycle()
-    val user = session.user
+    val account = session.account
     // A section of a type turned off falls back to one that is on.
-    val current = section?.let { shownSection(it, user) } ?: return
+    val current = section?.let { shownSection(it, account) } ?: return
     var picking by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(if (current == LibrarySection.MOVIES) R.string.nav_movies else R.string.nav_series)
 
@@ -88,15 +88,15 @@ fun LibraryScreen() {
             }
         }
     }
-    if (picking) SectionSheet(current, movies = user?.tracks("movie") != false, series = user?.tracks("series") != false, onDismiss = { picking = false })
+    if (picking) SectionSheet(current, movies = account?.tracks("movie") != false, series = account?.tracks("series") != false, onDismiss = { picking = false })
 }
 
 /** The type of titles of a section, as the API names it. */
 val LibrarySection.type: String get() = if (this == LibrarySection.MOVIES) "movie" else "series"
 
 /** The section to show: the one chosen, or, when its type is turned off, the first one that is on. */
-fun shownSection(chosen: LibrarySection, user: User?): LibrarySection =
-    if (user == null || user.tracks(chosen.type)) chosen else LibrarySection.entries.firstOrNull { user.tracks(it.type) } ?: chosen
+fun shownSection(chosen: LibrarySection, account: Account?): LibrarySection =
+    if (account == null || account.tracks(chosen.type)) chosen else LibrarySection.entries.firstOrNull { account.tracks(it.type) } ?: chosen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

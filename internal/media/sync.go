@@ -33,11 +33,11 @@ type Matcher interface {
 // Suggester turns what the poll found new into suggestions for a user
 // (*catalog.Service; docs/media-servers.md, "Sync rules").
 type Suggester interface {
-	SuggestPending(ctx context.Context, log *slog.Logger, userID int64)
+	SuggestPending(ctx context.Context, log *slog.Logger, accountID int64)
 	// SuggestFirst makes all the user's suggestions at the end of an
 	// account's first read, importing the titles they need, and tells
 	// progress how many titles are done of how many.
-	SuggestFirst(ctx context.Context, log *slog.Logger, userID int64, progress func(done, total int)) bool
+	SuggestFirst(ctx context.Context, log *slog.Logger, accountID int64, progress func(done, total int)) bool
 }
 
 // The steps of an account's first read, as the settings show them.
@@ -58,22 +58,22 @@ type FirstReadProgress struct {
 
 // FirstRead tells how far the account's first read got; false when it is
 // not being read now (it waits for its turn, or it is not a first read).
-func (s *Service) FirstRead(accountID int64) (FirstReadProgress, bool) {
+func (s *Service) FirstRead(mediaServerAccountID int64) (FirstReadProgress, bool) {
 	s.syncInit()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p, ok := s.firstRead[accountID]
+	p, ok := s.firstRead[mediaServerAccountID]
 	return p, ok
 }
 
-func (s *Service) setFirstRead(accountID int64, p *FirstReadProgress) {
+func (s *Service) setFirstRead(mediaServerAccountID int64, p *FirstReadProgress) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p == nil {
-		delete(s.firstRead, accountID)
+		delete(s.firstRead, mediaServerAccountID)
 		return
 	}
-	s.firstRead[accountID] = *p
+	s.firstRead[mediaServerAccountID] = *p
 }
 
 const (
@@ -96,25 +96,25 @@ func (s *Service) syncInit() {
 
 // SyncNow asks the loop to sync the user's accounts as soon as it can. A
 // user whose sync is waiting or running already is not queued again.
-func (s *Service) SyncNow(userID int64) {
-	s.queueSync(userID, false)
+func (s *Service) SyncNow(accountID int64) {
+	s.queueSync(accountID, false)
 }
 
 // syncAgain is SyncNow that queues the user also while their sync runs:
 // an account connected since it began is read in a sync of its own right
 // after it.
-func (s *Service) syncAgain(userID int64) {
-	s.queueSync(userID, true)
+func (s *Service) syncAgain(accountID int64) {
+	s.queueSync(accountID, true)
 }
 
-func (s *Service) queueSync(userID int64, again bool) {
+func (s *Service) queueSync(accountID int64, again bool) {
 	s.syncInit()
 	s.mu.Lock()
-	if s.running[userID] && !again {
+	if s.running[accountID] && !again {
 		s.mu.Unlock()
 		return
 	}
-	s.asked[userID] = true
+	s.asked[accountID] = true
 	s.mu.Unlock()
 	select {
 	case s.wake <- struct{}{}:
@@ -123,11 +123,11 @@ func (s *Service) queueSync(userID int64, again bool) {
 }
 
 // Syncing tells whether the user's sync is waiting or running.
-func (s *Service) Syncing(userID int64) bool {
+func (s *Service) Syncing(accountID int64) bool {
 	s.syncInit()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.asked[userID] || s.running[userID]
+	return s.asked[accountID] || s.running[accountID]
 }
 
 // SyncLoop syncs, until ctx ends, the accounts whose last sync is older than
@@ -180,31 +180,31 @@ func (s *Service) SyncDue(ctx context.Context, log *slog.Logger, interval time.D
 func (s *Service) syncAsked(ctx context.Context, log *slog.Logger, r *round) {
 	for ctx.Err() == nil {
 		s.mu.Lock()
-		var userID int64
+		var accountID int64
 		for id := range s.asked {
-			userID = id
+			accountID = id
 			break
 		}
-		if userID != 0 {
-			delete(s.asked, userID)
-			s.running[userID] = true
+		if accountID != 0 {
+			delete(s.asked, accountID)
+			s.running[accountID] = true
 		}
 		s.mu.Unlock()
-		if userID == 0 {
+		if accountID == 0 {
 			return
 		}
 		// The user asked for fresh data: even a library read earlier in this
 		// round is read again for them.
 		r.scanned = map[libraryRef]bool{}
-		accounts, err := s.Store.MediaServerAccountsToSync(ctx, userID, s.now().Add(time.Hour))
+		accounts, err := s.Store.MediaServerAccountsToSync(ctx, accountID, s.now().Add(time.Hour))
 		if err != nil && ctx.Err() == nil {
-			log.Error("media sync: the user's accounts", "user_id", userID, "err", err)
+			log.Error("media sync: the media server accounts", "account_id", accountID, "err", err)
 		}
 		for _, a := range accounts {
 			s.syncAccount(ctx, log, r, a)
 		}
 		s.mu.Lock()
-		delete(s.running, userID)
+		delete(s.running, accountID)
 		s.mu.Unlock()
 	}
 }
@@ -444,7 +444,7 @@ func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store
 	if s.Suggester != nil {
 		p := &FirstReadProgress{Step: FirstReadSuggestions}
 		s.setFirstRead(a.ID, p)
-		complete := s.Suggester.SuggestFirst(ctx, log, a.UserID, func(done, total int) {
+		complete := s.Suggester.SuggestFirst(ctx, log, a.AccountID, func(done, total int) {
 			p.Done, p.Total = done, total
 			s.setFirstRead(a.ID, p)
 		})

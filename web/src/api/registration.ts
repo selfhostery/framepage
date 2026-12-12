@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { clearAccountCache, meKey, type Credentials, type User } from './auth'
+import { clearAccountCache, meKey, type Credentials, type Account } from './auth'
 import { api, post } from './client'
 
 export const registrationKey = ['registration'] as const
@@ -34,11 +34,11 @@ export function useSetRegistration() {
 export function useRegister() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: Credentials) => api<User>('/register', post(input)),
-    onSuccess: async (user) => {
+    mutationFn: (input: Credentials) => api<Account>('/register', post(input)),
+    onSuccess: async (account) => {
       await qc.cancelQueries({ queryKey: meKey })
       clearAccountCache(qc)
-      qc.setQueryData(meKey, user)
+      qc.setQueryData(meKey, account)
     },
   })
 }

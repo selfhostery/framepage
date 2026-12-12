@@ -195,12 +195,12 @@ class SyncViewModel(
         viewModelScope.launch {
             val result = apiCall(network) { server.myMedia() }
             if (result !is ApiResult.Ok) return@launch
-            val user = session.state.value.user
+            val account = session.state.value.account
             val seen = LinkedHashMap<Long, ServerChoice>()
             for (a in result.value.accounts) {
                 for (s in a.servers) {
                     if (s.id in seen) continue
-                    val libraries = s.libraries.filter { user?.tracks(it.titleType) != false }.map { LibraryChoice(it.key, it.title) }
+                    val libraries = s.libraries.filter { account?.tracks(it.titleType) != false }.map { LibraryChoice(it.key, it.title) }
                     seen[s.id] = ServerChoice(s.id, s.name, libraries)
                 }
             }

@@ -46,12 +46,12 @@ class BellModel(
         scope.launch { libraryChanges.changes.collect { refresh() } }
         scope.launch {
             // Another account, or a new sign-in: nothing of the one before is shown. The tracked types change the count.
-            var before = session.state.value.let { it.generation to it.user?.id }
-            session.state.map { Triple(it.generation, it.user?.id, it.user?.trackedTypes) }.distinctUntilChanged().drop(1).collect { (generation, user, _) ->
-                if (generation to user != before) {
+            var before = session.state.value.let { it.generation to it.account?.id }
+            session.state.map { Triple(it.generation, it.account?.id, it.account?.trackedTypes) }.distinctUntilChanged().drop(1).collect { (generation, account, _) ->
+                if (generation to account != before) {
                     job?.cancel()
                     _state.value = BellState()
-                    before = generation to user
+                    before = generation to account
                 }
                 refresh()
             }
@@ -61,15 +61,15 @@ class BellModel(
     fun refresh() {
         val server = api.api() ?: return
         val now = session.state.value
-        if (now.user == null) return
+        if (now.account == null) return
         val generation = now.generation
-        val user = now.user.id
+        val account = now.account.id
         job?.cancel()
         job = scope.launch {
             val result = apiCall(network) { server.notifications(language.current()) }
             // An answer for the session before is dropped.
             val after = session.state.value
-            if (after.generation != generation || after.user?.id != user) return@launch
+            if (after.generation != generation || after.account?.id != account) return@launch
             _state.update {
                 when (result) {
                     is ApiResult.Ok -> BellState(result.value)

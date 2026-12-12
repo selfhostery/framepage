@@ -88,9 +88,9 @@ func getSeason(t *testing.T, c *client, id string, n, lang string) seasonBody {
 }
 
 func TestOpeningASeriesImportsItWithSeasonsAndCredits(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	id := seriesPid(95396)
-	s := getSeries(t, user, id, "en")
+	s := getSeries(t, account, id, "en")
 	if s.ID != id || s.Title != "Severance" || s.TMDBID != 95396 || *s.Year != 2022 || *s.FirstAirDate != "2022-02-18" {
 		t.Fatalf("series: %+v", s)
 	}
@@ -120,7 +120,7 @@ func TestOpeningASeriesImportsItWithSeasonsAndCredits(t *testing.T) {
 	}
 
 	// Russian texts, its age rating; a season with no Russian poster falls back.
-	ru := getSeries(t, user, id, "ru")
+	ru := getSeries(t, account, id, "ru")
 	if ru.Title != "Разделение" || ru.AgeRating.Rating != "18+" || *ru.Seasons[2].PosterPath != "/severance-s2.jpg" || ru.Cast[0].Person.Name != "Адам Скотт" {
 		t.Fatalf("ru: %+v", ru)
 	}
@@ -130,8 +130,8 @@ func TestOpeningASeriesImportsItWithSeasonsAndCredits(t *testing.T) {
 
 	// Opening it again, and its seasons, never calls TMDB.
 	before := tmdbfake.Requests.Load()
-	getSeries(t, user, id, "en")
-	season := getSeason(t, user, id, "1", "ru")
+	getSeries(t, account, id, "en")
+	season := getSeason(t, account, id, "1", "ru")
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("a series in the catalog was fetched from TMDB again")
 	}
@@ -146,35 +146,35 @@ func TestOpeningASeriesImportsItWithSeasonsAndCredits(t *testing.T) {
 	if *season.Episodes[1].Name != "Half Loop" {
 		t.Fatalf("placeholder name: %q", *season.Episodes[1].Name)
 	}
-	specials := getSeason(t, user, id, "0", "en")
+	specials := getSeason(t, account, id, "0", "en")
 	if len(specials.Episodes) != 1 || *specials.Episodes[0].Name != "Behind the Scenes" {
 		t.Fatalf("specials: %+v", specials)
 	}
 }
 
 func TestSeasonOpenedFirstImportsTheSeries(t *testing.T) {
-	_, _, user := movieEnv(t)
-	s := getSeason(t, user, seriesPid(456), "18", "en")
+	_, _, account := movieEnv(t)
+	s := getSeason(t, account, seriesPid(456), "18", "en")
 	if s.Series.Title != "The Simpsons" || len(s.Episodes) != 1 || *s.Episodes[0].Name != "Season 18 opener" {
 		t.Fatalf("season 18: %+v", s)
 	}
-	if got := getSeries(t, user, seriesPid(456), "en"); got.SeasonCount != 18 || *got.EpisodeRuntime != 22 || *got.NextAirDate != "2030-01-01" {
+	if got := getSeries(t, account, seriesPid(456), "en"); got.SeasonCount != 18 || *got.EpisodeRuntime != 22 || *got.NextAirDate != "2030-01-01" {
 		t.Fatalf("series: %+v", got)
 	}
 }
 
 func TestSeriesCreditsAndVideos(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	id := seriesPid(1429)
 	// Not in the catalog yet: credits and videos never import.
-	expectError(t, user.do(t, http.MethodGet, "/api/series/"+id+"/credits", nil), http.StatusNotFound, "series_not_found")
-	expectError(t, user.do(t, http.MethodGet, "/api/series/"+id+"/videos", nil), http.StatusNotFound, "series_not_found")
-	s := getSeries(t, user, id, "en")
+	expectError(t, account.do(t, http.MethodGet, "/api/series/"+id+"/credits", nil), http.StatusNotFound, "series_not_found")
+	expectError(t, account.do(t, http.MethodGet, "/api/series/"+id+"/videos", nil), http.StatusNotFound, "series_not_found")
+	s := getSeries(t, account, id, "en")
 	// A Japanese series: its Japanese trailer comes with one more request.
 	if s.Trailer == nil || s.Trailer.Key != "aotTrailrJa" || s.OriginalTitle != "進撃の巨人" {
 		t.Fatalf("series: %+v", s)
 	}
-	resp := user.do(t, http.MethodGet, "/api/series/"+id+"/videos?lang=en", nil)
+	resp := account.do(t, http.MethodGet, "/api/series/"+id+"/videos?lang=en", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var v struct {
 		Videos []struct {
@@ -187,8 +187,8 @@ func TestSeriesCreditsAndVideos(t *testing.T) {
 	}
 
 	sev := seriesPid(95396)
-	getSeries(t, user, sev, "en")
-	resp = user.do(t, http.MethodGet, "/api/series/"+sev+"/credits?lang=en", nil)
+	getSeries(t, account, sev, "en")
+	resp = account.do(t, http.MethodGet, "/api/series/"+sev+"/credits?lang=en", nil)
 	expectStatus(t, resp, http.StatusOK)
 	var c struct {
 		Cast []struct {
@@ -207,37 +207,37 @@ func TestSeriesCreditsAndVideos(t *testing.T) {
 }
 
 func TestSeriesNotFound(t *testing.T) {
-	_, _, user := movieEnv(t)
+	_, _, account := movieEnv(t)
 	for _, path := range []string{
 		"/api/series/not-an-id",
 		"/api/series/" + seriesPid(1),  // TMDB doesn't know it
 		"/api/series/" + pidOf(157336), // a movie's id
 		"/api/series/" + seriesPid(1) + "/seasons/1",
 	} {
-		expectError(t, user.do(t, http.MethodGet, path, nil), http.StatusNotFound, "series_not_found")
+		expectError(t, account.do(t, http.MethodGet, path, nil), http.StatusNotFound, "series_not_found")
 	}
 	id := seriesPid(95396)
-	getSeries(t, user, id, "en")
+	getSeries(t, account, id, "en")
 	for _, n := range []string{"7", "-1", "x"} {
-		expectError(t, user.do(t, http.MethodGet, "/api/series/"+id+"/seasons/"+n, nil), http.StatusNotFound, "season_not_found")
+		expectError(t, account.do(t, http.MethodGet, "/api/series/"+id+"/seasons/"+n, nil), http.StatusNotFound, "season_not_found")
 	}
 	// A series is not a movie: the movie endpoints don't open it.
-	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusNotFound, "movie_not_found")
-	expectError(t, user.do(t, http.MethodGet, "/api/movies/"+id+"/credits", nil), http.StatusNotFound, "movie_not_found")
+	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+id, nil), http.StatusNotFound, "movie_not_found")
+	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+id+"/credits", nil), http.StatusNotFound, "movie_not_found")
 }
 
 // The catalog's search finds movies and series, each with its type; type
 // narrows it to one. TMDB's search does the same (all: one mixed search).
 func TestSearchBothTypes(t *testing.T) {
-	_, _, user := movieEnv(t)
-	getSeries(t, user, seriesPid(95396), "en")
-	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
+	_, _, account := movieEnv(t)
+	getSeries(t, account, seriesPid(95396), "en")
+	expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusOK)
 	type hit struct {
 		ID, Type, Title string
 	}
 	search := func(path string) []hit {
 		t.Helper()
-		resp := user.do(t, http.MethodGet, path, nil)
+		resp := account.do(t, http.MethodGet, path, nil)
 		expectStatus(t, resp, http.StatusOK)
 		var out struct{ Results []hit }
 		decode(t, resp, &out)
@@ -269,7 +269,7 @@ func TestSearchBothTypes(t *testing.T) {
 		t.Fatalf("tmdb movies: %+v", got)
 	}
 	for _, path := range []string{"/api/search?q=x&type=books", "/api/search/tmdb?q=x&type=books"} {
-		e := expectValidation(t, user.do(t, http.MethodGet, path, nil))
+		e := expectValidation(t, account.do(t, http.MethodGet, path, nil))
 		if e["type"] != "invalid" {
 			t.Fatalf("%s: %+v", path, e)
 		}
@@ -277,20 +277,20 @@ func TestSearchBothTypes(t *testing.T) {
 }
 
 func TestSeriesNeedsSignInAndTMDBForImport(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	anon := env.newClient()
 	expectError(t, anon.do(t, http.MethodGet, "/api/series/"+seriesPid(95396), nil), http.StatusUnauthorized, "unauthenticated")
 	storeKey(t, env, tmdbfake.BrokenAPIKey)
-	expectError(t, user.do(t, http.MethodGet, "/api/series/"+seriesPid(95396), nil), http.StatusBadGateway, "tmdb_unavailable")
+	expectError(t, account.do(t, http.MethodGet, "/api/series/"+seriesPid(95396), nil), http.StatusBadGateway, "tmdb_unavailable")
 }
 
 // A failed request for the original language's videos keeps the English and
 // Russian ones; a series TMDB answers without one of its seasons isn't stored.
 func TestSeriesImportWithTMDBGaps(t *testing.T) {
-	_, _, user := movieEnv(t)
-	s := getSeries(t, user, seriesPid(61), "en")
+	_, _, account := movieEnv(t)
+	s := getSeries(t, account, seriesPid(61), "en")
 	if s.Trailer == nil || s.Trailer.Key != "lupinTrlrEn" {
 		t.Fatalf("videos kept: %+v", s.Trailer)
 	}
-	expectError(t, user.do(t, http.MethodGet, "/api/series/"+seriesPid(62), nil), http.StatusBadGateway, "tmdb_unavailable")
+	expectError(t, account.do(t, http.MethodGet, "/api/series/"+seriesPid(62), nil), http.StatusBadGateway, "tmdb_unavailable")
 }

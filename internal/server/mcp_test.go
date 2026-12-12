@@ -575,7 +575,7 @@ func TestMCPLanguageFollowsAccount(t *testing.T) {
 
 func TestMCPLibrariesArePrivate(t *testing.T) {
 	env, _, anna := movieEnv(t)
-	bob := env.registerUser(t, "bob@example.com", newPassword())
+	bob := env.registerAccount(t, "bob@example.com", newPassword())
 	addToLibrary(t, anna, interstellar, "completed", http.StatusCreated)
 	addToLibrary(t, bob, inception, "dropped", http.StatusCreated)
 	sa := connectMCP(t, env, newMCPToken(t, anna, "read", "write"))

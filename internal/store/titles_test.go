@@ -30,7 +30,7 @@ func sampleTitles() []Title {
 	}
 }
 
-func seedCatalog(t *testing.T) (*Store, User, []Title) {
+func seedCatalog(t *testing.T) (*Store, Account, []Title) {
 	t.Helper()
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	ctx := context.Background()
@@ -234,7 +234,7 @@ func TestUpdateDeletePutEntry(t *testing.T) {
 	}
 
 	removed, err := s.DeleteLibraryEntry(ctx, u.ID, id, time.Now())
-	if err != nil || removed.UserID != u.ID || removed.TitleID != id || removed.Status != done ||
+	if err != nil || removed.AccountID != u.ID || removed.TitleID != id || removed.Status != done ||
 		removed.Rating != nil || !removed.AddedAt.Equal(t0) || !removed.UpdatedAt.Equal(t0) {
 		t.Fatalf("delete must return the removed row as it was: %+v %v", removed, err)
 	}
@@ -305,7 +305,7 @@ func TestEntriesAndTheirOwners(t *testing.T) {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM titles WHERE id = ?`, saved[0].ID); err == nil {
 		t.Fatal("a title in a library must not be deleted")
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -509,7 +509,7 @@ func TestAPlannedEntryHasNoRating(t *testing.T) {
 		t.Fatalf("not in the library: %v", err)
 	}
 	// Putting back a planned entry with a rating is refused too.
-	if _, err := s.PutLibraryEntry(ctx, LibraryEntry{UserID: u.ID, TitleID: saved[2].ID, Status: StatusPlanning, Rating: intp(10), AddedAt: now, UpdatedAt: now}); !errors.Is(err, ErrRatingNotAllowed) {
+	if _, err := s.PutLibraryEntry(ctx, LibraryEntry{AccountID: u.ID, TitleID: saved[2].ID, Status: StatusPlanning, Rating: intp(10), AddedAt: now, UpdatedAt: now}); !errors.Is(err, ErrRatingNotAllowed) {
 		t.Fatalf("put planned + rating: %v", err)
 	}
 }

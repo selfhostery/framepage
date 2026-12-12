@@ -144,7 +144,7 @@ func TestMDBListKeyAdministratorsOnly(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	setRegistration(t, admin, true)
-	user := env.registerUser(t, annaEmail, annaPassword)
+	account := env.registerAccount(t, annaEmail, annaPassword)
 	guest := env.newClient()
 	expectStatus(t, putMDBListKey(admin, t, mdblistfake.ValidKey), http.StatusOK)
 	raw := rawMDBListSetting(t, env)
@@ -153,7 +153,7 @@ func TestMDBListKeyAdministratorsOnly(t *testing.T) {
 		status int
 		code   string
 	}{
-		{user, http.StatusForbidden, "forbidden"},
+		{account, http.StatusForbidden, "forbidden"},
 		{guest, http.StatusUnauthorized, "unauthenticated"},
 	} {
 		expectError(t, c.client.do(t, http.MethodGet, "/api/admin/mdblist", nil), c.status, c.code)

@@ -26,7 +26,7 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := healthResponse{Status: "ok"}
-	if _, ok := currentUser(r); ok {
+	if _, ok := currentAccount(r); ok {
 		v := version.Version
 		res.Version = &v
 	}

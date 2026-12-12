@@ -1,7 +1,7 @@
 import { MutationObserver, keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Category, CategoryFilter } from '../lib/categories'
-import { meKey, type User } from './auth'
+import { meKey, type Account } from './auth'
 import { ApiError, api, post } from './client'
 import type { MovieFranchise } from './franchises'
 import { bellKey, type Suggestion } from './media'
@@ -336,7 +336,7 @@ export function useAddToLibrary(lang: Language) {
 }
 
 /** The signed-in account now: a change that settles after a sign-out (or another sign-in) must not touch what is on screen. */
-export const accountOf = (qc: ReturnType<typeof useQueryClient>) => qc.getQueryData<User | null>(meKey)?.id ?? null
+export const accountOf = (qc: ReturnType<typeof useQueryClient>) => qc.getQueryData<Account | null>(meKey)?.id ?? null
 
 /** The account a change was made by; it is checked again when the change is sent. */
 export type Fenced = { account: number | null }
@@ -490,7 +490,7 @@ export function useMoviePosters(id: string, lang: Language, enabled: boolean) {
 }
 
 /** userId: the account that made the choice; the save is not sent for another one. */
-type PosterSave = { id: string; lang: Language; path: string | null; userId: number }
+type PosterSave = { id: string; lang: Language; path: string | null; accountId: number }
 type PosterSaved = { posterPath: string; posterCustom: boolean; previous: string | null }
 
 /** Key shared by all poster saves of one movie (choose and Undo), to tell whether any is running. */
@@ -508,7 +508,7 @@ function posterMutation(qc: QueryClient, scopeId: string) {
     mutationFn: async (v: PosterSave) => {
       // A save can wait in line behind another one for the movie. If its account has signed
       // out meanwhile (or another one signed in), it must not be sent with that session.
-      if (qc.getQueryData<User | null>(meKey)?.id !== v.userId) {
+      if (qc.getQueryData<Account | null>(meKey)?.id !== v.accountId) {
         throw new ApiError(401, 'account_changed', 'the account that chose this poster is no longer signed in')
       }
       return api<PosterSaved>(`/library/${v.id}/poster?lang=${v.lang}`, { method: 'PUT', body: JSON.stringify({ path: v.path }) })

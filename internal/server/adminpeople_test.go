@@ -31,13 +31,13 @@ func adminPeople(t *testing.T, c *client, query string) adminPeopleBody {
 }
 
 func TestAdminSeesThePeopleCatalog(t *testing.T) {
-	_, admin, user := movieEnv(t)
+	_, admin, account := movieEnv(t)
 	if b := adminPeople(t, admin, ""); b.Total != 0 || b.PagesLoaded != 0 || b.People == nil || len(b.People) != 0 {
 		t.Fatalf("empty catalog: %+v", b)
 	}
 	// Interstellar (14 actors, 14 credits of makers) and Arrival (5 actors, 4 credits of makers).
-	preview(t, user, "157336", "en")
-	preview(t, user, "329865", "en")
+	preview(t, account, "157336", "en")
+	preview(t, account, "329865", "en")
 	all := adminPeople(t, admin, "?lang=en&limit=100")
 	if all.Total != len(all.People) || all.Total < 20 || all.PagesLoaded != 0 {
 		t.Fatalf("people: total %d, %d listed, %d loaded", all.Total, len(all.People), all.PagesLoaded)
@@ -78,7 +78,7 @@ func TestAdminSeesThePeopleCatalog(t *testing.T) {
 	}
 	// A person with a credit on both movies is one person with two movies; one with
 	// many credits on a movie still counts the movie once.
-	preview(t, user, "27205", "en")
+	preview(t, account, "27205", "en")
 	if b := adminPeople(t, admin, "?q=Christopher+Nolan"); b.Total != 1 || b.People[0].Movies != 2 {
 		t.Fatalf("Nolan on two movies: %+v", b)
 	}
@@ -101,9 +101,9 @@ func TestAdminSeesThePeopleCatalog(t *testing.T) {
 }
 
 func TestOpeningAPersonMarksTheirPageLoaded(t *testing.T) {
-	_, admin, user := movieEnv(t)
-	preview(t, user, "157336", "en")
-	personPage(t, user, 525, "en")
+	_, admin, account := movieEnv(t)
+	preview(t, account, "157336", "en")
+	personPage(t, account, 525, "en")
 	b := adminPeople(t, admin, "?q=nolan")
 	if b.PagesLoaded != 1 {
 		t.Fatalf("loaded: %+v", b)
@@ -120,7 +120,7 @@ func TestOpeningAPersonMarksTheirPageLoaded(t *testing.T) {
 }
 
 func TestOnlyAdminsSeeThePeopleCatalog(t *testing.T) {
-	env, _, user := movieEnv(t)
-	expectError(t, user.do(t, http.MethodGet, "/api/admin/people", nil), http.StatusForbidden, "forbidden")
+	env, _, account := movieEnv(t)
+	expectError(t, account.do(t, http.MethodGet, "/api/admin/people", nil), http.StatusForbidden, "forbidden")
 	expectError(t, env.newClient().do(t, http.MethodGet, "/api/admin/people", nil), http.StatusUnauthorized, "unauthenticated")
 }

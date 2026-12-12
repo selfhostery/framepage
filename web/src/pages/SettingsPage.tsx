@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { ChevronLeft, ChevronRight, HardDrive, Layers, Plug, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
-import { useShownPreferences, useUpdateMe, type TrackedType, type User } from '../api/auth'
+import { useShownPreferences, useUpdateMe, type TrackedType, type Account } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { MediaServersSection } from '../components/MediaServersSection'
@@ -165,8 +165,8 @@ export function MediaSettings() {
 }
 
 /** Settings → Security: the user's own password. */
-export function SecuritySettings({ user }: { user: User }) {
-  return <PasswordSection email={user.email} />
+export function SecuritySettings({ account }: { account: Account }) {
+  return <PasswordSection email={account.email} />
 }
 
 /** Settings → API & MCP: the access tokens for AI assistants. */
@@ -184,12 +184,12 @@ function Saved({ show }: { show: boolean }) {
 }
 
 /** Settings → Profile: the e-mail and the name. */
-export function ProfileSection({ user }: { user: User }) {
+export function ProfileSection({ account }: { account: Account }) {
   const { t } = useTranslation()
-  const update = useUpdateMe(user)
-  const [name, setName] = useState(user.displayName)
+  const update = useUpdateMe(account)
+  const [name, setName] = useState(account.displayName)
   const [local, setLocal] = useState<string | null>(null)
-  const changed = name.trim() !== user.displayName
+  const changed = name.trim() !== account.displayName
 
   const serverProblem =
     update.error instanceof ApiError && update.error.code === 'validation_failed' ? (update.error.fields.displayName ?? null) : null
@@ -233,7 +233,7 @@ export function ProfileSection({ user }: { user: User }) {
       </div>
       <dl className="flex flex-col gap-1">
         <dt className="text-sm font-semibold">{t('field.email')}</dt>
-        <dd className="text-muted">{user.email}</dd>
+        <dd className="text-muted">{account.email}</dd>
       </dl>
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
         <FormError>{formError}</FormError>
@@ -258,13 +258,13 @@ export function ProfileSection({ user }: { user: User }) {
 }
 
 /** Settings → Preferences: the language and the theme, saved in the account. */
-export function PreferencesSection({ user }: { user: User }) {
+export function PreferencesSection({ account }: { account: Account }) {
   const { t } = useTranslation()
   // The outcome of every save, also when another one started meanwhile: a
   // failure is not hidden by a later success, and "Saved" only shows when the
   // last save to finish went through.
   const [outcome, setOutcome] = useState<{ error: unknown } | 'saved' | null>(null)
-  const update = useUpdateMe(user, {
+  const update = useUpdateMe(account, {
     onSaved: () => setOutcome((o) => (o && o !== 'saved' ? o : 'saved')),
     onFailed: (error) => setOutcome({ error }),
   })
@@ -273,7 +273,7 @@ export function PreferencesSection({ user }: { user: User }) {
     update.save(patch)
   }
   // Choices still being saved show at once; a failed save drops back to the saved value.
-  const preferences = useShownPreferences(user)
+  const preferences = useShownPreferences(account)
   const { theme } = preferences
   // No language chosen yet: the interface follows the browser. That is its own
   // option, so choosing the browser's language saves it like any other.
@@ -346,20 +346,20 @@ export function PreferencesSection({ user }: { user: User }) {
  * Settings → Tracking: the types of titles the user tracks, saved at once.
  * The last type that is on can't be turned off.
  */
-export function TrackingSection({ user }: { user: User }) {
+export function TrackingSection({ account }: { account: Account }) {
   const { t } = useTranslation()
   const [outcome, setOutcome] = useState<{ error: unknown } | 'saved' | null>(null)
   // The latest choice shows at once, also while it is being saved; a failed
   // save drops back to what the account has.
   const [choice, setChoice] = useState<TrackedType[] | null>(null)
-  const update = useUpdateMe(user, {
+  const update = useUpdateMe(account, {
     onSaved: () => setOutcome((o) => (o && o !== 'saved' ? o : 'saved')),
     onFailed: (error) => {
       setOutcome({ error })
       setChoice(null)
     },
   })
-  const types = choice ?? user.trackedTypes
+  const types = choice ?? account.trackedTypes
   return (
     <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6" aria-labelledby="settings-tracking">
       <div className="flex items-baseline justify-between gap-4">

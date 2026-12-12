@@ -99,8 +99,8 @@ func (e *testEnv) syncNow(t *testing.T, c *client) {
 }
 
 // suggestPending makes a user's suggestions as the poll and the import job do.
-func (e *testEnv) suggestPending(userID int64) {
-	e.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), userID)
+func (e *testEnv) suggestPending(accountID int64) {
+	e.movies.SuggestPending(context.Background(), slog.New(slog.DiscardHandler), accountID)
 	e.movies.ImportForSuggestions(context.Background(), slog.New(slog.DiscardHandler))
 }
 
@@ -117,7 +117,7 @@ func f64(v float64) *float64 { return &v }
 // eventsOf lists a user's stored plays as "key@unix".
 func (e *testEnv) eventsOf(t *testing.T, email string) []string {
 	t.Helper()
-	rows, err := e.db.Query(`SELECT w.external_key, w.watched_at FROM watch_events w JOIN users u ON u.id = w.user_id
+	rows, err := e.db.Query(`SELECT w.external_key, w.watched_at FROM watch_events w JOIN accounts u ON u.id = w.account_id
 		WHERE u.email = ? ORDER BY w.watched_at, w.id`, email)
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestPlexFirstSyncTakesTheWholeHistory(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
 	withMovieKey(t, admin)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	old := time.Date(2021, 11, 20, 21, 0, 0, 0, time.UTC)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInterstellar, 0, old)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInterstellar, 0, old.AddDate(1, 0, 0))
@@ -435,7 +435,7 @@ func TestPlexSeriesProgressRatingAndPlays(t *testing.T) {
 func TestPlexPlaysOfAnItemMatchedLater(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	// Arrival only with its IMDb id, and no TMDB key yet: it waits.
 	env.fixMatch(t, plexfake.KeyArrival, "com.plexapp.agents.imdb://tt2543164?lang=en", nil, nil)
 	at := env.now().Add(-time.Hour).Truncate(time.Second)
@@ -514,9 +514,9 @@ func TestPlexRatingAndProgressGoWhenTheServerRefusesTheToken(t *testing.T) {
 	}
 }
 
-func TestPlexPollSkipsBlockedUsers(t *testing.T) {
+func TestPlexPollSkipsBlockedAccounts(t *testing.T) {
 	env, _, _, _ := serverEnv(t)
-	if _, err := env.db.Exec(`UPDATE users SET blocked_at = ? WHERE email = 'boris@example.com'`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	if _, err := env.db.Exec(`UPDATE accounts SET blocked_at = ? WHERE email = 'boris@example.com'`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
 	at := env.now().Add(-time.Hour).Truncate(time.Second)
@@ -528,20 +528,20 @@ func TestPlexPollSkipsBlockedUsers(t *testing.T) {
 	env.sync(t)
 	env.poll(t)
 	var n int
-	if err := env.db.QueryRow(`SELECT (SELECT COUNT(*) FROM watch_events w JOIN users u ON u.id = w.user_id WHERE u.email = 'boris@example.com')
-		+ (SELECT COUNT(*) FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+	if err := env.db.QueryRow(`SELECT (SELECT COUNT(*) FROM watch_events w JOIN accounts u ON u.id = w.account_id WHERE u.email = 'boris@example.com')
+		+ (SELECT COUNT(*) FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 			WHERE u.email = 'boris@example.com')`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("a blocked user's Plex was read: %d rows (%v)", n, err)
 	}
 
 	// Unblocked, the next round reads it.
-	if _, err := env.db.Exec(`UPDATE users SET blocked_at = NULL`); err != nil {
+	if _, err := env.db.Exec(`UPDATE accounts SET blocked_at = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	env.poll(t)
 	var plays, rated int
-	if err := env.db.QueryRow(`SELECT (SELECT COUNT(*) FROM watch_events w JOIN users u ON u.id = w.user_id WHERE u.email = 'boris@example.com'),
-		(SELECT COUNT(*) FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+	if err := env.db.QueryRow(`SELECT (SELECT COUNT(*) FROM watch_events w JOIN accounts u ON u.id = w.account_id WHERE u.email = 'boris@example.com'),
+		(SELECT COUNT(*) FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 			WHERE u.email = 'boris@example.com' AND st.rating = 10)`).Scan(&plays, &rated); err != nil || plays != 2 || rated != 1 {
 		t.Fatalf("after unblocking: %d plays, %d rated (%v)", plays, rated, err)
 	}

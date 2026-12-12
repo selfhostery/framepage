@@ -1,7 +1,7 @@
 package io.github.selfhostery.framepage.ui
 
 import io.github.selfhostery.framepage.data.api.ApiFailure
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.testing.FakeFramepage
 import io.github.selfhostery.framepage.testing.TestApp
 import io.github.selfhostery.framepage.testing.awaitUntil
@@ -83,7 +83,7 @@ class ViewModelTest {
         assertEquals(SignInProblem.Blocked, attempt(anna.password))
         anna.blocked = false
         assertNull(attempt(anna.password))
-        assertEquals("anna@example.com", c.session.state.value.user!!.email)
+        assertEquals("anna@example.com", c.session.state.value.account!!.email)
         assertEquals("", vm.state.value.password)
     }
 
@@ -93,7 +93,7 @@ class ViewModelTest {
         fake.movies += FakeFramepage.sampleMovies()
         runBlocking {
             c.session.setServer(fake.url)
-            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, "", "user"), anna.email)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), Account(anna.id, anna.email, "", "user"), anna.email)
         }
         val vm = MoviesViewModel(c.api, c.session, c.network, c.language, c.libraryChanges)
         awaitUntil { vm.state.value.list != null }
@@ -131,7 +131,7 @@ class ViewModelTest {
         val anna = fake.addAccount("anna@example.com")
         runBlocking {
             c.session.setServer(fake.url)
-            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, "", "user"), anna.email)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), Account(anna.id, anna.email, "", "user"), anna.email)
         }
     }
 
@@ -250,7 +250,7 @@ class ViewModelTest {
         c.episodeMarks.mark("s1", "Dark", io.github.selfhostery.framepage.ui.series.WatchTarget.Episode(1, 2), true) { done.incrementAndGet() }
         // Another account signs in while the second mark waits for the first.
         val bob = fake.addAccount("bob@example.com")
-        runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), User(bob.id, bob.email, "", "user"), bob.email) }
+        runBlocking { c.session.signedIn(fake.url, fake.sessionFor(bob), Account(bob.id, bob.email, "", "user"), bob.email) }
         // Both are answered: the first by the server, the second dropped after its wait.
         awaitUntil { done.get() == 2 }
         assertEquals(1, fake.requests.count { it.method == "PUT" })

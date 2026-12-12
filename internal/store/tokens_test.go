@@ -9,18 +9,18 @@ import (
 	"time"
 )
 
-func tokenEnv(t *testing.T) (*Store, User) {
+func tokenEnv(t *testing.T) (*Store, Account) {
 	t.Helper()
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
-	u, err := s.CreateUser(context.Background(), "anna@example.com", "hash", RoleUser)
+	u, err := s.CreateAccount(context.Background(), "anna@example.com", "hash", RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, u
 }
 
-func newToken(u User, name string, now time.Time, exp *time.Time) AccessToken {
-	return AccessToken{UserID: u.ID, Name: name, Scopes: []string{"read", "write"}, CreatedAt: now, ExpiresAt: exp}
+func newToken(u Account, name string, now time.Time, exp *time.Time) AccessToken {
+	return AccessToken{AccountID: u.ID, Name: name, Scopes: []string{"read", "write"}, CreatedAt: now, ExpiresAt: exp}
 }
 
 func TestAccessTokenLifecycle(t *testing.T) {
@@ -52,7 +52,7 @@ func TestAccessTokenLifecycle(t *testing.T) {
 	if err := s.DeleteAccessToken(ctx, u.ID, a.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("twice: %v", err)
 	}
-	if _, _, err := s.UserByAccessToken(ctx, "hash-a", testNow); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.AccountByAccessToken(ctx, "hash-a", testNow); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted token: %v", err)
 	}
 }
@@ -69,27 +69,27 @@ func TestAccessTokenLimit(t *testing.T) {
 		t.Fatalf("26th: %v", err)
 	}
 	// The limit is per account.
-	o, _ := s.CreateUser(ctx, "bob@example.com", "hash", RoleUser)
+	o, _ := s.CreateAccount(ctx, "bob@example.com", "hash", RoleUser)
 	if _, err := s.CreateAccessToken(ctx, newToken(o, "t", testNow, nil), "other"); err != nil {
 		t.Fatalf("other user: %v", err)
 	}
 }
 
-func TestUserByAccessTokenExpiry(t *testing.T) {
+func TestAccountByAccessTokenExpiry(t *testing.T) {
 	s, u := tokenEnv(t)
 	ctx := context.Background()
 	exp := testNow.Add(time.Hour)
 	if _, err := s.CreateAccessToken(ctx, newToken(u, "t", testNow, &exp), "h"); err != nil {
 		t.Fatal(err)
 	}
-	got, tok, err := s.UserByAccessToken(ctx, "h", testNow)
+	got, tok, err := s.AccountByAccessToken(ctx, "h", testNow)
 	if err != nil || got.ID != u.ID || tok.Name != "t" {
 		t.Fatalf("live: %+v %+v %v", got, tok, err)
 	}
-	if _, _, err := s.UserByAccessToken(ctx, "h", exp); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.AccountByAccessToken(ctx, "h", exp); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("at expiry: %v", err)
 	}
-	if _, _, err := s.UserByAccessToken(ctx, "unknown", testNow); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.AccountByAccessToken(ctx, "unknown", testNow); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 }
@@ -121,13 +121,13 @@ func TestTouchAccessTokenIsThrottled(t *testing.T) {
 	}
 }
 
-func TestAccessTokensDieWithTheirUser(t *testing.T) {
+func TestAccessTokensDieWithTheirAccount(t *testing.T) {
 	s, u := tokenEnv(t)
 	ctx := context.Background()
 	if _, err := s.CreateAccessToken(ctx, newToken(u, "t", testNow, nil), "h"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, u.ID); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -148,7 +148,7 @@ func TestMigrationAccessTokens(t *testing.T) {
 	}
 	old.Close()
 	s := openTemp(t, path)
-	if _, err := s.db.ExecContext(ctx, `SELECT id, user_id, name, token_hash, scopes, created_at, expires_at, last_used_at FROM access_tokens`); err != nil {
+	if _, err := s.db.ExecContext(ctx, `SELECT id, account_id, name, token_hash, scopes, created_at, expires_at, last_used_at FROM access_tokens`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -159,14 +159,14 @@ func TestTokenIDsAreNotReused(t *testing.T) {
 	s, u := tokenEnv(t)
 	ctx := context.Background()
 	now := time.Now()
-	first, err := s.CreateAccessToken(ctx, AccessToken{UserID: u.ID, Name: "a", Scopes: []string{"read"}, CreatedAt: now}, "hash-a")
+	first, err := s.CreateAccessToken(ctx, AccessToken{AccountID: u.ID, Name: "a", Scopes: []string{"read"}, CreatedAt: now}, "hash-a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteAccessToken(ctx, u.ID, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.CreateAccessToken(ctx, AccessToken{UserID: u.ID, Name: "b", Scopes: []string{"read"}, CreatedAt: now}, "hash-b")
+	second, err := s.CreateAccessToken(ctx, AccessToken{AccountID: u.ID, Name: "b", Scopes: []string{"read"}, CreatedAt: now}, "hash-b")
 	if err != nil || second.ID == first.ID {
 		t.Fatalf("second id = %d (first %d), %v", second.ID, first.ID, err)
 	}

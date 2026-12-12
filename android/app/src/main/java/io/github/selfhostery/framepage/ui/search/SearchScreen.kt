@@ -90,7 +90,7 @@ fun SearchScreen(vm: SearchViewModel) {
     }
 
     // With one tracked type there is no choice of type, and the texts name that type.
-    val only = session.user?.onlyType
+    val only = session.account?.onlyType
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val searchLabel = stringResource(
             when (only) {
@@ -158,7 +158,7 @@ fun SearchScreen(vm: SearchViewModel) {
             Spacer(Modifier.height(8.dp))
         }
         Box(Modifier.fillMaxSize()) {
-            Results(state, session.user?.isAdmin == true, only, session.server?.let(ServerAddress::display).orEmpty(), vm, open) { addFor = it }
+            Results(state, session.account?.isAdmin == true, only, session.server?.let(ServerAddress::display).orEmpty(), vm, open) { addFor = it }
         }
     }
 

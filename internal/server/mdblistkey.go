@@ -81,7 +81,7 @@ func (s *server) handleSetMDBListKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.movies.RatingsNudge()
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.Logger.Info("mdblist key saved", "by_user_id", u.ID)
 	writeJSON(w, http.StatusOK, toMDBListKeyJSON(stored, true))
 }
@@ -93,7 +93,7 @@ func (s *server) handleDeleteMDBListKey(w http.ResponseWriter, r *http.Request) 
 		s.internalError(w, r, err)
 		return
 	}
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	s.Logger.Info("mdblist key deleted", "by_user_id", u.ID)
 	w.WriteHeader(http.StatusNoContent)
 }

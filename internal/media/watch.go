@@ -108,7 +108,7 @@ func (s *Service) pollAccount(ctx context.Context, log *slog.Logger, a store.Med
 	// for its title to be matched or imported.
 	defer func() {
 		if s.Suggester != nil && ctx.Err() == nil {
-			s.Suggester.SuggestPending(ctx, log, a.UserID)
+			s.Suggester.SuggestPending(ctx, log, a.AccountID)
 		}
 	}()
 	for _, t := range targets {
@@ -230,7 +230,7 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 				newest = hold // read again from there next time
 			}
 		}
-		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{r.cursor: newest}, time.Time{}); err != nil {
+		if err := s.Store.MediaPolled(ctx, t.ServerID, t.MediaServerAccountID, t.TokenSealed, store.MediaPollCursors{r.cursor: newest}, time.Time{}); err != nil {
 			return "", err
 		}
 	}
@@ -249,7 +249,7 @@ func (s *Service) pollServer(ctx context.Context, info plex.ClientInfo, t store.
 			}
 		}
 	}
-	return "", s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, nil, s.now())
+	return "", s.Store.MediaPolled(ctx, t.ServerID, t.MediaServerAccountID, t.TokenSealed, nil, s.now())
 }
 
 // errStore marks a database error among the server's.
@@ -382,7 +382,7 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 			if p.Type != mediaserver.TypeMovie && p.Type != mediaserver.TypeEpisode {
 				continue
 			}
-			seen = append(seen, store.MediaPlaySeen{ID: p.ID, ItemKey: p.ItemKey, ViewedAt: p.ViewedAt, AccountID: p.AccountID})
+			seen = append(seen, store.MediaPlaySeen{ID: p.ID, ItemKey: p.ItemKey, ViewedAt: p.ViewedAt, ServerAccountID: p.AccountID})
 		}
 		missed, err := s.savePlays(ctx, cl, t, seen)
 		if err != nil {
@@ -396,7 +396,7 @@ func (s *Service) pollHistory(ctx context.Context, cl *plex.Client, t store.Medi
 		if !hold.IsZero() && hold.Before(cursor) {
 			cursor = hold // read again from there next time
 		}
-		if err := s.Store.MediaPolled(ctx, t.ServerID, t.AccountID, t.TokenSealed, store.MediaPollCursors{store.CursorHistory: cursor}, time.Time{}); err != nil {
+		if err := s.Store.MediaPolled(ctx, t.ServerID, t.MediaServerAccountID, t.TokenSealed, store.MediaPollCursors{store.CursorHistory: cursor}, time.Time{}); err != nil {
 			return false, storeError{err}
 		}
 		if len(plays) == 0 || start+len(plays) >= total {
@@ -561,7 +561,7 @@ func stateOf(it mediaserver.Item) store.MediaStateSeen {
 // a progress: a rating or a progress that is gone on the server is cleared
 // (an item the server no longer lists for the account too).
 func (s *Service) checkGone(ctx context.Context, cl *plex.Client, t store.MediaPollTarget) error {
-	keys, err := s.Store.MediaStateKeysToCheck(ctx, t.ServerID, t.AccountID)
+	keys, err := s.Store.MediaStateKeysToCheck(ctx, t.ServerID, t.MediaServerAccountID)
 	if err != nil {
 		return storeError{err}
 	}
@@ -597,7 +597,7 @@ func (s *Service) checkGone(ctx context.Context, cl *plex.Client, t store.MediaP
 // Plex, which leaves no time the poll could ask by. Their state follows the
 // server's (information only: never a suggestion, never a play removed).
 func (s *Service) checkUnwatched(ctx context.Context, cl *plex.Client, t store.MediaPollTarget, viewed map[string]bool) error {
-	keys, err := s.Store.MediaWatchedKeys(ctx, t.ServerID, t.AccountID)
+	keys, err := s.Store.MediaWatchedKeys(ctx, t.ServerID, t.MediaServerAccountID)
 	if err != nil {
 		return storeError{err}
 	}

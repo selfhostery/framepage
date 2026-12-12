@@ -71,7 +71,7 @@ func oldTitle(t *testing.T, env *testEnv, typ string, tmdbID int) store.Title {
 }
 
 func TestAdminRefreshesATitleNow(t *testing.T) {
-	env, admin, user := movieEnv(t)
+	env, admin, account := movieEnv(t)
 	movie := oldTitle(t, env, store.TitleTypeMovie, 157336)
 	show := oldTitle(t, env, store.TitleTypeSeries, 95396)
 
@@ -95,7 +95,7 @@ func TestAdminRefreshesATitleNow(t *testing.T) {
 
 	expectError(t, admin.do(t, http.MethodPost, "/api/admin/catalog/"+pidOf(999999)+"/refresh", nil), http.StatusNotFound, "title_not_found")
 	expectError(t, admin.do(t, http.MethodPost, "/api/admin/catalog/nonsense/refresh", nil), http.StatusNotFound, "title_not_found")
-	expectError(t, user.do(t, http.MethodPost, "/api/admin/catalog/"+movie.PublicID+"/refresh", nil), http.StatusForbidden, "forbidden")
+	expectError(t, account.do(t, http.MethodPost, "/api/admin/catalog/"+movie.PublicID+"/refresh", nil), http.StatusForbidden, "forbidden")
 	expectError(t, env.newClient().do(t, http.MethodPost, "/api/admin/catalog/"+movie.PublicID+"/refresh", nil), http.StatusUnauthorized, "unauthenticated")
 }
 
@@ -139,8 +139,8 @@ func TestARefreshNowNeedsTMDB(t *testing.T) {
 }
 
 func TestRefreshStatusAndRun(t *testing.T) {
-	env, admin, user := movieEnv(t)
-	preview(t, user, "157336", "en") // imported now: due in a month
+	env, admin, account := movieEnv(t)
+	preview(t, account, "157336", "en") // imported now: due in a month
 	oldTitle(t, env, store.TitleTypeMovie, 129)
 	oldTitle(t, env, store.TitleTypeMovie, 1)
 
@@ -182,7 +182,7 @@ func TestRefreshStatusAndRun(t *testing.T) {
 	}
 
 	for _, c := range []struct{ method, path string }{{http.MethodGet, "/api/admin/refresh"}, {http.MethodPost, "/api/admin/refresh/run"}} {
-		expectError(t, user.do(t, c.method, c.path, nil), http.StatusForbidden, "forbidden")
+		expectError(t, account.do(t, c.method, c.path, nil), http.StatusForbidden, "forbidden")
 		expectError(t, env.newClient().do(t, c.method, c.path, nil), http.StatusUnauthorized, "unauthenticated")
 	}
 }

@@ -3,7 +3,7 @@ package io.github.selfhostery.framepage.ui
 import io.github.selfhostery.framepage.data.api.SuggestionRow
 import io.github.selfhostery.framepage.data.api.SuggestionsPage
 import io.github.selfhostery.framepage.data.api.TitleRef
-import io.github.selfhostery.framepage.data.api.User
+import io.github.selfhostery.framepage.data.api.Account
 import io.github.selfhostery.framepage.testing.FakeFramepage
 import io.github.selfhostery.framepage.testing.FakeFramepage.FakeSuggestion
 import io.github.selfhostery.framepage.testing.FakeFramepage.Title
@@ -47,7 +47,7 @@ class SyncUnitTest {
         val anna = fake.addAccount("anna@example.com")
         runBlocking {
             c.session.setServer(fake.url)
-            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, anna.name, anna.role), anna.email)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), Account(anna.id, anna.email, anna.name, anna.role), anna.email)
         }
     }
 
@@ -99,7 +99,7 @@ class SyncUnitTest {
         fake.plexLinked = true
         runBlocking {
             c.session.setServer(fake.url)
-            c.session.signedIn(fake.url, fake.sessionFor(anna), User(anna.id, anna.email, anna.name, anna.role, listOf("movie")), anna.email)
+            c.session.signedIn(fake.url, fake.sessionFor(anna), Account(anna.id, anna.email, anna.name, anna.role, listOf("movie")), anna.email)
         }
         val vm = SyncViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges, c.bell)
         awaitUntil { vm.state.value.servers.isNotEmpty() }

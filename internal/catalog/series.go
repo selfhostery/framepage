@@ -55,13 +55,13 @@ type SeasonView struct {
 // catalog lacks is imported from TMDB first (the id encodes the TMDB id), the
 // only time this waits on TMDB. A malformed id, or one of another kind, is
 // ErrNotFound.
-func (s *Service) Series(ctx context.Context, userID int64, publicID string) (SeriesPreview, error) {
+func (s *Service) Series(ctx context.Context, accountID int64, publicID string) (SeriesPreview, error) {
 	t, err := s.seriesOrImport(ctx, publicID)
 	if err != nil {
 		return SeriesPreview{}, err
 	}
 	ts := []store.Title{t}
-	if err := s.Store.ApplyPosterChoices(ctx, userID, ts); err != nil {
+	if err := s.Store.ApplyPosterChoices(ctx, accountID, ts); err != nil {
 		return SeriesPreview{}, err
 	}
 	p := SeriesPreview{Title: ts[0]}
@@ -77,17 +77,17 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 	if p.Videos, err = s.Store.VideosOf(ctx, t.ID); err != nil {
 		return SeriesPreview{}, err
 	}
-	w, err := s.SeriesProgress(ctx, userID, t.ID)
+	w, err := s.SeriesProgress(ctx, accountID, t.ID)
 	if err != nil {
 		return SeriesPreview{}, err
 	}
-	if p.OnServers, err = s.onServers(ctx, userID, t); err != nil {
+	if p.OnServers, err = s.onServers(ctx, accountID, t); err != nil {
 		return SeriesPreview{}, err
 	}
-	if p.Server, err = s.Store.TitleServerInfo(ctx, userID, store.TitleTypeSeries, t.TMDBID); err != nil {
+	if p.Server, err = s.Store.TitleServerInfo(ctx, accountID, store.TitleTypeSeries, t.TMDBID); err != nil {
 		return SeriesPreview{}, err
 	}
-	if p.Suggestions, err = s.TitleSuggestions(ctx, userID, t.ID); err != nil {
+	if p.Suggestions, err = s.TitleSuggestions(ctx, accountID, t.ID); err != nil {
 		return SeriesPreview{}, err
 	}
 	p.Entry, p.Progress = w.Entry, w.Progress
@@ -98,7 +98,7 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 	if err != nil {
 		return SeriesPreview{}, err
 	}
-	watched, err := s.Store.WatchedOf(ctx, userID, []int64{t.ID})
+	watched, err := s.Store.WatchedOf(ctx, accountID, []int64{t.ID})
 	if err != nil {
 		return SeriesPreview{}, err
 	}
@@ -114,7 +114,7 @@ func (s *Service) Series(ctx context.Context, userID int64, publicID string) (Se
 // Season returns one season of a series with its episodes. Like Series, it
 // imports a series the catalog lacks (a season's address can be the first
 // one opened). ErrNotFound when the series has no such season.
-func (s *Service) Season(ctx context.Context, userID int64, publicID string, number int) (SeasonView, error) {
+func (s *Service) Season(ctx context.Context, accountID int64, publicID string, number int) (SeasonView, error) {
 	t, err := s.seriesOrImport(ctx, publicID)
 	if err != nil {
 		return SeasonView{}, err
@@ -131,11 +131,11 @@ func (s *Service) Season(ctx context.Context, userID int64, publicID string, num
 	if err != nil {
 		return SeasonView{}, err
 	}
-	w, err := s.Store.WatchedOf(ctx, userID, []int64{t.ID})
+	w, err := s.Store.WatchedOf(ctx, accountID, []int64{t.ID})
 	if err != nil {
 		return SeasonView{}, err
 	}
-	progress, err := s.Store.EpisodeServerProgress(ctx, userID, t.TMDBID, number)
+	progress, err := s.Store.EpisodeServerProgress(ctx, accountID, t.TMDBID, number)
 	if err != nil {
 		return SeasonView{}, err
 	}

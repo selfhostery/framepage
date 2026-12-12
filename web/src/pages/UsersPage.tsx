@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAdminUsers, useBlockUser, useDeleteUser, type AdminUser } from '../api/admin-users'
-import { shownName, type User } from '../api/auth'
+import { useAdminAccounts, useBlockAccount, useDeleteAccount, type AdminAccount } from '../api/admin-accounts'
+import { shownName, type Account } from '../api/auth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ResetLinkDialog } from '../components/ResetLinkDialog'
 import { Button } from '../components/ui/Button'
@@ -11,24 +11,24 @@ import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
 
 /** Administrator only: every account, with a password reset link and deleting an account. At /users. */
-export function UsersPage({ me }: { me: User }) {
+export function UsersPage({ me }: { me: Account }) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
   const [q, setQ] = useState('')
   const query = useDebounced(q.trim(), 250)
-  const users = useAdminUsers(query)
-  const remove = useDeleteUser()
-  const block = useBlockUser()
-  const [resetFor, setResetFor] = useState<AdminUser | null>(null)
-  const [deleting, setDeleting] = useState<AdminUser | null>(null)
-  const [blocking, setBlocking] = useState<AdminUser | null>(null)
+  const accounts = useAdminAccounts(query)
+  const remove = useDeleteAccount()
+  const block = useBlockAccount()
+  const [resetFor, setResetFor] = useState<AdminAccount | null>(null)
+  const [deleting, setDeleting] = useState<AdminAccount | null>(null)
+  const [blocking, setBlocking] = useState<AdminAccount | null>(null)
   // One block, unblock or delete at a time: a second call on the same hook would drop the first one's toast or error.
   const busy = block.isPending || remove.isPending
-  const items = users.data?.pages.flatMap((p) => p.users) ?? []
-  const total = users.data?.pages[0]?.total
+  const items = accounts.data?.pages.flatMap((p) => p.accounts) ?? []
+  const total = accounts.data?.pages[0]?.total
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
 
-  const meta = (u: AdminUser) =>
+  const meta = (u: AdminAccount) =>
     [
       t('users.joined', { date: date.format(new Date(u.createdAt)) }),
       u.lastSignInAt ? t('users.lastSignIn', { date: date.format(new Date(u.lastSignInAt)) }) : t('users.neverSignedIn'),
@@ -58,16 +58,16 @@ export function UsersPage({ me }: { me: User }) {
 
       <FormError>{remove.error ? errorMessage(t, remove.error) : block.error ? errorMessage(t, block.error) : null}</FormError>
 
-      {users.isError && !users.data ? (
+      {accounts.isError && !accounts.data ? (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm font-semibold text-status-drop">
-            {errorMessage(t, users.error)}
+            {errorMessage(t, accounts.error)}
           </p>
-          <Button variant="ghost" className="px-3 py-1.5" onClick={() => void users.refetch()}>
+          <Button variant="ghost" className="px-3 py-1.5" onClick={() => void accounts.refetch()}>
             {t('splash.retry')}
           </Button>
         </div>
-      ) : users.isPending ? (
+      ) : accounts.isPending ? (
         <p className="text-muted">{t('common.loading')}</p>
       ) : items.length === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{t('users.nobody')}</p>
@@ -133,13 +133,13 @@ export function UsersPage({ me }: { me: User }) {
         </ul>
       )}
 
-      {users.hasNextPage && (
-        <Button variant="ghost" className="self-center px-4 py-2" disabled={users.isFetchingNextPage} onClick={() => void users.fetchNextPage()}>
-          {users.isFetchingNextPage ? t('common.loading') : t('catalog.more')}
+      {accounts.hasNextPage && (
+        <Button variant="ghost" className="self-center px-4 py-2" disabled={accounts.isFetchingNextPage} onClick={() => void accounts.fetchNextPage()}>
+          {accounts.isFetchingNextPage ? t('common.loading') : t('catalog.more')}
         </Button>
       )}
 
-      {resetFor && <ResetLinkDialog user={resetFor} onClose={() => setResetFor(null)} />}
+      {resetFor && <ResetLinkDialog account={resetFor} onClose={() => setResetFor(null)} />}
       {blocking && (
         <ConfirmDialog
           title={t('users.blockTitle', { name: shownName(blocking) })}

@@ -149,17 +149,17 @@ fun MainShell() {
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
     // One per account, so the menu never shows the counts of the account signed in before.
-    val vm = viewModel(key = "shell-${session.server}-${session.user?.id}") {
+    val vm = viewModel(key = "shell-${session.server}-${session.account?.id}") {
         ShellViewModel(container.api, container.network, container.prefs, container.session)
     }
     // The account may have changed on the website (the tracked types): asked again whenever the app comes back.
     LifecycleResumeEffect(vm) {
-        vm.refreshUser()
+        vm.refreshAccount()
         // The bell's count too: suggestions may have come while the app was away.
         container.bell.refresh()
         onPauseOrDispose {}
     }
-    val user = session.user
+    val account = session.account
     val counts by vm.counts.collectAsStateWithLifecycle()
     val section by vm.section.collectAsStateWithLifecycle()
     val nav = rememberNavController()
@@ -223,9 +223,9 @@ fun MainShell() {
                 MenuDrawer(
                     server = session.server?.let(ServerAddress::display).orEmpty(),
                     counts = counts,
-                    section = shownSection(section, user),
-                    movies = user?.tracks("movie") != false,
-                    series = user?.tracks("series") != false,
+                    section = shownSection(section, account),
+                    movies = account?.tracks("movie") != false,
+                    series = account?.tracks("series") != false,
                     settingsOpen = destination?.hasRoute<SettingsRoute>() == true,
                     libraryOpen = destination?.hasRoute<LibraryRoute>() == true,
                     onSection = { s ->

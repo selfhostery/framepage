@@ -19,8 +19,8 @@ import (
 // account is still usable (its user wasn't blocked, it wasn't disconnected,
 // while the server was read). Its arguments: server id, account id, sealed
 // token.
-const pollWriteOK = `server_id = ? AND account_id = ? AND token_sealed = ?
-	AND account_id IN (SELECT a.id FROM media_server_accounts a JOIN users u ON u.id = a.user_id WHERE ` + mediaServerAccountUsable + `)`
+const pollWriteOK = `server_id = ? AND media_server_account_id = ? AND token_sealed = ?
+	AND media_server_account_id IN (SELECT a.id FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id WHERE ` + mediaServerAccountUsable + `)`
 
 // playSlack is how far apart the time of a play in the server's history
 // and the account's lastViewedAt may be and still be the same play.
@@ -28,10 +28,10 @@ const playSlack = time.Minute
 
 // MediaPollTarget is one account on one server, as the poll reads it.
 type MediaPollTarget struct {
-	AccountID, UserID, ServerID int64
-	MachineID, ServerName       string
-	Connection                  string
-	TokenSealed                 string // the server's token for the account, sealed
+	MediaServerAccountID, AccountID, ServerID int64
+	MachineID, ServerName                     string
+	Connection                                string
+	TokenSealed                               string // the server's token for the account, sealed
 	// Owner: the account owns the server, so it reads the server's history
 	// of every account.
 	Owner bool
@@ -56,19 +56,19 @@ var pollCursors = []string{CursorMovieViewed, CursorEpisodeViewed, CursorMovieRa
 
 // MediaPollTargets lists the servers the account can read now (they
 // answered it with its token) that were not polled since polledBefore.
-func (s *Store) MediaPollTargets(ctx context.Context, accountID int64, polledBefore time.Time) ([]MediaPollTarget, error) {
+func (s *Store) MediaPollTargets(ctx context.Context, mediaServerAccountID int64, polledBefore time.Time) ([]MediaPollTarget, error) {
 	cols := ""
 	for _, c := range pollCursors {
 		cols += ", COALESCE(x." + c + ", '')"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.user_id, sv.id, sv.machine_id, sv.name, x.connection, x.token_sealed, sv.owner_account_id IS a.id, COALESCE(x.full_checked_at, '')`+cols+`
+		SELECT a.id, a.account_id, sv.id, sv.machine_id, sv.name, x.connection, x.token_sealed, sv.owner_media_server_account_id IS a.id, COALESCE(x.full_checked_at, '')`+cols+`
 		FROM media_server_access x
 		JOIN media_servers sv ON sv.id = x.server_id
-		JOIN media_server_accounts a ON a.id = x.account_id JOIN users u ON u.id = a.user_id
-		WHERE x.account_id = ? AND x.error IS NULL AND x.connection IS NOT NULL AND x.token_sealed IS NOT NULL
+		JOIN media_server_accounts a ON a.id = x.media_server_account_id JOIN accounts u ON u.id = a.account_id
+		WHERE x.media_server_account_id = ? AND x.error IS NULL AND x.connection IS NOT NULL AND x.token_sealed IS NOT NULL
 			AND (x.polled_at IS NULL OR x.polled_at < ?) AND `+mediaServerAccountUsable+`
-		ORDER BY sv.id`, accountID, formatTime(polledBefore))
+		ORDER BY sv.id`, mediaServerAccountID, formatTime(polledBefore))
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (s *Store) MediaPollTargets(ctx context.Context, accountID int64, polledBef
 		t := MediaPollTarget{Cursors: MediaPollCursors{}}
 		cursors := make([]string, len(pollCursors))
 		var full string
-		dst := []any{&t.AccountID, &t.UserID, &t.ServerID, &t.MachineID, &t.ServerName, &t.Connection, &t.TokenSealed, &t.Owner, &full}
+		dst := []any{&t.MediaServerAccountID, &t.AccountID, &t.ServerID, &t.MachineID, &t.ServerName, &t.Connection, &t.TokenSealed, &t.Owner, &full}
 		for i := range cursors {
 			dst = append(dst, &cursors[i])
 		}
@@ -112,7 +112,7 @@ type MediaPollCursors map[string]time.Time
 // MediaPolled records how far a poll of the account on the server got (see
 // pollWriteOK): the cursors move on, and when at is not zero the poll ended
 // and the access is marked polled at at.
-func (s *Store) MediaPolled(ctx context.Context, serverID, accountID int64, tokenSealed string, c MediaPollCursors, at time.Time) error {
+func (s *Store) MediaPolled(ctx context.Context, serverID, mediaServerAccountID int64, tokenSealed string, c MediaPollCursors, at time.Time) error {
 	opt := func(t time.Time) any {
 		if t.IsZero() {
 			return nil
@@ -127,7 +127,7 @@ func (s *Store) MediaPolled(ctx context.Context, serverID, accountID int64, toke
 		set += ", " + name + " = COALESCE(max(" + name + ", ?), " + name + ", ?)"
 		args = append(args, opt(c[name]), opt(c[name]))
 	}
-	args = append(args, serverID, accountID, tokenSealed)
+	args = append(args, serverID, mediaServerAccountID, tokenSealed)
 	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET `+set+` WHERE `+pollWriteOK, args...)
 	return err
 }
@@ -136,18 +136,18 @@ func (s *Store) MediaPolled(ctx context.Context, serverID, accountID int64, toke
 // server (see pollWriteOK).
 func (s *Store) MediaFullChecked(ctx context.Context, t MediaPollTarget, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media_server_access SET full_checked_at = ? WHERE `+pollWriteOK,
-		formatTime(at), t.ServerID, t.AccountID, t.TokenSealed)
+		formatTime(at), t.ServerID, t.MediaServerAccountID, t.TokenSealed)
 	return err
 }
 
 // MediaWatchedKeys lists the keys of the movies and episodes whose stored
 // state of the account counts a play or has a last view: the daily check
 // reads again those the server no longer lists as viewed (marked unwatched).
-func (s *Store) MediaWatchedKeys(ctx context.Context, serverID, accountID int64) ([]string, error) {
+func (s *Store) MediaWatchedKeys(ctx context.Context, serverID, mediaServerAccountID int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.external_key FROM media_server_item_states st JOIN media_server_items i ON i.id = st.item_id
-		WHERE st.account_id = ? AND i.server_id = ? AND i.type <> 'show' AND (st.view_count > 0 OR st.last_viewed_at IS NOT NULL)
-		ORDER BY i.id`, accountID, serverID)
+		WHERE st.media_server_account_id = ? AND i.server_id = ? AND i.type <> 'show' AND (st.view_count > 0 OR st.last_viewed_at IS NOT NULL)
+		ORDER BY i.id`, mediaServerAccountID, serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +245,7 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 	defer tx.Rollback()
 	// Write first, so the write lock is taken at once.
 	res, err := tx.ExecContext(ctx, `UPDATE media_server_access SET polled_at = polled_at WHERE `+pollWriteOK,
-		t.ServerID, t.AccountID, t.TokenSealed)
+		t.ServerID, t.MediaServerAccountID, t.TokenSealed)
 	if err != nil {
 		return nil, err
 	}
@@ -266,8 +266,8 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 		var oldOffset int64
 		var oldViewed, oldRatedAt sql.NullString
 		var oldRating sql.NullFloat64
-		err = tx.QueryRowContext(ctx, `SELECT view_count, last_viewed_at, view_offset, rating, rated_at FROM media_server_item_states WHERE account_id = ? AND item_id = ?`,
-			t.AccountID, ref.id).Scan(&oldCount, &oldViewed, &oldOffset, &oldRating, &oldRatedAt)
+		err = tx.QueryRowContext(ctx, `SELECT view_count, last_viewed_at, view_offset, rating, rated_at FROM media_server_item_states WHERE media_server_account_id = ? AND item_id = ?`,
+			t.MediaServerAccountID, ref.id).Scan(&oldCount, &oldViewed, &oldOffset, &oldRating, &oldRatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -284,16 +284,16 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO media_server_item_states (account_id, item_id, view_count, last_viewed_at, view_offset, duration, rating, rated_at, checked_at,
+			INSERT INTO media_server_item_states (media_server_account_id, item_id, view_count, last_viewed_at, view_offset, duration, rating, rated_at, checked_at,
 				library_event_at, rating_event_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (account_id, item_id) DO UPDATE SET view_count = excluded.view_count,
+			ON CONFLICT (media_server_account_id, item_id) DO UPDATE SET view_count = excluded.view_count,
 				last_viewed_at = excluded.last_viewed_at, view_offset = excluded.view_offset,
 				duration = COALESCE(excluded.duration, media_server_item_states.duration), rating = excluded.rating,
 				rated_at = excluded.rated_at, checked_at = excluded.checked_at,
 				library_event_at = COALESCE(max(media_server_item_states.library_event_at, excluded.library_event_at), media_server_item_states.library_event_at, excluded.library_event_at),
 				rating_event_at = COALESCE(max(media_server_item_states.rating_event_at, excluded.rating_event_at), media_server_item_states.rating_event_at, excluded.rating_event_at)`,
-			t.AccountID, ref.id, st.ViewCount, optTime(st.LastViewedAt), max(st.ViewOffset.Milliseconds(), 0), duration,
+			t.MediaServerAccountID, ref.id, st.ViewCount, optTime(st.LastViewedAt), max(st.ViewOffset.Milliseconds(), 0), duration,
 			rating, ratedAt, formatTime(now), optTime(libraryEvent), optTime(ratingEvent)); err != nil {
 			return nil, fmt.Errorf("media server item state: %w", err)
 		}
@@ -370,36 +370,36 @@ func addCountedPlays(ctx context.Context, tx *sql.Tx, t MediaPollTarget, ref med
 	}
 	var fromHistory int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM watch_events
-		WHERE user_id = ? AND server_machine_id = ? AND item_key = ? AND external_key LIKE 'h:%'
+		WHERE account_id = ? AND server_machine_id = ? AND item_key = ? AND external_key LIKE 'h:%'
 			AND watched_at > ? AND watched_at <= ?`,
-		t.UserID, t.MachineID, st.Key, from, formatTime(at.Add(playSlack))).Scan(&fromHistory); err != nil {
+		t.AccountID, t.MachineID, st.Key, from, formatTime(at.Add(playSlack))).Scan(&fromHistory); err != nil {
 		return err
 	}
 	for n := oldCount + fromHistory + 1; n <= st.ViewCount; n++ {
 		var known int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM watch_events
-			WHERE user_id = ? AND server_machine_id = ? AND item_key = ? AND play_number = ?`,
-			t.UserID, t.MachineID, st.Key, n).Scan(&known); err != nil {
+			WHERE account_id = ? AND server_machine_id = ? AND item_key = ? AND play_number = ?`,
+			t.AccountID, t.MachineID, st.Key, n).Scan(&known); err != nil {
 			return err
 		}
 		if known > 0 {
 			continue
 		}
 		key := "rk:" + st.Key + ":" + strconv.Itoa(n)
-		if err := insertWatchEvent(ctx, tx, t.UserID, t, ref, st.Key, at, sql.NullInt64{Int64: int64(n), Valid: true}, key); err != nil {
+		if err := insertWatchEvent(ctx, tx, t.AccountID, t, ref, st.Key, at, sql.NullInt64{Int64: int64(n), Valid: true}, key); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func insertWatchEvent(ctx context.Context, tx *sql.Tx, userID int64, t MediaPollTarget, ref mediaServerItemRef, itemKey string, at time.Time, playNumber sql.NullInt64, key string) error {
+func insertWatchEvent(ctx context.Context, tx *sql.Tx, accountID int64, t MediaPollTarget, ref mediaServerItemRef, itemKey string, at time.Time, playNumber sql.NullInt64, key string) error {
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO watch_events (user_id, title_type, tmdb_id, episode_tmdb_id, season, number, watched_at, source,
+		INSERT INTO watch_events (account_id, title_type, tmdb_id, episode_tmdb_id, season, number, watched_at, source,
 			server_id, server_machine_id, server_name, item_key, play_number, external_key)
 		VALUES (?, ?, NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, 'plex', ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, server_machine_id, external_key) DO NOTHING`,
-		userID, ref.titleType, ref.tmdb, ref.episode, ref.season, ref.number, formatTime(at),
+		ON CONFLICT (account_id, server_machine_id, external_key) DO NOTHING`,
+		accountID, ref.titleType, ref.tmdb, ref.episode, ref.season, ref.number, formatTime(at),
 		t.ServerID, t.MachineID, t.ServerName, itemKey, playNumber, key)
 	if err != nil {
 		return fmt.Errorf("watch event: %w", err)
@@ -416,10 +416,10 @@ func optTime(t time.Time) any {
 
 // MediaPlaySeen is one row of a server's watch history.
 type MediaPlaySeen struct {
-	ID        string // the server's id of the row
-	ItemKey   string // "" when the item was deleted since
-	ViewedAt  time.Time
-	AccountID string // the server's id of the account: "1" is the owner, others plex.tv ids
+	ID              string // the server's id of the row
+	ItemKey         string // "" when the item was deleted since
+	ViewedAt        time.Time
+	ServerAccountID string // the server's id of the account: "1" is the owner, others plex.tv ids
 }
 
 // SaveMediaPlays stores one batch of a server's history, read with the
@@ -442,34 +442,34 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE media_server_access SET polled_at = polled_at WHERE `+pollWriteOK,
-		t.ServerID, t.AccountID, t.TokenSealed)
+		t.ServerID, t.MediaServerAccountID, t.TokenSealed)
 	if err != nil {
 		return nil, err
 	}
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return nil, err
 	}
-	users := map[string]int64{}
-	userOf := func(account string) (int64, error) {
-		if id, ok := users[account]; ok {
+	accounts := map[string]int64{}
+	accountOf := func(account string) (int64, error) {
+		if id, ok := accounts[account]; ok {
 			return id, nil
 		}
 		var id int64
 		var err error
 		if account == "1" {
-			id = t.UserID
+			id = t.AccountID
 		} else {
 			// Another account on the owner's server: a usable link of a
 			// Framepage user that can open this server.
 			err = tx.QueryRowContext(ctx, `
-				SELECT a.user_id FROM media_server_accounts a JOIN users u ON u.id = a.user_id
-				JOIN media_server_access x ON x.account_id = a.id AND x.server_id = ? AND x.error IS NULL
+				SELECT a.account_id FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
+				JOIN media_server_access x ON x.media_server_account_id = a.id AND x.server_id = ? AND x.error IS NULL
 				WHERE a.kind = 'plex' AND a.external_id = ? AND `+mediaServerAccountUsable, t.ServerID, account).Scan(&id)
 			if errors.Is(err, sql.ErrNoRows) {
 				err = nil
 			}
 		}
-		users[account] = id
+		accounts[account] = id
 		return id, err
 	}
 	var unknown []string
@@ -478,11 +478,11 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 		if p.ItemKey == "" || p.ViewedAt.IsZero() {
 			continue
 		}
-		userID, err := userOf(p.AccountID)
+		accountID, err := accountOf(p.ServerAccountID)
 		if err != nil {
 			return nil, err
 		}
-		if userID == 0 {
+		if accountID == 0 {
 			continue
 		}
 		ref, ok, err := itemRef(ctx, tx, t.ServerID, p.ItemKey)
@@ -501,17 +501,17 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 		}
 		key := "h:" + p.ID
 		var known int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM watch_events WHERE user_id = ? AND server_machine_id = ? AND external_key = ?`,
-			userID, t.MachineID, key).Scan(&known); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM watch_events WHERE account_id = ? AND server_machine_id = ? AND external_key = ?`,
+			accountID, t.MachineID, key).Scan(&known); err != nil {
 			return nil, err
 		}
 		if known > 0 {
 			continue
 		}
 		res, err := tx.ExecContext(ctx, `UPDATE watch_events SET external_key = ?, watched_at = ?
-			WHERE id = (SELECT id FROM watch_events WHERE user_id = ? AND server_machine_id = ? AND item_key = ?
+			WHERE id = (SELECT id FROM watch_events WHERE account_id = ? AND server_machine_id = ? AND item_key = ?
 				AND external_key LIKE 'rk:%' AND watched_at >= ? ORDER BY watched_at, id LIMIT 1)`,
-			key, formatTime(p.ViewedAt), userID, t.MachineID, p.ItemKey, formatTime(p.ViewedAt.Add(-playSlack)))
+			key, formatTime(p.ViewedAt), accountID, t.MachineID, p.ItemKey, formatTime(p.ViewedAt.Add(-playSlack)))
 		if err != nil {
 			return nil, err
 		}
@@ -520,7 +520,7 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 		} else if n > 0 {
 			continue
 		}
-		if err := insertWatchEvent(ctx, tx, userID, t, ref, p.ItemKey, p.ViewedAt, sql.NullInt64{}, key); err != nil {
+		if err := insertWatchEvent(ctx, tx, accountID, t, ref, p.ItemKey, p.ViewedAt, sql.NullInt64{}, key); err != nil {
 			return nil, err
 		}
 	}
@@ -530,11 +530,11 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 // MediaStateKeysToCheck lists the keys of the items whose stored state of
 // the account still has a rating or a progress: the hourly check reads them
 // again, since the poll can't see a removed rating or an unmarked play.
-func (s *Store) MediaStateKeysToCheck(ctx context.Context, serverID, accountID int64) ([]string, error) {
+func (s *Store) MediaStateKeysToCheck(ctx context.Context, serverID, mediaServerAccountID int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.external_key FROM media_server_item_states st JOIN media_server_items i ON i.id = st.item_id
-		WHERE st.account_id = ? AND i.server_id = ? AND (st.rating IS NOT NULL OR st.view_offset > 0)
-		ORDER BY i.id`, accountID, serverID)
+		WHERE st.media_server_account_id = ? AND i.server_id = ? AND (st.rating IS NOT NULL OR st.view_offset > 0)
+		ORDER BY i.id`, mediaServerAccountID, serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -556,18 +556,18 @@ func (s *Store) ClearMediaStates(ctx context.Context, t MediaPollTarget, keys []
 	if len(keys) == 0 {
 		return nil
 	}
-	args := []any{formatTime(now), t.AccountID, t.ServerID}
+	args := []any{formatTime(now), t.MediaServerAccountID, t.ServerID}
 	for _, k := range keys {
 		args = append(args, k)
 	}
-	args = append(args, t.ServerID, t.AccountID, t.TokenSealed)
+	args = append(args, t.ServerID, t.MediaServerAccountID, t.TokenSealed)
 	// A rating that is gone is an event for the suggestions (its time is
 	// now); a progress that is gone is not.
 	args = append([]any{formatTime(now)}, args...)
 	_, err := s.db.ExecContext(ctx, `UPDATE media_server_item_states SET
 			rating_event_at = CASE WHEN rating IS NOT NULL AND (SELECT type FROM media_server_items WHERE id = media_server_item_states.item_id) <> 'episode' THEN ? ELSE rating_event_at END,
 			rating = NULL, rated_at = NULL, view_offset = 0, checked_at = ?
-		WHERE account_id = ? AND item_id IN (SELECT id FROM media_server_items WHERE server_id = ? AND external_key IN (`+placeholders(len(keys))+`))
+		WHERE media_server_account_id = ? AND item_id IN (SELECT id FROM media_server_items WHERE server_id = ? AND external_key IN (`+placeholders(len(keys))+`))
 			AND EXISTS (SELECT 1 FROM media_server_access WHERE `+pollWriteOK+`)`, args...)
 	return err
 }
@@ -634,22 +634,22 @@ const matchedItem = `i.match IN ('ids', 'found', 'search')`
 // server that refused the token, an account plex.tv refused) is not shown;
 // the plays stay.
 const stateReadable = mediaServerAccountUsable + ` AND EXISTS (SELECT 1 FROM media_library_access la
-		JOIN media_server_access x ON x.server_id = la.server_id AND x.account_id = la.account_id
-		WHERE la.server_id = i.server_id AND la.library_key = i.library_key AND la.account_id = st.account_id AND x.error IS NULL)`
+		JOIN media_server_access x ON x.server_id = la.server_id AND x.media_server_account_id = la.media_server_account_id
+		WHERE la.server_id = i.server_id AND la.library_key = i.library_key AND la.media_server_account_id = st.media_server_account_id AND x.error IS NULL)`
 
 // shownServerRating is the user's rating of a title on their media servers
 // that is shown: the one rated last over all their accounts and servers; nil
 // when none. It answers the server's id too.
-func (s *Store) shownServerRating(ctx context.Context, userID int64, titleType string, tmdbID int) (*ServerRating, int64, error) {
+func (s *Store) shownServerRating(ctx context.Context, accountID int64, titleType string, tmdbID int) (*ServerRating, int64, error) {
 	var r ServerRating
 	var server int64
 	var ratedAt sql.NullString
 	err := s.db.QueryRowContext(ctx, `
 		SELECT st.rating, st.rated_at, sv.name, sv.id FROM media_server_item_states st
-		JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 		JOIN media_server_items i ON i.id = st.item_id JOIN media_servers sv ON sv.id = i.server_id
-		WHERE a.user_id = ? AND i.type = ? AND i.tmdb_id = ? AND `+matchedItem+` AND st.rating IS NOT NULL AND `+stateReadable+`
-		ORDER BY st.rated_at IS NULL, st.rated_at DESC, st.item_id LIMIT 1`, userID, mediaServerItemType(titleType), tmdbID).
+		WHERE a.account_id = ? AND i.type = ? AND i.tmdb_id = ? AND `+matchedItem+` AND st.rating IS NOT NULL AND `+stateReadable+`
+		ORDER BY st.rated_at IS NULL, st.rated_at DESC, st.item_id LIMIT 1`, accountID, mediaServerItemType(titleType), tmdbID).
 		Scan(&r.Value, &ratedAt, &r.Server, &server)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, nil
@@ -669,10 +669,10 @@ func (s *Store) shownServerRating(ctx context.Context, userID int64, titleType s
 // id) on their media servers, from the local database only. The rating
 // shown is the one rated last over all the user's accounts and servers; the
 // progress is the newest play in progress (for a series, of an episode).
-func (s *Store) TitleServerInfo(ctx context.Context, userID int64, titleType string, tmdbID int) (TitleServerInfo, error) {
+func (s *Store) TitleServerInfo(ctx context.Context, accountID int64, titleType string, tmdbID int) (TitleServerInfo, error) {
 	var out TitleServerInfo
 	var err error
-	if out.Rating, _, err = s.shownServerRating(ctx, userID, titleType, tmdbID); err != nil {
+	if out.Rating, _, err = s.shownServerRating(ctx, accountID, titleType, tmdbID); err != nil {
 		return out, err
 	}
 
@@ -688,11 +688,11 @@ func (s *Store) TitleServerInfo(ctx context.Context, userID int64, titleType str
 	var count int
 	err = s.db.QueryRowContext(ctx, `
 		SELECT st.view_offset, st.duration, st.last_viewed_at, sv.name, i.season, i.number, st.view_count
-		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.account_id JOIN users u ON u.id = a.user_id
+		FROM media_server_item_states st JOIN media_server_accounts a ON a.id = st.media_server_account_id JOIN accounts u ON u.id = a.account_id
 		JOIN (SELECT i.* FROM `+progressFrom+`) i ON i.id = st.item_id
 		JOIN media_servers sv ON sv.id = i.server_id
-		WHERE a.user_id = ? AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
-		ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id LIMIT 1`, tmdbID, userID).
+		WHERE a.account_id = ? AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
+		ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id LIMIT 1`, tmdbID, accountID).
 		Scan(&offset, &duration, &at, &p.Server, &season, &number, &count)
 	switch {
 	case err == nil:
@@ -712,8 +712,8 @@ func (s *Store) TitleServerInfo(ctx context.Context, userID int64, titleType str
 	// before the limit.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT watched_at, server_name, COALESCE(season, 0), COALESCE(number, 0), COUNT(*) OVER () FROM watch_events
-		WHERE user_id = ? AND title_type = ? AND tmdb_id = ?
-		ORDER BY watched_at DESC, id DESC LIMIT ?`, userID, titleType, tmdbID, maxPlaysShown)
+		WHERE account_id = ? AND title_type = ? AND tmdb_id = ?
+		ORDER BY watched_at DESC, id DESC LIMIT ?`, accountID, titleType, tmdbID, maxPlaysShown)
 	if err != nil {
 		return out, err
 	}
@@ -735,14 +735,14 @@ func (s *Store) TitleServerInfo(ctx context.Context, userID int64, titleType str
 // MovieServerProgress reads the user's plays of movies in progress on their
 // media servers, by the movie's TMDB id: the newest one of each, the same one
 // TitleServerInfo shows on the movie's page. From the local database only.
-func (s *Store) MovieServerProgress(ctx context.Context, userID int64) (map[int]ServerProgress, error) {
+func (s *Store) MovieServerProgress(ctx context.Context, accountID int64) (map[int]ServerProgress, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.tmdb_id, st.view_offset, st.duration, st.last_viewed_at, sv.name, st.view_count
-		FROM media_server_items i JOIN media_server_item_states st ON st.item_id = i.id JOIN media_server_accounts a ON a.id = st.account_id
-		JOIN users u ON u.id = a.user_id JOIN media_servers sv ON sv.id = i.server_id
+		FROM media_server_items i JOIN media_server_item_states st ON st.item_id = i.id JOIN media_server_accounts a ON a.id = st.media_server_account_id
+		JOIN accounts u ON u.id = a.account_id JOIN media_servers sv ON sv.id = i.server_id
 		WHERE i.type = 'movie' AND i.tmdb_id IS NOT NULL AND `+matchedItem+`
-			AND a.user_id = ? AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
-		ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id`, userID)
+			AND a.account_id = ? AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
+		ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -775,15 +775,15 @@ func (s *Store) MovieServerProgress(ctx context.Context, userID int64) (map[int]
 // EpisodeServerProgress reads the user's plays in progress of a season's
 // episodes on their media servers (the series by its TMDB id), by episode
 // number: the newest one of each.
-func (s *Store) EpisodeServerProgress(ctx context.Context, userID int64, seriesTMDBID, season int) (map[int]ServerProgress, error) {
+func (s *Store) EpisodeServerProgress(ctx context.Context, accountID int64, seriesTMDBID, season int) (map[int]ServerProgress, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.number, st.view_offset, st.duration, st.last_viewed_at, sv.name, st.view_count
 		FROM media_server_items sh JOIN media_server_items i ON i.show_item_id = sh.id
-		JOIN media_server_item_states st ON st.item_id = i.id JOIN media_server_accounts a ON a.id = st.account_id
-		JOIN users u ON u.id = a.user_id JOIN media_servers sv ON sv.id = i.server_id
+		JOIN media_server_item_states st ON st.item_id = i.id JOIN media_server_accounts a ON a.id = st.media_server_account_id
+		JOIN accounts u ON u.id = a.account_id JOIN media_servers sv ON sv.id = i.server_id
 		WHERE sh.type = 'show' AND sh.tmdb_id = ? AND sh.match IN ('ids', 'found', 'search') AND i.season = ?
-			AND a.user_id = ? AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
-		ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id`, seriesTMDBID, season, userID)
+			AND a.account_id = ? AND st.view_offset > 0 AND st.duration > 0 AND `+stateReadable+`
+		ORDER BY st.last_viewed_at IS NULL, st.last_viewed_at DESC, st.item_id`, seriesTMDBID, season, accountID)
 	if err != nil {
 		return nil, err
 	}

@@ -17,7 +17,7 @@ func TestLateCheckWithAnOldTokenChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	link := MediaLink{UserID: u.ID, Kind: "plex", ExternalID: "1", Name: "example", TokenSealed: "sealed-old", At: now}
+	link := MediaLink{AccountID: u.ID, Kind: "plex", ExternalID: "1", Name: "example", TokenSealed: "sealed-old", At: now}
 	id, err := s.SaveMediaLink(ctx, link)
 	if err != nil {
 		t.Fatal(err)

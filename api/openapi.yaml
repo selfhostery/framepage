@@ -55,7 +55,7 @@ tags:
     description: The signed-in user's own library.
   - name: tokens
     description: The user's personal access tokens, for assistants (MCP) and other apps.
-  - name: users
+  - name: admin-accounts
     description: The administrator's management of accounts.
   - name: media
     description: The user's media servers (Plex) — linking an account, its servers and libraries. Tokens never appear in an answer.
@@ -121,7 +121,7 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/Account" }
               example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: false }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -170,7 +170,7 @@ paths:
         is not hashed: it is counted and answered exactly like a wrong password.
 
         **A blocked account** (the administrator blocked it, `POST
-        /api/admin/users/{id}/block`) is told so only after the right password:
+        /api/admin/accounts/{id}/block`) is told so only after the right password:
         403 `account_blocked`, no session. A wrong password gets the usual 401
         `invalid_credentials`, so the answer never shows whether an account
         exists or is blocked. The right password counts as a successful sign-in
@@ -193,7 +193,7 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/Account" }
               example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
@@ -267,7 +267,7 @@ paths:
               example:
                 token: "<session key>"
                 expiresAt: "2026-02-01T10:00:00Z"
-                user: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: true }
+                account: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401":
           description: "Wrong e-mail or password (`invalid_credentials`)."
@@ -335,17 +335,17 @@ paths:
     get:
       tags: [accounts]
       operationId: getMe
-      summary: The signed-in user
+      summary: The signed-in user's account
       description: The role is read from the database on every request.
       security:
         - session: []
         - deviceSession: []
       responses:
         "200":
-          description: The signed-in user.
+          description: The signed-in user's account.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/Account" }
               example: { id: 1, email: admin@example.com, displayName: "", role: admin, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: true }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
@@ -360,7 +360,7 @@ paths:
         object is refused: send at least one field.
 
         `trackedTypes` replaces the whole set of the user's tracked types (see
-        `User.trackedTypes`) and answers "What do you want to track?"
+        `Account.trackedTypes`) and answers "What do you want to track?"
         (`trackedTypesChosen` becomes `true`, also when the set doesn't change).
         At least one type stays on: an empty list is refused. Turning a type off
         deletes nothing.
@@ -375,10 +375,10 @@ paths:
             example: { displayName: Anna, locale: en, theme: dark, trackedTypes: [movie] }
       responses:
         "200":
-          description: The updated user.
+          description: The updated account.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/Account" }
               example: { id: 2, email: anna@example.com, displayName: Anna, role: user, preferences: { locale: en, theme: dark }, trackedTypes: [movie], trackedTypesChosen: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -776,11 +776,11 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: plex_profile_not_found, message: "no such Plex Home profile in this sign-in" } }
         "409":
-          description: "The profile is already connected to another Framepage user (`plex_account_taken`; the sign-in is finished), or another request of this sign-in is asking plex.tv right now (`pin_busy`; try again)."
+          description: "The profile is already connected to another Framepage account (`plex_account_taken`; the sign-in is finished), or another request of this sign-in is asking plex.tv right now (`pin_busy`; try again)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: plex_account_taken, message: "this Plex profile is already connected to another user" } }
+              example: { error: { code: plex_account_taken, message: "this Plex profile is already connected to another account" } }
         "410": { $ref: "#/components/responses/PlexSignInExpired" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
@@ -1874,10 +1874,10 @@ paths:
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/admin/users:
+  /api/admin/accounts:
     get:
-      tags: [users]
-      operationId: getAdminUsers
+      tags: [admin-accounts]
+      operationId: getAdminAccounts
       summary: Every account on the server
       description: |
         Administrators only. Every account, the most recently created first, a
@@ -1909,16 +1909,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [total, users]
+                required: [total, accounts]
                 additionalProperties: false
                 properties:
                   total: { type: integer, minimum: 0 }
-                  users:
+                  accounts:
                     type: array
-                    items: { $ref: "#/components/schemas/AdminUser" }
+                    items: { $ref: "#/components/schemas/AdminAccount" }
               example:
                 total: 1
-                users:
+                accounts:
                   - { id: 2, email: anna@example.com, displayName: Anna, role: user, createdAt: "2026-12-01T10:00:00.000Z", lastSignInAt: "2026-12-04T19:30:00.000Z", titles: 42, blockedAt: null }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1930,12 +1930,12 @@ paths:
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { limit: invalid } } }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/admin/users/{id}:
+  /api/admin/accounts/{id}:
     parameters:
-      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/AccountId"
     delete:
-      tags: [users]
-      operationId: deleteUser
+      tags: [admin-accounts]
+      operationId: deleteAccount
       summary: Delete an account
       description: |
         Administrators only. Deletes the account and everything only it has:
@@ -1959,7 +1959,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: forbidden, message: administrators only } }
-        "404": { $ref: "#/components/responses/UserNotFound" }
+        "404": { $ref: "#/components/responses/AccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
           description: "The administrator's own account (`cannot_delete_self`) or the only administrator (`last_admin`)."
@@ -1969,12 +1969,12 @@ paths:
               example: { error: { code: cannot_delete_self, message: "you can't delete your own account" } }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/admin/users/{id}/block:
+  /api/admin/accounts/{id}/block:
     parameters:
-      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/AccountId"
     post:
-      tags: [users]
-      operationId: blockUser
+      tags: [admin-accounts]
+      operationId: blockAccount
       summary: Block an account
       description: |
         Administrators only. The account can't sign in until it is unblocked:
@@ -2000,16 +2000,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: cannot_block_admin, message: "administrators can't be blocked" } }
-        "404": { $ref: "#/components/responses/UserNotFound" }
+        "404": { $ref: "#/components/responses/AccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/admin/users/{id}/unblock:
+  /api/admin/accounts/{id}/unblock:
     parameters:
-      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/AccountId"
     post:
-      tags: [users]
-      operationId: unblockUser
+      tags: [admin-accounts]
+      operationId: unblockAccount
       summary: Unblock an account
       description: |
         Administrators only. The account can sign in again and its access
@@ -2027,15 +2027,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: forbidden, message: administrators only } }
-        "404": { $ref: "#/components/responses/UserNotFound" }
+        "404": { $ref: "#/components/responses/AccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/admin/users/{id}/password-reset:
+  /api/admin/accounts/{id}/password-reset:
     parameters:
-      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/AccountId"
     post:
-      tags: [users]
+      tags: [admin-accounts]
       operationId: createPasswordReset
       summary: Make a one-time link to reset a user's password
       description: |
@@ -2069,7 +2069,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: forbidden, message: administrators only } }
-        "404": { $ref: "#/components/responses/UserNotFound" }
+        "404": { $ref: "#/components/responses/AccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -3185,7 +3185,7 @@ paths:
           schema: { type: string, enum: [any, "yes", "no"] }
       responses:
         "200":
-          description: The library; empty for a new user.
+          description: The library; empty for a new account.
           content:
             application/json:
               schema:
@@ -3667,7 +3667,7 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/Account" }
               example: { id: 2, email: anna@example.com, displayName: "", role: user, preferences: { locale: null, theme: system }, trackedTypes: [movie, series], trackedTypesChosen: false }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403":
@@ -4992,11 +4992,11 @@ components:
         pageLoaded: { type: boolean, description: "Someone opened the person's page, so TMDB's details and filmography are stored." }
         addedAt: { type: string, format: date-time, description: When the person came into the catalog. }
 
-    AdminUser:
+    AdminAccount:
       type: object
       required: [id, email, displayName, role, createdAt, lastSignInAt, titles, blockedAt]
       additionalProperties: false
-      description: An account as the administrator's list of users shows it.
+      description: An account as the administrator's list of accounts shows it.
       properties:
         id: { type: integer, format: int64 }
         email: { type: string }
@@ -5071,7 +5071,7 @@ components:
 
     DeviceSession:
       type: object
-      required: [token, expiresAt, user]
+      required: [token, expiresAt, account]
       additionalProperties: false
       description: An app's new session. The key is shown only in this answer.
       properties:
@@ -5082,9 +5082,9 @@ components:
           type: string
           format: date-time
           description: When the session ends (30 days after the sign-in).
-        user: { $ref: "#/components/schemas/User" }
+        account: { $ref: "#/components/schemas/Account" }
 
-    User:
+    Account:
       type: object
       required: [id, email, displayName, role, preferences, trackedTypes, trackedTypesChosen]
       additionalProperties: false
@@ -5479,12 +5479,12 @@ components:
         body. When it is missing or anything else, the signed-in user's saved
         language (`preferences.locale`) is used, else `en`.
 
-    UserId:
+    AccountId:
       name: id
       in: path
       required: true
       schema: { type: integer, format: int64, minimum: 1 }
-      description: The account's id (`id` in the list of users).
+      description: The account's id (`id` in the list of accounts).
 
     MediaServerAccountId:
       name: id
@@ -5523,12 +5523,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: forbidden, message: administrators only } }
-    UserNotFound:
-      description: "No such account (`user_not_found`)."
+    AccountNotFound:
+      description: "No such account (`account_not_found`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { code: user_not_found, message: no such user } }
+          example: { error: { code: account_not_found, message: no such account } }
     ResetLinkInvalid:
       description: "The link is wrong, expired, replaced by a newer one or already used (`reset_link_invalid`)."
       content:
@@ -5558,11 +5558,11 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: plex_unavailable, message: "plex.tv is not reachable right now" } }
     PlexAccountTaken:
-      description: "This Plex account or Plex Home profile is already connected to another Framepage user (`plex_account_taken`). The sign-in is finished."
+      description: "This Plex account or Plex Home profile is already connected to another Framepage account (`plex_account_taken`). The sign-in is finished."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { code: plex_account_taken, message: "this Plex profile is already connected to another user" } }
+          example: { error: { code: plex_account_taken, message: "this Plex profile is already connected to another account" } }
     PlexSignInExpired:
       description: "The sign-in took too long (`pin_expired`; also when a profile wasn't picked within ten minutes); start a new one."
       content:

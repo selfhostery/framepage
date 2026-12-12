@@ -157,7 +157,7 @@ func intp(n int) *int { return &n }
 func TestMediaSyncMatchesEveryWay(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	connectPlex(t, anna)
 
 	// What Plex would say without its agent's ids: the two Total Recalls
@@ -258,7 +258,7 @@ func TestMediaSyncAgainUpdatesInPlace(t *testing.T) {
 	if resp := putTMDBKey(admin, t, tmdbfake.ValidAPIKey); resp.StatusCode != http.StatusOK {
 		t.Fatalf("key: %d", resp.StatusCode)
 	}
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	connectPlex(t, anna)
 	env.fixMatch(t, plexfake.KeySolaris, "", nil, intp(0))
 	env.sync(t)
@@ -317,7 +317,7 @@ func TestMediaSyncAgainUpdatesInPlace(t *testing.T) {
 func TestMediaSyncTokenRefusedForgetsAccess(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	connectPlex(t, anna)
 	if resp := putTMDBKey(admin, t, tmdbfake.ValidAPIKey); resp.StatusCode != http.StatusOK {
 		t.Fatalf("key: %d", resp.StatusCode)
@@ -382,12 +382,12 @@ func TestMediaSyncTokenRefusedForgetsAccess(t *testing.T) {
 	}
 }
 
-func TestMediaSyncSkipsBlockedUsers(t *testing.T) {
+func TestMediaSyncSkipsBlockedAccounts(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	connectPlex(t, anna)
-	if _, err := env.db.Exec(`UPDATE users SET blocked_at = ? WHERE email = 'anna@example.com'`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	if _, err := env.db.Exec(`UPDATE accounts SET blocked_at = ? WHERE email = 'anna@example.com'`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
 	env.sync(t)
@@ -401,7 +401,7 @@ func TestMediaSyncSkipsBlockedUsers(t *testing.T) {
 	}
 
 	// Unblocked, the next round reads them.
-	if _, err := env.db.Exec(`UPDATE users SET blocked_at = NULL`); err != nil {
+	if _, err := env.db.Exec(`UPDATE accounts SET blocked_at = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	env.sync(t)
@@ -452,7 +452,7 @@ func TestMediaSyncDatabaseErrors(t *testing.T) {
 func TestMediaSyncAccountFreshFromOthersReads(t *testing.T) {
 	env := newTestEnv(t)
 	admin := env.setupAdmin(t)
-	anna, _ := userWithClient(t, env, admin, "anna@example.com", newPassword())
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	connectPlex(t, anna)
 	env.sync(t)
 	own := "2026-12-01T09:00:00.000Z"

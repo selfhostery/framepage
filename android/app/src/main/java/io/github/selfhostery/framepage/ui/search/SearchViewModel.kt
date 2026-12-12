@@ -71,7 +71,7 @@ class SearchViewModel(
         // Other tracked types (Settings, the website): a type turned off is never searched for (the choice goes
         // back to all), and the query shown is searched again, as `all` now covers other types.
         viewModelScope.launch {
-            session.state.map { it.user?.trackedTypes }.distinctUntilChanged().drop(1).collect {
+            session.state.map { it.account?.trackedTypes }.distinctUntilChanged().drop(1).collect {
                 val type = _state.value.type
                 if (type != allowedType(type)) _state.update { it.copy(type = "all") }
                 search(now = true)
@@ -102,8 +102,8 @@ class SearchViewModel(
      * the types the user tracks).
      */
     private fun allowedType(type: String): String {
-        val user = session.state.value.user ?: return type
-        return if (type == "all" || (user.tracks(type) && user.onlyType == null)) type else "all"
+        val account = session.state.value.account ?: return type
+        return if (type == "all" || (account.tracks(type) && account.onlyType == null)) type else "all"
     }
 
     fun setType(type: String) {

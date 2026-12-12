@@ -78,7 +78,7 @@ func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
 // person whose details the catalog lacks, they are imported from TMDB (the
 // only time it waits on TMDB); after that it is read from the database.
 func (s *server) handlePerson(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentUser(r)
+	u, _ := currentAccount(r)
 	p, err := s.movies.Person(r.Context(), u.ID, r.PathValue("id"), langOf(r))
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):

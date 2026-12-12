@@ -66,12 +66,12 @@ func movieFranchise(t *testing.T, c *client, tmdbID int, lang string) map[string
 }
 
 func TestMovieAnswerHasItsFranchise(t *testing.T) {
-	_, _, user := movieEnv(t)
-	addToLibrary(t, user, 157336, "completed", http.StatusCreated)
+	_, _, account := movieEnv(t)
+	addToLibrary(t, account, 157336, "completed", http.StatusCreated)
 	var m struct {
 		Franchise *movieFranchiseBody `json:"franchise"`
 	}
-	resp := user.do(t, http.MethodGet, "/api/movies/"+pidOf(27205)+"?lang=en", nil)
+	resp := account.do(t, http.MethodGet, "/api/movies/"+pidOf(27205)+"?lang=en", nil)
 	expectStatus(t, resp, http.StatusOK)
 	decode(t, resp, &m)
 	f := m.Franchise
@@ -88,7 +88,7 @@ func TestMovieAnswerHasItsFranchise(t *testing.T) {
 		t.Fatalf("undated part: %+v", p)
 	}
 	// Texts follow the language; the answer carries exactly these keys.
-	ru := movieFranchise(t, user, 27205, "ru")
+	ru := movieFranchise(t, account, 27205, "ru")
 	fr, _ := ru["franchise"].(map[string]any)
 	wantKeys(t, "franchise", fr, "id", "name", "partsCount", "parts")
 	if fr["name"] != "Звездочёты: Коллекция" {
@@ -97,22 +97,22 @@ func TestMovieAnswerHasItsFranchise(t *testing.T) {
 	wantKeys(t, "franchise part", fr["parts"].([]any)[0].(map[string]any), "id", "title", "year", "posterPath", "entry")
 
 	// A movie with no collection: null, present.
-	alone := movieFranchise(t, user, 129, "en")
+	alone := movieFranchise(t, account, 129, "en")
 	if v, ok := alone["franchise"]; !ok || v != nil {
 		t.Fatalf("franchise = %v (present %v), want null", v, ok)
 	}
 }
 
 func TestFranchisePage(t *testing.T) {
-	env, _, user := movieEnv(t)
+	env, _, account := movieEnv(t)
 	// The franchise is in the catalog because a movie of it was opened.
-	expectError(t, user.do(t, http.MethodGet, "/api/franchises/"+franchisePid(), nil), http.StatusNotFound, "franchise_not_found")
-	addToLibrary(t, user, 157336, "completed", http.StatusCreated)
-	addToLibrary(t, user, 27205, "planning", http.StatusCreated)
+	expectError(t, account.do(t, http.MethodGet, "/api/franchises/"+franchisePid(), nil), http.StatusNotFound, "franchise_not_found")
+	addToLibrary(t, account, 157336, "completed", http.StatusCreated)
+	addToLibrary(t, account, 27205, "planning", http.StatusCreated)
 
 	before := tmdbfake.Requests.Load()
-	en := franchisePage(t, user, "en")
-	ru := franchisePage(t, user, "ru")
+	en := franchisePage(t, account, "en")
+	ru := franchisePage(t, account, "ru")
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("the franchise page called TMDB")
 	}
@@ -151,25 +151,25 @@ func TestFranchisePage(t *testing.T) {
 		t.Fatalf("undated: %+v", undated)
 	}
 	// Opening a part imports it and the page now knows it.
-	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+beyond.ID+"?lang=en", nil), http.StatusOK)
-	if got := franchisePage(t, user, "en").Parts[3]; !got.InCatalog || got.Entry != nil {
+	expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+beyond.ID+"?lang=en", nil), http.StatusOK)
+	if got := franchisePage(t, account, "en").Parts[3]; !got.InCatalog || got.Entry != nil {
 		t.Fatalf("after opening: %+v", got)
 	}
 	// Someone else's library is theirs.
-	bob := env.registerUser(t, "bob@example.com", newPassword())
+	bob := env.registerAccount(t, "bob@example.com", newPassword())
 	if c := franchisePage(t, bob, "en").Counts; c.InLibrary != 0 || c.Completed != 0 || c.Parts != 5 {
 		t.Fatalf("bob: %+v", c)
 	}
-	raw := rawJSON(t, user.do(t, http.MethodGet, "/api/franchises/"+franchisePid(), nil))
+	raw := rawJSON(t, account.do(t, http.MethodGet, "/api/franchises/"+franchisePid(), nil))
 	wantKeys(t, "franchise", raw, "id", "tmdbId", "name", "overview", "posterPath", "backdropPath", "parts", "counts")
 }
 
 func TestFranchisePageErrors(t *testing.T) {
-	env, _, user := movieEnv(t)
-	expectStatus(t, user.do(t, http.MethodGet, "/api/movies/"+pidOf(27205), nil), http.StatusOK)
+	env, _, account := movieEnv(t)
+	expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(27205), nil), http.StatusOK)
 	other := publicid.MustFor(publicid.TMDBCollection, 1)
 	for _, id := range []string{"nonsense", pidOf(27205), personPid(tmdbfake.CollectionID), other} {
-		expectError(t, user.do(t, http.MethodGet, "/api/franchises/"+id, nil), http.StatusNotFound, "franchise_not_found")
+		expectError(t, account.do(t, http.MethodGet, "/api/franchises/"+id, nil), http.StatusNotFound, "franchise_not_found")
 	}
 	expectError(t, env.newClient().do(t, http.MethodGet, "/api/franchises/"+franchisePid(), nil), http.StatusUnauthorized, "unauthenticated")
 }

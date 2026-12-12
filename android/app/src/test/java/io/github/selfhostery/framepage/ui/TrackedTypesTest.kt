@@ -97,8 +97,8 @@ class TrackedTypesTest : AppTestBase() {
 
         // Turned off on the website; the app learns it when it asks for the account again.
         anna.trackedTypes = listOf("movie")
-        val user = app.container.session.state.value.user!!
-        runBlocking { app.container.session.updateUser(user.copy(trackedTypes = listOf("movie"))) }
+        val account = app.container.session.state.value.account!!
+        runBlocking { app.container.session.updateAccount(account.copy(trackedTypes = listOf("movie"))) }
         waitForText("You don’t track series.")
         assertFalse(exists("Mine"))
         // The page itself still opens: the hero and the seasons are there.
@@ -119,8 +119,8 @@ class TrackedTypesTest : AppTestBase() {
         waitForDescription("Arrival", substring = true)
         compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
         waitForText("Mine")
-        val user = app.container.session.state.value.user!!
-        runBlocking { app.container.session.updateUser(user.copy(trackedTypes = listOf("series"))) }
+        val account = app.container.session.state.value.account!!
+        runBlocking { app.container.session.updateAccount(account.copy(trackedTypes = listOf("series"))) }
         waitForText("You don’t track movies.")
         assertFalse(exists("Mine"))
     }
@@ -143,7 +143,7 @@ class TrackedTypesTest : AppTestBase() {
         assertEquals("""{"trackedTypes":["movie"]}""", patch.body!!.utf8())
         assertEquals(listOf("movie"), anna.trackedTypes)
         assertTrue(anna.trackedTypesChosen)
-        assertEquals(listOf("movie"), app.container.session.state.value.user!!.trackedTypes)
+        assertEquals(listOf("movie"), app.container.session.state.value.account!!.trackedTypes)
     }
 
     @Test
@@ -153,7 +153,7 @@ class TrackedTypesTest : AppTestBase() {
         waitForText("Settings").performClick()
         waitForText("Tracking")
         box("TV Series").performScrollTo().performClick()
-        waitFor("series turned off", 5_000) { app.container.session.state.value.user!!.trackedTypes == listOf("movie") }
+        waitFor("series turned off", 5_000) { app.container.session.state.value.account!!.trackedTypes == listOf("movie") }
         assertEquals(listOf("movie"), anna.trackedTypes)
         box("Movies").performScrollTo().assertIsNotEnabled()
 
@@ -179,6 +179,6 @@ class TrackedTypesTest : AppTestBase() {
         box("TV Series").performScrollTo().performClick()
         waitForText("The server couldn’t do it.", substring = true)
         box("TV Series").assertIsOn()
-        assertEquals(listOf("movie", "series"), app.container.session.state.value.user!!.trackedTypes)
+        assertEquals(listOf("movie", "series"), app.container.session.state.value.account!!.trackedTypes)
     }
 }
