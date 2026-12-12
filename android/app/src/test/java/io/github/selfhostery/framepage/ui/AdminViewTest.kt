@@ -90,6 +90,21 @@ class AdminViewTest : AppTestBase() {
     }
 
     @Test
+    fun settingsOpenedAgainReadsTheAccountAgain() {
+        val a = admin()
+        launchSignedIn(a)
+        openSettings()
+        waitForText("Administration")
+        tab("Home").performClick()
+        // Switched off on the website while the app stayed open.
+        a.adminView = false
+        openSettings()
+        waitFor("the account read again", 5_000) { app.container.session.state.value.account?.adminView == false }
+        waitForText("API & MCP")
+        assertFalse(exists("Administration"))
+    }
+
+    @Test
     fun aRefusedSwitchGoesBackWithAMessage() {
         val a = admin()
         launchSignedIn(a)

@@ -62,7 +62,8 @@ class AdminViewSwitch(
             val current = now.account
             if (now.generation != before.generation || current?.id != account.id) return@launch
             when (result) {
-                is ApiResult.Ok -> session.updateAccount(result.value)
+                // Only the preferences: a change of the library types saved meanwhile stays.
+                is ApiResult.Ok -> session.updateAccount(current.copy(preferences = result.value.preferences))
                 is ApiResult.Err -> {
                     session.updateAccount(current.copy(preferences = current.preferences.copy(adminView = account.preferences.adminView)))
                     // An ended session has its own dialog.

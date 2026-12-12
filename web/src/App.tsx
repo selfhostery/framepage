@@ -51,7 +51,8 @@ export function App() {
   // asked again when another account signs in, for the footer's version).
   if (!setup.data) return setup.isError ? <Splash error onRetry={retry} /> : <Splash />
   if (setup.data.needsSetup) return <SetupPage />
-  if (me.isError) return <Splash error onRetry={retry} />
+  // Only when there is no account to show: a failed refetch (after a refused save) keeps the app on screen.
+  if (me.isError && !me.data) return <Splash error onRetry={retry} />
   if (me.isPending) return <Splash />
 
   const account = me.data
