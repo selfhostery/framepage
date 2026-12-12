@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { hasLibraryType, type Account } from '../api/auth'
+import { hasLibraryType, useAdminView, type Account } from '../api/auth'
 import { useAddToLibrary, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { movieErrorMessage } from '../lib/errors'
 import { SEARCH_INPUT_ID } from '../lib/search'
@@ -37,6 +37,7 @@ export function SearchBox({ account }: { account: Account }) {
   const phone = useMediaQuery('(width < 600px)')
   const navigate = useNavigate()
   const location = useLocation()
+  const admin = useAdminView(account)
 
   // The catalog answers at once, so it follows the typing closely; TMDB is
   // asked only when the typing pauses (every request to it is on purpose).
@@ -191,7 +192,7 @@ export function SearchBox({ account }: { account: Account }) {
             ) : rows.length === 0 ? (
               <Note>{t('search.nothing')}</Note>
             ) : null}
-            {noKey && account.role === 'admin' && !searching && (
+            {noKey && admin && !searching && (
               <Note>
                 {t('search.noKeyAdmin')}{' '}
                 <Link to="/server" onClick={() => setOpen(false)} className="font-semibold text-accent-text hover:underline">

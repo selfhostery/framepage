@@ -223,7 +223,7 @@ export const ACCOUNT_KEYS = [
   'focusSeries',
   'focusTokens',
   'focusRemove',
-  // accounts.spec.ts: the administrator resets the password of one, blocks another and deletes a third.
+  // users.spec.ts: the administrator resets the password of one, blocks another and deletes a third.
   'accountsList',
   'accountsReset',
   'accountsDelete',

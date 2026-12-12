@@ -1,7 +1,7 @@
 import { DropdownMenu } from 'radix-ui'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { shownName, useLogout, type Account } from '../api/auth'
+import { shownName, useAdminView, useLogout, type Account } from '../api/auth'
 import { errorMessage } from '../lib/errors'
 
 const item = 'block w-full cursor-default rounded-lg px-2.5 py-2 text-left text-sm outline-none data-[disabled]:opacity-60 data-[highlighted]:bg-raised data-[highlighted]:ring-2 data-[highlighted]:ring-focus data-[highlighted]:ring-inset'
@@ -22,6 +22,8 @@ export function UserMenu({ account }: { account: Account }) {
   const { t } = useTranslation()
   const logout = useLogout()
   const name = shownName(account)
+  // With the administrator's view off, the menu reads as an ordinary user's.
+  const admin = useAdminView(account)
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
@@ -45,7 +47,7 @@ export function UserMenu({ account }: { account: Account }) {
           <div className="border-b border-line px-2.5 pt-1.5 pb-2.5 text-sm">
             <div className="truncate font-bold">{name}</div>
             {account.displayName && <div className="truncate text-xs text-muted">{account.email}</div>}
-            <div className="text-xs text-muted">{t(`role.${account.role}`)}</div>
+            <div className="text-xs text-muted">{t(admin ? 'role.admin' : 'role.user')}</div>
           </div>
           <DropdownMenu.Item asChild className={`${item} mt-1`}>
             <Link to="/settings">{t('menu.settings')}</Link>

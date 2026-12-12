@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router'
 import { useShownPreferences, type Account } from '../api/auth'
+import { AdminViewToggle } from './AdminViewToggle'
 import { AppFooter } from './AppFooter'
 import { BellMenu } from './BellMenu'
 import { Brand, Rail, Sidebar } from './AppNav'
@@ -12,7 +13,7 @@ import { UserMenu } from './UserMenu'
 /**
  * Layout for signed-in pages (DESIGN.md, Navigation): a sidebar on a wide
  * screen, an icon rail on a medium one and a bottom bar with a drawer on a
- * phone; the search sits in a slim bar over the page, with the bell and the account's avatar menu in its right corner.
+ * phone; the search sits in a slim bar over the page, with the administrator's view switch (administrators only), the bell and the account's avatar menu in its right corner.
  */
 export function AppShell({ account }: { account: Account }) {
   const preferences = useShownPreferences(account)
@@ -36,6 +37,8 @@ export function AppShell({ account }: { account: Account }) {
                 <SearchBox account={account} />
               </div>
               <div className="flex items-center justify-end min-[600px]:gap-1">
+                {/* The one place that asks the role itself: the switch is the administrator's in both views. */}
+                {account.role === 'admin' && <AdminViewToggle account={account} />}
                 <BellMenu />
                 <UserMenu account={account} />
               </div>

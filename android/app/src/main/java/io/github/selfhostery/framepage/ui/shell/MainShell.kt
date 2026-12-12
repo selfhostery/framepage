@@ -21,12 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Settings
@@ -80,6 +78,7 @@ import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.LibrarySection
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.ui.LocalAppContainer
+import io.github.selfhostery.framepage.ui.adminview.AdminViewButton
 import io.github.selfhostery.framepage.ui.bell.BellButton
 import io.github.selfhostery.framepage.ui.common.Logo
 import io.github.selfhostery.framepage.ui.home.HomeScreen
@@ -138,8 +137,6 @@ class ShellActions(
     val chooseSection: (LibrarySection) -> Unit,
     private val openRoute: (Any) -> Unit,
     val openSearch: () -> Unit,
-    /** "Manga" or "Books": not there yet. */
-    val comingLater: (String) -> Unit,
 ) {
     fun openMovie(id: String, title: String? = null, importing: Boolean = false) = openRoute(MovieRoute(id, title, importing))
 
@@ -209,12 +206,6 @@ fun MainShell() {
         }
     }
 
-    val comingLater: (String) -> Unit = { what ->
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(resources.getString(R.string.soon_message, what))
-        }
-    }
     val actions = remember(nav) {
         ShellActions(
             openMenu = { scope.launch { drawer.open() } },
@@ -224,7 +215,6 @@ fun MainShell() {
             },
             openRoute = { route -> nav.navigate(route) },
             openSearch = { goTo(SearchRoute) },
-            comingLater = comingLater,
         )
     }
 
@@ -243,10 +233,6 @@ fun MainShell() {
                     onSection = { s ->
                         scope.launch { drawer.close() }
                         actions.chooseSection(s)
-                    },
-                    onSoon = { what ->
-                        scope.launch { drawer.close() }
-                        comingLater(what)
                     },
                     onSettings = {
                         scope.launch { drawer.close() }
@@ -411,11 +397,12 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** The top of a main screen: its title (or another control) and the bell at the right. */
+/** The top of a main screen: its title (or another control), then the administrator's view switch (administrators only) and the bell at the right. */
 @Composable
 fun TopRow(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         content()
+        AdminViewButton()
         BellButton()
     }
 }
@@ -447,7 +434,6 @@ private fun MenuDrawer(
     settingsOpen: Boolean,
     libraryOpen: Boolean,
     onSection: (LibrarySection) -> Unit,
-    onSoon: (String) -> Unit,
     onSettings: () -> Unit,
 ) {
     ModalDrawerSheet {
@@ -479,10 +465,6 @@ private fun MenuDrawer(
                     onSection(LibrarySection.SERIES)
                 }
             }
-            val manga = stringResource(R.string.nav_manga)
-            val books = stringResource(R.string.nav_books)
-            DrawerItem(Icons.AutoMirrored.Outlined.MenuBook, manga, stringResource(R.string.nav_soon), false, soon = true) { onSoon(manga) }
-            DrawerItem(Icons.Outlined.AutoStories, books, stringResource(R.string.nav_soon), false, soon = true) { onSoon(books) }
             HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
             DrawerItem(Icons.Outlined.Settings, stringResource(R.string.nav_settings), null, settingsOpen, onClick = onSettings)
             Spacer(Modifier.height(16.dp))
@@ -496,15 +478,14 @@ private fun DrawerItem(
     label: String,
     badge: String?,
     selected: Boolean,
-    soon: Boolean = false,
     onClick: () -> Unit,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     NavigationDrawerItem(
-        icon = { Icon(icon, contentDescription = null, tint = if (soon) muted else MaterialTheme.colorScheme.onSurface) },
-        label = { Text(label, color = if (soon) muted else MaterialTheme.colorScheme.onSurface) },
+        icon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
+        label = { Text(label, color = MaterialTheme.colorScheme.onSurface) },
         badge = badge?.let {
-            { Text(it, style = if (soon) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge, color = muted) }
+            { Text(it, style = MaterialTheme.typography.labelLarge, color = muted) }
         },
         selected = selected,
         onClick = onClick,

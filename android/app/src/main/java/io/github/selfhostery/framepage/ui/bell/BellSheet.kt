@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,9 +43,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,6 +61,9 @@ import io.github.selfhostery.framepage.ui.shell.LocalShell
 /** The biggest number the badge spells out. */
 private const val BADGE_MAX = 99
 
+/** The test tag of the bell's badge. */
+const val BELL_BADGE = "bell-badge"
+
 /**
  * The bell at the top right of the main screens (DESIGN.md, Bell): the
  * number of things waiting for the user's decision; a tap opens the list.
@@ -71,21 +75,28 @@ fun BellButton(modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     val count = state.bell?.count ?: 0
     val label = if (count > 0) pluralStringResource(R.plurals.bell_open_waiting, count, count) else stringResource(R.string.bell_open)
-    IconButton(
-        onClick = {
-            open = true
-            container.bell.refresh()
-        },
-        modifier = modifier.semantics { contentDescription = label },
-    ) {
-        BadgedBox(badge = {
-            if (count > 0) {
-                Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                    Text(if (count > BADGE_MAX) "$BADGE_MAX+" else count.toString())
-                }
-            }
-        }) {
+    // The badge sits inside the button's corner and grows to the left, as on the website: a wide
+    // count ("99+") never reaches past the button, so never past the edge of the screen.
+    Box(modifier) {
+        IconButton(
+            onClick = {
+                open = true
+                container.bell.refresh()
+            },
+            modifier = Modifier.semantics { contentDescription = label },
+        ) {
             Icon(Icons.Outlined.Notifications, contentDescription = null)
+        }
+        if (count > 0) {
+            Badge(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                // end = 4.dp: the button is 40 dp inside its 48 dp touch target, the badge ends with it.
+                // The button's name already says the count.
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp).clearAndSetSemantics { testTag = BELL_BADGE },
+            ) {
+                Text(if (count > BADGE_MAX) "$BADGE_MAX+" else count.toString())
+            }
         }
     }
     if (open) BellSheet(state, onRetry = container.bell::refresh, onDismiss = { open = false })

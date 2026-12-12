@@ -38,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,6 +82,7 @@ fun SettingsScreen() {
     val vm = viewModel {
         SettingsViewModel(container.api, container.session, container.network, container.prefs, container.language)
     }
+    LaunchedEffect(Unit) { vm.refreshAccount() }
     val session by container.session.state.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
     val chosenLanguage by vm.chosenLanguage.collectAsStateWithLifecycle()
@@ -166,7 +168,7 @@ fun SettingsScreen() {
             Item(Icons.Outlined.Tune, stringResource(R.string.settings_api), stringResource(R.string.settings_api_sub), external = true) {
                 open("settings/api")
             }
-            if (account.isAdmin) {
+            if (account.adminView) {
                 Divider()
                 Item(Icons.Outlined.AdminPanelSettings, stringResource(R.string.settings_admin), stringResource(R.string.settings_admin_sub), external = true) {
                     open("server")

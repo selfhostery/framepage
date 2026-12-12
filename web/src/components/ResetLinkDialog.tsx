@@ -54,11 +54,11 @@ export function ResetLinkDialog({ account, onClose }: { account: AdminAccount; o
       className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-surface p-6 text-text shadow-2xl backdrop:bg-black/55"
     >
       <h2 id="reset-title" className="text-lg font-bold">
-        {t('accounts.resetTitle', { name })}
+        {t('users.resetTitle', { name })}
       </h2>
       {!made ? (
         <>
-          <p className="mt-2 text-sm text-muted">{t('accounts.resetAsk')}</p>
+          <p className="mt-2 text-sm text-muted">{t('users.resetAsk')}</p>
           <div className="mt-3">
             <FormError>{create.error ? errorMessage(t, create.error) : null}</FormError>
           </div>
@@ -78,20 +78,20 @@ export function ResetLinkDialog({ account, onClose }: { account: AdminAccount; o
                 })
               }
             >
-              {create.isPending ? t('accounts.makingLink') : t('accounts.makeLink')}
+              {create.isPending ? t('users.makingLink') : t('users.makeLink')}
             </Button>
           </div>
         </>
       ) : (
         <div className="mt-3 flex flex-col gap-3">
-          <p className="text-sm">{t('accounts.resetText', { date: until })}</p>
-          <p className="text-sm font-semibold">{t('accounts.resetWarning')}</p>
+          <p className="text-sm">{t('users.resetText', { date: until })}</p>
+          <p className="text-sm font-semibold">{t('users.resetWarning')}</p>
           <div className="flex flex-wrap items-center gap-2">
             <code
               ref={code}
               data-link
               tabIndex={-1}
-              aria-label={t('accounts.linkLabel')}
+              aria-label={t('users.linkLabel')}
               className="min-w-0 flex-1 rounded-lg bg-bg px-3 py-2 font-mono text-sm break-all outline-none select-all focus-visible:ring-3 focus-visible:ring-focus/50"
             >
               {link}
@@ -102,7 +102,7 @@ export function ResetLinkDialog({ account, onClose }: { account: AdminAccount; o
           </div>
           {copy === 'failed' && (
             <p role="alert" className="text-sm font-semibold text-status-drop">
-              {t('accounts.copyFailed')}
+              {t('users.copyFailed')}
             </p>
           )}
           <div className="mt-2 flex justify-end">

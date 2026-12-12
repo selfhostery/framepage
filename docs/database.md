@@ -61,6 +61,7 @@ erDiagram
         TEXT role "admin | user"
         TEXT locale "ru | en | NULL = not chosen"
         TEXT theme "system | light | dark"
+        INTEGER admin_view "0 | 1"
         TEXT created_at
         TEXT last_sign_in_at "NULL = none recorded"
         TEXT blocked_at "NULL = not blocked"
@@ -446,7 +447,7 @@ These apply to Framepage's own tables. `goose_db_version` belongs to goose and f
 
 ### `accounts` — users' accounts
 
-Added in `0002_accounts.sql` (as `users`; renamed in `0035_accounts.sql`); `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`, `blocked_at` with `0023_block_users.sql`, `tracked_types_chosen` with `0031_tracked_types.sql` (renamed `library_types_chosen` in `0036_library_types.sql`). The first account, created by `POST /api/setup`, is the administrator.
+Added in `0002_accounts.sql` (as `users`; renamed in `0035_accounts.sql`); `locale` and `theme` came with `0003_user_preferences.sql`, `last_sign_in_at` with `0020_user_management.sql`, `blocked_at` with `0023_block_users.sql`, `tracked_types_chosen` with `0031_tracked_types.sql` (renamed `library_types_chosen` in `0036_library_types.sql`), `admin_view` with `0037_admin_view.sql`. The first account, created by `POST /api/setup`, is the administrator.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -457,19 +458,20 @@ Added in `0002_accounts.sql` (as `users`; renamed in `0035_accounts.sql`); `loca
 | `role` | TEXT | not null, `admin` or `user` | what the account may do |
 | `locale` | TEXT | nullable, `ru` or `en` | the interface language the user chose; `NULL` = not chosen yet, clients use the browser's language |
 | `theme` | TEXT | not null, default `system`, `system`, `light` or `dark` | the interface theme; `system` follows the device's light or dark setting |
+| `admin_view` | INTEGER | not null, default `1`, `0` or `1` | an administrator's choice to see the administration in clients (`1`) or exactly what an ordinary user sees (`0`); only the interface, `role` decides the rights. Sent as `preferences.adminView`, always `false` for an account that is not an administrator (its value is kept, unused, if the role changes) |
 | `created_at` | TEXT | not null, default now | when the account was created |
 | `last_sign_in_at` | TEXT | | when the account last signed in (setup and sign-up count), written with the new session; `NULL` = none recorded (also for sign-ins before `0020`) |
 | `blocked_at` | TEXT | | when the administrator blocked the account; `NULL` = not blocked. No reason is stored. A blocked account can't sign in, has no sessions (blocking deletes them) and its access tokens are refused; all its data stays |
 | `library_types_chosen` | INTEGER | not null, default `0`, `0` or `1` | `1` once the user has answered "What will your library hold?" (`PATCH /api/me` with `libraryTypes`); until then clients ask it before anything else. Accounts that existed before `0031` have `1` |
 
-`display_name`, `locale` and `theme` are changed by `PATCH /api/me`, and so are the library types (`account_library_types`, with `library_types_chosen`). Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced through a reset link (`password_resets`) or by the user (`POST /api/me/password`, which in the same transaction deletes the account's other sessions and its reset link). Blocking and unblocking (the administrator, `POST /api/admin/accounts/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/accounts/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
+`display_name`, `locale`, `theme` and (for an administrator) `admin_view` are changed by `PATCH /api/me`, and so are the library types (`account_library_types`, with `library_types_chosen`). Accounts that existed before `0003` get `locale` `NULL` and `theme` `system`. The password is replaced through a reset link (`password_resets`) or by the user (`POST /api/me/password`, which in the same transaction deletes the account's other sessions and its reset link). Blocking and unblocking (the administrator, `POST /api/admin/accounts/{id}/block` and `/unblock`) only set and clear `blocked_at` (blocking also deletes the account's sessions, in the same transaction; administrators are never blocked, decided in the same statement). Deleting an account (the administrator, `DELETE /api/admin/accounts/{id}`) deletes everything that refers to it by the cascades below; the last administrator is never deleted.
 
 Example rows:
 
-| id | email | display_name | password_hash | role | locale | theme | created_at | last_sign_in_at | blocked_at | library_types_chosen |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` | `NULL` | 1 |
-| 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | `2026-11-29T15:12:08.640Z` | `NULL` | `2026-12-08T18:20:11.502Z` | 0 |
+| id | email | display_name | password_hash | role | locale | theme | admin_view | created_at | last_sign_in_at | blocked_at | library_types_chosen |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `admin@example.com` | `''` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `admin` | `NULL` | `system` | 0 | `2026-11-29T14:05:31.204Z` | `2026-12-05T09:12:40.118Z` | `NULL` | 1 |
+| 2 | `anna@example.com` | `Anna` | `$argon2id$v=19$m=19456,t=2,p=1$c2FsdC4uLg$a2V5Li4u` (shortened) | `user` | `ru` | `dark` | 1 | `2026-11-29T15:12:08.640Z` | `NULL` | `2026-12-08T18:20:11.502Z` | 0 |
 
 ### `account_library_types` — the types each user's library holds
 
@@ -1400,3 +1402,4 @@ Example rows on a fresh database:
 | `0034_media_server_terms.sql` | media accounts and media items are called media server accounts and media server items now: `media_accounts` → `media_server_accounts`, `media_items` → `media_server_items`, `media_item_states` → `media_server_item_states`, with their indexes under the new names (`media_server_accounts_external`, `media_server_items_tmdb`, `media_server_item_states_events`, …); the foreign keys follow, the data stays |
 | `0035_accounts.sql` | a user's record is an account now: `users` → `accounts`, `user_tracked_types` → `account_tracked_types` (its trigger `accounts_track_default`), every `user_id` → `account_id` (indexes `sessions_account_id`, `access_tokens_account_id`, `library_entries_account_added`, `media_server_accounts_account`); the media server account's own `account_id` in `media_server_access`, `media_library_access` and `media_server_item_states` → `media_server_account_id`, `media_servers.owner_account_id` → `owner_media_server_account_id`; the foreign keys follow, the data stays |
 | `0036_library_types.sql` | tracked types are library types now (what a user's library holds): `account_tracked_types` → `account_library_types`, `accounts.tracked_types_chosen` → `library_types_chosen`, the trigger `accounts_track_default` made again as `accounts_library_types_default`; the data stays |
+| `0037_admin_view.sql` | `accounts.admin_view` (an administrator sees the app as an ordinary user does; `1` for every account) |

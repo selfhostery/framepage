@@ -57,7 +57,6 @@
     <string name="nav_books">Книги</string>
     <string name="nav_soon">Скоро</string>
     <string name="nav_settings">Настройки</string>
-    <string name="soon_message">%1$s — появятся позже.</string>
     <string name="library_switch">%1$s, сменить раздел библиотеки</string>
 
     <string name="error_offline_title">Нет связи</string>
@@ -240,7 +239,7 @@
     <string name="settings_api">API и MCP</string>
     <string name="settings_api_sub">Токены доступа для ИИ-ассистентов</string>
     <string name="settings_admin">Администрирование</string>
-    <string name="settings_admin_sub">Аккаунты, каталог, настройки сервера</string>
+    <string name="settings_admin_sub">Пользователи, каталог, настройки сервера</string>
     <string name="sign_out">Выйти</string>
     <string name="sign_out_sub">Из %1$s на этом телефоне</string>
     <string name="sign_out_title">Выйти?</string>
@@ -390,6 +389,10 @@
     <string name="library_types_turn_on_series">Включить сериалы</string>
     <!-- Колокольчик и экран синхронизации -->
     <string name="loading">Загрузка…</string>
+    <string name="admin_view">Вид администратора</string>
+    <string name="admin_view_on">Включён: администрирование на виду</string>
+    <string name="admin_view_off">Выключен: приложение как у пользователя</string>
+    <string name="admin_view_failed">Не удалось переключить вид администратора. %1$s</string>
     <string name="bell_open">Уведомления</string>
     <plurals name="bell_open_waiting">
         <item quantity="one">Уведомления: ждёт %d</item>

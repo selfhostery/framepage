@@ -8,6 +8,12 @@ export interface Preferences {
   /** null until the user picks a language (the browser's language is used). */
   locale: Language | null
   theme: Theme
+  /**
+   * An administrator's choice to see the administration (true) or exactly what
+   * an ordinary user sees (false); only the interface, the role and its rights
+   * stay. Always false for an ordinary user. Read it through useAdminView.
+   */
+  adminView: boolean
 }
 
 /** A type of titles a library can hold today (manga and books come later). */
@@ -49,6 +55,8 @@ export interface MePatch {
   displayName?: string
   locale?: Language
   theme?: Theme
+  /** Administrators only: show the administration or not. */
+  adminView?: boolean
   /** Replaces the library types (at least one) and answers "What will your library hold?". */
   libraryTypes?: LibraryType[]
 }
@@ -247,8 +255,29 @@ export function useShownPreferences(account: Account): Preferences {
     const { patch } = queued
     if (patch.locale) shown.locale = patch.locale
     if (patch.theme) shown.theme = patch.theme
+    if (patch.adminView !== undefined) shown.adminView = patch.adminView
   }
   return shown
+}
+
+/**
+ * Whether the app shows the administration: the account is an administrator
+ * and the administrator's view is on (a switch still being saved counts).
+ * Every place that differs for administrators asks this, never the role
+ * itself, so with the view off an administrator sees exactly what an
+ * ordinary user sees. The rights don't depend on it: the server checks the role.
+ */
+export function useAdminView(account: Account | null | undefined): boolean {
+  const pending = useMutationState({
+    filters: { mutationKey: updateMeKey, status: 'pending' },
+    select: (m) => m.state.variables as QueuedPatch | undefined,
+  })
+  if (account?.role !== 'admin') return false
+  let on = account.preferences.adminView
+  for (const queued of pending) {
+    if (queued && queued.accountId === account.id && queued.patch.adminView !== undefined) on = queued.patch.adminView
+  }
+  return on
 }
 
 export function useLogout() {

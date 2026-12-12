@@ -36,8 +36,13 @@ class SettingsViewModel(
     private val _signingOut = MutableStateFlow(false)
     val signingOut: StateFlow<Boolean> = _signingOut.asStateFlow()
 
-    init {
-        // The role may have changed since sign-in (Administration is for administrators only).
+    /**
+     * The account again, each time Settings is opened (the screen calls it; the
+     * ViewModel itself is kept while another tab is shown): the role or the
+     * administrator's view may have changed since (Administration is for
+     * administrators with the view on).
+     */
+    fun refreshAccount() {
         viewModelScope.launch {
             val server = api.api() ?: return@launch
             val before = session.state.value

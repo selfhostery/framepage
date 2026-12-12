@@ -135,7 +135,7 @@ fun SearchScreen(vm: SearchViewModel) {
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Results(state, session.account?.isAdmin == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open, { session.account?.holds(it) != false }) { addFor = it }
+            Results(state, session.account?.adminView == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open, { session.account?.holds(it) != false }) { addFor = it }
         }
     }
 

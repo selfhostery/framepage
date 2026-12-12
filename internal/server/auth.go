@@ -30,16 +30,18 @@ type accountJSON struct {
 }
 
 // preferencesJSON: Locale is nil until the user chooses a language (clients
-// then use the browser's).
+// then use the browser's). AdminView is true while an administrator sees the
+// administration in clients; always false for an ordinary user.
 type preferencesJSON struct {
-	Locale *string `json:"locale"`
-	Theme  string  `json:"theme"`
+	Locale    *string `json:"locale"`
+	Theme     string  `json:"theme"`
+	AdminView bool    `json:"adminView"`
 }
 
 func toAccountJSON(u store.Account) accountJSON {
 	return accountJSON{
 		ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, Role: string(u.Role),
-		Preferences:  preferencesJSON{Locale: u.Locale, Theme: u.Theme},
+		Preferences:  preferencesJSON{Locale: u.Locale, Theme: u.Theme, AdminView: u.Role == store.RoleAdmin && u.AdminView},
 		LibraryTypes: nonNil(u.LibraryTypes), LibraryTypesChosen: u.LibraryTypesChosen,
 	}
 }

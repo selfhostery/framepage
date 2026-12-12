@@ -53,18 +53,17 @@ class LibraryTypesTest : AppTestBase() {
         waitForDescription("Oppenheimer", substring = true)
         compose.waitForIdle()
         assertFalse(exists("Dark", substring = true))
-        // Home only the movies, and the menu only Movies (Manga and Books stay "Soon").
+        // Home only the movies, and the menu only Movies.
         tab("Menu").performClick()
-        waitForText("Manga")
-        assertFalse(exists("TV Series"))
         waitForText("6")
+        assertFalse(exists("TV Series"))
         // The menu's items, like the bottom bar's, are tabs.
         tab("Movies").performClick()
         waitForDescription("Arrival", substring = true)
         compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
-        waitForText("Books")
+        waitForText("Library")
         assertFalse(exists("TV Series"))
-        choose("Books")
+        assertFalse(exists("Books"))
 
         // A list of a type turned off is never asked for (the server would refuse it).
         assertTrue(seriesLists().isEmpty())
