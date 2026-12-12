@@ -379,6 +379,8 @@
     <string name="admin_view">Admin view</string>
     <string name="admin_view_on">On: the administration is shown</string>
     <string name="admin_view_off">Off: you see the app as a user does</string>
+    <string name="admin_view_switched_on">Switched to admin view: administration is shown</string>
+    <string name="admin_view_switched_off">Switched to user view: you see the app as a user does</string>
     <string name="admin_view_failed">The admin view couldn’t be switched. %1$s</string>
     <string name="bell_open">Notifications</string>
     <plurals name="bell_open_waiting">

@@ -70,6 +70,7 @@ test.describe('wide', () => {
 
     await toggle(page).click()
     await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('status').filter({ hasText: 'Switched to user view: you see the app as a user does' })).toBeVisible()
     await expect(page.getByRole('group', { name: 'Administration' })).toHaveCount(0)
     expect(await navLinks(page)).toEqual(userNav)
     // The account menu reads as a user's too.
@@ -109,6 +110,7 @@ test.describe('wide', () => {
     await page.goto('/')
     await toggle(page).click()
     await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('status').filter({ hasText: 'Switched to admin view: administration is shown' })).toBeVisible()
     await expect(page.getByRole('group', { name: 'Administration' })).toBeVisible()
     await page.goto('/users')
     await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible()
@@ -214,12 +216,18 @@ test.describe('compact', () => {
 
   test('the switch is translated', async ({ page }) => {
     await page.route('**/api/me', async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback()
       const res = await route.fetch()
       const me = await res.json()
       await route.fulfill({ response: res, json: { ...me, preferences: { ...me.preferences, locale: 'ru' } } })
     })
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'Вид администратора', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    // The message that follows a switch, in both directions.
+    await page.getByRole('button', { name: 'Вид администратора', exact: true }).click()
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Включён вид пользователя: приложение выглядит как у обычного пользователя' }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Вид администратора', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Включён вид администратора: администрирование показано' })).toBeVisible()
   })
 })

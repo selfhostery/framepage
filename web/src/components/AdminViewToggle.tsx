@@ -9,7 +9,8 @@ import { useToast } from '../lib/toast'
  * Navigation): a toggle button, pressed while the administration is shown.
  * Off, the app shows exactly what an ordinary user sees (useAdminView). The
  * choice is kept in the account, like the language and the theme; it is shown
- * at once and goes back, with a message, if the server refuses it. Only an
+ * at once, a short message says what it did once the server has kept it, and
+ * it goes back, with a message, if the server refuses it. Only an
  * administrator has it, in both states.
  */
 export function AdminViewToggle({ account }: { account: Account }) {
@@ -17,6 +18,9 @@ export function AdminViewToggle({ account }: { account: Account }) {
   const toast = useToast()
   const on = useAdminView(account)
   const update = useUpdateMe(account, {
+    onSaved: (_saved, patch) => {
+      if (patch.adminView !== undefined) toast.show(t(patch.adminView ? 'adminView.switchedOn' : 'adminView.switchedOff'))
+    },
     onFailed: (error) => toast.show(t('adminView.failed', { reason: errorMessage(t, error) })),
   })
   const Icon = on ? ShieldCheck : ShieldOff
