@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import io.github.selfhostery.framepage.testing.FakeFramepage
 import io.github.selfhostery.framepage.testing.FakeFramepage.FakePerson
@@ -36,6 +37,19 @@ class AdminCatalogTest : AppTestBase() {
         waitForText(title)
     }
 
+    /**
+     * A row of the list, scrolled into view: the list sits under the cards
+     * (how the catalog fills up, the TMDB refresh), so its rows are not
+     * composed until it is scrolled.
+     */
+    private fun row(text: String, substring: Boolean = false): androidx.compose.ui.test.SemanticsNodeInteraction {
+        val matcher = androidx.compose.ui.test.hasText(text, substring = substring)
+        waitFor("row \"$text\"", 5_000) {
+            runCatching { compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(matcher) }.isSuccess
+        }
+        return compose.onAllNodes(matcher)[0]
+    }
+
     private fun lastCatalogRequest() = fake.requests.lastOrNull { it.url.encodedPath == "/api/admin/catalog" && it.url.queryParameter("limit") != "1" }
 
     @Test
@@ -46,8 +60,8 @@ class AdminCatalogTest : AppTestBase() {
         openSection("Movies", "Catalog · Movies")
         waitForText("How the catalog fills up")
         waitForText("Movies: 2")
-        waitForText("Arrival")
-        waitForText("Spirited Away")
+        row("Arrival")
+        row("Spirited Away")
         assertFalse(exists("Dark"))
         assertEquals("movie", lastCatalogRequest()?.url?.queryParameter("type"))
 
@@ -72,9 +86,9 @@ class AdminCatalogTest : AppTestBase() {
         launchSignedIn(admin())
         openSection("TV Series", "Catalog · TV Series")
         waitForText("Series: 1")
-        waitForText("Dark")
-        waitForText("Ended")
-        waitForText("2017–2019 · 2 seasons · 16 episodes")
+        row("Dark")
+        row("Ended")
+        row("2017–2019 · 2 seasons · 16 episodes")
         assertFalse(exists("Arrival"))
         assertEquals("series", lastCatalogRequest()?.url?.queryParameter("type"))
     }
@@ -85,14 +99,14 @@ class AdminCatalogTest : AppTestBase() {
         fake.refreshErrors["m1"] = "not_found"
         launchSignedIn(admin())
         openSection("Movies", "Catalog · Movies")
-        waitForText("Not found on TMDB", substring = true)
+        row("Not found on TMDB", substring = true)
         fake.refreshErrors.clear()
-        described("Refresh from TMDB now").performScrollTo().performClick()
+        described("Refresh from TMDB now").performClick()
         waitFor("the refresh", 5_000) { fake.refreshedTitles == listOf("m1") }
         assertEquals("POST", fake.lastRequest("/api/admin/catalog/m1/refresh")?.method)
         waitFor("the new row", 5_000) { !exists("Not found on TMDB", substring = true) }
 
-        node("Arrival").performClick()
+        row("Arrival").performClick()
         waitFor("the movie page", 5_000) { fake.lastRequest("/api/movies/m1") != null }
         waitForText("Mine")
     }
@@ -130,14 +144,14 @@ class AdminCatalogTest : AppTestBase() {
         launchSignedIn(admin())
         openSection("People", "Catalog · People")
         waitForText("2 people · pages loaded for 1")
-        waitForText("2 movies in the catalog")
-        waitForText("page loaded")
-        waitForText("only from credits")
-        waitForText("Directing")
+        row("2 movies in the catalog")
+        row("page loaded")
+        row("only from credits")
+        row("Directing")
         described("Search people").performTextInput("direct")
         waitFor("the search", 5_000) { fake.lastRequest("/api/admin/people")?.url?.queryParameter("q") == "direct" }
         waitUntilGone("Example Actor")
-        node("Example Director").performClick()
+        row("Example Director").performClick()
         assertEquals("${fake.url}people/p2", app.browser.opened.last())
     }
 
@@ -146,7 +160,7 @@ class AdminCatalogTest : AppTestBase() {
         fake.catalog += Title("m1", "Arrival", 2016)
         launchSignedIn(admin())
         openSection("Movies", "Catalog · Movies")
-        node("Arrival").performClick()
+        row("Arrival").performClick()
         waitForText("Edit categories").performClick()
         waitForText("Set automatically from the genres and the original language.")
         node("Japanese animation").performClick()
@@ -175,7 +189,7 @@ class AdminCatalogTest : AppTestBase() {
         FakeFramepage.addSampleSeries(fake)
         launchSignedIn(admin())
         openSection("TV Series", "Catalog · TV Series")
-        node("Dark").performClick()
+        row("Dark").performClick()
         waitForText("Edit categories").performClick()
         node("Drawn, stop-motion or computer animated").performClick()
         node("Save").performClick()
@@ -190,7 +204,8 @@ class AdminCatalogTest : AppTestBase() {
         val a = admin(adminView = false)
         launchSignedIn(a)
         tab("Library").performClick()
-        waitForText("Arrival").performClick()
+        waitForDescription("Arrival, 2016", substring = true)
+        compose.onNodeWithContentDescription("Arrival, 2016", substring = true).performClick()
         waitForText("Mine")
         compose.waitForIdle()
         assertFalse(exists("Edit categories"))
