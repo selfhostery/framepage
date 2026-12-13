@@ -3,7 +3,10 @@ package io.github.selfhostery.framepage.ui
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import io.github.selfhostery.framepage.data.api.ApiClient
@@ -181,15 +184,18 @@ class PeopleTest : AppTestBase() {
         assertEquals("https://www.imdb.com/name/nm0000001/", app.browser.opened.last())
 
         // The filmography by job: the user's status on what is in the library.
-        waitForText("Director 2").performScrollTo()
-        waitForText("Watched")
-        waitForText("Director, screenplay")
-        waitForText("Actor 1").performScrollTo()
-        waitForText("Himself")
+        // The page is a lazy list: rows below the screen are made when scrolled to.
+        val page = compose.onNode(hasScrollToIndexAction())
+        page.performScrollToNode(hasText("Director 2"))
+        page.performScrollToNode(hasText("Director, screenplay"))
+        page.performScrollToNode(hasText("Watched"))
+        page.performScrollToNode(hasText("Himself"))
+        waitForText("Actor 1")
         waitForText("—")
 
         // A movie the catalog doesn't have yet opens in the app and is imported there.
-        waitForText("Example Future").performScrollTo().performClick()
+        page.performScrollToNode(hasText("Example Future"))
+        waitForText("Example Future").tap()
         waitForText("This movie isn’t in your library.")
         assertTrue(fake.catalog.any { it.id == "m9" })
     }
