@@ -15,9 +15,8 @@ import { FormError } from './ui/FormError'
 /**
  * The category filter (All · Live action · Animation · Anime · Documentary): a
  * segmented control, one choice at a time; it scrolls sideways on a phone, and
- * the chosen one is scrolled to the middle of it (the bar only, never the page;
- * at once when the page opens, smoothly after a choice unless the person asks
- * for less motion). counts, when given, are shown beside each category.
+ * the chosen one is scrolled to the middle of it (the bar only, never the page,
+ * and without animation, so reduced motion is kept). counts, when given, are shown beside each category.
  */
 export function CategoryFilterControl({
   value,
@@ -30,16 +29,23 @@ export function CategoryFilterControl({
 }) {
   const { t, i18n } = useTranslation()
   const bar = useRef<HTMLDivElement>(null)
-  const first = useRef(true)
-  // Also after the counts arrive or the language changes: the chips get wider.
+  // Also after the counts arrive, the language changes or a font loads: the chips get wider.
   useLayoutEffect(() => {
     const el = bar.current
-    const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    if (!el || !chip) return
-    const left = Math.max(0, chip.offsetLeft + chip.offsetWidth / 2 - el.clientWidth / 2)
-    const still = first.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    first.current = false
-    if (Math.abs(el.scrollLeft - left) > 1) el.scrollTo({ left, behavior: still ? 'auto' : 'smooth' })
+    if (!el) return
+    function center() {
+      const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      if (!el || !chip) return
+      const left = Math.min(el.scrollWidth - el.clientWidth, Math.max(0, chip.offsetLeft + chip.offsetWidth / 2 - el.clientWidth / 2))
+      if (Math.abs(el.scrollLeft - left) <= 1) return
+      el.scrollTo({ left, behavior: 'instant' })
+    }
+    center()
+    const group = el.firstElementChild
+    if (!group || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(center)
+    watch.observe(group)
+    return () => watch.disconnect()
   }, [value, counts, i18n.language])
   return (
     <div ref={bar} className="relative max-w-full overflow-x-auto [scrollbar-width:none]">
