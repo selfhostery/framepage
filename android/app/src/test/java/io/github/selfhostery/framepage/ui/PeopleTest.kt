@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import io.github.selfhostery.framepage.data.api.ApiClient
+import io.github.selfhostery.framepage.ui.common.longDate
 import io.github.selfhostery.framepage.testing.FakeFramepage
 import io.github.selfhostery.framepage.testing.FakeFramepage.FakeCredit
 import io.github.selfhostery.framepage.testing.FakeFramepage.FakePersonPage
@@ -167,7 +168,7 @@ class PeopleTest : AppTestBase() {
         openArrival()
         waitForText("Example Director").performScrollTo().tap()
         waitForText("Example Director Original · Directing")
-        waitForText("30 July 1970 (", substring = true)
+        waitForText(longDate("1970-07-30", java.util.Locale.getDefault()) + " (", substring = true)
         waitForText("Example City")
         // Arrival is in the library as Watched.
         waitForText("1 movie · 1 watched")
