@@ -218,6 +218,7 @@ export const ACCOUNT_KEYS = [
   'categoriesSeries',
   'categoriesUser',
   'categoriesOldLink',
+  'categoriesChips',
   // dialog-focus.spec.ts
   'focusMovie',
   'focusAdd',

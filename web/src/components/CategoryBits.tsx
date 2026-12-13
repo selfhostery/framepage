@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Pencil, X } from 'lucide-react'
@@ -14,8 +14,9 @@ import { FormError } from './ui/FormError'
 
 /**
  * The category filter (All · Live action · Animation · Anime · Documentary): a
- * segmented control, one choice at a time; it scrolls sideways on a phone.
- * counts, when given, are shown beside each category.
+ * segmented control, one choice at a time; it scrolls sideways on a phone, and
+ * the chosen one is scrolled to the middle of it (the bar only, never the page,
+ * and without animation, so reduced motion is kept). counts, when given, are shown beside each category.
  */
 export function CategoryFilterControl({
   value,
@@ -26,9 +27,29 @@ export function CategoryFilterControl({
   onChange: (k: CategoryFilter) => void
   counts?: Partial<Record<CategoryFilter, number>>
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const bar = useRef<HTMLDivElement>(null)
+  // Also after the counts arrive, the language changes or a font loads: the chips get wider.
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    function center() {
+      const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      if (!el || !chip) return
+      const left = Math.min(el.scrollWidth - el.clientWidth, Math.max(0, chip.offsetLeft + chip.offsetWidth / 2 - el.clientWidth / 2))
+      if (Math.abs(el.scrollLeft - left) <= 1) return
+      el.scrollTo({ left, behavior: 'instant' })
+    }
+    center()
+    const group = el.firstElementChild
+    if (!group || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(center)
+    watch.observe(group)
+    watch.observe(el) // the bar itself gets narrower when the window does
+    return () => watch.disconnect()
+  }, [value, counts, i18n.language])
   return (
-    <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
+    <div ref={bar} className="relative max-w-full overflow-x-auto [scrollbar-width:none]">
       <div role="group" aria-label={t('category.filter')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
         {CATEGORY_FILTERS.map((k) => (
           <button
