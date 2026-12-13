@@ -261,7 +261,7 @@ export const ACCOUNT_KEYS = [
   'homeOffer',
   'seriesOffer',
   'seriesBack',
-  'seriesSheetToast',
+  'seriesEpisodeToast',
   // library-types.spec.ts: the library types. The libStep* ones haven't answered "What
   // will your library hold?" yet (UNCHOSEN_KEYS); the others change their own choice.
   'libStep',
@@ -282,6 +282,15 @@ export const ACCOUNT_KEYS = [
   'seasonSpecials',
   'episodePeople',
   'episodeNoGuests',
+  // episode.spec.ts: an episode's page.
+  'episodePage',
+  'episodeNav',
+  'episodePeoplePage',
+  'episodeUnknown',
+  'episodeTypeOff',
+  'episodePhone',
+  'episodePeopleFail',
+  'episodeUpcoming',
   'personSeries',
 ] as const
 

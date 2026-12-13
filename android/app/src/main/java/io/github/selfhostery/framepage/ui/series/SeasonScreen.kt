@@ -12,22 +12,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,17 +31,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -68,10 +62,10 @@ import io.github.selfhostery.framepage.ui.LocalAppContainer
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.PosterImage
 import io.github.selfhostery.framepage.ui.common.ServerImage
-import io.github.selfhostery.framepage.ui.common.decimal
 import io.github.selfhostery.framepage.ui.common.imageUrl
 import io.github.selfhostery.framepage.ui.common.longDate
 import io.github.selfhostery.framepage.ui.people.SeasonCreditsBlock
+import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.title.AddWithType
 import io.github.selfhostery.framepage.ui.title.libraryHoldsType
 import java.util.Locale
@@ -79,7 +73,7 @@ import java.util.Locale
 /**
  * A season: the tabs of the series' seasons, the header with the progress and
  * "Mark season watched", the episodes with their ticks and ⋮ (Episode
- * details, Watched up to here); an episode opens a sheet.
+ * details, Watched up to here); an episode opens its screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +84,7 @@ fun SeasonScreen(vm: SeasonViewModel, onBack: () -> Unit) {
     val serverName = session.server?.let(ServerAddress::display).orEmpty()
     val locale = LocalConfiguration.current.locales[0]
     LaunchedEffect(locale) { vm.languageMaybeChanged() }
-    var open by rememberSaveable(state.number) { mutableStateOf<Int?>(null) }
+    val shell = LocalShell.current
     val series = state.series
     val season = state.season
 
@@ -118,14 +112,10 @@ fun SeasonScreen(vm: SeasonViewModel, onBack: () -> Unit) {
             }
         }
         when {
-            season != null && season.number == state.number -> Episodes(season, series, vm, locale) { open = it }
+            season != null && season.number == state.number -> Episodes(season, series, vm, locale) { shell.openEpisode(season.series.id, season.number, it) }
             state.failure != null -> ErrorState(state.failure!!, serverName, vm::retry)
             else -> LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-    }
-    val episode = season?.episodes?.firstOrNull { it.number == open }
-    if (season != null && episode != null) {
-        EpisodeSheet(season, episode, vm, locale, onDismiss = { open = null })
     }
 }
 
@@ -194,7 +184,7 @@ private fun Episodes(season: Season, series: Series?, vm: SeasonViewModel, local
 
 /** "12 March 2025 · 50 min", "Airs 3 January 2027" or "Not aired yet". */
 @Composable
-private fun whenText(e: Episode, locale: Locale): String {
+fun whenText(e: Episode, locale: Locale): String {
     val date = e.airDate
     val day = when {
         date == null -> stringResource(R.string.not_aired)
@@ -283,55 +273,8 @@ private fun Still(path: String?, modifier: Modifier) {
 }
 
 @Composable
-private fun kindLabel(kind: String?): String? = when (kind) {
+fun kindLabel(kind: String?): String? = when (kind) {
     "finale" -> stringResource(R.string.finale)
     "mid_season" -> stringResource(R.string.mid_season)
     else -> null
-}
-
-/** An episode in a sheet: the still, the name, the date, the length, TMDB's rating, the overview and the tick. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun EpisodeSheet(season: Season, e: Episode, vm: SeasonViewModel, locale: Locale, onDismiss: () -> Unit) {
-    val aired = hasAired(e.airDate)
-    val watched = e.watchedAt != null
-    val held = libraryHoldsType("series")
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val url = imageUrl(e.stillPath, "w780")
-            if (url != null) ServerImage(url, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
-            val code = stringResource(R.string.episode_code, season.number, e.number)
-            Text(
-                listOfNotNull(code, kindLabel(e.kind)).joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(e.name ?: stringResource(R.string.episode_n, e.number), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text(
-                listOfNotNull(whenText(e, locale), e.voteAverage?.takeIf { it > 0 }?.let { stringResource(R.string.tmdb_rating, decimal(it, locale)) }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            e.overview?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            EpisodePeople(vm, season.number, e.number)
-            e.watchedAt?.let {
-                Text(stringResource(R.string.episode_watched_on, longDate(it, locale)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (aired && held) {
-                if (watched) {
-                    OutlinedButton(onClick = { vm.toggle(e.number) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.episode_unmark))
-                    }
-                } else {
-                    Button(onClick = { vm.toggle(e.number) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(20.dp))
-                        Text(stringResource(R.string.episode_mark), modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-        }
-    }
 }

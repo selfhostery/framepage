@@ -327,7 +327,7 @@ class PeopleTest : AppTestBase() {
                 { "person": ${person("w4", "Example Second Writer")}, "jobs": ["Screenplay"] },
                 { "person": ${person("p3", "Example Camera Person")}, "jobs": ["Director of Photography"] }
               ],
-              "departments": []
+              "departments": [{ "department": "Directing", "people": [{ "person": ${person("d2", "Example Episode Director")}, "jobs": ["Director"] }] }]
             }
             """,
         )
@@ -392,22 +392,34 @@ class PeopleTest : AppTestBase() {
     }
 
     @Test
-    fun anEpisodeShowsItsMakersAndGuestStars() {
+    fun anEpisodeShowsItsMakersAndItsGuestStarsInCastAndCrew() {
         openDarkSeason()
         waitForText("1. Episode name 1-1").performClick()
         waitForText("Directed by")
-        waitForText("Example Episode Director")
-        waitForText("Written by")
         waitForText("Example Episode Writer")
         waitForText("Example Second Writer")
-        waitForText("Guest stars")
-        waitForText("Detective Ricken")
         // Not the other crew, and no empty "Story by".
         assertFalse(exists("Example Camera Person"))
         assertFalse(exists("Story by"))
         assertEquals("en", fake.lastRequest("/api/series/s1/seasons/1/episodes/1/credits")?.url?.queryParameter("lang"))
+        // Cast & crew: the director first, then the guest star, then the season's cast.
+        waitForText("3 credits")
+        waitForText("Detective Ricken · Guest star")
+        waitForText("Jonas Kahnwald · 3 episodes")
         waitForText("Example Guest").tap()
         waitForText("Guest Town")
+    }
+
+    @Test
+    fun anEpisodesFullListHasItsGuestStarsAndItsCast() {
+        openDarkSeason()
+        waitForText("1. Episode name 1-1").performClick()
+        waitForText("Full cast and crew →").performScrollTo().performClick()
+        waitForText("Dark · S1 E1")
+        waitForText("Detective Ricken · Guest star")
+        waitForText("Jonas Kahnwald · 3 episodes")
+        tab("Crew 1").performClick()
+        waitForText("DIRECTING")
     }
 
     @Test
@@ -418,7 +430,7 @@ class PeopleTest : AppTestBase() {
         waitForText("What happens in episode 1.")
         waitFor("the request", 5_000) { fake.lastRequest("/api/series/s1/seasons/1/episodes/1/credits") != null }
         assertFalse(exists("Directed by"))
-        assertFalse(exists("Guest stars"))
+        assertFalse(exists("Cast & crew"))
     }
 
     @Test

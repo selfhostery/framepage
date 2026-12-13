@@ -3,6 +3,7 @@ import { hasLibraryType, useAdminView, useMe, useSetupStatus } from './api/auth'
 import { AppShell } from './components/AppShell'
 import { safeNext } from './lib/redirect'
 import { CreditsPage } from './pages/CreditsPage'
+import { EpisodePage } from './pages/EpisodePage'
 import { VideosPage } from './pages/VideosPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
@@ -78,6 +79,8 @@ export function App() {
         <Route path="series/:id" element={<SeriesPage />} />
         <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
         <Route path="series/:id/seasons/:number/credits" element={<CreditsPage kind="series" />} />
+        <Route path="series/:id/seasons/:number/episodes/:episode" element={<EpisodePage />} />
+        <Route path="series/:id/seasons/:number/episodes/:episode/credits" element={<CreditsPage kind="series" />} />
         <Route path="series/:id/credits" element={<CreditsPage kind="series" />} />
         {account && (
           <Route path="settings" element={<SettingsPage />}>

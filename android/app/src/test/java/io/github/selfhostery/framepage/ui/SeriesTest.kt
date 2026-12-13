@@ -140,7 +140,7 @@ class SeriesTest : AppTestBase() {
         tick("S2 E2").assertIsOn()
         tick("S2 E3").assertIsOff()
 
-        // An episode opens a sheet with its overview and its own tick.
+        // An episode opens its own screen with its overview and its own tick.
         node("3. Episode name 2-3").performClick()
         waitForText("What happens in episode 3.")
         waitForText("Mark watched")

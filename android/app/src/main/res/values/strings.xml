@@ -252,6 +252,8 @@
     <string name="series_loading">Loading the series…</string>
     <string name="series_not_in_library">This series isn’t in your library. Ticking an episode adds it as Watching.</string>
     <string name="episode_code">S%1$d E%2$d</string>
+    <string name="episode_code_dot">S%1$d · E%2$d</string>
+    <string name="episode_code_specials">Specials · E%1$d</string>
     <string name="episode_n">Episode %1$d</string>
     <string name="season_n">Season %1$d</string>
     <string name="specials">Specials</string>
@@ -304,7 +306,9 @@
     <string name="episode_directed_by">Directed by</string>
     <string name="episode_written_by">Written by</string>
     <string name="episode_story_by">Story by</string>
-    <string name="episode_guest_stars">Guest stars</string>
+    <string name="guest_star">Guest star</string>
+    <string name="episode_previous">Previous episode</string>
+    <string name="episode_next">Next episode</string>
     <string name="episode_mark">Mark watched</string>
     <string name="episode_unmark">Unmark</string>
     <string name="episode_watched_on">Watched on %1$s</string>
@@ -756,6 +760,7 @@
     <string name="credits_empty">There is no cast or crew list for this movie yet.</string>
     <string name="credits_empty_series">There is no cast or crew list for this series yet.</string>
     <string name="credits_empty_season">There is no cast or crew list for this season yet.</string>
+    <string name="credits_empty_episode">There is no cast or crew list for this episode yet.</string>
     <string name="credits_no_cast">No actors listed.</string>
     <string name="credits_no_crew">No crew listed.</string>
     <string name="person_loading">Loading the person…</string>

@@ -33,6 +33,23 @@ sealed interface WatchTarget {
     data class UpTo(val season: Int, val episode: Int) : WatchTarget
 }
 
+/** The season as it shows right after a mark (before the server answers): [target]'s aired episodes watched at [now], or not. */
+fun io.github.selfhostery.framepage.data.api.Season.withMarks(target: WatchTarget, watched: Boolean, now: String): io.github.selfhostery.framepage.data.api.Season {
+    val marked = episodes.map { e ->
+        val hit = when (target) {
+            is WatchTarget.Episode -> e.number == target.episode
+            is WatchTarget.Season -> !watched || hasAired(e.airDate)
+            is WatchTarget.UpTo -> e.number <= target.episode && hasAired(e.airDate)
+        }
+        when {
+            !hit -> e
+            watched -> if (e.watchedAt == null) e.copy(watchedAt = now) else e
+            else -> e.copy(watchedAt = null)
+        }
+    }
+    return copy(episodes = marked, watchedCount = marked.count { it.watchedAt != null })
+}
+
 /**
  * Marking a series' episodes watched, and the messages that follow, as the
  * website does (web/src/lib/markNext.ts). The status never changes by itself:

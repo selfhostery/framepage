@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useMovieCredits, type CastCredit, type Maker, type Movie } from '../api/catalog'
-import { useSeasonCredits, useSeriesCredits, type Season, type Series } from '../api/series'
+import { episodeCast, useSeasonCredits, useSeriesCredits, type EpisodeActor, type EpisodeCredits as EpisodePeople, type Season, type Series } from '../api/series'
 import { useLocale } from '../lib/useLocale'
 import { movieErrorMessage, seriesErrorMessage } from '../lib/errors'
 import { castLine, departmentName, jobsText } from '../lib/jobs'
@@ -13,7 +13,7 @@ const KEY = '' // the "Key" pill: the title's key crew (the departments are name
 /** How many cards the Main tab shows, the directors (a series: its creators) included. */
 const MAIN_CARDS = 10
 
-type Actor = CastCredit & { episodes?: number | null }
+type Actor = CastCredit & { episodes?: number | null; guest?: boolean }
 
 /** What the full lists' request gives the block. */
 interface FullCredits {
@@ -78,6 +78,28 @@ export function SeasonCredits({ season: se }: { season: Season }) {
       lead="Creator"
       full={full}
       onOpen={() => setOpened(true)}
+      errorText={seriesErrorMessage}
+    />
+  )
+}
+
+/**
+ * Cast and crew on an episode's page: its directors lead Main, then its guest stars and the season's regular cast
+ * (one request brings them all, so the full lists are there at once).
+ */
+export function EpisodeCredits({ seriesId, season, episode, credits }: { seriesId: string; season: number; episode: number; credits: EpisodePeople }) {
+  const cast: EpisodeActor[] = episodeCast(credits)
+  const crew = new Set(credits.departments.flatMap((d) => d.people.map((p) => p.person.id))).size
+  return (
+    <TitleCredits
+      path={`/series/${seriesId}/seasons/${season}/episodes/${episode}/credits`}
+      cast={cast}
+      makers={credits.makers}
+      castCount={cast.length}
+      crewCount={crew}
+      lead="Director"
+      full={{ data: { cast, departments: credits.departments }, isError: false, error: null, refetch: () => {} }}
+      onOpen={() => {}}
       errorText={seriesErrorMessage}
     />
   )
