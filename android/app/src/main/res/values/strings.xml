@@ -755,6 +755,7 @@
     <string name="credits_loading">Loading the cast and crew…</string>
     <string name="credits_empty">There is no cast or crew list for this movie yet.</string>
     <string name="credits_empty_series">There is no cast or crew list for this series yet.</string>
+    <string name="credits_empty_season">There is no cast or crew list for this season yet.</string>
     <string name="credits_no_cast">No actors listed.</string>
     <string name="credits_no_crew">No crew listed.</string>
     <string name="person_loading">Loading the person…</string>

@@ -808,6 +808,7 @@
     <string name="credits_loading">Загружаем актёров и съёмочную группу…</string>
     <string name="credits_empty">Списка актёров и съёмочной группы для этого фильма пока нет.</string>
     <string name="credits_empty_series">Списка актёров и съёмочной группы для этого сериала пока нет.</string>
+    <string name="credits_empty_season">Списка актёров и съёмочной группы для этого сезона пока нет.</string>
     <string name="credits_no_cast">Актёры не указаны.</string>
     <string name="credits_no_crew">Съёмочная группа не указана.</string>
     <string name="person_loading">Загружаем человека…</string>

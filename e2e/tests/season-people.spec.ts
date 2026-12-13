@@ -78,6 +78,9 @@ test('Specials have no Cast & crew section', async ({ page }) => {
   await page.goto(season(0))
   await expect(page.getByRole('heading', { level: 1, name: /Specials/ })).toBeVisible()
   await expect(section(page)).toHaveCount(0)
+  // The full list's page, reached by its address, says the season has none.
+  await page.goto(`${season(0)}/credits`)
+  await expect(page.getByText('There is no cast or crew list for this season yet.')).toBeVisible()
 })
 
 test('Russian: the season’s people have Russian names', async ({ page }) => {

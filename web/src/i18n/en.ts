@@ -103,6 +103,7 @@ export const en = {
   'credits.loading': 'Loading the cast and crew…',
   'credits.empty': 'There is no cast or crew list for this movie yet.',
   'credits.emptySeries': 'There is no cast or crew list for this series yet.',
+  'credits.emptySeason': 'There is no cast or crew list for this season yet.',
   'credits.noCast': 'No actors listed.',
   'credits.noCrew': 'No crew listed.',
   'videos.watchTrailer': 'Watch the trailer',

@@ -71,7 +71,7 @@ export function CreditsPage({ kind }: { kind: 'movie' | 'series' }) {
         <h1 className="text-3xl font-extrabold tracking-tight text-balance">{t('credits.title')}</h1>
         <p className="text-muted">{heading}</p>
       </div>
-      {empty ? <p className="text-muted">{t(series ? 'credits.emptySeries' : 'credits.empty')}</p> : <Lists credits={credits.data} />}
+      {empty ? <p className="text-muted">{t(seasonNo !== null ? 'credits.emptySeason' : series ? 'credits.emptySeries' : 'credits.empty')}</p> : <Lists credits={credits.data} />}
     </div>
   )
 }

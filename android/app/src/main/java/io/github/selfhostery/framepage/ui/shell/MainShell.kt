@@ -465,7 +465,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             val vm = viewModel {
                 CreditsViewModel(route.id, route.series, route.season, container.api, container.session, container.network, container.language, loadNow = true)
             }
-            CreditsScreen(vm, route.label, route.series, onBack = { nav.popBackStack() })
+            CreditsScreen(vm, route.label, route.series, onBack = { nav.popBackStack() }, season = route.season != null)
         }
         page<SyncRoute> {
             val container = LocalAppContainer.current

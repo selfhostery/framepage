@@ -382,6 +382,16 @@ class PeopleTest : AppTestBase() {
     }
 
     @Test
+    fun aSeasonWithoutItsListSaysSo() {
+        // Counted people, but the full list has none yet: only the link to it shows, and the list says so.
+        fake.seasonDetails["s1/2"] = json("""{ "castCount": 1, "crewCount": 0 }""")
+        openDarkSeason("Season 2,")
+        scrollSeasonTo("All cast and crew →")
+        waitForText("All cast and crew →").performClick()
+        waitForText("There is no cast or crew list for this season yet.")
+    }
+
+    @Test
     fun anEpisodeShowsItsMakersAndGuestStars() {
         openDarkSeason()
         waitForText("1. Episode name 1-1").performClick()

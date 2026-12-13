@@ -313,6 +313,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'credits.loading': 'Загружаем актёров и съёмочную группу…',
   'credits.empty': 'Списка актёров и съёмочной группы для этого фильма пока нет.',
   'credits.emptySeries': 'Списка актёров и съёмочной группы для этого сериала пока нет.',
+  'credits.emptySeason': 'Списка актёров и съёмочной группы для этого сезона пока нет.',
   'credits.noCast': 'Актёры не указаны.',
   'credits.noCrew': 'Съёмочная группа не указана.',
   'videos.watchTrailer': 'Смотреть трейлер',
