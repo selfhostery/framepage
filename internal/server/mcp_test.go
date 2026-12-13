@@ -636,3 +636,26 @@ func TestMCPHidesInternalErrors(t *testing.T) {
 		t.Fatalf("got %v %q", res.IsError, text)
 	}
 }
+
+// What tools/list offers depends on the account (library types, token scope),
+// so its cache hint must be private, never the SDK's default "public".
+func TestMCPListResultsArePrivateToCache(t *testing.T) {
+	env, _, anna := movieEnv(t)
+	res, err := connectMCP(t, env, newMCPToken(t, anna, "read")).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Tools) == 0 || res.CacheScope != "private" {
+		t.Fatalf("tools/list: %d tools, cacheScope %q, want private", len(res.Tools), res.CacheScope)
+	}
+
+	// Movies off: no tools at all, still private.
+	setLibraryTypes(t, anna, "series")
+	res, err = connectMCP(t, env, newMCPToken(t, anna, "read")).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Tools) != 0 || res.CacheScope != "private" {
+		t.Fatalf("movies off: %d tools, cacheScope %q, want none and private", len(res.Tools), res.CacheScope)
+	}
+}

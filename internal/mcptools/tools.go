@@ -45,6 +45,14 @@ type tools struct {
 // every tool is about movies, so there are none.
 const MoviesOff = "The user's library in Framepage doesn't hold movies (Movies are turned off in Settings → Library), and the tools work with movies only, so there are no tools. Turning Movies on again brings them back with the user's library as it was."
 
+// privateCache marks every cacheable result (tools/list and the like) as
+// private: the server is built per account, and what it lists depends on the
+// account's library types and the token's scope, so a shared cache must never
+// serve one user's answer to another. The SDK's default is "public".
+func privateCache(_ context.Context, _ mcp.Request, c *mcp.Cacheable) {
+	c.CacheScope = "private"
+}
+
 // New builds the MCP server for one user. The write tools exist only when
 // canWrite is set, so a read-only token never sees them; and no tool exists
 // while the user's library doesn't hold movies (the tools offer nothing else yet).
@@ -57,11 +65,11 @@ func New(svc *catalog.Service, u store.Account, canWrite bool, baseURL string) *
 		// The tools capability stays, so tools/list answers with no tools
 		// instead of an error.
 		return mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, &mcp.ServerOptions{
-			Instructions: MoviesOff,
+			Instructions: MoviesOff, SetCacheable: privateCache,
 			Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 		})
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, &mcp.ServerOptions{SetCacheable: privateCache})
 
 	// Open world: the tools that may ask TMDB (search, and opening or adding a
 	// movie the catalog doesn't have yet); the others only read or change the library.
