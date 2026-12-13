@@ -21,6 +21,8 @@ import mockwebserver3.RecordedRequest
 import okhttp3.HttpUrl
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** A password made when the test runs: tests carry no password literals. */
 fun newPassword(): String = "Pw-" + UUID.randomUUID().toString() + "!aA1"
@@ -247,6 +249,9 @@ class FakeFramepage : Dispatcher() {
     /** `PATCH /api/me` is answered this much later. */
     @Volatile var meDelayMs = 0L
 
+    /** While set, a change of a library entry (`PATCH /api/library/{id}`) is answered only once it is counted down (10 s at most). */
+    @Volatile var libraryChangesHeld: CountDownLatch? = null
+
     /** Seconds of a sign-in lock: every sign-in is answered 429 while set. */
     @Volatile var lockedSeconds: Long? = null
 
@@ -323,7 +328,10 @@ class FakeFramepage : Dispatcher() {
             }
             path.startsWith("/api/library/") && path.endsWith("/restore") && request.method == "POST" ->
                 withAccount(request) { restore(path.removePrefix("/api/library/").removeSuffix("/restore"), request) }
-            path.startsWith("/api/library/") && request.method == "PATCH" -> withAccount(request) { patch(path.removePrefix("/api/library/"), request) }
+            path.startsWith("/api/library/") && request.method == "PATCH" -> {
+                libraryChangesHeld?.await(10, TimeUnit.SECONDS)
+                withAccount(request) { patch(path.removePrefix("/api/library/"), request) }
+            }
             path.startsWith("/api/library/") && request.method == "DELETE" -> withAccount(request) { remove(path.removePrefix("/api/library/")) }
             path == "/api/registration" && request.method == "GET" -> json(200, buildJsonObject { put("open", registrationOpen) })
             path.startsWith("/api/admin/") -> withAccount(request) { a ->

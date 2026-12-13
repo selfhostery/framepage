@@ -380,3 +380,6 @@ Writing UI tests:
 - Every test starts in a fresh browser: English, light system theme, nothing saved. Change it with `test.use({ locale: 'ru-RU' })` or `colorScheme: 'dark'`.
 - Find elements the way a person does: `getByRole`, `getByLabel`, `getByText`; `data-testid` only where there is no accessible name.
 - Simulate server problems with `page.route(...)` rather than breaking the server.
+- Wait for a condition, never for time. A check that holds at once (`toHaveCount(0)` right after `page.goto`) ends the test before the page has done anything, and a `page.route` handler still fetching then fails it with "Test ended": wait first for something the page does (its address, a heading), and end with `page.unrouteAll({ behavior: 'wait' })` when the route may still be answering.
+- After `page.setViewportSize` the page lays out again only once the browser reports the new width: wait for something of the new layout (the phone's bar shown or gone) before focusing or clicking, or the element is the old layout's, about to be replaced.
+- A test may run again on a stand that is still up (`--repeat-each`, a rerun): it puts its account's data in the state it needs first (`removeIfThere` before adding a title) instead of counting on a fresh database.

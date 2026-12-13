@@ -110,7 +110,8 @@ abstract class AppTestBase {
             compose.waitUntil(timeoutMs) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); condition() }
         } catch (e: ComposeTimeoutException) {
             val requests = fake.requests.mapIndexed { i, it -> "${fake.statuses.getOrNull(i)} ${it.method} ${it.url.encodedPath}?${it.url.encodedQuery.orEmpty()} ${it.headers["Authorization"].orEmpty()}" }.joinToString("\n")
-            throw AssertionError("$what not shown; the session: ${app.container.session.state.value}; the requests:\n$requests\nthe screen:\n" + compose.onAllNodes(isRoot()).printToString(), e)
+            // The whole tree: printToString of a collection prints only the roots by default.
+            throw AssertionError("$what not shown; the session: ${app.container.session.state.value}; the requests:\n$requests\nthe screen:\n" + compose.onAllNodes(isRoot()).printToString(maxDepth = Int.MAX_VALUE), e)
         }
     }
 

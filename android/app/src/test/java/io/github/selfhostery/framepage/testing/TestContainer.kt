@@ -9,6 +9,8 @@ import io.github.selfhostery.framepage.data.session.TokenCipher
 import io.github.selfhostery.framepage.platform.AppLanguage
 import io.github.selfhostery.framepage.platform.Browser
 import org.robolectric.Shadows.shadowOf
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
@@ -73,7 +75,19 @@ class TestApp {
             .build(),
     )
 
+    /**
+     * The screens of the test may still be saving (a ViewModel's write after
+     * the test's last check): the storage is stopped, and a write already
+     * under way finishes, before the folder goes. A write asked for later is
+     * cancelled instead of failing on a folder that is gone. The main looper
+     * keeps running meanwhile: DataStore runs an edit's change on the caller's
+     * thread, so blocking it here would never let a write under way end.
+     */
     fun close() {
+        container.appScope.cancel()
+        val store = container.storeScope.coroutineContext.job
+        store.cancel()
+        awaitUntil { store.isCompleted }
         dir.deleteRecursively()
     }
 }
