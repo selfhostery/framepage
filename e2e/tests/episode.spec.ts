@@ -9,6 +9,7 @@ import { signInAs } from './fixtures'
 // own: the ticks are per account.
 
 const SEVERANCE = 95396
+const UPCOMING = 63 // its second episode airs in 2099
 const episode = (s: number, e: number) => `${seriesPath(SEVERANCE)}/seasons/${s}/episodes/${e}`
 
 async function start(page: Page, key: AccountKey) {
@@ -76,6 +77,7 @@ test('previous and next go through the season and on into the next one; Specials
   // Specials: a single episode, nothing around it.
   await page.goto(episode(0, 1))
   await expect(page.getByRole('heading', { level: 1, name: /Behind the Scenes/ })).toBeVisible()
+  await expect(page.getByText('Specials · E1', { exact: true })).toBeVisible()
   await expect(around(page)).toHaveCount(0)
   await expect(mine(page).getByRole('button', { name: 'Watched up to here' })).toHaveCount(0)
 })
@@ -117,6 +119,16 @@ test('people that fail to load say so, and Retry brings them', async ({ page }) 
   fail = false
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.getByRole('region', { name: 'Cast & crew' })).toContainText('Michael Chernus')
+  // The focus goes with Retry to the section that took its place.
+  await expect(page.getByRole('region', { name: 'Cast & crew' }).getByRole('tab', { name: 'Main' })).toBeFocused()
+})
+
+test('an episode not aired yet says when once, and has nothing to mark', async ({ page }) => {
+  await start(page, 'episodeUpcoming')
+  await page.goto(`${seriesPath(UPCOMING)}/seasons/1/episodes/2`)
+  await expect(page.getByRole('heading', { level: 1, name: /Later/ })).toBeVisible()
+  await expect(page.getByText(/^Airs /)).toHaveCount(1)
+  await expect(mine(page)).toHaveCount(0)
 })
 
 test('an episode the series doesn’t have says so, as a season does', async ({ page }) => {

@@ -3,6 +3,7 @@ package io.github.selfhostery.framepage.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -33,14 +34,14 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h891dp")
 class EpisodeTest : AppTestBase() {
     /** Dark opened on [season] ("Season 1,"), then its episode row [row]. */
-    private fun openEpisode(row: String, season: String = "Season 1,") {
+    private fun openEpisode(row: String, season: String = "Season 1,", series: String = "Dark, Watching") {
         FakeFramepage.addSampleSeries(fake)
         val anna = fake.addAccount("anna@example.com")
         launchInLibrary(anna)
         compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
         choose("TV Series")
-        waitForDescription("Dark, Watching", substring = true)
-        compose.onNodeWithContentDescription("Dark, Watching", substring = true).performClick()
+        waitForDescription(series, substring = true)
+        compose.onNodeWithContentDescription(series, substring = true).performClick()
         waitForText("Mine")
         compose.onNodeWithContentDescription(season, substring = true).performScrollTo().performClick()
         waitForText("Episode name", substring = true)
@@ -84,6 +85,15 @@ class EpisodeTest : AppTestBase() {
         node("Unmark").performClick()
         waitFor("the mark taken back", 5_000) { "s1/1/2" !in fake.watchedEpisodes }
         waitForText("Mark watched")
+    }
+
+    @Test
+    fun anEpisodeNotAiredYetSaysWhenOnceAndHasNothingToMark() {
+        openEpisode("3. Episode name 1-3", series = "Severance, Watching")
+        waitForText("Airs January 1, 2099", substring = true)
+        assertEquals(1, compose.onAllNodesWithText("Airs", substring = true).fetchSemanticsNodes().size)
+        assertFalse(exists("Mine"))
+        assertFalse(exists("Mark watched"))
     }
 
     @Test
@@ -135,7 +145,7 @@ class EpisodeTest : AppTestBase() {
         node("Specials").performClick()
         waitForText("1. Episode name 0-1")
         node("1. Episode name 0-1").performClick()
-        waitForText("S0 · E1", substring = true)
+        waitForText("Specials · E1", substring = true)
         // Season 1's end is not before it, nor its start after it; and Specials have no "up to here".
         waitForText("What happens in episode 1.")
         waitFor("the people", 5_000) { fake.lastRequest("/api/series/s1/seasons/0/episodes/1/credits") != null }

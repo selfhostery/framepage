@@ -931,6 +931,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'episode.storyBy': 'Автор истории',
   'episode.guestStar': 'гостевая роль',
   'episode.code': 'С{{s}} · Э{{e}}',
+  'episode.codeSpecials': 'Спецвыпуски · Э{{e}}',
   'episode.breadcrumbs': 'Навигационная цепочка',
   'episode.around': 'Другие серии',
   'episode.previous': 'Предыдущая',

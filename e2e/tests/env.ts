@@ -290,6 +290,7 @@ export const ACCOUNT_KEYS = [
   'episodeTypeOff',
   'episodePhone',
   'episodePeopleFail',
+  'episodeUpcoming',
   'personSeries',
 ] as const
 

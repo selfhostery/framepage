@@ -681,6 +681,7 @@ export const en = {
   'episode.storyBy': 'Story by',
   'episode.guestStar': 'Guest star',
   'episode.code': 'S{{s}} · E{{e}}',
+  'episode.codeSpecials': 'Specials · E{{e}}',
   'episode.breadcrumbs': 'Breadcrumb',
   'episode.around': 'Other episodes',
   'episode.previous': 'Previous',

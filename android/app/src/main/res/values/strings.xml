@@ -253,6 +253,7 @@
     <string name="series_not_in_library">This series isn’t in your library. Ticking an episode adds it as Watching.</string>
     <string name="episode_code">S%1$d E%2$d</string>
     <string name="episode_code_dot">S%1$d · E%2$d</string>
+    <string name="episode_code_specials">Specials · E%1$d</string>
     <string name="episode_n">Episode %1$d</string>
     <string name="season_n">Season %1$d</string>
     <string name="specials">Specials</string>

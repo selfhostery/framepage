@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -13,7 +14,7 @@ import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
 import { adjacentSeason, episodePath, useEpisodeText } from '../lib/episodes'
 import { seriesErrorMessage } from '../lib/errors'
-import { longDate } from '../lib/format'
+import { longDay } from '../lib/format'
 import { useOfferWatched, useOfferWatching } from '../lib/markNext'
 import { useLocale } from '../lib/useLocale'
 
@@ -70,7 +71,7 @@ function EpisodeView({ series: s, season, episode: e }: { series: Series; season
         <div className={'aspect-video overflow-hidden rounded-2xl bg-line'}>{still && <img src={still} alt="" className="size-full object-cover" />}</div>
         <div className="flex min-w-0 flex-col gap-3">
           <p className="text-sm font-semibold text-muted tabular-nums">
-            <span>{t('episode.code', { s: season.number, e: e.number })}</span>
+            <span>{season.number === 0 ? t('episode.codeSpecials', { e: e.number }) : t('episode.code', { s: season.number, e: e.number })}</span>
             {x.kind && <span className="ml-2 text-[11px] font-bold tracking-wide text-accent-text uppercase">{x.kind}</span>}
           </p>
           <h1 className="text-fluid-xl font-extrabold tracking-tight text-balance">
@@ -93,26 +94,56 @@ function EpisodeView({ series: s, season, episode: e }: { series: Series; season
         <EpisodeMine series={s} season={season} episode={e} />
         <div className="flex min-w-0 flex-col gap-8">
           {e.overview && <p className="max-w-prose">{e.overview}</p>}
-          {credits.data ? (
-            <EpisodeCredits seriesId={s.id} season={season.number} episode={e.number} credits={credits.data} />
-          ) : credits.isError ? (
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <span role="alert" className="text-status-drop">
-                {seriesErrorMessage(t, credits.error)}
-              </span>
-              <button type="button" onClick={() => void credits.refetch()} className="font-bold text-accent-text hover:underline">
-                {t('movie.retry')}
-              </button>
-            </div>
-          ) : (
-            <p role="status" className="text-sm text-muted">
-              {t('episode.peopleLoading')}
-            </p>
-          )}
+          <People seriesId={s.id} season={season.number} episode={e.number} credits={credits} />
         </div>
       </div>
 
       <Neighbours series={s} season={season} episode={e} />
+    </div>
+  )
+}
+
+/**
+ * Cast & crew of the episode, or a line while its people load, or the error with Retry. Retry takes the focus
+ * with it: to the loading line, then to the section's selected tab (or to Retry again when it fails again).
+ */
+function People({ seriesId, season, episode, credits }: { seriesId: string; season: number; episode: number; credits: ReturnType<typeof useEpisodeCredits> }) {
+  const { t } = useTranslation()
+  const box = useRef<HTMLDivElement>(null)
+  // Set by Retry until its answer has come: only then does the focus move with it.
+  const retrying = useRef(false)
+  const state = credits.data ? 'data' : credits.isError && !credits.isFetching ? 'error' : 'loading'
+  useEffect(() => {
+    if (!retrying.current || !box.current) return
+    const target = box.current.querySelector<HTMLElement>(state === 'data' ? '[role="tab"][aria-selected="true"], a, button' : state === 'error' ? 'button' : '[role="status"]')
+    target?.focus()
+    if (state !== 'loading') retrying.current = false
+  }, [state])
+  return (
+    <div ref={box}>
+      {credits.data ? (
+        <EpisodeCredits seriesId={seriesId} season={season} episode={episode} credits={credits.data} />
+      ) : state === 'error' ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span role="alert" className="text-status-drop">
+            {seriesErrorMessage(t, credits.error)}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              retrying.current = true
+              void credits.refetch()
+            }}
+            className="font-bold text-accent-text hover:underline"
+          >
+            {t('movie.retry')}
+          </button>
+        </div>
+      ) : (
+        <p role="status" tabIndex={-1} className="text-sm text-muted outline-none">
+          {t('episode.peopleLoading')}
+        </p>
+      )}
     </div>
   )
 }
@@ -128,6 +159,8 @@ function EpisodeMine({ series: s, season, episode: e }: { series: Series; season
   // Series turned off (Settings → Library): no tick; the kept entry with a button that turns series on, or an offer to add the series.
   const typeOn = hasLibraryType(useAccount(), 'series')
   if (!typeOn) return <TypeOffMine title={{ id: s.id, type: 'series', title: s.title, hasEntry: !!s.entry }} entry={s.entry} />
+  // Not aired yet: nothing to mark (its date is under its name), so no Mine unless Plex has a play of it.
+  if (!x.aired && !e.serverProgress) return null
   const watched = e.watchedAt !== null
   const mark = (target: WatchTarget, on: boolean) => {
     // A promise, so the offer comes also when the user has left the page meanwhile; a failure shows in the error line.
@@ -141,7 +174,7 @@ function EpisodeMine({ series: s, season, episode: e }: { series: Series; season
       <h2 id="episode-mine" className="text-fluid-lg font-bold">
         {t('movie.mine')}
       </h2>
-      {x.aired ? (
+      {x.aired && (
         <>
           <Button
             variant={watched ? 'secondary' : 'primary'}
@@ -153,15 +186,13 @@ function EpisodeMine({ series: s, season, episode: e }: { series: Series; season
             <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />
             {watched ? t('series.tick', { code: x.code }) : t('series.markWatched', { code: x.code })}
           </Button>
-          {e.watchedAt && <p className="text-sm text-muted">{t('series.watchedOn', { date: longDate(locale, e.watchedAt.slice(0, 10)) })}</p>}
+          {e.watchedAt && <p className="text-sm text-muted">{t('series.watchedOn', { date: longDay(locale, e.watchedAt) })}</p>}
           {season.number > 0 && (
             <Button variant="ghost" disabled={watch.isPending} onClick={() => mark({ kind: 'upTo', season: season.number, episode: e.number }, true)}>
               {t('series.watchedUpTo')}
             </Button>
           )}
         </>
-      ) : (
-        <p className="text-sm text-muted">{x.when}</p>
       )}
       <PlexProgress progress={e.serverProgress} />
       <FormError>{watch.error ? seriesErrorMessage(t, watch.error) : null}</FormError>

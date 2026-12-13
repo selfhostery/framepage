@@ -125,7 +125,10 @@ private fun Content(vm: EpisodeViewModel, state: EpisodeState, e: Episode, local
             val url = imageUrl(e.stillPath, "w780")
             if (url != null) ServerImage(url, frame) else Box(frame)
             Text(
-                listOfNotNull(stringResource(R.string.episode_code_dot, season.number, e.number), kindLabel(e.kind)).joinToString(" · "),
+                listOfNotNull(
+                    if (season.number == 0) stringResource(R.string.episode_code_specials, e.number) else stringResource(R.string.episode_code_dot, season.number, e.number),
+                    kindLabel(e.kind),
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -140,17 +143,11 @@ private fun Content(vm: EpisodeViewModel, state: EpisodeState, e: Episode, local
             }
             e.overview?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
-        if (held) {
+        // An episode not aired yet has nothing to mark: its date is already under its name.
+        if (held && aired) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.mine), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                if (!aired) {
-                    val date = e.airDate
-                    Text(
-                        if (date == null) stringResource(R.string.not_aired) else stringResource(R.string.airs_on, longDate(date, locale)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
+                run {
                     if (e.watchedAt == null) {
                         Button(onClick = vm::toggle, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(20.dp))
