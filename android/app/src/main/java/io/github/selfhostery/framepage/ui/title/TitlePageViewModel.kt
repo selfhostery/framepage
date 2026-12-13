@@ -67,7 +67,7 @@ abstract class TitlePageViewModel<T : Any>(
     protected val language: AppLanguage,
     protected val messages: Messages,
     protected val libraryChanges: LibraryChanges,
-    /** Undo runs here, so it still works after the page was left. */
+    /** Changes of the entry and Undo run here, so their answers still count after the page was left. */
     protected val appScope: CoroutineScope,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TitleState<T>())
@@ -159,9 +159,12 @@ abstract class TitlePageViewModel<T : Any>(
         val title = _state.value.title ?: return
         if (_state.value.adding) return
         _state.update { it.copy(adding = true) }
-        viewModelScope.launch {
+        val generation = session.state.value.generation
+        // appScope: an answer that comes after the page was left still reaches the lists (Library, Search, Home).
+        appScope.launch {
             val result = apiCall(network) { server.addToLibrary(AddRequest(id, status), language.current()) }
             _state.update { it.copy(adding = false) }
+            if (session.state.value.generation != generation) return@launch
             when (result) {
                 is ApiResult.Ok -> {
                     setEntry(result.value.entry)
@@ -206,8 +209,11 @@ abstract class TitlePageViewModel<T : Any>(
         val server = api.api() ?: return
         val before = entry ?: return
         updateTitle { withEntry(it, shown) }
-        viewModelScope.launch {
+        val generation = session.state.value.generation
+        // appScope: the page shows the change at once, so Back may come before the answer; the lists still follow it.
+        appScope.launch {
             val result = apiCall(network) { server.updateEntry(id, buildJsonObject { put(field.first, field.second) }) }
+            if (session.state.value.generation != generation) return@launch
             when (result) {
                 is ApiResult.Ok -> setEntry(result.value)
                 is ApiResult.Err -> {

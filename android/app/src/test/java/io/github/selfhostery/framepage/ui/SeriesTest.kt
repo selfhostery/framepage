@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -160,7 +162,8 @@ class SeriesTest : AppTestBase() {
         compose.onNodeWithContentDescription("More for S2 E2").performClick()
         waitForText("Watched up to here").performClick()
         waitFor("up to here", 5_000) { "s1/2/1" in fake.watchedEpisodes && "s1/2/2" in fake.watchedEpisodes }
-        compose.waitForIdle()
+        // The server has the marks before the app has its answer: the ticks are waited for.
+        waitFor("the tick of S2 E2", 5_000) { compose.onAllNodes(hasContentDescription("Watched: S2 E2") and isOn()).fetchSemanticsNodes().isNotEmpty() }
         tick("S2 E2").assertIsOn()
         tick("S2 E3").assertIsOff()
 

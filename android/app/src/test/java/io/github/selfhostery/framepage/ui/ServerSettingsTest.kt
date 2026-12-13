@@ -43,6 +43,9 @@ class ServerSettingsTest : AppTestBase() {
         tab("Menu").performClick()
         waitForText("Server settings").performScrollTo().performClick()
         waitForText("Registration")
+        // Each card is read on its own and grows when its answer comes: a card above that came late would move
+        // the one a test scrolled to and taps, and the tap would miss it. So every card is waited for first.
+        waitFor("every card read", 5_000) { !exists("Loading…") && (exists("Closed") || exists("Open")) }
     }
 
     @Test

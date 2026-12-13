@@ -220,6 +220,7 @@ test('"Add to library" on a series of a type turned off asks, then turns series 
 
 test('a movie the library kept while movies are off shows its status and rating, and “Turn movies on” brings its controls back', async ({ page }) => {
   await both(page, 'libKept')
+  await removeIfThere(page, movieId(INTERSTELLAR))
   await add(page, movieId(INTERSTELLAR), 'completed')
   const rated = await page.request.patch(`/api/library/${movieId(INTERSTELLAR)}`, { data: { rating: 8 }, headers: JSON_HEADERS })
   expect(rated.status(), await rated.text()).toBe(200)
@@ -242,6 +243,8 @@ test('a movie the library kept while movies are off shows its status and rating,
   await expect(movieBar.getByRole('button', { name: 'Turn movies on' })).toBeVisible()
   await expect(movieBar.getByRole('button', { name: 'Add to library' })).toHaveCount(0)
   await page.setViewportSize({ width: 1280, height: 800 })
+  // The page lays out again only once the browser reports the new width; until then the button is the phone layout's, about to be replaced.
+  await expect(movieBar).toHaveCount(0)
 
   // The button turns movies on and adds nothing: the entry as it was, now to edit.
   await mine(page).getByRole('button', { name: 'Turn movies on' }).focus()

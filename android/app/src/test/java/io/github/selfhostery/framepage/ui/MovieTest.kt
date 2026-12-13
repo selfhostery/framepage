@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 /**
  * The movie page: the status (a sheet, removal with Undo), the rating in
@@ -312,6 +313,22 @@ class MovieTest : AppTestBase() {
         choose("Dropped")
         waitForDescription("Status: Dropped. Change")
         compose.onNodeWithContentDescription("Back").performClick()
+        waitForDescription("Arrival, 2016, Dropped", substring = true)
+    }
+
+    @Test
+    fun aChangeAnsweredAfterThePageWasLeftStillReachesTheLibrary() {
+        openArrival()
+        val answer = CountDownLatch(1)
+        fake.libraryChangesHeld = answer
+        statusButton("Watched").performClick()
+        choose("Dropped")
+        // The page shows the change at once; Back comes before the server's answer, and the page is gone.
+        waitForDescription("Status: Dropped. Change")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("the page left", 5_000) { !exists("Mine") }
+        waitForDescription("Arrival, 2016, Watched", substring = true)
+        answer.countDown()
         waitForDescription("Arrival, 2016, Dropped", substring = true)
     }
 }

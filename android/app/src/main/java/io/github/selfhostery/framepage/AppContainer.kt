@@ -42,9 +42,11 @@ class AppContainer(
     val language: AppLanguage = SystemAppLanguage,
     val deviceName: String = deviceName(),
     baseHttpClient: OkHttpClient = OkHttpClient(),
+    /** Where the storage on the phone reads and writes; tests stop it before they delete their folder. */
+    val storeScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) {
     private fun dataStore(name: String): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create { File(filesDir, "datastore/$name.preferences_pb") }
+        PreferenceDataStoreFactory.create(scope = storeScope) { File(filesDir, "datastore/$name.preferences_pb") }
 
     val session = SessionRepository(dataStore("session"), cipher)
     val prefs = DevicePrefs(dataStore("device"))

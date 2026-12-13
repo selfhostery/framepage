@@ -220,5 +220,10 @@ test('a regular user does not see server settings', async ({ page }) => {
     await route.fulfill({ response: res, json: { ...me, role: 'user' } })
   })
   await page.goto('/server')
+  // The app sends a user away from the page: waited for, so the checks below see the account the route gave.
+  await expect(page).toHaveURL((url) => url.pathname === '/')
   await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Server settings' })).toHaveCount(0)
+  // A request still in the route (the account asked again) must not outlive the test.
+  await page.unrouteAll({ behavior: 'wait' })
 })

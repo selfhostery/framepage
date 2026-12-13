@@ -579,6 +579,8 @@ test.describe('media servers', () => {
       await expect(servers).toBeVisible()
       // The phone (the page lays out again, and the list starts closed).
       await page.setViewportSize({ width: 375, height: 812 })
+      // Clicked only in the phone layout: before the browser reports the new width, the button is the wide layout's, about to be replaced.
+      await expect(page.getByRole('toolbar', { name: 'My movie' })).toBeVisible()
       await mine.getByRole('button', { name: 'On your server' }).click()
       await expect(servers).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

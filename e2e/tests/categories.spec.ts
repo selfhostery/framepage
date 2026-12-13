@@ -19,7 +19,8 @@ async function addAll(page: Page, key: AccountKey, ids: string[]) {
   await signInAs(page, key)
   for (const id of ids) {
     const res = await page.request.post('/api/library?lang=en', { data: { id, status: 'planning' } })
-    expect(res.status(), await res.text()).toBe(201)
+    // 200: already there, from an earlier run on a stand still up.
+    expect([200, 201], await res.text()).toContain(res.status())
   }
 }
 
@@ -203,6 +204,8 @@ test('on a phone the chosen category is scrolled into view', async ({ page }) =>
 
     // Choosing the first one brings the bar back; Back shows the last one again.
     await categoryFilter(page).getByRole('button', { name: /^All/ }).click()
+    // The click scrolls the chip into view by itself: the choice is waited for, or Back would undo a choice not yet drawn.
+    await expect(categoryFilter(page).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => chipInView(page, /^All/)).toBe(true)
     await page.goBack()
     await expect.poll(() => chipInView(page, /^Documentary/)).toBe(true)
