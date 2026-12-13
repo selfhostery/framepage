@@ -275,6 +275,14 @@ export const ACCOUNT_KEYS = [
   'libTexts',
   'libAddSeries',
   'libKept',
+  // season-people.spec.ts: the people of a season and of an episode, series in a filmography.
+  'seasonPeople',
+  'seasonPeopleRu',
+  'seasonPeopleNarrow',
+  'seasonSpecials',
+  'episodePeople',
+  'episodeNoGuests',
+  'personSeries',
 ] as const
 
 /** Accounts global.setup.ts leaves at "What will your library hold?"; every other one has answered it. */

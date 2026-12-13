@@ -147,11 +147,11 @@ func TestPerson(t *testing.T) {
 		ru.KnownFor != "Directing" || ru.ProfilePath != "/nolan.jpg" || ru.Biography == "" {
 		t.Fatalf("ru: %+v %v", ru, err)
 	}
-	if len(ru.MovieCredits.Cast) != 0 || len(ru.MovieCredits.Crew) < 10 {
-		t.Fatalf("credits: %d cast, %d crew", len(ru.MovieCredits.Cast), len(ru.MovieCredits.Crew))
+	if len(ru.CombinedCredits.Cast) != 0 || len(ru.CombinedCredits.Crew) < 10 {
+		t.Fatalf("credits: %d cast, %d crew", len(ru.CombinedCredits.Cast), len(ru.CombinedCredits.Crew))
 	}
 	en, err := c.Person(ctx, key, 3895, "en")
-	if err != nil || en.Name != "Michael Caine" || len(en.MovieCredits.Cast) == 0 || en.MovieCredits.Cast[0].Character == "" {
+	if err != nil || en.Name != "Michael Caine" || len(en.CombinedCredits.Cast) == 0 || en.CombinedCredits.Cast[0].Character == "" {
 		t.Fatalf("en: %+v %v", en, err)
 	}
 	if dead, err := c.Person(ctx, key, 1129, "en"); err != nil || dead.Deathday != "2018-02-09" {

@@ -136,6 +136,31 @@ type seasonJSON struct {
 	seasonSummaryJSON
 	Overview *string       `json:"overview"`
 	Episodes []episodeJSON `json:"episodes"`
+	// The season's own cast and crew, as a series has them (see seriesJSON).
+	Cast      []seriesCastJSON `json:"cast"`
+	Makers    []makerJSON      `json:"makers"`
+	CastCount int              `json:"castCount"`
+	CrewCount int              `json:"crewCount"`
+}
+
+// seriesCreditsJSON is the full credits of a series or of a season.
+type seriesCreditsJSON struct {
+	Cast        []seriesCastJSON `json:"cast"`
+	Departments []departmentJSON `json:"departments"`
+}
+
+func toSeriesCreditsJSON(rows []store.CreditRow, lang string) seriesCreditsJSON {
+	full := catalog.FullCredits(rows, lang)
+	return seriesCreditsJSON{Cast: toSeriesCastJSON(full.Cast), Departments: toCreditsJSON(full).Departments}
+}
+
+// episodeCreditsJSON is the people of an episode: the season's cast, the
+// episode's guest stars, who directed and wrote it, and its whole crew.
+type episodeCreditsJSON struct {
+	Cast        []seriesCastJSON `json:"cast"`
+	GuestStars  []castJSON       `json:"guestStars"`
+	Makers      []makerJSON      `json:"makers"`
+	Departments []departmentJSON `json:"departments"`
 }
 
 func toSeriesCastJSON(c []catalog.CastEntry) []seriesCastJSON {
@@ -250,6 +275,8 @@ func (s *server) handleSeason(w http.ResponseWriter, r *http.Request) {
 	out := seasonJSON{seasonSummaryJSON: toSeasonSummaryJSON(v.Season, lang), Episodes: make([]episodeJSON, 0, len(v.Episodes))}
 	out.Series.ID, out.Series.Title = v.Title.PublicID, v.Title.Text(lang).Title
 	out.Overview = strPtr(catalog.SeasonText(v.Season, lang).Overview)
+	sum := catalog.SummarizeSeason(v.Credits, lang)
+	out.Cast, out.Makers, out.CastCount, out.CrewCount = toSeriesCastJSON(sum.Cast), toMakersJSON(sum.Makers), sum.CastCount, sum.CrewCount
 	for _, e := range v.Episodes {
 		tx := catalog.EpisodeText(e, lang)
 		ej := episodeJSON{Number: e.Number, Name: strPtr(tx.Name), Overview: strPtr(tx.Overview),
@@ -275,11 +302,62 @@ func (s *server) handleSeriesCredits(w http.ResponseWriter, r *http.Request) {
 		s.writeSeriesError(w, r, err)
 		return
 	}
-	full := catalog.FullCredits(rows, langOf(r))
-	out := struct {
-		Cast        []seriesCastJSON `json:"cast"`
-		Departments []departmentJSON `json:"departments"`
-	}{Cast: toSeriesCastJSON(full.Cast), Departments: toCreditsJSON(full).Departments}
+	writeJSON(w, http.StatusOK, toSeriesCreditsJSON(rows, langOf(r)))
+}
+
+// writeSeasonError answers the errors of a season's and an episode's
+// endpoints that never import.
+func (s *server) writeSeasonError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, catalog.ErrNoSeason):
+		writeError(w, http.StatusNotFound, "season_not_found", "no such season")
+	case errors.Is(err, catalog.ErrNoEpisode):
+		writeError(w, http.StatusNotFound, "episode_not_found", "no such episode")
+	default:
+		s.writeSeriesError(w, r, err)
+	}
+}
+
+// GET /api/series/{id}/seasons/{number}/credits → a season's full credits,
+// read from the catalog (the season page has imported the series).
+func (s *server) handleSeasonCredits(w http.ResponseWriter, r *http.Request) {
+	number := numberParam(r, "number")
+	if number < 0 {
+		writeError(w, http.StatusNotFound, "season_not_found", "no such season")
+		return
+	}
+	rows, err := s.movies.SeasonCredits(r.Context(), r.PathValue("id"), number)
+	if err != nil {
+		s.writeSeasonError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toSeriesCreditsJSON(rows, langOf(r)))
+}
+
+// GET /api/series/{id}/seasons/{number}/episodes/{episode}/credits → the
+// people of an episode, read from the catalog.
+func (s *server) handleEpisodeCredits(w http.ResponseWriter, r *http.Request) {
+	season, episode := numberParam(r, "number"), numberParam(r, "episode")
+	if season < 0 {
+		writeError(w, http.StatusNotFound, "season_not_found", "no such season")
+		return
+	}
+	if episode < 1 {
+		writeError(w, http.StatusNotFound, "episode_not_found", "no such episode")
+		return
+	}
+	c, err := s.movies.EpisodeCredits(r.Context(), r.PathValue("id"), season, episode)
+	if err != nil {
+		s.writeSeasonError(w, r, err)
+		return
+	}
+	lang := langOf(r)
+	p := catalog.SummarizeEpisode(c, lang)
+	out := episodeCreditsJSON{Cast: toSeriesCastJSON(p.Cast), GuestStars: make([]castJSON, 0, len(p.Guests)),
+		Makers: toMakersJSON(p.Makers), Departments: toCreditsJSON(catalog.Full{Departments: p.Departments}).Departments}
+	for _, g := range p.Guests {
+		out.GuestStars = append(out.GuestStars, castJSON{Person: toPersonJSON(g.Person), Character: strPtr(g.Character)})
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

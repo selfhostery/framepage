@@ -35,6 +35,7 @@ type SeasonInput struct {
 	VoteAverage  *float64
 	Texts        map[string]SeasonText // by language
 	Episodes     []EpisodeInput
+	Credits      []CreditInput // the season's cast and crew, with their episode counts
 }
 
 // SeasonText is what differs by language for a season.
@@ -53,6 +54,7 @@ type EpisodeInput struct {
 	VoteCount   *int
 	Kind        string
 	Texts       map[string]EpisodeText // by language
+	Credits     []CreditInput          // the guest stars (job GuestJob) and the crew
 }
 
 // EpisodeText is what differs by language for an episode; Name is "" when
@@ -92,11 +94,11 @@ type Episode struct {
 	Texts        map[string]EpisodeText
 }
 
-// saveSeries writes a series' facts, seasons and episodes inside an import's
-// transaction. Seasons and episodes TMDB no longer lists are deleted; an
-// episode that is still there keeps its row (matched by its TMDB id), even if
-// it moved to another number or season.
-func saveSeries(ctx context.Context, tx *sql.Tx, titleID int64, in SeriesInput) error {
+// saveSeries writes a series' facts, seasons and episodes with their credits
+// inside an import's transaction. Seasons and episodes TMDB no longer lists
+// are deleted; an episode that is still there keeps its row (matched by its
+// TMDB id), even if it moved to another number or season.
+func saveSeries(ctx context.Context, tx *sql.Tx, titleID int64, in SeriesInput, now time.Time, people importedPeople) error {
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO series (title_id, status, kind, last_air_date, next_air_date, season_count, episode_count, networks)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -107,7 +109,11 @@ func saveSeries(ctx context.Context, tx *sql.Tx, titleID int64, in SeriesInput) 
 		return fmt.Errorf("save series: %w", err)
 	}
 
-	// Seasons: replaced as a whole (nothing links to a season's row).
+	// The credits of seasons and episodes are replaced as a whole.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM credits WHERE title_id = ? AND (season_id IS NOT NULL OR episode_id IS NOT NULL)`, titleID); err != nil {
+		return fmt.Errorf("delete season credits: %w", err)
+	}
+	// Seasons: replaced as a whole (only their own credits link to them).
 	if _, err := tx.ExecContext(ctx, `DELETE FROM seasons WHERE title_id = ?`, titleID); err != nil {
 		return fmt.Errorf("delete seasons: %w", err)
 	}
@@ -161,6 +167,9 @@ func saveSeries(ctx context.Context, tx *sql.Tx, titleID int64, in SeriesInput) 
 				return fmt.Errorf("insert season text: %w", err)
 			}
 		}
+		if err := insertCredits(ctx, tx, titleID, &seasonID, nil, s.Credits, now, people); err != nil {
+			return err
+		}
 		for _, e := range s.Episodes {
 			var epID int64
 			if err := tx.QueryRowContext(ctx, `
@@ -182,6 +191,9 @@ func saveSeries(ctx context.Context, tx *sql.Tx, titleID int64, in SeriesInput) 
 					epID, lang, t.Name, t.Overview); err != nil {
 					return fmt.Errorf("insert episode text: %w", err)
 				}
+			}
+			if err := insertCredits(ctx, tx, titleID, nil, &epID, e.Credits, now, people); err != nil {
+				return err
 			}
 		}
 	}

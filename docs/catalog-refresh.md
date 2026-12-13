@@ -17,7 +17,7 @@ A title is imported from TMDB the first time anyone opens it, and pages never wa
 
 ## What is refreshed
 
-Everything the catalog takes from TMDB, in every catalog language, the same way as at the import: the titles and overviews, genres, posters and backdrops, the release date and the releases by country with their age ratings, TMDB's rating, the runtime, the countries, budget, box office and studios, the cast and crew, the videos, the franchise (a movie's TMDB collection with its parts); for a series also its status, its seasons and episodes (names, overviews, air dates, runtimes, stills, ratings) and its next episode. A series is always fetched **in full**: up to 15 seasons and the Specials it is one request per language anyway.
+Everything the catalog takes from TMDB, in every catalog language, the same way as at the import: the titles and overviews, genres, posters and backdrops, the release date and the releases by country with their age ratings, TMDB's rating, the runtime, the countries, budget, box office and studios, the cast and crew, the videos, the franchise (a movie's TMDB collection with its parts); for a series also its status, its seasons and episodes (names, overviews, air dates, runtimes, stills, ratings), each season's cast and crew, each episode's guest stars and crew, and its next episode. A series is always fetched **in full**: up to 15 seasons and the Specials it is one request per language anyway.
 
 **Kept as they are:** a user's own poster choice, categories an administrator set by hand, everything personal (lists, ratings, watched episodes). The ratings from IMDb, Rotten Tomatoes and Metacritic come from MDBList on their own weekly schedule, for movies only so far (series get them with the "fresh data" step of [tv-series.md](tv-series.md#pull-requests)). People's pages are not refreshed yet.
 
@@ -38,7 +38,7 @@ Automatic, no settings. When a title is imported or refreshed, its next refresh 
 
 The time counts from the title's own refresh, not from midnight, so refreshes spread over the day by themselves.
 
-**Load:** a movie costs 2 requests (one per language) plus one for videos in another original language and 2 for its franchise; a series 2, plus one per 20 seasons beyond the first 15 in each language and one for videos. A catalog of 5,000 titles comes to about 1,000 requests a day.
+**Load:** a movie costs 2 requests (one per language) plus one for videos in another original language and 2 for its franchise; a series 2, plus one per 20 seasons beyond the first 15 in each language, one per season and language for the season's cast and crew (TMDB can't append it to the series' request) and one for videos. A catalog of 5,000 titles comes to about 1,000 requests a day.
 
 ## TMDB's limits
 

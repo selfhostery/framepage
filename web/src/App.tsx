@@ -77,6 +77,7 @@ export function App() {
         <Route path="series" element={account && !hasLibraryType(account, 'series') ? <TypeOffPage type="series" /> : <SeriesListPage />} />
         <Route path="series/:id" element={<SeriesPage />} />
         <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
+        <Route path="series/:id/seasons/:number/credits" element={<CreditsPage kind="series" />} />
         <Route path="series/:id/credits" element={<CreditsPage kind="series" />} />
         {account && (
           <Route path="settings" element={<SettingsPage />}>

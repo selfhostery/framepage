@@ -9,9 +9,14 @@ import (
 )
 
 type filmItemBody struct {
-	Movie     movieBody `json:"movie"`
-	Character *string   `json:"character"`
-	Jobs      []string  `json:"jobs"`
+	Title struct {
+		movieBody
+		Type string `json:"type"`
+	} `json:"title"`
+	Character *string  `json:"character"`
+	Jobs      []string `json:"jobs"`
+	Episodes  *int     `json:"episodes"`
+	Seasons   *int     `json:"seasons"`
 }
 
 type personPageBody struct {
@@ -74,11 +79,11 @@ func TestPersonPageIsImportedOnceThenLocal(t *testing.T) {
 		t.Fatalf("filmography: %+v", en.Filmography)
 	}
 	first := en.Filmography[0].Items[0]
-	if first.Movie.Title != "Oppenheimer" || first.Movie.ID != pidOf(872585) || first.Movie.Year == nil || *first.Movie.Year != 2023 ||
-		first.Movie.Entry != nil || first.Character != nil || len(first.Jobs) != 1 || first.Jobs[0] != "Director" {
+	if first.Title.Title != "Oppenheimer" || first.Title.ID != pidOf(872585) || first.Title.Year == nil || *first.Title.Year != 2023 ||
+		first.Title.Entry != nil || first.Character != nil || len(first.Jobs) != 1 || first.Jobs[0] != "Director" {
 		t.Fatalf("first item: %+v", first)
 	}
-	if ru.Filmography[0].Items[0].Movie.Title != "Оппенгеймер" {
+	if ru.Filmography[0].Items[0].Title.Title != "Оппенгеймер" {
 		t.Fatalf("ru titles: %+v", ru.Filmography[0].Items[0])
 	}
 }
@@ -93,15 +98,15 @@ func TestPersonPageShowsTheUsersLibrary(t *testing.T) {
 	}
 	byTitle := map[string]filmItemBody{}
 	for _, it := range p.Filmography[0].Items {
-		byTitle[it.Movie.Title] = it
+		byTitle[it.Title.Title] = it
 	}
-	if e := byTitle["Interstellar"].Movie.Entry; e == nil || e.Status != "completed" {
+	if e := byTitle["Interstellar"].Title.Entry; e == nil || e.Status != "completed" {
 		t.Fatalf("Interstellar: %+v", byTitle["Interstellar"])
 	}
-	if e := byTitle["Inception"].Movie.Entry; e == nil || e.Status != "planning" {
+	if e := byTitle["Inception"].Title.Entry; e == nil || e.Status != "planning" {
 		t.Fatalf("Inception: %+v", byTitle["Inception"])
 	}
-	if byTitle["Oppenheimer"].Movie.Entry != nil {
+	if byTitle["Oppenheimer"].Title.Entry != nil {
 		t.Fatal("a movie not in the library has no entry")
 	}
 	// Someone else's library is theirs.

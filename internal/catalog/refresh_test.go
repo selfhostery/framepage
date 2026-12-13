@@ -92,9 +92,10 @@ func TestARoundRefreshesWhatIsDueAndFillsInOlderTitles(t *testing.T) {
 	e.svc.RefreshRound(ctx, 0, logTo(&logs))
 	// Interstellar: the movie and its collection in both languages; the unknown
 	// movie: one failed request; Spirited Away: both languages and its Japanese
-	// videos; Severance: one request per language.
-	if n := tmdbfake.Requests.Load() - before; n != 4+1+3+2 {
-		t.Errorf("TMDB requests = %d, want 10", n)
+	// videos; Severance: one request per language and one per season and
+	// language for the seasons' people.
+	if n := tmdbfake.Requests.Load() - before; n != 4+1+3+2+2*3 {
+		t.Errorf("TMDB requests = %d, want 16", n)
 	}
 	inter, err := e.store.TitleByID(ctx, movies[0].ID)
 	if err != nil || inter.OriginalTitle != "Interstellar" || !inter.FactsChecked || inter.RefreshError != "" ||

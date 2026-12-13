@@ -210,6 +210,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/series/{id}", s.requireAccount(http.HandlerFunc(s.handleSeries)))
 	mux.Handle("GET /api/series/{id}/seasons/{number}", s.requireAccount(http.HandlerFunc(s.handleSeason)))
 	mux.Handle("GET /api/series/{id}/credits", s.requireAccount(http.HandlerFunc(s.handleSeriesCredits)))
+	mux.Handle("GET /api/series/{id}/seasons/{number}/credits", s.requireAccount(http.HandlerFunc(s.handleSeasonCredits)))
+	mux.Handle("GET /api/series/{id}/seasons/{number}/episodes/{episode}/credits", s.requireAccount(http.HandlerFunc(s.handleEpisodeCredits)))
 	mux.Handle("GET /api/series/{id}/videos", s.requireAccount(http.HandlerFunc(s.handleSeriesVideos)))
 	mux.Handle("PUT /api/series/{id}/seasons/{number}/episodes/{episode}/watched", s.requireAccount(http.HandlerFunc(s.handleEpisodeWatched)))
 	mux.Handle("DELETE /api/series/{id}/seasons/{number}/episodes/{episode}/watched", s.requireAccount(http.HandlerFunc(s.handleEpisodeWatched)))

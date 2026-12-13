@@ -113,6 +113,11 @@ export interface Season extends SeasonSummary {
   series: { id: string; title: string }
   overview: string | null
   episodes: Episode[]
+  /** The season's first actors (the number of episodes is in this season), its key crew, and the distinct people in all of it. */
+  cast: SeriesCast[]
+  makers: Maker[]
+  castCount: number
+  crewCount: number
 }
 
 /** A series in the user's library. */
@@ -217,6 +222,33 @@ export function useSeriesCredits(id: string | null, lang: Language, enabled: boo
     queryKey: ['seriesCredits', lang, id],
     queryFn: () => api<SeriesCredits>(`/series/${id}/credits?lang=${lang}`),
     enabled: enabled && id !== null,
+    retry: false,
+    staleTime: 30_000,
+  })
+}
+
+/** The whole cast and crew of one season (`GET /series/{id}/seasons/{n}/credits`); the series must be in the catalog. */
+export function useSeasonCredits(id: string | null, season: number, lang: Language, enabled: boolean) {
+  return useQuery({
+    queryKey: ['seasonCredits', lang, id, season],
+    queryFn: () => api<SeriesCredits>(`/series/${id}/seasons/${season}/credits?lang=${lang}`),
+    enabled: enabled && id !== null,
+    retry: false,
+    staleTime: 30_000,
+  })
+}
+
+/** The people of one episode (`GET /series/{id}/seasons/{n}/episodes/{e}/credits`). */
+export interface EpisodeCredits extends SeriesCredits {
+  guestStars: CastCredit[]
+  /** Who directed and wrote it. */
+  makers: Maker[]
+}
+
+export function useEpisodeCredits(id: string, season: number, episode: number, lang: Language) {
+  return useQuery({
+    queryKey: ['episodeCredits', lang, id, season, episode],
+    queryFn: () => api<EpisodeCredits>(`/series/${id}/seasons/${season}/episodes/${episode}/credits?lang=${lang}`),
     retry: false,
     staleTime: 30_000,
   })

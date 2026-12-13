@@ -1,16 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import { api } from './client'
-import type { MovieSummary } from './catalog'
+import type { SearchItem } from './catalog'
 
-/** One movie in a filmography group, with what the person did on it. */
+/** One movie or series in a filmography group, with what the person did on it. */
 export interface FilmographyItem {
   /** In the catalog or not: its id opens (and imports) it either way. `entry` is the user's own data when it is in their library. */
-  movie: MovieSummary
+  title: SearchItem
   /** In an acting group: the character; null when unknown. */
   character: string | null
   /** In a crew group: the person's jobs on the movie in this group (TMDB's English names); [] when acting. */
   jobs: string[]
+  /** A series: in how many episodes the person is (TMDB's count); null for a movie. */
+  episodes: number | null
+  /** An actor of a series that is in the catalog: in how many regular seasons; otherwise null. */
+  seasons: number | null
 }
 
 export interface FilmographyGroup {
@@ -38,7 +42,7 @@ export interface PersonPage {
   /** For the links to TMDB and IMDb; not an id to use with the API. */
   tmdbId: number
   imdbId: string | null
-  /** How many of the person's movies are in the user's library, and how many of those are completed. */
+  /** How many of the person's movies and series are in the user's library, and how many of those are completed. */
   inLibrary: { total: number; completed: number }
   filmography: FilmographyGroup[]
 }

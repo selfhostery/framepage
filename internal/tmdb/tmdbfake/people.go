@@ -1,9 +1,17 @@
 package tmdbfake
 
+import "strings"
+
 // People's own pages (/person/{id}). Every person the fake credits use has
-// one; the credits on it are the fake movies' (from creditsOf) plus a few
-// movies the fake has no page for (extraMovies): a filmography lists movies a
-// catalog doesn't have. Facts are given for a few people only, the rest have
+// one, the fake series' people too; the credits on it (combined_credits) are
+// the fake movies' (from creditsOf) and series' (SeriesList: the cast and
+// crew of a series, of its seasons and the guest stars of its episodes) plus
+// a few movies and series the fake has no page for (extraMovies,
+// extraSeriesOf): a filmography lists titles a catalog doesn't have.
+//
+//   - Adam Scott: the lead of Severance and of a series the fake doesn't
+//     have; Patricia Arquette is only in Severance's first season; Michael
+//     Chernus is a guest star of two of its episodes. Facts are given for a few people only, the rest have
 // only a name and a placeholder biography, like many people on TMDB.
 //
 //   - Nolan: directing, writing and producing, on movies of the fake and not; one
@@ -55,6 +63,19 @@ var extraCreditsOf = map[int][]extraCredit{
 	murphy.ID: {{Movie: 155, Cast: true, EN: "Scarecrow", RU: "Пугало"}, {Movie: 872585, Cast: true, EN: "J. Robert Oppenheimer", RU: "Роберт Оппенгеймер"}},
 }
 
+// extraSeries is a series the fake has no page for, with one role in it.
+type extraSeries struct {
+	ID               int
+	EN, RU, Original string
+	Date, Poster     string
+	Character        string
+	Episodes         int
+}
+
+var extraSeriesOf = map[int][]extraSeries{
+	55536: {{8592, "Parks and Recreation", "Парки и зоны отдыха", "Parks and Recreation", "2009-04-09", "/parks.jpg", "Ben Wyatt", 46}},
+}
+
 // personFacts are what TMDB knows about a few people besides their credits.
 type personFacts struct {
 	Birthday, Deathday, Place, IMDb string
@@ -69,7 +90,7 @@ var factsOf = map[int]personFacts{
 	miyazaki.ID:   {"1941-01-05", "", "Tokyo, Japan", "nm0594503", false},
 }
 
-// peopleByID has every person the fake credits use.
+// peopleByID has every person the fake credits use, of movies and series.
 func peopleByID() map[int]person {
 	all := map[int]person{}
 	for _, c := range creditsOf {
@@ -80,7 +101,109 @@ func peopleByID() map[int]person {
 			all[m.P.ID] = m.P
 		}
 	}
+	add := func(id int, en, ru, profile, dept string) {
+		if _, ok := all[id]; !ok {
+			all[id] = person{ID: id, EN: en, RU: ru, Profile: profile, KnownFor: dept}
+		}
+	}
+	for _, s := range SeriesList {
+		for _, c := range s.Creators {
+			add(c.ID, c.EN, c.RU, "", "Writing")
+		}
+		for _, c := range s.Cast {
+			add(c.ID, c.EN, c.RU, c.Profile, "Acting")
+		}
+		for _, c := range s.Crew {
+			add(c.ID, c.EN, c.RU, "", c.Department)
+		}
+		for _, se := range s.Seasons {
+			for _, c := range se.Cast {
+				add(c.ID, c.EN, c.RU, c.Profile, "Acting")
+			}
+			for _, c := range se.Crew {
+				add(c.ID, c.EN, c.RU, "", c.Department)
+			}
+			for _, e := range se.Episodes {
+				for _, g := range e.Guests {
+					add(g.ID, g.EN, g.RU, g.Profile, "Acting")
+				}
+				for _, c := range e.Crew {
+					add(c.ID, c.EN, c.RU, "", c.Department)
+				}
+			}
+		}
+	}
 	return all
+}
+
+// seriesCreditsOf is a person's credits on the fake series, as TMDB's
+// combined_credits lists them: one per series and character for an actor (a
+// season's actor or a guest star counted with the episodes they are in), one
+// per job for the crew.
+func seriesCreditsOf(id int, lang string) (cast, crew []map[string]any) {
+	ru := lang == "ru-RU"
+	for _, s := range SeriesList {
+		tx := s.text(lang)
+		base := func() map[string]any {
+			return map[string]any{"id": s.ID, "media_type": "tv", "name": tx.Name, "original_name": s.OriginalName,
+				"first_air_date": s.FirstAirDate, "poster_path": nullable(tx.Poster)}
+		}
+		inCast := false
+		for i, c := range s.Cast {
+			if c.ID == id {
+				inCast = true
+				m := base()
+				m["character"], m["episode_count"], m["order"] = strings.Join(c.Characters, " / "), c.Episodes, i
+				cast = append(cast, m)
+			}
+		}
+		if !inCast {
+			episodes, character := 0, ""
+			for _, se := range s.Seasons {
+				for _, c := range se.Cast {
+					if c.ID == id {
+						episodes += c.Episodes
+						character = strings.Join(c.Characters, " / ")
+					}
+				}
+				for _, e := range se.Episodes {
+					for _, g := range e.Guests {
+						if g.ID == id {
+							episodes++
+							character = g.Character
+							if ru {
+								character = g.CharacterRU
+							}
+						}
+					}
+				}
+			}
+			if episodes > 0 {
+				m := base()
+				m["character"], m["episode_count"], m["order"] = character, episodes, 99
+				cast = append(cast, m)
+			}
+		}
+		for _, c := range s.Crew {
+			if c.ID != id {
+				continue
+			}
+			for _, j := range c.Jobs {
+				m := base()
+				m["department"], m["job"], m["episode_count"] = c.Department, j, c.Episodes
+				crew = append(crew, m)
+			}
+		}
+	}
+	for _, x := range extraSeriesOf[id] {
+		name := x.EN
+		if ru {
+			name = x.RU
+		}
+		cast = append(cast, map[string]any{"id": x.ID, "media_type": "tv", "name": name, "original_name": x.Original,
+			"first_air_date": x.Date, "poster_path": nullable(x.Poster), "character": x.Character, "episode_count": x.Episodes, "order": 0})
+	}
+	return cast, crew
 }
 
 func (p person) biography(lang string) string {
@@ -110,7 +233,7 @@ func personJSON(p person, lang string, withCredits bool) map[string]any {
 		if m, ok := movieByID(id); ok {
 			tx := m.text(lang)
 			return map[string]any{
-				"id": id, "title": tx.Title, "original_title": m.OriginalTitle,
+				"id": id, "media_type": "movie", "title": tx.Title, "original_title": m.OriginalTitle,
 				"release_date": m.ReleaseDate, "poster_path": nullable(tx.Poster),
 			}
 		}
@@ -120,7 +243,7 @@ func personJSON(p person, lang string, withCredits bool) map[string]any {
 			title = e.RU
 		}
 		return map[string]any{
-			"id": id, "title": title, "original_title": e.Original,
+			"id": id, "media_type": "movie", "title": title, "original_title": e.Original,
 			"release_date": e.Date, "poster_path": nullable(e.Poster),
 		}
 	}
@@ -162,6 +285,7 @@ func personJSON(p person, lang string, withCredits bool) map[string]any {
 			add(&crew, x.Movie, map[string]any{"department": x.Dept, "job": x.Job})
 		}
 	}
-	body["movie_credits"] = map[string]any{"cast": cast, "crew": crew}
+	tvCast, tvCrew := seriesCreditsOf(p.ID, lang)
+	body["combined_credits"] = map[string]any{"cast": append(cast, tvCast...), "crew": append(crew, tvCrew...)}
 	return body
 }

@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.api.Movie
+import io.github.selfhostery.framepage.data.api.Season
 import io.github.selfhostery.framepage.data.api.Series
 import io.github.selfhostery.framepage.data.api.Maker
 import io.github.selfhostery.framepage.data.api.Person
@@ -76,6 +77,17 @@ fun SeriesCreditsBlock(s: Series) = TitleCreditsBlock(
 )
 
 /**
+ * Cast & crew on a season's screen (see [TitleCreditsBlock]): the actors in the season, with their
+ * episodes of it; [label] names the series and the season for the full list.
+ */
+@Composable
+fun SeasonCreditsBlock(s: Season, label: String) = TitleCreditsBlock(
+    s.series.id, series = true, season = s.number, label = label,
+    cast = s.cast.map { CastLine(it.person, it.character, it.episodes) }, makers = s.makers, castCount = s.castCount, crewCount = s.crewCount,
+    lead = "Original Music Composer",
+)
+
+/**
  * Cast & crew on a title's page, as the website's: the total, the tabs Main,
  * Cast and Crew over one row of cards, a card "All 52 →" at the row's end and
  * "Full cast and crew →" below. Main (the people of the [lead] job — a movie's
@@ -94,20 +106,21 @@ private fun TitleCreditsBlock(
     castCount: Int,
     crewCount: Int,
     lead: String,
+    season: Int? = null,
 ) {
     val container = LocalAppContainer.current
     val shell = LocalShell.current
     val res = LocalResources.current
     val total = castCount + crewCount
     if (total == 0) return
-    val openList = { shell.openCredits(id, series = series, label = label) }
+    val openList = { shell.openCredits(id, series = series, label = label, season = season) }
     // Credits, but none for the row (only crew outside the key jobs): still a way to the full list.
     if (cast.isEmpty() && makers.isEmpty()) {
         FullLink(R.string.credits_all_link, openList)
         return
     }
-    val vm: CreditsViewModel = viewModel(key = "credits-${if (series) "series" else "movie"}-$id") {
-        CreditsViewModel(id, series, container.api, container.session, container.network, container.language, loadNow = false)
+    val vm: CreditsViewModel = viewModel(key = "credits-${if (series) "series" else "movie"}-$id${season?.let { "-$it" }.orEmpty()}") {
+        CreditsViewModel(id, series, season, container.api, container.session, container.network, container.language, loadNow = false)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]

@@ -16,9 +16,11 @@ const (
 )
 
 // What a cast credit's department and job are (TMDB gives crew their own).
+// An episode's guest star is cast with the job GuestJob.
 const (
 	CastDepartment = "Acting"
 	CastJob        = "Actor"
+	GuestJob       = "Guest Star"
 )
 
 // PersonInput is a person as an import brings them: the same person on every
@@ -57,13 +59,23 @@ type CreditRow struct {
 	Episodes    *int // series only
 }
 
-// replaceCredits makes credits the movie's whole set: the old ones go, people
-// are upserted by TMDB id (a person stays when a movie loses them).
-func replaceCredits(ctx context.Context, tx *sql.Tx, titleID int64, credits []CreditInput, now time.Time) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM credits WHERE title_id = ?`, titleID); err != nil {
+// importedPeople maps TMDB ids to people.id within one import, so a person
+// on the title, its seasons and episodes is upserted once.
+type importedPeople map[int]int64
+
+// replaceCredits makes credits the title's own whole set (not its seasons'
+// or episodes', see saveSeries): the old ones go, people are upserted by TMDB
+// id (a person stays when a title loses them).
+func replaceCredits(ctx context.Context, tx *sql.Tx, titleID int64, credits []CreditInput, now time.Time, people importedPeople) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM credits WHERE title_id = ? AND season_id IS NULL AND episode_id IS NULL`, titleID); err != nil {
 		return fmt.Errorf("delete credits: %w", err)
 	}
-	people := map[int]int64{} // TMDB id → people.id, so a person is upserted once per import
+	return insertCredits(ctx, tx, titleID, nil, nil, credits, now, people)
+}
+
+// insertCredits adds credits of a title, of one of its seasons (seasonID) or
+// of one of its episodes (episodeID).
+func insertCredits(ctx context.Context, tx *sql.Tx, titleID int64, seasonID, episodeID *int64, credits []CreditInput, now time.Time, people importedPeople) error {
 	for _, c := range credits {
 		pid, ok := people[c.Person.TMDBID]
 		if !ok {
@@ -75,8 +87,9 @@ func replaceCredits(ctx context.Context, tx *sql.Tx, titleID int64, credits []Cr
 		}
 		var id int64
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO credits (title_id, person_id, kind, department, job, position, episodes) VALUES (?, ?, ?, ?, ?, ?, ?)
-			RETURNING id`, titleID, pid, c.Kind, c.Department, c.Job, c.Position, c.Episodes).Scan(&id); err != nil {
+			INSERT INTO credits (title_id, season_id, episode_id, person_id, kind, department, job, position, episodes)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			RETURNING id`, titleID, seasonID, episodeID, pid, c.Kind, c.Department, c.Job, c.Position, c.Episodes).Scan(&id); err != nil {
 			return fmt.Errorf("insert credit: %w", err)
 		}
 		for lang, character := range c.Characters {
@@ -120,11 +133,13 @@ func upsertPerson(ctx context.Context, tx *sql.Tx, p PersonInput, now time.Time)
 }
 
 // directorNames lists the names, in every language, of a movie's directors
-// or a series' creators, for the search index.
+// or a series' creators, for the search index (not the directors of a
+// series' episodes).
 func directorNames(ctx context.Context, tx *sql.Tx, titleID int64) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT pt.name FROM credits c JOIN person_texts pt ON pt.person_id = c.person_id
-		WHERE c.title_id = ? AND c.kind = 'crew' AND c.job IN ('Director', 'Creator') ORDER BY c.position, pt.lang`, titleID)
+		WHERE c.title_id = ? AND c.season_id IS NULL AND c.episode_id IS NULL
+			AND c.kind = 'crew' AND c.job IN ('Director', 'Creator') ORDER BY c.position, pt.lang`, titleID)
 	if err != nil {
 		return nil, err
 	}
@@ -140,13 +155,32 @@ func directorNames(ctx context.Context, tx *sql.Tx, titleID int64) ([]string, er
 	return out, rows.Err()
 }
 
-// CreditsOf returns a movie's credits: cast in billing order, then crew in
-// TMDB's order.
+// CreditsOf returns a title's own credits (a series': over all its seasons):
+// cast in billing order, then crew in TMDB's order.
 func (s *Store) CreditsOf(ctx context.Context, titleID int64) ([]CreditRow, error) {
+	return s.creditsWhere(ctx, `c.title_id = ? AND c.season_id IS NULL AND c.episode_id IS NULL`, titleID)
+}
+
+// SeasonCreditsOf returns the credits of a season of a series, in the order
+// of CreditsOf; none for a season the series doesn't have.
+func (s *Store) SeasonCreditsOf(ctx context.Context, titleID int64, number int) ([]CreditRow, error) {
+	return s.creditsWhere(ctx, `c.season_id = (SELECT id FROM seasons WHERE title_id = ? AND number = ?)`, titleID, number)
+}
+
+// EpisodeCreditsOf returns an episode's guest stars and crew, in the order
+// of CreditsOf; none for an episode the series doesn't have.
+func (s *Store) EpisodeCreditsOf(ctx context.Context, titleID int64, season, number int) ([]CreditRow, error) {
+	return s.creditsWhere(ctx, `c.episode_id = (SELECT id FROM episodes WHERE title_id = ? AND season_number = ? AND number = ?)`,
+		titleID, season, number)
+}
+
+// creditsWhere reads the credits that cond (on credits c) picks, with every
+// language's names and characters.
+func (s *Store) creditsWhere(ctx context.Context, cond string, args ...any) ([]CreditRow, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT c.id, c.person_id, p.public_id, p.profile_path, p.known_for, c.kind, c.department, c.job, c.position, c.episodes
 		FROM credits c JOIN people p ON p.id = c.person_id
-		WHERE c.title_id = ? ORDER BY c.kind, c.position, c.id`, titleID)
+		WHERE `+cond+` ORDER BY c.kind, c.position, c.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("credits: %w", err)
 	}
@@ -178,7 +212,7 @@ func (s *Store) CreditsOf(ctx context.Context, titleID int64) ([]CreditRow, erro
 	names := map[int64]map[string]string{}
 	nrows, err := s.db.QueryContext(ctx, `
 		SELECT person_id, lang, name FROM person_texts
-		WHERE person_id IN (SELECT person_id FROM credits WHERE title_id = ?)`, titleID)
+		WHERE person_id IN (SELECT c.person_id FROM credits c WHERE `+cond+`)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("credit names: %w", err)
 	}
@@ -201,7 +235,7 @@ func (s *Store) CreditsOf(ctx context.Context, titleID int64) ([]CreditRow, erro
 	chars := map[int64]map[string]string{}
 	crows, err := s.db.QueryContext(ctx, `
 		SELECT ct.credit_id, ct.lang, ct.character FROM credit_texts ct JOIN credits c ON c.id = ct.credit_id
-		WHERE c.title_id = ?`, titleID)
+		WHERE `+cond, args...)
 	if err != nil {
 		return nil, fmt.Errorf("credit characters: %w", err)
 	}

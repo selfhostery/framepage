@@ -174,7 +174,7 @@ class PeopleTest : AppTestBase() {
         waitForText(longDate("1970-07-30", java.util.Locale.getDefault()) + " (", substring = true)
         waitForText("Example City")
         // Arrival is in the library as Watched.
-        waitForText("1 movie · 1 watched")
+        waitForText("1 movie or series · 1 watched")
         // A long biography is cut, with the rest on a tap.
         node("Show all").performScrollTo().performClick()
         waitForText("Show less")
@@ -288,8 +288,171 @@ class PeopleTest : AppTestBase() {
         tab("Cast 1").performClick()
         waitForText("Example Teen").performClick()
         waitForText("Example Village")
-        waitForText("No movies listed for this person.")
+        waitForText("No movies or series listed for this person.")
         // The block's lists and the full list's screen each asked once.
         assertEquals(2, fake.requests.count { it.url.encodedPath == "/api/series/s1/credits" })
+    }
+
+    /** Dark (a series of the library) opened on its season [season], with the people of season 1 and its episode 1 in place. */
+    private fun openDarkSeason(season: String = "Season 1,") {
+        FakeFramepage.addSampleSeries(fake)
+        fake.seasonDetails["s1/1"] = json(
+            """
+            {
+              "cast": [{ "person": ${person("a7", "Example Teen")}, "character": "Jonas Kahnwald", "episodes": 3 }],
+              "makers": [{ "person": ${person("c8", "Example Composer")}, "jobs": ["Original Music Composer"] }],
+              "castCount": 1,
+              "crewCount": 2
+            }
+            """,
+        )
+        fake.seasonCredits["s1/1"] = json(
+            """
+            {
+              "cast": [{ "person": ${person("a7", "Example Teen")}, "character": "Jonas Kahnwald", "episodes": 3 }],
+              "departments": [{ "department": "Directing", "people": [{ "person": ${person("d2", "Example Season Director")}, "jobs": ["Director"] }] }]
+            }
+            """,
+        )
+        fake.episodeCredits["s1/1/1"] = json(
+            """
+            {
+              "cast": [{ "person": ${person("a7", "Example Teen")}, "character": "Jonas Kahnwald", "episodes": 3 }],
+              "guestStars": [{ "person": ${person("g1", "Example Guest")}, "character": "Detective Ricken" }],
+              "makers": [
+                { "person": ${person("d2", "Example Episode Director")}, "jobs": ["Director"] },
+                { "person": ${person("w3", "Example Episode Writer")}, "jobs": ["Writer", "Teleplay"] },
+                { "person": ${person("w4", "Example Second Writer")}, "jobs": ["Screenplay"] },
+                { "person": ${person("p3", "Example Camera Person")}, "jobs": ["Director of Photography"] }
+              ],
+              "departments": []
+            }
+            """,
+        )
+        fake.personPages["g1"] = FakePersonPage("g1", "Example Guest", placeOfBirth = "Guest Town")
+        val anna = fake.addAccount("anna@example.com")
+        launchInLibrary(anna)
+        compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
+        choose("TV Series")
+        waitForDescription("Dark, Watching", substring = true)
+        compose.onNodeWithContentDescription("Dark, Watching", substring = true).performClick()
+        waitForText("Mine")
+        compose.onNodeWithContentDescription(season, substring = true).performScrollTo().performClick()
+        waitForText("Episode name", substring = true)
+    }
+
+    private fun scrollSeasonTo(text: String) {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text))
+    }
+
+    @Test
+    fun aSeasonHasCastAndCrewAndItsFullList() {
+        openDarkSeason()
+        scrollSeasonTo("Cast & crew")
+        waitForText("3 credits")
+        waitForText("Jonas Kahnwald · 3 episodes")
+        waitForText("Example Composer")
+        scrollSeasonTo("Full cast and crew →")
+        waitForText("Full cast and crew →").performClick()
+        waitForText("Cast and crew")
+        waitForText("Dark · Season 1")
+        waitForText("Jonas Kahnwald · 3 episodes")
+        assertEquals("en", fake.lastRequest("/api/series/s1/seasons/1/credits")?.url?.queryParameter("lang"))
+        tab("Crew 1").performClick()
+        waitForText("DIRECTING")
+        waitForText("Example Season Director")
+        // The series' own list is a different request.
+        assertNull(fake.lastRequest("/api/series/s1/credits"))
+        tab("Cast 1").performClick()
+        waitForText("Example Teen").performClick()
+        waitForText("No movies or series listed for this person.", timeoutMs = 10_000)
+    }
+
+    @Test
+    fun specialsWithoutPeopleHaveNoCastAndCrew() {
+        openDarkSeason()
+        scrollSeasonTo("Cast & crew")
+        node("Specials").performClick()
+        waitForText("Episode name 0-1")
+        assertFalse(exists("Cast & crew"))
+    }
+
+    @Test
+    fun anEpisodeShowsItsMakersAndGuestStars() {
+        openDarkSeason()
+        waitForText("1. Episode name 1-1").performClick()
+        waitForText("Directed by")
+        waitForText("Example Episode Director")
+        waitForText("Written by")
+        waitForText("Example Episode Writer")
+        waitForText("Example Second Writer")
+        waitForText("Guest stars")
+        waitForText("Detective Ricken")
+        // Not the other crew, and no empty "Story by".
+        assertFalse(exists("Example Camera Person"))
+        assertFalse(exists("Story by"))
+        assertEquals("en", fake.lastRequest("/api/series/s1/seasons/1/episodes/1/credits")?.url?.queryParameter("lang"))
+        waitForText("Example Guest").tap()
+        waitForText("Guest Town")
+    }
+
+    @Test
+    fun anEpisodeWithoutItsPeopleStillShowsItsDetails() {
+        openDarkSeason()
+        fake.creditsFailWith = 500
+        waitForText("1. Episode name 1-1").performClick()
+        waitForText("What happens in episode 1.")
+        waitFor("the request", 5_000) { fake.lastRequest("/api/series/s1/seasons/1/episodes/1/credits") != null }
+        assertFalse(exists("Directed by"))
+        assertFalse(exists("Guest stars"))
+    }
+
+    @Test
+    fun aPersonsSeriesOpenTheSeriesPageAndMoviesTheMovieScreen() {
+        FakeFramepage.addSampleSeries(fake)
+        fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", addedOrder = 1)
+        fake.details["s1"] = json(
+            """
+            {
+              "cast": [{ "person": ${person("a7", "Example Teen")}, "character": "Jonas Kahnwald", "episodes": 26 }],
+              "makers": [],
+              "castCount": 1,
+              "crewCount": 0
+            }
+            """,
+        )
+        fake.personPages["a7"] = FakePersonPage(
+            "a7", "Example Teen",
+            credits = listOf(
+                FakeCredit("s1", "Dark", 2017, character = "Jonas Kahnwald", type = "series", episodes = 19, seasons = 2),
+                FakeCredit("s9", "Example Sitcom", 2009, character = "Andy", type = "series", episodes = 46),
+                FakeCredit("m1", "Arrival", 2016, character = "Himself"),
+            ),
+        )
+        val anna = fake.addAccount("anna@example.com")
+        launchInLibrary(anna)
+        compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
+        choose("TV Series")
+        waitForDescription("Dark, Watching", substring = true)
+        compose.onNodeWithContentDescription("Dark, Watching", substring = true).performClick()
+        waitForText("Mine")
+        waitForText("Example Teen").performScrollTo().tap()
+        // Dark (watching) and Arrival (watched) are in the library.
+        waitForText("2 movies and series · 1 watched")
+        val page = compose.onNode(hasScrollToIndexAction())
+        page.performScrollToNode(hasText("19 episodes · 2 seasons"))
+        // Seasons are known only for a series of the catalog.
+        page.performScrollToNode(hasText("46 episodes"))
+        assertTrue(exists("Series"))
+
+        // A movie opens the movie screen ...
+        page.performScrollToNode(hasText("Arrival"))
+        waitForText("Arrival").tap()
+        waitForText("Mine")
+        compose.onNodeWithContentDescription("Back").performClick()
+        // ... a series the series page, with its seasons.
+        page.performScrollToNode(hasText("Dark"))
+        waitForText("Dark").tap()
+        waitForText("Seasons")
     }
 }

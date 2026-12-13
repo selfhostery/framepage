@@ -168,7 +168,18 @@ class FakeFramepage : Dispatcher() {
     val people = CopyOnWriteArrayList<FakePerson>()
 
     /** A movie of a person's filmography: [job] is the group (`Actor` or a crew job). */
-    data class FakeCredit(val movieId: String, val title: String, val year: Int?, val job: String = "Actor", val character: String? = null, val jobs: List<String> = emptyList())
+    data class FakeCredit(
+        val movieId: String,
+        val title: String,
+        val year: Int?,
+        val job: String = "Actor",
+        val character: String? = null,
+        val jobs: List<String> = emptyList(),
+        /** "movie" or "series"; a series has its [episodes] and, when the catalog has it, its [seasons]. */
+        val type: String = "movie",
+        val episodes: Int? = null,
+        val seasons: Int? = null,
+    )
 
     /** A person's page; the filmography's groups come in the order of their first credit. */
     data class FakePersonPage(
@@ -190,6 +201,13 @@ class FakeFramepage : Dispatcher() {
 
     /** The whole cast and crew (`Credits`) of a movie or a series by its id; none when missing. */
     val credits = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
+
+    /** More fields of a season's answer (`cast`, `makers`, counts) by "series/season", and its full list (`credits`). */
+    val seasonDetails = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
+    val seasonCredits = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
+
+    /** An episode's people (`EpisodeCredits`) by "series/season/episode"; none when missing. */
+    val episodeCredits = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
 
     /** The full cast and crew fail with this status (and `internal`) while set. */
     @Volatile var creditsFailWith: Int? = null
@@ -295,7 +313,7 @@ class FakeFramepage : Dispatcher() {
             path == "/api/search/tmdb" -> withAccount(request) { searchTmdb(it, request) }
             path.startsWith("/api/movies/") && path.endsWith("/credits") ->
                 withAccount(request) { fullCredits(path.removePrefix("/api/movies/").removeSuffix("/credits"), "movie") }
-            path.startsWith("/api/series/") && path.endsWith("/credits") ->
+            path.startsWith("/api/series/") && path.endsWith("/credits") && path.removePrefix("/api/series/").count { it == '/' } == 1 ->
                 withAccount(request) { fullCredits(path.removePrefix("/api/series/").removeSuffix("/credits"), "series") }
             path.startsWith("/api/people/") -> withAccount(request) { person(path.removePrefix("/api/people/")) }
             path.startsWith("/api/movies/") -> withAccount(request) { movie(path.removePrefix("/api/movies/")) }
@@ -354,14 +372,17 @@ class FakeFramepage : Dispatcher() {
                     put("department", if (job == "Actor") "Acting" else "Directing")
                     put("items", JsonArray(items.map { c ->
                         buildJsonObject {
-                            put("movie", buildJsonObject {
+                            put("title", buildJsonObject {
                                 put("id", c.movieId)
+                                put("type", c.type)
                                 put("title", c.title)
                                 put("originalTitle", c.title)
                                 put("year", c.year)
                                 put("posterPath", "")
                                 put("entry", entryOf(c.movieId)?.let(::entryJson) ?: JsonNull)
                             })
+                            put("episodes", c.episodes)
+                            put("seasons", c.seasons)
                             put("character", if (job == "Actor") c.character else null)
                             put("jobs", JsonArray(if (job == "Actor") emptyList() else c.jobs.ifEmpty { listOf(job) }.map { JsonPrimitive(it) }))
                         }
@@ -1042,6 +1063,19 @@ class FakeFramepage : Dispatcher() {
         return when {
             rest.isEmpty() && request.method == "GET" -> json(200, seriesJson(t, data))
             rest.size == 2 && rest[0] == "seasons" && request.method == "GET" -> season(t, data, rest[1].toInt())
+            rest.size == 3 && rest[0] == "seasons" && rest[2] == "credits" && request.method == "GET" -> {
+                if (data.episodes.none { it.season == rest[1].toInt() }) return error(404, "season_not_found")
+                if (creditsFailWith != null) return error(creditsFailWith!!, "internal")
+                json(200, seasonCredits["${t.id}/${rest[1]}"] ?: buildJsonObject { put("cast", JsonArray(emptyList())); put("departments", JsonArray(emptyList())) })
+            }
+            rest.size == 5 && rest[0] == "seasons" && rest[2] == "episodes" && rest[4] == "credits" && request.method == "GET" -> {
+                if (data.episodes.none { it.season == rest[1].toInt() && it.number == rest[3].toInt() }) return error(404, "episode_not_found")
+                if (creditsFailWith != null) return error(creditsFailWith!!, "internal")
+                json(200, episodeCredits["${t.id}/${rest[1]}/${rest[3]}"] ?: buildJsonObject {
+                    put("cast", JsonArray(emptyList())); put("guestStars", JsonArray(emptyList()))
+                    put("makers", JsonArray(emptyList())); put("departments", JsonArray(emptyList()))
+                })
+            }
             rest.size == 5 && rest[0] == "seasons" && rest[2] == "episodes" && rest[4] == "watched" -> {
                 val e = data.episodes.firstOrNull { it.season == rest[1].toInt() && it.number == rest[3].toInt() }
                     ?: return error(404, "episode_not_found")
@@ -1124,6 +1158,11 @@ class FakeFramepage : Dispatcher() {
             put("voteAverage", JsonNull)
             put("watchedCount", eps.count { isWatched(t.id, it) })
             put("overview", JsonNull)
+            put("cast", JsonArray(emptyList()))
+            put("makers", JsonArray(emptyList()))
+            put("castCount", 0)
+            put("crewCount", 0)
+            seasonDetails["${t.id}/$n"]?.forEach { (k, v) -> put(k, v) }
             put("episodes", JsonArray(eps.map { e ->
                 buildJsonObject {
                     put("number", e.number)

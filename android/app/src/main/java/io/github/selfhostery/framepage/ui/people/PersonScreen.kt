@@ -1,6 +1,7 @@
 package io.github.selfhostery.framepage.ui.people
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,7 +72,7 @@ private const val LONG_BIOGRAPHY = 800
  * A person's page (the website's /people/:id): the photo, the name, the facts
  * (born, died, place of birth, their movies in the library), the biography,
  * the links to TMDB and IMDb, then the whole filmography by job, each movie
- * with the user's status when it is in the library. A movie opens its page in
+ * with the user's status when it is in the library. A movie or a series opens its page in
  * the app; one the catalog doesn't have yet is imported there. [name]: known
  * from where the person was tapped, shown while the page loads.
  */
@@ -144,7 +146,7 @@ private fun PersonContent(p: PersonPage, locale: Locale) {
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp).semantics { heading() },
                 )
             }
-            items(g.items, key = { "${g.job}-${it.movie.id}" }) { MovieRow(it, g) }
+            items(g.items, key = { "${g.job}-${it.title.type}-${it.title.id}" }) { TitleRow(it, g) }
         }
         item(key = "end") { Spacer(Modifier.height(16.dp)) }
     }
@@ -216,16 +218,19 @@ private fun Biography(text: String) {
     }
 }
 
-/** A movie of the filmography: the year, the poster, the title with the character or the jobs, and the user's status. */
+/**
+ * A movie or a series of the filmography: the year, the poster, the title with the character or the jobs,
+ * a series with a light "Series" mark and its episodes and seasons, and the user's status.
+ */
 @Composable
-private fun MovieRow(item: FilmographyItem, group: FilmographyGroup) {
+private fun TitleRow(item: FilmographyItem, group: FilmographyGroup) {
     val shell = LocalShell.current
     val res = LocalResources.current
-    val m = item.movie
+    val m = item.title
     val line = if (group.job == "Actor") item.character else jobsText(res, item.jobs)
     Column {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { shell.openMovie(m.id, m.title) }
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { if (m.isSeries) shell.openSeries(m.id, m.title) else shell.openMovie(m.id, m.title) }
                 .semantics(mergeDescendants = true) { }.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -239,8 +244,23 @@ private fun MovieRow(item: FilmographyItem, group: FilmographyGroup) {
             )
             PosterImage(m.posterPath, m.title, Modifier.width(40.dp), size = "w185", corner = 6.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(m.title, style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(m.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
+                    if (m.isSeries) {
+                        Text(
+                            stringResource(R.string.badge_series),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
+                }
                 if (!line.isNullOrBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val size = listOfNotNull(
+                    item.episodes?.let { pluralStringResource(R.plurals.episodes_count, it, it) },
+                    item.seasons?.let { pluralStringResource(R.plurals.seasons_count, it, it) },
+                ).joinToString(" · ")
+                if (size.isNotEmpty()) Text(size, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 m.entry?.let { StatusPill(it.status) }
             }
         }
