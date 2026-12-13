@@ -51,7 +51,7 @@ import io.github.selfhostery.framepage.ui.title.LoadFailure
  * title ("Arrival (2016)"). A person opens their page.
  */
 @Composable
-fun CreditsScreen(vm: CreditsViewModel, label: String, series: Boolean, onBack: () -> Unit) {
+fun CreditsScreen(vm: CreditsViewModel, label: String, series: Boolean, onBack: () -> Unit, season: Boolean = false) {
     val state by vm.state.collectAsStateWithLifecycle()
     val container = LocalAppContainer.current
     val session by container.session.state.collectAsStateWithLifecycle()
@@ -78,7 +78,7 @@ fun CreditsScreen(vm: CreditsViewModel, label: String, series: Boolean, onBack: 
         when {
             credits != null && credits.cast.isEmpty() && credits.departments.isEmpty() ->
                 Text(
-                    stringResource(if (series) R.string.credits_empty_series else R.string.credits_empty),
+                    stringResource(if (season) R.string.credits_empty_season else if (series) R.string.credits_empty_series else R.string.credits_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),

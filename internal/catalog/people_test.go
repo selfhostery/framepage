@@ -143,7 +143,7 @@ func TestFilmographyIsGroupedByJobNewestFirst(t *testing.T) {
 	titles := func(g *catalog.FilmographyGroup) []string {
 		var out []string
 		for _, it := range g.Items {
-			out = append(out, it.Movie.Title)
+			out = append(out, it.Title.Title)
 		}
 		return out
 	}
@@ -158,14 +158,14 @@ func TestFilmographyIsGroupedByJobNewestFirst(t *testing.T) {
 			t.Fatalf("director: %v, want %v", dir, wantDir)
 		}
 	}
-	if last := groupOf(p, "Director").Items[5].Movie; last.Year != nil {
+	if last := groupOf(p, "Director").Items[5].Title; last.Year != nil {
 		t.Fatalf("undated movie has a year: %+v", last)
 	}
 	// Screenplay and Writer are one group; Following has both jobs and is listed once.
 	sp := groupOf(p, "Screenplay")
 	var following *catalog.FilmographyItem
 	for i, it := range sp.Items {
-		if it.Movie.Title == "Following" {
+		if it.Title.Title == "Following" {
 			following = &sp.Items[i]
 		}
 	}
@@ -191,7 +191,7 @@ func TestActingComesFirstAndRolesOfOneMovieAreJoined(t *testing.T) {
 	}
 	var prestige *catalog.FilmographyItem
 	for i, it := range p.Groups[0].Items {
-		if it.Movie.Title == "Престиж" {
+		if it.Title.Title == "Престиж" {
 			prestige = &p.Groups[0].Items[i]
 		}
 	}
@@ -223,20 +223,20 @@ func TestFilmographyKnowsTheCatalogAndTheUsersLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, it := range groupOf(p, "Director").Items {
-		switch it.Movie.Title {
+		switch it.Title.Title {
 		case "Interstellar":
-			if it.Movie.Entry == nil || it.Movie.Entry.Status != store.StatusCompleted {
-				t.Fatalf("Interstellar: %+v", it.Movie)
+			if it.Title.Entry == nil || it.Title.Entry.Status != store.StatusCompleted {
+				t.Fatalf("Interstellar: %+v", it.Title)
 			}
 		default:
-			if it.Movie.Entry != nil {
-				t.Fatalf("%s must have no entry: %+v", it.Movie.Title, it.Movie.Entry)
+			if it.Title.Entry != nil {
+				t.Fatalf("%s must have no entry: %+v", it.Title.Title, it.Title.Entry)
 			}
 		}
 		// Every movie has its public id, in the catalog or not.
-		k, _, ok := publicid.Parse(it.Movie.PublicID)
+		k, _, ok := publicid.Parse(it.Title.PublicID)
 		if !ok || k != publicid.TMDBMovie {
-			t.Fatalf("%s: id %q", it.Movie.Title, it.Movie.PublicID)
+			t.Fatalf("%s: id %q", it.Title.Title, it.Title.PublicID)
 		}
 	}
 	if p.MyTotal != 1 || p.MyCompleted != 1 {
@@ -244,7 +244,7 @@ func TestFilmographyKnowsTheCatalogAndTheUsersLibrary(t *testing.T) {
 	}
 	// Someone else's list is not mine.
 	op, err := e.svc.Person(ctx, other.ID, personID(nolanID), "en")
-	if err != nil || op.MyTotal != 0 || groupOf(op, "Director").Items[1].Movie.Entry != nil {
+	if err != nil || op.MyTotal != 0 || groupOf(op, "Director").Items[1].Title.Entry != nil {
 		t.Fatalf("other user: %+v %v", op.MyTotal, err)
 	}
 }

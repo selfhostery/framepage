@@ -310,6 +310,10 @@
     <string name="minutes_short">%1$d мин</string>
     <string name="more_for">Ещё для %1$s</string>
     <string name="episode_details">О серии</string>
+    <string name="episode_directed_by">Режиссёр:</string>
+    <string name="episode_written_by">Сценарий:</string>
+    <string name="episode_story_by">Автор истории:</string>
+    <string name="episode_guest_stars">Приглашённые актёры</string>
     <string name="episode_mark">Отметить просмотренной</string>
     <string name="episode_unmark">Снять отметку</string>
     <string name="episode_watched_on">Просмотрена %1$s</string>
@@ -804,6 +808,7 @@
     <string name="credits_loading">Загружаем актёров и съёмочную группу…</string>
     <string name="credits_empty">Списка актёров и съёмочной группы для этого фильма пока нет.</string>
     <string name="credits_empty_series">Списка актёров и съёмочной группы для этого сериала пока нет.</string>
+    <string name="credits_empty_season">Списка актёров и съёмочной группы для этого сезона пока нет.</string>
     <string name="credits_no_cast">Актёры не указаны.</string>
     <string name="credits_no_crew">Съёмочная группа не указана.</string>
     <string name="person_loading">Загружаем человека…</string>
@@ -812,10 +817,10 @@
     <string name="person_birthplace">Место рождения</string>
     <string name="person_in_library">В вашей библиотеке</string>
     <plurals name="person_library">
-        <item quantity="one">%1$d фильм · просмотрено: %2$d</item>
-        <item quantity="few">%1$d фильма · просмотрено: %2$d</item>
-        <item quantity="many">%1$d фильмов · просмотрено: %2$d</item>
-        <item quantity="other">%1$d фильма · просмотрено: %2$d</item>
+        <item quantity="one">%1$d фильм или сериал · просмотрено: %2$d</item>
+        <item quantity="few">%1$d фильма или сериала · просмотрено: %2$d</item>
+        <item quantity="many">%1$d фильмов и сериалов · просмотрено: %2$d</item>
+        <item quantity="other">%1$d фильма или сериала · просмотрено: %2$d</item>
     </plurals>
     <plurals name="person_age">
         <item quantity="one">%d год</item>
@@ -833,7 +838,7 @@
     <string name="person_show_less">Свернуть</string>
     <string name="person_link_tmdb">TMDB ↗</string>
     <string name="person_link_imdb">IMDb ↗</string>
-    <string name="person_no_movies">Фильмов у этого человека нет.</string>
+    <string name="person_no_movies">Ни фильмов, ни сериалов у этого человека нет.</string>
     <string name="person_no_year">—</string>
     <string name="error_person_not_found">Такого человека нет.</string>
     <string name="error_tmdb_unavailable_people">Не удалось загрузить человека. Попробуйте через минуту; если не поможет — сообщите администратору сервера.</string>

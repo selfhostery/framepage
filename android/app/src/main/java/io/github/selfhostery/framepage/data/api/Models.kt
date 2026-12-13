@@ -296,26 +296,24 @@ data class PersonPage(
     val filmography: List<FilmographyGroup> = emptyList(),
 )
 
-/** The person's movies in the user's library, and how many of them are Watched. */
+/** The person's movies and series in the user's library, and how many of them are Watched. */
 @Serializable
 data class InLibrary(val total: Int = 0, val completed: Int = 0)
 
-/** What the person did (`Actor` or a crew job) and the movies they did it in, newest first. */
+/** What the person did (`Actor` or a crew job) and the movies and series they did it in, newest first. */
 @Serializable
 data class FilmographyGroup(val job: String, val department: String = "", val items: List<FilmographyItem> = emptyList())
 
 @Serializable
-data class FilmographyItem(val movie: MovieSummary, val character: String? = null, val jobs: List<String> = emptyList())
-
-/** A movie in its short form, with the user's own entry when it is in the library. */
-@Serializable
-data class MovieSummary(
-    val id: String,
-    val title: String,
-    val originalTitle: String = "",
-    val year: Int? = null,
-    val posterPath: String = "",
-    val entry: LibraryEntry? = null,
+data class FilmographyItem(
+    /** A movie or a series (`type`), with the user's entry when it is in the library. */
+    val title: SearchItem,
+    val character: String? = null,
+    val jobs: List<String> = emptyList(),
+    /** A series: how many episodes the person is in; null for a movie. */
+    val episodes: Int? = null,
+    /** An actor of a series in the catalog: in how many regular seasons; else null. */
+    val seasons: Int? = null,
 )
 
 /** A media server (Plex) where the title is; `url` opens it there. */
@@ -556,6 +554,20 @@ data class Season(
     val watchedCount: Int = 0,
     val overview: String? = null,
     val episodes: List<Episode> = emptyList(),
+    /** The season's first actors, its makers and the totals of its Cast & crew (as the series answer has them). */
+    val cast: List<SeriesCast> = emptyList(),
+    val makers: List<Maker> = emptyList(),
+    val castCount: Int = 0,
+    val crewCount: Int = 0,
+)
+
+/** An episode's people (`GET /api/series/{id}/seasons/{n}/episodes/{e}/credits`). */
+@Serializable
+data class EpisodeCredits(
+    val cast: List<SeriesCast> = emptyList(),
+    val guestStars: List<CastCredit> = emptyList(),
+    val makers: List<Maker> = emptyList(),
+    val departments: List<Department> = emptyList(),
 )
 
 /**

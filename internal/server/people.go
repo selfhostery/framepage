@@ -24,8 +24,8 @@ type personPageJSON struct {
 	// TMDBID and IMDbID are for the links to those sites, not ids of this API.
 	TMDBID int     `json:"tmdbId"`
 	IMDbID *string `json:"imdbId"`
-	// InLibrary: how many of the person's movies are in the user's library, and how
-	// many of those are completed.
+	// InLibrary: how many of the person's movies and series are in the user's
+	// library, and how many of those are completed.
 	InLibrary   inLibraryCountsJSON `json:"inLibrary"`
 	Filmography []filmGroupJSON     `json:"filmography"`
 }
@@ -42,9 +42,14 @@ type filmGroupJSON struct {
 }
 
 type filmItemJSON struct {
-	Movie     movieSummaryJSON `json:"movie"`
-	Character *string          `json:"character"` // acting only, null when unknown
-	Jobs      []string         `json:"jobs"`      // crew only, [] for acting
+	Title     searchItemJSON `json:"title"`     // a movie or a series
+	Character *string        `json:"character"` // acting only, null when unknown
+	Jobs      []string       `json:"jobs"`      // crew only, [] for acting
+	// Episodes is how many episodes of a series the person is in (TMDB's
+	// count); Seasons, for an actor of a series in the catalog, in how many
+	// of its seasons. Both null for a movie or when unknown.
+	Episodes *int `json:"episodes"`
+	Seasons  *int `json:"seasons"`
 }
 
 func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
@@ -60,13 +65,13 @@ func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
 	for _, g := range p.Groups {
 		fg := filmGroupJSON{Job: g.Job, Department: g.Department, Items: make([]filmItemJSON, 0, len(g.Items))}
 		for _, it := range g.Items {
-			m := it.Movie
+			m := it.Title
 			fg.Items = append(fg.Items, filmItemJSON{
-				Movie: movieSummaryJSON{
+				Title: searchItemJSON{movieSummaryJSON: movieSummaryJSON{
 					ID: m.PublicID, Title: m.Title, OriginalTitle: m.OriginalTitle, Year: m.Year,
 					PosterPath: m.PosterPath, Entry: optEntryJSON(m.Entry),
-				},
-				Character: strPtr(it.Character), Jobs: nonNil(it.Jobs),
+				}, Type: m.Type},
+				Character: strPtr(it.Character), Jobs: nonNil(it.Jobs), Episodes: it.Episodes, Seasons: it.Seasons,
 			})
 		}
 		out.Filmography = append(out.Filmography, fg)

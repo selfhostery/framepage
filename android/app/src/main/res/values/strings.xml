@@ -301,6 +301,10 @@
     <string name="minutes_short">%1$d min</string>
     <string name="more_for">More for %1$s</string>
     <string name="episode_details">Episode details</string>
+    <string name="episode_directed_by">Directed by</string>
+    <string name="episode_written_by">Written by</string>
+    <string name="episode_story_by">Story by</string>
+    <string name="episode_guest_stars">Guest stars</string>
     <string name="episode_mark">Mark watched</string>
     <string name="episode_unmark">Unmark</string>
     <string name="episode_watched_on">Watched on %1$s</string>
@@ -751,6 +755,7 @@
     <string name="credits_loading">Loading the cast and crew…</string>
     <string name="credits_empty">There is no cast or crew list for this movie yet.</string>
     <string name="credits_empty_series">There is no cast or crew list for this series yet.</string>
+    <string name="credits_empty_season">There is no cast or crew list for this season yet.</string>
     <string name="credits_no_cast">No actors listed.</string>
     <string name="credits_no_crew">No crew listed.</string>
     <string name="person_loading">Loading the person…</string>
@@ -759,8 +764,8 @@
     <string name="person_birthplace">Place of birth</string>
     <string name="person_in_library">In your library</string>
     <plurals name="person_library">
-        <item quantity="one">%1$d movie · %2$d watched</item>
-        <item quantity="other">%1$d movies · %2$d watched</item>
+        <item quantity="one">%1$d movie or series · %2$d watched</item>
+        <item quantity="other">%1$d movies and series · %2$d watched</item>
     </plurals>
     <plurals name="person_age">
         <item quantity="one">%d year old</item>
@@ -774,7 +779,7 @@
     <string name="person_show_less">Show less</string>
     <string name="person_link_tmdb">TMDB ↗</string>
     <string name="person_link_imdb">IMDb ↗</string>
-    <string name="person_no_movies">No movies listed for this person.</string>
+    <string name="person_no_movies">No movies or series listed for this person.</string>
     <string name="person_no_year">—</string>
     <string name="error_person_not_found">There is no such person.</string>
     <string name="error_tmdb_unavailable_people">The person can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.</string>

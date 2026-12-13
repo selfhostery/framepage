@@ -19,6 +19,8 @@ Prototype of the series page and the season view: **[interactive prototype](http
 | Seasons with episodes | appended to the details: `append_to_response=season/1,season/2,…` | the same answer as `GET /tv/{id}/season/{n}`: the season's name, overview, poster, air date and **every episode** (`id`, `episode_number`, `name`, `overview`, `air_date`, `runtime`, `still_path`, `vote_average`, `vote_count`, `episode_type` = `standard`, `finale` or `mid_season`; also each episode's `crew` and `guest_stars`, which we do not keep yet) |
 | Cast and crew | `aggregate_credits` | all seasons together: every actor with their `roles` (character and episode count) and `total_episode_count`; crew with `jobs`. Better than `credits`, which is the latest season only |
 | Creators | `created_by` in the details | kept as crew credits with the job `Creator` (department `Writing`) — they are the series' key makers |
+| A season's cast and crew | `GET /tv/{id}/season/{n}/aggregate_credits` | the season's actors and crew with their episode counts in that season. TMDB can't append it to the series' request (no nested `append_to_response`), so it is one request per season and language, four at a time, at the import and every refresh |
+| An episode's guest stars and crew | `guest_stars` and `crew` of each episode in the season's answer | already in the answer the import gets; the season's regular cast is not repeated per episode |
 | Age rating | `content_ratings` | one rating per country (`US`: `TV-MA`, `RU`: `18+`), no dates |
 | IMDb id | `external_ids` | `imdb_id` (and `tvdb_id`, kept for later: Plex and anime catalogs use it) |
 | Videos | `videos` with `include_video_language=ru,en,null` | as for movies; one more `GET /tv/{id}/videos` for another original language |
@@ -112,7 +114,8 @@ The approved movie page is the model: the same hero, rail and action bar, so a s
 - **Phone action bar:** status · **next episode tick** (`✓ S2 E5`) · trailer.
 - **TV Series in the Library** (`/series`): the "Soon" item comes alive; a poster grid like My movies with the five status filters (`Watching` first), each card with the progress (`S2 E5 next · 12 left`) and a quick tick for the next episode.
 - **Search:** movies and series together, a small "Series" label on series cards; a result opens the title's page; the type chips under the search (planned in DESIGN.md) narrow to one type.
-- **Person page:** series in the filmography with the character and episode count (TMDB's `combined_credits`; the snapshot gets a type per item).
+- **Person page (built):** series in the filmography with the character and episode count (TMDB's `combined_credits`; the snapshot has a type per item), and for an actor of a series in the catalog the number of its seasons they are in.
+- **A season's and an episode's people (built):** the season view has its own Cast & crew with a full list (`/series/:id/seasons/:n/credits`); an episode's details show who directed and wrote it and its guest stars ([people.md](people.md)).
 - **Administration → Catalog → TV Series:** the catalog table of series.
 
 ## Pull requests

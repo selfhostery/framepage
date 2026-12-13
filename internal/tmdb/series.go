@@ -3,10 +3,13 @@ package tmdb
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // MaxAppend is how many items TMDB takes in one append_to_response; every
@@ -57,11 +60,8 @@ type Series struct {
 	NextEpisodeToAir *struct {
 		AirDate string `json:"air_date"`
 	} `json:"next_episode_to_air"`
-	AggregateCredits struct {
-		Cast []AggregateCast `json:"cast"`
-		Crew []AggregateCrew `json:"crew"`
-	} `json:"aggregate_credits"`
-	ContentRatings struct {
+	AggregateCredits AggregateCredits `json:"aggregate_credits"`
+	ContentRatings   struct {
 		Results []struct {
 			Country string `json:"iso_3166_1"`
 			Rating  string `json:"rating"`
@@ -96,22 +96,55 @@ type Season struct {
 	AirDate      string    `json:"air_date"`
 	VoteAverage  float64   `json:"vote_average"`
 	Episodes     []Episode `json:"episodes"`
+	// AggregateCredits are the season's cast and crew over its episodes:
+	// /tv/{id}/season/{n}/aggregate_credits, a request of its own (TMDB
+	// can't append it to the series' request), see Client.Series.
+	AggregateCredits AggregateCredits `json:"-"`
 }
 
-// Episode is one episode of a season. Its crew and guest stars, which TMDB
-// sends too, are not read.
+// AggregateCredits is the cast and crew of a series or a season over its
+// episodes, with how many episodes each person is in.
+type AggregateCredits struct {
+	Cast []AggregateCast `json:"cast"`
+	Crew []AggregateCrew `json:"crew"`
+}
+
+// Episode is one episode of a season with its crew and guest stars (the
+// season's regular cast is in the season's AggregateCredits).
 type Episode struct {
-	ID            int     `json:"id"`
-	SeasonNumber  int     `json:"season_number"`
-	EpisodeNumber int     `json:"episode_number"`
-	Name          string  `json:"name"`
-	Overview      string  `json:"overview"`
-	AirDate       string  `json:"air_date"` // "" or null when not known yet
-	Runtime       int     `json:"runtime"`
-	StillPath     string  `json:"still_path"`
-	VoteAverage   float64 `json:"vote_average"`
-	VoteCount     int     `json:"vote_count"`
-	EpisodeType   string  `json:"episode_type"` // standard, finale, mid_season
+	ID            int           `json:"id"`
+	SeasonNumber  int           `json:"season_number"`
+	EpisodeNumber int           `json:"episode_number"`
+	Name          string        `json:"name"`
+	Overview      string        `json:"overview"`
+	AirDate       string        `json:"air_date"` // "" or null when not known yet
+	Runtime       int           `json:"runtime"`
+	StillPath     string        `json:"still_path"`
+	VoteAverage   float64       `json:"vote_average"`
+	VoteCount     int           `json:"vote_count"`
+	EpisodeType   string        `json:"episode_type"` // standard, finale, mid_season
+	Crew          []EpisodeCrew `json:"crew"`
+	GuestStars    []GuestStar   `json:"guest_stars"`
+}
+
+// EpisodeCrew is one job of a person on an episode.
+type EpisodeCrew struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	ProfilePath string `json:"profile_path"`
+	KnownFor    string `json:"known_for_department"`
+	Department  string `json:"department"`
+	Job         string `json:"job"`
+}
+
+// GuestStar is an actor who is in one episode only, not the season's cast.
+type GuestStar struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	ProfilePath string `json:"profile_path"`
+	KnownFor    string `json:"known_for_department"`
+	Character   string `json:"character"`
+	Order       int    `json:"order"`
 }
 
 // AggregateCast is an actor over all seasons with every character they played.
@@ -208,14 +241,20 @@ func decodeSeries(raw json.RawMessage) (Series, error) {
 	return s, nil
 }
 
+// SeasonCreditsAtOnce is how many seasons' credits Client.Series asks for at
+// the same time.
+const SeasonCreditsAtOnce = 4
+
 // Series returns a series in lang ("ru"/"en") with everything Framepage keeps:
 // the details, cast and crew, age ratings, the IMDb id, videos (Russian,
-// English and with no language) and every season with its episodes.
+// English and with no language) and every season with its episodes and its
+// own cast and crew.
 //
 // The first request carries the extras and the seasons 0 to 15 (TMDB leaves
 // out the ones a series doesn't have); the seasons it didn't bring, as its
-// season list shows, follow in requests of MaxAppend seasons. Most series
-// take one request per language.
+// season list shows, follow in requests of MaxAppend seasons. Then each
+// season's cast and crew is one more request (TMDB has no way to append it),
+// SeasonCreditsAtOnce at a time.
 func (c *Client) Series(ctx context.Context, key Key, id int, lang string) (Series, error) {
 	first := slices.Clone(seriesExtras)
 	for n := 0; len(first) < MaxAppend; n++ {
@@ -262,7 +301,42 @@ func (c *Client) Series(ctx context.Context, key Key, id int, lang string) (Seri
 			return Series{}, fmt.Errorf("%w: season %d of series %d missing from the answer", ErrUnavailable, sum.SeasonNumber, id)
 		}
 	}
+	if err := c.seasonCredits(ctx, key, id, lang, s.SeasonDetails); err != nil {
+		return Series{}, err
+	}
 	return s, nil
+}
+
+// seasonCredits fills in the cast and crew of every season. A season TMDB
+// has no credits for (404) keeps none; any other failure fails the series,
+// so an import never stores a season without its people.
+func (c *Client) seasonCredits(ctx context.Context, key Key, id int, lang string, seasons map[int]Season) error {
+	numbers := make([]int, 0, len(seasons))
+	for n := range seasons {
+		numbers = append(numbers, n)
+	}
+	got := make([]AggregateCredits, len(numbers))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(SeasonCreditsAtOnce)
+	for i, n := range numbers {
+		g.Go(func() error {
+			err := c.get(gctx, key, "/tv/"+strconv.Itoa(id)+"/season/"+strconv.Itoa(n)+"/aggregate_credits",
+				map[string]string{"language": tmdbLanguage(lang)}, &got[i])
+			if errors.Is(err, ErrNotFound) {
+				return nil
+			}
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return err
+	}
+	for i, n := range numbers {
+		se := seasons[n]
+		se.AggregateCredits = got[i]
+		seasons[n] = se
+	}
+	return nil
 }
 
 // SeriesVideos returns the series' videos in the given languages (ISO 639-1

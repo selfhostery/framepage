@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useMovieCredits, type CastCredit, type Maker, type Movie } from '../api/catalog'
-import { useSeriesCredits, type Series } from '../api/series'
+import { useSeasonCredits, useSeriesCredits, type Season, type Series } from '../api/series'
 import { useLocale } from '../lib/useLocale'
 import { movieErrorMessage, seriesErrorMessage } from '../lib/errors'
 import { castLine, departmentName, jobsText } from '../lib/jobs'
@@ -55,6 +55,26 @@ export function SeriesCredits({ series: s }: { series: Series }) {
       makers={s.makers}
       castCount={s.castCount}
       crewCount={s.crewCount}
+      lead="Creator"
+      full={full}
+      onOpen={() => setOpened(true)}
+      errorText={seriesErrorMessage}
+    />
+  )
+}
+
+/** Cast and crew on a season's page: the same section over the season's own people (the episodes count is in the season). */
+export function SeasonCredits({ season: se }: { season: Season }) {
+  const locale = useLocale()
+  const [opened, setOpened] = useState(false)
+  const full = useSeasonCredits(se.series.id, se.number, locale, opened)
+  return (
+    <TitleCredits
+      path={`/series/${se.series.id}/seasons/${se.number}/credits`}
+      cast={se.cast}
+      makers={se.makers}
+      castCount={se.castCount}
+      crewCount={se.crewCount}
       lead="Creator"
       full={full}
       onOpen={() => setOpened(true)}
@@ -129,6 +149,9 @@ function TitleCredits({
 
   const full = credits.data
   const departments = full?.departments ?? []
+  // Nothing key (a season has little more than its composer): the Key pill is left out and the first department shows.
+  const noKey = makers.length === 0
+  const selected = department === KEY && noKey ? (departments[0]?.department ?? KEY) : department
   const tabId = (k: Tab) => `${uid}-tab-${k}`
   const current = tabs.find((x) => x.key === tab) ?? tabs[0]!
 
@@ -162,7 +185,7 @@ function TitleCredits({
     ))
     more = t('credits.moreActorsAll', { count: castCount })
   } else {
-    const dept = department === KEY ? undefined : departments.find((d) => d.department === department)
+    const dept = selected === KEY ? undefined : departments.find((d) => d.department === selected)
     const people = dept ? dept.people : makers
     cards = people.map((mk) => (
       <Card key={mk.person.id}>
@@ -211,11 +234,13 @@ function TitleCredits({
       <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={tabId(tab)} className="flex flex-col gap-4">
         {tab === 'crew' && departments.length > 0 && (
           <div role="group" aria-label={t('credits.departments')} className="flex flex-wrap gap-2">
-            <Pill pressed={department === KEY} onClick={() => setDepartment(KEY)}>
-              {t('credits.key')}
-            </Pill>
+            {!noKey && (
+              <Pill pressed={selected === KEY} onClick={() => setDepartment(KEY)}>
+                {t('credits.key')}
+              </Pill>
+            )}
             {departments.map((d) => (
-              <Pill key={d.department} pressed={department === d.department} onClick={() => setDepartment(d.department)}>
+              <Pill key={d.department} pressed={selected === d.department} onClick={() => setDepartment(d.department)}>
                 {departmentName(t, d.department)} <span className="font-medium opacity-80">{d.people.length}</span>
               </Pill>
             ))}

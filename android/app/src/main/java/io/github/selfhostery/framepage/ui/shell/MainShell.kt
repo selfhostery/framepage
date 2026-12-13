@@ -179,7 +179,7 @@ private fun catalogRoute(section: CatalogSection): Any = when (section) {
 @Serializable data class PersonRoute(val id: String, val name: String? = null)
 
 /** The whole cast and crew of a movie or a [series]; [label] names the title ("Arrival (2016)"). */
-@Serializable data class CreditsRoute(val id: String, val series: Boolean, val label: String)
+@Serializable data class CreditsRoute(val id: String, val series: Boolean, val label: String, val season: Int? = null)
 
 /** What the screens inside the shell may ask of it. */
 class ShellActions(
@@ -198,7 +198,7 @@ class ShellActions(
 
     fun openPerson(id: String, name: String? = null) = openRoute(PersonRoute(id, name))
 
-    fun openCredits(id: String, series: Boolean, label: String) = openRoute(CreditsRoute(id, series, label))
+    fun openCredits(id: String, series: Boolean, label: String, season: Int? = null) = openRoute(CreditsRoute(id, series, label, season))
 }
 
 val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
@@ -463,9 +463,9 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             val route = entry.toRoute<CreditsRoute>()
             val container = LocalAppContainer.current
             val vm = viewModel {
-                CreditsViewModel(route.id, route.series, container.api, container.session, container.network, container.language, loadNow = true)
+                CreditsViewModel(route.id, route.series, route.season, container.api, container.session, container.network, container.language, loadNow = true)
             }
-            CreditsScreen(vm, route.label, route.series, onBack = { nav.popBackStack() })
+            CreditsScreen(vm, route.label, route.series, onBack = { nav.popBackStack() }, season = route.season != null)
         }
         page<SyncRoute> {
             val container = LocalAppContainer.current

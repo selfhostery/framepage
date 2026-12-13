@@ -353,8 +353,9 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 	if err := applyAutoCategories(ctx, tx, id); err != nil {
 		return Title{}, err
 	}
+	people := importedPeople{}
 	if credits != nil {
-		if err := replaceCredits(ctx, tx, id, credits, now); err != nil {
+		if err := replaceCredits(ctx, tx, id, credits, now, people); err != nil {
 			return Title{}, err
 		}
 	}
@@ -364,7 +365,7 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 		}
 	}
 	if t.Series != nil {
-		if err := saveSeries(ctx, tx, id, *t.Series); err != nil {
+		if err := saveSeries(ctx, tx, id, *t.Series, now, people); err != nil {
 			return Title{}, err
 		}
 	}

@@ -145,7 +145,7 @@ function Group({ group }: { group: FilmographyGroup }) {
       </h2>
       <ul className="divide-y divide-line">
         {group.items.map((it) => (
-          <li key={it.movie.id}>
+          <li key={it.title.id}>
             <MovieRow item={it} acting={group.job === 'Actor'} />
           </li>
         ))}
@@ -156,18 +156,24 @@ function Group({ group }: { group: FilmographyGroup }) {
 
 function MovieRow({ item, acting }: { item: FilmographyItem; acting: boolean }) {
   const { t } = useTranslation()
-  const { movie } = item
+  const movie = item.title
+  const series = movie.type === 'series'
   const line = acting ? item.character : jobsText(t, item.jobs)
+  const counts = [item.episodes ? t('series.episodesCount', { count: item.episodes }) : null, item.seasons !== null ? t('series.seasonsCount', { count: item.seasons }) : null].filter(Boolean).join(' · ')
   return (
     <Link
-      to={`/movies/${movie.id}`}
+      to={`/${series ? 'series' : 'movies'}/${movie.id}`}
       className="group grid grid-cols-[44px_40px_1fr] items-center gap-x-3.5 gap-y-1 rounded-lg py-2.5 sm:grid-cols-[52px_46px_1fr_auto]"
     >
       <span className="font-semibold text-muted tabular-nums">{movie.year ?? t('person.noYear')}</span>
       <Poster path={movie.posterPath} title={movie.title} size="xs" className="w-10 rounded-md sm:w-[46px]" />
       <span className="flex min-w-0 flex-col">
-        <span className="font-bold group-hover:underline">{movie.title}</span>
+        <span className="font-bold group-hover:underline">
+          {movie.title}
+          {series && <span className="ml-2 rounded border border-line px-1.5 py-px align-middle text-[10.5px] font-bold tracking-wide text-muted uppercase">{t('person.series')}</span>}
+        </span>
         {line && <span className="text-[13px] leading-snug text-muted">{line}</span>}
+        {series && counts && <span className="text-[13px] leading-snug text-muted">{counts}</span>}
       </span>
       {movie.entry && (
         <span className="col-start-3 justify-self-start sm:col-start-auto">

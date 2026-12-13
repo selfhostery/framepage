@@ -15,18 +15,21 @@ import (
 	"framepage/internal/publicid"
 )
 
-// MovieCredit is one line of a person's filmography snapshot: a movie TMDB lists
-// for them and what they did on it. The movie may not be in the catalog.
-type MovieCredit struct {
+// TitleCredit is one line of a person's filmography snapshot: a movie or a
+// series TMDB lists for them and what they did on it. The title may not be in
+// the catalog.
+type TitleCredit struct {
+	Type          string `json:"type"` // TitleTypeMovie or TitleTypeSeries
 	TMDBID        int    `json:"tmdbId"`
 	Title         string `json:"title"`
 	OriginalTitle string `json:"originalTitle"`
-	ReleaseDate   string `json:"releaseDate"` // YYYY-MM-DD, "" when unknown
+	ReleaseDate   string `json:"releaseDate"` // YYYY-MM-DD (a series' first air date), "" when unknown
 	PosterPath    string `json:"posterPath"`
 	Kind          string `json:"kind"` // CreditCast or CreditCrew
 	Department    string `json:"department"`
 	Job           string `json:"job"`
-	Character     string `json:"character"` // cast only
+	Character     string `json:"character"`          // cast only
+	Episodes      *int   `json:"episodes,omitempty"` // series only: how many episodes, as TMDB counts them
 }
 
 // PersonText is a person's name and biography in one language.
@@ -46,7 +49,7 @@ type PersonDetails struct {
 	PlaceOfBirth string
 	IMDbID       string
 	Texts        map[string]PersonText
-	Filmography  map[string][]MovieCredit
+	Filmography  map[string][]TitleCredit
 }
 
 // Person is a person of the catalog with everything their page needs.
@@ -62,7 +65,7 @@ type Person struct {
 	IMDbID       string
 	DetailsAt    *time.Time // nil until the page was first opened
 	Texts        map[string]PersonText
-	Filmography  map[string][]MovieCredit
+	Filmography  map[string][]TitleCredit
 }
 
 // SavePerson stores a person's details, texts and filmography: the person is
@@ -108,7 +111,7 @@ func (s *Store) SavePerson(ctx context.Context, d PersonDetails, now time.Time) 
 	}
 	for lang, items := range d.Filmography {
 		if items == nil {
-			items = []MovieCredit{}
+			items = []TitleCredit{}
 		}
 		raw, err := json.Marshal(items)
 		if err != nil {
@@ -122,6 +125,35 @@ func (s *Store) SavePerson(ctx context.Context, d PersonDetails, now time.Time) 
 		}
 	}
 	return tx.Commit()
+}
+
+// PersonSeasons counts, per series (by TMDB id), the regular seasons a
+// person acts in: in the season's cast or as a guest star of one of its
+// episodes. Only series in the catalog are known.
+func (s *Store) PersonSeasons(ctx context.Context, personID int64) (map[int]int, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.tmdb_id, COUNT(DISTINCT COALESCE(se.number, e.season_number))
+		FROM credits c
+		JOIN titles t ON t.id = c.title_id
+		LEFT JOIN seasons se ON se.id = c.season_id
+		LEFT JOIN episodes e ON e.id = c.episode_id
+		WHERE c.person_id = ? AND c.kind = 'cast' AND t.type = 'series'
+			AND (c.season_id IS NOT NULL OR c.episode_id IS NOT NULL)
+			AND COALESCE(se.number, e.season_number) > 0
+		GROUP BY t.tmdb_id`, personID)
+	if err != nil {
+		return nil, fmt.Errorf("person seasons: %w", err)
+	}
+	defer rows.Close()
+	out := map[int]int{}
+	for rows.Next() {
+		var id, n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
 }
 
 // PersonByPublicID loads a person with their texts and filmography; ErrNotFound
@@ -166,7 +198,7 @@ func (s *Store) PersonByPublicID(ctx context.Context, publicID string) (Person, 
 		return Person{}, err
 	}
 
-	p.Filmography = map[string][]MovieCredit{}
+	p.Filmography = map[string][]TitleCredit{}
 	frows, err := s.db.QueryContext(ctx, `SELECT lang, items FROM person_filmography WHERE person_id = ?`, p.ID)
 	if err != nil {
 		return Person{}, err
@@ -177,7 +209,7 @@ func (s *Store) PersonByPublicID(ctx context.Context, publicID string) (Person, 
 		if err := frows.Scan(&lang, &raw); err != nil {
 			return Person{}, err
 		}
-		var items []MovieCredit
+		var items []TitleCredit
 		if err := json.Unmarshal([]byte(raw), &items); err != nil {
 			return Person{}, fmt.Errorf("person_filmography.items: %w", err)
 		}

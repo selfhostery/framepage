@@ -14,7 +14,7 @@ A movie's page shows who made it and who is in it, and every person has a page o
 
 ### On the movie page
 
-**Built** (`web/src/components/TitleCredits.tsx`, between **Mine** and **About**; the series page has the same section over all the series' seasons, with its creators in place of the directors on **Main**, the actors' episodes beside their characters, and `GET /api/series/{id}/credits` for the full lists; a season has none): one section **Cast & crew** (*Актёры и съёмочная группа*) with tabs over one row of portrait cards (a photo, a name and what they did), like mdblist.com shows it. The prototype was approved on 2026-12-01.
+**Built** (`web/src/components/TitleCredits.tsx`, between **Mine** and **About**; the series page has the same section over all the series' seasons, with its creators in place of the directors on **Main**, the actors' episodes beside their characters, and `GET /api/series/{id}/credits` for the full lists; a season has the same section over its own episodes, below the episode list, with its full list at `/series/:id/seasons/:n/credits`): one section **Cast & crew** (*Актёры и съёмочная группа*) with tabs over one row of portrait cards (a photo, a name and what they did), like mdblist.com shows it. The prototype was approved on 2026-12-01.
 
 - **Main** (*Главное*, the default): the directors (their key jobs, in the accent color), then the first actors with their characters, 10 cards in all, ending with *All N →* to the full list.
 - **Cast N** (*Актёры*): every actor in billing order. The full credits (`GET /api/movies/{id}/credits`, read from the catalog) are fetched only when this tab or **Crew** is first opened; until then the first 12 from the movie's own answer are shown.
@@ -23,7 +23,11 @@ A movie's page shows who made it and who is in it, and every person has a page o
 
 The key jobs and their order are a table in the code (`internal/catalog`), not in the database, so they can change without a migration. The ~20 most common job names (and the departments) are translated in the web app (`web/src/lib/jobs.ts`); others show as TMDB names them.
 
-### Full list: `/movies/:id/credits` and `/series/:id/credits`
+### An episode's people
+
+**Built**: an episode's details (the sheet or dialog the season view opens; the episode's details on Android) show who directed it and who wrote it ("Directed by", "Written by", "Story by") and its **guest stars** with their characters, each linking to the person's page. They are read when the details open (`GET /api/series/{id}/seasons/{n}/episodes/{e}/credits`, from the catalog). The season's regular cast is on the season view, not repeated per episode.
+
+### Full list: `/movies/:id/credits`, `/series/:id/credits` and `/series/:id/seasons/:n/credits`
 
 **Built** (`web/src/pages/CreditsPage.tsx`; tabs below 720px wide; a series' actors also with their episodes). Every row links to the person's page. A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
 
@@ -36,10 +40,10 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 **Built** (`web/src/pages/PersonPage.tsx`; the cards and rows of a movie's people link to it). The first open of a person waits for the import (a status line "Loading the person…"); errors read as a movie's do.
 
 - Photo, name (and the original spelling when the language differs), what they are known for (acting, directing, …).
-- Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their movies are in the user's library ("2 movies · 1 watched"). A fact TMDB doesn't have is left out.
+- Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their movies and series are in the user's library. A fact TMDB doesn't have is left out.
 - Biography in the account's language (English when TMDB has none in it); one longer than 800 characters is cut with a "Show all" button.
 - Links to TMDB and IMDb.
-- **Filmography**, all of it, grouped by job (actor, director, screenplay, producer, …), newest first: year, poster, title, character or job, and the user's status for movies in their library. Movies not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
+- **Filmography**, all of it, movies and series together, grouped by job (actor, director, screenplay, producer, …), newest first (a series by its first episode): year, poster, title, character or job, and the user's status for titles in their library. A series is marked as one, has how many of its episodes the person is in (TMDB's count) and, for an actor of a series in the catalog, in how many of its seasons ("19 episodes · 2 seasons"), and opens the series page. Titles not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
 
 ### For the administrator (built)
 
@@ -53,13 +57,13 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 |---|---|---|
 | `people` | one per person | `id`, `public_id` (unique), `tmdb_id` (unique), `profile_path`, `known_for` (TMDB department), `birthday`, `deathday`, `place_of_birth`, `imdb_id`, `details_at` (when the person's own page data was fetched; `NULL` until the page is first opened), `created_at` |
 | `person_texts` | per person and language | `person_id`, `lang`, `name`, `biography` |
-| `credits` | one per credit TMDB lists: an actor can have several (two roles in one movie, each with its own character and billing), a crew member one per job | `id`, `title_id` → `titles`, `person_id` → `people`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `position` (TMDB's billing `order` for cast; the order in TMDB's list for crew) |
+| `credits` | one per credit TMDB lists: an actor can have several (two roles in one movie, each with its own character and billing), a crew member one per job; a series also has its seasons' and episodes' own credits (`season_id`, `episode_id`, migration `0038_season_credits.sql`) | `id`, `title_id` → `titles`, `season_id`, `episode_id`, `person_id` → `people`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast, `Guest Star` for an episode's guest star), `position` (TMDB's billing `order` for cast; the order in TMDB's list for crew), `episodes` |
 | `credit_texts` | per credit and language | `credit_id`, `lang`, `character` (cast only; TMDB translates characters too: "Пол Атрейдес") |
-| `person_filmography` | per person and language | `person_id`, `lang`, `items` (JSON: TMDB movie id, title, year, poster, character or job, department), `fetched_at` |
+| `person_filmography` | per person and language | `person_id`, `lang`, `items` (JSON: the type — movie or series —, TMDB id, title, date, poster, character or job, department, a series' episode count), `fetched_at` |
 
 - **Who comes first** is `position`: TMDB's billing order for actors (0 is the lead). Crew have no billing on TMDB, so the key-jobs table above decides their order on the movie page, and departments decide it in the full list.
 - **Names are per language**, like movie titles: TMDB answers "Тимоти Шаламе" in Russian and "Timothée Chalamet" in English.
-- The filmography is a **snapshot** taken when the person's page is first opened: it lists movies that may not be in the catalog, so it can't be rows of `credits`. Movies that *are* in the catalog get the user's status at read time.
+- The filmography is a **snapshot** taken when the person's page is first opened: it lists titles that may not be in the catalog, so it can't be rows of `credits`. Titles that *are* in the catalog get the user's status at read time, and an actor's seasons of a series in the catalog are counted from `credits` then.
 - `titles.directors` and `title_texts.directors` go away: directors are credits now. The search index keeps the directors' names (from `credits`).
 - Deleting a title deletes its credits; a person stays (they may be on other movies, or on nothing yet after the page was opened): `credits.person_id` is `ON DELETE RESTRICT`, so a person with credits can't be deleted from under them.
 
@@ -67,7 +71,8 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 
 - **Built: a movie's import** (first open, add to library, catalog refresh) stores its credits from the answers it already gets, one per language: people are upserted by `tmdb_id`, the movie's credits are replaced as a whole.
 - **Built: movies already in the catalog** got no credits when they were imported. The catalog refresh ([catalog-refresh.md](catalog-refresh.md)) fills them in, one title at a time; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
-- **Built: a person's page** the first time anyone opens it: `/person/{id}?append_to_response=movie_credits` per language (TMDB's combined answer), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
+- **Built: a series' import** stores its own credits (TMDB's `aggregate_credits` over all seasons and its creators), each season's (`/tv/{id}/season/{n}/aggregate_credits`: one more request per season and language, four at a time, since TMDB can't append it to the series' request) and each episode's guest stars and crew (in the season answers the import already gets). The catalog refresh replaces all of them; series imported before were made due for it.
+- **Built: a person's page** the first time anyone opens it: `/person/{id}?append_to_response=combined_credits` per language (TMDB's combined answer: the details with the movies and series), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
 - **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
 
 ## API
@@ -78,7 +83,10 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 |---|---|
 | `GET /api/movies/{id}` | gains `cast` (the first 12: `person` {`id`, `name`, `profilePath`}, `character`), `makers` (key crew merged per person: `person`, `jobs` [job names in order]), `castCount` and `crewCount` (distinct people) |
 | `GET /api/movies/{id}/credits` | the full lists: `cast` in billing order; `crew` as `departments` in the fixed order, each with its people and their jobs |
-| `GET /api/people/{id}` | a person's page: details and the whole filmography, imported on the first open (see [A person](#a-person-peopleid) and [Import and refresh](#import-and-refresh)); the fields are in [`api/openapi.yaml`](../api/openapi.yaml) |
+| `GET /api/people/{id}` | a person's page: details and the whole filmography (movies and series, each item a `title` with its `type`, a series' `episodes` and `seasons`), imported on the first open (see [A person](#a-person-peopleid) and [Import and refresh](#import-and-refresh)); the fields are in [`api/openapi.yaml`](../api/openapi.yaml) |
+| `GET /api/series/{id}/seasons/{n}` | gains a season's `cast` (the first 12, with their episodes in the season), `makers`, `castCount`, `crewCount`, as a series has them |
+| `GET /api/series/{id}/seasons/{n}/credits` | a season's full lists, shaped as a series' |
+| `GET /api/series/{id}/seasons/{n}/episodes/{e}/credits` | an episode's people: the season's `cast`, its `guestStars`, `makers` (who directed and wrote it) and its crew by department |
 
 Everything follows the API's conventions (`docs/development.md`): `?lang`, fields always present (`null` when unknown), the movie's `entry` shape. All of it is in `api/openapi.yaml` with the pull request that builds it.
 
@@ -102,4 +110,3 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 - Refreshing a person's filmography and a movie's credits now and then (new movies, corrected credits), in the background.
 - *Known for*: a few of a person's best-known movies above the filmography.
 - The cast in MCP's `get_movie`, and a tool to look a person up.
-- Series: their credits work the same way (`credits` points at a title, whatever its type).

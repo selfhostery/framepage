@@ -16,20 +16,21 @@ import (
 )
 
 // PersonPage is a person's page in one language: the person, their texts and
-// the filmography grouped by job, with the user's own status on the movies.
+// the filmography grouped by job, with the user's own status on the titles.
 type PersonPage struct {
 	Person       store.Person
 	Name         string
 	OriginalName string // the English spelling when the shown name differs, else ""
 	Biography    string // "" when there is none
 	Groups       []FilmographyGroup
-	MyTotal      int // the person's movies in the user's library
+	MyTotal      int // the person's titles in the user's library
 	MyCompleted  int // of them, completed
 }
 
-// FilmographyMovie is a movie of a filmography. It may not be in the catalog: its
-// public id is made from the TMDB id, so opening it imports it.
-type FilmographyMovie struct {
+// FilmographyTitle is a movie or a series of a filmography. It may not be in
+// the catalog: its public id is made from the TMDB id, so opening it imports it.
+type FilmographyTitle struct {
+	Type          string // store.TitleTypeMovie or store.TitleTypeSeries
 	PublicID      string
 	Title         string
 	OriginalTitle string
@@ -38,15 +39,19 @@ type FilmographyMovie struct {
 	Entry         *store.LibraryEntry // the user's library entry, nil if not in their library (or not in the catalog)
 }
 
-// FilmographyItem is a movie in a group, with the character (acting) or all the
-// person's jobs on it in that group (crew).
+// FilmographyItem is a title in a group, with the character (acting) or all the
+// person's jobs on it in that group (crew). A series also has how many of its
+// episodes the person is in (TMDB's count) and, for an actor of a series in
+// the catalog, in how many of its seasons.
 type FilmographyItem struct {
-	Movie     FilmographyMovie
+	Title     FilmographyTitle
 	Character string
 	Jobs      []string
+	Episodes  *int
+	Seasons   *int
 }
 
-// FilmographyGroup is what a person did, with their movies, newest first.
+// FilmographyGroup is what a person did, with their titles, newest first.
 type FilmographyGroup struct {
 	Job        string // "Actor", a key job's first name ("Screenplay") or TMDB's job name
 	Department string
@@ -70,16 +75,27 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 			}
 		}
 	}
-	ids := make([]int, 0, len(items))
-	seen := map[int]bool{}
+	ids := map[string][]int{}
+	seen := map[titleKey]bool{}
 	for _, it := range items {
-		if !seen[it.TMDBID] {
-			seen[it.TMDBID] = true
-			ids = append(ids, it.TMDBID)
+		k := keyOf(it)
+		if !seen[k] {
+			seen[k] = true
+			ids[k.typ] = append(ids[k.typ], k.tmdbID)
 		}
 	}
-	// One query for every movie of the filmography.
-	known, err := s.Store.LookupTMDB(ctx, accountID, store.TitleTypeMovie, ids)
+	// One query per type for every title of the filmography.
+	known := map[titleKey]store.KnownTMDB{}
+	for _, typ := range []string{store.TitleTypeMovie, store.TitleTypeSeries} {
+		got, err := s.Store.LookupTMDB(ctx, accountID, typ, ids[typ])
+		if err != nil {
+			return PersonPage{}, err
+		}
+		for id, k := range got {
+			known[titleKey{typ, id}] = k
+		}
+	}
+	seasons, err := s.Store.PersonSeasons(ctx, p.ID)
 	if err != nil {
 		return PersonPage{}, err
 	}
@@ -87,7 +103,7 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 		Person:    p,
 		Name:      pickText(p.Texts, lang, func(t store.PersonText) string { return t.Name }),
 		Biography: pickText(p.Texts, lang, func(t store.PersonText) string { return t.Biography }),
-		Groups:    groupFilmography(items, known),
+		Groups:    groupFilmography(items, known, seasons),
 	}
 	if en := p.Texts["en"].Name; lang != "en" && en != "" && en != page.Name {
 		page.OriginalName = en
@@ -154,7 +170,7 @@ func (s *Service) importPerson(ctx context.Context, tmdbID int) error {
 	if err != nil {
 		return err
 	}
-	d := store.PersonDetails{TMDBID: tmdbID, Texts: map[string]store.PersonText{}, Filmography: map[string][]store.MovieCredit{}}
+	d := store.PersonDetails{TMDBID: tmdbID, Texts: map[string]store.PersonText{}, Filmography: map[string][]store.TitleCredit{}}
 	for i, lang := range Languages {
 		p, err := s.TMDB.Person(ctx, key, tmdbID, lang)
 		if errors.Is(err, tmdb.ErrNotFound) {
@@ -172,51 +188,81 @@ func (s *Service) importPerson(ctx context.Context, tmdbID int) error {
 			d.PlaceOfBirth, d.IMDbID = p.PlaceOfBirth, p.IMDbID
 		}
 		d.Texts[lang] = store.PersonText{Name: p.Name, Biography: strings.TrimSpace(p.Biography)}
-		d.Filmography[lang] = movieCredits(p)
+		d.Filmography[lang] = titleCredits(p)
 	}
 	return s.Store.SavePerson(ctx, d, s.Now())
 }
 
-// movieCredits is the movie credits of a person's answer as stored.
-func movieCredits(p tmdb.Person) []store.MovieCredit {
-	out := []store.MovieCredit{}
-	movie := func(m tmdb.PersonMovie) store.MovieCredit {
-		return store.MovieCredit{TMDBID: m.ID, Title: m.Title, OriginalTitle: m.OriginalTitle, ReleaseDate: m.ReleaseDate, PosterPath: m.PosterPath}
+// titleCredits is the movie and series credits of a person's answer as
+// stored.
+func titleCredits(p tmdb.Person) []store.TitleCredit {
+	out := []store.TitleCredit{}
+	title := func(m tmdb.PersonTitle) (store.TitleCredit, bool) {
+		f := store.TitleCredit{TMDBID: m.ID, Title: m.Title, OriginalTitle: m.OriginalTitle, ReleaseDate: m.ReleaseDate, PosterPath: m.PosterPath}
+		switch m.MediaType {
+		case tmdb.MediaMovie:
+			f.Type = store.TitleTypeMovie
+		case tmdb.MediaTV:
+			f.Type = store.TitleTypeSeries
+			n := m.EpisodeCount
+			f.Episodes = &n
+		default:
+			return f, false
+		}
+		return f, m.ID > 0
 	}
-	for _, c := range p.MovieCredits.Cast {
-		if c.ID <= 0 {
+	for _, c := range p.CombinedCredits.Cast {
+		f, ok := title(c.PersonTitle)
+		if !ok {
 			continue
 		}
-		f := movie(c.PersonMovie)
 		f.Kind, f.Department, f.Job, f.Character = store.CreditCast, store.CastDepartment, store.CastJob, c.Character
 		out = append(out, f)
 	}
-	for _, c := range p.MovieCredits.Crew {
-		if c.ID <= 0 {
+	for _, c := range p.CombinedCredits.Crew {
+		f, ok := title(c.PersonTitle)
+		if !ok {
 			continue
 		}
-		f := movie(c.PersonMovie)
 		f.Kind, f.Department, f.Job = store.CreditCrew, c.Department, c.Job
 		out = append(out, f)
 	}
 	return out
 }
 
+// titleKey tells the titles of a filmography apart: a movie and a series may
+// share a TMDB id.
+type titleKey struct {
+	typ    string
+	tmdbID int
+}
+
+// keyOf is a credit's title key; a snapshot from before series were kept
+// has no type and lists only movies.
+func keyOf(c store.TitleCredit) titleKey {
+	if c.Type == "" {
+		return titleKey{store.TitleTypeMovie, c.TMDBID}
+	}
+	return titleKey{c.Type, c.TMDBID}
+}
+
 // groupFilmography groups a person's credits: acting first, then the key jobs
 // in the table's order (Screenplay and Writer are one group, and so on), then
 // every other job by department and name. Inside a group newest first, no date
-// last; a movie with several jobs of one group is listed once with all of them.
-func groupFilmography(credits []store.MovieCredit, known map[int]store.KnownTMDB) []FilmographyGroup {
+// last; a title with several jobs of one group is listed once with all of
+// them. seasons are an actor's seasons of the catalog's series, by TMDB id.
+func groupFilmography(credits []store.TitleCredit, known map[titleKey]store.KnownTMDB, seasons map[int]int) []FilmographyGroup {
 	type item struct {
-		movie      store.MovieCredit
+		movie      store.TitleCredit
 		characters []string
 		jobs       map[string]bool
+		episodes   *int
 	}
 	type group struct {
 		FilmographyGroup
 		order [3]int // acting 0, key jobs 1 + table group, other jobs 2
 		dept  string
-		items map[int]*item
+		items map[titleKey]*item
 		list  []*item
 	}
 	groups := map[string]*group{}
@@ -237,15 +283,23 @@ func groupFilmography(credits []store.MovieCredit, known map[int]store.KnownTMDB
 		}
 		g := groups[key]
 		if g == nil {
-			g = &group{FilmographyGroup: FilmographyGroup{Job: label, Department: c.Department}, order: order, dept: c.Department, items: map[int]*item{}}
+			g = &group{FilmographyGroup: FilmographyGroup{Job: label, Department: c.Department}, order: order, dept: c.Department, items: map[titleKey]*item{}}
 			groups[key] = g
 			keys = append(keys, key)
 		}
-		it := g.items[c.TMDBID]
+		tk := keyOf(c)
+		it := g.items[tk]
 		if it == nil {
 			it = &item{movie: c, jobs: map[string]bool{}}
-			g.items[c.TMDBID] = it
+			g.items[tk] = it
 			g.list = append(g.list, it)
+		}
+		// TMDB lists a series once per character or job, each with its own
+		// count: the item shows the largest, not a sum that counts an
+		// episode twice.
+		if c.Episodes != nil && (it.episodes == nil || *c.Episodes > *it.episodes) {
+			n := *c.Episodes
+			it.episodes = &n
 		}
 		if c.Kind == store.CreditCast {
 			if c.Character != "" && !slices.Contains(it.characters, c.Character) {
@@ -278,16 +332,25 @@ func groupFilmography(credits []store.MovieCredit, known map[int]store.KnownTMDB
 		})
 		for _, it := range g.list {
 			f := it.movie
-			pid, ok := publicid.For(publicid.TMDBMovie, f.TMDBID)
+			tk := keyOf(f)
+			kind := publicid.TMDBMovie
+			if tk.typ == store.TitleTypeSeries {
+				kind = publicid.TMDBSeries
+			}
+			pid, ok := publicid.For(kind, f.TMDBID)
 			if !ok {
 				continue // an id out of range can't be opened
 			}
 			fi := FilmographyItem{
-				Movie: FilmographyMovie{
-					PublicID: pid, Title: f.Title, OriginalTitle: f.OriginalTitle,
-					Year: YearOf(f.ReleaseDate), PosterPath: f.PosterPath, Entry: known[f.TMDBID].Entry,
+				Title: FilmographyTitle{
+					Type: tk.typ, PublicID: pid, Title: f.Title, OriginalTitle: f.OriginalTitle,
+					Year: YearOf(f.ReleaseDate), PosterPath: f.PosterPath, Entry: known[tk].Entry,
 				},
 				Character: strings.Join(it.characters, " / "),
+				Episodes:  it.episodes,
+			}
+			if n, ok := seasons[f.TMDBID]; ok && tk.typ == store.TitleTypeSeries && f.Kind == store.CreditCast {
+				fi.Seasons = &n
 			}
 			for j := range it.jobs {
 				fi.Jobs = append(fi.Jobs, j)

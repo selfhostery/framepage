@@ -7,6 +7,7 @@ import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
+import io.github.selfhostery.framepage.data.api.EpisodeCredits
 import io.github.selfhostery.framepage.data.api.Season
 import io.github.selfhostery.framepage.data.api.Series
 import io.github.selfhostery.framepage.data.api.apiCall
@@ -110,6 +111,16 @@ class SeasonViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * The people of an episode (its directors and writers, the guest stars) for
+     * its details; null when they can't be had: the details do without them.
+     */
+    suspend fun episodeCredits(season: Int, episode: Int): EpisodeCredits? {
+        val server = api.api() ?: return null
+        val lang = language.current()
+        return (apiCall(network) { server.episodeCredits(seriesId, season, episode, lang) } as? ApiResult.Ok)?.value
     }
 
     private fun showMarks(target: WatchTarget, watched: Boolean) {

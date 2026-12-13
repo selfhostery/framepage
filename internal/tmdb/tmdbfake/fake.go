@@ -164,7 +164,7 @@ func Handler() http.Handler {
 			notFound(w)
 			return
 		}
-		withCredits := strings.Contains(r.URL.Query().Get("append_to_response"), "movie_credits")
+		withCredits := strings.Contains(r.URL.Query().Get("append_to_response"), "combined_credits")
 		writeJSON(w, http.StatusOK, personJSON(p, r.URL.Query().Get("language"), withCredits))
 	})
 	// Posters and backdrops: the same tiny image for every file, except the
@@ -321,3 +321,8 @@ func movieResultJSON(m Movie, lang string) map[string]any {
 		"overview": tx.Overview, "vote_average": m.VoteAverage, "vote_count": m.VoteCount, "genre_ids": []int{},
 	}
 }
+
+// SeasonCreditRequests counts the requests for a season's cast and crew
+// (/tv/{id}/season/{n}/aggregate_credits), which TMDB can't append to the
+// series' request.
+var SeasonCreditRequests atomic.Int64

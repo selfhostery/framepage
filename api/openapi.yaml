@@ -2579,7 +2579,11 @@ paths:
         season's address may be the first one opened). An episode's `name` is
         `null` when TMDB has no name for it in any language (a client shows
         "Episode 5"); TMDB's own placeholder names are treated the same way, so
-        a name in the other language is shown before that.
+        a name in the other language is shown before that. The season's own
+        people come as a series' do: `cast` (the first 12, with their episodes
+        in this season), `makers` (its composer; a season has no creators of its
+        own), `castCount` and `crewCount`; the full lists are
+        `getSeasonCredits`.
       security:
         - session: []
         - deviceSession: []
@@ -2612,6 +2616,15 @@ paths:
                 overview: The first season.
                 episodes:
                   - { number: 1, name: Example episode, overview: A short example., airDate: "2022-02-18", runtime: 57, stillPath: /example-still.jpg, voteAverage: 8.1, voteCount: 120, kind: standard, watchedAt: "2026-12-02T20:15:00.000Z", serverProgress: null }
+                cast:
+                  - person: { id: m1t2swwg3y, name: Example Actor, profilePath: null }
+                    character: Example Character
+                    episodes: 9
+                makers:
+                  - person: { id: m1t2swwg3y, name: Example Composer, profilePath: null }
+                    jobs: [Original Music Composer]
+                castCount: 14
+                crewCount: 40
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a series id, or the catalog doesn't have the series and TMDB doesn't know it (`series_not_found`), or the series has no such season (`season_not_found`)."
@@ -2666,6 +2679,115 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: series_not_found, message: no such series } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/series/{id}/seasons/{number}/credits:
+    get:
+      tags: [series]
+      operationId: getSeasonCredits
+      summary: The full cast and crew of a season
+      description: |
+        As `getSeriesCredits`, for one season: TMDB's cast and crew over the
+        season's episodes, with the number of episodes of this season each
+        person is in. Never imports a series (`getSeason` does).
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/SeriesId" }
+        - name: number
+          in: path
+          required: true
+          description: The season's number; 0 is Specials.
+          schema: { type: string }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The cast and the crew of the season.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesCredits" }
+              example:
+                cast:
+                  - person: { id: m1t2swwg3y, name: Example Actor, profilePath: null }
+                    character: Example Character
+                    episodes: 9
+                departments:
+                  - department: Directing
+                    people:
+                      - person: { id: m1t2swwg3y, name: Example Director, profilePath: null }
+                        jobs: [Director]
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a series id, or the catalog doesn't have the series (`series_not_found`), or the series has no such season (`season_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: season_not_found, message: no such season } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/series/{id}/seasons/{number}/episodes/{episode}/credits:
+    get:
+      tags: [series]
+      operationId: getEpisodeCredits
+      summary: The people of an episode
+      description: |
+        The season's cast (`cast`, as in `getSeasonCredits`: TMDB counts the
+        season's actors in each of its episodes), the episode's own guest stars
+        (`guestStars`, in TMDB's order), who directed and wrote it (`makers`:
+        Director, then Writer, Teleplay or Screenplay, then Story) and its
+        whole crew by department. Never imports a series (`getSeason` does).
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/SeriesId" }
+        - name: number
+          in: path
+          required: true
+          description: The season's number; 0 is Specials.
+          schema: { type: string }
+        - name: episode
+          in: path
+          required: true
+          description: The episode's number in the season.
+          schema: { type: string }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The people of the episode.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EpisodeCredits" }
+              example:
+                cast:
+                  - person: { id: m1t2swwg3y, name: Example Actor, profilePath: null }
+                    character: Example Character
+                    episodes: 9
+                guestStars:
+                  - person: { id: m1t2swwg3y, name: Example Guest, profilePath: null }
+                    character: Example Guest Character
+                makers:
+                  - person: { id: m1t2swwg3y, name: Example Director, profilePath: null }
+                    jobs: [Director]
+                departments:
+                  - department: Directing
+                    people:
+                      - person: { id: m1t2swwg3y, name: Example Director, profilePath: null }
+                        jobs: [Director]
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a series id, or the catalog doesn't have the series (`series_not_found`), or the series has no such season (`season_not_found`) or episode (`episode_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: episode_not_found, message: no such episode } }
         "500": { $ref: "#/components/responses/Internal" }
 
   /api/series/{id}/videos:
@@ -2998,16 +3120,20 @@ paths:
       operationId: getPerson
       summary: A person's page
       description: |
-        A person with their facts, biography and the whole filmography grouped
-        by job: acting first, then the key crew jobs in the order of the
-        makers (Director; Screenplay with Writer; Story with Novel; Original
-        Music Composer; Director of Photography; Producer), then every other job
-        by department and name. Inside a group the newest movie comes first and
-        movies without a date last; a movie with several jobs of one group is
-        listed once with all of them. A movie that is not in the catalog is
-        listed too: its `id` is a movie's public id like any other, so opening
-        it (`getMovie`) imports it. `entry` is the user's own entry for movies on
-        their library and `inLibrary` counts them.
+        A person with their facts, biography and the whole filmography, movies
+        and series together, grouped by job: acting first, then the key crew
+        jobs in the order of the makers (Director; Screenplay with Writer;
+        Story with Novel; Original Music Composer; Director of Photography;
+        Producer), then every other job by department and name. Inside a group
+        the newest title comes first (a series by its first episode) and titles
+        without a date last; a title with several jobs of one group is listed
+        once with all of them. A series has the number of its episodes the
+        person is in (`episodes`) and, for an actor of a series in the catalog,
+        of its seasons (`seasons`). A title that is not in the catalog is
+        listed too: its `id` is a public id like any other, so opening it
+        (`getMovie` or `getSeries`, by its `type`) imports it. `entry` is the
+        user's own entry for titles in their library and `inLibrary` counts
+        them.
 
         The first time anyone opens a person whose details the catalog doesn't
         have yet, they are imported from TMDB before the answer (like the first
@@ -3047,8 +3173,9 @@ paths:
                   - job: Director
                     department: Directing
                     items:
-                      - movie:
+                      - title:
                           id: n8q90q3jgz
+                          type: movie
                           title: Example movie
                           originalTitle: Example movie
                           year: 2014
@@ -3056,6 +3183,20 @@ paths:
                           entry: null
                         character: null
                         jobs: [Director, Screenplay]
+                        episodes: null
+                        seasons: null
+                      - title:
+                          id: 4kq7c1m8rz
+                          type: series
+                          title: Example series
+                          originalTitle: Example series
+                          year: 2022
+                          posterPath: /example-series.jpg
+                          entry: null
+                        character: null
+                        jobs: [Director]
+                        episodes: 9
+                        seasons: null
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: "It is not a person id, or the catalog doesn't have the person and TMDB doesn't know them (`person_not_found`)."
@@ -4580,7 +4721,7 @@ components:
           type: object
           required: [total, completed]
           additionalProperties: false
-          description: The person's movies that are in the user's library.
+          description: The person's movies and series that are in the user's library.
           properties:
             total: { type: integer }
             completed: { type: integer, description: How many of `total` have the status `completed`. }
@@ -4601,15 +4742,17 @@ components:
 
     FilmographyItem:
       type: object
-      required: [movie, character, jobs]
+      required: [title, character, jobs, episodes, seasons]
       additionalProperties: false
       properties:
-        movie: { $ref: "#/components/schemas/MovieSummary" }
-        character: { type: [string, "null"], description: "In an acting group: the character (several roles in one movie joined with ` / `); `null` when unknown." }
+        title: { $ref: "#/components/schemas/SearchItem" }
+        character: { type: [string, "null"], description: "In an acting group: the character (several roles in one title joined with ` / `); `null` when unknown." }
         jobs:
           type: array
           items: { type: string }
-          description: "In a crew group: every job the person had on the movie in this group, TMDB's English names; `[]` in an acting group."
+          description: "In a crew group: every job the person had on the title in this group, TMDB's English names; `[]` in an acting group."
+        episodes: { type: [integer, "null"], description: "A series: how many of its episodes the person is in, as TMDB counts them; `null` for a movie." }
+        seasons: { type: [integer, "null"], description: "An actor of a series in the catalog: in how many of its regular seasons they act (in the season's cast or as a guest star); `null` otherwise." }
 
     PersonId:
       type: string
@@ -4736,7 +4879,7 @@ components:
 
     Season:
       type: object
-      required: [series, number, name, posterPath, airDate, episodeCount, voteAverage, watchedCount, overview, episodes]
+      required: [series, number, name, posterPath, airDate, episodeCount, voteAverage, watchedCount, overview, episodes, cast, makers, castCount, crewCount]
       additionalProperties: false
       properties:
         series:
@@ -4757,6 +4900,37 @@ components:
         episodes:
           type: array
           items: { $ref: "#/components/schemas/Episode" }
+        cast: { type: array, items: { $ref: "#/components/schemas/SeriesCast" }, description: "The season's first 12 actors in billing order, with their episodes in this season." }
+        makers: { type: array, items: { $ref: "#/components/schemas/Maker" } }
+        castCount: { type: integer }
+        crewCount: { type: integer }
+
+    EpisodeCredits:
+      type: object
+      required: [cast, guestStars, makers, departments]
+      additionalProperties: false
+      properties:
+        cast:
+          type: array
+          items: { $ref: "#/components/schemas/SeriesCast" }
+          description: The season's cast in billing order.
+        guestStars:
+          type: array
+          items: { $ref: "#/components/schemas/CastCredit" }
+        makers:
+          type: array
+          items: { $ref: "#/components/schemas/Maker" }
+        departments:
+          type: array
+          items:
+            type: object
+            required: [department, people]
+            additionalProperties: false
+            properties:
+              department: { type: string }
+              people:
+                type: array
+                items: { $ref: "#/components/schemas/Maker" }
 
     Episode:
       type: object

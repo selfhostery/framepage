@@ -25,14 +25,34 @@ type FakeEpisode struct {
 	Type                string // standard, finale, mid_season
 	Vote                float64
 	RU, EN              SeriesText // Name and Overview only
+	Guests              []FakeGuest
+	Crew                []FakeJob
 }
 
-// FakeSeason is one season with its episodes.
+// FakeGuest is a guest star of an episode, with a translated character.
+type FakeGuest struct {
+	ID                     int
+	RU, EN                 string // names
+	Profile                string
+	CharacterRU, Character string
+}
+
+// FakeJob is one job of a person on an episode.
+type FakeJob struct {
+	ID              int
+	RU, EN          string
+	Department, Job string
+}
+
+// FakeSeason is one season with its episodes and its own cast and crew
+// (/tv/{id}/season/{n}/aggregate_credits; none = TMDB has none: 404).
 type FakeSeason struct {
 	ID, Number int
 	AirDate    string
 	RU, EN     SeriesText // Name, Overview and Poster
 	Episodes   []FakeEpisode
+	Cast       []FakeCast
+	Crew       []FakeCrew
 }
 
 // FakeCast is an actor of a series with their characters (most episodes first).
@@ -127,21 +147,51 @@ var SeriesList = []FakeSeries{
 			{ID: 3002, Number: 1, AirDate: "2022-02-18",
 				RU: SeriesText{Name: "Сезон 1", Overview: "Первый сезон.", Poster: "/severance-s1-ru.jpg"},
 				EN: SeriesText{Name: "Season 1", Overview: "The first season.", Poster: "/severance-s1.jpg"},
+				Cast: []FakeCast{
+					{ID: 55536, RU: "Адам Скотт", EN: "Adam Scott", Profile: "/adam-scott.jpg", Characters: []string{"Mark Scout"}, Episodes: 3},
+					{ID: 1240487, RU: "Бритт Лоуэр", EN: "Britt Lower", Characters: []string{"Helly R."}, Episodes: 3},
+					// Only in the first season, not in the series' own cast.
+					{ID: 4430, RU: "Патрисия Аркетт", EN: "Patricia Arquette", Profile: "/arquette.jpg", Characters: []string{"Harmony Cobel"}, Episodes: 2},
+				},
+				Crew: []FakeCrew{
+					{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Jobs: []string{"Director"}, Episodes: 2},
+					{ID: 1910848, RU: "Дэн Эриксон", EN: "Dan Erickson", Department: "Writing", Jobs: []string{"Writer"}, Episodes: 3},
+				},
 				Episodes: []FakeEpisode{
 					{ID: 4101, Number: 1, Runtime: 57, AirDate: "2022-02-18", Still: "/sev-101.jpg", Type: "standard", Vote: 8.1,
-						RU: SeriesText{Name: "Хорошие новости об аде", Overview: "Хелли просыпается."},
-						EN: SeriesText{Name: "Good News About Hell", Overview: "Helly wakes up."}},
+						RU:     SeriesText{Name: "Хорошие новости об аде", Overview: "Хелли просыпается."},
+						EN:     SeriesText{Name: "Good News About Hell", Overview: "Helly wakes up."},
+						Guests: []FakeGuest{{ID: 1502449, RU: "Майкл Чернус", EN: "Michael Chernus", Profile: "/chernus.jpg", CharacterRU: "Рикен", Character: "Ricken"}},
+						Crew: []FakeJob{
+							{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Job: "Director"},
+							{ID: 1910848, RU: "Дэн Эриксон", EN: "Dan Erickson", Department: "Writing", Job: "Writer"},
+							{ID: 2001001, RU: "Джессика Ли Гагне", EN: "Jessica Lee Gagné", Department: "Camera", Job: "Director of Photography"},
+						}},
 					{ID: 4102, Number: 2, Runtime: 54, AirDate: "2022-02-18", Still: "/sev-102.jpg", Type: "standard", Vote: 7.9,
-						RU: SeriesText{Name: "Эпизод 2"},
-						EN: SeriesText{Name: "Half Loop", Overview: "A tour of the floor."}},
+						RU:     SeriesText{Name: "Эпизод 2"},
+						EN:     SeriesText{Name: "Half Loop", Overview: "A tour of the floor."},
+						Guests: []FakeGuest{{ID: 1502449, RU: "Майкл Чернус", EN: "Michael Chernus", Profile: "/chernus.jpg", CharacterRU: "Рикен", Character: "Ricken"}},
+						Crew: []FakeJob{
+							{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Job: "Director"},
+							{ID: 1910848, RU: "Дэн Эриксон", EN: "Dan Erickson", Department: "Writing", Job: "Writer"},
+						}},
 					{ID: 4103, Number: 3, Runtime: 47, AirDate: "2022-02-25", Type: "finale", Vote: 7.8,
-						RU: SeriesText{Name: "Навечно"}, EN: SeriesText{Name: "In Perpetuity"}},
+						RU: SeriesText{Name: "Навечно"}, EN: SeriesText{Name: "In Perpetuity"},
+						Crew: []FakeJob{{ID: 1910848, RU: "Дэн Эриксон", EN: "Dan Erickson", Department: "Writing", Job: "Writer"}}},
 				}},
 			{ID: 3003, Number: 2, AirDate: "2025-01-17",
 				RU: SeriesText{Name: "Сезон 2"}, EN: SeriesText{Name: "Season 2", Poster: "/severance-s2.jpg"},
+				Cast: []FakeCast{
+					{ID: 55536, RU: "Адам Скотт", EN: "Adam Scott", Profile: "/adam-scott.jpg", Characters: []string{"Mark Scout"}, Episodes: 2},
+					{ID: 1240487, RU: "Бритт Лоуэр", EN: "Britt Lower", Characters: []string{"Helly R.", "Helena Eagan"}, Episodes: 2},
+				},
+				Crew: []FakeCrew{
+					{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Jobs: []string{"Director"}, Episodes: 1},
+				},
 				Episodes: []FakeEpisode{
 					{ID: 4201, Number: 1, Runtime: 52, AirDate: "2025-01-17", Type: "standard",
-						RU: SeriesText{Name: "Здравствуйте, мисс Кобел"}, EN: SeriesText{Name: "Hello, Ms. Cobel"}},
+						RU: SeriesText{Name: "Здравствуйте, мисс Кобел"}, EN: SeriesText{Name: "Hello, Ms. Cobel"},
+						Crew: []FakeJob{{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Job: "Director"}}},
 					{ID: 4202, Number: 2, Runtime: 54, AirDate: "2025-01-24", Type: "finale",
 						RU: SeriesText{Name: "Прощайте, миссис Селвиг"}, EN: SeriesText{Name: "Goodbye, Mrs. Selvig"}},
 				}},
@@ -224,10 +274,27 @@ func seasonJSON(s FakeSeason, lang string) map[string]any {
 		if name == "" {
 			name = placeholderName(lang, e.Number)
 		}
+		ru := strings.HasPrefix(lang, "ru")
+		pick := func(r, en string) string {
+			if ru {
+				return r
+			}
+			return en
+		}
+		guests := []map[string]any{}
+		for i, g := range e.Guests {
+			guests = append(guests, map[string]any{"id": g.ID, "name": pick(g.RU, g.EN), "profile_path": nullable(g.Profile),
+				"known_for_department": "Acting", "character": pick(g.CharacterRU, g.Character), "order": i, "credit_id": "g"})
+		}
+		crew := []map[string]any{}
+		for _, c := range e.Crew {
+			crew = append(crew, map[string]any{"id": c.ID, "name": pick(c.RU, c.EN), "profile_path": nil,
+				"known_for_department": c.Department, "department": c.Department, "job": c.Job, "credit_id": "j"})
+		}
 		eps = append(eps, map[string]any{
 			"id": e.ID, "season_number": s.Number, "episode_number": e.Number, "name": name, "overview": et.Overview,
 			"air_date": nullable(e.AirDate), "runtime": e.Runtime, "still_path": nullable(e.Still),
-			"vote_average": e.Vote, "vote_count": 10, "episode_type": e.Type, "crew": []any{}, "guest_stars": []any{},
+			"vote_average": e.Vote, "vote_count": 10, "episode_type": e.Type, "crew": crew, "guest_stars": guests,
 		})
 	}
 	return map[string]any{
@@ -237,6 +304,11 @@ func seasonJSON(s FakeSeason, lang string) map[string]any {
 }
 
 func aggregateCreditsJSON(s FakeSeries, lang string) map[string]any {
+	return aggregateJSON(s.Cast, s.Crew, lang)
+}
+
+// aggregateJSON is TMDB's aggregate_credits of a series or a season.
+func aggregateJSON(castList []FakeCast, crewList []FakeCrew, lang string) map[string]any {
 	name := func(ru, en string) string {
 		if strings.HasPrefix(lang, "ru") {
 			return ru
@@ -244,7 +316,7 @@ func aggregateCreditsJSON(s FakeSeries, lang string) map[string]any {
 		return en
 	}
 	cast := []map[string]any{}
-	for i, c := range s.Cast {
+	for i, c := range castList {
 		roles := []map[string]any{}
 		for j, ch := range c.Characters {
 			roles = append(roles, map[string]any{"credit_id": "c" + strconv.Itoa(i) + strconv.Itoa(j), "character": ch, "episode_count": c.Episodes - j})
@@ -255,7 +327,7 @@ func aggregateCreditsJSON(s FakeSeries, lang string) map[string]any {
 			"known_for_department": "Acting", "order": i, "total_episode_count": c.Episodes, "roles": roles})
 	}
 	crew := []map[string]any{}
-	for _, c := range s.Crew {
+	for _, c := range crewList {
 		jobs := []map[string]any{}
 		for _, j := range c.Jobs {
 			jobs = append(jobs, map[string]any{"credit_id": "j", "job": j, "episode_count": c.Episodes})
@@ -432,6 +504,31 @@ func registerSeries(mux *http.ServeMux) {
 			}
 		}
 		writeJSON(w, http.StatusOK, body)
+	})
+	// A season's cast and crew; 404 for a season with none, as TMDB says
+	// for a season it has no credits for.
+	mux.HandleFunc("GET /3/tv/{id}/season/{n}/aggregate_credits", func(w http.ResponseWriter, r *http.Request) {
+		Requests.Add(1)
+		SeasonCreditRequests.Add(1)
+		if !authorize(w, r) {
+			return
+		}
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		n, _ := strconv.Atoi(r.PathValue("n"))
+		s, ok := seriesByID(id)
+		if !ok {
+			notFound(w)
+			return
+		}
+		for _, se := range s.Seasons {
+			if se.Number == n && (len(se.Cast) > 0 || len(se.Crew) > 0) {
+				body := aggregateJSON(se.Cast, se.Crew, r.URL.Query().Get("language"))
+				body["id"] = se.ID
+				writeJSON(w, http.StatusOK, body)
+				return
+			}
+		}
+		notFound(w)
 	})
 	mux.HandleFunc("GET /3/tv/{id}/videos", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)

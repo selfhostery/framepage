@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 /** An actor of a movie or a series: the character (a series: all of them) and, for a series, their episodes. */
 data class CastLine(val person: Person, val character: String?, val episodes: Int? = null)
 
-/** The whole cast and crew of a movie or a series, as one shape. */
+/** The whole cast and crew of a movie, a series or one of its seasons, as one shape. */
 data class FullCredits(val cast: List<CastLine>, val departments: List<Department>) {
     /** How many different people are in the crew (a person in two departments counts once). */
     val crewCount: Int get() = departments.flatMap { d -> d.people.map { it.person.id } }.toSet().size
@@ -37,14 +37,15 @@ data class CreditsState(
 )
 
 /**
- * The full cast and crew of a title ([series] or a movie), from the catalog
- * only: the title's own request imports one it doesn't have. The block on a
+ * The full cast and crew of a title ([series] or a movie), or of one of a
+ * series' seasons ([season]), from the catalog only: the title's own request imports one it doesn't have. The block on a
  * title's page asks for it when its Cast or Crew tab is first opened
  * ([open]); the full list's screen at once.
  */
 class CreditsViewModel(
     private val id: String,
     private val series: Boolean,
+    private val season: Int?,
     private val api: ApiClient,
     session: SessionRepository,
     private val network: NetworkMonitor,
@@ -84,7 +85,9 @@ class CreditsViewModel(
         _state.update { it.copy(loading = true, failure = null) }
         job = viewModelScope.launch {
             val result = apiCall(network) {
-                if (series) {
+                if (season != null) {
+                    server.seasonCredits(id, season, lang).let { c -> FullCredits(c.cast.map { CastLine(it.person, it.character, it.episodes) }, c.departments) }
+                } else if (series) {
                     server.seriesCredits(id, lang).let { c -> FullCredits(c.cast.map { CastLine(it.person, it.character, it.episodes) }, c.departments) }
                 } else {
                     server.movieCredits(id, lang).let { c -> FullCredits(c.cast.map { CastLine(it.person, it.character) }, c.departments) }

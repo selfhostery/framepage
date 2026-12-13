@@ -58,7 +58,7 @@ class PersonViewModel(
                 when {
                     // Changed on the server (Plex's suggestions accepted): the marks and the counts are asked again.
                     changedId == null -> load(quiet = true)
-                    person.filmography.any { g -> g.items.any { it.movie.id == changedId } } -> {
+                    person.filmography.any { g -> g.items.any { it.title.id == changedId } } -> {
                         _state.update { it.copy(person = withEntry(person, changedId, change.entry)) }
                         // The counts of "In your library" are the server's.
                         load(quiet = true)
@@ -71,7 +71,7 @@ class PersonViewModel(
 
     private fun withEntry(p: PersonPage, movieId: String, entry: LibraryEntry?) = p.copy(
         filmography = p.filmography.map { g ->
-            g.copy(items = g.items.map { if (it.movie.id == movieId) it.copy(movie = it.movie.copy(entry = entry)) else it })
+            g.copy(items = g.items.map { if (it.title.id == movieId) it.copy(title = it.title.copy(entry = entry)) else it })
         },
     )
 

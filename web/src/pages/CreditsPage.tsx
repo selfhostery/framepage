@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { isPublicId, useMovie, useMovieCredits, type CastCredit, type Maker } from '../api/catalog'
-import { useSeries, useSeriesCredits } from '../api/series'
+import { seasonLabel, useSeason, useSeasonCredits, useSeries, useSeriesCredits } from '../api/series'
 import { ApiError } from '../api/client'
 import { PersonRow } from '../components/PeopleBits'
 import { FormError } from '../components/ui/FormError'
@@ -22,8 +22,10 @@ const NARROW = '(max-width: 719px)'
 export function CreditsPage({ kind }: { kind: 'movie' | 'series' }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const { id = '' } = useParams()
-  const valid = isPublicId(id)
+  const { id = '', number } = useParams()
+  // /series/:id/seasons/:number/credits: the people of one season.
+  const seasonNo = number === undefined ? null : /^\d+$/.test(number) ? Number(number) : -1
+  const valid = isPublicId(id) && (seasonNo === null || seasonNo >= 0)
   const series = kind === 'series'
   // Both hooks always run (the rules of hooks); the one of the other kind is never enabled.
   const movie = useMovie(valid && !series ? id : null, locale)
@@ -32,17 +34,21 @@ export function CreditsPage({ kind }: { kind: 'movie' | 'series' }) {
   // The credits are read from the catalog only: the title's own request imports one it doesn't have yet.
   const movieCredits = useMovieCredits(valid && !series ? id : null, locale, movie.isSuccess)
   const seriesCredits = useSeriesCredits(valid && series ? id : null, locale, show.isSuccess)
-  const credits = series ? seriesCredits : movieCredits
+  const season = useSeason(valid && series && seasonNo !== null ? id : null, seasonNo ?? 0, locale)
+  const seasonCredits = useSeasonCredits(valid && series ? id : null, seasonNo ?? 0, locale, seasonNo !== null && show.isSuccess)
+  const credits = seasonNo !== null ? seasonCredits : series ? seriesCredits : movieCredits
   const errorText = series ? seriesErrorMessage : movieErrorMessage
   const notFound = series ? 'series_not_found' : 'movie_not_found'
 
-  if (!valid) return <FormError>{t(series ? 'error.series_not_found' : 'error.movie_not_found')}</FormError>
+  if (!valid) return <FormError>{t(seasonNo !== null ? 'error.season_not_found' : series ? 'error.series_not_found' : 'error.movie_not_found')}</FormError>
+  if (season.error instanceof ApiError && season.error.code === 'season_not_found') return <FormError>{t('error.season_not_found')}</FormError>
   if (title.isError && !title.isFetching) {
     if (title.error instanceof ApiError && title.error.code === notFound) return <FormError>{t(series ? 'error.series_not_found' : 'error.movie_not_found')}</FormError>
     return <Problem message={errorText(t, title.error)} onRetry={() => void title.refetch()} />
   }
   if (credits.isError && !credits.isFetching) return <Problem message={errorText(t, credits.error)} onRetry={() => void credits.refetch()} />
-  if (!title.data || !credits.data) {
+  if (season.isError && !season.isFetching) return <Problem message={errorText(t, season.error)} onRetry={() => void season.refetch()} />
+  if (!title.data || !credits.data || (seasonNo !== null && !season.data)) {
     return (
       <p role="status" className="text-muted">
         {t('credits.loading')}
@@ -52,18 +58,20 @@ export function CreditsPage({ kind }: { kind: 'movie' | 'series' }) {
 
   const m = title.data
   const label = m.year ? `${m.title} (${m.year})` : m.title
+  const heading = season.data ? `${m.title} · ${seasonLabel(t, season.data)}` : label
+  const backTo = seasonNo !== null ? `/series/${m.id}/seasons/${seasonNo}` : `/${series ? 'series' : 'movies'}/${m.id}`
   const empty = credits.data.cast.length === 0 && credits.data.departments.length === 0
 
   return (
     <div className="flex flex-col gap-6">
-      <Link to={`/${series ? 'series' : 'movies'}/${m.id}`} className="self-start text-sm font-semibold text-accent-text hover:underline">
-        {t('credits.back', { movie: label })}
+      <Link to={backTo} className="self-start text-sm font-semibold text-accent-text hover:underline">
+        {t('credits.back', { movie: heading })}
       </Link>
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight text-balance">{t('credits.title')}</h1>
-        <p className="text-muted">{label}</p>
+        <p className="text-muted">{heading}</p>
       </div>
-      {empty ? <p className="text-muted">{t(series ? 'credits.emptySeries' : 'credits.empty')}</p> : <Lists credits={credits.data} />}
+      {empty ? <p className="text-muted">{t(seasonNo !== null ? 'credits.emptySeason' : series ? 'credits.emptySeries' : 'credits.empty')}</p> : <Lists credits={credits.data} />}
     </div>
   )
 }

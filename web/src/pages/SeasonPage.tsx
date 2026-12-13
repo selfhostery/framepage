@@ -5,9 +5,12 @@ import { Dialog, DropdownMenu } from 'radix-ui'
 import { Check, ChevronLeft, MoreVertical, X } from 'lucide-react'
 import { imageUrl, isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
-import { browseOrder, hasAired, seasonLabel, useSeason, useSeries, useWatch, type Episode, type Season, type Series, type WatchTarget } from '../api/series'
+import { browseOrder, hasAired, seasonLabel, useEpisodeCredits, useSeason, useSeries, useWatch, type Episode, type Season, type Series, type WatchTarget } from '../api/series'
 import { hasLibraryType, useAccount } from '../api/auth'
+import { SeasonCredits } from '../components/TitleCredits'
 import { TypeOffMine } from '../components/TypeOffAdd'
+import { personPath } from '../api/people'
+import { PersonCard } from '../components/PeopleBits'
 import { Poster } from '../components/Poster'
 import { Button } from '../components/ui/Button'
 import { ShortPlexProgress } from '../components/WatchBits'
@@ -138,6 +141,7 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
           ))}
         </ol>
       )}
+      <SeasonCredits season={season} />
       {open && (
         <EpisodeSheet
           series={s}
@@ -244,6 +248,68 @@ function EpisodeRow({ season, episode: e, busy, onOpen, onMark }: { season: Seas
 /** Unique in the page, also while the next season is drawn over the closing one. */
 const episodeButtonId = (season: Season, e: Episode) => `episode-${season.series.id}-${season.number}-${e.number}`
 
+const WRITING = ['Writer', 'Teleplay', 'Screenplay']
+
+/** Who directed and wrote the episode, and its guest stars. A part that is empty is not shown; a failure leaves the sheet as it is. */
+function EpisodePeople({ seriesId, season, episode }: { seriesId: string; season: number; episode: number }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const credits = useEpisodeCredits(seriesId, season, episode, locale)
+  if (credits.isError) return null
+  if (!credits.data) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        {t('episode.peopleLoading')}
+      </p>
+    )
+  }
+  const { makers, guestStars } = credits.data
+  const lines: { key: 'directedBy' | 'writtenBy' | 'storyBy'; jobs: string[] }[] = [
+    { key: 'directedBy', jobs: ['Director'] },
+    { key: 'writtenBy', jobs: WRITING },
+    { key: 'storyBy', jobs: ['Story'] },
+  ]
+  const rows = lines.map((l) => ({ key: l.key, people: makers.filter((m) => m.jobs.some((j) => l.jobs.includes(j))).map((m) => m.person) })).filter((r) => r.people.length > 0)
+  if (rows.length === 0 && guestStars.length === 0) return null
+  return (
+    <div className="flex flex-col gap-4">
+      {rows.length > 0 && (
+        <dl className="flex flex-col gap-1 text-sm">
+          {rows.map((r) => (
+            <div key={r.key}>
+              <dt className="inline text-muted">{t(`episode.${r.key}`)}</dt>{' '}
+              <dd className="inline">
+                {r.people.map((p, i) => (
+                  <span key={p.id}>
+                    {i > 0 && ', '}
+                    <Link to={personPath(p)} className="font-bold hover:underline">
+                      {p.name}
+                    </Link>
+                  </span>
+                ))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {guestStars.length > 0 && (
+        <section aria-labelledby="episode-guests" className="flex flex-col gap-2">
+          <h3 id="episode-guests" className="text-sm font-bold">
+            {t('episode.guestStars')}
+          </h3>
+          <ul className="-m-1.5 flex gap-3 overflow-x-auto p-1.5 pb-2">
+            {guestStars.map((g, i) => (
+              <li key={`${g.person.id}-${i}`} className="w-24 shrink-0">
+                <PersonCard person={g.person} line={g.character} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
 /** An episode in a bottom sheet on a phone, a dialog on a wide screen. */
 function EpisodeSheet({
   series: s,
@@ -301,6 +367,7 @@ function EpisodeSheet({
                 {e.overview}
               </p>
             )}
+            <EpisodePeople seriesId={s.id} season={season.number} episode={e.number} />
             <FormError>{error}</FormError>
             {onMark && x.aired && (
               <div className="flex flex-wrap gap-2">

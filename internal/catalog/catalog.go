@@ -50,6 +50,9 @@ type Store interface {
 	TitleByPublicID(ctx context.Context, publicID string) (store.Title, error)
 	ImportTitle(ctx context.Context, t store.Title, credits []store.CreditInput, now time.Time) (store.Title, error)
 	CreditsOf(ctx context.Context, titleID int64) ([]store.CreditRow, error)
+	SeasonCreditsOf(ctx context.Context, titleID int64, number int) ([]store.CreditRow, error)
+	EpisodeCreditsOf(ctx context.Context, titleID int64, season, number int) ([]store.CreditRow, error)
+	PersonSeasons(ctx context.Context, personID int64) (map[int]int, error)
 	PersonByPublicID(ctx context.Context, publicID string) (store.Person, error)
 	SavePerson(ctx context.Context, d store.PersonDetails, now time.Time) error
 	CatalogPage(ctx context.Context, typ, category, query string, offset, limit int) ([]store.Title, int, error)

@@ -43,6 +43,13 @@ var seriesKeyJobs = [][]string{
 	{"Original Music Composer"},
 }
 
+// episodeKeyJobs are keyJobs for an episode: who directed and who wrote it.
+var episodeKeyJobs = [][]string{
+	{"Director"},
+	{"Writer", "Teleplay", "Screenplay"},
+	{"Story"},
+}
+
 // keyJob finds a job in a key jobs table: its group and its place in the whole table.
 func keyJob(table [][]string, job string) (group, rank int, ok bool) {
 	rank = 0
@@ -268,6 +275,35 @@ func summarize(rows []store.CreditRow, makers []CrewEntry, lang string) Summary 
 // FullCredits is every credit of a movie in lang.
 func FullCredits(rows []store.CreditRow, lang string) Full {
 	return Full{Cast: castOf(rows, lang), Departments: Departments(rows, lang)}
+}
+
+// SummarizeSeason is what a season's answer carries from its credits: like
+// a series', with the composer as the maker (a season has no creators of its
+// own).
+func SummarizeSeason(rows []store.CreditRow, lang string) Summary {
+	return SummarizeSeries(rows, lang)
+}
+
+// EpisodePeople are the people of an episode in one language.
+type EpisodePeople struct {
+	Cast        []CastEntry  // the season's cast, in billing order
+	Guests      []CastEntry  // the episode's guest stars, in TMDB's order
+	Makers      []CrewEntry  // who directed and wrote it (episodeKeyJobs)
+	Departments []Department // the episode's whole crew
+}
+
+// SummarizeEpisode is an episode's people from its season's credits and its own.
+func SummarizeEpisode(c EpisodeCredits, lang string) EpisodePeople {
+	var guests []CastEntry
+	for _, r := range c.Episode {
+		if r.Kind == store.CreditCast {
+			guests = append(guests, CastEntry{Person: personOf(r, lang), Character: pick(r.Characters, lang)})
+		}
+	}
+	return EpisodePeople{
+		Cast: castOf(c.Season, lang), Guests: guests,
+		Makers: makersBy(episodeKeyJobs, c.Episode, lang), Departments: Departments(c.Episode, lang),
+	}
 }
 
 // Directors lists the names of a movie's directors in lang, in TMDB's order.

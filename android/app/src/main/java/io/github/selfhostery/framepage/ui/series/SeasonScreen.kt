@@ -71,6 +71,7 @@ import io.github.selfhostery.framepage.ui.common.ServerImage
 import io.github.selfhostery.framepage.ui.common.decimal
 import io.github.selfhostery.framepage.ui.common.imageUrl
 import io.github.selfhostery.framepage.ui.common.longDate
+import io.github.selfhostery.framepage.ui.people.SeasonCreditsBlock
 import io.github.selfhostery.framepage.ui.title.AddWithType
 import io.github.selfhostery.framepage.ui.title.libraryHoldsType
 import java.util.Locale
@@ -182,6 +183,10 @@ private fun Episodes(season: Season, series: Series?, vm: SeasonViewModel, local
         if (!held && series != null) item(key = "add-with-type") { AddWithType(series.id, "series", series.title, series.entry) }
         items(season.episodes, key = { it.number }) { e ->
             EpisodeRow(season, e, vm, locale, held, onOpen = { onOpen(e.number) })
+        }
+        item(key = "credits") {
+            // Hidden when the season has no people (Specials).
+            SeasonCreditsBlock(season, "${series?.title ?: season.series.title} · ${seasonLabel(season)}")
         }
         item(key = "end") { Spacer(Modifier.height(24.dp)) }
     }
@@ -311,6 +316,7 @@ private fun EpisodeSheet(season: Season, e: Episode, vm: SeasonViewModel, locale
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             e.overview?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            EpisodePeople(vm, season.number, e.number)
             e.watchedAt?.let {
                 Text(stringResource(R.string.episode_watched_on, longDate(it, locale)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

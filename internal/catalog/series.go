@@ -49,6 +49,16 @@ type SeasonView struct {
 	// ServerProgress is the user's plays in progress on their media
 	// servers, by episode number.
 	ServerProgress map[int]store.ServerProgress
+	// Credits are the season's own cast and crew (SummarizeSeason).
+	Credits []store.CreditRow
+}
+
+// EpisodeCredits are the people of one episode: the season's cast (TMDB
+// counts them in every episode of the season) and the episode's own guest
+// stars and crew (SummarizeEpisode).
+type EpisodeCredits struct {
+	Season  []store.CreditRow
+	Episode []store.CreditRow
 }
 
 // Series returns a series by its public id for the series page. A series the
@@ -139,7 +149,65 @@ func (s *Service) Season(ctx context.Context, accountID int64, publicID string, 
 	if err != nil {
 		return SeasonView{}, err
 	}
-	return SeasonView{Title: t, Season: seasons[i], Episodes: eps, Watched: w[t.ID], ServerProgress: progress}, nil
+	credits, err := s.Store.SeasonCreditsOf(ctx, t.ID, number)
+	if err != nil {
+		return SeasonView{}, err
+	}
+	return SeasonView{Title: t, Season: seasons[i], Episodes: eps, Watched: w[t.ID], ServerProgress: progress, Credits: credits}, nil
+}
+
+// SeasonCredits returns the full credits of a season of a series in the
+// catalog. It never imports (the season page has already): ErrNotFound for a
+// series the catalog lacks, ErrNoSeason for a season it doesn't have.
+func (s *Service) SeasonCredits(ctx context.Context, publicID string, number int) ([]store.CreditRow, error) {
+	id, err := s.titleIDOf(ctx, publicID, store.TitleTypeSeries)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.hasSeason(ctx, id, number); err != nil {
+		return nil, err
+	}
+	return s.Store.SeasonCreditsOf(ctx, id, number)
+}
+
+// EpisodeCredits returns the people of an episode of a series in the
+// catalog; it never imports. ErrNotFound for a series the catalog lacks,
+// ErrNoSeason or ErrNoEpisode for a season or an episode it doesn't have.
+func (s *Service) EpisodeCredits(ctx context.Context, publicID string, season, episode int) (EpisodeCredits, error) {
+	id, err := s.titleIDOf(ctx, publicID, store.TitleTypeSeries)
+	if err != nil {
+		return EpisodeCredits{}, err
+	}
+	if err := s.hasSeason(ctx, id, season); err != nil {
+		return EpisodeCredits{}, err
+	}
+	eps, err := s.Store.EpisodesOf(ctx, id, season)
+	if err != nil {
+		return EpisodeCredits{}, err
+	}
+	if !slices.ContainsFunc(eps, func(e store.Episode) bool { return e.Number == episode }) {
+		return EpisodeCredits{}, ErrNoEpisode
+	}
+	var out EpisodeCredits
+	if out.Season, err = s.Store.SeasonCreditsOf(ctx, id, season); err != nil {
+		return EpisodeCredits{}, err
+	}
+	if out.Episode, err = s.Store.EpisodeCreditsOf(ctx, id, season, episode); err != nil {
+		return EpisodeCredits{}, err
+	}
+	return out, nil
+}
+
+// hasSeason is ErrNoSeason when the series has no season number.
+func (s *Service) hasSeason(ctx context.Context, titleID int64, number int) error {
+	seasons, err := s.Store.SeasonsOf(ctx, titleID)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(seasons, func(se store.Season) bool { return se.Number == number }) {
+		return ErrNoSeason
+	}
+	return nil
 }
 
 // SeriesCredits returns the full credits of a series in the catalog. It never
@@ -324,6 +392,10 @@ func seriesFromTMDB(answers map[string]tmdb.Series) store.Title {
 			in.SeasonCount++
 			in.EpisodeCount += se.EpisodeCount
 		}
+		se.Credits = seasonCreditsFromTMDB(answers, sum.SeasonNumber)
+		for j := range se.Episodes {
+			se.Episodes[j].Credits = episodeCreditsFromTMDB(answers, sum.SeasonNumber, se.Episodes[j].TMDBID)
+		}
 		in.Seasons = append(in.Seasons, se)
 	}
 	// Texts of seasons and episodes, from each language's own answer.
@@ -372,98 +444,84 @@ func seriesFromTMDB(answers map[string]tmdb.Series) store.Title {
 	return t
 }
 
-// seriesCreditsFromTMDB turns the per-language answers about one series into
-// the credits to store: the creators (crew, job "Creator"), the cast with
-// every character they played (most episodes first, joined with " / ") and
-// their episode count, and the crew with one credit per job. The structure
-// comes from the English answer; names and characters from each language's.
-func seriesCreditsFromTMDB(answers map[string]tmdb.Series) []store.CreditInput {
-	var out []store.CreditInput
-	index := map[string]int{}
-	add := func(key string, c store.CreditInput, lang, name, character string) {
-		i, ok := index[key]
-		if !ok {
-			c.Person.Names = map[string]string{}
-			c.Characters = map[string]string{}
-			out = append(out, c)
-			i = len(out) - 1
-			index[key] = i
-		}
-		if out[i].Person.ProfilePath == "" {
-			out[i].Person.ProfilePath = c.Person.ProfilePath
-		}
-		if name != "" {
-			out[i].Person.Names[lang] = name
-		}
-		if c.Kind == store.CreditCast {
-			out[i].Characters[lang] = character
-		}
+// creditsBuilder gathers the credits of one title, season or episode from
+// the answers in every language: the first answer that lists a credit (English
+// first, see englishFirst) sets its place; each language adds its names and
+// characters.
+type creditsBuilder struct {
+	out   []store.CreditInput
+	index map[string]int // a credit's key → its place in out
+}
+
+func (b *creditsBuilder) add(key string, c store.CreditInput, lang, name, character string) {
+	if b.index == nil {
+		b.index = map[string]int{}
 	}
-	langs := slices.Clone(Languages)
-	slices.SortStableFunc(langs, func(a, b string) int { // English first: it sets the order
-		switch {
-		case a == "en" && b != "en":
-			return -1
-		case b == "en" && a != "en":
-			return 1
-		}
-		return 0
-	})
-	for _, lang := range langs {
-		a, ok := answers[lang]
-		if !ok {
+	i, ok := b.index[key]
+	if !ok {
+		c.Person.Names = map[string]string{}
+		c.Characters = map[string]string{}
+		b.out = append(b.out, c)
+		i = len(b.out) - 1
+		b.index[key] = i
+	}
+	if b.out[i].Person.ProfilePath == "" {
+		b.out[i].Person.ProfilePath = c.Person.ProfilePath
+	}
+	if name != "" {
+		b.out[i].Person.Names[lang] = name
+	}
+	if c.Kind == store.CreditCast {
+		b.out[i].Characters[lang] = character
+	}
+}
+
+// aggregate adds TMDB's cast and crew over episodes (a series' or a
+// season's): the cast with every character they played (most episodes first,
+// joined with " / ") and their episode count, the crew with one credit per
+// job; crew positions start at pos.
+func (b *creditsBuilder) aggregate(lang string, ac tmdb.AggregateCredits, pos int) {
+	for _, c := range ac.Cast {
+		if c.ID <= 0 {
 			continue
 		}
-		for i, c := range a.CreatedBy {
-			if c.ID <= 0 {
-				continue
+		roles := slices.Clone(c.Roles)
+		slices.SortStableFunc(roles, func(a, b tmdb.Role) int { return b.EpisodeCount - a.EpisodeCount })
+		var chars []string
+		for _, r := range roles {
+			if r.Character != "" && !slices.Contains(chars, r.Character) {
+				chars = append(chars, r.Character)
 			}
-			add("creator/"+strconv.Itoa(c.ID), store.CreditInput{
-				// No known-for department: TMDB gives none here, and a guess
-				// would replace the person's own (an actor who created it).
-				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath},
-				Kind:   store.CreditCrew, Department: "Writing", Job: "Creator", Position: i,
-			}, lang, c.Name, "")
 		}
-		for _, c := range a.AggregateCredits.Cast {
-			if c.ID <= 0 {
+		n := c.TotalEpisodeCount
+		b.add("cast/"+strconv.Itoa(c.ID), store.CreditInput{
+			Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: c.KnownFor},
+			Kind:   store.CreditCast, Department: store.CastDepartment, Job: store.CastJob, Position: c.Order, Episodes: &n,
+		}, lang, c.Name, strings.Join(chars, " / "))
+	}
+	for _, c := range ac.Crew {
+		if c.ID <= 0 {
+			continue
+		}
+		for _, j := range c.Jobs {
+			if j.Job == "" {
 				continue
 			}
-			roles := slices.Clone(c.Roles)
-			slices.SortStableFunc(roles, func(a, b tmdb.Role) int { return b.EpisodeCount - a.EpisodeCount })
-			var chars []string
-			for _, r := range roles {
-				if r.Character != "" && !slices.Contains(chars, r.Character) {
-					chars = append(chars, r.Character)
-				}
-			}
-			n := c.TotalEpisodeCount
-			add("cast/"+strconv.Itoa(c.ID), store.CreditInput{
+			n := j.EpisodeCount
+			b.add("crew/"+strconv.Itoa(c.ID)+"/"+c.Department+"/"+j.Job, store.CreditInput{
 				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: c.KnownFor},
-				Kind:   store.CreditCast, Department: store.CastDepartment, Job: store.CastJob, Position: c.Order, Episodes: &n,
-			}, lang, c.Name, strings.Join(chars, " / "))
-		}
-		pos := len(a.CreatedBy)
-		for _, c := range a.AggregateCredits.Crew {
-			if c.ID <= 0 {
-				continue
-			}
-			for _, j := range c.Jobs {
-				if j.Job == "" {
-					continue
-				}
-				n := j.EpisodeCount
-				add("crew/"+strconv.Itoa(c.ID)+"/"+c.Department+"/"+j.Job, store.CreditInput{
-					Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: c.KnownFor},
-					Kind:   store.CreditCrew, Department: c.Department, Job: j.Job, Position: pos, Episodes: &n,
-				}, lang, c.Name, "")
-				pos++
-			}
+				Kind:   store.CreditCrew, Department: c.Department, Job: j.Job, Position: pos, Episodes: &n,
+			}, lang, c.Name, "")
+			pos++
 		}
 	}
-	// A person with several credits gets the data of all of them.
+}
+
+// done returns the credits; a person with several credits gets the data of
+// all of them.
+func (b *creditsBuilder) done() []store.CreditInput {
 	people := map[int]store.PersonInput{}
-	for _, c := range out {
+	for _, c := range b.out {
 		p, ok := people[c.Person.TMDBID]
 		if !ok {
 			p = store.PersonInput{TMDBID: c.Person.TMDBID, Names: map[string]string{}}
@@ -481,10 +539,103 @@ func seriesCreditsFromTMDB(answers map[string]tmdb.Series) []store.CreditInput {
 		}
 		people[c.Person.TMDBID] = p
 	}
-	for i := range out {
-		out[i].Person = people[out[i].Person.TMDBID]
+	for i := range b.out {
+		b.out[i].Person = people[b.out[i].Person.TMDBID]
 	}
-	return out
+	return b.out
+}
+
+// englishFirst is Languages with English first: its answer sets the order.
+func englishFirst() []string {
+	langs := slices.Clone(Languages)
+	slices.SortStableFunc(langs, func(a, b string) int {
+		switch {
+		case a == "en" && b != "en":
+			return -1
+		case b == "en" && a != "en":
+			return 1
+		}
+		return 0
+	})
+	return langs
+}
+
+// seriesCreditsFromTMDB turns the per-language answers about one series into
+// the credits to store: the creators (crew, job "Creator"), then TMDB's cast
+// and crew over all seasons (see creditsBuilder.aggregate). The structure
+// comes from the English answer; names and characters from each language's.
+func seriesCreditsFromTMDB(answers map[string]tmdb.Series) []store.CreditInput {
+	var b creditsBuilder
+	for _, lang := range englishFirst() {
+		a, ok := answers[lang]
+		if !ok {
+			continue
+		}
+		for i, c := range a.CreatedBy {
+			if c.ID <= 0 {
+				continue
+			}
+			b.add("creator/"+strconv.Itoa(c.ID), store.CreditInput{
+				// No known-for department: TMDB gives none here, and a guess
+				// would replace the person's own (an actor who created it).
+				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath},
+				Kind:   store.CreditCrew, Department: "Writing", Job: "Creator", Position: i,
+			}, lang, c.Name, "")
+		}
+		b.aggregate(lang, a.AggregateCredits, len(a.CreatedBy))
+	}
+	return b.done()
+}
+
+// seasonCreditsFromTMDB is a season's cast and crew over its episodes.
+func seasonCreditsFromTMDB(answers map[string]tmdb.Series, number int) []store.CreditInput {
+	var b creditsBuilder
+	for _, lang := range englishFirst() {
+		if d, ok := answers[lang].SeasonDetails[number]; ok {
+			b.aggregate(lang, d.AggregateCredits, 0)
+		}
+	}
+	return b.done()
+}
+
+// episodeCreditsFromTMDB is an episode's guest stars (cast with the job
+// store.GuestJob, in TMDB's order) and crew (in TMDB's list order). An actor
+// listed twice keeps both roles, like a movie's cast.
+func episodeCreditsFromTMDB(answers map[string]tmdb.Series, season, episodeTMDBID int) []store.CreditInput {
+	var b creditsBuilder
+	for _, lang := range englishFirst() {
+		d, ok := answers[lang].SeasonDetails[season]
+		if !ok {
+			continue
+		}
+		i := slices.IndexFunc(d.Episodes, func(e tmdb.Episode) bool { return e.ID == episodeTMDBID })
+		if i < 0 {
+			continue
+		}
+		e := d.Episodes[i]
+		seen := map[int]int{}
+		for _, g := range e.GuestStars {
+			if g.ID <= 0 {
+				continue
+			}
+			n := seen[g.ID]
+			seen[g.ID]++
+			b.add("guest/"+strconv.Itoa(g.ID)+"/"+strconv.Itoa(n), store.CreditInput{
+				Person: store.PersonInput{TMDBID: g.ID, ProfilePath: g.ProfilePath, KnownFor: g.KnownFor},
+				Kind:   store.CreditCast, Department: store.CastDepartment, Job: store.GuestJob, Position: g.Order,
+			}, lang, g.Name, g.Character)
+		}
+		for j, c := range e.Crew {
+			if c.ID <= 0 || c.Job == "" {
+				continue
+			}
+			b.add("crew/"+strconv.Itoa(c.ID)+"/"+c.Department+"/"+c.Job, store.CreditInput{
+				Person: store.PersonInput{TMDBID: c.ID, ProfilePath: c.ProfilePath, KnownFor: c.KnownFor},
+				Kind:   store.CreditCrew, Department: c.Department, Job: c.Job, Position: j,
+			}, lang, c.Name, "")
+		}
+	}
+	return b.done()
 }
 
 // SeasonText is a season's texts in one language, falling back to English,

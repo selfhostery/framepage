@@ -74,6 +74,19 @@ interface FramepageApi {
     @GET("api/series/{id}/seasons/{number}")
     suspend fun season(@Path("id") id: String, @Path("number") number: Int, @Query("lang") lang: String): Season
 
+    /** Never imports. */
+    @GET("api/series/{id}/seasons/{number}/credits")
+    suspend fun seasonCredits(@Path("id") id: String, @Path("number") number: Int, @Query("lang") lang: String): SeriesCredits
+
+    /** Never imports. */
+    @GET("api/series/{id}/seasons/{number}/episodes/{episode}/credits")
+    suspend fun episodeCredits(
+        @Path("id") id: String,
+        @Path("number") number: Int,
+        @Path("episode") episode: Int,
+        @Query("lang") lang: String,
+    ): EpisodeCredits
+
     /** The marks of episodes: the server wants JSON with every change, so `{}` is sent. */
     @PUT("api/series/{id}/seasons/{number}/episodes/{episode}/watched")
     suspend fun markEpisode(

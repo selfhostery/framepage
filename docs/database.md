@@ -46,9 +46,11 @@ erDiagram
     titles ||--o{ episodes : "has"
     seasons ||--o{ season_texts : "has texts in"
     episodes ||--o{ episode_texts : "has texts in"
+    seasons ||--o{ credits : "has its own"
+    episodes ||--o{ credits : "has its own"
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
-    people ||--o{ person_filmography : "has movies in"
+    people ||--o{ person_filmography : "has titles in"
     franchises ||--o{ titles : "groups"
     franchises ||--o{ franchise_texts : "has texts in"
     credits ||--o{ credit_texts : "has characters in"
@@ -247,6 +249,8 @@ erDiagram
     credits {
         INTEGER id PK
         INTEGER title_id FK
+        INTEGER season_id FK "a season's own, else NULL"
+        INTEGER episode_id FK "an episode's own, else NULL"
         INTEGER person_id FK
         TEXT kind "cast | crew"
         TEXT department
@@ -835,22 +839,22 @@ Example rows:
 | 1 | `en` | `Example Director` | `''` |
 | 1 | `ru` | `Пример Режиссёров` | `''` |
 
-### `person_filmography` — a person's movies
+### `person_filmography` — a person's movies and series
 
-Added in `0012_person_filmography.sql`. One row per person and language: the movies TMDB lists for the person (as actor and as crew), taken **once**, when their page is first opened (the import: `/person/{id}?append_to_response=movie_credits`, which also fills the person's details, `details_at` and `person_texts`; see [People](people.md)). It is a **snapshot** and not rows of `credits`, because it lists movies that may not be in the catalog. Opening a person's page afterwards reads this table and never TMDB; which of the movies are in the user's library is looked up at read time. Deleting a person deletes it.
+Added in `0012_person_filmography.sql`. One row per person and language: the movies and series TMDB lists for the person (as actor and as crew), taken **once**, when their page is first opened (the import: `/person/{id}?append_to_response=combined_credits`, which also fills the person's details, `details_at` and `person_texts`; see [People](people.md)). It is a **snapshot** and not rows of `credits`, because it lists titles that may not be in the catalog. Opening a person's page afterwards reads this table and never TMDB; which of the titles are in the user's library, and in how many seasons of a series in the catalog an actor is (from `credits`), is looked up at read time. Deleting a person deletes it. `0038_season_credits.sql` deleted the snapshots taken before series were kept (movies only) and set those people's `details_at` back to `NULL`, so their pages are imported again when next opened.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `person_id` | INTEGER | primary key with `lang`, → `people.id`, `ON DELETE CASCADE` | the person |
 | `lang` | TEXT | primary key with `person_id` | `ru` or `en` |
-| `items` | TEXT | not null | JSON list, one object per credit: `tmdbId`, `title`, `originalTitle`, `releaseDate` (`YYYY-MM-DD` or `""`), `posterPath`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `character` (cast only); grouped and ordered when read |
+| `items` | TEXT | not null | JSON list, one object per credit: `type` (`movie` or `series`), `tmdbId`, `title`, `originalTitle`, `releaseDate` (`YYYY-MM-DD`, a series' first air date, or `""`), `posterPath`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `character` (cast only), `episodes` (series only: how many episodes, as TMDB counts them); grouped and ordered when read |
 | `fetched_at` | TEXT | not null | when the snapshot was taken |
 
 Example row:
 
 | person_id | lang | items | fetched_at |
 |---|---|---|---|
-| 1 | `en` | `[{"tmdbId":100,"title":"Example movie","originalTitle":"Example movie","releaseDate":"2014-11-05","posterPath":"/example.jpg","kind":"crew","department":"Directing","job":"Director","character":""}]` | `2026-11-30T09:20:01.120Z` |
+| 1 | `en` | `[{"type":"movie","tmdbId":100,"title":"Example movie","originalTitle":"Example movie","releaseDate":"2014-11-05","posterPath":"/example.jpg","kind":"crew","department":"Directing","job":"Director","character":""},{"type":"series","tmdbId":200,"title":"Example series","originalTitle":"Example series","releaseDate":"2022-02-18","posterPath":"","kind":"crew","department":"Directing","job":"Director","character":"","episodes":9}]` | `2026-11-30T09:20:01.120Z` |
 
 ### `franchises` — groups of movies
 
@@ -889,22 +893,26 @@ Example row:
 |---|---|---|---|---|
 | 1 | `en` | `Example Collection` | `A short example overview.` | `[{"tmdbId":100,"title":"Example movie","originalTitle":"Example movie","releaseDate":"2014-11-05","year":2014,"posterPath":"/example.jpg"}]` |
 
-### `credits` — who is on a movie
+### `credits` — who is on a title, a season or an episode
 
 Added in `0011_people_credits.sql`. One row per credit: a cast member gets one row for each role they play, a crew member one for each department and job (a person with two jobs on one movie has two rows). A title's credits are **replaced as a whole** every time it is imported or refreshed (TMDB sends all of them in the answer the import already asks for), in the same transaction as the title. Movies that were in the catalog before this table have none until a background task fills them in (at start and every hour, one movie at a time, with a pause; a movie it has tried is not tried again until the server restarts).
+
+A series has three sets of credits, all with the series' `title_id` (since `0038_season_credits.sql`): its own (over all seasons; `season_id` and `episode_id` are `NULL`), each **season's** (`season_id`: TMDB's cast and crew over the season's episodes, `/tv/{id}/season/{n}/aggregate_credits`, one more request per season and language at import, since TMDB can't append it to the series' request) and each **episode's** (`episode_id`: its guest stars, cast with the job `Guest Star`, and its crew, from the season's answer the import already gets). A season's regular cast is not repeated on its episodes. The import replaces all three sets; a season's credits go with its row (seasons are written anew by every import) and an episode TMDB drops takes its credits along. Series that were in the catalog before `0038` got their seasons' and episodes' people from the next catalog refresh (the migration made them due).
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | |
-| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | the title; deleting a title deletes its credits |
+| `title_id` | INTEGER | not null, → `titles.id`, `ON DELETE CASCADE` | the title (for a season's or an episode's credit, its series); deleting a title deletes its credits |
+| `season_id` | INTEGER | nullable, → `seasons.id`, `ON DELETE CASCADE` | a season's own credit; `NULL` otherwise. Added in `0038` |
+| `episode_id` | INTEGER | nullable, → `episodes.id`, `ON DELETE CASCADE` | an episode's own credit (a guest star or its crew); `NULL` otherwise. Added in `0038` |
 | `person_id` | INTEGER | not null, → `people.id`, `ON DELETE RESTRICT` | the person; a person is never deleted from under their credits, and stays when a title is deleted (they may be on other titles) |
 | `kind` | TEXT | not null, `cast` or `crew` | an actor or a member of the crew |
 | `department` | TEXT | not null | `Acting` for cast; TMDB's department for crew (`Directing`, `Writing`, `Production`, `Sound`, `Camera`, …) |
-| `job` | TEXT | not null | `Actor` for cast; TMDB's English job name for crew (`Director`, `Screenplay`, `Producer`, …) |
+| `job` | TEXT | not null | `Actor` for cast (`Guest Star` for an episode's guest star); TMDB's English job name for crew (`Director`, `Screenplay`, `Producer`, …) |
 | `position` | INTEGER | not null | TMDB's billing `order` for cast (0 is the lead); the place in TMDB's list for crew |
-| `episodes` | INTEGER | nullable | series only: how many episodes the person is in (in that job, for crew); `NULL` for movies. Added in `0017`. A series' cast has one row per actor with all their characters in `credit_texts` joined with " / ", from TMDB's `aggregate_credits` over all seasons; its creators are crew with the job `Creator` |
+| `episodes` | INTEGER | nullable | a series' or a season's credit: how many episodes (of the series, of the season) the person is in (in that job, for crew); `NULL` for movies and episodes. Added in `0017`. A series' or a season's cast has one row per actor with all their characters in `credit_texts` joined with " / ", from TMDB's `aggregate_credits`; a series' creators are crew with the job `Creator` |
 
-Indexes: `credits_title` on (`title_id`, `kind`, `position`) — a movie's credits in order; `credits_person` on `person_id` — a person's credits.
+Indexes: `credits_title` on (`title_id`, `kind`, `position`) — a title's credits in order; `credits_person` on `person_id` — a person's credits; `credits_season` on (`season_id`, `kind`, `position`) and `credits_episode` on (`episode_id`, `kind`, `position`), both only over the rows where that column is set — a season's and an episode's credits in order.
 
 Which crew are the "makers" shown first, and the order of departments in the full list, is a table in the code (`internal/catalog`), not in the database.
 
@@ -916,6 +924,14 @@ Example rows:
 | 2 | 1 | 1 | `crew` | `Directing` | `Director` | 0 | `NULL` |
 | 3 | 1 | 1 | `crew` | `Writing` | `Screenplay` | 1 | `NULL` |
 | 4 | 3 | 2 | `cast` | `Acting` | `Actor` | 0 | 19 |
+
+A season's and an episode's credits (the series is title 3, its season 1 is `seasons.id` 5, an episode of it `episodes.id` 7):
+
+| id | title_id | season_id | episode_id | person_id | kind | department | job | position | episodes |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 | 3 | 5 | `NULL` | 2 | `cast` | `Acting` | `Actor` | 0 | 9 |
+| 6 | 3 | `NULL` | 7 | 4 | `cast` | `Acting` | `Guest Star` | 0 | `NULL` |
+| 7 | 3 | `NULL` | 7 | 1 | `crew` | `Directing` | `Director` | 0 | `NULL` |
 
 ### `credit_texts` — characters per language
 
@@ -1403,3 +1419,4 @@ Example rows on a fresh database:
 | `0035_accounts.sql` | a user's record is an account now: `users` → `accounts`, `user_tracked_types` → `account_tracked_types` (its trigger `accounts_track_default`), every `user_id` → `account_id` (indexes `sessions_account_id`, `access_tokens_account_id`, `library_entries_account_added`, `media_server_accounts_account`); the media server account's own `account_id` in `media_server_access`, `media_library_access` and `media_server_item_states` → `media_server_account_id`, `media_servers.owner_account_id` → `owner_media_server_account_id`; the foreign keys follow, the data stays |
 | `0036_library_types.sql` | tracked types are library types now (what a user's library holds): `account_tracked_types` → `account_library_types`, `accounts.tracked_types_chosen` → `library_types_chosen`, the trigger `accounts_track_default` made again as `accounts_library_types_default`; the data stays |
 | `0037_admin_view.sql` | `accounts.admin_view` (an administrator sees the app as an ordinary user does; `1` for every account) |
+| `0038_season_credits.sql` | `credits.season_id` and `credits.episode_id` (the people of a season and of an episode) with their indexes; series in the catalog become due for the refresh, which brings them; people's filmography snapshots are deleted (they had movies only; the next open of such a page imports the person again with their series) |

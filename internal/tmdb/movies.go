@@ -298,7 +298,7 @@ func (c *Client) Videos(ctx context.Context, key Key, id int, langs ...string) (
 	return YouTubeVideos(body.Results), nil
 }
 
-// Person is /person/{id} with the movies they are credited on.
+// Person is /person/{id} with the movies and series they are credited on.
 type Person struct {
 	ID           int    `json:"id"`
 	Name         string `json:"name"`
@@ -309,42 +309,64 @@ type Person struct {
 	IMDbID       string `json:"imdb_id"`
 	ProfilePath  string `json:"profile_path"`
 	KnownFor     string `json:"known_for_department"`
-	MovieCredits struct {
+	// CombinedCredits are the movies and the series together, each marked
+	// with its MediaType.
+	CombinedCredits struct {
 		Cast []PersonCast `json:"cast"`
 		Crew []PersonCrew `json:"crew"`
-	} `json:"movie_credits"`
+	} `json:"combined_credits"`
 }
 
-// PersonMovie is the movie of one credit in a person's answer.
-type PersonMovie struct {
+// PersonTitle is the movie or the series of one credit in a person's answer.
+// A series' own fields (name, first air date) are copied to the movie ones
+// when it is read, so callers read one set.
+type PersonTitle struct {
 	ID            int    `json:"id"`
+	MediaType     string `json:"media_type"` // MediaMovie or MediaTV
 	Title         string `json:"title"`
 	OriginalTitle string `json:"original_title"`
 	ReleaseDate   string `json:"release_date"`
 	PosterPath    string `json:"poster_path"`
+	Name          string `json:"name"`
+	OriginalName  string `json:"original_name"`
+	FirstAirDate  string `json:"first_air_date"`
+	EpisodeCount  int    `json:"episode_count"` // series only
 }
 
 // PersonCast is a role the person played.
 type PersonCast struct {
-	PersonMovie
+	PersonTitle
 	Character string `json:"character"`
 	Order     int    `json:"order"`
 }
 
 // PersonCrew is a job the person did.
 type PersonCrew struct {
-	PersonMovie
+	PersonTitle
 	Department string `json:"department"`
 	Job        string `json:"job"`
 }
 
-// Person returns a person's details with their movie credits in lang
-// ("ru"/"en"); ErrNotFound when TMDB doesn't know them.
+func (t *PersonTitle) asMovieFields() {
+	if t.MediaType != MediaTV {
+		return
+	}
+	t.Title, t.OriginalTitle, t.ReleaseDate = t.Name, t.OriginalName, t.FirstAirDate
+}
+
+// Person returns a person's details with their movie and series credits in
+// lang ("ru"/"en"); ErrNotFound when TMDB doesn't know them.
 func (c *Client) Person(ctx context.Context, key Key, id int, lang string) (Person, error) {
 	var p Person
 	err := c.get(ctx, key, "/person/"+strconv.Itoa(id), map[string]string{
-		"language": tmdbLanguage(lang), "append_to_response": "movie_credits",
+		"language": tmdbLanguage(lang), "append_to_response": "combined_credits",
 	}, &p)
+	for i := range p.CombinedCredits.Cast {
+		p.CombinedCredits.Cast[i].asMovieFields()
+	}
+	for i := range p.CombinedCredits.Crew {
+		p.CombinedCredits.Crew[i].asMovieFields()
+	}
 	return p, err
 }
 
