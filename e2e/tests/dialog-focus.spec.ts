@@ -98,7 +98,7 @@ test("the categories dialog gives the focus back to Edit categories, also after 
   })
 })
 
-test("an episode's sheet gives the focus back to its row; Watched up to here to its menu button", async ({ page }) => {
+test("Watched up to here gives the focus back to the episode's menu button", async ({ page }) => {
   await start(page, 'focusSeries')
   // A repeated run on one stand starts from an unwatched season.
   const unmark = await page.request.delete(`/api/series/${seriesPath(SEVERANCE).split('/').pop()}/seasons/1/watched`, { headers: JSON_HEADERS })
@@ -106,31 +106,6 @@ test("an episode's sheet gives the focus back to its row; Watched up to here to 
   await page.goto(seriesPath(SEVERANCE))
   await page.getByRole('region', { name: 'Seasons' }).getByRole('link', { name: /^Season 1/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Season 1/ })).toBeVisible()
-
-  const row = page.getByRole('button', { name: /^Episode 1\b.*Good News About Hell/ })
-  const sheet = page.getByRole('dialog', { name: 'Good News About Hell' })
-
-  await row.click()
-  await sheet.getByRole('button', { name: 'Close' }).click()
-  await expect(sheet).toBeHidden()
-  await expectFocused(page, row)
-
-  // A tick in the sheet redraws the list behind it; Escape still lands on the row.
-  await row.click()
-  await sheet.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
-  await expect(sheet.getByRole('button', { name: 'Watched: S1 E1' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(sheet).toBeHidden()
-  await expectFocused(page, row)
-
-  // Opened from the row's menu: the menu is gone by then, so the row's button.
-  await page.getByRole('button', { name: 'More for S1 E2' }).click()
-  await page.getByRole('menuitem', { name: 'Episode details' }).click()
-  const second = page.getByRole('dialog', { name: 'Half Loop' })
-  await expect(second).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(second).toBeHidden()
-  await expectFocused(page, page.getByRole('button', { name: /^Episode 2\b.*Half Loop/ }))
 
   // The menu's button is disabled while the save runs, then takes the focus back.
   const more = page.getByRole('button', { name: 'More for S1 E3' })

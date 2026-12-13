@@ -3,7 +3,7 @@ import { seriesPath, type AccountKey } from './env'
 import { signInAs } from './fixtures'
 
 // The people of a season (Cast & crew on the season page and its full list), of an episode
-// (directors, writers and guest stars in the episode's sheet), and series in a filmography.
+// (directors, writers and guest stars on the episode's page), and series in a filmography.
 // The fake TMDB's Severance is in internal/tmdb/tmdbfake/series.go. Nothing here changes
 // data; every test signs in as an account of its own (the language belongs to the account).
 
@@ -93,31 +93,25 @@ test('Russian: the season’s people have Russian names', async ({ page }) => {
   await expect(region.getByRole('link', { name: /Бен Стиллер/ })).toBeVisible()
 })
 
-test('an episode’s sheet shows who directed and wrote it and its guest stars', async ({ page }) => {
-  await start(page, 'episodePeople')
+test('Russian: an episode’s page names who directed and wrote it, with the guest star’s Russian name', async ({ page }) => {
+  await start(page, 'episodePeople', 'ru')
   await page.goto(season(1))
-  await page.getByRole('button', { name: /Good News About Hell/ }).first().click()
-  const sheet = page.getByRole('dialog', { name: 'Good News About Hell' })
-  await expect(sheet).toContainText('Directed by Ben Stiller')
-  await expect(sheet).toContainText('Written by Dan Erickson')
-  await expect(sheet.getByRole('heading', { name: 'Guest stars' })).toBeVisible()
-  const guest = sheet.getByRole('link', { name: /Michael Chernus/ })
-  await expect(guest).toContainText('Ricken')
-  // The season's regular cast is not in the sheet.
-  await expect(sheet).not.toContainText('Adam Scott')
-  await guest.click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Michael Chernus')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('link', { name: /Хорошие новости об аде/ }).click()
+  await expect(page.getByText('Режиссёр Бен Стиллер')).toBeVisible()
+  await expect(page.getByText('Сценарий Дэн Эриксон')).toBeVisible()
+  const region = page.getByRole('region', { name: 'Актёры и съёмочная группа' })
+  await expect(region.getByRole('link', { name: /Майкл Чернус/ })).toContainText('Рикен · гостевая роль')
 })
 
-test('an episode without guest stars shows only its makers', async ({ page }) => {
+test('an episode without guest stars or a director shows only its writer and the season’s cast', async ({ page }) => {
   await start(page, 'episodeNoGuests')
   await page.goto(season(1))
-  await page.getByRole('button', { name: /In Perpetuity/ }).first().click()
-  const sheet = page.getByRole('dialog', { name: 'In Perpetuity' })
-  await expect(sheet).toContainText('Written by Dan Erickson')
-  await expect(sheet).not.toContainText('Directed by')
-  await expect(sheet.getByRole('heading', { name: 'Guest stars' })).toHaveCount(0)
+  await page.getByRole('link', { name: /In Perpetuity/ }).click()
+  await expect(page.getByText('Written by Dan Erickson')).toBeVisible()
+  await expect(page.getByText(/^Directed by/)).toHaveCount(0)
+  const region = section(page)
+  await expect(region).not.toContainText('Guest star')
+  await expect(region.getByRole('link', { name: /Adam Scott/ })).toContainText('Mark Scout · 3 episodes')
 })
 
 test('a person’s filmography lists series with episodes and seasons, and a series opens', async ({ page }) => {

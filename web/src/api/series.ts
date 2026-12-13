@@ -245,13 +245,22 @@ export interface EpisodeCredits extends SeriesCredits {
   makers: Maker[]
 }
 
-export function useEpisodeCredits(id: string, season: number, episode: number, lang: Language) {
+export function useEpisodeCredits(id: string | null, season: number, episode: number, lang: Language) {
   return useQuery({
     queryKey: ['episodeCredits', lang, id, season, episode],
     queryFn: () => api<EpisodeCredits>(`/series/${id}/seasons/${season}/episodes/${episode}/credits?lang=${lang}`),
+    enabled: id !== null,
     retry: false,
     staleTime: 30_000,
   })
+}
+
+/** An episode's actor: a guest star of the episode, or one of the season's regular cast with their episodes in the season. */
+export type EpisodeActor = CastCredit & { episodes?: number | null; guest?: boolean }
+
+/** An episode's actors as one list: its guest stars first (marked as such), then the season's regular cast. */
+export function episodeCast(c: EpisodeCredits): EpisodeActor[] {
+  return [...c.guestStars.map((g) => ({ ...g, guest: true })), ...c.cast]
 }
 
 /** The user's series with their progress, filtered by status and sorted by the server. */

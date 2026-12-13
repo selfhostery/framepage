@@ -21,12 +21,12 @@ import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.ServerAddress
+import io.github.selfhostery.framepage.data.api.EpisodeCredits
 import io.github.selfhostery.framepage.data.api.Movie
 import io.github.selfhostery.framepage.data.api.Season
 import io.github.selfhostery.framepage.data.api.Series
@@ -88,6 +89,20 @@ fun SeasonCreditsBlock(s: Season, label: String) = TitleCreditsBlock(
 )
 
 /**
+ * Cast & crew on an episode's screen (see [TitleCreditsBlock]): its directors lead Main, then the guest
+ * stars, then the season's regular cast. The people come from the screen's own request.
+ */
+@Composable
+fun EpisodeCreditsBlock(seriesId: String, season: Int, episode: Int, c: EpisodeCredits, label: String) {
+    val cast = c.guestStars.map { CastLine(it.person, it.character, guest = true) } + c.cast.map { CastLine(it.person, it.character, it.episodes) }
+    TitleCreditsBlock(
+        seriesId, series = true, season = season, episode = episode, label = label,
+        cast = cast, makers = c.makers, castCount = cast.size, crewCount = c.departments.flatMap { d -> d.people.map { it.person.id } }.toSet().size,
+        lead = "Director",
+    )
+}
+
+/**
  * Cast & crew on a title's page, as the website's: the total, the tabs Main,
  * Cast and Crew over one row of cards, a card "All 52 →" at the row's end and
  * "Full cast and crew →" below. Main (the people of the [lead] job — a movie's
@@ -107,20 +122,21 @@ private fun TitleCreditsBlock(
     crewCount: Int,
     lead: String,
     season: Int? = null,
+    episode: Int? = null,
 ) {
     val container = LocalAppContainer.current
     val shell = LocalShell.current
     val res = LocalResources.current
     val total = castCount + crewCount
     if (total == 0) return
-    val openList = { shell.openCredits(id, series = series, label = label, season = season) }
+    val openList = { shell.openCredits(id, series = series, label = label, season = season, episode = episode) }
     // Credits, but none for the row (only crew outside the key jobs): still a way to the full list.
     if (cast.isEmpty() && makers.isEmpty()) {
         FullLink(R.string.credits_all_link, openList)
         return
     }
-    val vm: CreditsViewModel = viewModel(key = "credits-${if (series) "series" else "movie"}-$id${season?.let { "-$it" }.orEmpty()}") {
-        CreditsViewModel(id, series, season, container.api, container.session, container.network, container.language, loadNow = false)
+    val vm: CreditsViewModel = viewModel(key = "credits-${if (series) "series" else "movie"}-$id${season?.let { "-$it" }.orEmpty()}${episode?.let { "-e$it" }.orEmpty()}") {
+        CreditsViewModel(id, series, season, episode, container.api, container.session, container.network, container.language, loadNow = false)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]

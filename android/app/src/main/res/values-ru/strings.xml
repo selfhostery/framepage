@@ -251,6 +251,7 @@
     <string name="series_loading">Загружаем сериал…</string>
     <string name="series_not_in_library">Этого сериала нет в вашей библиотеке. Отметьте серию — и он добавится как «Смотрю».</string>
     <string name="episode_code">С%1$d Э%2$d</string>
+    <string name="episode_code_dot">С%1$d · Э%2$d</string>
     <string name="episode_n">Серия %1$d</string>
     <string name="season_n">Сезон %1$d</string>
     <string name="specials">Спецвыпуски</string>
@@ -313,7 +314,9 @@
     <string name="episode_directed_by">Режиссёр:</string>
     <string name="episode_written_by">Сценарий:</string>
     <string name="episode_story_by">Автор истории:</string>
-    <string name="episode_guest_stars">Приглашённые актёры</string>
+    <string name="guest_star">гостевая роль</string>
+    <string name="episode_previous">Предыдущая серия</string>
+    <string name="episode_next">Следующая серия</string>
     <string name="episode_mark">Отметить просмотренной</string>
     <string name="episode_unmark">Снять отметку</string>
     <string name="episode_watched_on">Просмотрена %1$s</string>
@@ -809,6 +812,7 @@
     <string name="credits_empty">Списка актёров и съёмочной группы для этого фильма пока нет.</string>
     <string name="credits_empty_series">Списка актёров и съёмочной группы для этого сериала пока нет.</string>
     <string name="credits_empty_season">Списка актёров и съёмочной группы для этого сезона пока нет.</string>
+    <string name="credits_empty_episode">Списка актёров и съёмочной группы для этой серии пока нет.</string>
     <string name="credits_no_cast">Актёры не указаны.</string>
     <string name="credits_no_crew">Съёмочная группа не указана.</string>
     <string name="person_loading">Загружаем человека…</string>

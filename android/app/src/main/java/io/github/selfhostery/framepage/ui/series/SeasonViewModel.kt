@@ -7,7 +7,6 @@ import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
-import io.github.selfhostery.framepage.data.api.EpisodeCredits
 import io.github.selfhostery.framepage.data.api.Season
 import io.github.selfhostery.framepage.data.api.Series
 import io.github.selfhostery.framepage.data.api.apiCall
@@ -113,34 +112,9 @@ class SeasonViewModel(
         }
     }
 
-    /**
-     * The people of an episode (its directors and writers, the guest stars) for
-     * its details; null when they can't be had: the details do without them.
-     */
-    suspend fun episodeCredits(season: Int, episode: Int): EpisodeCredits? {
-        val server = api.api() ?: return null
-        val lang = language.current()
-        return (apiCall(network) { server.episodeCredits(seriesId, season, episode, lang) } as? ApiResult.Ok)?.value
-    }
-
     private fun showMarks(target: WatchTarget, watched: Boolean) {
         val now = Instant.now().toString()
-        _state.update { s ->
-            val season = s.season ?: return@update s
-            val episodes = season.episodes.map { e ->
-                val hit = when (target) {
-                    is WatchTarget.Episode -> e.number == target.episode
-                    is WatchTarget.Season -> !watched || hasAired(e.airDate)
-                    is WatchTarget.UpTo -> e.number <= target.episode && hasAired(e.airDate)
-                }
-                when {
-                    !hit -> e
-                    watched -> if (e.watchedAt == null) e.copy(watchedAt = now) else e
-                    else -> e.copy(watchedAt = null)
-                }
-            }
-            s.copy(season = season.copy(episodes = episodes, watchedCount = episodes.count { it.watchedAt != null }))
-        }
+        _state.update { s -> s.copy(season = s.season?.withMarks(target, watched, now) ?: return@update s) }
     }
 
     private fun send(target: WatchTarget, watched: Boolean) {

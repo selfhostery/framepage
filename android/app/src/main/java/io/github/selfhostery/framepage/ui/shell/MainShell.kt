@@ -87,6 +87,8 @@ import io.github.selfhostery.framepage.ui.movie.MovieScreen
 import io.github.selfhostery.framepage.ui.movie.MovieViewModel
 import io.github.selfhostery.framepage.ui.search.SearchScreen
 import io.github.selfhostery.framepage.ui.series.SeasonScreen
+import io.github.selfhostery.framepage.ui.series.EpisodeScreen
+import io.github.selfhostery.framepage.ui.series.EpisodeViewModel
 import io.github.selfhostery.framepage.ui.series.SeasonViewModel
 import io.github.selfhostery.framepage.ui.series.SeriesScreen
 import io.github.selfhostery.framepage.ui.series.SeriesViewModel
@@ -172,6 +174,9 @@ private fun catalogRoute(section: CatalogSection): Any = when (section) {
 /** A season of a series with its episodes; the other seasons are its tabs. */
 @Serializable data class SeasonRoute(val seriesId: String, val number: Int)
 
+/** One episode of a series, with its people and marks; Back returns to where it was opened from. */
+@Serializable data class EpisodeRoute(val seriesId: String, val season: Int, val episode: Int)
+
 /** The sync screen: Plex's suggestions, opened from the bell. */
 @Serializable object SyncRoute
 
@@ -179,7 +184,7 @@ private fun catalogRoute(section: CatalogSection): Any = when (section) {
 @Serializable data class PersonRoute(val id: String, val name: String? = null)
 
 /** The whole cast and crew of a movie or a [series]; [label] names the title ("Arrival (2016)"). */
-@Serializable data class CreditsRoute(val id: String, val series: Boolean, val label: String, val season: Int? = null)
+@Serializable data class CreditsRoute(val id: String, val series: Boolean, val label: String, val season: Int? = null, val episode: Int? = null)
 
 /** What the screens inside the shell may ask of it. */
 class ShellActions(
@@ -194,11 +199,14 @@ class ShellActions(
 
     fun openSeason(seriesId: String, number: Int) = openRoute(SeasonRoute(seriesId, number))
 
+    fun openEpisode(seriesId: String, season: Int, episode: Int) = openRoute(EpisodeRoute(seriesId, season, episode))
+
     fun openSync() = openRoute(SyncRoute)
 
     fun openPerson(id: String, name: String? = null) = openRoute(PersonRoute(id, name))
 
-    fun openCredits(id: String, series: Boolean, label: String, season: Int? = null) = openRoute(CreditsRoute(id, series, label, season))
+    fun openCredits(id: String, series: Boolean, label: String, season: Int? = null, episode: Int? = null) =
+        openRoute(CreditsRoute(id, series, label, season, episode))
 }
 
 val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
@@ -453,6 +461,17 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             SeasonScreen(vm, onBack = { nav.popBackStack() })
         }
+        page<EpisodeRoute> { entry ->
+            val route = entry.toRoute<EpisodeRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                EpisodeViewModel(
+                    route.seriesId, route.season, route.episode, container.api, container.session, container.network, container.language,
+                    container.libraryChanges, container.episodeMarks,
+                )
+            }
+            EpisodeScreen(vm, onBack = { nav.popBackStack() })
+        }
         page<PersonRoute> { entry ->
             val route = entry.toRoute<PersonRoute>()
             val container = LocalAppContainer.current
@@ -463,9 +482,9 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             val route = entry.toRoute<CreditsRoute>()
             val container = LocalAppContainer.current
             val vm = viewModel {
-                CreditsViewModel(route.id, route.series, route.season, container.api, container.session, container.network, container.language, loadNow = true)
+                CreditsViewModel(route.id, route.series, route.season, route.episode, container.api, container.session, container.network, container.language, loadNow = true)
             }
-            CreditsScreen(vm, route.label, route.series, onBack = { nav.popBackStack() }, season = route.season != null)
+            CreditsScreen(vm, route.label, route.series, onBack = { nav.popBackStack() }, season = route.season != null, episode = route.episode != null)
         }
         page<SyncRoute> {
             val container = LocalAppContainer.current

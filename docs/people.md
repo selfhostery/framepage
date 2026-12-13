@@ -25,7 +25,7 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 
 ### An episode's people
 
-**Built**: an episode's details (the sheet or dialog the season view opens; the episode's details on Android) show who directed it and who wrote it ("Directed by", "Written by", "Story by") and its **guest stars** with their characters, each linking to the person's page. They are read when the details open (`GET /api/series/{id}/seasons/{n}/episodes/{e}/credits`, from the catalog). The season's regular cast is on the season view, not repeated per episode.
+**Built**: an episode's page (the website's `/series/:id/seasons/:n/episodes/:e`, the episode screen on Android) shows who directed it and who wrote it ("Directed by", "Written by", "Story by"), each linking to the person's page, and its **Cast & crew** as the season's: the directors lead Main, then the **guest stars** with their characters (*Ricken · Guest star*), then the season's regular cast with their episodes in the season; Crew has the episode's whole crew by department, and the full list is at `…/episodes/:e/credits`. One request brings them all (`GET /api/series/{id}/seasons/{n}/episodes/{e}/credits`, from the catalog).
 
 ### Full list: `/movies/:id/credits`, `/series/:id/credits` and `/series/:id/seasons/:n/credits`
 

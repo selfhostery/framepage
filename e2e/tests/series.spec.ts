@@ -43,7 +43,7 @@ test('the series page: hero, seasons, cast, and ticking up next adds it as Watch
   await expect(mine(page).getByRole('button', { name: /^Status Paused/ })).toBeVisible()
 })
 
-test('a season: tick, watched up to here, the whole season, and an episode in a sheet', async ({ page }) => {
+test('a season: tick, watched up to here, the whole season, and an episode on its page', async ({ page }) => {
   await signInAs(page, 'seriesSeason')
   await page.goto(seriesPath(SEVERANCE))
   await page.getByRole('region', { name: 'Seasons' }).getByRole('link', { name: /^Season 1/ }).click()
@@ -62,14 +62,12 @@ test('a season: tick, watched up to here, the whole season, and an episode in a 
   for (const code of ['S1 E1', 'S1 E2', 'S1 E3']) await expect(tick(page, code)).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByRole('button', { name: 'Mark season watched' })).toBeVisible()
 
-  // An episode opens in a sheet with its details; it can be ticked there.
-  await page.getByRole('button', { name: /Good News About Hell/ }).first().click()
-  const sheet = page.getByRole('dialog', { name: 'Good News About Hell' })
-  await expect(sheet).toContainText('Helly wakes up.')
-  await sheet.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
-  await expect(sheet.getByRole('button', { name: 'Watched: S1 E1' })).toBeVisible()
-  await sheet.getByRole('button', { name: 'Close' }).click()
-  await expect(sheet).toBeHidden()
+  // An episode opens its own page with its details; it can be ticked there, and the season follows.
+  await page.getByRole('link', { name: /Good News About Hell/ }).click()
+  await expect(page.getByText('Helly wakes up.')).toBeVisible()
+  await page.getByRole('button', { name: 'Mark S1 E1 watched' }).click()
+  await expect(page.getByRole('button', { name: 'Watched: S1 E1' })).toBeVisible()
+  await page.goBack()
   await expect(tick(page, 'S1 E1')).toHaveAttribute('aria-pressed', 'true')
 
   // Other seasons are a tab away; the Russian name missing for an episode falls back to English.
@@ -334,8 +332,8 @@ test('unticking in a Watched series offers Watching; ignored it stays Watched, a
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test('a toast is above the episode sheet and can be pressed there', async ({ page }) => {
-    await signInAs(page, 'seriesSheetToast')
+  test('unticking on an episode’s page offers Watching, and the offer can be pressed there', async ({ page }) => {
+    await signInAs(page, 'seriesEpisodeToast')
     await page.request.patch('/api/me', { data: { locale: 'en' } })
     const id = seriesPath(TITAN).replace('/series/', '')
     const json = { 'Content-Type': 'application/json' }
@@ -346,13 +344,11 @@ test.describe('on a phone', () => {
     const season = (await (await page.request.get(`/api/series/${id}/seasons/1?lang=en`)).json()) as { episodes: { name: string }[] }
 
     await page.goto(`${seriesPath(TITAN)}/seasons/1`)
-    await page.getByRole('button', { name: season.episodes[0].name }).first().click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Watched: S1 E1' }).click()
-    // The offer is on top of the sheet: a tap at its button reaches it.
-    // (An open sheet hides the rest of the page from the accessibility tree, so the toast is found by its markup.)
-    const offer = page.locator('[role="status"]').filter({ hasText: 'Not all episodes are watched now' })
+    await page.getByRole('link', { name: season.episodes[0].name }).click()
+    await page.getByRole('region', { name: 'Mine' }).getByRole('button', { name: 'Watched: S1 E1' }).click()
+    const offer = page.getByRole('status').filter({ hasText: 'Not all episodes are watched now' })
     await expect(offer).toBeVisible()
-    await offer.locator('button', { hasText: 'Mark watching' }).click()
+    await offer.getByRole('button', { name: 'Mark watching' }).click()
     await expect(offer).toBeHidden()
     await expect
       .poll(async () => ((await (await page.request.get(`/api/series/${id}?lang=en`)).json()) as { entry: { status: string } }).entry.status)
