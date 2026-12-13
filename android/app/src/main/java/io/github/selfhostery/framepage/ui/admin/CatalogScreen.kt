@@ -1,5 +1,6 @@
 package io.github.selfhostery.framepage.ui.admin
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,8 +43,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -378,16 +383,25 @@ private fun Summary(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
-/** All · Live action · Animation · Anime · Documentary: one at a time; it scrolls sideways. */
+/** All · Live action · Animation · Anime · Documentary: one at a time; it scrolls sideways, to the chosen one when it opens and when one is chosen. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryFilter(value: String, onChange: (String) -> Unit) {
     val label = stringResource(R.string.category_filter)
+    val keys = listOf("all") + CATEGORIES
+    val requesters = remember { keys.associateWith { BringIntoViewRequester() } }
+    LaunchedEffect(value) { requesters[value]?.bringIntoView() }
     Row(
         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp).semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (k in listOf("all") + CATEGORIES) {
-            FilterChip(selected = value == k, onClick = { onChange(k) }, label = { Text(if (k == "all") stringResource(R.string.category_all) else categoryLabel(k)) })
+        for (k in keys) {
+            FilterChip(
+                selected = value == k,
+                onClick = { onChange(k) },
+                label = { Text(if (k == "all") stringResource(R.string.category_all) else categoryLabel(k)) },
+                modifier = Modifier.bringIntoViewRequester(requesters.getValue(k)),
+            )
         }
     }
 }

@@ -1,5 +1,6 @@
 package io.github.selfhostery.framepage.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The administrator's catalog (Movies, People, TV Series with the TMDB
@@ -77,6 +79,27 @@ class AdminCatalogTest : AppTestBase() {
         waitFor("the search", 5_000) { lastCatalogRequest()?.url?.queryParameter("q") == "arr" }
         waitForText("Movies: 1")
         waitUntilGone("Spirited Away")
+    }
+
+    /** On a narrow phone the filter scrolls sideways; the chosen category is brought into view, also when the screen comes back. */
+    @Test
+    @Config(qualifiers = "w320dp-h891dp-port")
+    fun theChosenCategoryIsInViewOnANarrowPhone() {
+        fake.catalog += listOf(Title("m1", "Arrival", 2016), Title("m2", "Free Solo", 2018))
+        fake.autoCategories["m2"] = listOf("documentary")
+        launchSignedIn(admin())
+        openSection("Movies", "Catalog · Movies")
+        compose.onAllNodesWithText("Documentary")[0].performScrollTo().performClick()
+        waitFor("the category", 5_000) { lastCatalogRequest()?.url?.queryParameter("category") == "documentary" }
+        compose.onAllNodesWithText("Documentary")[0].assertIsDisplayed()
+
+        // Open a title and come back: the filter keeps its choice and shows it.
+        row("Free Solo").performClick()
+        waitFor("the movie page", 5_000) { fake.lastRequest("/api/movies/m2") != null }
+        waitForText("Mine")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForText("Catalog · Movies")
+        compose.onAllNodesWithText("Documentary")[0].assertIsDisplayed()
     }
 
     @Test

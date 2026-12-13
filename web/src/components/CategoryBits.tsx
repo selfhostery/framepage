@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Pencil, X } from 'lucide-react'
@@ -14,8 +14,10 @@ import { FormError } from './ui/FormError'
 
 /**
  * The category filter (All · Live action · Animation · Anime · Documentary): a
- * segmented control, one choice at a time; it scrolls sideways on a phone.
- * counts, when given, are shown beside each category.
+ * segmented control, one choice at a time; it scrolls sideways on a phone, and
+ * the chosen one is scrolled to the middle of it (the bar only, never the page;
+ * at once when the page opens, smoothly after a choice unless the person asks
+ * for less motion). counts, when given, are shown beside each category.
  */
 export function CategoryFilterControl({
   value,
@@ -26,9 +28,21 @@ export function CategoryFilterControl({
   onChange: (k: CategoryFilter) => void
   counts?: Partial<Record<CategoryFilter, number>>
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const bar = useRef<HTMLDivElement>(null)
+  const first = useRef(true)
+  // Also after the counts arrive or the language changes: the chips get wider.
+  useLayoutEffect(() => {
+    const el = bar.current
+    const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!el || !chip) return
+    const left = Math.max(0, chip.offsetLeft + chip.offsetWidth / 2 - el.clientWidth / 2)
+    const still = first.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    first.current = false
+    if (Math.abs(el.scrollLeft - left) > 1) el.scrollTo({ left, behavior: still ? 'auto' : 'smooth' })
+  }, [value, counts, i18n.language])
   return (
-    <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
+    <div ref={bar} className="relative max-w-full overflow-x-auto [scrollbar-width:none]">
       <div role="group" aria-label={t('category.filter')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
         {CATEGORY_FILTERS.map((k) => (
           <button

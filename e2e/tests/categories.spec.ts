@@ -178,3 +178,39 @@ test('the administrator filters the catalog by category', async ({ page }) => {
   await expect(rows.filter({ hasText: 'The Simpsons' })).toBeVisible()
   await expect(rows.filter({ hasText: 'Severance' })).toHaveCount(0)
 })
+
+// The filter scrolls sideways on a phone; the chosen category must be in view.
+const chipInView = (page: Page, name: RegExp) =>
+  categoryFilter(page)
+    .getByRole('button', { name })
+    .evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const bar = (el.closest('[role=group]')?.parentElement as HTMLElement).getBoundingClientRect()
+      return box.left >= bar.left - 1 && box.right <= bar.right + 1
+    })
+
+test('on a phone the chosen category is scrolled into view', async ({ page }) => {
+  await addAll(page, 'categoriesChips', [27205, 8885].map(movieId))
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect((await page.request.patch('/api/me', { data: { locale: 'en' } })).status()).toBe(200)
+
+    // Opened by a link with the last category.
+    await page.goto('/movies?category=documentary')
+    await expect(categoryFilter(page).getByRole('button', { name: /^Documentary/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => chipInView(page, /^Documentary/)).toBe(true)
+    expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(0)
+
+    // Choosing the first one brings the bar back; Back shows the last one again.
+    await categoryFilter(page).getByRole('button', { name: /^All/ }).click()
+    await expect.poll(() => chipInView(page, /^All/)).toBe(true)
+    await page.goBack()
+    await expect.poll(() => chipInView(page, /^Documentary/)).toBe(true)
+
+    // Russian labels are longer.
+    expect((await page.request.patch('/api/me', { data: { locale: 'ru' } })).status()).toBe(200)
+    await page.goto('/movies?category=documentary')
+    await expect(categoryFilter(page).getByRole('button', { name: /^Документальное|^Документальные/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => chipInView(page, /^Документальн/)).toBe(true)
+  }
+})
