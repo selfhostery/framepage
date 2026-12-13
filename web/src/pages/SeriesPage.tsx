@@ -4,7 +4,8 @@ import { isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useSeries, type Series } from '../api/series'
 import { MovieHeroFrame } from '../components/MovieHero'
-import { SeasonsRow, SeriesCastRow, SeriesFacts, SeriesHero } from '../components/SeriesBits'
+import { SeasonsRow, SeriesFacts, SeriesHero } from '../components/SeriesBits'
+import { SeriesCredits } from '../components/TitleCredits'
 import { hasLibraryType, useAccount } from '../api/auth'
 import { TypeOffMine } from '../components/TypeOffAdd'
 import { ProgressBar, SeriesBar, SeriesMine } from '../components/SeriesMine'
@@ -56,7 +57,7 @@ function SeriesLayout({ series: s }: { series: Series }) {
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">
       <Overview series={s} />
       <SeasonsRow series={s} />
-      <SeriesCastRow series={s} />
+      <SeriesCredits key={s.id} series={s} />
     </div>
   )
   return (

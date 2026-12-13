@@ -150,6 +150,8 @@ export const ACCOUNT_KEYS = [
   'creditsEmpty',
   'creditsJobs',
   'creditsGone',
+  'creditsSeries',
+  'creditsSeriesList',
   // people.spec.ts: a person's page. Statuses are in the account's own library, so each test has its own.
   'personFromCast',
   'personFromMakers',

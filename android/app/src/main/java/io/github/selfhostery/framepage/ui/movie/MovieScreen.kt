@@ -37,8 +37,7 @@ import io.github.selfhostery.framepage.ui.common.languageName
 import io.github.selfhostery.framepage.ui.common.longDate
 import io.github.selfhostery.framepage.ui.library.MOVIE_STATUSES
 import io.github.selfhostery.framepage.ui.title.AddedOn
-import io.github.selfhostery.framepage.ui.title.CastMember
-import io.github.selfhostery.framepage.ui.title.CastRow
+import io.github.selfhostery.framepage.ui.people.MovieCreditsBlock
 import io.github.selfhostery.framepage.ui.title.DataFromTmdb
 import io.github.selfhostery.framepage.ui.title.FactsBlock
 import io.github.selfhostery.framepage.ui.title.Hero
@@ -53,7 +52,6 @@ import io.github.selfhostery.framepage.ui.title.PlexProgress
 import io.github.selfhostery.framepage.ui.title.PlexRatingChip
 import io.github.selfhostery.framepage.ui.title.RatingBlock
 import io.github.selfhostery.framepage.ui.title.RatingsBlock
-import io.github.selfhostery.framepage.ui.title.SectionTitle
 import io.github.selfhostery.framepage.ui.title.StatusButton
 import io.github.selfhostery.framepage.ui.title.SuggestionBox
 import io.github.selfhostery.framepage.ui.title.TitleLoading
@@ -64,7 +62,7 @@ import java.util.Locale
 /**
  * The movie page: the hero, Mine (Plex's suggestions, where it is on the
  * user's servers, the status, the rating, Plex's rating, progress and
- * history), then the ratings, the overview, the cast and the facts.
+ * history), then the ratings, the overview, Cast & crew (a person opens their page) and the facts.
  * [importing]: opened from TMDB's results, so the first open may wait for
  * the import, and the page says so.
  */
@@ -108,10 +106,7 @@ private fun MovieContent(m: Movie, state: MovieState, vm: MovieViewModel, locale
         if (libraryHoldsType("movie")) MineCard(m, state, vm, locale) else AddWithType(m.id, "movie", m.title, m.entry)
         RatingsBlock(m.voteAverage, m.voteCount, m.ratings, locale)
         Overview(m.overview)
-        if (m.cast.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.cast))
-            CastRow(m.cast.map { CastMember(it.person.id, it.person.name, it.person.profilePath, listOfNotNull(it.character?.takeIf { c -> c.isNotBlank() })) })
-        }
+        MovieCreditsBlock(m)
         FactsBlock(
             buildList {
                 m.releaseDate?.let { add(stringResource(R.string.release_date) to longDate(it, locale)) }

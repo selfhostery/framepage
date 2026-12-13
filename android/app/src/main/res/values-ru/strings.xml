@@ -211,7 +211,6 @@
     <string name="ratings_audience">зрители</string>
     <string name="ratings_users">пользователи</string>
     <string name="overview">Описание</string>
-    <string name="cast">Актёры</string>
     <string name="facts">Факты</string>
     <string name="release_date">Дата выхода</string>
     <string name="countries">Страны</string>
@@ -776,4 +775,88 @@
     <string name="mdblist_key_rejected">MDBList не принял этот ключ. Проверьте, что скопировали его целиком.</string>
     <string name="mdblist_key_unavailable">MDBList сейчас не отвечает. Ключ не сохранён: попробуйте через минуту.</string>
     <string name="mdblist_key_rate_limited">MDBList просит снизить частоту запросов. Попробуйте через минуту.</string>
+
+    <!-- Актёры и съёмочная группа, люди (тексты сайта) -->
+    <string name="credits_section">Актёры и съёмочная группа</string>
+    <plurals name="credits_total">
+        <item quantity="one">%d в титрах</item>
+        <item quantity="few">%d в титрах</item>
+        <item quantity="many">%d в титрах</item>
+        <item quantity="other">%d в титрах</item>
+    </plurals>
+    <string name="credits_tab_main">Главное</string>
+    <string name="credits_tab_cast">Актёры</string>
+    <string name="credits_tab_crew">Съёмочная группа</string>
+    <string name="credits_key">Ключевые</string>
+    <string name="credits_more_all">Все %d →</string>
+    <plurals name="credits_more_actors_all">
+        <item quantity="one">Все %d актёр →</item>
+        <item quantity="few">Все %d актёра →</item>
+        <item quantity="many">Все %d актёров →</item>
+        <item quantity="other">Все %d актёра →</item>
+    </plurals>
+    <string name="credits_more_crew_all">Вся группа: %d →</string>
+    <string name="credits_all_link">Все актёры и съёмочная группа →</string>
+    <string name="credits_full_link">Полный список актёров и съёмочной группы →</string>
+    <string name="credits_title">Актёры и съёмочная группа</string>
+    <string name="credits_cast">В ролях</string>
+    <string name="credits_crew">Съёмочная группа</string>
+    <string name="credits_loading">Загружаем актёров и съёмочную группу…</string>
+    <string name="credits_empty">Списка актёров и съёмочной группы для этого фильма пока нет.</string>
+    <string name="credits_empty_series">Списка актёров и съёмочной группы для этого сериала пока нет.</string>
+    <string name="credits_no_cast">Актёры не указаны.</string>
+    <string name="credits_no_crew">Съёмочная группа не указана.</string>
+    <string name="person_loading">Загружаем человека…</string>
+    <string name="person_born">Родился</string>
+    <string name="person_died">Умер</string>
+    <string name="person_birthplace">Место рождения</string>
+    <string name="person_in_library">В вашей библиотеке</string>
+    <plurals name="person_library">
+        <item quantity="one">%1$d фильм · просмотрено: %2$d</item>
+        <item quantity="few">%1$d фильма · просмотрено: %2$d</item>
+        <item quantity="many">%1$d фильмов · просмотрено: %2$d</item>
+        <item quantity="other">%1$d фильма · просмотрено: %2$d</item>
+    </plurals>
+    <plurals name="person_age">
+        <item quantity="one">%d год</item>
+        <item quantity="few">%d года</item>
+        <item quantity="many">%d лет</item>
+        <item quantity="other">%d года</item>
+    </plurals>
+    <plurals name="person_aged_at">
+        <item quantity="one">в %d год</item>
+        <item quantity="few">в %d года</item>
+        <item quantity="many">в %d лет</item>
+        <item quantity="other">в %d года</item>
+    </plurals>
+    <string name="person_show_all">Показать полностью</string>
+    <string name="person_show_less">Свернуть</string>
+    <string name="person_link_tmdb">TMDB ↗</string>
+    <string name="person_link_imdb">IMDb ↗</string>
+    <string name="person_no_movies">Фильмов у этого человека нет.</string>
+    <string name="person_no_year">—</string>
+    <string name="error_person_not_found">Такого человека нет.</string>
+    <string name="error_tmdb_unavailable_people">Не удалось загрузить человека. Попробуйте через минуту; если не поможет — сообщите администратору сервера.</string>
+    <string name="error_people_not_set_up">Люди не загружаются: сервер для этого ещё не настроен. Сообщите администратору сервера.</string>
+    <string name="job_actor">Актёр</string>
+    <string name="job_director">Режиссёр</string>
+    <string name="job_screenplay">Сценарий</string>
+    <string name="job_writer">Сценарий</string>
+    <string name="job_story">Сюжет</string>
+    <string name="job_novel">Роман</string>
+    <string name="job_producer">Продюсер</string>
+    <string name="job_executive_producer">Исполнительный продюсер</string>
+    <string name="job_composer">Композитор</string>
+    <string name="job_cinematographer">Оператор</string>
+    <string name="job_editor">Монтажёр</string>
+    <string name="job_casting">Кастинг</string>
+    <string name="job_production_design">Художник-постановщик</string>
+    <string name="job_costume_design">Художник по костюмам</string>
+    <string name="job_sound_designer">Звукорежиссёр</string>
+    <string name="job_vfx_supervisor">Супервайзер визуальных эффектов</string>
+    <string name="job_co_producer">Сопродюсер</string>
+    <string name="job_associate_producer">Ассоциированный продюсер</string>
+    <string name="job_art_direction">Арт-директор</string>
+    <string name="job_set_decoration">Декоратор</string>
+    <string name="job_makeup_artist">Гримёр</string>
 </resources>

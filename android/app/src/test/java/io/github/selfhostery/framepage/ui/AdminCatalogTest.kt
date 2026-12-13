@@ -139,8 +139,9 @@ class AdminCatalogTest : AppTestBase() {
     }
 
     @Test
-    fun peopleOpenTheirPageOnTheWebsite() {
+    fun peopleOpenTheirPageInTheApp() {
         fake.people += listOf(FakePerson("p1", "Example Actor", pageLoaded = true, movies = 2), FakePerson("p2", "Example Director", knownFor = "Directing"))
+        fake.tmdbPersonPages["p2"] = FakeFramepage.FakePersonPage("p2", "Example Director", knownFor = "Directing", placeOfBirth = "Example City")
         launchSignedIn(admin())
         openSection("People", "Catalog · People")
         waitForText("2 people · pages loaded for 1")
@@ -152,7 +153,10 @@ class AdminCatalogTest : AppTestBase() {
         waitFor("the search", 5_000) { fake.lastRequest("/api/admin/people")?.url?.queryParameter("q") == "direct" }
         waitUntilGone("Example Actor")
         row("Example Director").performClick()
-        assertEquals("${fake.url}people/p2", app.browser.opened.last())
+        // Only from credits so far: its page is imported on this first open.
+        waitForText("Example City")
+        assertEquals(200, fake.statuses[fake.requests.indexOfLast { it.url.encodedPath == "/api/people/p2" }])
+        assertTrue(app.browser.opened.isEmpty())
     }
 
     @Test

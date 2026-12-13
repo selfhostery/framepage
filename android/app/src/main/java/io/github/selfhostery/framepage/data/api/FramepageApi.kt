@@ -67,6 +67,10 @@ interface FramepageApi {
     @GET("api/series/{id}")
     suspend fun series(@Path("id") id: String, @Query("lang") lang: String): Series
 
+    /** Never imports: the series' own request does. */
+    @GET("api/series/{id}/credits")
+    suspend fun seriesCredits(@Path("id") id: String, @Query("lang") lang: String): SeriesCredits
+
     @GET("api/series/{id}/seasons/{number}")
     suspend fun season(@Path("id") id: String, @Path("number") number: Int, @Query("lang") lang: String): Season
 
@@ -107,6 +111,14 @@ interface FramepageApi {
 
     @POST("api/series/{id}/watched-up-to")
     suspend fun markWatchedUpTo(@Path("id") id: String, @Body body: WatchedUpTo, @Query("lang") lang: String): WatchResult
+
+    /** Never imports: the movie's own request does. */
+    @GET("api/movies/{id}/credits")
+    suspend fun movieCredits(@Path("id") id: String, @Query("lang") lang: String): Credits
+
+    /** The first open of a person the catalog has no details of waits for their import from TMDB. */
+    @GET("api/people/{id}")
+    suspend fun person(@Path("id") id: String, @Query("lang") lang: String): PersonPage
 
     @GET("api/search")
     suspend fun search(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): CatalogSearch

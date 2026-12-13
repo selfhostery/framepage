@@ -167,6 +167,33 @@ class FakeFramepage : Dispatcher() {
     /** The people of the catalog (the administrator's list), the newest last. */
     val people = CopyOnWriteArrayList<FakePerson>()
 
+    /** A movie of a person's filmography: [job] is the group (`Actor` or a crew job). */
+    data class FakeCredit(val movieId: String, val title: String, val year: Int?, val job: String = "Actor", val character: String? = null, val jobs: List<String> = emptyList())
+
+    /** A person's page; the filmography's groups come in the order of their first credit. */
+    data class FakePersonPage(
+        val id: String,
+        val name: String,
+        val credits: List<FakeCredit> = emptyList(),
+        val knownFor: String? = "Acting",
+        val originalName: String? = null,
+        val birthday: String? = null,
+        val deathday: String? = null,
+        val placeOfBirth: String? = null,
+        val biography: String? = null,
+        val imdbId: String? = null,
+    )
+
+    /** The people whose details the catalog has, and those only TMDB has yet (imported on the first open). */
+    val personPages = java.util.concurrent.ConcurrentHashMap<String, FakePersonPage>()
+    val tmdbPersonPages = java.util.concurrent.ConcurrentHashMap<String, FakePersonPage>()
+
+    /** The whole cast and crew (`Credits`) of a movie or a series by its id; none when missing. */
+    val credits = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
+
+    /** The full cast and crew fail with this status (and `internal`) while set. */
+    @Volatile var creditsFailWith: Int? = null
+
     /** The categories set by hand, and the automatic ones other than live action, by title id. */
     val titleCategories = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     val autoCategories = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
@@ -266,6 +293,11 @@ class FakeFramepage : Dispatcher() {
             path == "/api/library" -> withAccount(request) { list(it, request) }
             path == "/api/search" -> withAccount(request) { searchCatalog(it, request) }
             path == "/api/search/tmdb" -> withAccount(request) { searchTmdb(it, request) }
+            path.startsWith("/api/movies/") && path.endsWith("/credits") ->
+                withAccount(request) { fullCredits(path.removePrefix("/api/movies/").removeSuffix("/credits"), "movie") }
+            path.startsWith("/api/series/") && path.endsWith("/credits") ->
+                withAccount(request) { fullCredits(path.removePrefix("/api/series/").removeSuffix("/credits"), "series") }
+            path.startsWith("/api/people/") -> withAccount(request) { person(path.removePrefix("/api/people/")) }
             path.startsWith("/api/movies/") -> withAccount(request) { movie(path.removePrefix("/api/movies/")) }
             path.startsWith("/api/series/") -> withAccount(request) { seriesRoute(path.removePrefix("/api/series/").split("/"), request) }
             path == "/api/me/media/suggestions/apply" && request.method == "POST" -> withAccount(request) { a ->
@@ -282,6 +314,61 @@ class FakeFramepage : Dispatcher() {
             }
             else -> error(404, "not_found")
         }
+    }
+
+    /** The whole cast and crew of a title of the catalog (never imported here): [credits], or none. */
+    private fun fullCredits(id: String, type: String): MockResponse {
+        val known = catalog.any { it.id == id && it.type == type } || movies.any { it.id == id && it.type == type }
+        if (!known) return error(404, if (type == "series") "series_not_found" else "movie_not_found")
+        if (creditsFailWith != null) return error(creditsFailWith!!, "internal")
+        return json(200, credits[id] ?: buildJsonObject { put("cast", JsonArray(emptyList())); put("departments", JsonArray(emptyList())) })
+    }
+
+    /** A person's page; one only TMDB has the details of is imported first (it waits [importMillis], fails while [tmdbDown]). */
+    private fun person(id: String): MockResponse {
+        val p = personPages[id] ?: tmdbPersonPages[id]?.let { p ->
+            if (tmdbDown) return error(502, "tmdb_unavailable")
+            if (importMillis > 0) Thread.sleep(importMillis)
+            tmdbPersonPages.remove(id)
+            personPages[id] = p
+            p
+        } ?: return error(404, "person_not_found")
+        val groups = p.credits.groupBy { it.job }
+        val inLibrary = p.credits.map { it.movieId }.distinct().mapNotNull { entryOf(it) }
+        return json(200, buildJsonObject {
+            put("id", p.id)
+            put("name", p.name)
+            put("originalName", p.originalName)
+            put("knownFor", p.knownFor)
+            put("profilePath", JsonNull)
+            put("birthday", p.birthday)
+            put("deathday", p.deathday)
+            put("placeOfBirth", p.placeOfBirth)
+            put("biography", p.biography)
+            put("tmdbId", 525)
+            put("imdbId", p.imdbId)
+            put("inLibrary", buildJsonObject { put("total", inLibrary.size); put("completed", inLibrary.count { it.status == "completed" }) })
+            put("filmography", JsonArray(groups.map { (job, items) ->
+                buildJsonObject {
+                    put("job", job)
+                    put("department", if (job == "Actor") "Acting" else "Directing")
+                    put("items", JsonArray(items.map { c ->
+                        buildJsonObject {
+                            put("movie", buildJsonObject {
+                                put("id", c.movieId)
+                                put("title", c.title)
+                                put("originalTitle", c.title)
+                                put("year", c.year)
+                                put("posterPath", "")
+                                put("entry", entryOf(c.movieId)?.let(::entryJson) ?: JsonNull)
+                            })
+                            put("character", if (job == "Actor") c.character else null)
+                            put("jobs", JsonArray(if (job == "Actor") emptyList() else c.jobs.ifEmpty { listOf(job) }.map { JsonPrimitive(it) }))
+                        }
+                    }))
+                }
+            }))
+        })
     }
 
     /** The administrator's endpoints: the accounts and the catalog's totals. */
@@ -1163,6 +1250,8 @@ class FakeFramepage : Dispatcher() {
               },
               "cast": [{ "person": { "id": "p1", "name": "Example Actor", "profilePath": null }, "character": "Example Character" }],
               "makers": [{ "person": { "id": "p2", "name": "Example Director", "profilePath": null }, "jobs": ["Director"] }],
+              "castCount": 1,
+              "crewCount": 1,
               "release": { "country": "US", "date": "2016-11-11", "certification": "PG-13" },
               "originalLanguage": "en",
               "companies": ["Example Pictures"],

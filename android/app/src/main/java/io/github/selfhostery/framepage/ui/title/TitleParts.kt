@@ -578,38 +578,6 @@ fun RatingsBlock(voteAverage: Double?, voteCount: Long?, ratings: Ratings?, loca
     }
 }
 
-/** One person of the cast: the name and what is said under it (the character, the episodes). */
-data class CastMember(val id: String, val name: String, val profilePath: String?, val lines: List<String>)
-
-/** The first actors; people have no pages in the app. */
-@Composable
-fun CastRow(cast: List<CastMember>) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(cast, key = { it.id + it.lines.joinToString() }) { c ->
-            Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val photo = imageUrl(c.profilePath, "w185")
-                val circle = Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                if (photo != null) {
-                    ServerImage(photo, circle)
-                } else {
-                    Box(circle, contentAlignment = Alignment.Center) {
-                        Text(
-                            c.name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(c.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                for (line in c.lines) {
-                    Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
 /** Label above value, one per row. */
 @Composable
 fun FactsBlock(rows: List<Pair<String, String>>) {

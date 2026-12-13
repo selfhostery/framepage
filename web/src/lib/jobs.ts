@@ -73,3 +73,8 @@ export function jobsText(t: TFunction, jobs: string[]): string {
   if (parts.length > 0) parts[0] = upperFirst(parts[0] ?? '')
   return parts.join(', ')
 }
+
+/** An actor's line under their name: the character, and for a series how many episodes they are in ("Mark Scout · 19 episodes"). */
+export function castLine(t: TFunction, c: { character: string | null; episodes?: number | null }): string | null {
+  return [c.character, c.episodes ? t('series.episodesCount', { count: c.episodes }) : null].filter(Boolean).join(' · ') || null
+}

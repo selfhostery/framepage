@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,6 +68,7 @@ import io.github.selfhostery.framepage.data.api.AdminPerson
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.CatalogItem
 import io.github.selfhostery.framepage.ui.LocalAppContainer
+import io.github.selfhostery.framepage.ui.people.departmentName
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.PosterImage
 import io.github.selfhostery.framepage.ui.common.ServerImage
@@ -88,15 +90,14 @@ import java.util.Locale
  * The administrator's catalog (DESIGN.md, Navigation → Administration), as the
  * website's /catalog, /catalog/people and /catalog/series: how the catalog
  * fills up, the TMDB refresh, then the section's list. A movie or a series
- * opens its page in the app; a person (the app has no people's pages) the
- * website's page.
+ * opens its page in the app, and so does a person.
  */
 @Composable
 fun CatalogScreen(
     vm: CatalogViewModel,
     onOpenTitle: (CatalogItem) -> Unit,
-    /** A person's page of the website ("people/…"), in the browser. */
-    onWebsite: (String) -> Unit,
+    /** A person's page in the app. */
+    onOpenPerson: (AdminPerson) -> Unit,
     /** The app's Server settings, for the TMDB key. */
     onServer: () -> Unit,
 ) {
@@ -142,7 +143,7 @@ fun CatalogScreen(
                     onRetry = vm::retry,
                     onMore = vm::loadMore,
                     key = { it.id },
-                ) { p -> PersonRow(p, locale) { onWebsite("people/${p.id}") } }
+                ) { p -> PersonRow(p, locale) { onOpenPerson(p) } }
                 item {
                     Text(
                         stringResource(R.string.catalog_people_note),
@@ -518,7 +519,7 @@ private fun PersonRow(p: AdminPerson, locale: Locale, onOpen: () -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(p.originalName, p.knownFor?.let { departmentName(it) })
+            val sub = listOfNotNull(p.originalName, p.knownFor?.let { departmentName(LocalResources.current, it) })
             if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(pluralStringResource(R.plurals.catalog_person_movies, p.movies, p.movies), style = MaterialTheme.typography.bodySmall, color = muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -536,22 +537,4 @@ private fun PersonRow(p: AdminPerson, locale: Locale, onOpen: () -> Unit) {
             }
         }
     }
-}
-
-/** TMDB's department in the app's language; one the app doesn't know as TMDB names it. */
-@Composable
-private fun departmentName(department: String): String = when (department) {
-    "Acting" -> stringResource(R.string.department_acting)
-    "Directing" -> stringResource(R.string.department_directing)
-    "Writing" -> stringResource(R.string.department_writing)
-    "Production" -> stringResource(R.string.department_production)
-    "Sound" -> stringResource(R.string.department_sound)
-    "Camera" -> stringResource(R.string.department_camera)
-    "Editing" -> stringResource(R.string.department_editing)
-    "Art" -> stringResource(R.string.department_art)
-    "Costume & Make-Up" -> stringResource(R.string.department_costume)
-    "Visual Effects" -> stringResource(R.string.department_vfx)
-    "Lighting" -> stringResource(R.string.department_lighting)
-    "Crew" -> stringResource(R.string.department_crew)
-    else -> department
 }

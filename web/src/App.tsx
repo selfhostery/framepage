@@ -70,13 +70,14 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="movies" element={account && !hasLibraryType(account, 'movie') ? <TypeOffPage type="movie" /> : <MyMoviesPage />} />
         <Route path="movies/:id" element={<MoviePage />} />
-        <Route path="movies/:id/credits" element={<CreditsPage />} />
+        <Route path="movies/:id/credits" element={<CreditsPage kind="movie" />} />
         <Route path="movies/:id/videos" element={<VideosPage />} />
         <Route path="people/:id" element={<PersonPage />} />
         <Route path="franchises/:id" element={<FranchisePage />} />
         <Route path="series" element={account && !hasLibraryType(account, 'series') ? <TypeOffPage type="series" /> : <SeriesListPage />} />
         <Route path="series/:id" element={<SeriesPage />} />
         <Route path="series/:id/seasons/:number" element={<SeasonPage />} />
+        <Route path="series/:id/credits" element={<CreditsPage kind="series" />} />
         {account && (
           <Route path="settings" element={<SettingsPage />}>
             {/* The layout itself decides: Profile on a wide screen, the list of sections on a phone. */}

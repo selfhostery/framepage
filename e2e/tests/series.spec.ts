@@ -23,7 +23,7 @@ test('the series page: hero, seasons, cast, and ticking up next adds it as Watch
   const seasons = page.getByRole('region', { name: 'Seasons' })
   // The regular seasons first, Specials last.
   await expect(seasons.getByRole('link')).toHaveText([/^Season 1/, /^Season 2/, /^Specials/])
-  await expect(page.getByRole('region', { name: 'Cast' }).getByRole('link', { name: /Britt Lower/ })).toContainText('Helly R. / Helena Eagan · 19 episodes')
+  await expect(page.getByRole('region', { name: 'Cast & crew' }).getByRole('link', { name: /Britt Lower/ })).toContainText('Helly R. / Helena Eagan · 19 episodes')
   const facts = page.getByRole('complementary', { name: 'About the series' })
   await expect(facts).toContainText('Returning')
   await expect(facts).toContainText('Dan Erickson')
