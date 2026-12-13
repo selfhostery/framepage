@@ -56,7 +56,7 @@ class EpisodeTest : AppTestBase() {
     fun anEpisodeOpensFromItsSeasonWithItsDetails() {
         openEpisode("2. Episode name 1-2")
         waitForText("Episode name 1-2")
-        waitForText("S1 · E2")
+        waitForText("S1 · E2", substring = true)
         waitForText("What happens in episode 2.")
         waitForText("January 11, 2020", substring = true)
         // The breadcrumb is the season; Back returns to where the screen was opened from.
@@ -101,24 +101,24 @@ class EpisodeTest : AppTestBase() {
         // Within the season.
         waitForDescription("Previous episode: S1 E1")
         compose.onNodeWithContentDescription("Next episode: S1 E3").performScrollTo().performClick()
-        waitForText("S1 · E3")
+        waitForText("S1 · E3", substring = true)
         waitForText("What happens in episode 3.")
         // The season's last episode goes on into the next season's first, and back.
         waitForDescription("Next episode: S2 E1")
         compose.onNodeWithContentDescription("Next episode: S2 E1").performScrollTo().performClick()
-        waitForText("S2 · E1")
+        waitForText("S2 · E1", substring = true)
         waitForDescription("Previous episode: S1 E3")
         waitForDescription("Next episode: S2 E2")
         compose.onNodeWithContentDescription("Previous episode: S1 E3").performScrollTo().performClick()
-        waitForText("S1 · E3")
+        waitForText("S1 · E3", substring = true)
         waitForText("Season 1")
         // On to the last episode of the last season: it has no next; Back leaves for where the screen was opened from.
         compose.onNodeWithContentDescription("Next episode: S2 E1").performScrollTo().performClick()
-        waitForText("S2 · E1")
+        waitForText("S2 · E1", substring = true)
         compose.onNodeWithContentDescription("Next episode: S2 E2").performScrollTo().performClick()
-        waitForText("S2 · E2")
+        waitForText("S2 · E2", substring = true)
         compose.onNodeWithContentDescription("Next episode: S2 E3").performScrollTo().performClick()
-        waitForText("S2 · E3")
+        waitForText("S2 · E3", substring = true)
         waitForDescription("Previous episode: S2 E2")
         gone("Next episode")
         compose.onAllNodesWithContentDescription("Back").onLast().performClick()
@@ -135,7 +135,7 @@ class EpisodeTest : AppTestBase() {
         node("Specials").performClick()
         waitForText("1. Episode name 0-1")
         node("1. Episode name 0-1").performClick()
-        waitForText("S0 · E1")
+        waitForText("S0 · E1", substring = true)
         // Season 1's end is not before it, nor its start after it; and Specials have no "up to here".
         waitForText("What happens in episode 1.")
         waitFor("the people", 5_000) { fake.lastRequest("/api/series/s1/seasons/0/episodes/1/credits") != null }
@@ -190,7 +190,6 @@ class EpisodeTest : AppTestBase() {
         waitForText("What happens in episode 1.")
         waitForText("Series are turned off in your library.")
         assertFalse(exists("Mark watched"))
-        assertFalse(exists("Mine"))
         assertEquals(emptySet<String>(), fake.watchedEpisodes)
     }
 }

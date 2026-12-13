@@ -98,7 +98,7 @@ fun EpisodeCreditsBlock(seriesId: String, season: Int, episode: Int, c: EpisodeC
     TitleCreditsBlock(
         seriesId, series = true, season = season, episode = episode, label = label,
         cast = cast, makers = c.makers, castCount = cast.size, crewCount = c.departments.flatMap { d -> d.people.map { it.person.id } }.toSet().size,
-        lead = "Director",
+        lead = "Director", loaded = FullCredits(cast, c.departments),
     )
 }
 
@@ -123,6 +123,8 @@ private fun TitleCreditsBlock(
     lead: String,
     season: Int? = null,
     episode: Int? = null,
+    /** The full lists when the screen already has them (an episode's): nothing more is asked for. */
+    loaded: FullCredits? = null,
 ) {
     val container = LocalAppContainer.current
     val shell = LocalShell.current
@@ -149,7 +151,7 @@ private fun TitleCreditsBlock(
         if (castCount > 0) add(CreditsTab.CAST to "${stringResource(R.string.credits_tab_cast)} $castCount")
         if (crewCount > 0) add(CreditsTab.CREW to "${stringResource(R.string.credits_tab_crew)} $crewCount")
     }
-    val full = state.credits
+    val full = loaded ?: state.credits
     val departments = full?.departments.orEmpty()
     // Nothing key (a season has little more than its composer): the Key chip is left out and the first department shows.
     val noKey = makers.isEmpty()
@@ -166,7 +168,7 @@ private fun TitleCreditsBlock(
                     selected = tab == key,
                     onClick = {
                         tab = key
-                        if (key != CreditsTab.MAIN) vm.open()
+                        if (key != CreditsTab.MAIN && loaded == null) vm.open()
                     },
                     text = { Text(name) },
                 )
@@ -187,7 +189,7 @@ private fun TitleCreditsBlock(
                 }
             }
         }
-        if (tab != CreditsTab.MAIN && state.failure != null) {
+        if (tab != CreditsTab.MAIN && loaded == null && state.failure != null) {
             val server = LocalAppContainer.current.session.state.collectAsStateWithLifecycle().value.server?.let(ServerAddress::display).orEmpty()
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(failureText(res, state.failure!!, server), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))

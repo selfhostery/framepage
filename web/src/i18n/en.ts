@@ -675,6 +675,7 @@ export const en = {
   'series.minutes': '{{n}} min',
   'series.moreFor': 'More for {{code}}',
   'series.episodeDetails': 'Episode details',
+  'episode.peopleLoading': 'Loading the people…',
   'episode.directedBy': 'Directed by',
   'episode.writtenBy': 'Written by',
   'episode.storyBy': 'Story by',

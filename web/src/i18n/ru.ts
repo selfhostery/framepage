@@ -925,6 +925,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'series.minutes': '{{n}} мин',
   'series.moreFor': 'Ещё для {{code}}',
   'series.episodeDetails': 'О серии',
+  'episode.peopleLoading': 'Загружаем людей…',
   'episode.directedBy': 'Режиссёр',
   'episode.writtenBy': 'Сценарий',
   'episode.storyBy': 'Автор истории',

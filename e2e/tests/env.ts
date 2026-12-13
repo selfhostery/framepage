@@ -289,6 +289,7 @@ export const ACCOUNT_KEYS = [
   'episodeUnknown',
   'episodeTypeOff',
   'episodePhone',
+  'episodePeopleFail',
   'personSeries',
 ] as const
 

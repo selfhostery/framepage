@@ -17,6 +17,7 @@ import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.platform.AppLanguage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +67,9 @@ class EpisodeViewModel(
     private val _state = MutableStateFlow(EpisodeState(season, episode))
     val state: StateFlow<EpisodeState> = _state.asStateFlow()
     private var job: Job? = null
+
+    /** The people and the neighbours of an episode reached by [go] within the loaded season. */
+    private var aroundJob: Job? = null
     private var loadedLanguage: String? = null
     private var seriesLanguage: String? = null
 
@@ -100,8 +104,9 @@ class EpisodeViewModel(
         val server = api.api()
         if (season == s.seasonNumber && loaded != null && loaded.number == season && server != null) {
             _state.update { it.copy(episodeNumber = episode, credits = null, previous = null, next = null) }
-            job?.cancel()
-            job = viewModelScope.launch { around(server, language.current(), loaded, s.series, episode, quiet = false) }
+            // A reload of the season still on its way (after a mark) is kept: it brings this episode's people too.
+            aroundJob?.cancel()
+            aroundJob = viewModelScope.launch { around(server, language.current(), loaded, s.series, episode, quiet = false) }
         } else {
             _state.update { it.copy(seasonNumber = season, episodeNumber = episode, season = null, credits = null, previous = null, next = null, failure = null) }
             load()
@@ -127,7 +132,8 @@ class EpisodeViewModel(
             when (seasonResult) {
                 is ApiResult.Ok -> {
                     _state.update { it.copy(series = series, season = seasonResult.value, failure = null) }
-                    around(server, lang, seasonResult.value, series, episode, quiet)
+                    // The episode shown now: [go] may have moved within the season meanwhile.
+                    around(server, lang, seasonResult.value, series, _state.value.episodeNumber, quiet)
                 }
                 is ApiResult.Err -> _state.update { s ->
                     val next = s.copy(series = series)
@@ -140,20 +146,25 @@ class EpisodeViewModel(
     /** The people of the episode and its neighbours, once its season is known. */
     private suspend fun around(server: FramepageApi, lang: String, season: Season, series: Series?, episode: Int, quiet: Boolean) {
         if (season.episodes.none { it.number == episode }) return
-        val credits = (apiCall(network) { server.episodeCredits(seriesId, season.number, episode, lang) } as? ApiResult.Ok)?.value
-        val (previous, next) = neighbours(server, lang, season, series, episode)
-        _state.update { s ->
-            if (s.seasonNumber != season.number || s.episodeNumber != episode) s
-            else s.copy(credits = credits ?: if (quiet) s.credits else null, previous = previous, next = next)
+        fun shown(s: EpisodeState) = s.seasonNumber == season.number && s.episodeNumber == episode
+        // The neighbours inside the season at once; the people and a neighbouring season's episode as they come.
+        val list = season.episodes
+        val at = list.indexOfFirst { it.number == episode }
+        val inside = list.getOrNull(at - 1)?.let { Neighbour(season.number, it.number, it.name) } to list.getOrNull(at + 1)?.let { Neighbour(season.number, it.number, it.name) }
+        _state.update { s -> if (shown(s)) s.copy(previous = inside.first ?: s.previous, next = inside.second ?: s.next) else s }
+        coroutineScope {
+            launch {
+                val (previous, next) = neighbours(server, lang, season, series, inside)
+                _state.update { s -> if (shown(s)) s.copy(previous = previous, next = next) else s }
+            }
+            val credits = (apiCall(network) { server.episodeCredits(seriesId, season.number, episode, lang) } as? ApiResult.Ok)?.value
+            _state.update { s -> if (shown(s)) s.copy(credits = credits ?: if (quiet) s.credits else null) else s }
         }
     }
 
-    private suspend fun neighbours(server: FramepageApi, lang: String, season: Season, series: Series?, episode: Int): Pair<Neighbour?, Neighbour?> {
-        val list = season.episodes
-        val at = list.indexOfFirst { it.number == episode }
+    private suspend fun neighbours(server: FramepageApi, lang: String, season: Season, series: Series?, inside: Pair<Neighbour?, Neighbour?>): Pair<Neighbour?, Neighbour?> {
         fun of(n: Int, e: Episode) = Neighbour(n, e.number, e.name)
-        var previous = list.getOrNull(at - 1)?.let { of(season.number, it) }
-        var next = list.getOrNull(at + 1)?.let { of(season.number, it) }
+        var (previous, next) = inside
         // Specials have neighbours only among themselves.
         if (season.number < 1 || series == null) return previous to next
         val regular = series.seasons.filter { it.number >= 1 && it.episodeCount > 0 }

@@ -93,7 +93,22 @@ function EpisodeView({ series: s, season, episode: e }: { series: Series; season
         <EpisodeMine series={s} season={season} episode={e} />
         <div className="flex min-w-0 flex-col gap-8">
           {e.overview && <p className="max-w-prose">{e.overview}</p>}
-          {credits.data && <EpisodeCredits seriesId={s.id} season={season.number} episode={e.number} credits={credits.data} />}
+          {credits.data ? (
+            <EpisodeCredits seriesId={s.id} season={season.number} episode={e.number} credits={credits.data} />
+          ) : credits.isError ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span role="alert" className="text-status-drop">
+                {seriesErrorMessage(t, credits.error)}
+              </span>
+              <button type="button" onClick={() => void credits.refetch()} className="font-bold text-accent-text hover:underline">
+                {t('movie.retry')}
+              </button>
+            </div>
+          ) : (
+            <p role="status" className="text-sm text-muted">
+              {t('episode.peopleLoading')}
+            </p>
+          )}
         </div>
       </div>
 

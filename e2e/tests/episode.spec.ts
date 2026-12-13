@@ -107,6 +107,18 @@ test('the people of an episode: who made it, its guest stars and the season’s 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Michael Chernus')
 })
 
+test('people that fail to load say so, and Retry brings them', async ({ page }) => {
+  await start(page, 'episodePeopleFail')
+  let fail = true
+  await page.route('**/api/series/*/seasons/1/episodes/2/credits*', (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"x"}}' }) : route.fallback()))
+  await page.goto(episode(1, 2))
+  await expect(page.getByRole('heading', { level: 1, name: /Half Loop/ })).toBeVisible()
+  await expect(page.getByRole('alert')).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('region', { name: 'Cast & crew' })).toContainText('Michael Chernus')
+})
+
 test('an episode the series doesn’t have says so, as a season does', async ({ page }) => {
   await start(page, 'episodeUnknown')
   await page.goto(episode(1, 9))
