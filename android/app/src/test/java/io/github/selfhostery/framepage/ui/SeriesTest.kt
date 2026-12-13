@@ -64,6 +64,8 @@ class SeriesTest : AppTestBase() {
 
     @Test
     fun mySeriesNextEpisodeOpensItsPage() {
+        // Severance is one episode further, so Dark has the only link to S1 E1.
+        fake.watchedEpisodes += "s2/1/1"
         openMySeries()
         waitForDescription("S1 E1: Episode name 1-1")
         compose.onNodeWithContentDescription("S1 E1: Episode name 1-1").performClick()
@@ -131,7 +133,7 @@ class SeriesTest : AppTestBase() {
         waitFor("the rating", 5_000) { fake.movies.first { it.id == "s3" }.rating == 3.5 }
         waitForText("3.5/10")
 
-        waitForText("S1 E1 · Episode name 1-1")
+        waitForDescription("S1 E1: Episode name 1-1")
         node("Mark S1 E1 watched").performScrollTo().performClick()
         waitForText("S1 E1 watched")
         waitForText("Mark S1 E2 watched")
