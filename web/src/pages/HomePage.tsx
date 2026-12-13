@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
 import { Check, Search, Server } from 'lucide-react'
@@ -159,6 +159,7 @@ function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
   const next = useMarkNext(s.id, s.title, { onUndo: refocus, onAccept: () => (keep.current = true) })
   const n = s.progress.upNext
   const left = s.progress.aired - s.progress.watched
+  const leftId = useId()
 
   // The next episode came (or there is none): back to the card if the keyboard went with the old button.
   useEffect(() => {
@@ -188,8 +189,8 @@ function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
       </Link>
       {n ? (
         <>
-          <Link to={episodePath(s.id, n.season, n.episode)} aria-label={t('series.episodeLink', { code: code(n), name: n.name ?? t('series.episode', { n: n.episode }) })} className="group flex flex-col text-sm">
-            <span className="text-xs text-muted tabular-nums">
+          <Link to={episodePath(s.id, n.season, n.episode)} aria-label={t('series.episodeLink', { code: code(n), name: n.name ?? t('series.episode', { n: n.episode }) })} aria-describedby={leftId} className="group flex flex-col text-sm">
+            <span id={leftId} className="text-xs text-muted tabular-nums">
               {t('series.nextShort', { code: code(n) })} · {t('series.left', { count: left })}
             </span>
             <span className="line-clamp-2 group-hover:underline">{n.name ?? t('series.episode', { n: n.episode })}</span>

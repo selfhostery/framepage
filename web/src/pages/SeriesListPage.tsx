@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { Check } from 'lucide-react'
@@ -146,6 +146,7 @@ function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
   const n = s.progress.upNext
   const code = n ? t('series.code', { s: n.season, e: n.episode }) : ''
   const left = s.progress.aired - s.progress.watched
+  const leftId = useId()
   return (
     <div className="flex flex-col gap-2">
       <Link to={`/series/${s.id}`} className="group flex flex-col gap-2">
@@ -160,8 +161,8 @@ function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
       </span>
       {s.progress.aired > 0 &&
         (n ? (
-          <Link to={episodePath(s.id, n.season, n.episode)} aria-label={t('series.episodeLink', { code, name: n.name ?? t('series.episode', { n: n.episode }) })} className="group flex flex-col text-sm">
-            <span className="text-xs text-muted tabular-nums">{`${t('series.nextShort', { code })} · ${t('series.left', { count: left })}`}</span>
+          <Link to={episodePath(s.id, n.season, n.episode)} aria-label={t('series.episodeLink', { code, name: n.name ?? t('series.episode', { n: n.episode }) })} aria-describedby={leftId} className="group flex flex-col text-sm">
+            <span id={leftId} className="text-xs text-muted tabular-nums">{`${t('series.nextShort', { code })} · ${t('series.left', { count: left })}`}</span>
             <span className="line-clamp-2 group-hover:underline">{n.name ?? t('series.episode', { n: n.episode })}</span>
           </Link>
         ) : (
