@@ -92,8 +92,8 @@ class EpisodeTest : AppTestBase() {
         openEpisode("3. Episode name 1-3", series = "Severance, Watching")
         waitForText("Airs January 1, 2099", substring = true)
         assertEquals(1, compose.onAllNodesWithText("Airs", substring = true).fetchSemanticsNodes().size)
-        assertFalse(exists("Mine"))
         assertFalse(exists("Mark watched"))
+        assertFalse(exists("Watched up to here"))
     }
 
     @Test
@@ -122,6 +122,9 @@ class EpisodeTest : AppTestBase() {
         compose.onNodeWithContentDescription("Previous episode: S1 E3").performScrollTo().performClick()
         waitForText("S1 · E3", substring = true)
         waitForText("Season 1")
+        // The next season's first episode comes once that season is read.
+        waitForDescription("Next episode: S2 E1")
+        compose.waitForIdle()
         // On to the last episode of the last season: it has no next; Back leaves for where the screen was opened from.
         compose.onNodeWithContentDescription("Next episode: S2 E1").performScrollTo().performClick()
         waitForText("S2 · E1", substring = true)
