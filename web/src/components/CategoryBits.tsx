@@ -45,6 +45,7 @@ export function CategoryFilterControl({
     if (!group || typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(center)
     watch.observe(group)
+    watch.observe(el) // the bar itself gets narrower when the window does
     return () => watch.disconnect()
   }, [value, counts, i18n.language])
   return (

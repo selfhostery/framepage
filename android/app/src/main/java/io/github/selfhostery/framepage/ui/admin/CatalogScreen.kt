@@ -1,6 +1,5 @@
 package io.github.selfhostery.framepage.ui.admin
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +42,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -90,6 +91,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * The administrator's catalog (DESIGN.md, Navigation → Administration), as the
@@ -383,24 +385,38 @@ private fun Summary(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 }
 
-/** All · Live action · Animation · Anime · Documentary: one at a time; it scrolls sideways, to the chosen one when it opens and when one is chosen. */
-@OptIn(ExperimentalFoundationApi::class)
+/** All · Live action · Animation · Anime · Documentary: one at a time; it scrolls sideways, the chosen one to the middle (the row only, not the list; no animation). */
 @Composable
 private fun CategoryFilter(value: String, onChange: (String) -> Unit) {
     val label = stringResource(R.string.category_filter)
-    val keys = listOf("all") + CATEGORIES
-    val requesters = remember { keys.associateWith { BringIntoViewRequester() } }
-    LaunchedEffect(value) { requesters[value]?.bringIntoView() }
+    val scroll = rememberScrollState()
+    var bar by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var width by remember { mutableIntStateOf(0) }
+    val chips = remember { mutableMapOf<String, LayoutCoordinates>() }
+    LaunchedEffect(value, width, scroll.maxValue) {
+        val b = bar
+        val c = chips[value]
+        if (b == null || c == null || !b.isAttached || !c.isAttached) return@LaunchedEffect
+        val x = c.positionInRoot().x - b.positionInRoot().x + scroll.value
+        scroll.scrollTo((x + c.size.width / 2f - width / 2f).roundToInt().coerceIn(0, scroll.maxValue))
+    }
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp).semantics { contentDescription = label },
+        Modifier
+            .onGloballyPositioned {
+                bar = it
+                width = it.size.width
+            }
+            .horizontalScroll(scroll)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (k in keys) {
+        for (k in listOf("all") + CATEGORIES) {
             FilterChip(
                 selected = value == k,
                 onClick = { onChange(k) },
                 label = { Text(if (k == "all") stringResource(R.string.category_all) else categoryLabel(k)) },
-                modifier = Modifier.bringIntoViewRequester(requesters.getValue(k)),
+                modifier = Modifier.onGloballyPositioned { chips[k] = it },
             )
         }
     }

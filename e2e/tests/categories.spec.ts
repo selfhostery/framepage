@@ -213,4 +213,10 @@ test('on a phone the chosen category is scrolled into view', async ({ page }) =>
     await expect(categoryFilter(page).getByRole('button', { name: /^Документальное|^Документальные/ })).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => chipInView(page, /^Документальн/)).toBe(true)
   }
+  // A wide window made narrow keeps the chosen one in view.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/movies?category=documentary')
+  await expect(categoryFilter(page).getByRole('button', { name: /^Документальн/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expect.poll(() => chipInView(page, /^Документальн/)).toBe(true)
 })
