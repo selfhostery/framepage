@@ -135,6 +135,9 @@ private fun TitleCreditsBlock(
     }
     val full = state.credits
     val departments = full?.departments.orEmpty()
+    // Nothing key (a season has little more than its composer): the Key chip is left out and the first department shows.
+    val noKey = makers.isEmpty()
+    val selected = if (department == "" && noKey) departments.firstOrNull()?.department ?: "" else department
 
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -158,10 +161,10 @@ private fun TitleCreditsBlock(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(selected = department == "", onClick = { department = "" }, label = { Text(stringResource(R.string.credits_key)) })
+                if (!noKey) FilterChip(selected = selected == "", onClick = { department = "" }, label = { Text(stringResource(R.string.credits_key)) })
                 for (d in departments) {
                     FilterChip(
-                        selected = department == d.department,
+                        selected = selected == d.department,
                         onClick = { department = d.department },
                         label = { Text("${departmentName(res, d.department)} ${d.people.size}") },
                     )
@@ -192,7 +195,7 @@ private fun TitleCreditsBlock(
                 more = pluralStringResource(R.plurals.credits_more_actors_all, castCount, castCount)
             }
             CreditsTab.CREW -> {
-                val dept = departments.firstOrNull { it.department == department }
+                val dept = departments.firstOrNull { it.department == selected }
                 (dept?.people ?: makers).forEach { cards += Card(it.person.id, it.person, jobsText(res, it.jobs), accent = dept == null) }
                 more = stringResource(R.string.credits_more_crew_all, crewCount)
             }

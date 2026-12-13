@@ -3,6 +3,8 @@ package io.github.selfhostery.framepage.ui
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
@@ -330,6 +332,7 @@ class PeopleTest : AppTestBase() {
             """,
         )
         fake.personPages["g1"] = FakePersonPage("g1", "Example Guest", placeOfBirth = "Guest Town")
+        fake.personPages["a7"] = FakePersonPage("a7", "Example Teen")
         val anna = fake.addAccount("anna@example.com")
         launchInLibrary(anna)
         compose.onNodeWithContentDescription("Movies, switch the library section").performClick()
@@ -342,7 +345,8 @@ class PeopleTest : AppTestBase() {
     }
 
     private fun scrollSeasonTo(text: String) {
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text))
+        // The season's list, not the row of cards inside it.
+        compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText(text))
     }
 
     @Test

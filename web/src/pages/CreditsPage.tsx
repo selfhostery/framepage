@@ -47,6 +47,7 @@ export function CreditsPage({ kind }: { kind: 'movie' | 'series' }) {
     return <Problem message={errorText(t, title.error)} onRetry={() => void title.refetch()} />
   }
   if (credits.isError && !credits.isFetching) return <Problem message={errorText(t, credits.error)} onRetry={() => void credits.refetch()} />
+  if (season.isError && !season.isFetching) return <Problem message={errorText(t, season.error)} onRetry={() => void season.refetch()} />
   if (!title.data || !credits.data || (seasonNo !== null && !season.data)) {
     return (
       <p role="status" className="text-muted">
