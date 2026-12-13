@@ -160,12 +160,13 @@ class EpisodeTest : AppTestBase() {
             session.signedIn(fake.url, fake.sessionFor(anna), me, anna.email)
         }
         val c = app.container
+        val vm = EpisodeViewModel("s1", 1, 9, c.api, c.session, c.network, c.language, c.libraryChanges, c.episodeMarks)
         compose.setContent {
             CompositionLocalProvider(
                 LocalAppContainer provides c,
                 LocalShell provides ShellActions({}, {}, {}, {}),
             ) {
-                EpisodeScreen(EpisodeViewModel("s1", 1, 9, c.api, c.session, c.network, c.language, c.libraryChanges, c.episodeMarks), onBack = {})
+                EpisodeScreen(vm, onBack = {})
             }
         }
         waitForText("This series has no such episode.")
