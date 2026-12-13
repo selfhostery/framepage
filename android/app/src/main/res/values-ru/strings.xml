@@ -254,6 +254,7 @@
     <string name="episode_code_dot">С%1$d · Э%2$d</string>
     <string name="episode_code_specials">Спецвыпуски · Э%1$d</string>
     <string name="episode_n">Серия %1$d</string>
+    <string name="episode_link">%1$s: %2$s</string>
     <string name="season_n">Сезон %1$d</string>
     <string name="specials">Спецвыпуски</string>
     <string name="seasons">Сезоны</string>

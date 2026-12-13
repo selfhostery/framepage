@@ -259,6 +259,9 @@ export const ACCOUNT_KEYS = [
   'homeKeyboard',
   'homeKeyboardLast',
   'homeOffer',
+  // next-episode-link.spec.ts: the next episode's link on Home, My series and the series page.
+  'nextLink',
+  'nextLinkPhone',
   'seriesOffer',
   'seriesBack',
   'seriesEpisodeToast',

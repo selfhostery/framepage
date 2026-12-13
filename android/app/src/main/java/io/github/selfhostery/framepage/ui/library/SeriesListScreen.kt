@@ -66,18 +66,25 @@ private fun SeriesRows(state: ListState<SeriesList>, list: SeriesList, onSheet: 
             item(key = "nothing") { NothingMatches(f, list, vm, R.string.series_nothing_text) }
         }
         items(list.items, key = { it.id }) { s ->
-            SeriesRow(s, busy = s.id in marking, onOpen = { shell.openSeries(s.id) }, onTick = { vm.markNext(s) })
+            SeriesRow(
+                s,
+                busy = s.id in marking,
+                onOpen = { shell.openSeries(s.id) },
+                onOpenEpisode = { season, episode -> shell.openEpisode(s.id, season, episode) },
+                onTick = { vm.markNext(s) },
+            )
         }
     }
 }
 
 @Composable
-private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
+private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, onOpenEpisode: (Int, Int) -> Unit, onTick: () -> Unit) {
     val p = s.progress
     val next = p.upNext
     val status = statusLabel(s.entry.status)
     val rating = s.entry.rating?.let(::formatRating)
     val code = next?.let { stringResource(R.string.episode_code, it.season, it.episode) }
+    val name = next?.let { it.name ?: stringResource(R.string.episode_n, it.episode) }
     val line = when {
         p.aired == 0 -> null
         code != null -> stringResource(R.string.next_short, code) + " · " + pluralStringResource(R.plurals.episodes_left, p.left, p.left)
@@ -88,36 +95,56 @@ private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, o
         add(status)
         rating?.let { add(stringResource(R.string.my_rating, it)) }
         if (p.aired > 0) add(pluralStringResource(R.plurals.progress_episodes, p.aired, p.watched, p.aired))
-        line?.let(::add)
     }.joinToString(", ")
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen)
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    role = Role.Button
-                }
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+            Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PosterImage(s.posterPath, s.title, Modifier.width(60.dp), corner = 6.dp)
+            // The poster, the title, the status and the progress are one link to the series; the next episode is another.
+            PosterImage(
+                s.posterPath, s.title,
+                Modifier.width(60.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onOpen).clearAndSetSemantics { },
+                corner = 6.dp,
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusPill(s.entry.status)
-                    if (rating != null) {
-                        Row {
-                            Text("★ ", style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.star)
-                            Text(rating, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(onClick = onOpen)
+                        .clearAndSetSemantics {
+                            contentDescription = description
+                            role = Role.Button
+                        },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(s.entry.status)
+                        if (rating != null) {
+                            Row {
+                                Text("★ ", style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.star)
+                                Text(rating, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
+                    if (p.aired > 0) ProgressLine(p.watched, p.aired)
                 }
-                if (p.aired > 0) ProgressLine(p.watched, p.aired)
-                if (line != null) {
+                if (next != null && code != null) {
+                    val link = stringResource(R.string.episode_link, code, name.orEmpty())
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onOpenEpisode(next.season, next.episode) }
+                            .clearAndSetSemantics {
+                                contentDescription = link
+                                role = Role.Button
+                            },
+                    ) {
+                        if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(name.orEmpty(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                } else if (line != null) {
                     Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

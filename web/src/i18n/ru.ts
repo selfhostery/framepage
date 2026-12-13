@@ -952,6 +952,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'series.episodeLength': 'Длительность серии',
   'series.seasonsAndEpisodes': 'Сезоны и серии',
   'series.mySeries': 'Мой сериал',
+  'series.episodeLink': '{{code}}: {{name}}',
   'series.nextShort': 'Дальше: {{code}}',
   'series.left_one': 'осталась {{count}}',
   'series.left_few': 'осталось {{count}}',

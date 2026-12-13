@@ -52,9 +52,10 @@ class HomeTest : AppTestBase() {
         assertTrue(top("Oppenheimer") < top("Dune, 2021"))
         // Only what is Watching: Arrival (Watched) and Fargo (Paused) are not here.
         assertFalse(exists("Arrival", substring = true))
-        waitForDescription("Dark, S1 E1 · Episode name 1-1, 0 of 6 episodes · 6 left")
+        waitForDescription("S1 E1: Episode name 1-1")
+        waitForText("0 of 6 episodes · 6 left")
         // Severance's last episode hasn't aired: nothing to tick.
-        waitForDescription("Severance, You’re up to date., 2 of 2 episodes")
+        waitForText("2 of 2 episodes")
         assertFalse(exists("Fargo", substring = true))
 
         val lists = fake.requests.filter { it.url.encodedPath == "/api/library" }
@@ -71,15 +72,28 @@ class HomeTest : AppTestBase() {
         // Severance is one episode further, so Dark has the only "Mark S1 E1 watched".
         fake.watchedEpisodes += "s2/1/1"
         signedIn()
-        waitForDescription("Dark, S1 E1 · Episode name 1-1, 0 of 6 episodes · 6 left")
+        waitForDescription("S1 E1: Episode name 1-1")
+        waitForText("0 of 6 episodes · 6 left")
         compose.onNodeWithContentDescription("Mark S1 E1 watched").performClick()
         waitForText("S1 E1 watched")
-        waitForDescription("Dark, S1 E2 · Episode name 1-2, 1 of 6 episodes · 5 left")
+        waitForDescription("S1 E2: Episode name 1-2")
+        waitForText("1 of 6 episodes · 5 left")
         assertTrue("s1/1/1" in fake.watchedEpisodes)
 
         node("Undo").performClick()
         waitFor("the mark taken back", 5_000) { "s1/1/1" !in fake.watchedEpisodes }
-        waitForDescription("Dark, S1 E1 · Episode name 1-1, 0 of 6 episodes · 6 left")
+        waitForDescription("S1 E1: Episode name 1-1")
+        waitForText("0 of 6 episodes · 6 left")
+    }
+
+    @Test
+    fun theNextEpisodeOpensItsPage() {
+        FakeFramepage.addSampleSeries(fake)
+        fake.watchedEpisodes += "s2/1/1"
+        signedIn()
+        waitForDescription("S1 E1: Episode name 1-1")
+        compose.onNodeWithContentDescription("S1 E1: Episode name 1-1").performClick()
+        waitForText("What happens in episode", substring = true)
     }
 
     @Test
@@ -87,17 +101,18 @@ class HomeTest : AppTestBase() {
         FakeFramepage.addSampleSeries(fake)
         fake.watchedEpisodes += listOf("s1/1/1", "s1/1/2", "s1/1/3", "s1/2/1", "s1/2/2")
         signedIn()
-        waitForDescription("Dark, S2 E3 · Episode name 2-3, 5 of 6 episodes · 1 left")
+        waitForDescription("S2 E3: Episode name 2-3")
+        waitForText("5 of 6 episodes · 1 left")
         compose.onNodeWithContentDescription("Mark S2 E3 watched").performClick()
         waitForText("All episodes watched. Mark Dark as Watched?")
         // The status doesn't change by itself.
         assertEquals("watching", fake.movies.first { it.id == "s1" }.status)
-        waitForDescription("Dark, You’re up to date., 6 of 6 episodes")
+        waitForText("6 of 6 episodes")
 
         node("Mark watched").performClick()
         waitFor("Dark marked Watched", 5_000) { fake.movies.first { it.id == "s1" }.status == "completed" }
-        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Dark,", substring = true).fetchSemanticsNodes().isEmpty() }
-        waitForDescription("Severance", substring = true)
+        waitUntilGone("Dark")
+        waitForText("Severance")
     }
 
     @Test

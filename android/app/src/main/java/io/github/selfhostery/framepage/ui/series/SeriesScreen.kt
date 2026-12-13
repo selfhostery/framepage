@@ -241,8 +241,16 @@ private fun UpNextBlock(s: Series, vm: SeriesViewModel, locale: Locale) {
     val code = stringResource(R.string.episode_code, n.season, n.episode)
     val name = n.name ?: stringResource(R.string.episode_n, n.episode)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val link = stringResource(R.string.episode_link, code, name)
+        val shell = LocalShell.current
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { shell.openEpisode(s.id, n.season, n.episode) }
+                .clearAndSetSemantics {
+                    contentDescription = link
+                    role = Role.Button
+                }
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -130,7 +130,13 @@ private fun ContinueWatching(state: HomeState, vm: HomeViewModel) {
         }
         state.series?.let { block ->
             block("series", R.string.nav_series, block.list?.items, block.failure, vm::retry, { it.id }) { s: SeriesLibraryItem ->
-                SeriesRow(s, busy = s.id in state.marking, onOpen = { shell.openSeries(s.id) }, onTick = { vm.markNext(s) })
+                SeriesRow(
+                    s,
+                    busy = s.id in state.marking,
+                    onOpen = { shell.openSeries(s.id) },
+                    onOpenEpisode = { season, episode -> shell.openEpisode(s.id, season, episode) },
+                    onTick = { vm.markNext(s) },
+                )
             }
         }
     }
@@ -208,48 +214,54 @@ private fun MovieRow(m: MovieLibraryItem, onOpen: () -> Unit) {
     }
 }
 
-/** A series in progress: the next episode with its name and the tick for it (with Undo), or "You're up to date". */
+/** A series in progress: the next episode (a link to its page) with its name and the tick for it (with Undo), or "You're up to date". */
 @Composable
-private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, onTick: () -> Unit) {
+private fun SeriesRow(s: SeriesLibraryItem, busy: Boolean, onOpen: () -> Unit, onOpenEpisode: (Int, Int) -> Unit, onTick: () -> Unit) {
     val p = s.progress
     val next = p.upNext
     val code = next?.let { stringResource(R.string.episode_code, it.season, it.episode) }
-    val line = if (next != null && code != null) {
-        code + " · " + (next.name ?: stringResource(R.string.episode_n, next.episode))
-    } else {
-        stringResource(R.string.up_to_date)
-    }
+    val name = next?.let { it.name ?: stringResource(R.string.episode_n, it.episode) }
     val count = if (p.aired > 0) {
         pluralStringResource(R.plurals.progress_episodes, p.aired, p.watched, p.aired) +
             (if (p.left > 0) " · " + pluralStringResource(R.plurals.episodes_left, p.left, p.left) else "")
     } else {
         null
     }
-    val description = listOfNotNull(s.title, line, count).joinToString(", ")
+    val link = if (next != null && code != null) stringResource(R.string.episode_link, code, name.orEmpty()) else null
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen)
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    role = Role.Button
-                }
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PosterImage(s.posterPath, s.title, Modifier.width(60.dp), corner = 6.dp)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The poster is the same link as the title: hidden from the accessibility tree.
+            PosterImage(
+                s.posterPath, s.title,
+                Modifier.padding(start = 8.dp).width(60.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onOpen).clearAndSetSemantics { },
+                corner = 6.dp,
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    line,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (next != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    s.title,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onOpen).semantics { role = Role.Button },
                 )
+                if (next != null && link != null) {
+                    Text(
+                        "$code · $name",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpenEpisode(next.season, next.episode) }
+                            .clearAndSetSemantics {
+                                contentDescription = link
+                                role = Role.Button
+                            },
+                    )
+                } else {
+                    Text(stringResource(R.string.up_to_date), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (p.aired > 0) ProgressLine(p.watched, p.aired)
                 count?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
