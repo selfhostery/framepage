@@ -67,6 +67,9 @@ class SeriesTest : AppTestBase() {
         // Severance is one episode further, so Dark has the only link to S1 E1.
         fake.watchedEpisodes += "s2/1/1"
         openMySeries()
+        // Fargo (Paused) has an S1 E1 of its own.
+        node("Watching  2").performClick()
+        gone("Fargo,")
         waitForDescription("S1 E1: Episode name 1-1")
         compose.onNodeWithContentDescription("S1 E1: Episode name 1-1").performClick()
         waitForText("What happens in episode", substring = true)
