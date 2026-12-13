@@ -63,21 +63,32 @@ class SeriesTest : AppTestBase() {
     private fun tick(code: String) = compose.onNodeWithContentDescription("Watched: $code").also { it.performScrollTo() }
 
     @Test
+    fun mySeriesNextEpisodeOpensItsPage() {
+        openMySeries()
+        waitForDescription("S1 E1: Episode name 1-1")
+        compose.onNodeWithContentDescription("S1 E1: Episode name 1-1").performClick()
+        waitForText("What happens in episode", substring = true)
+    }
+
+    @Test
     fun mySeriesTicksTheNextEpisodeWithUndo() {
         // Severance is one episode further, so Dark has the only "Mark S1 E1 watched" of Watching.
         fake.watchedEpisodes += "s2/1/1"
         openMySeries()
         node("Watching  2").performClick()
         gone("Fargo,")
-        waitForDescription("Dark, Watching, 0 of 6 episodes, Next: S1 E1 · 6 left")
+        waitForDescription("Dark, Watching, 0 of 6 episodes")
+        waitForDescription("S1 E1: Episode name 1-1")
         compose.onNodeWithContentDescription("Mark S1 E1 watched").performClick()
         waitForText("S1 E1 watched")
-        waitForDescription("Dark, Watching, 1 of 6 episodes, Next: S1 E2 · 5 left")
+        waitForDescription("Dark, Watching, 1 of 6 episodes")
+        waitForDescription("S1 E2: Episode name 1-2")
         assertTrue("s1/1/1" in fake.watchedEpisodes)
 
         node("Undo").performClick()
         waitFor("the mark taken back", 5_000) { "s1/1/1" !in fake.watchedEpisodes }
-        waitForDescription("Dark, Watching, 0 of 6 episodes, Next: S1 E1 · 6 left")
+        waitForDescription("Dark, Watching, 0 of 6 episodes")
+        waitForDescription("S1 E1: Episode name 1-1")
         assertEquals("watching", status("s1"))
     }
 
@@ -96,7 +107,15 @@ class SeriesTest : AppTestBase() {
         // A series up to date (its next episode not aired yet) has no tick.
         fake.watchedEpisodes += listOf("s2/1/1", "s2/1/2")
         node("Watching  2").performClick()
-        waitForDescription("Severance, Watching, 2 of 2 episodes, You’re up to date.")
+        waitForDescription("Severance, Watching, 2 of 2 episodes")
+        waitForText("You’re up to date.")
+    }
+
+    @Test
+    fun upNextOnTheSeriesPageOpensTheEpisode() {
+        openSeries("Dark, Watching")
+        compose.onNodeWithContentDescription("S1 E1: Episode name 1-1").performScrollTo().performClick()
+        waitForText("What happens in episode", substring = true)
     }
 
     @Test

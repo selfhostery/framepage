@@ -6,7 +6,9 @@ import { Check, Play, Trash2 } from 'lucide-react'
 import { SERIES_STATUSES, imageUrl, useRemoveEntry, useRestoreEntry, type LibraryEntry, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useUpdateSeriesEntry, type Series } from '../api/series'
+import { Link } from 'react-router'
 import { seriesErrorMessage } from '../lib/errors'
+import { episodePath } from '../lib/episodes'
 import { useEpisodeCode as useCode, useMarkNext } from '../lib/markNext'
 import { formatRating } from '../lib/rating'
 import { useAddSeriesEntry } from '../lib/entryEditing'
@@ -63,13 +65,17 @@ function UpNextBlock({ series: s }: { series: Series }) {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-xs font-bold tracking-wider text-muted uppercase">{t('series.upNext')}</span>
-      <div className="grid grid-cols-[96px_1fr] items-center gap-3 rounded-xl bg-raised p-2.5">
+      <Link
+        to={episodePath(s.id, n.season, n.episode)}
+        aria-label={t('series.episodeLink', { code: code(n), name: n.name ?? t('series.episode', { n: n.episode }) })}
+        className="group grid grid-cols-[96px_1fr] items-center gap-3 rounded-xl bg-raised p-2.5"
+      >
         <div className="aspect-video overflow-hidden rounded-md bg-line">{still && <img src={still} alt="" className="size-full object-cover" />}</div>
         <div className="min-w-0">
           <div className="text-xs text-muted tabular-nums">{code(n)}</div>
-          <div className="truncate text-sm font-semibold">{n.name ?? t('series.episode', { n: n.episode })}</div>
+          <div className="truncate text-sm font-semibold group-hover:underline">{n.name ?? t('series.episode', { n: n.episode })}</div>
         </div>
-      </div>
+      </Link>
       <FormError>{next.error ? seriesErrorMessage(t, next.error) : null}</FormError>
       <Button disabled={next.pending} onClick={() => next.mark(n)}>
         <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />

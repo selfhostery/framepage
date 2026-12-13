@@ -9,6 +9,7 @@ import { Poster } from '../components/Poster'
 import { OnServerMark, ServerFilterControl } from '../components/ServerBits'
 import { StatusChip } from '../components/StatusChip'
 import { errorMessage } from '../lib/errors'
+import { episodePath } from '../lib/episodes'
 import { useMarkNext } from '../lib/markNext'
 import { categoryFilterOf, type CategoryFilter } from '../lib/categories'
 import { serverFilterOf } from '../lib/serverFilter'
@@ -157,11 +158,15 @@ function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
         {s.year}
         <StatusChip status={s.entry.status} />
       </span>
-      {s.progress.aired > 0 && (
-        <span className="text-xs text-muted tabular-nums">
-          {n ? `${t('series.nextShort', { code })} · ${t('series.left', { count: left })}` : t('series.upToDate')}
-        </span>
-      )}
+      {s.progress.aired > 0 &&
+        (n ? (
+          <Link to={episodePath(s.id, n.season, n.episode)} aria-label={t('series.episodeLink', { code, name: n.name ?? t('series.episode', { n: n.episode }) })} className="group flex flex-col text-sm">
+            <span className="text-xs text-muted tabular-nums">{`${t('series.nextShort', { code })} · ${t('series.left', { count: left })}`}</span>
+            <span className="line-clamp-2 group-hover:underline">{n.name ?? t('series.episode', { n: n.episode })}</span>
+          </Link>
+        ) : (
+          <span className="text-xs text-muted tabular-nums">{t('series.upToDate')}</span>
+        ))}
       {n && (
         <button
           type="button"

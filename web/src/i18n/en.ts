@@ -702,6 +702,7 @@ export const en = {
   'series.episodeLength': 'Episode length',
   'series.seasonsAndEpisodes': 'Seasons and episodes',
   'series.mySeries': 'My series',
+  'series.episodeLink': '{{code}}: {{name}}',
   'series.nextShort': 'Next: {{code}}',
   'series.left_one': '{{count}} left',
   'series.left_other': '{{count}} left',

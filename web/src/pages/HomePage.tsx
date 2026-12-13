@@ -11,6 +11,7 @@ import { OnServerMark } from '../components/ServerBits'
 import { ShortPlexProgress } from '../components/WatchBits'
 import { Button } from '../components/ui/Button'
 import { errorMessage } from '../lib/errors'
+import { episodePath } from '../lib/episodes'
 import { useEpisodeCode, useMarkNext } from '../lib/markNext'
 import { focusSearch } from '../lib/search'
 import { useLocale } from '../lib/useLocale'
@@ -187,12 +188,12 @@ function SeriesCard({ item: s }: { item: SeriesLibraryItem }) {
       </Link>
       {n ? (
         <>
-          <span className="flex flex-col text-sm">
+          <Link to={episodePath(s.id, n.season, n.episode)} aria-label={t('series.episodeLink', { code: code(n), name: n.name ?? t('series.episode', { n: n.episode }) })} className="group flex flex-col text-sm">
             <span className="text-xs text-muted tabular-nums">
               {t('series.nextShort', { code: code(n) })} · {t('series.left', { count: left })}
             </span>
-            <span className="line-clamp-2">{n.name ?? t('series.episode', { n: n.episode })}</span>
-          </span>
+            <span className="line-clamp-2 group-hover:underline">{n.name ?? t('series.episode', { n: n.episode })}</span>
+          </Link>
           {/* aria-disabled, not disabled: a disabled button loses the keyboard. */}
           <button
             ref={markRef}
