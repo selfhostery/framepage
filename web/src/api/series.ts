@@ -203,6 +203,25 @@ export function useSeason(id: string | null, season: number, lang: Language) {
   })
 }
 
+/** The whole cast and crew of a series, over all its seasons (`GET /series/{id}/credits`). */
+export interface SeriesCredits {
+  /** Every actor with all their characters and their number of episodes. */
+  cast: SeriesCast[]
+  /** The crew by department in the server's fixed order; a person once per department with all their jobs there. */
+  departments: { department: string; people: Maker[] }[]
+}
+
+/** The full cast and crew of a series. It must be in the catalog (opening the series imports it), so ask once `enabled`. */
+export function useSeriesCredits(id: string | null, lang: Language, enabled: boolean) {
+  return useQuery({
+    queryKey: ['seriesCredits', lang, id],
+    queryFn: () => api<SeriesCredits>(`/series/${id}/credits?lang=${lang}`),
+    enabled: enabled && id !== null,
+    retry: false,
+    staleTime: 30_000,
+  })
+}
+
 /** The user's series with their progress, filtered by status and sorted by the server. */
 export function useMySeries(lang: Language, status: 'all' | Status, sort: string, category: CategoryFilter = 'all', server: ServerFilter = 'any', enabled = true) {
   return useQuery({

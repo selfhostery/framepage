@@ -14,7 +14,7 @@ A movie's page shows who made it and who is in it, and every person has a page o
 
 ### On the movie page
 
-**Built** (`web/src/components/MovieCredits.tsx`, between **Mine** and **About**): one section **Cast & crew** (*Актёры и съёмочная группа*) with tabs over one row of portrait cards (a photo, a name and what they did), like mdblist.com shows it. The prototype was approved on 2026-12-01.
+**Built** (`web/src/components/TitleCredits.tsx`, between **Mine** and **About**; the series page has the same section over all the series' seasons, with its creators in place of the directors on **Main**, the actors' episodes beside their characters, and `GET /api/series/{id}/credits` for the full lists; a season has none): one section **Cast & crew** (*Актёры и съёмочная группа*) with tabs over one row of portrait cards (a photo, a name and what they did), like mdblist.com shows it. The prototype was approved on 2026-12-01.
 
 - **Main** (*Главное*, the default): the directors (their key jobs, in the accent color), then the first actors with their characters, 10 cards in all, ending with *All N →* to the full list.
 - **Cast N** (*Актёры*): every actor in billing order. The full credits (`GET /api/movies/{id}/credits`, read from the catalog) are fetched only when this tab or **Crew** is first opened; until then the first 12 from the movie's own answer are shown.
@@ -23,9 +23,9 @@ A movie's page shows who made it and who is in it, and every person has a page o
 
 The key jobs and their order are a table in the code (`internal/catalog`), not in the database, so they can change without a migration. The ~20 most common job names (and the departments) are translated in the web app (`web/src/lib/jobs.ts`); others show as TMDB names them.
 
-### Full list: `/movies/:id/credits`
+### Full list: `/movies/:id/credits` and `/series/:id/credits`
 
-**Built** (`web/src/pages/CreditsPage.tsx`; tabs below 720px wide). Every row links to the person's page. A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
+**Built** (`web/src/pages/CreditsPage.tsx`; tabs below 720px wide; a series' actors also with their episodes). Every row links to the person's page. A page of its own, so a long list doesn't weigh down the movie page, has its own address and works with Back.
 
 - **Actors** in billing order, with their characters.
 - **Crew** grouped by department in a fixed order: directing, writing, production, sound and music, camera, editing, art, costume and make-up, visual effects, then the rest (lighting, crew, …). A person with several jobs in one department is listed once with all of them.

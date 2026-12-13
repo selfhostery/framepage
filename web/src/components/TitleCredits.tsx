@@ -1,52 +1,120 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useMovieCredits, type Movie } from '../api/catalog'
+import { useMovieCredits, type CastCredit, type Maker, type Movie } from '../api/catalog'
+import { useSeriesCredits, type Series } from '../api/series'
 import { useLocale } from '../lib/useLocale'
-import { movieErrorMessage } from '../lib/errors'
-import { departmentName, jobsText } from '../lib/jobs'
+import { movieErrorMessage, seriesErrorMessage } from '../lib/errors'
+import { castLine, departmentName, jobsText } from '../lib/jobs'
 import { PersonCard } from './PeopleBits'
 
-const creditsPath = (m: Movie) => `/movies/${m.id}/credits`
-
 type Tab = 'main' | 'cast' | 'crew'
-const KEY = '' // the "Key" pill: the movie's key crew (the departments are named by TMDB, so no name can clash with this)
-/** How many cards the Main tab shows, the directors included. */
+const KEY = '' // the "Key" pill: the title's key crew (the departments are named by TMDB, so no name can clash with this)
+/** How many cards the Main tab shows, the directors (a series: its creators) included. */
 const MAIN_CARDS = 10
 
+type Actor = CastCredit & { episodes?: number | null }
+
+/** What the full lists' request gives the block. */
+interface FullCredits {
+  data?: { cast: Actor[]; departments: { department: string; people: Maker[] }[] }
+  isError: boolean
+  error: unknown
+  refetch: () => unknown
+}
+
+/** Cast and crew on the movie page (see TitleCredits). */
+export function MovieCredits({ movie: m }: { movie: Movie }) {
+  const locale = useLocale()
+  const [opened, setOpened] = useState(false)
+  const full = useMovieCredits(m.id, locale, opened)
+  return (
+    <TitleCredits
+      path={`/movies/${m.id}/credits`}
+      cast={m.cast}
+      makers={m.makers}
+      castCount={m.castCount}
+      crewCount={m.crewCount}
+      lead="Director"
+      full={full}
+      onOpen={() => setOpened(true)}
+      errorText={movieErrorMessage}
+    />
+  )
+}
+
+/** Cast and crew on the series page, over all its seasons (see TitleCredits); its creators lead Main. */
+export function SeriesCredits({ series: s }: { series: Series }) {
+  const locale = useLocale()
+  const [opened, setOpened] = useState(false)
+  const full = useSeriesCredits(s.id, locale, opened)
+  return (
+    <TitleCredits
+      path={`/series/${s.id}/credits`}
+      cast={s.cast}
+      makers={s.makers}
+      castCount={s.castCount}
+      crewCount={s.crewCount}
+      lead="Creator"
+      full={full}
+      onOpen={() => setOpened(true)}
+      errorText={seriesErrorMessage}
+    />
+  )
+}
+
 /**
- * Cast and crew on the movie page: one section with three tabs (Main, Cast, Crew) over
- * one row of cards. Main and the key crew come with the movie; the full lists are asked
+ * Cast and crew on a title's page: one section with three tabs (Main, Cast, Crew) over
+ * one row of cards. Main and the key crew come with the title; the full lists are asked
  * for when the Cast or Crew tab is opened for the first time.
  */
-export function MovieCredits({ movie: m }: { movie: Movie }) {
+function TitleCredits({
+  path,
+  cast,
+  makers,
+  castCount,
+  crewCount,
+  lead,
+  full: credits,
+  onOpen,
+  errorText,
+}: {
+  path: string
+  cast: Actor[]
+  makers: Maker[]
+  castCount: number
+  crewCount: number
+  /** The job whose people come first on Main: a movie's directors, a series' creators. */
+  lead: string
+  /** The full lists, asked for once [onOpen] was called. */
+  full: FullCredits
+  onOpen: () => void
+  errorText: (t: ReturnType<typeof useTranslation>['t'], err: unknown) => string
+}) {
   const { t } = useTranslation()
-  const locale = useLocale()
   const uid = useId()
   const [tab, setTab] = useState<Tab>('main')
   const [department, setDepartment] = useState(KEY)
-  const [opened, setOpened] = useState(false)
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
-  const credits = useMovieCredits(m.id, locale, opened)
 
-  const total = m.castCount + m.crewCount
+  const total = castCount + crewCount
   if (total === 0) return null
   // Credits, but none for the row (only crew outside the key jobs): still a way to the full list.
-  if (m.cast.length === 0 && m.makers.length === 0) {
+  if (cast.length === 0 && makers.length === 0) {
     return (
-      <Link to={creditsPath(m)} className="self-start text-sm font-bold text-accent-text hover:underline">
+      <Link to={path} className="self-start text-sm font-bold text-accent-text hover:underline">
         {t('credits.allLink')}
       </Link>
     )
   }
 
   const tabs: { key: Tab; name: string; count: number | null }[] = [{ key: 'main', name: t('credits.tabMain'), count: null }]
-  if (m.castCount > 0) tabs.push({ key: 'cast', name: t('credits.tabCast'), count: m.castCount })
-  if (m.crewCount > 0) tabs.push({ key: 'crew', name: t('credits.tabCrew'), count: m.crewCount })
+  if (castCount > 0) tabs.push({ key: 'cast', name: t('credits.tabCast'), count: castCount })
+  if (crewCount > 0) tabs.push({ key: 'crew', name: t('credits.tabCrew'), count: crewCount })
 
   const select = (key: Tab) => {
     setTab(key)
-    if (key !== 'main') setOpened(true)
+    if (key !== 'main') onOpen()
   }
   const onKeyDown = (e: KeyboardEvent) => {
     // From the tab that has the focus (it can differ from the selected one after a click elsewhere).
@@ -67,41 +135,41 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
   let cards: ReactNode
   let more: string | null = null
   if (tab === 'main') {
-    const directors = m.makers.filter((mk) => mk.jobs.includes('Director')).slice(0, MAIN_CARDS)
-    const actors = m.cast.slice(0, Math.max(0, MAIN_CARDS - directors.length))
+    const leads = makers.filter((mk) => mk.jobs.includes(lead)).slice(0, MAIN_CARDS)
+    const actors = cast.slice(0, Math.max(0, MAIN_CARDS - leads.length))
     cards = (
       <>
-        {directors.map((mk) => (
+        {leads.map((mk) => (
           <Card key={`d-${mk.person.id}`}>
             <PersonCard person={mk.person} line={jobsText(t, mk.jobs)} accent />
           </Card>
         ))}
         {actors.map((c, i) => (
           <Card key={`${c.person.id}-${i}`}>
-            <PersonCard person={c.person} line={c.character} />
+            <PersonCard person={c.person} line={castLine(t, c)} />
           </Card>
         ))}
       </>
     )
-    if (total > directors.length + actors.length) more = t('credits.moreAll', { count: total })
+    if (total > leads.length + actors.length) more = t('credits.moreAll', { count: total })
   } else if (tab === 'cast') {
     // While the full list loads, the first actors already here keep the row from jumping to empty.
-    const list = full ? full.cast : m.cast
+    const list = full ? full.cast : cast
     cards = list.map((c, i) => (
       <Card key={`${c.person.id}-${i}`}>
-        <PersonCard person={c.person} line={c.character} />
+        <PersonCard person={c.person} line={castLine(t, c)} />
       </Card>
     ))
-    more = t('credits.moreActorsAll', { count: m.castCount })
+    more = t('credits.moreActorsAll', { count: castCount })
   } else {
     const dept = department === KEY ? undefined : departments.find((d) => d.department === department)
-    const people = dept ? dept.people : m.makers
+    const people = dept ? dept.people : makers
     cards = people.map((mk) => (
       <Card key={mk.person.id}>
         <PersonCard person={mk.person} line={jobsText(t, mk.jobs)} accent={!dept} />
       </Card>
     ))
-    more = t('credits.moreCrewAll', { count: m.crewCount })
+    more = t('credits.moreCrewAll', { count: crewCount })
   }
 
   return (
@@ -156,7 +224,7 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
         {tab !== 'main' && credits.isError && (
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span role="alert" className="text-status-drop">
-              {movieErrorMessage(t, credits.error)}
+              {errorText(t, credits.error)}
             </span>
             <button type="button" onClick={() => void credits.refetch()} className="font-bold text-accent-text hover:underline">
               {t('movie.retry')}
@@ -169,7 +237,7 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
           {more && (
             <li className="w-33 shrink-0">
               <Link
-                to={creditsPath(m)}
+                to={path}
                 className="grid aspect-2/3 place-items-center rounded-xl border border-dashed border-line p-3 text-center text-sm font-bold text-accent-text hover:underline"
               >
                 {t('credits.moreArrow', { text: more })}
@@ -178,7 +246,7 @@ export function MovieCredits({ movie: m }: { movie: Movie }) {
           )}
         </ul>
       </div>
-      <Link to={creditsPath(m)} className="self-start text-sm font-bold text-accent-text hover:underline">
+      <Link to={path} className="self-start text-sm font-bold text-accent-text hover:underline">
         {t('credits.fullLink')}
       </Link>
     </section>

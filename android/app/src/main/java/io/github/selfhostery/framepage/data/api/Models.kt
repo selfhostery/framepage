@@ -225,6 +225,9 @@ data class Movie(
     val ratings: Ratings? = null,
     val cast: List<CastCredit> = emptyList(),
     val makers: List<Maker> = emptyList(),
+    /** How many different people are in the whole cast and crew (`getMovieCredits`). */
+    val castCount: Int = 0,
+    val crewCount: Int = 0,
     val onServers: List<OnServer> = emptyList(),
     val serverRating: ServerRating? = null,
     val serverProgress: ServerProgress? = null,
@@ -262,6 +265,58 @@ data class CastCredit(val person: Person, val character: String? = null)
 
 @Serializable
 data class Maker(val person: Person, val jobs: List<String> = emptyList())
+
+/** A department of the crew with its people, each once with all their jobs there. */
+@Serializable
+data class Department(val department: String, val people: List<Maker> = emptyList())
+
+/** The whole cast and crew of a movie (`GET /api/movies/{id}/credits`). */
+@Serializable
+data class Credits(val cast: List<CastCredit> = emptyList(), val departments: List<Department> = emptyList())
+
+/** The whole cast and crew of a series over all its seasons (`GET /api/series/{id}/credits`). */
+@Serializable
+data class SeriesCredits(val cast: List<SeriesCast> = emptyList(), val departments: List<Department> = emptyList())
+
+/** A person's page (`GET /api/people/{id}`); the first open of one the catalog has no details of waits for the import. */
+@Serializable
+data class PersonPage(
+    val id: String,
+    val name: String,
+    val originalName: String? = null,
+    val knownFor: String? = null,
+    val profilePath: String? = null,
+    val birthday: String? = null,
+    val deathday: String? = null,
+    val placeOfBirth: String? = null,
+    val biography: String? = null,
+    val tmdbId: Long = 0,
+    val imdbId: String? = null,
+    val inLibrary: InLibrary = InLibrary(),
+    val filmography: List<FilmographyGroup> = emptyList(),
+)
+
+/** The person's movies in the user's library, and how many of them are Watched. */
+@Serializable
+data class InLibrary(val total: Int = 0, val completed: Int = 0)
+
+/** What the person did (`Actor` or a crew job) and the movies they did it in, newest first. */
+@Serializable
+data class FilmographyGroup(val job: String, val department: String = "", val items: List<FilmographyItem> = emptyList())
+
+@Serializable
+data class FilmographyItem(val movie: MovieSummary, val character: String? = null, val jobs: List<String> = emptyList())
+
+/** A movie in its short form, with the user's own entry when it is in the library. */
+@Serializable
+data class MovieSummary(
+    val id: String,
+    val title: String,
+    val originalTitle: String = "",
+    val year: Int? = null,
+    val posterPath: String = "",
+    val entry: LibraryEntry? = null,
+)
 
 /** A media server (Plex) where the title is; `url` opens it there. */
 @Serializable
@@ -455,6 +510,8 @@ data class Series(
     val voteCount: Long? = null,
     val cast: List<SeriesCast> = emptyList(),
     val makers: List<Maker> = emptyList(),
+    val castCount: Int = 0,
+    val crewCount: Int = 0,
     val seasons: List<SeasonSummary> = emptyList(),
     val progress: Progress = Progress(),
     val onServers: List<OnServer> = emptyList(),

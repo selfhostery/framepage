@@ -211,7 +211,6 @@
     <string name="ratings_audience">audience</string>
     <string name="ratings_users">users</string>
     <string name="overview">Overview</string>
-    <string name="cast">Cast</string>
     <string name="facts">Facts</string>
     <string name="release_date">Release date</string>
     <string name="countries">Countries</string>
@@ -727,4 +726,78 @@
     <string name="mdblist_key_rejected">MDBList didn’t accept this key. Check that you copied all of it.</string>
     <string name="mdblist_key_unavailable">MDBList is not responding right now. The key was not saved: try again in a minute.</string>
     <string name="mdblist_key_rate_limited">MDBList asks to slow down. Try again in a minute.</string>
+
+    <!-- Cast and crew, people (the website's texts) -->
+    <string name="credits_section">Cast &amp; crew</string>
+    <plurals name="credits_total">
+        <item quantity="one">%d credit</item>
+        <item quantity="other">%d credits</item>
+    </plurals>
+    <string name="credits_tab_main">Main</string>
+    <string name="credits_tab_cast">Cast</string>
+    <string name="credits_tab_crew">Crew</string>
+    <string name="credits_key">Key</string>
+    <string name="credits_more_all">All %d →</string>
+    <plurals name="credits_more_actors_all">
+        <item quantity="one">All %d actor →</item>
+        <item quantity="other">All %d actors →</item>
+    </plurals>
+    <string name="credits_more_crew_all">All crew: %d →</string>
+    <string name="credits_all_link">All cast and crew →</string>
+    <string name="credits_full_link">Full cast and crew →</string>
+    <string name="credits_title">Cast and crew</string>
+    <string name="credits_cast">Cast</string>
+    <string name="credits_crew">Crew</string>
+    <string name="credits_loading">Loading the cast and crew…</string>
+    <string name="credits_empty">There is no cast or crew list for this movie yet.</string>
+    <string name="credits_empty_series">There is no cast or crew list for this series yet.</string>
+    <string name="credits_no_cast">No actors listed.</string>
+    <string name="credits_no_crew">No crew listed.</string>
+    <string name="person_loading">Loading the person…</string>
+    <string name="person_born">Born</string>
+    <string name="person_died">Died</string>
+    <string name="person_birthplace">Place of birth</string>
+    <string name="person_in_library">In your library</string>
+    <plurals name="person_library">
+        <item quantity="one">%1$d movie · %2$d watched</item>
+        <item quantity="other">%1$d movies · %2$d watched</item>
+    </plurals>
+    <plurals name="person_age">
+        <item quantity="one">%d year old</item>
+        <item quantity="other">%d years old</item>
+    </plurals>
+    <plurals name="person_aged_at">
+        <item quantity="one">aged %d</item>
+        <item quantity="other">aged %d</item>
+    </plurals>
+    <string name="person_show_all">Show all</string>
+    <string name="person_show_less">Show less</string>
+    <string name="person_link_tmdb">TMDB ↗</string>
+    <string name="person_link_imdb">IMDb ↗</string>
+    <string name="person_no_movies">No movies listed for this person.</string>
+    <string name="person_no_year">—</string>
+    <string name="error_person_not_found">There is no such person.</string>
+    <string name="error_tmdb_unavailable_people">The person can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.</string>
+    <string name="error_people_not_set_up">People can’t be loaded: the server isn’t set up for that yet. Tell the server’s administrator.</string>
+    <string name="job_actor">Actor</string>
+    <string name="job_director">Director</string>
+    <string name="job_screenplay">Screenplay</string>
+    <string name="job_writer">Writer</string>
+    <string name="job_story">Story</string>
+    <string name="job_novel">Novel</string>
+    <string name="job_producer">Producer</string>
+    <string name="job_executive_producer">Executive producer</string>
+    <string name="job_composer">Composer</string>
+    <string name="job_cinematographer">Director of photography</string>
+    <string name="job_editor">Editor</string>
+    <string name="job_casting">Casting</string>
+    <string name="job_production_design">Production design</string>
+    <string name="job_costume_design">Costume design</string>
+    <string name="job_sound_designer">Sound designer</string>
+    <string name="job_vfx_supervisor">Visual effects supervisor</string>
+    <string name="job_co_producer">Co-producer</string>
+    <string name="job_associate_producer">Associate producer</string>
+    <string name="job_art_direction">Art direction</string>
+    <string name="job_set_decoration">Set decoration</string>
+    <string name="job_makeup_artist">Makeup artist</string>
 </resources>

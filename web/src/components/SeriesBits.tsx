@@ -7,7 +7,6 @@ import { useLocale } from '../lib/useLocale'
 import { HeroShell, HeroTitle, HeroTrailerButton } from './MovieHero'
 import { HeroCategories } from './CategoryBits'
 import { Genres } from './MovieBits'
-import { PersonCard } from './PeopleBits'
 import { Poster } from './Poster'
 
 /** The series page's hero: the movie page's, with years, the age rating, seasons and the network. */
@@ -118,29 +117,6 @@ export function SeasonsRow({ series: s }: { series: Series }) {
             </li>
           )
         })}
-      </ul>
-    </section>
-  )
-}
-
-/** The first actors with their characters and how many episodes they are in. */
-export function SeriesCastRow({ series: s }: { series: Series }) {
-  const { t } = useTranslation()
-  if (s.cast.length === 0) return null
-  return (
-    <section aria-labelledby="series-cast" className="flex flex-col gap-3">
-      <h2 id="series-cast" className="text-fluid-lg font-bold">
-        {t('series.cast')}
-      </h2>
-      <ul className="-mx-1 -mt-1 pt-1 grid snap-x snap-mandatory auto-cols-[112px] grid-flow-col gap-4 overflow-x-auto px-1 pb-2 min-[1024px]:auto-cols-[124px]">
-        {s.cast.map((c) => (
-          <li key={c.person.id + (c.character ?? '')} className="snap-start">
-            <PersonCard
-              person={c.person}
-              line={[c.character, c.episodes ? t('series.episodesCount', { count: c.episodes }) : null].filter(Boolean).join(' · ') || null}
-            />
-          </li>
-        ))}
       </ul>
     </section>
   )

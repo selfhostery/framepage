@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { movieId, moviePath, type AccountKey } from './env'
+import { movieId, moviePath, seriesPath, type AccountKey } from './env'
 import { gotoMovie, signInAs } from './fixtures'
 
 // The cast and crew section (tabs) on the movie page, and the full list /movies/:id/credits.
@@ -402,4 +402,65 @@ test('the full list of an unknown movie says there is no such movie', async ({ p
   await signInAs(page, 'creditsGone')
   await page.goto(`/movies/${movieId(999999999)}/credits`)
   await expect(page.getByRole('alert')).toHaveText('There is no such movie.')
+})
+
+// A series has the same section over all its seasons, with its creators first on Main
+// (internal/tmdb/tmdbfake/series.go: Severance has two actors; Ben Stiller directs and
+// produces, Dan Erickson created and writes it).
+const SEVERANCE = 95396
+const seriesCreditsPath = () => `${seriesPath(SEVERANCE)}/credits`
+
+test('a series: Main with its creator and the actors with their episodes, Crew by department', async ({ page }) => {
+  await signInAs(page, 'creditsSeries')
+  const asked: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/credits')) asked.push(r.url())
+  })
+  await page.goto(seriesPath(SEVERANCE))
+  const region = section(page)
+  await expect(region).toContainText('4 credits')
+  await expect(region.getByRole('tablist').getByRole('tab')).toHaveText(['Main', 'Cast 2', 'Crew 2'])
+  const cards = region.getByRole('list', { name: 'Main' }).getByRole('listitem')
+  await expect(cards).toHaveCount(4)
+  await expect(cards.first()).toContainText('Dan Erickson')
+  await expect(cards.first()).toContainText('Creator')
+  await expect(cards.nth(1)).toContainText('Mark Scout · 19 episodes')
+  await expect(cards.nth(2)).toContainText('Helly R. / Helena Eagan · 19 episodes')
+  await expect(cards.last()).toHaveText('All 4 →')
+  await expect(cards.last().getByRole('link')).toHaveAttribute('href', seriesCreditsPath())
+  expect(asked).toEqual([])
+
+  await region.getByRole('tab', { name: /^Crew/ }).click()
+  await region.getByRole('button', { name: /^Directing/ }).click()
+  const crew = region.getByRole('list', { name: /^Crew/ }).getByRole('listitem')
+  await expect(crew.first()).toContainText('Ben Stiller')
+  await expect(crew.first()).toContainText('Director')
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toContain('/api/series/')
+
+  await region.getByRole('link', { name: 'Full cast and crew →' }).click()
+  await expect(page).toHaveURL(new RegExp(`${seriesCreditsPath()}$`))
+})
+
+test('the full list of a series: the actors with their episodes, the crew by department, the way back', async ({ page }) => {
+  await signInAs(page, 'creditsSeriesList')
+  await page.goto(seriesCreditsPath())
+  await expect(page.getByRole('heading', { level: 1, name: 'Cast and crew' })).toBeVisible()
+  await expect(page.getByText('Severance (2022)', { exact: true })).toBeVisible()
+  const cast = page.getByRole('region', { name: /^Cast/ }).getByRole('listitem')
+  await expect(cast).toHaveCount(2)
+  await expect(cast.nth(1)).toContainText('Helly R. / Helena Eagan · 19 episodes')
+  const crew = page.getByRole('region', { name: /^Crew/ })
+  await expect(crew.getByRole('heading', { level: 3 })).toHaveText(['Directing', 'Writing', 'Production'])
+  await expect(crew.getByRole('listitem').filter({ hasText: 'Dan Erickson' })).toContainText('Creator')
+  await page.getByRole('link', { name: '← Severance (2022)' }).click()
+  await expect(page).toHaveURL(new RegExp(`${seriesPath(SEVERANCE)}$`))
+  await expect(page.getByRole('heading', { level: 1, name: 'Severance' })).toBeVisible()
+})
+
+test('the full list of an unknown series says there is no such series', async ({ page }) => {
+  await signInAs(page, 'creditsGone')
+  // A movie's id is not a series' id: the server knows no such series.
+  await page.goto(`/series/${movieId(999999999)}/credits`)
+  await expect(page.getByRole('alert')).toHaveText('There is no such series.')
 })

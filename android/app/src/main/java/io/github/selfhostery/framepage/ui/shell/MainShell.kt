@@ -115,7 +115,6 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -126,6 +125,10 @@ import io.github.selfhostery.framepage.ui.admin.CatalogScreen
 import io.github.selfhostery.framepage.ui.admin.CatalogSection
 import io.github.selfhostery.framepage.ui.admin.CatalogViewModel
 import io.github.selfhostery.framepage.ui.admin.UsersViewModel
+import io.github.selfhostery.framepage.ui.people.CreditsScreen
+import io.github.selfhostery.framepage.ui.people.CreditsViewModel
+import io.github.selfhostery.framepage.ui.people.PersonScreen
+import io.github.selfhostery.framepage.ui.people.PersonViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -172,6 +175,12 @@ private fun catalogRoute(section: CatalogSection): Any = when (section) {
 /** The sync screen: Plex's suggestions, opened from the bell. */
 @Serializable object SyncRoute
 
+/** A person's page; [name], known from where they were tapped, shows while it loads (the first open may wait for the import). */
+@Serializable data class PersonRoute(val id: String, val name: String? = null)
+
+/** The whole cast and crew of a movie or a [series]; [label] names the title ("Arrival (2016)"). */
+@Serializable data class CreditsRoute(val id: String, val series: Boolean, val label: String)
+
 /** What the screens inside the shell may ask of it. */
 class ShellActions(
     val openMenu: () -> Unit,
@@ -186,6 +195,10 @@ class ShellActions(
     fun openSeason(seriesId: String, number: Int) = openRoute(SeasonRoute(seriesId, number))
 
     fun openSync() = openRoute(SyncRoute)
+
+    fun openPerson(id: String, name: String? = null) = openRoute(PersonRoute(id, name))
+
+    fun openCredits(id: String, series: Boolean, label: String) = openRoute(CreditsRoute(id, series, label))
 }
 
 val LocalShell = staticCompositionLocalOf<ShellActions> { error("no shell") }
@@ -440,6 +453,20 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
             }
             SeasonScreen(vm, onBack = { nav.popBackStack() })
         }
+        page<PersonRoute> { entry ->
+            val route = entry.toRoute<PersonRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel { PersonViewModel(route.id, container.api, container.session, container.network, container.language, container.libraryChanges) }
+            PersonScreen(vm, route.name, onBack = { nav.popBackStack() })
+        }
+        page<CreditsRoute> { entry ->
+            val route = entry.toRoute<CreditsRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                CreditsViewModel(route.id, route.series, container.api, container.session, container.network, container.language, loadNow = true)
+            }
+            CreditsScreen(vm, route.label, route.series, onBack = { nav.popBackStack() })
+        }
         page<SyncRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel {
@@ -450,11 +477,10 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
     }
 }
 
-/** A section of the administrator's catalog: a title opens its page in the app, a person (no page in the app) the website's. */
+/** A section of the administrator's catalog: a title or a person opens its page in the app. */
 private inline fun <reified T : Any> NavGraphBuilder.catalogPage(nav: NavHostController, section: CatalogSection) {
     page<T> {
         val container = LocalAppContainer.current
-        val context = LocalContext.current
         val vm = viewModel {
             CatalogViewModel(section, container.api, container.session, container.network, container.language, container.messages)
         }
@@ -463,7 +489,7 @@ private inline fun <reified T : Any> NavGraphBuilder.catalogPage(nav: NavHostCon
             onOpenTitle = { m ->
                 nav.navigate(if (section == CatalogSection.SERIES) SeriesRoute(m.id, m.title) else MovieRoute(m.id, m.title))
             },
-            onWebsite = { path -> container.session.state.value.server?.let { container.browser.open(context, it.resolve(path).toString()) } },
+            onOpenPerson = { p -> nav.navigate(PersonRoute(p.id, p.name)) },
             onServer = { nav.navigate(ServerRoute) { launchSingleTop = true } },
         )
     }

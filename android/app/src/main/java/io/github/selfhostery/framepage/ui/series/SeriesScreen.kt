@@ -62,8 +62,7 @@ import io.github.selfhostery.framepage.ui.library.SERIES_STATUSES
 import io.github.selfhostery.framepage.ui.movie.StatusSheet
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.title.AddedOn
-import io.github.selfhostery.framepage.ui.title.CastMember
-import io.github.selfhostery.framepage.ui.title.CastRow
+import io.github.selfhostery.framepage.ui.people.SeriesCreditsBlock
 import io.github.selfhostery.framepage.ui.title.DataFromTmdb
 import io.github.selfhostery.framepage.ui.title.FactsBlock
 import io.github.selfhostery.framepage.ui.title.Hero
@@ -90,7 +89,7 @@ import java.util.Locale
 /**
  * The series page, like the movie page: the hero, Mine (the status, the
  * rating, Plex's blocks, the progress and Up next with its tick), the seasons,
- * then the ratings, the overview, the cast and the facts.
+ * then the ratings, the overview, Cast & crew (as on the movie page) and the facts.
  */
 @Composable
 fun SeriesScreen(vm: SeriesViewModel, title: String?, importing: Boolean, onBack: () -> Unit) {
@@ -137,18 +136,7 @@ private fun SeriesContent(s: Series, state: TitleState<Series>, vm: SeriesViewMo
         Seasons(s)
         RatingsBlock(s.voteAverage, s.voteCount, null, locale)
         Overview(s.overview)
-        if (s.cast.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.cast))
-            CastRow(
-                s.cast.map { c ->
-                    val lines = listOfNotNull(
-                        c.character?.takeIf { it.isNotBlank() },
-                        c.episodes?.let { pluralStringResource(R.plurals.episodes_count, it, it) },
-                    )
-                    CastMember(c.person.id, c.person.name, c.person.profilePath, lines)
-                },
-            )
-        }
+        SeriesCreditsBlock(s)
         FactsBlock(facts(s, locale))
         DataFromTmdb()
     }
