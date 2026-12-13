@@ -1,7 +1,10 @@
 package io.github.selfhostery.framepage.ui
 
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.testing.FakeFramepage
@@ -25,6 +28,12 @@ import org.robolectric.annotation.Config
  * movie opened from it), the import of a person on the first open, its
  * errors.
  */
+/**
+ * Clicks by the node's click action: the block's tabs, chips and cards sit in
+ * rows inside the scrolled page, where a touch can land on something else.
+ */
+private fun SemanticsNodeInteraction.tap() = performSemanticsAction(SemanticsActions.OnClick)
+
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
 class PeopleTest : AppTestBase() {
@@ -111,20 +120,20 @@ class PeopleTest : AppTestBase() {
         // The full lists are asked for only when a tab needs them.
         assertNull(fake.lastRequest("/api/movies/m1/credits"))
 
-        tab("Cast 3").performScrollTo().performClick()
+        tab("Cast 3").performScrollTo().tap()
         waitForText("Colonel Weber")
         waitForText("All 3 actors →")
         assertEquals("en", fake.lastRequest("/api/movies/m1/credits")?.url?.queryParameter("lang"))
 
-        tab("Crew 4").performScrollTo().performClick()
+        tab("Crew 4").performScrollTo().tap()
         // Key: the key crew that came with the movie.
         waitForText("Example Writer")
         waitForText("Screenplay")
         waitForText("All crew: 4 →")
-        node("Writing 2").performScrollTo().performClick()
+        node("Writing 2").performScrollTo().tap()
         waitForText("Example Novelist")
         waitForText("Novel")
-        node("Sound and music 1").performScrollTo().performClick()
+        node("Sound and music 1").performScrollTo().tap()
         waitForText("Composer")
         assertEquals(1, fake.requests.count { it.url.encodedPath == "/api/movies/m1/credits" })
     }
@@ -156,7 +165,7 @@ class PeopleTest : AppTestBase() {
         fake.personPages["d1"] = director()
         fake.tmdb += Title("m9", "Example Future", 2027)
         openArrival()
-        waitForText("Example Director").performScrollTo().performClick()
+        waitForText("Example Director").performScrollTo().tap()
         waitForText("Example Director Original · Directing")
         waitForText("30 July 1970 (", substring = true)
         waitForText("Example City")
@@ -207,7 +216,7 @@ class PeopleTest : AppTestBase() {
     fun noSuchPerson() {
         arrivalCredits()
         openArrival()
-        waitForText("Louise Banks").performScrollTo().performClick()
+        waitForText("Louise Banks").performScrollTo().tap()
         waitForText("There is no such person.")
         assertFalse(exists("Try again"))
     }
@@ -260,8 +269,8 @@ class PeopleTest : AppTestBase() {
         waitForText("Creator")
         waitForText("Jonas Kahnwald · 26 episodes")
         assertNull(fake.lastRequest("/api/series/s1/credits"))
-        tab("Crew 1").performScrollTo().performClick()
-        waitForText("Writing 1").performScrollTo().performClick()
+        tab("Crew 1").performScrollTo().tap()
+        waitForText("Writing 1").performScrollTo().tap()
         waitForText("Creator, writer")
 
         waitForText("Full cast and crew →").performScrollTo().performClick()
