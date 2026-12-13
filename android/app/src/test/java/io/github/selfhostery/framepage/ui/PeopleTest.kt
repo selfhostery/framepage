@@ -377,7 +377,7 @@ class PeopleTest : AppTestBase() {
         openDarkSeason()
         scrollSeasonTo("Cast & crew")
         node("Specials").performClick()
-        waitForText("Episode name 0-1")
+        waitForText("1. Episode name 0-1")
         assertFalse(exists("Cast & crew"))
     }
 
