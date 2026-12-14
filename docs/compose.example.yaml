@@ -3,9 +3,9 @@
 # The whole guide: docs/self-hosting.md.
 services:
   framepage:
-    # The image is not published yet: build it first from the Framepage
-    # repository with `docker build -t framepage .` (docs/self-hosting.md).
-    image: framepage
+    # `latest` is the newest release; write a version (e.g. `:0.1.0`) to stay
+    # on it, or `edge` for the newest build of main (docs/self-hosting.md).
+    image: ghcr.io/selfhostery/framepage:latest
     container_name: framepage
     restart: unless-stopped
     ports:

@@ -26,7 +26,7 @@ Early development. Movies come first; the code is being published here step by s
 
 **Plex:** connect your Plex account or your Plex Home profile in Settings → Media servers with a short code entered on plex.tv/link (Framepage never gets your password). Framepage then shows which titles are on your servers, Plex's rating and progress beside yours, and the history of what you played. What Plex would change in your library — a movie watched, episodes ticked, a rating — comes as a suggestion you accept or decline; Plex never changes your library by itself, and Framepage never writes to Plex. Details: [docs/media-servers.md](docs/media-servers.md).
 
-To run it on your own server with Docker, see [docs/self-hosting.md](docs/self-hosting.md) (for now you build the image yourself). To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
+To run it on your own server with Docker, see [docs/self-hosting.md](docs/self-hosting.md). To run it for development, `docker compose up` is all you need; see [docs/development.md](docs/development.md).
 
 ## Plans
 

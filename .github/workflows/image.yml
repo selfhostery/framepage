@@ -1,24 +1,32 @@
 # The Docker image for self-hosting (Dockerfile, docs/self-hosting.md): every
-# pull request and every change of main builds it and checks that it starts
-# and works. Nothing is published yet.
+# pull request, every change of main and every tag vX.Y.Z builds it and checks
+# that it starts and works. A change of main then publishes it to GitHub's
+# registry as `edge` and `sha-<commit>`; a tag vX.Y.Z (the same tag that
+# releases the Android app) as `X.Y.Z`, `X.Y`, `X` and `latest`. Pull requests
+# publish nothing.
 name: Image
 
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
 
-# A new push to the same pull request cancels the run that is still going.
+# A new push to the same pull request cancels the run that is still going;
+# runs of main and of a tag wait for each other, so `edge` ends at the newest.
 concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  IMAGE: ghcr.io/selfhostery/framepage
+
 jobs:
   # A pull request that changes only documentation (Markdown files) skips the
-  # image job; a skipped job counts as passed. A push to main always runs it.
+  # image job; a skipped job counts as passed. A push always runs it.
   changes:
     name: Changed parts
     runs-on: ubuntu-24.04
@@ -47,21 +55,121 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Plain docker commands: the runner's Docker builds with BuildKit, so no
-      # third-party actions are needed.
-      - name: Build the image (amd64)
-        run: docker build --build-arg "VERSION=sha-${GITHUB_SHA}" -t framepage-smoke .
+      # The version the program reports (/api/health, the footer, the log):
+      # a tag vX.Y.Z gives X.Y.Z (only such tags, as for the Android app),
+      # main gives edge-<commit>, a pull request sha-<commit>.
+      - name: Version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]]; then
+              echo "::error::The tag $TAG is not vX.Y.Z (each part 0 to 999, no leading zeros)"
+              exit 1
+            fi
+            version="${TAG#v}"
+          elif [ "$EVENT" = push ]; then
+            version="edge-${GITHUB_SHA::7}"
+          else
+            version="sha-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version $version"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The build stages cross-compile on the runner, so both platforms build
+      # without emulation. This fills the build cache (GitHub Actions cache);
+      # the next steps and the publish job take the layers from it.
+      - name: Build the image (amd64 and arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Load the amd64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          load: true
+          tags: framepage-smoke
       # The way docs/compose.example.yaml runs it: as root, with a ./data
-      # folder that Docker creates.
+      # folder that Docker creates; it must report the version above.
       - name: Start it and check it
+        env:
+          EXPECT_VERSION: ${{ steps.version.outputs.version }}
         run: scripts/image-smoke-test.sh framepage-smoke
       # The variant without root from docs/self-hosting.md: another user and a
       # ./data folder created beforehand.
       - name: Start it as a normal user and check it
         run: IMAGE_USER="$(id -u):$(id -g)" scripts/image-smoke-test.sh framepage-smoke
-      # The build stages cross-compile, so arm64 builds without emulation; it
-      # is only built, not started or kept.
-      - name: Build the image (arm64)
-        run: docker buildx build --platform linux/arm64 --output type=cacheonly .
+
+  # Only after the checks above, only for main and tags, only in this
+  # repository (a fork has no right to this name). GITHUB_TOKEN may write
+  # packages in this job alone.
+  publish:
+    name: "Image: publish"
+    needs: image
+    if: ${{ github.event_name == 'push' && github.repository == 'selfhostery/framepage' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Tags and OCI labels. `source` ties the package to this repository;
+      # the description is set on the multi-platform index too, where the
+      # registry's page reads it.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=edge,branch=main
+            type=sha,prefix=sha-,format=short,enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+          labels: |
+            org.opencontainers.image.title=Framepage
+            org.opencontainers.image.description=Self-hosted personal log of the movies and series you watch, with TMDB.
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.version=${{ needs.image.outputs.version }}
+          annotations: |
+            org.opencontainers.image.title=Framepage
+            org.opencontainers.image.description=Self-hosted personal log of the movies and series you watch, with TMDB.
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.version=${{ needs.image.outputs.version }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The same build as the checked one: the layers come from the cache.
+      - name: Build and push (amd64 and arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ needs.image.outputs.version }}
+          cache-from: type=gha
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}

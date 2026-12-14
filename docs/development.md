@@ -192,12 +192,12 @@ The server logs to the console it was started from. How much it logs depends on 
 | Build | Version | Log level |
 |---|---|---|
 | development: `go run`, plain `go build` | `dev` | **debug** — everything, including a line for every request |
-| release: built with a version (the Docker image) | e.g. `v0.1.0` | **info** — start, stop and problems |
+| release: built with a version (the Docker image) | e.g. `0.1.0`, `edge-1a2b3c4` | **info** — start, stop and problems |
 
 A release build sets the version like this:
 
 ```sh
-go build -ldflags "-X framepage/internal/version.Version=v0.1.0" -o bin/ ./cmd/framepage
+go build -ldflags "-X framepage/internal/version.Version=0.1.0" -o bin/ ./cmd/framepage
 ```
 
 ## The Android app
@@ -217,7 +217,7 @@ The debug APK is then `android/app/build/outputs/apk/debug/app-debug.apk`; to pu
 
 - **Stages.** Node builds the web app, Go builds the server with it embedded (`CGO_ENABLED=0`: SQLite is pure Go, so the binary is static), and the result is copied alone into [distroless](https://github.com/GoogleContainerTools/distroless) `static-debian13`, pinned by digest: CA certificates and time zones, no shell. Both build stages run on the builder's platform and cross-compile, so `docker buildx build --platform linux/arm64 .` works on an amd64 machine without emulation.
 - **What it sets:** `FRAMEPAGE_ADDR=0.0.0.0:4080`, `FRAMEPAGE_DATA_DIR=/data` (`VOLUME`), port 4080. It runs as root, so a `./data` folder Docker creates for a bind mount is writable without extra steps; `user:` with a folder created beforehand also works (both are checked in CI).
-- **Version:** the build argument `VERSION` (default `local`) becomes `version.Version`; anything but `dev` logs at info.
+- **Version:** the build argument `VERSION` (default `local`) becomes `version.Version`; anything but `dev` logs at info. CI sets it ([Releases](#releases)); `EXPECT_VERSION=<version>` makes the smoke test check it in the start line of the log.
 - **Health:** `HEALTHCHECK` runs `framepage healthcheck` (`cmd/framepage/healthcheck.go`): the binary asks its own server for `GET /api/health` and exits 0 or 1, since the image has no curl or wget.
 - **Build context:** `.dockerignore` lets in only `go.mod`, `go.sum`, `cmd/`, `internal/` and `web/` (without `node_modules`, `dist` and Go tests).
 - **Check:** `scripts/image-smoke-test.sh <image>` starts the image the way [compose.example.yaml](compose.example.yaml) does, in its own Compose project on port 14080 (`SMOKE_PROJECT`, `SMOKE_PORT`), and checks that it becomes healthy, answers `/api/health`, serves the web app and writes the database and key file into `./data`; `IMAGE_USER=<uid>:<gid>` runs the variant without root. It removes everything it started.
@@ -229,7 +229,27 @@ IMAGE_USER="$(id -u):$(id -g)" scripts/image-smoke-test.sh framepage-smoke
 docker image rm framepage-smoke
 ```
 
-The image is not published yet. The next step is GitHub's registry (`ghcr.io/selfhostery/framepage`) for amd64 and arm64: `edge` from `main`, and a version plus `latest` for every release tag ([roadmap](roadmap.md#2-easy-self-hosting)).
+### Publishing the image
+
+[`.github/workflows/image.yml`](../.github/workflows/image.yml) builds the image for amd64 and arm64 on one runner (the build stages cross-compile, so there is no emulation) with the build cache in GitHub Actions' cache, starts the amd64 one with the smoke test (as root and as a normal user, checking the version) and only then publishes it to `ghcr.io/selfhostery/framepage` (**Image: publish**, with the workflow's own `GITHUB_TOKEN`; only that job may write packages):
+
+| Event | Image tags | Version in the program |
+|---|---|---|
+| pull request | nothing is published | `sha-<commit>` |
+| a change of `main` | `edge`, `sha-<commit>` | `edge-<commit>` |
+| a tag `vX.Y.Z` | `X.Y.Z`, `X.Y`, `X`, `latest` | `X.Y.Z` |
+
+The image carries the OCI labels (`source` ties the package to the repository; title, description, license, version, revision), and the description is on the multi-platform index too, where GitHub's package page reads it. A fork publishes nothing.
+
+### Releases
+
+**One tag is one version of everything.** A release is a tag `vX.Y.Z` on a commit of `main` (each part 0 to 999, no leading zeros; any other tag fails the runs), pushed by the owner:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+It starts two workflows: **Android: release APK** builds the signed APK and attaches it to the tag's GitHub release ([android.md](android.md#releases)), and **Image** publishes the image as `X.Y.Z`, `X.Y`, `X` and `latest` (above). Both report the version `X.Y.Z`.
 
 ## API
 
@@ -301,7 +321,7 @@ There are three kinds of tests, in this order of importance:
 2. **API tests** (Go `httptest`) — every endpoint: status codes, headers, JSON, errors.
 3. **Unit tests** — small pieces of tricky logic.
 
-**CI.** GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs all of it on every pull request and every change of `main`, in seven jobs side by side, so a pull request shows which kind of check failed: **Go: lint** (`gofmt`: the official formatting; `go vet`: code that compiles but is almost certainly wrong), **Go: unit tests** (every package but `internal/server`), **Go: API tests** (`internal/server` but the MCP tests: the endpoints over HTTP, answers checked against `api/openapi.yaml`), **Go: MCP tests** (`TestMCP*` in `internal/server`: `/mcp` with the SDK's own client, see [MCP](mcp.md#tests)), **Web: lint** (ESLint), **Web: build** (`npm run build`: the type check, then the Vite build; the web app has no tests of its own — the UI tests cover it) and **UI tests** (the same `compose.test.yaml` stand as below; when it fails, the Playwright report and traces are kept for 14 days as the run's `playwright-report` artifact). A pull request can be merged into `main` only when all seven pass (required checks of the ruleset on `main`, by job name). An eighth job, **Android: build and test** ([the Android app](#the-android-app)), runs only when a change touches `android/`, `api/openapi.yaml` or the workflow (the job **Changed parts** decides); otherwise it is skipped, and a skipped job counts as passed. The same job decides whether a pull request that changes **only Markdown files** (`*.md`, anywhere) skips the seven checks above, the Android job and **Image: build and start** (that workflow has its own **Changed parts** job): every other file, even `api/openapi.yaml` (the API tests check answers against it) or `docs/compose.example.yaml` (the image smoke test reads it), runs the seven checks and the image job (the Android job keeps its path filter above), and every push to `main` runs everything. If **Changed parts** itself fails, the checks run rather than skip (`!cancelled() && … != 'false'`). The jobs are skipped by `if` at the job level, which the required checks count as passed, so a documentation-only pull request is still mergeable. A second workflow, [`.github/workflows/image.yml`](../.github/workflows/image.yml), builds [the self-hosting image](#the-self-hosting-image) for amd64, starts it twice with `scripts/image-smoke-test.sh` (as root and as a normal user) and builds it for arm64 too (**Image: build and start**). A third, [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml), runs only for a tag `vX.Y.Z`: it builds the Android release APK, signs it with the key from the repository's secrets and attaches it to the tag's GitHub release (**Android: release APK**, [android.md](android.md#releases)). GitHub lists a check as `CI / <name> (pull_request)`; the part in brackets is the event that started the run. Actions are pinned to commit hashes, with the version in a comment.
+**CI.** GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs all of it on every pull request and every change of `main`, in seven jobs side by side, so a pull request shows which kind of check failed: **Go: lint** (`gofmt`: the official formatting; `go vet`: code that compiles but is almost certainly wrong), **Go: unit tests** (every package but `internal/server`), **Go: API tests** (`internal/server` but the MCP tests: the endpoints over HTTP, answers checked against `api/openapi.yaml`), **Go: MCP tests** (`TestMCP*` in `internal/server`: `/mcp` with the SDK's own client, see [MCP](mcp.md#tests)), **Web: lint** (ESLint), **Web: build** (`npm run build`: the type check, then the Vite build; the web app has no tests of its own — the UI tests cover it) and **UI tests** (the same `compose.test.yaml` stand as below; when it fails, the Playwright report and traces are kept for 14 days as the run's `playwright-report` artifact). A pull request can be merged into `main` only when all seven pass (required checks of the ruleset on `main`, by job name). An eighth job, **Android: build and test** ([the Android app](#the-android-app)), runs only when a change touches `android/`, `api/openapi.yaml` or the workflow (the job **Changed parts** decides); otherwise it is skipped, and a skipped job counts as passed. The same job decides whether a pull request that changes **only Markdown files** (`*.md`, anywhere) skips the seven checks above, the Android job and **Image: build and start** (that workflow has its own **Changed parts** job): every other file, even `api/openapi.yaml` (the API tests check answers against it) or `docs/compose.example.yaml` (the image smoke test reads it), runs the seven checks and the image job (the Android job keeps its path filter above), and every push to `main` runs everything. If **Changed parts** itself fails, the checks run rather than skip (`!cancelled() && … != 'false'`). The jobs are skipped by `if` at the job level, which the required checks count as passed, so a documentation-only pull request is still mergeable. A second workflow, [`.github/workflows/image.yml`](../.github/workflows/image.yml), builds [the self-hosting image](#the-self-hosting-image) for amd64 and arm64, starts the amd64 one twice with `scripts/image-smoke-test.sh` (as root and as a normal user) (**Image: build and start**), and for a change of `main` or a tag `vX.Y.Z` publishes it to GitHub's registry (**Image: publish**, [Publishing the image](#publishing-the-image)). A third, [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml), runs only for a tag `vX.Y.Z`: it builds the Android release APK, signs it with the key from the repository's secrets and attaches it to the tag's GitHub release (**Android: release APK**, [android.md](android.md#releases)). GitHub lists a check as `CI / <name> (pull_request)`; the part in brackets is the event that started the run. Actions are pinned to commit hashes, with the version in a comment.
 
 ### Go checks and tests
 
