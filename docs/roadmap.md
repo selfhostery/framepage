@@ -18,11 +18,10 @@ Done: accounts with an administrator, open or closed registration, English and R
 
 ## 2. Easy self-hosting
 
-Done: a Docker image (one small program, amd64 and arm64) and a short setup guide with one `docker compose up` ([self-hosting.md](self-hosting.md)); for now the image is built from the repository.
+Done: a Docker image (one small program, amd64 and arm64) and a short setup guide with one `docker compose up` ([self-hosting.md](self-hosting.md)); the image is published on GitHub's registry (`ghcr.io/selfhostery/framepage`): `edge` from `main`, and for every release tag its version and `latest`.
 
 Still to do:
 
-- **Publishing the image** on GitHub's registry (`ghcr.io/selfhostery/framepage`) for amd64 and arm64: `edge` from `main`, a version and `latest` for every release, so step 1 of the guide goes away.
 - **Running behind a reverse proxy:** trust forwarded headers (client address, HTTPS) only from the proxy, so sign-in protection keeps working per visitor.
 - **Backups:** a guide for backing up the database together with its key file, and what happens if the key file is lost.
 

@@ -1,24 +1,32 @@
 # The Docker image for self-hosting (Dockerfile, docs/self-hosting.md): every
-# pull request and every change of main builds it and checks that it starts
-# and works. Nothing is published yet.
+# pull request, every change of main and every tag vX.Y.Z builds it and checks
+# that it starts and works. A change of main then publishes it to GitHub's
+# registry as `edge` and `sha-<commit>`; a tag vX.Y.Z (the same tag that
+# releases the Android app) as `X.Y.Z`, `X.Y`, `X` and `latest`. Pull requests
+# publish nothing.
 name: Image
 
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
 
-# A new push to the same pull request cancels the run that is still going.
+# A new push to the same pull request cancels the run that is still going;
+# runs of main and of a tag wait for each other, so `edge` ends at the newest.
 concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  IMAGE: ghcr.io/selfhostery/framepage
+
 jobs:
   # A pull request that changes only documentation (Markdown files) skips the
-  # image job; a skipped job counts as passed. A push to main always runs it.
+  # image job; a skipped job counts as passed. A push always runs it.
   changes:
     name: Changed parts
     runs-on: ubuntu-24.04
@@ -47,21 +55,130 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Plain docker commands: the runner's Docker builds with BuildKit, so no
-      # third-party actions are needed.
-      - name: Build the image (amd64)
-        run: docker build --build-arg "VERSION=sha-${GITHUB_SHA}" -t framepage-smoke .
+      # The version the program reports (/api/health, the footer, the log):
+      # a tag vX.Y.Z gives X.Y.Z (only such tags, as for the Android app),
+      # main gives edge-<commit>, a pull request sha-<commit>.
+      - name: Version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]]; then
+              echo "::error::The tag $TAG is not vX.Y.Z (each part 0 to 999, no leading zeros)"
+              exit 1
+            fi
+            version="${TAG#v}"
+          elif [ "$EVENT" = push ]; then
+            version="edge-${GITHUB_SHA::7}"
+          else
+            version="sha-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version $version"
+      # A BuildKit builder of its own: it builds several platforms and keeps
+      # the build cache in GitHub Actions' cache. Plain docker commands: the
+      # repository allows only actions made by GitHub.
+      - name: Builder
+        run: docker buildx create --name framepage --driver docker-container --use
+      # BuildKit reaches GitHub Actions' cache with the job's own runtime
+      # token, which only actions see: hand it to the next steps.
+      - name: Access to the build cache
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL', 'ACTIONS_RUNTIME_TOKEN', 'ACTIONS_CACHE_SERVICE_V2']) {
+              if (process.env[name]) core.exportVariable(name, process.env[name])
+            }
+      # The build stages cross-compile on the runner, so both platforms build
+      # without emulation. This fills the cache; the publish job takes the
+      # layers from it.
+      - name: Build the image (amd64 and arm64)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 --build-arg "VERSION=$VERSION" \
+            --cache-from type=gha --cache-to type=gha,mode=max,ignore-error=true \
+            --output type=cacheonly .
+      - name: Load the amd64 image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: docker buildx build --platform linux/amd64 --build-arg "VERSION=$VERSION" --load -t framepage-smoke .
       # The way docs/compose.example.yaml runs it: as root, with a ./data
-      # folder that Docker creates.
+      # folder that Docker creates; it must report the version above.
       - name: Start it and check it
+        env:
+          EXPECT_VERSION: ${{ steps.version.outputs.version }}
         run: scripts/image-smoke-test.sh framepage-smoke
       # The variant without root from docs/self-hosting.md: another user and a
       # ./data folder created beforehand.
       - name: Start it as a normal user and check it
         run: IMAGE_USER="$(id -u):$(id -g)" scripts/image-smoke-test.sh framepage-smoke
-      # The build stages cross-compile, so arm64 builds without emulation; it
-      # is only built, not started or kept.
-      - name: Build the image (arm64)
-        run: docker buildx build --platform linux/arm64 --output type=cacheonly .
+
+  # Only after the checks above, only for main and tags, only in this
+  # repository (a fork has no right to this name). GITHUB_TOKEN may write
+  # packages in this job alone.
+  publish:
+    name: "Image: publish"
+    needs: image
+    if: ${{ github.event_name == 'push' && github.repository == 'selfhostery/framepage' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Builder
+        run: docker buildx create --name framepage --driver docker-container --use
+      - name: Access to the build cache
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL', 'ACTIONS_RUNTIME_TOKEN', 'ACTIONS_CACHE_SERVICE_V2']) {
+              if (process.env[name]) core.exportVariable(name, process.env[name])
+            }
+      - name: Sign in to the registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: docker login ghcr.io -u "$ACTOR" --password-stdin <<< "$TOKEN"
+      # The tags by the event (the image job has checked the tag's form), the
+      # OCI labels (`source` ties the package to this repository) and the
+      # same as annotations of the multi-platform index, where the registry's
+      # page reads the description. The layers come from the cache: the same
+      # build as the checked one.
+      - name: Build and push (amd64 and arm64)
+        env:
+          VERSION: ${{ needs.image.outputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            IFS=. read -r major minor _ <<< "$VERSION"
+            tags=("$VERSION" "$major.$minor" "$major" latest)
+          else
+            tags=(edge "sha-${GITHUB_SHA::7}")
+          fi
+          meta=(
+            "org.opencontainers.image.title=Framepage"
+            "org.opencontainers.image.description=Self-hosted personal log of the movies and series you watch, with TMDB."
+            "org.opencontainers.image.licenses=AGPL-3.0-only"
+            "org.opencontainers.image.source=$REPO_URL"
+            "org.opencontainers.image.url=$REPO_URL"
+            "org.opencontainers.image.version=$VERSION"
+            "org.opencontainers.image.revision=$GITHUB_SHA"
+            "org.opencontainers.image.created=$(git log -1 --format=%cI)"
+          )
+          args=()
+          for t in "${tags[@]}"; do args+=(-t "$IMAGE:$t"); done
+          for m in "${meta[@]}"; do args+=(--label "$m" --annotation "index,manifest:$m"); done
+          echo "tags: ${tags[*]}"
+          docker buildx build --platform linux/amd64,linux/arm64 --build-arg "VERSION=$VERSION" \
+            --cache-from type=gha "${args[@]}" --push .

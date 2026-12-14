@@ -12,6 +12,9 @@
 #     the same, run as that user with ./data created beforehand
 #     (the variant docs/self-hosting.md describes)
 #
+#   EXPECT_VERSION=0.1.0 scripts/image-smoke-test.sh framepage-smoke
+#     also checks the version the program reports when it starts
+#
 # It uses its own Compose project (one per run unless SMOKE_PROJECT is set)
 # and port (SMOKE_PORT) and removes the container and the temporary folder at the end.
 set -eu
@@ -69,5 +72,9 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$base/api/health")
 curl -sf "$base/" | grep -q '<div id="root">' || { echo "FAIL: / does not serve the web app"; exit 1; }
 [ -s "$dir/data/framepage.db" ] || { echo "FAIL: no database in ./data"; exit 1; }
 [ -s "$dir/data/secret.key" ] || { echo "FAIL: no key file in ./data"; exit 1; }
+if [ -n "${EXPECT_VERSION:-}" ]; then
+  compose logs framepage | grep -q "framepage started.* version=$EXPECT_VERSION " \
+    || { echo "FAIL: the image does not report version $EXPECT_VERSION"; exit 1; }
+fi
 
 echo "OK: $image is healthy, serves the API and the web app, keeps its data in ./data"

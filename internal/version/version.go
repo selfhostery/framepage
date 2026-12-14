@@ -5,5 +5,6 @@ package version
 const Dev = "dev"
 
 // Version is set for releases at build time:
-// go build -ldflags "-X framepage/internal/version.Version=v0.1.0".
+// go build -ldflags "-X framepage/internal/version.Version=0.1.0"
+// (the image's build argument VERSION; docs/development.md, "Releases").
 var Version = Dev
