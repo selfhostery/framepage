@@ -35,7 +35,8 @@ Docker downloads the image the first time. Framepage is now on port 4080 of that
 | Tag | What it is |
 |---|---|
 | `latest` | the newest release: what the guide uses |
-| `0.1.0`, `0.1`, `0` | a release, or the newest release of `0.1` or of `0`: write one of them to stay on it and update only when you change the tag |
+| `0.1.0` | one release: only a full version stays where it is; to update, change the tag |
+| `0.1`, `0` | the newest release of `0.1` or of `0`: moves to each new release of it with `docker compose pull` |
 | `edge` | built from every change of the code (`main`): the newest, but not a release and less tested; for trying what is coming |
 
 Framepage's footer shows the version that runs (to signed-in users). The releases and what changed in them are on the [GitHub releases page](https://github.com/selfhostery/framepage/releases).

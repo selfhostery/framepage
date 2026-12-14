@@ -239,7 +239,7 @@ docker image rm framepage-smoke
 | a change of `main` | `edge`, `sha-<commit>` | `edge-<commit>` |
 | a tag `vX.Y.Z` | `X.Y.Z`, `X.Y`, `X`, `latest` | `X.Y.Z` |
 
-The image carries the OCI labels (`source` ties the package to the repository; title, description, license, version, revision), and the description is on the multi-platform index too, where GitHub's package page reads it. A fork publishes nothing.
+The image carries the OCI labels (`source` ties the package to the repository; title, description, license, version, revision), and the description is on the multi-platform index too, where GitHub's package page reads it. A fork publishes nothing. **Once, after the first publication**, the owner makes the package public (GitHub starts an organization's new package as private, and a private one can't be pulled without signing in): the package's page → *Package settings* → *Change visibility* → *Public*.
 
 ### Releases
 
