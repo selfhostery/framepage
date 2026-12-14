@@ -48,10 +48,14 @@ android {
         // without it the release APK is built unsigned (app-release-unsigned.apk).
         if (releaseKeystore != null) {
             create("release") {
+                // PKCS12, whatever the file's name (.jks too); in PKCS12 the key's password is the keystore's,
+                // so ANDROID_KEY_PASSWORD may be left out.
                 storeFile = file(releaseKeystore)
+                storeType = "PKCS12"
                 storePassword = requiredEnv("ANDROID_KEYSTORE_PASSWORD")
                 keyAlias = requiredEnv("ANDROID_KEY_ALIAS")
-                keyPassword = requiredEnv("ANDROID_KEY_PASSWORD")
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull?.takeIf { it.isNotEmpty() }
+                    ?: storePassword
             }
         }
     }

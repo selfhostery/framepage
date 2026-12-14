@@ -143,7 +143,7 @@ To try it against the development stand (the web app's address also serves the A
 A tag `vX.Y.Z` (for example `v0.1.0`) starts [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml) (**Android: release APK**): it builds the release APK, signs it with the release key from the repository's secrets, checks the signature (`apksigner`, the v2 scheme; the certificate's SHA-256 is in the log) and attaches `framepage-X.Y.Z.apk` and its `.sha256` to the GitHub release of the tag, which it creates (with GitHub's notes of the changes) when there is none yet. Running it again for the same tag replaces the files.
 
 - **Versions**: `versionName` is the tag without `v`; `versionCode` is made of it, `major × 1 000 000 + minor × 1 000 + patch` (`v1.2.3` → `1002003`), so a higher version always has a higher code (Android installs an update only over a lower code) and a rebuild of the same tag has the same code, which a run number wouldn't give. Only `X.Y.Z` tags, each part 0 to 999 without leading zeros; any other tag fails the run before the build.
-- **The key** comes only from the secrets. The workflow writes the keystore to the runner's temporary folder (readable by its user only), hands Gradle its path and passwords in the environment (`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, read by `android/app/build.gradle.kts`) and deletes it at the end, even when the build fails; GitHub masks the secrets in the log, and nothing else is kept. Without the secrets (a fork) the APK is built unsigned, the run warns and publishes nothing.
+- **The key** comes only from the secrets. The workflow writes the keystore to the runner's temporary folder (readable by its user only), hands Gradle its path and passwords in the environment (`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, read by `android/app/build.gradle.kts`; the keystore is PKCS12, and without `ANDROID_KEY_PASSWORD` the key's password is the keystore's) and deletes it at the end, even when the build fails; GitHub masks the secrets in the log, and nothing else is kept. Without the secrets (a fork) the APK is built unsigned, the run warns and publishes nothing.
 - **No R8** (no minification): the tests run on the code as it is, and what R8 would remove or rename by mistake (serialization, Retrofit, the navigation's routes) would break only on a phone. The APK is larger for it.
 - **CI** builds the release APK too, unsigned (`assembleRelease` in **Android: build and test**), so a pull request that breaks the release build fails there and not at the tag.
 - The release app is `io.github.selfhostery.framepage`; the debug one has its own id and key, so both can be installed side by side.
@@ -152,26 +152,31 @@ A tag `vX.Y.Z` (for example `v0.1.0`) starts [`.github/workflows/android-release
 
 The key signs every release: Android installs an update only when it is signed with the same key. **A lost key (or its password) means the app can't be updated any more**: everyone would have to uninstall it and install a new app. A leaked one lets others publish "updates". So it is made once and kept safe; it is never put in the repository.
 
-1. **Make the keystore.** With a JDK: `keytool -genkeypair -v -keystore framepage-release.keystore -alias framepage -keyalg RSA -keysize 4096 -validity 10000`. Without Java, the same in Docker (the JDK of the build image, the file lands in the current folder):
+1. **Make the keystore**: a PKCS12 file `framepage-release.jks` with one key, the alias `framepage`. With OpenSSL (on Linux and macOS; OpenSSL 3 encrypts the file with AES-256 and PBKDF2), a key and a certificate for 27 years, then both in the keystore:
 
    ```sh
-   docker run --rm -it -v "$PWD:/keys" -w /keys -u "$(id -u):$(id -g)" eclipse-temurin:21-jdk-noble \
-     keytool -genkeypair -v -keystore framepage-release.keystore -alias framepage -keyalg RSA -keysize 4096 -validity 10000
+   openssl req -x509 -newkey rsa:4096 -days 10000 -subj "/CN=Framepage" -keyout key.pem -out cert.pem
+   openssl pkcs12 -export -name framepage -inkey key.pem -in cert.pem -out framepage-release.jks
+   rm key.pem cert.pem
    ```
 
-   keytool asks for the password (a long random one from a password manager) and the name; the password is typed, not written on the command line, so it stays out of the shell's history. The keystore is PKCS12, where the key's password is the keystore's: both secrets below get the same password. The alias is `framepage` (or another name, then that one).
-2. **Keep it safe**: the file and the password in a password manager (the file as an attachment) and a second copy somewhere offline (an encrypted USB stick). Write down the certificate's fingerprint, to compare with a release's log: `keytool -list -v -keystore framepage-release.keystore -alias framepage | grep SHA256`.
+   The first command asks for a pass phrase for `key.pem` (only until the second one reads it), the second for it and then for the keystore's password, twice: a long random one from a password manager. The passwords are typed, not written on the command line, so they stay out of the shell's history. Without OpenSSL, the same commands run in Docker, in the image of the build (the file lands in the current folder): `docker run --rm -it -v "$PWD:/keys" -w /keys -u "$(id -u):$(id -g)" eclipse-temurin:21-jdk-noble bash`, then the three commands.
+
+   Or with Java's keytool (a JDK, or the same image), which makes the same kind of file in one step: `keytool -genkeypair -v -keystore framepage-release.jks -storetype PKCS12 -alias framepage -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Framepage"`.
+
+   In a PKCS12 keystore the key's password is the keystore's, so `ANDROID_KEY_PASSWORD` below is the same password (and may be left out). The file is read as PKCS12 whatever its name.
+2. **Keep it safe**: the file and the password in a password manager (the file as an attachment) and a second copy somewhere offline (an encrypted USB stick). Write down the certificate's fingerprint, to compare with a release's log: `openssl pkcs12 -in framepage-release.jks -nokeys | openssl x509 -noout -fingerprint -sha256` (or `keytool -list -v -keystore framepage-release.jks -alias framepage | grep SHA256`).
 3. **Give it to GitHub**: the repository's **Settings → Secrets and variables → Actions → New repository secret**, four secrets:
-   - `ANDROID_KEYSTORE_BASE64`: the file in Base64, one line: `base64 -w0 framepage-release.keystore` (macOS: `base64 -i framepage-release.keystore`);
+   - `ANDROID_KEYSTORE_BASE64`: the file in Base64, one line: `base64 -w0 framepage-release.jks` (macOS: `base64 -i framepage-release.jks`);
    - `ANDROID_KEYSTORE_PASSWORD`: the password;
    - `ANDROID_KEY_ALIAS`: `framepage`;
    - `ANDROID_KEY_PASSWORD`: the password again.
 
-   Or with the GitHub CLI, without the Base64 on the screen: `base64 -w0 framepage-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64`, then `gh secret set ANDROID_KEYSTORE_PASSWORD` (it asks for the value), and so on.
+   Or with the GitHub CLI, without the Base64 on the screen: `base64 -w0 framepage-release.jks | gh secret set ANDROID_KEYSTORE_BASE64`, then `gh secret set ANDROID_KEYSTORE_PASSWORD` (it asks for the value), and so on.
 4. Delete the keystore from the folder it was made in once it is safe (step 2).
 
 ### Releasing a version
 
 From an up-to-date `main`: `git tag v0.1.0 && git push origin v0.1.0`. The run is in the repository's **Actions** (**Android release**); when it is green, the release has the APK. To install it, open the APK on the phone (Android asks once to allow installing from that source); a later release installs over it. A failed run can be re-run from Actions; a tag that was wrong is deleted with its release, on GitHub and locally (`git push origin :v0.1.0`, `git tag -d v0.1.0`), before tagging again.
 
-To build a release APK by hand (in Docker; unsigned unless `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` are passed into the container): `docker compose -f android/compose.yaml run --rm android ./gradlew assembleRelease`; it is `android/app/build/outputs/apk/release/app-release-unsigned.apk`.
+To build a release APK by hand (in Docker; unsigned unless `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD`, if it differs) are passed into the container): `docker compose -f android/compose.yaml run --rm android ./gradlew assembleRelease`; it is `android/app/build/outputs/apk/release/app-release-unsigned.apk`.
