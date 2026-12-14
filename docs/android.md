@@ -72,7 +72,7 @@ The app is built in eight parts, each one pull request (or a few small ones):
 5. **The bell and Plex** — done: the bell with its count and its list, the sync screen with its groups, ticks, filters, Sync, Decline and Decline all.
 6. **Administration** — done: everything the website's Administration has, as native screens: the menu's group, Users, the catalog with the TMDB refresh and the categories of a title, Server settings.
 7. **People** — done: Cast & crew on the movie, the series and the season page, the full cast and crew of a movie, a series and a season, an episode's director, writers and guest stars on its screen, a person's page with the filmography (the import of a person on the first open), and the catalog's people opened in the app.
-8. **Releases**: a signed APK built by CI and published on GitHub Releases.
+8. **Releases** — done: a tag `vX.Y.Z` makes CI build the signed release APK and attach it to the GitHub release of the tag ([Releases](#releases)).
 
 ## Code
 
@@ -125,15 +125,58 @@ Like the rest of the repository, the tests have no passwords or keys written in 
 
 A UI test waits for what the screen shows (`waitFor`, `waitForText`), never for time, and not for the fake server's state alone: the fake has a change before the app has its answer, so a check of the screen right after it is a race. A screen that loads in parts (cards read one by one) is waited for whole before a test scrolls and taps in it, as a part that comes late moves the rest. Each test has its own storage folder (`TestApp`); `close()` stops the app's storage (a write already under way ends first) before the folder is deleted, as a screen may still be saving after the test's last check. When a wait runs out, the error has the requests the fake got and the whole tree of the screen.
 
-**CI** runs the job **Android: build and test** (the debug APK, lint and the tests) when a pull request changes `android/`, `api/openapi.yaml` or the workflow; otherwise the job is skipped.
+**CI** runs the job **Android: build and test** (the debug APK, the release APK unsigned, lint and the tests) when a pull request changes `android/`, `api/openapi.yaml` or the workflow; otherwise the job is skipped.
 
 ### Installing the debug APK on a phone
 
 The debug build is a separate app (`io.github.selfhostery.framepage.debug`), so it can sit next to a release one.
 
-**Every debug build is signed with the same key**, `android/debug.keystore` in the repository (Android's standard debug alias and passwords), whether it is built locally, in Docker or by CI, so a new debug APK installs over the previous one. The key is not a secret and signs only debug builds; releases get their own key, kept out of the repository (part 7). An APK built before this key was added (the first part) has another key: uninstall it once, then later ones install over each other.
+**Every debug build is signed with the same key**, `android/debug.keystore` in the repository (Android's standard debug alias and passwords), whether it is built locally, in Docker or by CI, so a new debug APK installs over the previous one. The key is not a secret and signs only debug builds; releases get their own key, kept out of the repository ([Releases](#releases)). An APK built before this key was added (the first part) has another key: uninstall it once, then later ones install over each other.
 
 - **With a cable**: turn on USB debugging on the phone (Developer options), then on a computer with Android's [platform tools](https://developer.android.com/tools/releases/platform-tools): `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 - **Without a cable**: copy `app-debug.apk` to the phone (a cloud folder, a messenger, a USB stick) and open it; Android asks once to allow installing apps from that source.
 
 To try it against the development stand (the web app's address also serves the API): the stand listens on `127.0.0.1:5173` only, so connect the phone with a cable, run `adb reverse tcp:5173 tcp:5173` and enter `http://localhost:5173` as the server. Or publish the port on an address the phone reaches in your own, untracked `compose.override.yaml`.
+
+## Releases
+
+A tag `vX.Y.Z` (for example `v0.1.0`) starts [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml) (**Android: release APK**): it builds the release APK, signs it with the release key from the repository's secrets, checks the signature (`apksigner`, the v2 scheme; the certificate's SHA-256 is in the log) and attaches `framepage-X.Y.Z.apk` and its `.sha256` to the GitHub release of the tag, which it creates (with GitHub's notes of the changes) when there is none yet. Running it again for the same tag replaces the files.
+
+- **Versions**: `versionName` is the tag without `v`; `versionCode` is made of it, `major × 1 000 000 + minor × 1 000 + patch` (`v1.2.3` → `1002003`), so a higher version always has a higher code (Android installs an update only over a lower code) and a rebuild of the same tag has the same code, which a run number wouldn't give. Only `X.Y.Z` tags, each part 0 to 999 without leading zeros; any other tag fails the run before the build.
+- **The key** comes only from the secrets. The workflow writes the keystore to the runner's temporary folder (readable by its user only), hands Gradle its path and passwords in the environment (`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, read by `android/app/build.gradle.kts`; the keystore is PKCS12, and without `ANDROID_KEY_PASSWORD` the key's password is the keystore's) and deletes it at the end, even when the build fails; GitHub masks the secrets in the log, and nothing else is kept. Without the secrets (a fork) the APK is built unsigned, the run warns and publishes nothing.
+- **No R8** (no minification): the tests run on the code as it is, and what R8 would remove or rename by mistake (serialization, Retrofit, the navigation's routes) would break only on a phone. The APK is larger for it.
+- **CI** builds the release APK too, unsigned (`assembleRelease` in **Android: build and test**), so a pull request that breaks the release build fails there and not at the tag.
+- The release app is `io.github.selfhostery.framepage`; the debug one has its own id and key, so both can be installed side by side.
+
+### The release key (once, by the owner)
+
+The key signs every release: Android installs an update only when it is signed with the same key. **A lost key (or its password) means the app can't be updated any more**: everyone would have to uninstall it and install a new app. A leaked one lets others publish "updates". So it is made once and kept safe; it is never put in the repository.
+
+1. **Make the keystore**: a PKCS12 file `framepage-release.jks` with one key, the alias `framepage`. With OpenSSL (on Linux and macOS; OpenSSL 3 encrypts the file with AES-256 and PBKDF2), a key and a certificate for 27 years, then both in the keystore:
+
+   ```sh
+   openssl req -x509 -newkey rsa:4096 -days 10000 -subj "/CN=Framepage" -keyout key.pem -out cert.pem
+   openssl pkcs12 -export -name framepage -inkey key.pem -in cert.pem -out framepage-release.jks
+   rm key.pem cert.pem
+   ```
+
+   The first command asks for a pass phrase for `key.pem` (only until the second one reads it), the second for it and then for the keystore's password, twice: a long random one from a password manager. The passwords are typed, not written on the command line, so they stay out of the shell's history. Without OpenSSL, the same commands run in Docker, in the image of the build (the file lands in the current folder): `docker run --rm -it -v "$PWD:/keys" -w /keys -u "$(id -u):$(id -g)" eclipse-temurin:21-jdk-noble bash`, then the three commands.
+
+   Or with Java's keytool (a JDK, or the same image), which makes the same kind of file in one step: `keytool -genkeypair -v -keystore framepage-release.jks -storetype PKCS12 -alias framepage -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Framepage"`.
+
+   In a PKCS12 keystore the key's password is the keystore's, so `ANDROID_KEY_PASSWORD` below is the same password (and may be left out). The file is read as PKCS12 whatever its name.
+2. **Keep it safe**: the file and the password in a password manager (the file as an attachment) and a second copy somewhere offline (an encrypted USB stick). Write down the certificate's fingerprint, to compare with a release's log: `openssl pkcs12 -in framepage-release.jks -nokeys | openssl x509 -noout -fingerprint -sha256` (or `keytool -list -v -keystore framepage-release.jks -alias framepage | grep SHA256`).
+3. **Give it to GitHub**: the repository's **Settings → Secrets and variables → Actions → New repository secret**, four secrets:
+   - `ANDROID_KEYSTORE_BASE64`: the file in Base64, one line: `base64 -w0 framepage-release.jks` (macOS: `base64 -i framepage-release.jks`);
+   - `ANDROID_KEYSTORE_PASSWORD`: the password;
+   - `ANDROID_KEY_ALIAS`: `framepage`;
+   - `ANDROID_KEY_PASSWORD`: the password again.
+
+   Or with the GitHub CLI, without the Base64 on the screen: `base64 -w0 framepage-release.jks | gh secret set ANDROID_KEYSTORE_BASE64`, then `gh secret set ANDROID_KEYSTORE_PASSWORD` (it asks for the value), and so on.
+4. Delete the keystore from the folder it was made in once it is safe (step 2).
+
+### Releasing a version
+
+From an up-to-date `main`: `git tag v0.1.0 && git push origin v0.1.0`. The run is in the repository's **Actions** (**Android release**); when it is green, the release has the APK. To install it, open the APK on the phone (Android asks once to allow installing from that source); a later release installs over it. A failed run can be re-run from Actions; a tag that was wrong is deleted with its release, on GitHub and locally (`git push origin :v0.1.0`, `git tag -d v0.1.0`), before tagging again.
+
+To build a release APK by hand (in Docker; unsigned unless `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD`, if it differs) are passed into the container): `docker compose -f android/compose.yaml run --rm android ./gradlew assembleRelease`; it is `android/app/build/outputs/apk/release/app-release-unsigned.apk`.
