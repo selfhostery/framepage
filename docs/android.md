@@ -172,6 +172,6 @@ The key signs every release: Android installs an update only when it is signed w
 
 ### Releasing a version
 
-From an up-to-date `main`: `git tag v0.1.0 && git push origin v0.1.0`. The run is in the repository's **Actions** (**Android release**); when it is green, the release has the APK. To install it, open the APK on the phone (Android asks once to allow installing from that source); a later release installs over it. A failed run can be re-run from Actions; a tag that was wrong is deleted (`git push origin :v0.1.0`) along with its release before tagging again.
+From an up-to-date `main`: `git tag v0.1.0 && git push origin v0.1.0`. The run is in the repository's **Actions** (**Android release**); when it is green, the release has the APK. To install it, open the APK on the phone (Android asks once to allow installing from that source); a later release installs over it. A failed run can be re-run from Actions; a tag that was wrong is deleted with its release, on GitHub and locally (`git push origin :v0.1.0`, `git tag -d v0.1.0`), before tagging again.
 
 To build a release APK by hand (in Docker; unsigned unless `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` are passed into the container): `docker compose -f android/compose.yaml run --rm android ./gradlew assembleRelease`; it is `android/app/build/outputs/apk/release/app-release-unsigned.apk`.
