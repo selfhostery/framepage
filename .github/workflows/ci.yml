@@ -192,10 +192,11 @@ jobs:
             android/gradle/libs.versions.toml
             android/gradle/wrapper/gradle-wrapper.properties
             android/**/*.gradle.kts
-      # The debug APK, Android lint and the tests on the JVM (unit tests and
-      # the Compose UI tests on Robolectric, against a fake server).
+      # The debug APK, the release APK (unsigned: the release key is only in
+      # android-release.yml), Android lint and the tests on the JVM (unit
+      # tests and the Compose UI tests on Robolectric, against a fake server).
       - name: Build, lint and test
-        run: ./gradlew --console=plain assembleDebug lintDebug testDebugUnitTest
+        run: ./gradlew --console=plain assembleDebug assembleRelease lintDebug testDebugUnitTest
       - name: Keep the reports of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

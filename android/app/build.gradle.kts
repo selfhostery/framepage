@@ -14,6 +14,12 @@ val robolectricJars by tasks.registering(Copy::class) {
     into(robolectricDir)
 }
 
+// The release key (docs/android.md, "Releases"): the keystore file and its passwords, from the environment only.
+val releaseKeystore: String? = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull?.takeIf { it.isNotBlank() }
+fun requiredEnv(name: String): String =
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotEmpty() }
+        ?: throw GradleException("ANDROID_KEYSTORE_FILE is set, so $name must be set too")
+
 android {
     namespace = "io.github.selfhostery.framepage"
     // Compose 1.13 needs the API of Android 17 QPR1 (37.1).
@@ -25,8 +31,10 @@ android {
         applicationId = "io.github.selfhostery.framepage"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // A release gets both from its tag (.github/workflows/android-release.yml):
+        // -PversionName=1.2.3 -PversionCode=1002003.
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(1)
+        versionName = providers.gradleProperty("versionName").getOrElse("0.1.0")
     }
 
     // Debug builds are signed with android/debug.keystore, the same in every build (local, Docker, CI), so a new
@@ -36,6 +44,16 @@ android {
         getByName("debug") {
             storeFile = rootProject.file("debug.keystore")
         }
+        // The release key only when it is given in the environment (CI takes it from the repository's secrets);
+        // without it the release APK is built unsigned (app-release-unsigned.apk).
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = requiredEnv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = requiredEnv("ANDROID_KEY_ALIAS")
+                keyPassword = requiredEnv("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -44,9 +62,11 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // No R8 for now: the tests run on the code as it is, not minified, and a class R8 removes or renames
+            // by mistake (serialization, Retrofit, navigation routes) breaks only at run time, on a phone.
+            isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

@@ -1,0 +1,125 @@
+# The Android app's release (docs/android.md, "Releases"): a tag vX.Y.Z builds
+# the release APK, signs it with the release key from the repository's
+# secrets and attaches it to the GitHub release of that tag (created when
+# there is none). Without the secrets (a fork) the APK is built unsigned to
+# check the build, and nothing is published.
+name: Android release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: "Android: release APK"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      # Creating the release and uploading the APK.
+      contents: write
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The same JDK as android/Dockerfile and the CI job.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            android/gradle/libs.versions.toml
+            android/gradle/wrapper/gradle-wrapper.properties
+            android/**/*.gradle.kts
+      # versionName is the tag without "v"; versionCode is made of it,
+      # major * 1000000 + minor * 1000 + patch (v1.2.3 is 1002003), so a
+      # higher version always has a higher code and a rebuild of a tag has the
+      # same one. Only X.Y.Z tags, minor and patch up to 999.
+      - name: Version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]]; then
+            echo "::error::The tag $TAG is not vX.Y.Z (each part 0 to 999, no leading zeros)"
+            exit 1
+          fi
+          name="${TAG#v}"
+          code=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
+          if [ "$code" -lt 1 ]; then
+            echo "::error::v0.0.0 can't be released (versionCode must be at least 1)"
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "versionName $name, versionCode $code"
+      # The keystore is written to the runner's temporary folder, readable by
+      # this user only, and deleted at the end even when the build fails.
+      # Secrets are masked in the log by GitHub; none is printed.
+      - name: Release key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning::The release key's secrets are not set: the APK is built unsigned and not published"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/release.keystore"
+          (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore")
+          echo "file=$keystore" >> "$GITHUB_OUTPUT"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Build the release APK
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ steps.key.outputs.file }}
+          # Read by android/app/build.gradle.kts only when the file is set.
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: ./gradlew --console=plain assembleRelease "-PversionName=$VERSION_NAME" "-PversionCode=$VERSION_CODE"
+      - name: Delete the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+      # The APK must carry a v2 signature (what Android checks); its
+      # certificate's fingerprint goes to the log, to compare with the
+      # owner's (docs/android.md).
+      - name: Check the signature
+        if: steps.key.outputs.signed == 'true'
+        id: apk
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          apk="$RUNNER_TEMP/framepage-$VERSION_NAME.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          report=$("$apksigner" verify --verbose --print-certs "$apk")
+          grep -E 'Verified using v2 scheme|certificate SHA-256 digest' <<< "$report"
+          grep -qF 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$report"
+          (cd "$RUNNER_TEMP" && sha256sum "framepage-$VERSION_NAME.apk" > "framepage-$VERSION_NAME.apk.sha256")
+          echo "file=$apk" >> "$GITHUB_OUTPUT"
+      - name: Attach the APK to the release
+        if: steps.key.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          APK: ${{ steps.apk.outputs.file }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          fi
+          gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
