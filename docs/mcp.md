@@ -62,7 +62,7 @@ Ten tools (six for a `read`-only token): the movie tools, the book tools, and `a
 | `add_to_library` | write | not read-only | Puts a movie in my library with a status |
 | `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie in my library |
 | `remove_from_library` | write | destructive | Takes a movie or a book out of my library |
-| `search_books` | read | read-only | Finds books by title or author: the catalog, then Open Library |
+| `search_books` | read | read-only | Finds books by title (Open Library also by author): the catalog, then Open Library |
 | `get_book` | read | idempotent (imports a new book into the shared catalog) | Everything about one book, and my status and rating |
 | `list_my_books` | read | read-only | My books, filtered by status and sorted |
 | `update_my_book` | write | destructive (moving a rated book to `planning` removes its rating) | Changes the status and/or the rating of a book in my library |

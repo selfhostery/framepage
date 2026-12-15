@@ -85,12 +85,31 @@ func addBook(t *testing.T, c *client, olID int, status string, want int) {
 }
 
 func TestBookPageIsImportedOnceThenLocal(t *testing.T) {
-	_, _, account := movieEnv(t)
-	before := openlibraryfake.Requests.Load()
-	b := openBook(t, account, openlibraryfake.ShiningID)
-	if openlibraryfake.Requests.Load() == before {
-		t.Fatal("the first open must import the book")
+	env, _, account := movieEnv(t)
+	// The authors' records are held back until the book is open: the first
+	// open doesn't wait for them.
+	release := make(chan struct{})
+	env.olHook = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.HasPrefix(r.URL.Path, "/authors/") {
+			<-release
+		}
+		return false
 	}
+	before, authorsBefore := openlibraryfake.Requests.Load(), openlibraryfake.AuthorRequests.Load()
+	b := openBook(t, account, openlibraryfake.ShiningID)
+	if n := openlibraryfake.Requests.Load() - before; n != 2 || openlibraryfake.AuthorRequests.Load() != authorsBefore {
+		t.Fatalf("the first open asks for the work and its search entry only: %d requests", n)
+	}
+	// The author by the name the search index gives; the photo comes after.
+	if len(b.Authors) != 1 || b.Authors[0].ID != authorPid(openlibraryfake.KingID) || b.Authors[0].Name != "Stephen King" || b.Authors[0].ProfilePath != nil {
+		t.Fatalf("authors at first: %+v", b.Authors)
+	}
+	close(release)
+	env.movies.WaitBackground()
+	if openlibraryfake.AuthorRequests.Load() != authorsBefore+1 {
+		t.Fatal("the author's record must come in the background")
+	}
+	b = openBook(t, account, openlibraryfake.ShiningID)
 	after := openlibraryfake.Requests.Load()
 	again := openBook(t, account, openlibraryfake.ShiningID)
 	if openlibraryfake.Requests.Load() != after {
@@ -204,10 +223,14 @@ func TestSearchOpenLibrary(t *testing.T) {
 	}
 	expectError(t, account.do(t, http.MethodGet, "/api/search/openlibrary?q="+openlibraryfake.QueryBusy, nil), http.StatusTooManyRequests, "openlibrary_rate_limited")
 	expectError(t, account.do(t, http.MethodGet, "/api/search/openlibrary?q="+openlibraryfake.QueryUnavailable, nil), http.StatusBadGateway, "openlibrary_unavailable")
-	// The catalog's search finds the book by its author; TMDB's has no books.
-	if r := searchBooks(t, account, "/api/search?type=book&q=king"); len(r) != 1 || r[0].Type != "book" || r[0].Entry == nil ||
+	// The catalog's search finds the book by its title, never by its
+	// author's name (that finds the person); TMDB's has no books.
+	if r := searchBooks(t, account, "/api/search?type=book&q=shin"); len(r) != 1 || r[0].Type != "book" || r[0].Entry == nil ||
 		!slices.Equal(r[0].Authors, []string{"Stephen King"}) {
 		t.Fatalf("catalog search: %+v", r)
+	}
+	if r := searchBooks(t, account, "/api/search?type=book&q=king"); len(r) != 0 {
+		t.Fatalf("catalog search by the author: %+v", r)
 	}
 	if r := searchBooks(t, account, "/api/search?q=shining"); len(r) != 1 || r[0].Type != "book" {
 		t.Fatalf("catalog search of all types: %+v", r)
@@ -349,7 +372,11 @@ func TestAuthorIsTiedToTMDBPersonByWikidata(t *testing.T) {
 func TestAuthorOfABookIsAPersonFromTMDBByIMDb(t *testing.T) {
 	_, _, account := movieEnv(t)
 	// Hayao Miyazaki is in the catalog from TMDB first, with his IMDb id.
+	env, _, account := movieEnv(t)
 	personPage(t, account, 608, "en")
+	openBook(t, account, openlibraryfake.ShunaID)
+	// The author's record, fetched after the book was saved, has the IMDb id.
+	env.movies.WaitBackground()
 	b := openBook(t, account, openlibraryfake.ShunaID)
 	if len(b.Authors) != 1 || b.Authors[0].ID != personPid(608) {
 		t.Fatalf("author: %+v", b.Authors)

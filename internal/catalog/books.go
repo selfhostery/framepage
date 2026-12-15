@@ -152,22 +152,63 @@ func (s *Service) bookOrImport(ctx context.Context, publicID string) (store.Titl
 	return v.(store.Title), nil
 }
 
-// importBook fetches a book from Open Library (the work, its year and cover
-// from the search index, its authors) and saves it. A work Open Library
-// merged into another is saved as that one.
+// importBook fetches a book from Open Library (the work; its year, cover and
+// authors' names from the search index) and saves it: two requests, so the
+// first open of a book doesn't wait for a request per author. The authors'
+// records (photo, Wikidata and IMDb ids, which may make an author one with a
+// person from TMDB) come after it, in the background (fillAuthors). A work
+// Open Library merged into another is saved as that one.
 func (s *Service) importBook(ctx context.Context, olID int) (store.Title, error) {
-	t, err := s.fetchBook(ctx, olID)
+	t, err := s.fetchBook(ctx, olID, false)
 	if err != nil {
 		return store.Title{}, err
 	}
-	return s.Store.SaveBook(ctx, t, s.Now())
+	saved, err := s.Store.SaveBook(ctx, t, s.Now())
+	if err != nil {
+		return store.Title{}, err
+	}
+	ids := make([]int, 0, len(t.Book.Authors))
+	for _, a := range t.Book.Authors {
+		ids = append(ids, a.OpenLibraryID)
+	}
+	s.Go(func(ctx context.Context) { s.fillAuthors(ctx, ids) })
+	return saved, nil
+}
+
+// fillAuthors fetches the records of a book's authors the catalog has only by
+// name, as background work of Open Library (it waits for the turns nobody
+// else needs), and saves them. An author who can't be fetched now keeps their
+// name; the book's refresh or the author's page brings the rest.
+func (s *Service) fillAuthors(ctx context.Context, olIDs []int) {
+	ids, err := s.Store.AuthorsWithoutRecord(ctx, olIDs)
+	if err != nil {
+		slog.Warn("authors' records not fetched", "err", err)
+		return
+	}
+	ctx = openlibrary.Background(ctx)
+	for _, id := range ids {
+		a, err := s.OpenLibrary.Author(ctx, id)
+		if errors.Is(err, openlibrary.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			slog.Warn("an author's record not fetched", "author", id, "err", err)
+			return
+		}
+		in := authorInput(a)
+		in.OpenLibraryID = id // the number the book saved, also when Open Library merged the author into another
+		if err := s.Store.UpdateAuthor(ctx, in, s.Now()); err != nil {
+			slog.Warn("an author's record not saved", "author", id, "err", err)
+			return
+		}
+	}
 }
 
 // refreshBook fetches a book in the catalog again and saves it. A work Open
 // Library merged into another one since is saved in its own row with the
 // other one's data: the book keeps its id and its users' entries.
 func (s *Service) refreshBook(ctx context.Context, olID int) (store.Title, error) {
-	t, err := s.fetchBook(ctx, olID)
+	t, err := s.fetchBook(ctx, olID, true)
 	if err != nil {
 		return store.Title{}, err
 	}
@@ -175,8 +216,11 @@ func (s *Service) refreshBook(ctx context.Context, olID int) (store.Title, error
 	return s.Store.SaveBook(ctx, t, s.Now())
 }
 
-// fetchBook reads a book from Open Library as the catalog stores it.
-func (s *Service) fetchBook(ctx context.Context, olID int) (store.Title, error) {
+// fetchBook reads a book from Open Library as the catalog stores it. With
+// records, each author's record is fetched too (the refresh, in the
+// background); without, the authors come with the names the search index
+// gives, and only an author it doesn't name is fetched.
+func (s *Service) fetchBook(ctx context.Context, olID int, records bool) (store.Title, error) {
 	if s.OpenLibrary == nil {
 		return store.Title{}, openlibrary.ErrUnavailable
 	}
@@ -193,10 +237,22 @@ func (s *Service) fetchBook(ctx context.Context, olID int) (store.Title, error) 
 	if err != nil && !errors.Is(err, openlibrary.ErrNotFound) {
 		return store.Title{}, err
 	}
+	named := map[int]string{}
+	if !records {
+		for _, a := range doc.Authors() {
+			if a.Name != "" {
+				named[a.ID] = a.Name
+			}
+		}
+	}
 	authors := make([]store.AuthorInput, 0, len(w.AuthorIDs))
 	for _, id := range w.AuthorIDs {
 		if len(authors) == maxAuthorsPerBook {
 			break
+		}
+		if name, ok := named[id]; ok {
+			authors = append(authors, store.AuthorInput{OpenLibraryID: id, Name: name})
+			continue
 		}
 		a, err := s.OpenLibrary.Author(ctx, id)
 		if errors.Is(err, openlibrary.ErrNotFound) {

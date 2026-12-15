@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { SIGNED_OUT, account, movieId, moviePath } from './env'
+import { SIGNED_OUT, account, movieId, moviePath, personPath } from './env'
 import { signInAs } from './fixtures'
 
 // Search under the header field: its results open the title's page; adding to my movies.
@@ -82,8 +82,8 @@ test('typing shows results right under the field, in one list', async ({ page })
   await expect(results(page)).toBeVisible()
   await expect(row(page, 'Interstellar')).toBeVisible()
   await expect(row(page, 'Interstellar')).toContainText('2014')
-  // One list: no sections, and nothing says where a movie comes from.
-  await expect(results(page).getByRole('group')).toHaveCount(0)
+  // The best match on top; nothing says where a movie comes from.
+  await expect(results(page).getByRole('group', { name: 'Top result' })).toContainText('Interstellar')
   await expect(results(page)).not.toContainText('Searching…')
   await expect(results(page)).not.toContainText('TMDB')
   await expect(row(page, 'Interstellar').getByRole('link')).toHaveAttribute('href', moviePath(157336)) // a real link, but not a stop for Tab
@@ -365,18 +365,21 @@ test.describe('on a phone', () => {
   })
 })
 
-test('Arrow keys and Enter never use TMDB results that are not on screen', async ({ page }) => {
+// Answers of the search for the tests that set them up: a movie, a book and the shape of an answer.
+const fakeMovie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), type: 'movie', title, originalTitle: title, year: 2020, posterPath: '', entry: null })
+const fakeBook = (id: string, title: string) => ({ id, type: 'book', title, originalTitle: title, year: 1990, posterPath: '', entry: null, authors: ['Someone'] })
+const answer = (items: object[], tmdb = 'ok') => ({ top: null, sections: items.length ? [{ type: 'movie', items }] : [], tmdb })
+
+test('Arrow keys and Enter never use results that are not on screen', async ({ page }) => {
   await signInAs(page, 'searcher')
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/api/search/tmdb?*', async (route) => {
+  await page.route('**/api/search/sections?*', async (route) => {
     if (new URL(route.request().url()).searchParams.get('q') === 'zeta') {
-      return route.fulfill({
-        json: { available: true, results: [{ id: movieId(900001), type: 'movie', title: 'Phantom Result', originalTitle: 'Phantom Result', year: 2020, posterPath: '', entry: null }] },
-      })
+      return route.fulfill({ json: answer([fakeMovie(900001, 'Phantom Result')]) })
     }
     await gate // the second search stays "loading"
-    return route.fulfill({ json: { available: true, results: [] } })
+    return route.fulfill({ json: answer([]) })
   })
   await page.goto('/')
   await search(page).fill('zeta')
@@ -384,64 +387,54 @@ test('Arrow keys and Enter never use TMDB results that are not on screen', async
 
   await search(page).fill('zetb')
   await expect(results(page)).toContainText('Searching…')
-  await expect(row(page, 'Phantom Result')).toHaveCount(0)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/$/)
   release()
   await expect(results(page)).toContainText('Nothing found.')
 })
 
-test('catalog results show at once; more results are added below without moving them', async ({ page }) => {
-  await signInAs(page, 'searcher')
+test('books from Open Library come later and fill their section below, without moving what is shown', async ({ page }) => {
+  await signInAs(page, 'bookSearcher')
+  expect((await page.request.patch('/api/me', { data: { libraryTypes: ['movie', 'series', 'book'] } })).status()).toBe(200)
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
-  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), type: 'movie', title, originalTitle: title, year: 2020, posterPath: '', entry: null })
-  await page.route('**/api/search?*', (route) => route.fulfill({ json: { results: [movie(900011, 'Omega Saved')] } }))
-  await page.route('**/api/search/tmdb?*', async (route) => {
+  await page.route('**/api/search/sections?*', (route) =>
+    route.fulfill({
+      json: {
+        top: fakeMovie(900011, 'Omega'),
+        sections: [
+          { type: 'book', items: [fakeBook('7c2wqz1k01', 'Omega Book Saved')] },
+          { type: 'person', items: [{ type: 'person', id: 'm1t2swwg01', name: 'Omega Person', originalName: null, photoPath: '', knownFor: 'Acting', onlyBooks: false, knownWorks: ['Omega'] }] },
+        ],
+        tmdb: 'ok',
+      },
+    }),
+  )
+  await page.route('**/api/search/books?*', async (route) => {
     await gate
-    // TMDB knows the catalog's movie too: it must not show twice.
-    return route.fulfill({ json: { available: true, results: [movie(900012, 'Omega Found'), movie(900011, 'Omega Saved')] } })
+    // The catalog's book is in Open Library's answer too: it must not show twice.
+    return route.fulfill({
+      json: {
+        openLibrary: 'ok',
+        books: [fakeBook('7c2wqz1k02', 'Omega Book Found'), fakeBook('7c2wqz1k01', 'Omega Book Saved')],
+        authors: [{ type: 'person', id: 'm1t2swwg02', name: 'Omega Author', originalName: null, photoPath: '', knownFor: 'Writing', onlyBooks: true, knownWorks: ['Omega Book Found'] }],
+      },
+    })
   })
   await page.goto('/')
   await search(page).fill('omega')
-  await expect(row(page, 'Omega Saved')).toBeVisible()
+  await expect(results(page).getByRole('option')).toHaveText([/Omega/, /Omega Book Saved/, /All books/, /Omega Person/, /All people/])
   await expect(results(page)).toContainText('Searching…')
   release()
-  await expect(results(page).getByRole('option')).toHaveText([/Omega Saved/, /Omega Found/])
+  await expect(results(page).getByRole('option')).toHaveText([/Omega/, /Omega Book Saved/, /Omega Book Found/, /All books/, /Omega Person/, /Omega Author/, /All people/])
   await expect(results(page)).not.toContainText('Searching…')
-})
-
-test('rows found elsewhere wait for the catalog, even when they come first', async ({ page }) => {
-  await signInAs(page, 'searcher')
-  let release!: () => void
-  const gate = new Promise<void>((resolve) => (release = resolve))
-  const movie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), type: 'movie', title, originalTitle: title, year: 2020, posterPath: '', entry: null })
-  await page.route('**/api/search?*', async (route) => {
-    await gate
-    return route.fulfill({ json: { results: [movie(900031, 'Kappa Saved')] } })
-  })
-  await page.route('**/api/search/tmdb?*', (route) =>
-    route.fulfill({ json: { available: true, results: [movie(900032, 'Kappa Found'), movie(900031, 'Kappa Saved')] } }),
-  )
-  await page.goto('/')
-  const tmdbAnswered = page.waitForResponse((r) => r.url().includes('/api/search/tmdb?'))
-  await search(page).fill('kappa')
-  await tmdbAnswered
-  await expect(results(page)).toContainText('Searching…')
-  await expect(results(page).getByRole('option')).toHaveCount(0)
-  release()
-  await expect(results(page).getByRole('option')).toHaveText([/Kappa Saved/, /Kappa Found/])
+  await expect(row(page, 'Omega Author')).toContainText('Author · Omega Book Found')
 })
 
 test('when part of the search fails, what was found is still shown', async ({ page }) => {
   await signInAs(page, 'searcher')
-  await page.route('**/api/search/tmdb?*', (route) =>
-    route.fulfill({ status: 502, json: { error: { code: 'tmdb_unavailable', message: 'TMDB is not reachable right now' } } }),
-  )
-  await page.route('**/api/search?*', (route) =>
-    route.fulfill({ json: { results: [{ id: movieId(900021), type: 'movie', title: 'Sigma Saved', originalTitle: 'Sigma Saved', year: 2020, posterPath: '', entry: null }] } }),
-  )
+  await page.route('**/api/search/sections?*', (route) => route.fulfill({ json: answer([fakeMovie(900021, 'Sigma Saved')], 'failed') }))
   await page.goto('/')
   await search(page).fill('sigma')
   await expect(row(page, 'Sigma Saved')).toBeVisible()
@@ -461,13 +454,64 @@ test('opening a movie puts it in the shared catalog', async ({ page, playwright,
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
   try {
     expect((await api.post('/api/auth/login', { data: { email: other.email, password: other.password } })).status()).toBe(200)
-    const found = await api.get('/api/search?q=parasite&lang=en')
-    const body = (await found.json()) as { results: { id: string; entry: unknown }[] }
-    expect(body.results).toContainEqual(expect.objectContaining({ id: movieId(496243), entry: null }))
+    const found = await api.get('/api/search/sections?q=parasite&lang=en&type=movie')
+    const body = (await found.json()) as { sections: { items: { id: string; entry: unknown }[] }[] }
+    expect(body.sections[0]?.items).toContainEqual(expect.objectContaining({ id: movieId(496243), entry: null }))
   } finally {
     await api.dispose()
   }
   // Opening it doesn't put it in the reader's list.
   await page.goto('/movies')
   await expect(myMovies(page)).toHaveCount(0)
+})
+
+test('a person is found by their name and comes first; their row opens their page', async ({ page }) => {
+  await signInAs(page, 'personSearcher')
+  await page.goto('/')
+  await search(page).fill('brad pitt')
+  const top = results(page).getByRole('group', { name: 'Top result' })
+  await expect(top.getByRole('option')).toHaveText(/Brad Pitt.*Person.*Actor/)
+  await expect(results(page)).not.toContainText('Searching…')
+  // Only the person: their films are not found by the name.
+  await expect(results(page).getByRole('group', { name: 'Movies' })).toHaveCount(0)
+
+  // The keyboard: the first row is the person, Enter opens their page.
+  await search(page).press('ArrowDown')
+  await expect(top.getByRole('option')).toHaveAttribute('aria-selected', 'true')
+  await search(page).press('Enter')
+  await expect(page).toHaveURL(new RegExp(`${personPath(287)}$`))
+  await expect(page.getByRole('heading', { level: 1, name: 'Brad Pitt' })).toBeVisible()
+})
+
+test('All: a section per type, the exact match first, "All books →" opens the tab; People has its own tab', async ({ page }) => {
+  await signInAs(page, 'bookSearcher')
+  expect((await page.request.patch('/api/me', { data: { libraryTypes: ['movie', 'series', 'book'], locale: 'en' } })).status()).toBe(200)
+  await page.goto('/')
+  await search(page).fill('rebecca')
+  // Rebecca is a movie and a book: the movie is the top result, the book has its section.
+  await expect(results(page).getByRole('group', { name: 'Top result' }).getByRole('option')).toHaveText(/Rebecca.*Movie.*1940/)
+  const books = results(page).getByRole('group', { name: 'Books' })
+  await expect(books.getByRole('option', { name: /Rebecca/ })).toContainText('Daphne du Maurier')
+  await expect(books.getByRole('option', { name: 'All books →' })).toBeVisible()
+
+  // "All books →" opens the Books tab.
+  await books.getByRole('option', { name: 'All books →' }).click()
+  const tabs = page.getByRole('group', { name: 'What to search' })
+  await expect(tabs.getByRole('button', { name: 'Books' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(results(page).getByRole('group', { name: 'Top result' })).toHaveCount(0)
+  await expect(results(page).getByRole('option', { name: /All books/ })).toHaveCount(0)
+  await expect(row(page, 'Rebecca')).toContainText('Book')
+
+  // People: the people only.
+  await tabs.getByRole('button', { name: 'People' }).click()
+  await search(page).fill('pitt')
+  await expect(row(page, 'Brad Pitt')).toContainText('Actor')
+  await expect(results(page).getByRole('option').filter({ hasText: /Movie|Series|Book/ })).toHaveCount(0)
+
+  // A click on the book opens its page.
+  await tabs.getByRole('button', { name: 'Books' }).click()
+  await search(page).fill('rebecca')
+  await row(page, 'Rebecca').getByRole('link').click()
+  await expect(page).toHaveURL(/\/books\//)
+  await expect(page.getByRole('heading', { level: 1, name: 'Rebecca' })).toBeVisible()
 })

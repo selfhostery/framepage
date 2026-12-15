@@ -63,6 +63,22 @@ export function knownForName(t: TFunction, knownFor: string, onlyBooks: boolean)
   return onlyBooks && knownFor === 'Writing' ? t('department.author') : departmentName(t, knownFor)
 }
 
+const ROLES = {
+  Acting: 'search.roleActor',
+  Directing: 'search.roleDirector',
+  Writing: 'search.roleWriter',
+  Production: 'search.roleProducer',
+} as const satisfies Record<string, MessageKey>
+
+/**
+ * What a person is, as a search row says it: "Actor", "Director", "Writer", "Author" (known only from books), else the
+ * department they are known for.
+ */
+export function personRoleName(t: TFunction, knownFor: string, onlyBooks: boolean): string {
+  if (onlyBooks && knownFor === 'Writing') return t('department.author')
+  return known(ROLES, knownFor) ? t(ROLES[knownFor]) : departmentName(t, knownFor)
+}
+
 const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
 const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1)
 

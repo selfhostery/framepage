@@ -67,6 +67,13 @@ type Store interface {
 	BookAuthors(ctx context.Context, titleIDs []int64) (map[int64][]map[string]string, error)
 	SaveAuthor(ctx context.Context, d store.AuthorDetails, now time.Time) (int64, error)
 	PersonCatalogBooks(ctx context.Context, personID int64) ([]store.PersonBook, error)
+	UpdateAuthor(ctx context.Context, a store.AuthorInput, now time.Time) error
+	AuthorsWithoutRecord(ctx context.Context, olIDs []int) ([]int, error)
+	// The search (search.go).
+	SearchPeople(ctx context.Context, query string, limit int) ([]store.PersonHit, error)
+	PeopleByTMDB(ctx context.Context, ids []int) (map[int]store.PersonHit, error)
+	PeopleByOpenLibrary(ctx context.Context, ids []int) (map[int]store.PersonHit, error)
+	KnownWorks(ctx context.Context, personIDs []int64, n int) (map[int64][]store.Title, error)
 	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
 	AddLibraryEntry(ctx context.Context, accountID, titleID int64, status string, now time.Time) (store.LibraryEntry, bool, error)
 	LibraryEntryFor(ctx context.Context, accountID, titleID int64) (store.LibraryEntry, error)
@@ -207,6 +214,8 @@ type TMDB interface {
 	SearchMovies(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
 	SearchSeries(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
 	SearchMulti(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, error)
+	SearchEverything(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.SearchResult, []tmdb.PersonResult, error)
+	SearchPeople(ctx context.Context, key tmdb.Key, query, lang string) ([]tmdb.PersonResult, error)
 	Movie(ctx context.Context, key tmdb.Key, id int, lang string) (tmdb.Movie, error)
 	Videos(ctx context.Context, key tmdb.Key, id int, langs ...string) ([]tmdb.Video, error)
 	MoviePosters(ctx context.Context, key tmdb.Key, id int, lang string) ([]tmdb.Image, error)
@@ -250,7 +259,22 @@ type Service struct {
 	suggestAccounts map[int64]bool // users with titles for the import job, see SuggestPending
 	suggestOnce     sync.Once
 	suggestNudge    chan struct{}
+
+	background sync.WaitGroup // the work Go started, see WaitBackground
 }
+
+// Go runs f in the background, after the answer that started it: work a page
+// needn't wait for (an author's record after their book was saved).
+func (s *Service) Go(f func(ctx context.Context)) {
+	s.background.Add(1)
+	go func() {
+		defer s.background.Done()
+		f(context.Background())
+	}()
+}
+
+// WaitBackground waits until the work Go started is done (tests).
+func (s *Service) WaitBackground() { s.background.Wait() }
 
 // errWrongAnswer marks a TMDB answer about another movie than the one asked
 // for: a problem of that one movie, not of TMDB as a whole.

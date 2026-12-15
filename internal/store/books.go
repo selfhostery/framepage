@@ -128,12 +128,7 @@ func (s *Store) SaveBook(ctx context.Context, t Title, now time.Time) (Title, er
 			return Title{}, fmt.Errorf("insert author: %w", err)
 		}
 	}
-	// The authors' names, in every language, are searchable too.
-	authors, err := directorNames(ctx, tx, id)
-	if err != nil {
-		return Title{}, err
-	}
-	names = append(names, authors...)
+	// A book is found by its title only: an author's name finds the person.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM titles_fts WHERE rowid = ?`, id); err != nil {
 		return Title{}, err
 	}
@@ -308,6 +303,77 @@ func upsertAuthor(ctx context.Context, tx *sql.Tx, a AuthorInput, now time.Time)
 		}
 	}
 	return id, nil
+}
+
+// UpdateAuthor fills in an author of the catalog (by their Open Library
+// number) from their record: the photo, the Wikidata and IMDb ids, the name.
+// A book's import saves its authors with their names only, and their records
+// come after it, in the background (docs/books.md). An author whose ids are
+// now a person's from TMDB becomes one with them (see mergeAuthorInto). An
+// author the catalog doesn't have is left alone.
+func (s *Store) UpdateAuthor(ctx context.Context, a AuthorInput, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// The write comes first (see upsertTitle): it also tells whether the author is there.
+	var id int64
+	var hasTMDB bool
+	err = tx.QueryRowContext(ctx, `UPDATE people SET created_at = created_at WHERE openlibrary_id = ? RETURNING id, tmdb_id IS NOT NULL`,
+		a.OpenLibraryID).Scan(&id, &hasTMDB)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("update author: %w", err)
+	}
+	if _, err := upsertAuthor(ctx, tx, a, now); err != nil {
+		return err
+	}
+	if !hasTMDB {
+		into, err := personByExternalIDs(ctx, tx, a.Wikidata, a.IMDb)
+		if err != nil {
+			return err
+		}
+		if into != 0 && into != id {
+			if err := mergeAuthorInto(ctx, tx, id, into); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// AuthorsWithoutRecord are the ones of the given Open Library authors whose
+// record the catalog doesn't have yet: no page opened (books_at) and nothing
+// of the record (photo, Wikidata, IMDb) saved.
+func (s *Store) AuthorsWithoutRecord(ctx context.Context, olIDs []int) ([]int, error) {
+	if len(olIDs) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(olIDs))
+	marks := make([]string, len(olIDs))
+	for i, id := range olIDs {
+		args[i] = id
+		marks[i] = "?"
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT openlibrary_id FROM people
+		WHERE openlibrary_id IN (`+strings.Join(marks, ",")+`) AND books_at IS NULL
+			AND profile_path = '' AND wikidata_id = '' AND imdb_id = '' ORDER BY openlibrary_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // personByExternalIDs finds the one person from TMDB, not yet tied to an

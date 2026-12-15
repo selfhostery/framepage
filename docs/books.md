@@ -43,21 +43,22 @@ An administrator edits them like a movie's, and a manual choice is kept.
 
 ## Authors
 
-- **Import with a book.** A book's authors are saved with it: their name (English), Open Library id, photo and Wikidata and IMDb ids from `remote_ids`. An author whose Wikidata or IMDb id is a person's already in the catalog **is** that person (their name stays TMDB's); else a new person with only the Open Library id.
+- **Import with a book.** A book's authors are saved with it: their name (English) and Open Library id, from the work and its search entry, so the page is ready after one or two requests. Their records (photo, Wikidata and IMDb ids from `remote_ids`) are fetched after that in the background, at Open Library's pace. An author whose Wikidata or IMDb id is a person's already in the catalog **is** that person (their name stays TMDB's); else a new person with only the Open Library id.
 - **The author's page.** Its first open fetches the author's record (birth and death dates read from Open Library's free text, `21 September 1947` → `1947-09-21`; a bare year is dropped; the biography when the person has none from TMDB) and their books (`search.json?author=OL…A&sort=editions`, the 100 with most editions) into `person_books`. With a TMDB key, an author not tied to TMDB yet is looked up there (`/find` by Wikidata, then IMDb id): one match ties them, and the page then shows their movies and series too. No key or TMDB in trouble: the page shows the books, and the tie comes later.
 - **The other way round.** The first open of a person's page from TMDB brings their Wikidata id (`external_ids`); an author already in the catalog with that id or the same IMDb id becomes the same person: the author's credits move to TMDB's row, and the author's row goes. Both public ids keep opening the person.
 - **The books on the page**: Open Library's list and the catalog's books by them, newest first (no year last). A book not in the catalog is imported when opened, like a movie in a filmography.
 
 ## Search
 
-- **The catalog's search** (`GET /api/search`, the *All* tab and the Books tab) finds the catalog's books by title and authors' names, without any outside request.
-- **Open Library's search** (`GET /api/search/openlibrary`) runs only on the Books tab, on an explicit search: 20 works with their authors, year, cover and the user's entry. *All* asks TMDB only (it may offer to search Open Library).
+- **A book is found by its title** (original and translated), never by its authors' names: a name finds the author, whose page lists the books.
+- **`GET /api/search/books`** gives the catalog's books with Open Library's (one `search.json`, 20 works, ranked by the match and then by the count of editions) and the authors from the same answer whose name matches. The web asks it once per phrase, after a pause in the typing, on All, Books and People, and adds what it brings below what is shown.
+- **A user goes first.** Open Library takes a request a second: a search and the first open of a book or an author wait in line before the background refresh, which only takes what is left.
 
 ## API
 
 - `GET /api/books/{id}` — a book's page (imports it on the first open).
-- `GET /api/search/openlibrary?q=` — Open Library's search.
-- `GET /api/search?type=book` — the catalog's books, each with its authors' names (`authors`).
+- `GET /api/search/books?q=` — the books with Open Library's, and the authors who match.
+- `GET /api/search/sections?type=book` — the catalog's books, each with its authors' names (`authors`). (`GET /api/search/openlibrary` and `GET /api/search?type=book` stay for the Android app until it moves.)
 - `POST /api/library`, `PATCH`/`DELETE /api/library/{id}`, `GET /api/library?type=book` — the user's books (a book item has its authors' names). Books are a library type: off for a new account until turned on (`PATCH /api/me`).
 - `GET /api/people/{id}` — a person's page with `books`, `openLibraryUrl` and `inLibrary` by kind (`moviesAndSeries`, `books`) (`tmdbId` is `null` for an author TMDB doesn't know); an author's Open Library id is a person id too.
 - `GET /api/admin/people` — each person's `books` (catalog books they wrote) apart from `movies` (catalog movies and series).
@@ -75,7 +76,7 @@ The fields are in [`api/openapi.yaml`](../api/openapi.yaml).
 
 - **Library type.** Books is a checkbox in Settings → Library and in the first-run question (only Manga is still *Soon*); a new account has it off. With it on, the menu, the rail and the phone's bottom bar get **Books** (`/books`); with it off, `/books` offers to turn it on.
 - **Statuses** are named for reading: *Want to read*, *Reading*, *Paused*, *Read*, *Dropped*.
-- **Search.** A **Books** tab (only while books are on) shows the catalog's books and, when the typing pauses, Open Library's works with their authors; *All* never asks Open Library. A result opens the book page, or is added with *+ Add* as *Want to read*.
+- **Search.** A **Books** tab (only while books are on) shows the catalog's books and, when the typing pauses, Open Library's works with their authors; All shows them in its Books section. A result opens the book page, or is added with *+ Add* as *Want to read*.
 - **The book page** (`/books/:id`): the cover, title, authors (links to their pages), year, categories, subjects, the description and a link to Open Library, with the user's status, half-star rating (none while *Want to read*) and *Add to library* / *Remove* beside them. The first open waits for Open Library like a movie waits for TMDB.
 - **My books** (`/books`): covers with the authors' names, filters by status and category (fiction, non-fiction, light novel) with counts, and the usual sorts. Books being read are in **Continue watching** on Home.
 - **An author's page** has the author's *Books*, a link to Open Library and, only when TMDB knows them, the link to TMDB and the filmography; *In your library* has a line for movies and series and one for books (`inLibrary.moviesAndSeries`, `inLibrary.books`). On a phone the book page has the action bar of a movie's (status, *Rate* in a bottom sheet, or *Add to library*).

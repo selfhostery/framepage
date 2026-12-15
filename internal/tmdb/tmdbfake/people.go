@@ -33,6 +33,8 @@ var extraMovies = map[int]extraMovie{
 	272:     {272, "Batman Begins", "Бэтмен: Начало", "Batman Begins", "2005-06-10", "/batman-begins.jpg"},
 	1124:    {1124, "The Prestige", "Престиж", "The Prestige", "2006-10-17", "/prestige.jpg"},
 	11660:   {11660, "Following", "Преследование", "Following", "1998-09-12", ""},
+	550:     {550, "Fight Club", "Бойцовский клуб", "Fight Club", "1999-10-15", "/fight-club.jpg"},
+	807:     {807, "Se7en", "Семь", "Se7en", "1995-09-22", "/se7en.jpg"},
 	9000001: {9000001, "Untitled Christopher Nolan Project", "Новый фильм Кристофера Нолана", "Untitled Christopher Nolan Project", "", ""},
 }
 
@@ -59,6 +61,7 @@ var extraCreditsOf = map[int][]extraCredit{
 		{Movie: 1124, Cast: true, EN: "Cutter", RU: "Катер"},
 		{Movie: 1124, Cast: true, EN: "Narrator", RU: "Рассказчик"},
 	},
+	Pitt.ID:   {{Movie: 550, Cast: true, EN: "Tyler Durden", RU: "Тайлер Дёрден"}, {Movie: 807, Cast: true, EN: "Detective David Mills", RU: "Детектив Дэвид Миллс"}},
 	zimmer.ID: {{Movie: 155, Dept: "Sound", Job: "Original Music Composer"}},
 	murphy.ID: {{Movie: 155, Cast: true, EN: "Scarecrow", RU: "Пугало"}, {Movie: 872585, Cast: true, EN: "J. Robert Oppenheimer", RU: "Роберт Оппенгеймер"}},
 }
@@ -108,6 +111,7 @@ func peopleByID() map[int]person {
 			all[m.P.ID] = m.P
 		}
 	}
+	all[Pitt.ID] = Pitt
 	add := func(id int, en, ru, profile, dept string) {
 		if _, ok := all[id]; !ok {
 			all[id] = person{ID: id, EN: en, RU: ru, Profile: profile, KnownFor: dept}

@@ -48,6 +48,7 @@ type SearchResult struct {
 	Overview         string  `json:"overview"`
 	VoteAverage      float64 `json:"vote_average"`
 	VoteCount        int     `json:"vote_count"`
+	Popularity       float64 `json:"popularity"`
 }
 
 // Movie is /movie/{id} with credits.

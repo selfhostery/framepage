@@ -153,6 +153,7 @@ func Handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, collectionJSON(r.URL.Query().Get("language")))
 	})
+	registerSearch(mux)
 	mux.HandleFunc("GET /3/person/{id}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
 		if !authorize(w, r) {

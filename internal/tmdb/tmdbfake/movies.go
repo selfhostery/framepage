@@ -119,6 +119,11 @@ var Movies = []Movie{
 		VoteAverage: 5.9, VoteCount: 7000, Countries: []string{"US", "CA"},
 		RU: text{"Вспомнить всё", "Рабочий завода подозревает, что он шпион.", []string{"боевик", "фантастика"}, "/total-recall-2012-ru.jpg", ""},
 		EN: text{"Total Recall", "A factory worker suspects he is a spy.", []string{"Action", "Science Fiction"}, "/total-recall-2012.jpg", ""}},
+	// Rebecca: a movie with the title of a book of the fake Open Library.
+	{ID: 223, IMDbID: "tt0032976", OriginalTitle: "Rebecca", OriginalLanguage: "en", ReleaseDate: "1940-04-12", Runtime: 130,
+		VoteAverage: 7.7, VoteCount: 1900, Countries: []string{"US"},
+		RU: text{"Ребекка", "Молодая жена приезжает в поместье Мэндерли.", []string{"драма", "мелодрама"}, "/rebecca-ru.jpg", ""},
+		EN: text{"Rebecca", "A young bride arrives at Manderley.", []string{"Drama", "Romance"}, "/rebecca.jpg", ""}},
 	{ID: 593, IMDbID: "tt0069293", OriginalTitle: "Солярис", OriginalLanguage: "ru", ReleaseDate: "1972-03-20", Runtime: 167,
 		VoteAverage: 7.9, VoteCount: 1700, Countries: []string{"SU"},
 		RU: text{"Солярис", "Психолог летит на станцию над океаном Соляриса.", []string{"драма", "фантастика"}, "/solaris-ru.jpg", ""},

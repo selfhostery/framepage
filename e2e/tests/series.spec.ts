@@ -170,7 +170,7 @@ test.describe('on a phone', () => {
 test('the search finds series next to movies, and All · Movies · Series narrows it', async ({ page }) => {
   await signInAs(page, 'seriesSearch')
   await page.goto('/')
-  const search = page.getByRole('combobox', { name: 'Search movies and series' })
+  const search = page.getByRole('combobox', { name: 'Search movies, series and people' })
   const results = page.getByRole('listbox', { name: 'Search results' })
   const types = page.getByRole('group', { name: 'What to search' })
 
@@ -203,7 +203,7 @@ test('the search finds series next to movies, and All · Movies · Series narrow
 test('Enter on a series result opens its page, where it is added', async ({ page }) => {
   await signInAs(page, 'seriesOpen')
   await page.goto('/')
-  const search = page.getByRole('combobox', { name: 'Search movies and series' })
+  const search = page.getByRole('combobox', { name: 'Search movies, series and people' })
   await expect(search).toBeVisible()
 
   // ↓ picks the row, Enter opens the page.
@@ -254,7 +254,7 @@ test('▾ on Add to library adds a series with the chosen status, by keyboard to
 test('a series new to the catalog is imported when its page opens, and nobody gets it in their library', async ({ page, playwright, baseURL }) => {
   await signInAs(page, 'seriesOpenNew')
   await page.goto('/')
-  await page.getByRole('combobox', { name: 'Search movies and series' }).fill('attack on titan')
+  await page.getByRole('combobox', { name: 'Search movies, series and people' }).fill('attack on titan')
   await page.getByRole('listbox', { name: 'Search results' }).getByRole('option', { name: /Attack on Titan/ }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'Attack on Titan' })).toBeVisible()

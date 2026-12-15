@@ -57,7 +57,7 @@ async function remove(page: Page, id: string) {
 }
 
 const mine = (page: Page) => page.getByRole('region', { name: 'Mine' })
-const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies, series and books', exact: true })
+const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })
 const typeTabs = (page: Page) => page.getByRole('group', { name: 'What to search' })
 const statusFilter = (page: Page) => page.getByRole('group', { name: 'Filter by status' })
 const categoryFilter = (page: Page) => page.getByRole('group', { name: /^(Filter by category|Фильтр по категории)$/ })
@@ -91,10 +91,10 @@ test('Books is turned on in Settings → Library, stays on after saving and relo
   await expect(page.getByRole('heading', { level: 1, name: 'My books' })).toBeVisible()
   await expect(sidebar(page).getByRole('link', { name: 'Books', exact: true })).toHaveAttribute('aria-current', 'page')
   // The search names books: in My books books alone, elsewhere every type.
-  const field = page.getByRole('combobox', { name: 'Search movies, series and books', exact: true })
+  const field = page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })
   await expect(field).toHaveAttribute('placeholder', 'Find a book or an author…')
   await page.goto('/')
-  await expect(field).toHaveAttribute('placeholder', 'Find a movie, series or book…')
+  await expect(field).toHaveAttribute('placeholder', 'Find a movie, series, book or person…')
   // An empty library's Welcome names books and their statuses too.
   const welcome = page.getByRole('region', { name: 'Welcome to Framepage' })
   await expect(welcome).toContainText('Find a movie, a series or a book')
@@ -116,35 +116,33 @@ test('with books turned off /books says so and turns them on', async ({ page }) 
   await expect(page.getByRole('heading', { level: 2, name: 'No books yet' })).toBeVisible()
 })
 
-test('the Books tab searches the catalog and Open Library, a book opens its page; All never asks Open Library', async ({ page }) => {
+test('All and Books ask Open Library once per phrase, after a pause; a book opens its page', async ({ page }) => {
   await signIn(page, 'bookSearch')
   const shining = await find(page, 'shining')
   await remove(page, shining.id)
   const asked: string[] = []
-  await page.route('**/api/search/openlibrary*', (route) => {
-    asked.push(route.request().url())
+  await page.route('**/api/search/books?*', (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('q') ?? '')
     return route.continue()
   })
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
 
-  // All: the catalog only, so Open Library is not asked.
-  await search(page).fill('sapiens')
-  await expect(typeTabs(page).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books'])
-  await expect(page.getByRole('option').or(page.getByText('Nothing found.'))).not.toHaveCount(0)
-  await page.waitForTimeout(1200)
-  expect(asked).toEqual([])
+  // All: typing letter by letter asks Open Library for the whole phrase only.
+  await search(page).pressSequentially('shining', { delay: 40 })
+  await expect(typeTabs(page).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'People'])
+  await expect(page.getByRole('group', { name: 'Books' }).getByRole('option', { name: /The Shining/ }).or(page.getByRole('group', { name: 'Top result' }).getByRole('option', { name: /The Shining/ }))).toBeVisible()
+  expect(asked).toEqual(['shining'])
 
-  // Books: Open Library's works, with their authors.
+  // Books: the same answer, so no second request.
   await typeTabs(page).getByRole('button', { name: 'Books' }).click()
   await expect(typeTabs(page).getByRole('button', { name: 'Books' })).toHaveAttribute('aria-pressed', 'true')
-  await search(page).fill('shining')
   const row = page.getByRole('option', { name: /The Shining/ })
   await expect(row).toBeVisible()
   await expect(row).toContainText('Stephen King')
   await expect(row).toContainText('1977')
   await expect(row).toContainText('Book')
-  expect(asked.length).toBeGreaterThan(0)
+  expect(asked).toEqual(['shining'])
 
   // "+ Add" puts it in the library as Want to read.
   await row.getByRole('button', { name: '+ Add' }).click()

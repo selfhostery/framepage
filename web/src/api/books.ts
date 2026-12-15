@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Category, CategoryFilter } from '../lib/categories'
-import { type LibraryEntry, type MovieSummary, type Person, type Status, type SearchItem } from './catalog'
+import { type LibraryEntry, type MovieSummary, type Person, type Status } from './catalog'
 import { api, post } from './client'
 
 /** A book's statuses (the series' five codes; the clients name them for reading), in the order they are offered. */
@@ -22,9 +22,6 @@ export interface Book extends MovieSummary {
   categoriesManual: boolean
 }
 
-/** A book of Open Library's search: a search result with its authors' names. */
-export type BookSearchItem = SearchItem & { type: 'book'; authors: string[] }
-
 /** A book in the user's library, with its authors' names. */
 export interface BookLibraryItem extends MovieSummary {
   entry: LibraryEntry
@@ -38,17 +35,6 @@ export interface MyBooksList {
   counts: Partial<Record<'all' | Status, number>>
   categoryCounts: Record<CategoryFilter, number>
   total: number
-}
-
-/** Search in Open Library (the best 20 works); only asked on the Books tab; available=false when the server has no Open Library to ask. */
-export function useOpenLibrarySearch(q: string, lang: Language, enabled: boolean) {
-  return useQuery({
-    queryKey: ['search', 'openlibrary', lang, q],
-    queryFn: () => api<{ available: boolean; results: BookSearchItem[] }>(`/search/openlibrary?q=${encodeURIComponent(q)}&lang=${lang}`),
-    enabled: enabled && q.trim().length > 0,
-    staleTime: 60_000,
-    retry: false,
-  })
 }
 
 /** A book by its public id, for its page. The server imports it into the catalog the first time anyone opens it. */

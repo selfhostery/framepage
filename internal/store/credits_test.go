@@ -149,35 +149,26 @@ func TestDeletingATitleDeletesItsCreditsButNotThePeople(t *testing.T) {
 	_ = m
 }
 
-func TestSearchFindsAMovieByItsDirector(t *testing.T) {
+// A title is found by its own names only: its director's name finds the
+// person (SearchPeople), in either language, and never the movie.
+func TestSearchFindsATitleByItsNamesOnly(t *testing.T) {
 	s, u, _ := seedCatalog(t)
 	ctx := context.Background()
-	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10, ""); len(hits) != 0 {
-		t.Fatalf("before credits: %+v", hits)
-	}
 	importMovie(t, s, 157336, "Interstellar", movieCredits())
-	// Director, in either language, by the start of a word; the composer and the cast don't count.
-	for _, q := range []string{"christopher nolan", "нолан", "Крис"} {
-		if hits, _ := s.SearchTitles(ctx, u.ID, q, 10, ""); len(hits) != 1 || hits[0].TMDBID != 157336 {
-			t.Errorf("%q: %+v", q, hits)
-		}
-	}
-	for _, q := range []string{"zimmer", "cooper", "mcconaughey"} {
+	for _, q := range []string{"christopher nolan", "нолан", "Крис", "zimmer"} {
 		if hits, _ := s.SearchTitles(ctx, u.ID, q, 10, ""); len(hits) != 0 {
 			t.Errorf("%q must not find the movie: %+v", q, hits)
 		}
 	}
-	// A refresh without credits keeps the directors searchable; one that
-	// replaces them reindexes.
-	if _, err := s.UpsertTitle(ctx, Title{Type: TitleTypeMovie, TMDBID: 157336, OriginalTitle: "Interstellar"}, time.Now()); err != nil {
-		t.Fatal(err)
+	if hits, _ := s.SearchTitles(ctx, u.ID, "interst", 10, ""); len(hits) != 1 || hits[0].TMDBID != 157336 {
+		t.Fatalf("by its title: %+v", hits)
 	}
-	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10, ""); len(hits) != 1 {
-		t.Fatalf("after a refresh without credits: %+v", hits)
-	}
-	importMovie(t, s, 157336, "Interstellar", []CreditInput{})
-	if hits, _ := s.SearchTitles(ctx, u.ID, "nolan", 10, ""); len(hits) != 0 {
-		t.Fatalf("after the credits were removed: %+v", hits)
+	for _, q := range []string{"christopher nolan", "нолан", "Крис", "NOLAN"} {
+		people, err := s.SearchPeople(ctx, q, 10)
+		if err != nil || len(people) != 1 || people[0].TMDBID != 525 || people[0].Names["en"] != "Christopher Nolan" ||
+			people[0].Names["ru"] != "Кристофер Нолан" || people[0].Titles != 1 {
+			t.Errorf("%q: %+v %v", q, people, err)
+		}
 	}
 }
 

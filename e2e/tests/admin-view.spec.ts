@@ -40,7 +40,10 @@ async function userPage(browser: Browser): Promise<Page> {
 
 /** Search without a TMDB key, played by page.route (the key itself is one setting of the server, see tmdb-key.spec.ts). */
 async function searchWithoutKey(page: Page) {
-  await page.route(/\/api\/search\/tmdb\?/,(route) => route.fulfill({ json: { available: false, results: [] } }))
+  await page.route(/\/api\/search\/sections\?/, async (route) => {
+    const res = await route.fetch()
+    return route.fulfill({ response: res, json: { ...((await res.json()) as object), tmdb: 'no_key' } })
+  })
   await page.goto('/')
   await page.getByRole('combobox', { name: 'Search movies' }).fill('inception')
   const results = page.getByRole('listbox', { name: 'Search results' })

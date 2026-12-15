@@ -72,6 +72,8 @@ export const ACCOUNT_KEYS = [
   'catalogReader',
   'searchRu',
   'localized',
+  'bookSearcher',
+  'personSearcher',
   // movie.spec.ts: the movie page. Each test adds, rates or removes movies in its own library.
   'movieDetails',
   'movieStatus',
@@ -396,6 +398,7 @@ const PERSON_IDS: Record<number, string> = {
   3895: '96b1fmehk3', // Michael Caine
   1129: 'twyymkdgpr', // Jóhann Jóhannsson, who has a deathday
   947: 'f3e24ah9kk', // Hans Zimmer
+  287: '4z4axvte7q', // Brad Pitt
 }
 
 /** The address of a person's page, by TMDB id. */

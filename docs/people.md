@@ -65,7 +65,7 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 - **Who comes first** is `position`: TMDB's billing order for actors (0 is the lead). Crew have no billing on TMDB, so the key-jobs table above decides their order on the movie page, and departments decide it in the full list.
 - **Names are per language**, like movie titles: TMDB answers "Тимоти Шаламе" in Russian and "Timothée Chalamet" in English.
 - The filmography is a **snapshot** taken when the person's page is first opened: it lists titles that may not be in the catalog, so it can't be rows of `credits`. Titles that *are* in the catalog get the user's status at read time, and an actor's seasons of a series in the catalog are counted from `credits` then.
-- `titles.directors` and `title_texts.directors` go away: directors are credits now. The search index keeps the directors' names (from `credits`).
+- `titles.directors` and `title_texts.directors` go away: directors are credits now. The search index kept the directors' names (from `credits`) until `0040`: since then a title is found by its own names and a person by theirs (`people_fts`).
 - Deleting a title deletes its credits; a person stays (they may be on other movies, or on nothing yet after the page was opened): `credits.person_id` is `ON DELETE RESTRICT`, so a person with credits can't be deleted from under them.
 
 ## Import and refresh

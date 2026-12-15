@@ -390,16 +390,19 @@ func registerSeries(mux *http.ServeMux) {
 		results := seriesSearchJSON(r.URL.Query().Get("query"), r.URL.Query().Get("language"))
 		writeJSON(w, http.StatusOK, map[string]any{"page": 1, "results": results, "total_pages": 1, "total_results": len(results)})
 	})
-	// Movies and series together, each marked with media_type; like the real
-	// one, people are in it too (a person whose name matches any query), and
-	// the client must leave them out.
+	// Movies, series and people together, each marked with media_type (the
+	// people first: the fake's titles never match a person's name).
 	mux.HandleFunc("GET /3/search/multi", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
 		if !authorize(w, r) {
 			return
 		}
 		q, lang := r.URL.Query().Get("query"), r.URL.Query().Get("language")
-		results := []map[string]any{{"id": 99999, "media_type": "person", "name": "Someone " + q, "known_for_department": "Acting"}}
+		results := []map[string]any{}
+		for _, p := range peopleSearchJSON(q, lang) {
+			p["media_type"] = "person"
+			results = append(results, p)
+		}
 		for _, m := range movieSearchJSON(q, lang) {
 			m["media_type"] = "movie"
 			results = append(results, m)
