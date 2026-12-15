@@ -41,14 +41,15 @@ var Requests atomic.Int64
 
 // Works and authors by number.
 const (
-	ShiningID   = 81633
-	StoriesID   = 27776
-	ShunaID     = 5512
-	SapiensID   = 17075811
-	SAOID       = 17283107
-	GoodOmensID = 453936
-	ChronicleID = 777001
-	MergedID    = 9000001 // redirects to The Shining
+	ShiningID      = 81633
+	StoriesID      = 27776
+	ShunaID        = 5512
+	SapiensID      = 17075811
+	SAOID          = 17283107
+	GoodOmensID    = 453936
+	ChronicleID    = 777001
+	MergedID       = 9000001 // redirects to The Shining
+	MergedAuthorID = 9000002 // redirects to Stephen King
 
 	KingID      = 19981
 	ChiangID    = 1394865
@@ -254,6 +255,11 @@ func Handler() http.Handler {
 	mux.HandleFunc("GET /authors/{key}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
 		id, _ := openlibrary.ParseKey(strings.TrimSuffix(r.PathValue("key"), ".json"), 'A')
+		if id == MergedAuthorID {
+			writeJSON(w, http.StatusOK, map[string]any{"key": "/authors/" + openlibrary.AuthorKey(id), "type": map[string]any{"key": "/type/redirect"},
+				"location": "/authors/" + openlibrary.AuthorKey(KingID)})
+			return
+		}
 		a, ok := authorByID(id)
 		if !ok {
 			notFound(w)

@@ -284,20 +284,23 @@ func ShownSubjects(subjects []string) []string {
 // stores them. An author who isn't tied to a person from TMDB yet is looked
 // up there by their Wikidata or IMDb id (when the server has a TMDB key): if
 // TMDB has them, they are one person, and the page shows their movies too.
-func (s *Service) importAuthor(ctx context.Context, olID int, tmdbKnown bool) error {
+//
+// It returns the author's number on Open Library, which is another one than
+// olID when Open Library merged that author into another.
+func (s *Service) importAuthor(ctx context.Context, olID int, tmdbKnown bool) (int, error) {
 	if s.OpenLibrary == nil {
-		return openlibrary.ErrUnavailable
+		return 0, openlibrary.ErrUnavailable
 	}
 	a, err := s.OpenLibrary.Author(ctx, olID)
 	if errors.Is(err, openlibrary.ErrNotFound) {
-		return ErrNotFound
+		return 0, ErrNotFound
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	docs, err := s.OpenLibrary.AuthorWorks(ctx, a.ID, authorBooksLimit)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	d := store.AuthorDetails{AuthorInput: authorInput(a), Bio: CleanDescription(a.Bio),
 		Birthday: OpenLibraryDate(a.BirthDate), Deathday: OpenLibraryDate(a.DeathDate), Books: []store.PersonBook{}}
@@ -309,7 +312,7 @@ func (s *Service) importAuthor(ctx context.Context, olID int, tmdbKnown bool) er
 		d.TMDBID = s.findOnTMDB(ctx, a.Wikidata, a.IMDb)
 	}
 	_, err = s.Store.SaveAuthor(ctx, d, s.Now())
-	return err
+	return a.ID, err
 }
 
 // findOnTMDB is the TMDB id of the person with the Wikidata or IMDb id; 0

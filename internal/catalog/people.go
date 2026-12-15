@@ -176,9 +176,18 @@ func (s *Service) personOrImport(ctx context.Context, publicID string) (store.Pe
 			case errors.Is(err, store.ErrNotFound) && k == publicid.TMDBPerson:
 				err = s.importPerson(ctx, sourceID)
 			case errors.Is(err, store.ErrNotFound):
-				err = s.importAuthor(ctx, sourceID, false)
+				var saved int
+				saved, err = s.importAuthor(ctx, sourceID, false)
+				if err == nil && saved != sourceID {
+					// Open Library merged the author into another one: the
+					// page is that one's (the id asked for isn't stored, and
+					// the catalog never links to it).
+					if publicID, ok = publicid.For(publicid.OpenLibraryAuthor, saved); !ok {
+						return store.Person{}, ErrNotFound
+					}
+				}
 			case p.OpenLibraryID != 0 && p.BooksAt == nil:
-				err = s.importAuthor(ctx, p.OpenLibraryID, p.TMDBID != 0)
+				_, err = s.importAuthor(ctx, p.OpenLibraryID, p.TMDBID != 0)
 				if err != nil && p.DetailsAt != nil {
 					// A person whose books can't come now (Open Library in
 					// trouble) still has a page: their movies and series.

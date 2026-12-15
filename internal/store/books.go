@@ -350,10 +350,10 @@ func sameExternal(a, b string) bool { return a == "" || b == "" || a == b }
 // one person.
 func mergeAuthorInto(ctx context.Context, tx *sql.Tx, from, into int64) error {
 	var olID int
-	var wikidata, imdb, photo string
+	var wikidata, imdb, photo, birthday, deathday string
 	var booksAt sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT openlibrary_id, wikidata_id, imdb_id, profile_path, books_at FROM people WHERE id = ?`, from).
-		Scan(&olID, &wikidata, &imdb, &photo, &booksAt); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT openlibrary_id, wikidata_id, imdb_id, profile_path, birthday, deathday, books_at FROM people WHERE id = ?`, from).
+		Scan(&olID, &wikidata, &imdb, &photo, &birthday, &deathday, &booksAt); err != nil {
 		return fmt.Errorf("merge author: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE credits SET person_id = ? WHERE person_id = ?`, into, from); err != nil {
@@ -379,8 +379,10 @@ func mergeAuthorInto(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		UPDATE people SET openlibrary_id = ?, books_at = ?,
 			wikidata_id = CASE WHEN wikidata_id = '' THEN ? ELSE wikidata_id END,
 			imdb_id = CASE WHEN imdb_id = '' THEN ? ELSE imdb_id END,
-			profile_path = CASE WHEN profile_path = '' THEN ? ELSE profile_path END
-		WHERE id = ?`, olID, booksAt, wikidata, imdb, photo, into); err != nil {
+			profile_path = CASE WHEN profile_path = '' THEN ? ELSE profile_path END,
+			birthday = CASE WHEN birthday = '' THEN ? ELSE birthday END,
+			deathday = CASE WHEN deathday = '' THEN ? ELSE deathday END
+		WHERE id = ?`, olID, booksAt, wikidata, imdb, photo, birthday, deathday, into); err != nil {
 		return fmt.Errorf("merge author: %w", err)
 	}
 	return nil
@@ -472,7 +474,10 @@ func (s *Store) SaveAuthor(ctx context.Context, d AuthorDetails, now time.Time) 
 	}
 	if d.TMDBID > 0 {
 		var other int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM people WHERE tmdb_id = ?`, d.TMDBID).Scan(&other)
+		var otherOL sql.NullInt64
+		var w, i string
+		err := tx.QueryRowContext(ctx, `SELECT id, openlibrary_id, wikidata_id, imdb_id FROM people WHERE tmdb_id = ?`, d.TMDBID).
+			Scan(&other, &otherOL, &w, &i)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			// The person isn't in the catalog yet: the author is them, and their
@@ -483,6 +488,9 @@ func (s *Store) SaveAuthor(ctx context.Context, d AuthorDetails, now time.Time) 
 			}
 		case err != nil:
 			return 0, err
+		case other != id && (otherOL.Valid || !sameExternal(w, d.Wikidata) || !sameExternal(i, d.IMDb)):
+			// Already another author, or a known id disagrees: better two
+			// pages than one page of two people.
 		case other != id:
 			if err := mergeAuthorInto(ctx, tx, id, other); err != nil {
 				return 0, err

@@ -447,3 +447,11 @@ func TestPersonPageWithoutOpenLibraryKeepsTheMovies(t *testing.T) {
 	// An author known only from Open Library has no page while it is down.
 	expectError(t, account.do(t, http.MethodGet, "/api/people/"+authorPid(openlibraryfake.KingID), nil), http.StatusBadGateway, "openlibrary_unavailable")
 }
+
+func TestAuthorMergedOnOpenLibraryOpensAsTheOtherOne(t *testing.T) {
+	_, _, account := movieEnv(t)
+	p := authorPage(t, account, authorPid(openlibraryfake.MergedAuthorID))
+	if p.ID != authorPid(openlibraryfake.KingID) || p.Name != "Stephen King" || len(p.Books) == 0 {
+		t.Fatalf("merged author: %+v", p)
+	}
+}

@@ -125,3 +125,76 @@ func TestSaveBookTiesAuthorsByIDsOnly(t *testing.T) {
 		t.Fatalf("person 9: %+v", p)
 	}
 }
+
+// SaveAuthor ties an author to the person TMDB found only when that person
+// is no other author and no known id disagrees; a merge keeps the author's
+// dates where TMDB has none.
+func TestSaveAuthorTiesOnlyAgreeingPeople(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	now := time.Now()
+	tmdbOf := func(olID int) int {
+		t.Helper()
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(tmdb_id, 0) FROM people WHERE openlibrary_id = ?`, olID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// TMDB's person 9 has another IMDb id than the author: no tie.
+	if err := s.SavePerson(ctx, PersonDetails{TMDBID: 9, IMDbID: "nm9", Texts: map[string]PersonText{"en": {Name: "P"}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveAuthor(ctx, AuthorDetails{AuthorInput: AuthorInput{OpenLibraryID: 1, Name: "A", IMDb: "nm1", Wikidata: "Q1"}, TMDBID: 9}, now); err != nil {
+		t.Fatal(err)
+	}
+	if tmdbOf(1) != 0 {
+		t.Fatal("an author with another IMDb id was tied")
+	}
+	// Person 8 agrees: the author's dates fill TMDB's empty ones.
+	if err := s.SavePerson(ctx, PersonDetails{TMDBID: 8, Texts: map[string]PersonText{"en": {Name: "B"}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveAuthor(ctx, AuthorDetails{AuthorInput: AuthorInput{OpenLibraryID: 2, Name: "B"}, Birthday: "1950-01-02"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveAuthor(ctx, AuthorDetails{AuthorInput: AuthorInput{OpenLibraryID: 2, Name: "B"}, Birthday: "1950-01-02", TMDBID: 8}, now); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.PersonByPublicID(ctx, publicid.MustFor(publicid.TMDBPerson, 8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.OpenLibraryID != 2 || p.Birthday != "1950-01-02" {
+		t.Fatalf("merged: %+v", p)
+	}
+	// Another author for whom TMDB finds person 8 stays apart.
+	if _, err := s.SaveAuthor(ctx, AuthorDetails{AuthorInput: AuthorInput{OpenLibraryID: 3, Name: "C"}, TMDBID: 8}, now); err != nil {
+		t.Fatal(err)
+	}
+	if tmdbOf(3) != 0 || tmdbOf(2) != 8 {
+		t.Fatalf("second author: %d, first: %d", tmdbOf(3), tmdbOf(2))
+	}
+}
+
+// Merging an author into the person from TMDB opened later keeps the dates
+// Open Library gave when TMDB has none.
+func TestMergeKeepsAuthorDates(t *testing.T) {
+	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
+	ctx := context.Background()
+	now := time.Now()
+	if _, err := s.SaveAuthor(ctx, AuthorDetails{AuthorInput: AuthorInput{OpenLibraryID: 5, Name: "D", Wikidata: "Q5"},
+		Birthday: "1940-03-04", Deathday: "2000-05-06"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SavePerson(ctx, PersonDetails{TMDBID: 7, WikidataID: "Q5", Texts: map[string]PersonText{"en": {Name: "D"}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.PersonByPublicID(ctx, publicid.MustFor(publicid.OpenLibraryAuthor, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.TMDBID != 7 || p.Birthday != "1940-03-04" || p.Deathday != "2000-05-06" {
+		t.Fatalf("merged: %+v", p)
+	}
+}
