@@ -331,7 +331,7 @@ func (s *Service) resuggest(ctx context.Context, accountID, titleID int64) {
 // something new from Plex that is newer than the last decided one.
 func (s *Service) suggest(ctx context.Context, accountID int64, t store.Title) error {
 	typ := typeOf(t)
-	if typ == store.TitleTypeBook {
+	if typ != store.TitleTypeMovie && typ != store.TitleTypeSeries {
 		return nil // media servers have movies and series only
 	}
 	f, err := s.Store.PlexTitleFacts(ctx, accountID, typ, t.TMDBID)

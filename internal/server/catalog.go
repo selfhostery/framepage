@@ -41,8 +41,8 @@ type movieSummaryJSON struct {
 // searchItemJSON is a search result: the summary and what it is.
 type searchItemJSON struct {
 	movieSummaryJSON
-	Type    string   `json:"type"`              // "movie", "series" or "book"
-	Authors []string `json:"authors,omitempty"` // a book's authors' names; absent for movies and series
+	Type    string   `json:"type"`              // "movie", "series", "book" or "manga"
+	Authors []string `json:"authors,omitempty"` // a book's authors' names, a manga's makers'; absent for movies and series
 }
 
 // movieJSON is a movie with its details (GET /api/movies/{id}), texts in one
@@ -494,6 +494,8 @@ func (s *server) handleAddToLibrary(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "series_not_found", "TMDB has no such series")
 		case store.TitleTypeBook:
 			writeError(w, http.StatusNotFound, "book_not_found", "Open Library has no such book")
+		case store.TitleTypeManga:
+			writeError(w, http.StatusNotFound, "manga_not_found", "AniList has no such manga")
 		default:
 			writeError(w, http.StatusNotFound, "movie_not_found", "TMDB has no such movie")
 		}
@@ -528,7 +530,7 @@ type movieLibraryItemJSON struct {
 	ServerProgress *serverProgressJSON `json:"serverProgress"`
 }
 
-// GET /api/library?lang=…&type=movie|series|book&category=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
+// GET /api/library?lang=…&type=movie|series|book|manga&category=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
 // {"items": [...], "counts": {"all": N, "planning": n, …}, "categoryCounts": {"all": N, "anime": n, …}, "total": N, "hasServers": bool}.
 // Counts cover the chosen category and server filter, categoryCounts the server filter
 // only, both whatever the status filter; total is the whole library. Defaults: every category and status, newest added first.
@@ -581,7 +583,7 @@ func (s *server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 			}
 			item.Progress = toProgressJSON(p, next, opts.Lang)
 		}
-		if opts.Type == store.TitleTypeBook {
+		if opts.Type == store.TitleTypeBook || opts.Type == store.TitleTypeManga {
 			out = append(out, bookLibraryItemJSON{libraryItemJSON: item, Authors: catalog.NamesIn(res.Authors[it.TitleID], opts.Lang)})
 			continue
 		}

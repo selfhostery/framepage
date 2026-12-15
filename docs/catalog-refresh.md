@@ -23,6 +23,8 @@ Everything the catalog takes from TMDB, in every catalog language, the same way 
 
 **Books** ([books.md](books.md)) are refreshed by the same job from Open Library: the work and its authors, as at the import. A book first published this year or the last is due again in a week, any other in a month (`catalog.BookRefreshInterval`). One book costs 2 requests (the work and its line in the search index) plus one per author, one more when Open Library redirects the work or an author to another, at the Open Library client's pace (one request a second, for the whole server). Open Library needs no key, so books are refreshed without a TMDB key too. A work Open Library has since merged into another keeps its row, id and users' entries, with the other work's data. A `429` or Open Library not answering stops the books of the round only (`openlibrary_rate_limited`, `openlibrary_unavailable`); TMDB's trouble likewise stops only movies and series, and the round goes on with the other source's titles.
 
+**Manga** ([manga.md](manga.md)) are refreshed by the same job from AniList: the manga and its makers, as at the import, in one request. A manga still coming out, on a break or not out yet is due again in a week, any other in a month (`catalog.MangaRefreshInterval`), at the AniList client's pace (one request every two seconds, for the whole server). AniList needs no key either. A `429` or AniList not answering stops the manga of the round only (`anilist_rate_limited`, `anilist_unavailable`).
+
 An episode TMDB has deleted is deleted with the refresh, and the "watched" marks on it with it; the server log says how many marks went. (TMDB keeps an episode's id when it renumbers it, so this is only for episodes really removed.)
 
 ## The schedule

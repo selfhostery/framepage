@@ -79,7 +79,7 @@ func (o *optStrings) UnmarshalJSON(b []byte) error {
 
 // comingTypes are the types of titles that are planned but a library can't hold
 // yet: asking for one is not_allowed rather than invalid.
-var comingTypes = []string{"manga"}
+var comingTypes = []string{}
 
 // checkLibraryTypes validates the library types sent: at least one, each a
 // type a library can hold today. It answers them once each, in

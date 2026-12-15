@@ -12,7 +12,8 @@ import (
 // poster_choices (a user's own posters) and the JSON snapshots in
 // person_filmography.items and franchise_texts.parts (posterPath of movies
 // that may not be in the catalog), and person_books.items (coverPath of an
-// author's books from Open Library). The image cache keeps a file in any size
+// author's books from Open Library) and person_manga.items (coverPath of a person's
+// manga from AniList). The image cache keeps a file in any size
 // for as long as its name is here.
 func (s *Store) ReferencedImageFiles(ctx context.Context) (map[string]struct{}, error) {
 	rows, err := s.db.QueryContext(ctx, `
@@ -28,7 +29,8 @@ func (s *Store) ReferencedImageFiles(ctx context.Context) (map[string]struct{}, 
 		UNION SELECT poster_path FROM poster_choices
 		UNION SELECT json_extract(j.value, '$.posterPath') FROM person_filmography, json_each(person_filmography.items) AS j
 		UNION SELECT json_extract(j.value, '$.posterPath') FROM franchise_texts, json_each(franchise_texts.parts) AS j
-		UNION SELECT json_extract(j.value, '$.coverPath') FROM person_books, json_each(person_books.items) AS j`)
+		UNION SELECT json_extract(j.value, '$.coverPath') FROM person_books, json_each(person_books.items) AS j
+		UNION SELECT json_extract(j.value, '$.coverPath') FROM person_manga, json_each(person_manga.items) AS j`)
 	if err != nil {
 		return nil, err
 	}

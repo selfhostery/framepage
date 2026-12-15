@@ -311,8 +311,6 @@ test('the last type stays on, in the settings and on the server', async ({ page 
   const none = await page.request.patch('/api/me', { data: { libraryTypes: [] } })
   expect(none.status()).toBe(422)
   expect(await none.json()).toMatchObject({ error: { code: 'validation_failed', fields: { libraryTypes: 'required' } } })
-  const manga = await page.request.patch('/api/me', { data: { libraryTypes: ['manga'] } })
-  expect(manga.status()).toBe(422)
   await page.reload()
   await expect(box(page, 'TV Series')).toBeChecked()
   await expect(box(page, 'Movies')).not.toBeChecked()

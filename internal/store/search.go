@@ -13,16 +13,19 @@ type PersonHit struct {
 	PublicID      string
 	TMDBID        int // 0 for an author TMDB doesn't know
 	OpenLibraryID int // 0 for a person who isn't an author on Open Library
+	AniListID     int // 0 for a person who is not on AniList
 	ProfilePath   string
 	KnownFor      string            // TMDB's department ("Acting", "Directing", …; "Writing" for an author)
 	Names         map[string]string // per language; a language without a name is absent
 	Titles        int               // distinct catalog movies and series with a credit of theirs
 	Books         int               // distinct catalog books they wrote
+	Manga         int               // distinct catalog manga they made
 }
 
-const personHitColumns = `p.id, p.public_id, COALESCE(p.tmdb_id, 0), COALESCE(p.openlibrary_id, 0), p.profile_path, p.known_for,
-	(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type <> 'book'),
-	(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type = 'book')`
+const personHitColumns = `p.id, p.public_id, COALESCE(p.tmdb_id, 0), COALESCE(p.openlibrary_id, 0), COALESCE(p.anilist_id, 0), p.profile_path, p.known_for,
+	(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type IN ('movie', 'series')),
+	(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type = 'book'),
+	(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type = 'manga')`
 
 // SearchPeople finds people of the catalog by their names in any language:
 // every word must be the start of a word of a name (like SearchTitles). The
@@ -44,6 +47,11 @@ func (s *Store) PeopleByTMDB(ctx context.Context, ids []int) (map[int]PersonHit,
 // Library author numbers, by number.
 func (s *Store) PeopleByOpenLibrary(ctx context.Context, ids []int) (map[int]PersonHit, error) {
 	return s.peopleByColumn(ctx, "openlibrary_id", ids, func(p PersonHit) int { return p.OpenLibraryID })
+}
+
+// PeopleByAniList returns the catalog's people with the given AniList ids, by id.
+func (s *Store) PeopleByAniList(ctx context.Context, ids []int) (map[int]PersonHit, error) {
+	return s.peopleByColumn(ctx, "anilist_id", ids, func(p PersonHit) int { return p.AniListID })
 }
 
 func (s *Store) peopleByColumn(ctx context.Context, column string, ids []int, key func(PersonHit) int) (map[int]PersonHit, error) {
@@ -79,7 +87,7 @@ func (s *Store) peopleWhere(ctx context.Context, from string, args ...any) ([]Pe
 	idx := map[int64]int{}
 	for rows.Next() {
 		var h PersonHit
-		if err := rows.Scan(&h.ID, &h.PublicID, &h.TMDBID, &h.OpenLibraryID, &h.ProfilePath, &h.KnownFor, &h.Titles, &h.Books); err != nil {
+		if err := rows.Scan(&h.ID, &h.PublicID, &h.TMDBID, &h.OpenLibraryID, &h.AniListID, &h.ProfilePath, &h.KnownFor, &h.Titles, &h.Books, &h.Manga); err != nil {
 			return nil, err
 		}
 		h.Names = map[string]string{}
@@ -117,8 +125,8 @@ func (s *Store) peopleWhere(ctx context.Context, from string, args ...any) ([]Pe
 }
 
 // KnownWorks returns, per person, up to n of their titles in the catalog
-// (movies, series and books) with their texts: the ones with the most votes
-// first (books have none: then the newest), what a search row names a
+// (movies, series, books and manga) with their texts: the ones with the most votes
+// first (a manga: the most popular on AniList; books have none: then the newest), what a search row names a
 // person by. A person with both gets the best of the screen and the best
 // book first, then the next ones.
 func (s *Store) KnownWorks(ctx context.Context, personIDs []int64, n int) (map[int64][]Title, error) {
@@ -138,7 +146,7 @@ func (s *Store) KnownWorks(ctx context.Context, personIDs []int64, n int) (map[i
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT person_id, `+titleColumns+` FROM (
 			SELECT c.person_id, c.title_id,
-				ROW_NUMBER() OVER (PARTITION BY c.person_id, t.type = 'book' ORDER BY COALESCE(t.vote_count, 0) DESC, t.year DESC, t.id) AS n
+				ROW_NUMBER() OVER (PARTITION BY c.person_id, t.type = 'book' ORDER BY COALESCE(t.vote_count, (SELECT m.popularity FROM manga m WHERE m.title_id = t.id), 0) DESC, t.year DESC, t.id) AS n
 			FROM (SELECT DISTINCT person_id, title_id FROM credits
 				WHERE person_id IN (`+strings.Join(marks, ",")+`) AND season_id IS NULL AND episode_id IS NULL) c
 			JOIN titles t ON t.id = c.title_id

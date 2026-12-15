@@ -24,6 +24,12 @@ const (
 	CategoryFiction    = "fiction"
 	CategoryNonFiction = "non_fiction"
 	CategoryLightNovel = "light_novel"
+	// Manga.
+	CategoryManga    = "manga"
+	CategoryManhwa   = "manhwa"
+	CategoryManhua   = "manhua"
+	CategoryManfra   = "manfra"
+	CategoryOELManga = "oel_manga"
 )
 
 // screenCategories is the set of movies and series, in the order it is listed everywhere.
@@ -35,6 +41,7 @@ var categoriesOfType = map[string][]string{
 	TitleTypeMovie:  screenCategories,
 	TitleTypeSeries: screenCategories,
 	TitleTypeBook:   {CategoryFiction, CategoryNonFiction, CategoryLightNovel},
+	TitleTypeManga:  {CategoryManga, CategoryManhwa, CategoryManhua, CategoryManfra, CategoryOELManga},
 }
 
 // CategoriesOf returns the categories of a title type in the order they are
@@ -89,6 +96,24 @@ func BookCategories(subjects []string) []string {
 	return []string{CategoryNonFiction}
 }
 
+// MangaCategories is the automatic rule of manga (docs/title-categories.md),
+// by the country AniList says it comes from: Japan makes it manga, Korea
+// manhwa, China and Taiwan manhua, France manfra, any other (or none) OEL
+// manga.
+func MangaCategories(country string) []string {
+	switch strings.ToUpper(country) {
+	case "JP":
+		return []string{CategoryManga}
+	case "KR":
+		return []string{CategoryManhwa}
+	case "CN", "TW":
+		return []string{CategoryManhua}
+	case "FR":
+		return []string{CategoryManfra}
+	}
+	return []string{CategoryOELManga}
+}
+
 // fictionSubjects are whole subjects (lower case) that mark a book as fiction.
 var fictionSubjects = []string{"novels", "novel", "short stories", "poetry", "drama", "fairy tales"}
 
@@ -128,6 +153,21 @@ func applyAutoCategories(ctx context.Context, tx *sql.Tx, titleID int64) error {
 	}
 	if setAt.Valid {
 		return nil
+	}
+	if typ == TitleTypeManga {
+		var raw string
+		if err := tx.QueryRowContext(ctx, `SELECT countries FROM titles WHERE id = ?`, titleID).Scan(&raw); err != nil {
+			return fmt.Errorf("manga categories: %w", err)
+		}
+		var countries []string
+		if err := json.Unmarshal([]byte(raw), &countries); err != nil {
+			return fmt.Errorf("manga %d countries: %w", titleID, err)
+		}
+		country := ""
+		if len(countries) > 0 {
+			country = countries[0]
+		}
+		return replaceCategories(ctx, tx, titleID, MangaCategories(country))
 	}
 	if typ == TitleTypeBook {
 		var raw string

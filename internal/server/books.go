@@ -55,9 +55,9 @@ func (s *server) writeOpenLibraryError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// writeSourceError answers for a failure of TMDB or Open Library, else 500.
+// writeSourceError answers for a failure of TMDB, Open Library or AniList, else 500.
 func (s *server) writeSourceError(w http.ResponseWriter, r *http.Request, err error) {
-	if !s.writeOpenLibraryError(w, err) && !s.writeTMDBError(w, err) {
+	if !s.writeOpenLibraryError(w, err) && !s.writeAniListError(w, err) && !s.writeTMDBError(w, err) {
 		s.internalError(w, r, err)
 	}
 }
@@ -104,6 +104,8 @@ func titleTypeOfID(publicID string) string {
 		return store.TitleTypeSeries
 	case k == publicid.OpenLibraryWork:
 		return store.TitleTypeBook
+	case k == publicid.AniListManga:
+		return store.TitleTypeManga
 	}
 	return ""
 }

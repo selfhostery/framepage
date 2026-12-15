@@ -25,6 +25,7 @@ type hitBody struct {
 	PhotoPath     string     `json:"photoPath"`
 	KnownFor      string     `json:"knownFor"`
 	OnlyBooks     bool       `json:"onlyBooks"`
+	OnlyManga     bool       `json:"onlyManga"`
 	KnownWorks    []string   `json:"knownWorks"`
 }
 

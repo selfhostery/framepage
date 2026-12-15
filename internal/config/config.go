@@ -44,6 +44,18 @@ const DefaultOpenLibraryURL = "https://openlibrary.org"
 // photos, used when FRAMEPAGE_OPENLIBRARY_COVERS_URL is empty.
 const DefaultOpenLibraryCoversURL = "https://covers.openlibrary.org"
 
+// DefaultAniListURL is AniList's GraphQL API, used when FRAMEPAGE_ANILIST_URL
+// is empty.
+const DefaultAniListURL = "https://graphql.anilist.co"
+
+// DefaultAniListImagesURL is where AniList serves covers and people's
+// pictures, used when FRAMEPAGE_ANILIST_IMAGES_URL is empty.
+const DefaultAniListImagesURL = "https://s4.anilist.co/file/anilistcdn"
+
+// ErrAniListNotHTTPS: like TMDB's, the AniList addresses must use HTTPS;
+// plain HTTP only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
+var ErrAniListNotHTTPS = errors.New("config: FRAMEPAGE_ANILIST_URL and FRAMEPAGE_ANILIST_IMAGES_URL must be https:// addresses (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
+
 // ErrOpenLibraryNotHTTPS: like TMDB's, the Open Library addresses must use
 // HTTPS; plain HTTP only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
 var ErrOpenLibraryNotHTTPS = errors.New("config: FRAMEPAGE_OPENLIBRARY_URL and FRAMEPAGE_OPENLIBRARY_COVERS_URL must be https:// addresses (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
@@ -103,6 +115,11 @@ type Config struct {
 	// downloaded from, once (FRAMEPAGE_OPENLIBRARY_COVERS_URL). Only tests
 	// point them elsewhere, at the fake.
 	OpenLibraryURL, OpenLibraryCoversURL string
+	// AniListURL is AniList's GraphQL API (FRAMEPAGE_ANILIST_URL) and
+	// AniListImagesURL where its covers and people's pictures are downloaded
+	// from, once (FRAMEPAGE_ANILIST_IMAGES_URL). Only tests point them
+	// elsewhere, at the fake.
+	AniListURL, AniListImagesURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -131,6 +148,8 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 
 		OpenLibraryURL:       valueOr(getenv("FRAMEPAGE_OPENLIBRARY_URL"), DefaultOpenLibraryURL),
 		OpenLibraryCoversURL: valueOr(getenv("FRAMEPAGE_OPENLIBRARY_COVERS_URL"), DefaultOpenLibraryCoversURL),
+		AniListURL:           valueOr(getenv("FRAMEPAGE_ANILIST_URL"), DefaultAniListURL),
+		AniListImagesURL:     valueOr(getenv("FRAMEPAGE_ANILIST_IMAGES_URL"), DefaultAniListImagesURL),
 	}
 	allowHTTP := strings.TrimSpace(getenv("FRAMEPAGE_TMDB_ALLOW_HTTP")) == "1"
 	for _, raw := range []string{cfg.TMDBAPIURL, cfg.TMDBImageURL} {
@@ -153,6 +172,11 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	for _, raw := range []string{cfg.OpenLibraryURL, cfg.OpenLibraryCoversURL} {
 		if u, err := url.Parse(raw); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
 			return Config{}, ErrOpenLibraryNotHTTPS
+		}
+	}
+	for _, raw := range []string{cfg.AniListURL, cfg.AniListImagesURL} {
+		if u, err := url.Parse(raw); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
+			return Config{}, ErrAniListNotHTTPS
 		}
 	}
 	return cfg, nil

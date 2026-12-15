@@ -69,8 +69,6 @@ func TestLibraryTypesChoice(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"libraryTypes": []string{}}, "required"}, // the last type stays on
-		{map[string]any{"libraryTypes": []string{"manga"}}, "not_allowed"},
-		{map[string]any{"libraryTypes": []string{"movie", "manga"}}, "not_allowed"},
 		{map[string]any{"libraryTypes": []string{"films"}}, "invalid"},
 		{map[string]any{"libraryTypes": nil}, "invalid"},
 		{map[string]any{"libraryTypes": "movie"}, ""},

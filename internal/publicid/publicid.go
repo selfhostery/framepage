@@ -46,8 +46,8 @@ const (
 
 // Kind is where a thing comes from: a source and what it is (a movie, a person, a collection).
 type Kind struct {
-	Source string // "tmdb", "openlibrary"
-	Type   string // "movie", "person", "collection", "series"; "work", "author"
+	Source string // "tmdb", "openlibrary", "anilist"
+	Type   string // "movie", "person", "collection", "series"; "work", "author"; "manga", "staff"
 }
 
 // kinds numbers the known kinds. 0 is never used, so a random string is
@@ -60,6 +60,8 @@ var kinds = []Kind{
 	4: {"tmdb", "series"},
 	5: {"openlibrary", "work"},
 	6: {"openlibrary", "author"},
+	7: {"anilist", "manga"},
+	8: {"anilist", "staff"},
 }
 
 // TMDBMovie is the kind of a movie from TMDB.
@@ -82,6 +84,14 @@ var OpenLibraryWork = kinds[5]
 // OpenLibraryAuthor is the kind of an author on Open Library (OL19981A →
 // 19981). A person who is on TMDB as well keeps one page, reached by either id.
 var OpenLibraryAuthor = kinds[6]
+
+// AniListManga is the kind of a manga: its id on AniList.
+var AniListManga = kinds[7]
+
+// AniListStaff is the kind of a person on AniList (a manga's author or
+// artist). AniList gives no other ids of them, so they are never tied to a
+// person from TMDB or Open Library.
+var AniListStaff = kinds[8]
 
 // For returns the id of the title of kind k with the source's own id. ok is
 // false for an unknown kind or an id out of range.

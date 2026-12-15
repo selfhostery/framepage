@@ -66,6 +66,15 @@ const val SECTION_LIMIT = 4
 fun withBooks(type: String) = type == "all" || type == "book" || type == "person"
 
 /**
+ * The answer without manga: the app has no manga pages yet, so a manga is
+ * neither the top result nor in a section.
+ */
+fun withoutManga(main: SearchSections): SearchSections = main.copy(
+    top = main.top?.takeIf { it.type != "manga" },
+    sections = main.sections.filter { it.type != "manga" },
+)
+
+/**
  * The main answer with the books search's merged in: its books fill the books
  * section and its authors the people section, each added after what is
  * already there, so nothing shown moves; a section that wasn't there goes
@@ -173,7 +182,7 @@ class SearchViewModel(
                 null
             }
             when (val main = apiCall(network) { server.search(q, type, lang) }) {
-                is ApiResult.Ok -> _state.update { it.copy(main = main.value, mainPending = false) }
+                is ApiResult.Ok -> _state.update { it.copy(main = withoutManga(main.value), mainPending = false) }
                 is ApiResult.Err -> {
                     booksCall?.cancel()
                     _state.update { it.copy(main = null, books = null, mainPending = false, booksPending = false, failure = main.failure) }

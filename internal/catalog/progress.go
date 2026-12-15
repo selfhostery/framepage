@@ -19,6 +19,8 @@ func StatusesFor(typ string) []string {
 		return SeriesStatuses
 	case store.TitleTypeBook:
 		return BookStatuses
+	case store.TitleTypeManga:
+		return MangaStatuses
 	}
 	return MovieStatuses
 }

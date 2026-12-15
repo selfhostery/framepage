@@ -109,6 +109,9 @@ type Deps struct {
 	// OpenLibrary is where books come from (nil: book requests fail as Open
 	// Library being unavailable). Used when Movies is nil.
 	OpenLibrary catalog.OpenLibrary
+	// AniList is where manga come from (nil: manga requests fail as AniList
+	// being unavailable). Used when Movies is nil.
+	AniList catalog.AniList
 	// Movies is the movie service; main shares it with the background jobs so a
 	// new movie or key can wake the ratings job. Built from the other fields
 	// when nil (tests).
@@ -142,7 +145,7 @@ func New(d Deps) http.Handler {
 	movies := d.Movies
 	if movies == nil {
 		movies = &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now, PlexAppURL: d.Config.PlexAppURL,
-			OpenLibrary: d.OpenLibrary}
+			OpenLibrary: d.OpenLibrary, AniList: d.AniList}
 	}
 	ms := d.Media
 	if ms == nil {
@@ -207,6 +210,7 @@ func New(d Deps) http.Handler {
 
 	mux.Handle("GET /api/search/sections", s.requireAccount(http.HandlerFunc(s.handleSearchSections)))
 	mux.Handle("GET /api/search/books", s.requireAccount(http.HandlerFunc(s.handleSearchBooks)))
+	mux.Handle("GET /api/search/manga", s.requireAccount(http.HandlerFunc(s.handleSearchManga)))
 	mux.Handle("GET /api/movies/{id}", s.requireAccount(http.HandlerFunc(s.handleMovie)))
 	mux.Handle("GET /api/movies/{id}/credits", s.requireAccount(http.HandlerFunc(s.handleCredits)))
 	mux.Handle("GET /api/movies/{id}/videos", s.requireAccount(http.HandlerFunc(s.handleVideos)))
@@ -223,6 +227,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("DELETE /api/series/{id}/seasons/{number}/watched", s.requireAccount(http.HandlerFunc(s.handleSeasonWatched)))
 	mux.Handle("POST /api/series/{id}/watched-up-to", s.requireAccount(http.HandlerFunc(s.handleWatchedUpTo)))
 	mux.Handle("GET /api/books/{id}", s.requireAccount(http.HandlerFunc(s.handleBook)))
+	mux.Handle("GET /api/manga/{id}", s.requireAccount(http.HandlerFunc(s.handleManga)))
 	mux.Handle("GET /api/people/{id}", s.requireAccount(http.HandlerFunc(s.handlePerson)))
 	mux.Handle("GET /api/franchises/{id}", s.requireAccount(http.HandlerFunc(s.handleFranchise)))
 	mux.Handle("GET /api/library", s.requireAccount(http.HandlerFunc(s.handleLibrary)))

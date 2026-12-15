@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"framepage/internal/anilist"
 	"framepage/internal/catalog"
 	"framepage/internal/config"
 	"framepage/internal/images"
@@ -159,8 +160,9 @@ func run() error {
 	// One movie service for the web server and the background jobs, so a movie
 	// imported or a key saved while serving a request can wake the ratings job.
 	olClient := openlibrary.New(cfg.OpenLibraryURL, openlibrary.UserAgent(version.Version))
+	alClient := anilist.New(cfg.AniListURL, openlibrary.UserAgent(version.Version))
 	svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now, MDBList: mdblistClient, PlexAppURL: cfg.PlexAppURL,
-		OpenLibrary: olClient}
+		OpenLibrary: olClient, AniList: alClient}
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshDone := make(chan struct{})
 	go func() {
@@ -188,7 +190,7 @@ func run() error {
 		<-ratingsDone
 	}()
 
-	posters := images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL).WithCovers(cfg.OpenLibraryCoversURL)
+	posters := images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL).WithCovers(cfg.OpenLibraryCoversURL).WithAniList(cfg.AniListImagesURL)
 	videoThumbs := images.NewThumbs(filepath.Join(cfg.DataDir, "video-thumbs"), cfg.YouTubeThumbURL)
 
 	// Removes cached pictures that nothing in the database refers to any more

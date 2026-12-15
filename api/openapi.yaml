@@ -53,6 +53,8 @@ tags:
     description: TV series with their seasons and episodes, from the shared catalog.
   - name: books
     description: Books (works on Open Library), from the shared catalog and Open Library's search.
+  - name: manga
+    description: Manga (also manhwa, manhua and the like, from AniList), from the shared catalog and AniList's search.
   - name: library
     description: The signed-in user's own library.
   - name: tokens
@@ -394,8 +396,7 @@ paths:
             (over 64 characters). `locale` and `theme`: `invalid` (not one of the
             listed values). `adminView`: `invalid` (`null`) or `not_allowed`
             (sent by an account that is not an administrator). `libraryTypes`: `required` (an empty list: the last
-            type can't be turned off), `not_allowed` (a type that comes later:
-            `manga`) or `invalid` (an unknown type, or `null`; a value
+            type can't be turned off) or `invalid` (an unknown type, or `null`; a value
             that is not a list at all is `400` `bad_request`).
             `body`: `required` (no field was sent).
           content:
@@ -1472,7 +1473,7 @@ paths:
       summary: The whole shared catalog
       description: |
         Administrators only. Every movie in the shared catalog (or every series,
-        with `type=series`, or book, `type=book`), the most recently imported first, a page at a time;
+        with `type=series`, a book, `type=book`, or a manga, `type=manga`), the most recently imported first, a page at a time;
         `q` narrows it by title. It shows what
         the catalog holds and when the data came from TMDB, never who has a
         title in their library. Series rows carry the years they aired and their
@@ -1485,8 +1486,8 @@ paths:
         - name: type
           in: query
           required: false
-          description: "`movie` (when missing), `series` or `book`."
-          schema: { type: string, enum: [movie, series, book] }
+          description: "`movie` (when missing), `series`, `book` or `manga`."
+          schema: { type: string, enum: [movie, series, book, manga] }
         - name: category
           in: query
           required: false
@@ -1866,6 +1867,7 @@ paths:
                     profilePath: /example.jpg
                     movies: 3
                     books: 0
+                    manga: 0
                     pageLoaded: true
                     addedAt: "2026-11-29T12:00:00Z"
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -2173,7 +2175,7 @@ paths:
       operationId: search
       summary: Search titles and people
       description: |
-        The search of the apps: titles (movies, series, books) and people, from
+        The search of the apps: titles (movies, series, books, manga) and people, from
         the shared catalog and TMDB together, as one list per type without
         repeats. A title is found by its titles only (the original and each
         language's), never by the names of its people; a person by their names
@@ -2190,15 +2192,16 @@ paths:
         `type` `all` (the default) looks for the types of the user's library
         and people: `top` is the best result of all (the best match; among
         equals one in the library, then in the order movies, series, books,
-        people), taken out of its section, and `sections` hold up to 4 results
+        manga, people), taken out of its section, and `sections` hold up to 4 results
         each, the section with the best match first (equals in that order).
         TMDB is asked once (its search over movies, series and people). A type
-        (`movie`, `series`, `book`, `person`) gives that type's section with up
+        (`movie`, `series`, `book`, `manga`, `person`) gives that type's section with up
         to 20 results and no `top`; `person` asks TMDB's people search. Books
         come from the catalog here: Open Library is asked by `searchBooks`,
         which a client asks after a pause in the typing and merges into the
         books section (and the authors into the people section) without moving
-        what is shown.
+        what is shown. Manga come from the catalog here too: AniList is
+        asked by `searchManga` the same way.
 
         Every result carries its public `id` (known without the catalog: a
         title or a person not in it yet is imported when its page is first
@@ -2206,7 +2209,7 @@ paths:
         by their Wikidata or IMDb id) is one result. `tmdb` says what became
         of TMDB's part: `ok`, `no_key` (the server has no key: the catalog
         only), `failed` (TMDB didn't answer: the catalog only), `null` when it
-        wasn't asked (`book`).
+        wasn't asked (`book`, `manga`).
       security:
         - session: []
         - deviceSession: []
@@ -2215,8 +2218,8 @@ paths:
         - $ref: "#/components/parameters/Lang"
         - name: type
           in: query
-          description: "What to search: `all` (also when missing), `movie`, `series`, `book` or `person`."
-          schema: { type: string, enum: [all, movie, series, book, person] }
+          description: "What to search: `all` (also when missing), `movie`, `series`, `book`, `manga` or `person`."
+          schema: { type: string, enum: [all, movie, series, book, manga, person] }
       responses:
         "200":
           description: The results; an empty query finds nothing.
@@ -2238,14 +2241,14 @@ paths:
                       required: [type, items, more]
                       additionalProperties: false
                       properties:
-                        type: { type: string, enum: [movie, series, book, person] }
+                        type: { type: string, enum: [movie, series, book, manga, person] }
                         items:
                           type: array
                           items: { $ref: "#/components/schemas/SearchHit" }
                         more: { type: boolean, description: "More were found than `items` shows (All's four): a client links to the type's tab only then." }
                   tmdb: { type: [string, "null"], enum: [ok, no_key, failed, null] }
               example:
-                top: { type: person, id: m1t2swwg3y, name: Example Director, originalName: null, photoPath: /example-person.jpg, knownFor: Directing, onlyBooks: false, knownWorks: [Example movie, Another movie] }
+                top: { type: person, id: m1t2swwg3y, name: Example Director, originalName: null, photoPath: /example-person.jpg, knownFor: Directing, onlyBooks: false, onlyManga: false, knownWorks: [Example movie, Another movie] }
                 sections:
                   - type: movie
                     items:
@@ -2254,7 +2257,7 @@ paths:
                 tmdb: ok
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `all`, `movie`, `series`, `book` or `person` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `all`, `movie`, `series`, `book`, `manga` or `person` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2308,7 +2311,57 @@ paths:
                 books:
                   - { id: 7c2wqz1k0m, type: book, title: Example book, originalTitle: Example book, year: 1977, posterPath: /olcover-12345.jpg, entry: null, authors: [Example Author] }
                 authors:
-                  - { type: person, id: 3k9wq2x7mz, name: Example Author, originalName: null, photoPath: "", knownFor: Writing, onlyBooks: true, knownWorks: [Example book] }
+                  - { type: person, id: 3k9wq2x7mz, name: Example Author, originalName: null, photoPath: "", knownFor: Writing, onlyBooks: true, onlyManga: false, knownWorks: [Example book] }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/search/manga:
+    get:
+      tags: [manga]
+      operationId: searchManga
+      summary: Search manga, with AniList
+      description: |
+        The manga of the catalog and AniList's search (its best 20 manga and
+        one-shots; light novels are books, not here) as one list, ranked like
+        `search` (AniList's popularity is a manga's), and the people AniList
+        found whose name matches the query and who made manga (a person, as
+        in `search`). A manga is found by its titles: English, romaji and the
+        original. The answer is the same for every tab of the search, so a
+        phrase asks AniList once; a client asks after a pause in the typing.
+        `anilist` says what became of AniList's part: `ok`, `busy` (it asked
+        to slow down, 429: the catalog's manga only), `failed` (it didn't
+        answer: the catalog's manga only) or `unavailable` (the server has
+        none to ask).
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: Up to 20 manga and 20 people; an empty query finds nothing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [anilist, manga, people]
+                additionalProperties: false
+                properties:
+                  anilist: { type: string, enum: [ok, busy, failed, unavailable] }
+                  manga:
+                    type: array
+                    items: { $ref: "#/components/schemas/SearchItem" }
+                    description: "Items of `type` `manga`, with their makers' names in `authors`."
+                  people:
+                    type: array
+                    items: { $ref: "#/components/schemas/PersonHit" }
+              example:
+                anilist: ok
+                manga:
+                  - { id: 5r8kq1v2mz, type: manga, title: Example manga, originalTitle: 例のマンガ, year: 1998, posterPath: /alcover-bx30001-AbCdEf.jpg, entry: null, authors: [Example Mangaka] }
+                people:
+                  - { type: person, id: 8h2kq7x1pz, name: Example Mangaka, originalName: null, photoPath: /alstaff-n96879-AbCdEf.png, knownFor: Writing, onlyBooks: false, onlyManga: true, knownWorks: [Example manga] }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -3224,6 +3277,72 @@ paths:
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/OpenLibraryTrouble" }
 
+  /api/manga/{id}:
+    get:
+      tags: [manga]
+      operationId: getManga
+      summary: A manga, for the manga page
+      description: |
+        The one way to open a manga (also a manhwa, a manhua, …), by its
+        public id (the manga page's address is `/manga/{id}`). A manga is an
+        AniList entry of format manga or one-shot (docs/manga.md). From the
+        shared catalog; the first time anyone opens a manga the catalog
+        doesn't have yet (the id says which one it is), it is imported from
+        AniList (its titles, dates, chapters, cover, author and artist) and
+        saved. This is the only time the answer waits on AniList; later opens
+        never call it. Opening a manga doesn't put it in the user's library.
+        AniList's texts are in English whatever `lang` says.
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/TitleId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The manga, with the user's `entry` (`null` when it is not in their library).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Manga" }
+              example:
+                id: 5r8kq1v2mz
+                title: Example manga
+                originalTitle: 例のマンガ
+                year: 1998
+                posterPath: /alcover-bx30001-AbCdEf.jpg
+                entry: null
+                anilistId: 30001
+                anilistUrl: https://anilist.co/manga/30001
+                titleEnglish: Example manga
+                titleRomaji: Rei no Manga
+                titleNative: 例のマンガ
+                creators: [{ person: { id: 8h2kq7x1pz, name: Example Mangaka, profilePath: /alstaff-n96879-AbCdEf.png }, job: Story & Art }]
+                format: manga
+                publication: releasing
+                startDate: "1998-09-03"
+                endYear: null
+                chapters: null
+                volumes: null
+                country: JP
+                genres: [Action, Drama]
+                tags: [Samurai]
+                overview: A short example.
+                categories: [manga]
+                categoriesManual: false
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a manga id, or the catalog doesn't have the manga and AniList doesn't know it as a manga (`manga_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: manga_not_found, message: no such manga } }
+        "429": { $ref: "#/components/responses/AniListBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/AniListTrouble" }
+
   /api/people/{id}:
     get:
       tags: [movies]
@@ -3251,6 +3370,12 @@ paths:
         (`getBook`). An author and a person from TMDB are one person (one page,
         both public ids open it) only when Open Library and TMDB give them the
         same Wikidata or IMDb id, never by name (docs/books.md).
+
+        A maker of manga (an author or an artist on AniList) has their manga
+        (`manga`, newest first, with their role); a manga not in the catalog
+        yet is imported when opened (`getManga`). AniList gives its people no
+        other ids, so such a person is never tied to one of TMDB or Open
+        Library (docs/manga.md).
 
         The first time anyone opens a person whose details the catalog doesn't
         have yet, they are imported before the answer (like the first
@@ -3288,8 +3413,10 @@ paths:
                 tmdbId: 525
                 imdbId: nm0000001
                 openLibraryUrl: null
+                anilistUrl: null
                 books: []
-                inLibrary: { total: 2, completed: 1, moviesAndSeries: { total: 2, completed: 1 }, books: { total: 0, completed: 0 } }
+                manga: []
+                inLibrary: { total: 2, completed: 1, moviesAndSeries: { total: 2, completed: 1 }, books: { total: 0, completed: 0 }, manga: { total: 0, completed: 0 } }
                 filmography:
                   - job: Director
                     department: Directing
@@ -3398,7 +3525,7 @@ paths:
         recently added first. A series item also carries the user's `progress`
         (with the next episode), a movie item its play in progress on the user's
         media servers (`serverProgress`, read from the database), a book item
-        its authors' names. Titles and posters follow
+        its authors' names, a manga item its author's and artist's. Titles and posters follow
         `lang`. `counts` covers the titles of the chosen category and server filter
         (the whole library when none is chosen) and `categoryCounts` the library narrowed by
         the server filter, both whatever the status filter (`categoryCounts` also whatever the category), so a client can show the number next to every filter. Sorting by title uses
@@ -3412,8 +3539,8 @@ paths:
         - $ref: "#/components/parameters/Lang"
         - name: type
           in: query
-          description: "`movie` (when missing), `series` or `book`."
-          schema: { type: string, enum: [movie, series, book] }
+          description: "`movie` (when missing), `series`, `book` or `manga`."
+          schema: { type: string, enum: [movie, series, book, manga] }
         - name: category
           in: query
           description: Show only titles of this category; `all` or missing shows every category.
@@ -3475,14 +3602,14 @@ paths:
                         - $ref: "#/components/schemas/BookLibraryItem"
                   categoryCounts:
                     type: object
-                    description: Entries per category of the type (`Category`; movies and series have `live_action`, `animation`, `anime`, `documentary`, books `fiction`, `non_fiction`, `light_novel`) over the type's library narrowed by `onServer`, whatever the category and status filters, and `all` for their total. A title of two categories counts in both.
+                    description: Entries per category of the type (`Category`; movies and series have `live_action`, `animation`, `anime`, `documentary`, books `fiction`, `non_fiction`, `light_novel`, manga `manga`, `manhwa`, `manhua`, `manfra`, `oel_manga`) over the type's library narrowed by `onServer`, whatever the category and status filters, and `all` for their total. A title of two categories counts in both.
                     required: [all]
                     additionalProperties: { type: integer, minimum: 0 }
                     properties:
                       all: { type: integer, minimum: 0 }
                   counts:
                     type: object
-                    description: Entries per status of the type over the titles of the chosen category (the whole library when none is chosen), and `all` for their total; `paused` only for series and books.
+                    description: Entries per status of the type over the titles of the chosen category (the whole library when none is chosen), and `all` for their total; `paused` only for series, books and manga.
                     required: [all, planning, watching, completed, dropped]
                     additionalProperties: false
                     properties:
@@ -3501,7 +3628,7 @@ paths:
                 categoryCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `movie`, `series` or `book`, or is a type the user has turned off (`not_allowed`: the library is kept but not shown), `category` is not `all` or a category of the type, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `movie`, `series`, `book` or `manga`, or is a type the user has turned off (`not_allowed`: the library is kept but not shown), `category` is not `all` or a category of the type, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3514,11 +3641,11 @@ paths:
     post:
       tags: [library]
       operationId: addToLibrary
-      summary: Add a movie, a series or a book to the user's library
+      summary: Add a movie, a series, a book or a manga to the user's library
       description: |
-        Takes a movie's, a series' or a book's id; `status` must be one of the title's
+        Takes a movie's, a series', a book's or a manga's id; `status` must be one of the title's
         type (a movie can't be `paused`). A series is imported like
-        `getSeries` when the catalog lacks it, a book like `getBook`. A movie that is already in the catalog is added without TMDB, so adding
+        `getSeries` when the catalog lacks it, a book like `getBook`, a manga like `getManga`. A movie that is already in the catalog is added without TMDB, so adding
         works without a TMDB key. A new one is fetched from TMDB in every
         language and saved to the catalog first. A movie that is already in the
         user's library is left exactly as it was (200 instead of 201). The answer
@@ -3539,7 +3666,7 @@ paths:
               properties:
                 id:
                   $ref: "#/components/schemas/TitleId"
-                  description: A movie's, a series' (`SeriesId`) or a book's public id.
+                  description: A movie's, a series' (`SeriesId`), a book's or a manga's public id.
                 status: { $ref: "#/components/schemas/Status" }
             example: { id: n8q90q3jgz, status: planning }
       responses:
@@ -3559,7 +3686,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
-          description: "The catalog doesn't have the movie (or series, or book) and TMDB (Open Library) doesn't know it (`movie_not_found`, `series_not_found`, `book_not_found`)."
+          description: "The catalog doesn't have the movie (or series, book, manga) and TMDB (Open Library, AniList) doesn't know it (`movie_not_found`, `series_not_found`, `book_not_found`, `manga_not_found`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -4145,20 +4272,20 @@ components:
         A status in a user's library. A movie has `planning`, `watching`, `completed`
         and `dropped` (`MovieStatus`); a series also `paused`. A book has the
         series' five, named for reading: `planning` (want to read), `watching`
-        (reading), `paused`, `completed` (read), `dropped`. A
+        (reading), `paused`, `completed` (read), `dropped`; a manga the same. A
         status the title's type doesn't have is refused (`invalid`).
 
     Category:
       type: string
-      enum: [live_action, animation, anime, documentary, fiction, non_fiction, light_novel]
+      enum: [live_action, animation, anime, documentary, fiction, non_fiction, light_novel, manga, manhwa, manhua, manfra, oel_manga]
       description: |
         What sort of title it is within its type (docs/title-categories.md).
         Each title type has its own set. Movies and series share live action,
         animation, anime and documentary; books have fiction, non-fiction and
-        light novel. A title has one or more
+        light novel; manga have manga, manhwa, manhua, manfra and OEL manga. A title has one or more
         of its type's set, listed in this order. They follow an automatic rule (TMDB's genres Animation and
         Documentary and the original language; a book's subjects on Open
-        Library) unless an administrator set them by hand (`setCategories`).
+        Library; a manga's country of origin on AniList) unless an administrator set them by hand (`setCategories`).
 
     Book:
       type: object
@@ -4197,6 +4324,83 @@ components:
           description: "`fiction`, `non_fiction` or `light_novel`."
         categoriesManual: { type: boolean, description: True when an administrator set them by hand. }
 
+    Manga:
+      type: object
+      required: [id, title, originalTitle, year, posterPath, entry, anilistId, anilistUrl, titleEnglish, titleRomaji, titleNative, creators, format, publication, startDate, endYear, chapters, volumes, country, genres, tags, overview, categories, categoriesManual]
+      additionalProperties: false
+      description: |
+        A manga (an AniList entry of format manga or one-shot) with its
+        details. Every field is always there; what is not known is `null` (or
+        `[]`). `title` is the English name, else the romaji; `originalTitle`
+        the original one (Japanese, Korean, …), else the romaji.
+      properties:
+        id: { $ref: "#/components/schemas/TitleId" }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"], description: "The year it started, `null` when unknown." }
+        posterPath:
+          type: string
+          description: 'The cover, as part of an image address (`/alcover-…jpg`); "" when there is none. Load it from `/api/images/{size}{posterPath}`.'
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/LibraryEntry"
+            - type: "null"
+        anilistId: { type: integer, description: "The manga's number on AniList, for the link. It is not an id to use with this API." }
+        anilistUrl: { type: string, description: The manga's page on anilist.co. }
+        titleEnglish: { type: [string, "null"] }
+        titleRomaji: { type: [string, "null"] }
+        titleNative: { type: [string, "null"], description: The original title in its own script. }
+        creators:
+          type: array
+          description: "Its author and artist, in AniList's order; each person opens with `getPerson`."
+          items:
+            type: object
+            required: [person, job]
+            additionalProperties: false
+            properties:
+              person: { $ref: "#/components/schemas/Person" }
+              job: { type: string, enum: [Story, Art, Story & Art] }
+        format: { type: string, enum: [manga, one_shot] }
+        publication:
+          type: [string, "null"]
+          enum: [finished, releasing, not_yet_released, cancelled, hiatus, null]
+          description: Whether it is still coming out; `null` when AniList doesn't say.
+        startDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` unless AniList has the whole date (`year` may still be known)." }
+        endYear: { type: [integer, "null"] }
+        chapters: { type: [integer, "null"], description: "`null` while it is coming out, or when AniList doesn't know." }
+        volumes: { type: [integer, "null"] }
+        country: { type: [string, "null"], description: "Where it comes from (ISO 3166-1, `JP`, `KR`, …); its category follows from it." }
+        genres: { type: array, items: { type: string }, description: "AniList's genres, in English." }
+        tags:
+          type: array
+          items: { type: string }
+          description: "AniList's tags, the best fitting first, without spoilers, at most ten, in English."
+        overview: { type: [string, "null"], description: "AniList's description as plain text (paragraphs split by line breaks), in English; `null` when there is none." }
+        categories:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Category" }
+          description: "`manga`, `manhwa`, `manhua`, `manfra` or `oel_manga`."
+        categoriesManual: { type: boolean, description: True when an administrator set them by hand. }
+
+    PersonManga:
+      type: object
+      required: [id, type, title, originalTitle, year, posterPath, entry, role]
+      additionalProperties: false
+      description: "A manga on a person's page: a `SearchItem` of type `manga` with the person's role on it."
+      properties:
+        id: { $ref: "#/components/schemas/TitleId" }
+        type: { type: string, enum: [manga] }
+        title: { type: string }
+        originalTitle: { type: string, description: "The original title (in its own script), else the romaji, as in getManga." }
+        year: { type: [integer, "null"] }
+        posterPath: { type: string }
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/LibraryEntry"
+            - type: "null"
+        role: { type: string, description: "`Story`, `Art`, `Story & Art`, or AniList's name of another role." }
+
     BookSearchItem:
       type: object
       required: [id, type, title, originalTitle, year, posterPath, entry, authors]
@@ -4221,7 +4425,7 @@ components:
       type: object
       required: [id, title, originalTitle, year, posterPath, entry, categories, onServer, authors]
       additionalProperties: false
-      description: A book in the user's library (`getLibrary`).
+      description: A book or a manga in the user's library (`getLibrary`).
       properties:
         id: { $ref: "#/components/schemas/TitleId" }
         title: { type: string }
@@ -4237,7 +4441,7 @@ components:
         authors:
           type: array
           items: { type: string }
-          description: The authors' names in the language asked for, in Open Library's order.
+          description: The authors' names in the language asked for, in Open Library's order; a manga's author and artist in AniList's.
 
     TitleCategories:
       type: object
@@ -4304,10 +4508,10 @@ components:
       description: "A search result: a `MovieSummary` (a series' has its `SeriesId`) and what it is."
       properties:
         id: { $ref: "#/components/schemas/TitleId" }
-        type: { type: string, enum: [movie, series, book], description: "A movie (opened with `getMovie`), a series (`getSeries`) or a book (`getBook`)." }
+        type: { type: string, enum: [movie, series, book, manga], description: "A movie (opened with `getMovie`), a series (`getSeries`), a book (`getBook`) or a manga (`getManga`)." }
         title: { type: string }
         originalTitle: { type: string }
-        year: { type: [integer, "null"], description: "The release year, the year of a series' first episode or of a book's first publication." }
+        year: { type: [integer, "null"], description: "The release year, the year of a series' first episode, of a book's first publication or of a manga's start." }
         posterPath: { type: string }
         entry:
           oneOf:
@@ -4316,17 +4520,17 @@ components:
         authors:
           type: array
           items: { type: string }
-          description: "A book's authors' names in Open Library's order, in the language asked for; only on a book (absent on a movie or a series)."
+          description: "A book's authors' names in Open Library's order, or a manga's author and artist in AniList's, in the language asked for; only on a book or a manga (absent on a movie or a series)."
 
     SearchHit:
-      description: "A result of `search`: a title (`SearchItem`, `type` `movie`, `series` or `book`) or a person (`PersonHit`, `type` `person`)."
+      description: "A result of `search`: a title (`SearchItem`, `type` `movie`, `series`, `book` or `manga`) or a person (`PersonHit`, `type` `person`)."
       oneOf:
         - $ref: "#/components/schemas/SearchItem"
         - $ref: "#/components/schemas/PersonHit"
 
     PersonHit:
       type: object
-      required: [type, id, name, originalName, photoPath, knownFor, onlyBooks, knownWorks]
+      required: [type, id, name, originalName, photoPath, knownFor, onlyBooks, onlyManga, knownWorks]
       additionalProperties: false
       description: "A person in the search results; opened with `getPerson`."
       properties:
@@ -4337,10 +4541,11 @@ components:
         photoPath: { type: string, description: "The photo, served by `getImage`; `\"\"` when there is none." }
         knownFor: { type: string, description: "TMDB's department the person is known for (`Acting`, `Directing`, `Writing`, …); `\"\"` when unknown." }
         onlyBooks: { type: boolean, description: "Known only from books, as an author: `Writing` reads *Author* then." }
+        onlyManga: { type: boolean, description: "Known only from manga, as their author or artist: `Writing` reads *Mangaka* then." }
         knownWorks:
           type: array
           items: { type: string }
-          description: "One or two titles the person is known by, in the language asked for (TMDB's, Open Library's works, else the catalog's most voted)."
+          description: "One or two titles the person is known by, in the language asked for (TMDB's, Open Library's or AniList's works, else the catalog's most voted or most popular)."
 
     Movie:
       type: object
@@ -4909,7 +5114,7 @@ components:
 
     PersonPage:
       type: object
-      required: [id, name, originalName, knownFor, profilePath, birthday, deathday, placeOfBirth, biography, tmdbId, imdbId, openLibraryUrl, inLibrary, filmography, books]
+      required: [id, name, originalName, knownFor, profilePath, birthday, deathday, placeOfBirth, biography, tmdbId, imdbId, openLibraryUrl, anilistUrl, inLibrary, filmography, books, manga]
       additionalProperties: false
       description: |
         A person with their filmography, in one language. Every field is always
@@ -4929,15 +5134,20 @@ components:
         tmdbId: { type: [integer, "null"], description: "The person's id on TMDB, for the link to TMDB; null for an author TMDB doesn't know (no TMDB link then). It is not an id to use with this API." }
         imdbId: { type: [string, "null"], description: "The person's id on IMDb (nm0000001), for the link to IMDb." }
         openLibraryUrl: { type: [string, "null"], description: "The author's page on openlibrary.org; `null` for a person who is no author there." }
+        anilistUrl: { type: [string, "null"], description: "The person's page on anilist.co; `null` for a person who is not on AniList." }
         books:
           type: array
           items: { $ref: "#/components/schemas/SearchItem" }
           description: "An author's books (`type` `book`), newest first by first publication, books without a year last; `[]` for anyone else."
+        manga:
+          type: array
+          items: { $ref: "#/components/schemas/PersonManga" }
+          description: "The manga the person made (author or artist), newest first, manga without a year last; `[]` for anyone else."
         inLibrary:
           type: object
-          required: [total, completed, moviesAndSeries, books]
+          required: [total, completed, moviesAndSeries, books, manga]
           additionalProperties: false
-          description: The person's movies, series and books that are in the user's library, in all and by kind.
+          description: The person's movies, series, books and manga that are in the user's library, in all and by kind.
           properties:
             total: { type: integer }
             completed: { type: integer, description: How many of `total` have the status `completed`. }
@@ -4954,6 +5164,14 @@ components:
               required: [total, completed]
               additionalProperties: false
               description: Of them, the books (`completed` is read).
+              properties:
+                total: { type: integer }
+                completed: { type: integer }
+            manga:
+              type: object
+              required: [total, completed]
+              additionalProperties: false
+              description: Of them, the manga (`completed` is read).
               properties:
                 total: { type: integer }
                 completed: { type: integer }
@@ -5259,8 +5477,8 @@ components:
       type: string
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
       description: |
-        A title's public id (a movie's, a series' or a book's): 10 characters of Crockford's base32 in lower case.
-        It is an encoding (not a hash) of the source and the kind (a TMDB movie or series, an Open Library work) and
+        A title's public id (a movie's, a series', a book's or a manga's): 10 characters of Crockford's base32 in lower case.
+        It is an encoding (not a hash) of the source and the kind (a TMDB movie or series, an Open Library work, an AniList manga) and
         the source's own id, so the server turns it back into the source's id, gives
         an id to any TMDB movie or series or Open Library work, also one not in the catalog yet, and a title has
         the same id on every server. It never changes. See `internal/publicid`.
@@ -5273,7 +5491,7 @@ components:
       description: A movie in the shared catalog, as the administrator's catalog lists it.
       properties:
         id: { $ref: "#/components/schemas/TitleId" }
-        tmdbId: { type: integer, description: "The movie's id on TMDB (the administrator sees the source); 0 for a book (its source is Open Library: `openLibraryId` of `getBook`)." }
+        tmdbId: { type: integer, description: "The movie's id on TMDB (the administrator sees the source); 0 for a book or a manga (their source is Open Library or AniList: `openLibraryId` of `getBook`, `anilistId` of `getManga`)." }
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
@@ -5355,10 +5573,10 @@ components:
       additionalProperties: false
       description: |
         The catalog refresh as the administrator sees it
-        (docs/catalog-refresh.md). The counts are over movies, series and
-        books together; each "due" count includes the earlier ones.
+        (docs/catalog-refresh.md). The counts are over movies, series,
+        books and manga together; each "due" count includes the earlier ones.
       properties:
-        keySet: { type: boolean, description: "False: the server has no TMDB key, and no movie or series is refreshed until one is added (books are: they need none)." }
+        keySet: { type: boolean, description: "False: the server has no TMDB key, and no movie or series is refreshed until one is added (books and manga are: they need none)." }
         running: { type: boolean, description: A round is running now. }
         dueNow: { type: integer, minimum: 0, description: Titles due for a refresh now. }
         dueIn24Hours: { type: integer, minimum: 0, description: Titles due within the next 24 hours. }
@@ -5381,20 +5599,20 @@ components:
         failed: { type: integer, minimum: 0, description: "Titles that failed on their own (not the one a stop happened at: trouble of a whole source is `stoppedBy`)." }
         stoppedBy:
           type: [string, "null"]
-          enum: [tmdb_key_rejected, tmdb_rate_limited, tmdb_unavailable, openlibrary_rate_limited, openlibrary_unavailable, internal, null]
+          enum: [tmdb_key_rejected, tmdb_rate_limited, tmdb_unavailable, openlibrary_rate_limited, openlibrary_unavailable, anilist_rate_limited, anilist_unavailable, internal, null]
           description: |
             Why the round stopped before the queue was empty: TMDB refused the
-            key, asked to slow down or didn't answer, Open Library asked to
-            slow down or didn't answer, or the server failed (`internal`, see
+            key, asked to slow down or didn't answer, Open Library or AniList
+            asked to slow down or didn't answer, or the server failed (`internal`, see
             its log). Trouble of one source stops only its titles (movies and
-            series for TMDB, books for Open Library): the round goes on with
-            the other's, and this is the last trouble it met. The next round,
+            series for TMDB, books for Open Library, manga for AniList): the
+            round goes on with the others', and this is the last trouble it met. The next round,
             ten minutes later or when asked, goes on where it stopped. Null
             when it went through.
 
     AdminPerson:
       type: object
-      required: [id, name, originalName, knownFor, profilePath, movies, books, pageLoaded, addedAt]
+      required: [id, name, originalName, knownFor, profilePath, movies, books, manga, pageLoaded, addedAt]
       additionalProperties: false
       description: A person in the shared catalog, as the administrator's people list shows them.
       properties:
@@ -5403,8 +5621,9 @@ components:
         originalName: { type: [string, "null"], description: "The English spelling when the shown name differs, else `null`." }
         knownFor: { type: [string, "null"], description: "TMDB's department (Acting, Directing, …), `null` when unknown." }
         profilePath: { type: [string, "null"], description: "TMDB image path of the photo, `null` when there is none." }
-        movies: { type: integer, minimum: 0, description: "How many catalog movies and series have a credit of this person (each once). Books are not counted here: see `books`." }
+        movies: { type: integer, minimum: 0, description: "How many catalog movies and series have a credit of this person (each once). Books and manga are not counted here: see `books` and `manga`." }
         books: { type: integer, minimum: 0, description: How many catalog books this person wrote (each once). }
+        manga: { type: integer, minimum: 0, description: "How many catalog manga this person made, as author or artist (each once)." }
         pageLoaded: { type: boolean, description: "Someone opened the person's page, so TMDB's details and filmography are stored." }
         addedAt: { type: string, format: date-time, description: When the person came into the catalog. }
 
@@ -5522,7 +5741,7 @@ components:
           items: { $ref: "#/components/schemas/LibraryType" }
           description: |
             The types of titles the user's library holds, in this order: `movie`,
-            `series`, `book`. Never empty. A type that is not here is turned off for the
+            `series`, `book`, `manga`. Never empty. A type that is not here is turned off for the
             user: clients hide what is the user's own of it (the navigation to its
             library, Home, the bell and the sync screen), and the server refuses it
             where the library is asked for (`type`: `not_allowed` in
@@ -5547,8 +5766,8 @@ components:
 
     LibraryType:
       type: string
-      enum: [movie, series, book]
-      description: A type of titles a library can hold. `manga` comes later.
+      enum: [movie, series, book, manga]
+      description: A type of titles a library can hold.
 
     Preferences:
       type: object
@@ -5831,7 +6050,7 @@ components:
           type: array
           items: { type: string }
           description: |
-            The types the library holds, at least one (`movie`, `series`, `book`); repeats count
+            The types the library holds, at least one (`movie`, `series`, `book`, `manga`); repeats count
             once. Replaces the whole set and marks "What will your library hold?"
             answered.
 
@@ -6044,14 +6263,26 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: openlibrary_unavailable, message: Open Library is not reachable right now } }
+    AniListBusy:
+      description: "AniList asks to slow down (`anilist_rate_limited`). Nothing is saved."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: anilist_rate_limited, message: "AniList asks to slow down; try again in a minute" } }
+    AniListTrouble:
+      description: "AniList can't be reached or answers with an error (`anilist_unavailable`). Nothing is saved."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: anilist_unavailable, message: AniList is not reachable right now } }
     SourceBusy:
-      description: "TMDB or, for a book or an author, Open Library asks to slow down (`tmdb_rate_limited`, `openlibrary_rate_limited`)."
+      description: "TMDB or, for a book or an author, Open Library, or for a manga or its maker, AniList asks to slow down (`tmdb_rate_limited`, `openlibrary_rate_limited`, `anilist_rate_limited`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: tmdb_rate_limited, message: "TMDB asks to slow down; try again in a minute" } }
     SourceTrouble:
-      description: "TMDB refuses the server's key (`tmdb_key_rejected`) or can't be reached (`tmdb_unavailable`), or, for a book or an author, Open Library can't be reached (`openlibrary_unavailable`)."
+      description: "TMDB refuses the server's key (`tmdb_key_rejected`) or can't be reached (`tmdb_unavailable`), or, for a book or an author, Open Library, or for a manga or its maker, AniList can't be reached (`openlibrary_unavailable`, `anilist_unavailable`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

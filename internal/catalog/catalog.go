@@ -32,7 +32,7 @@ var (
 	ErrBadType     = errors.New("catalog: unknown type")
 	ErrBadCategory = errors.New("catalog: unknown category")
 	ErrBadOnServer = errors.New("catalog: unknown server filter")
-	ErrNotFound    = errors.New("catalog: movie, series, book or person not found")
+	ErrNotFound    = errors.New("catalog: movie, series, book, manga or person not found")
 )
 
 // Languages the catalog keeps texts in.
@@ -69,10 +69,20 @@ type Store interface {
 	PersonCatalogBooks(ctx context.Context, personID int64) ([]store.PersonBook, error)
 	UpdateAuthor(ctx context.Context, a store.AuthorInput, tmdbID int, now time.Time) error
 	AuthorsWithoutRecord(ctx context.Context, olIDs []int) ([]int, error)
+	// Manga (manga.go).
+	SaveManga(ctx context.Context, t store.Title, now time.Time) (store.Title, error)
+	TitleByAniList(ctx context.Context, aniListID int) (store.Title, error)
+	MangaInfoOf(ctx context.Context, titleID int64) (store.MangaInfo, error)
+	MangaInfos(ctx context.Context, titleIDs []int64) (map[int64]store.MangaInfo, error)
+	LookupAniList(ctx context.Context, accountID int64, ids []int) (map[int]store.KnownTMDB, error)
+	MangaCreators(ctx context.Context, titleIDs []int64) (map[int64][]map[string]string, error)
+	SaveStaff(ctx context.Context, d store.StaffDetails, now time.Time) (int64, error)
+	PersonCatalogManga(ctx context.Context, personID int64) ([]store.PersonManga, error)
 	// The search (search.go).
 	SearchPeople(ctx context.Context, query string, limit int) ([]store.PersonHit, error)
 	PeopleByTMDB(ctx context.Context, ids []int) (map[int]store.PersonHit, error)
 	PeopleByOpenLibrary(ctx context.Context, ids []int) (map[int]store.PersonHit, error)
+	PeopleByAniList(ctx context.Context, ids []int) (map[int]store.PersonHit, error)
 	KnownWorks(ctx context.Context, personIDs []int64, n int) (map[int64][]store.Title, error)
 	PeoplePage(ctx context.Context, query string, offset, limit int) ([]store.PersonRow, int, int, error)
 	AddLibraryEntry(ctx context.Context, accountID, titleID int64, status string, now time.Time) (store.LibraryEntry, bool, error)
@@ -242,11 +252,14 @@ type Service struct {
 	// OpenLibrary is where books and their authors come from; nil makes every
 	// book request fail as Open Library being unavailable.
 	OpenLibrary OpenLibrary
+	// AniList is where manga and their makers come from; nil makes every
+	// manga request fail as AniList being unavailable.
+	AniList AniList
 	// PlexAppURL is Plex's web app, where "On your server" links open
 	// (plex.DefaultAppURL when empty).
 	PlexAppURL string
 
-	imports       singleflight.Group // imports of movies by TMDB id ("tv/" and the id for series, "ol/" and the work's number for books), see fetchAndSave
+	imports       singleflight.Group // imports of movies by TMDB id ("tv/" and the id for series, "ol/" and the work's number for books, "al/" and the AniList id for manga), see fetchAndSave
 	personImports singleflight.Group // imports of people by public id, see personOrImport
 
 	refreshMu sync.Mutex
@@ -309,11 +322,12 @@ const (
 	SearchMovies = store.TitleTypeMovie
 	SearchSeries = store.TitleTypeSeries
 	SearchBooks  = store.TitleTypeBook
+	SearchManga  = store.TitleTypeManga
 )
 
 // ValidSearchType reports whether typ is a search type.
 func ValidSearchType(typ string) bool {
-	return typ == SearchAll || typ == SearchMovies || typ == SearchSeries || typ == SearchBooks
+	return typ == SearchAll || typ == SearchMovies || typ == SearchSeries || typ == SearchBooks || typ == SearchManga
 }
 
 // SearchLocal finds titles of the type (SearchAll: every type) in the shared
@@ -337,7 +351,7 @@ type TMDBHit struct {
 // search over movies and series together, in TMDB's own order. ErrNoKey when
 // no key is configured.
 func (s *Service) SearchTMDB(ctx context.Context, accountID int64, query, lang, typ string) ([]TMDBHit, error) {
-	if !ValidSearchType(typ) || typ == SearchBooks {
+	if !ValidSearchType(typ) || typ == SearchBooks || typ == SearchManga {
 		return nil, ErrBadType
 	}
 	key, err := s.key(ctx)
@@ -620,6 +634,8 @@ func (s *Service) Add(ctx context.Context, accountID int64, publicID, status str
 		typ = store.TitleTypeSeries
 	case publicid.OpenLibraryWork:
 		typ = store.TitleTypeBook
+	case publicid.AniListManga:
+		typ = store.TitleTypeManga
 	}
 	if !slices.Contains(StatusesFor(typ), status) {
 		return store.LibraryEntry{}, store.Title{}, false, ErrBadStatus
@@ -631,6 +647,8 @@ func (s *Service) Add(ctx context.Context, accountID int64, publicID, status str
 		t, err = s.seriesOrImport(ctx, publicID)
 	case store.TitleTypeBook:
 		t, err = s.bookOrImport(ctx, publicID)
+	case store.TitleTypeManga:
+		t, err = s.mangaOrImport(ctx, publicID)
 	default:
 		t, err = s.titleOrImport(ctx, publicID)
 	}
@@ -761,7 +779,7 @@ const StatusAll = "all"
 
 // LibraryOptions narrows and orders the library. Zero value: every movie, newest first.
 type LibraryOptions struct {
-	Type     string // store.TitleTypeMovie (also ""), store.TitleTypeSeries or store.TitleTypeBook
+	Type     string // store.TitleTypeMovie (also ""), store.TitleTypeSeries, store.TitleTypeBook or store.TitleTypeManga
 	Status   string // "", "all" or one of the type's statuses
 	Category string // "", "all" or one of the type's categories (store.CategoriesOf)
 	Sort     string // "" or one of Sorts
@@ -805,7 +823,8 @@ type LibraryResult struct {
 	// servers, by title id (movie lists only; a movie with none is missing).
 	ServerProgress map[int64]store.ServerProgress
 	// Authors are each book's authors' names by language, in Open Library's
-	// order, by title id (book lists only).
+	// order, by title id (book lists only); for manga, its makers' names in
+	// AniList's order.
 	Authors map[int64][]map[string]string
 }
 
@@ -837,7 +856,7 @@ func (s *Service) Library(ctx context.Context, accountID int64, o LibraryOptions
 	}
 	// Media servers have movies and series only.
 	onServer, hasServers := map[int64]bool{}, false
-	if o.Type != store.TitleTypeBook {
+	if o.Type == store.TitleTypeMovie || o.Type == store.TitleTypeSeries {
 		var err error
 		if onServer, hasServers, err = s.Store.MediaOnServerTitles(ctx, accountID, o.Type); err != nil {
 			return LibraryResult{}, err
@@ -898,6 +917,14 @@ func (s *Service) Library(ctx context.Context, accountID int64, o LibraryOptions
 			ids[i] = it.TitleID
 		}
 		if res.Authors, err = s.Store.BookAuthors(ctx, ids); err != nil {
+			return LibraryResult{}, err
+		}
+	case store.TitleTypeManga:
+		ids := make([]int64, len(items))
+		for i, it := range items {
+			ids[i] = it.TitleID
+		}
+		if res.Authors, err = s.Store.MangaCreators(ctx, ids); err != nil {
 			return LibraryResult{}, err
 		}
 	default:
