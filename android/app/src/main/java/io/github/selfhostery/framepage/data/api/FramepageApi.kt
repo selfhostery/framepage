@@ -61,7 +61,24 @@ interface FramepageApi {
     ): SeriesList
 
     @GET("api/library")
+    suspend fun bookList(
+        @Query("status") status: String,
+        @Query("category") category: String,
+        @Query("sort") sort: String,
+        @Query("lang") lang: String,
+        @Query("type") type: String = "book",
+    ): BookList
+
+    @GET("api/library")
     suspend fun libraryTotal(@Query("type") type: String): LibraryTotal
+
+    /** Like a movie, the first open of a book the catalog doesn't have waits for its import from Open Library. */
+    @GET("api/books/{id}")
+    suspend fun book(@Path("id") id: String, @Query("lang") lang: String): Book
+
+    /** Open Library's search: only the Books tab of Search asks it. */
+    @GET("api/search/openlibrary")
+    suspend fun searchOpenLibrary(@Query("q") q: String, @Query("lang") lang: String): OpenLibrarySearch
 
     /** Like a movie, the first open of a series the catalog doesn't have waits for its import. */
     @GET("api/series/{id}")

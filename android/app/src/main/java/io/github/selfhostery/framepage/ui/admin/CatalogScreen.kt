@@ -74,13 +74,13 @@ import io.github.selfhostery.framepage.data.api.AdminPerson
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.CatalogItem
 import io.github.selfhostery.framepage.ui.LocalAppContainer
-import io.github.selfhostery.framepage.ui.people.departmentName
+import io.github.selfhostery.framepage.ui.people.knownForName
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.PosterImage
 import io.github.selfhostery.framepage.ui.common.ServerImage
 import io.github.selfhostery.framepage.ui.common.imageUrl
 import io.github.selfhostery.framepage.ui.common.mediumDate
-import io.github.selfhostery.framepage.ui.library.CATEGORIES
+import io.github.selfhostery.framepage.ui.library.categoriesOf
 import io.github.selfhostery.framepage.ui.library.categoryLabel
 import io.github.selfhostery.framepage.ui.shell.ScreenTitle
 import io.github.selfhostery.framepage.ui.shell.TopRow
@@ -117,6 +117,7 @@ fun CatalogScreen(
             CatalogSection.MOVIES -> R.string.nav_movies
             CatalogSection.PEOPLE -> R.string.nav_people
             CatalogSection.SERIES -> R.string.nav_series
+            CatalogSection.BOOKS -> R.string.nav_books
         },
     )
     val titles by vm.titles.collectAsStateWithLifecycle()
@@ -128,7 +129,7 @@ fun CatalogScreen(
         TopRow { ScreenTitle(stringResource(R.string.catalog_title_in, sectionName), Modifier.weight(1f).semantics { heading() }) }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                HowCard(onKey = onServer)
+                HowCard(books = section == CatalogSection.BOOKS, onKey = onServer)
                 RefreshPanel(vm.refresh, locale, onServer = onServer)
             }
             if (section == CatalogSection.PEOPLE) {
@@ -161,15 +162,26 @@ fun CatalogScreen(
                 }
             } else {
                 val series = section == CatalogSection.SERIES
+                val book = section == CatalogSection.BOOKS
                 item {
                     SearchField(query, stringResource(R.string.catalog_search), stringResource(R.string.catalog_search)) {
                         query = it
                         vm.setQuery(it)
                     }
                     titles.total?.let {
-                        Summary(pluralStringResource(if (series) R.plurals.catalog_count_series else R.plurals.catalog_count, it, it))
+                        Summary(
+                            pluralStringResource(
+                                when {
+                                    series -> R.plurals.catalog_count_series
+                                    book -> R.plurals.catalog_count_books
+                                    else -> R.plurals.catalog_count
+                                },
+                                it,
+                                it,
+                            ),
+                        )
                     }
-                    CategoryFilter(titles.category, vm::setCategory)
+                    CategoryFilter(titles.category, categoriesOf(section.type ?: "movie"), vm::setCategory)
                 }
                 list(
                     state = titles,
@@ -178,13 +190,14 @@ fun CatalogScreen(
                         titles.query.isNotBlank() -> R.string.catalog_nothing
                         titles.category != "all" -> R.string.catalog_category_empty
                         series -> R.string.catalog_empty_series
+                        book -> R.string.catalog_empty_books
                         else -> R.string.catalog_empty
                     },
                     onRetry = vm::retry,
                     onMore = vm::loadMore,
                     key = { it.id },
                 ) { m ->
-                    TitleRow(m, series, locale, refreshing = titles.refreshing, onOpen = { onOpenTitle(m) }, onRefresh = { vm.refreshTitle(m.id) })
+                    TitleRow(m, series, book, locale, refreshing = titles.refreshing, onOpen = { onOpenTitle(m) }, onRefresh = { vm.refreshTitle(m.id) })
                 }
             }
         }
@@ -265,14 +278,21 @@ internal fun Link(text: String, onClick: () -> Unit) {
 
 /** "How the catalog fills up", as on the website. */
 @Composable
-private fun HowCard(onKey: () -> Unit) {
+private fun HowCard(books: Boolean, onKey: () -> Unit) {
     Card {
         CardTitle(stringResource(R.string.catalog_how_title))
-        Body(stringResource(R.string.catalog_how1))
-        Body(stringResource(R.string.catalog_how2))
-        Body(stringResource(R.string.catalog_how_people))
-        Body(stringResource(R.string.catalog_how3), muted = true)
-        Link(stringResource(R.string.catalog_key_link), onKey)
+        if (books) {
+            // Books need no key: their own text, from Open Library.
+            Body(stringResource(R.string.catalog_how1_books))
+            Body(stringResource(R.string.catalog_how2_books))
+            Body(stringResource(R.string.catalog_how_authors))
+        } else {
+            Body(stringResource(R.string.catalog_how1))
+            Body(stringResource(R.string.catalog_how2))
+            Body(stringResource(R.string.catalog_how_people))
+            Body(stringResource(R.string.catalog_how3), muted = true)
+            Link(stringResource(R.string.catalog_key_link), onKey)
+        }
     }
 }
 
@@ -286,7 +306,7 @@ private fun RefreshPanel(model: RefreshPanelModel, locale: Locale, onServer: () 
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { CardTitle(stringResource(R.string.refresh_title)) }
-            OutlinedButton(onClick = model::run, enabled = s != null && !s.running && s.keySet && !state.running) {
+            OutlinedButton(onClick = model::run, enabled = s != null && !s.running && !state.running) {
                 Text(stringResource(R.string.refresh_run))
             }
         }
@@ -299,10 +319,12 @@ private fun RefreshPanel(model: RefreshPanelModel, locale: Locale, onServer: () 
                 Body(stringResource(R.string.refresh_counts, n.format(s.dueNow), n.format(s.dueIn24Hours), n.format(s.dueIn7Days)))
                 if (s.running) Body(stringResource(R.string.refresh_running), bold = true, color = MaterialTheme.colorScheme.tertiary)
                 val round = s.lastRound
+                // Without a TMDB key books are still refreshed: the round and its stop show anyway.
                 if (!s.keySet) {
                     Body(stringResource(R.string.refresh_no_key), color = warn, bold = true)
                     Link(stringResource(R.string.refresh_server_settings), onServer)
-                } else if (round != null) {
+                }
+                if (round != null) {
                     val finished = round.finishedAt
                     Body(
                         if (finished != null) {
@@ -314,7 +336,7 @@ private fun RefreshPanel(model: RefreshPanelModel, locale: Locale, onServer: () 
                     )
                 }
                 val stop = round?.stoppedBy?.let { stoppedText(it) }
-                if (s.keySet && stop != null) {
+                if (stop != null) {
                     Body("⚠ $stop", color = warn, bold = true)
                     if (round.stoppedBy == "tmdb_key_rejected") Link(stringResource(R.string.refresh_server_settings), onServer)
                 }
@@ -352,6 +374,8 @@ private fun stoppedText(code: String): String? = when (code) {
     "tmdb_rate_limited" -> stringResource(R.string.refresh_stopped_tmdb_rate_limited)
     "tmdb_unavailable" -> stringResource(R.string.refresh_stopped_tmdb_unavailable)
     "tmdb_key_rejected" -> stringResource(R.string.refresh_stopped_tmdb_key_rejected)
+    "openlibrary_rate_limited" -> stringResource(R.string.refresh_stopped_openlibrary_rate_limited)
+    "openlibrary_unavailable" -> stringResource(R.string.refresh_stopped_openlibrary_unavailable)
     "internal" -> stringResource(R.string.refresh_stopped_internal)
     else -> null
 }
@@ -387,7 +411,7 @@ private fun Summary(text: String) {
 
 /** All · Live action · Animation · Anime · Documentary: one at a time; it scrolls sideways, the chosen one to the middle (the row only, not the list; no animation). */
 @Composable
-private fun CategoryFilter(value: String, onChange: (String) -> Unit) {
+private fun CategoryFilter(value: String, categories: List<String>, onChange: (String) -> Unit) {
     val label = stringResource(R.string.category_filter)
     val scroll = rememberScrollState()
     var bar by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -411,7 +435,7 @@ private fun CategoryFilter(value: String, onChange: (String) -> Unit) {
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (k in listOf("all") + CATEGORIES) {
+        for (k in listOf("all") + categories) {
             FilterChip(
                 selected = value == k,
                 onClick = { onChange(k) },
@@ -424,7 +448,7 @@ private fun CategoryFilter(value: String, onChange: (String) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TitleRow(m: CatalogItem, series: Boolean, locale: Locale, refreshing: String?, onOpen: () -> Unit, onRefresh: () -> Unit) {
+private fun TitleRow(m: CatalogItem, series: Boolean, book: Boolean, locale: Locale, refreshing: String?, onOpen: () -> Unit, onRefresh: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
@@ -451,7 +475,13 @@ private fun TitleRow(m: CatalogItem, series: Boolean, locale: Locale, refreshing
             Text(stringResource(R.string.catalog_added, mediumDate(m.addedAt, locale)), style = MaterialTheme.typography.bodySmall, color = muted)
             val error = m.refreshError
             if (error != null) {
-                val what = stringResource(if (error.code == "wrong_answer") R.string.catalog_refresh_error_wrong_answer else R.string.catalog_refresh_error_not_found)
+                val what = stringResource(
+                    when {
+                        error.code == "wrong_answer" -> if (book) R.string.catalog_refresh_error_wrong_answer_book else R.string.catalog_refresh_error_wrong_answer
+                        book -> R.string.catalog_refresh_error_not_found_book
+                        else -> R.string.catalog_refresh_error_not_found
+                    },
+                )
                 Text(
                     "⚠ " + stringResource(R.string.catalog_error_line, what, mediumDate(error.at, locale)),
                     style = MaterialTheme.typography.bodySmall,
@@ -464,7 +494,7 @@ private fun TitleRow(m: CatalogItem, series: Boolean, locale: Locale, refreshing
             Text(stringResource(R.string.catalog_next, nextText(m.nextRefreshAt, locale)), style = MaterialTheme.typography.bodySmall, color = muted)
         }
         val busy = refreshing == m.id
-        val label = stringResource(R.string.catalog_refresh_now)
+        val label = stringResource(if (book) R.string.catalog_refresh_now_book else R.string.catalog_refresh_now)
         IconButton(onClick = onRefresh, enabled = refreshing == null, modifier = Modifier.semantics { contentDescription = label }) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, contentDescription = null)
         }
@@ -549,15 +579,16 @@ private fun PersonRow(p: AdminPerson, locale: Locale, onOpen: () -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(p.originalName, p.knownFor?.let { departmentName(LocalResources.current, it) })
+            val sub = listOfNotNull(p.originalName, p.knownFor?.let { knownForName(LocalResources.current, it, p.onlyBooks) })
             if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(pluralStringResource(R.plurals.catalog_person_movies, p.movies, p.movies), style = MaterialTheme.typography.bodySmall, color = muted)
+            if (p.books > 0) Text(pluralStringResource(R.plurals.catalog_person_books, p.books, p.books), style = MaterialTheme.typography.bodySmall, color = muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (p.pageLoaded) {
                     Chip(stringResource(R.string.catalog_page_loaded), MaterialTheme.colorScheme.tertiary)
                 } else {
                     Text(
-                        stringResource(R.string.catalog_from_credits),
+                        stringResource(if (p.onlyBooks) R.string.catalog_from_books else R.string.catalog_from_credits),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),

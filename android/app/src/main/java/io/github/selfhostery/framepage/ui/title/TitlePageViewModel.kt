@@ -69,6 +69,8 @@ abstract class TitlePageViewModel<T : Any>(
     protected val libraryChanges: LibraryChanges,
     /** Changes of the entry and Undo run here, so their answers still count after the page was left. */
     protected val appScope: CoroutineScope,
+    /** `movie`, `series` or `book`: whose categories the administrator edits, and how a status is named. */
+    protected val titleType: String = "movie",
 ) : ViewModel() {
     private val _state = MutableStateFlow(TitleState<T>())
     val state: StateFlow<TitleState<T>> = _state.asStateFlow()
@@ -86,7 +88,7 @@ abstract class TitlePageViewModel<T : Any>(
     protected abstract fun withCategories(title: T, categories: TitleCategories): T
 
     /** The administrator's edit of the title's categories; the page shows it only with the administrator's view on. */
-    val categories = CategoriesEditor(id, api, network, messages, viewModelScope) { c -> updateTitle { withCategories(it, c) } }
+    val categories = CategoriesEditor(id, api, network, messages, viewModelScope, titleType) { c -> updateTitle { withCategories(it, c) } }
 
     init {
         // After signing in again (the session had ended) the page is loaded anew.
@@ -169,7 +171,7 @@ abstract class TitlePageViewModel<T : Any>(
                 is ApiResult.Ok -> {
                     setEntry(result.value.entry)
                     val name = nameOf(title)
-                    messages.show { res -> res.getString(R.string.added, name, statusText(res, result.value.entry.status)) }
+                    messages.show { res -> res.getString(R.string.added, name, statusText(res, result.value.entry.status, book = titleType == "book")) }
                     // Plex's suggestions for the title may have changed with it.
                     load(quiet = true)
                 }

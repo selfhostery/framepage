@@ -1,5 +1,11 @@
 package io.github.selfhostery.framepage.ui.home
 
+import io.github.selfhostery.framepage.ui.library.statusLabel
+import io.github.selfhostery.framepage.ui.library.StatusPill
+import io.github.selfhostery.framepage.data.api.BookLibraryItem
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,8 +84,9 @@ import io.github.selfhostery.framepage.ui.shell.TopRow
 import io.github.selfhostery.framepage.ui.title.PlexProgress
 
 /**
- * Home: Continue watching (the movies and the series the user is watching,
- * the last action first, each type's block as soon as it comes). A new user
+ * Home: Continue watching (the movies and the series the user is watching
+ * and the books they are reading, the last action first, each type's block
+ * as soon as it comes). A new user
  * gets a welcome with the first steps; a user with a library but nothing in
  * progress, a short note with the way to the Library.
  */
@@ -137,6 +144,11 @@ private fun ContinueWatching(state: HomeState, vm: HomeViewModel) {
                     onOpenEpisode = { season, episode -> shell.openEpisode(s.id, season, episode) },
                     onTick = { vm.markNext(s) },
                 )
+            }
+        }
+        state.books?.let { block ->
+            block("books", R.string.nav_books, block.list?.items, block.failure, vm::retry, { it.id }) { b: BookLibraryItem ->
+                BookRow(b) { shell.openBook(b.id) }
             }
         }
     }
@@ -209,6 +221,34 @@ private fun MovieRow(m: MovieLibraryItem, onOpen: () -> Unit) {
             Text(m.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             m.year?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             PlexProgress(progress)
+        }
+        Spacer(Modifier.width(48.dp))
+    }
+}
+
+/** A book being read: the cover, the title, the authors and the status in words (Reading). */
+@Composable
+private fun BookRow(b: BookLibraryItem, onOpen: () -> Unit) {
+    val status = statusLabel(b.entry.status, book = true)
+    val authors = b.authors.joinToString(", ")
+    val description = listOf(b.title, authors, status).filter { it.isNotEmpty() }.joinToString(", ")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+            }
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PosterImage(b.posterPath, b.title, Modifier.width(60.dp), corner = 6.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(b.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (authors.isNotEmpty()) {
+                Text(authors, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            StatusPill(b.entry.status, book = true)
         }
         Spacer(Modifier.width(48.dp))
     }
@@ -289,6 +329,8 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
     val session by container.session.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val only = account.onlyType
+    // With books and another type, the texts name books too.
+    val withBooks = only == null && account.holds("book")
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -302,7 +344,8 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
                 when (only) {
                     "movie" -> R.string.home_welcome_text_movies
                     "series" -> R.string.home_welcome_text_series
-                    else -> R.string.home_welcome_text
+                    "book" -> R.string.home_welcome_text_books
+                    else -> if (withBooks) R.string.home_welcome_text_with_books else R.string.home_welcome_text
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
@@ -314,10 +357,17 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
                 when (only) {
                     "movie" -> R.string.home_step_find_title_movies
                     "series" -> R.string.home_step_find_title_series
-                    else -> R.string.home_step_find_title
+                    "book" -> R.string.home_step_find_title_books
+                    else -> if (withBooks) R.string.home_step_find_title_with_books else R.string.home_step_find_title
                 },
             ),
-            stringResource(R.string.home_step_find_text),
+            stringResource(
+                when {
+                    only == "book" -> R.string.home_step_find_text_books
+                    withBooks -> R.string.home_step_find_text_with_books
+                    else -> R.string.home_step_find_text
+                },
+            ),
         ) {
             PrimaryButton(stringResource(R.string.home_step_find_action), onClick = shell.openSearch, icon = Icons.Filled.Search, modifier = Modifier.fillMaxWidth())
         }
@@ -357,23 +407,28 @@ private fun Step(n: Int, title: String, text: String, action: @Composable () -> 
 }
 
 /** A library, but nothing Watching: a short note and the way to the library pages of the types in the user's library. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NothingStarted(account: Account) {
     val shell = LocalShell.current
     val movies = account.holds("movie")
     val series = account.holds("series")
+    val books = account.holds("book")
     MessageState(
         icon = Icons.Outlined.PlayCircle,
         title = stringResource(R.string.home_continue_watching),
         text = stringResource(
             when {
+                books && (movies || series) -> R.string.home_nothing_started_mixed
+                books -> R.string.home_nothing_started_books
                 movies && series -> R.string.home_nothing_started
                 movies -> R.string.home_nothing_started_movies
                 else -> R.string.home_nothing_started_series
             },
         ),
         action = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Three buttons don't fit a narrow phone in one row.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (movies) {
                     OutlinedButton(onClick = { shell.chooseSection(LibrarySection.MOVIES) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Movie, contentDescription = null, Modifier.size(20.dp))
@@ -384,6 +439,12 @@ private fun NothingStarted(account: Account) {
                     OutlinedButton(onClick = { shell.chooseSection(LibrarySection.SERIES) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Tv, contentDescription = null, Modifier.size(20.dp))
                         Text(stringResource(R.string.nav_series), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (books) {
+                    OutlinedButton(onClick = { shell.chooseSection(LibrarySection.BOOKS) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Book, contentDescription = null, Modifier.size(20.dp))
+                        Text(stringResource(R.string.nav_books), modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }

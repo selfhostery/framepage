@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,8 +46,8 @@ import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.shell.TopRow
 
 /**
- * Library: the section chosen last (Movies or TV Series), switched by its
- * title ("Movies ▾") or in the menu.
+ * Library: the section chosen last (Movies, TV Series or Books), switched by
+ * its title ("Movies ▾") or in the menu.
  */
 @Composable
 fun LibraryScreen() {
@@ -57,7 +58,7 @@ fun LibraryScreen() {
     // A section of a type turned off falls back to one that is on.
     val current = section?.let { shownSection(it, account) } ?: return
     var picking by rememberSaveable { mutableStateOf(false) }
-    val title = stringResource(if (current == LibrarySection.MOVIES) R.string.nav_movies else R.string.nav_series)
+    val title = stringResource(current.label)
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val switchLabel = stringResource(R.string.library_switch, title)
@@ -84,13 +85,36 @@ fun LibraryScreen() {
                 }
                 SeriesListScreen(vm)
             }
+            LibrarySection.BOOKS -> {
+                val vm = viewModel {
+                    BooksViewModel(container.api, container.session, container.network, container.language, container.libraryChanges)
+                }
+                BooksScreen(vm)
+            }
         }
     }
-    if (picking) SectionSheet(current, movies = account?.holds("movie") != false, series = account?.holds("series") != false, onDismiss = { picking = false })
+    if (picking) SectionSheet(current, account, onDismiss = { picking = false })
 }
 
 /** The type of titles of a section, as the API names it. */
-val LibrarySection.type: String get() = if (this == LibrarySection.MOVIES) "movie" else "series"
+val LibrarySection.type: String get() = when (this) {
+    LibrarySection.MOVIES -> "movie"
+    LibrarySection.SERIES -> "series"
+    LibrarySection.BOOKS -> "book"
+}
+
+/** The section's name in the menu and over its list. */
+val LibrarySection.label: Int get() = when (this) {
+    LibrarySection.MOVIES -> R.string.nav_movies
+    LibrarySection.SERIES -> R.string.nav_series
+    LibrarySection.BOOKS -> R.string.nav_books
+}
+
+val LibrarySection.icon: androidx.compose.ui.graphics.vector.ImageVector get() = when (this) {
+    LibrarySection.MOVIES -> Icons.Outlined.Movie
+    LibrarySection.SERIES -> Icons.Outlined.Tv
+    LibrarySection.BOOKS -> Icons.Outlined.Book
+}
 
 /** The section to show: the one chosen, or, when its type is turned off, the first one that is on. */
 fun shownSection(chosen: LibrarySection, account: Account?): LibrarySection =
@@ -98,7 +122,7 @@ fun shownSection(chosen: LibrarySection, account: Account?): LibrarySection =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SectionSheet(current: LibrarySection, movies: Boolean, series: Boolean, onDismiss: () -> Unit) {
+private fun SectionSheet(current: LibrarySection, account: Account?, onDismiss: () -> Unit) {
     val shell = LocalShell.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
@@ -107,16 +131,11 @@ private fun SectionSheet(current: LibrarySection, movies: Boolean, series: Boole
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
-            if (movies) {
-                SectionRow(Icons.Outlined.Movie, stringResource(R.string.nav_movies), current == LibrarySection.MOVIES) {
+            // Only the types the library holds.
+            for (s in LibrarySection.entries.filter { account?.holds(it.type) != false }) {
+                SectionRow(s.icon, stringResource(s.label), current == s) {
                     onDismiss()
-                    shell.chooseSection(LibrarySection.MOVIES)
-                }
-            }
-            if (series) {
-                SectionRow(Icons.Outlined.Tv, stringResource(R.string.nav_series), current == LibrarySection.SERIES) {
-                    onDismiss()
-                    shell.chooseSection(LibrarySection.SERIES)
+                    shell.chooseSection(s)
                 }
             }
         }

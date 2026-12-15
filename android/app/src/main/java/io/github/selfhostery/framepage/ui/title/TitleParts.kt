@@ -122,7 +122,7 @@ fun LoadFailure(failure: ApiFailure, server: String, notFoundCode: String, notFo
     val res = LocalResources.current
     when (code) {
         notFoundCode -> MessageState(icon, stringResource(notFoundText), "")
-        "tmdb_unavailable", "tmdb_rate_limited", "tmdb_key_missing", "tmdb_key_rejected" -> MessageState(
+        "tmdb_unavailable", "tmdb_rate_limited", "tmdb_key_missing", "tmdb_key_rejected", "openlibrary_unavailable", "openlibrary_rate_limited" -> MessageState(
             icon = icon,
             title = stringResource(R.string.error_server_title),
             text = failureText(res, failure, server),
@@ -132,9 +132,12 @@ fun LoadFailure(failure: ApiFailure, server: String, notFoundCode: String, notFo
     }
 }
 
-/** The navy hero while the page loads; opened from TMDB's results, it says that the title is being imported. */
+/**
+ * The navy hero while the page loads; opened from TMDB's (or Open Library's)
+ * results, it says that the title is being imported ([importingTitle]: a book's comes from Open Library).
+ */
 @Composable
-fun TitleLoading(title: String?, importing: Boolean, loading: String) {
+fun TitleLoading(title: String?, importing: Boolean, loading: String, importingTitle: Int = R.string.importing_title) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(260.dp).background(Navy))
         if (importing && title != null) {
@@ -144,7 +147,7 @@ fun TitleLoading(title: String?, importing: Boolean, loading: String) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator(Modifier.size(28.dp))
-                Text(stringResource(R.string.importing_title, title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(importingTitle, title), style = MaterialTheme.typography.titleMedium)
                 Text(
                     stringResource(R.string.importing_text),
                     style = MaterialTheme.typography.bodyMedium,
@@ -199,13 +202,13 @@ fun TitleTopActions(webPath: String?, inLibrary: Boolean, onBack: () -> Unit, on
     }
 }
 
-/** "Remove your rating?" before a rated title goes to Plan to watch. */
+/** "Remove your rating?" before a rated title goes to Plan to watch ([explain]: a book's goes to Want to read). */
 @Composable
-fun PlanningDialog(name: String, rating: Double?, onConfirm: () -> Unit, onCancel: () -> Unit) {
+fun PlanningDialog(name: String, rating: Double?, onConfirm: () -> Unit, onCancel: () -> Unit, explain: Int = R.string.planning_explain) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.planning_question)) },
-        text = { Text(stringResource(R.string.planning_explain, name, rating?.let(::formatRating).orEmpty())) },
+        text = { Text(stringResource(explain, name, rating?.let(::formatRating).orEmpty())) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.planning_confirm)) } },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
@@ -235,6 +238,8 @@ fun Hero(
     categoriesManual: Boolean = false,
     /** Administrator's view only: opens the edit of the categories; null hides the button. */
     onEditCategories: (() -> Unit)? = null,
+    /** A line under the title before the meta line: a book's authors, each a link to their page. */
+    byline: (@Composable () -> Unit)? = null,
 ) {
     val backdrop = imageUrl(backdropPath, "w780")
     val blurred = if (backdrop == null) imageUrl(posterPath, "w342") else null
@@ -264,6 +269,7 @@ fun Hero(
                 if (originalTitle.isNotEmpty() && originalTitle != title) {
                     Text(originalTitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                 }
+                byline?.invoke()
                 if (meta.isNotEmpty()) {
                     Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 }
@@ -304,9 +310,10 @@ fun MineFrame(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/** The status as a button that opens the sheet of statuses; [book]: named for reading. */
 @Composable
-fun StatusButton(status: String, onClick: () -> Unit) {
-    val label = statusLabel(status)
+fun StatusButton(status: String, book: Boolean = false, onClick: () -> Unit) {
+    val label = statusLabel(status, book)
     val description = stringResource(R.string.status_change, label)
     val color = statusColor(status)
     Row(
@@ -327,8 +334,9 @@ fun StatusButton(status: String, onClick: () -> Unit) {
     }
 }
 
+/** My rating out of ten stars in halves, with Clear; none while planned ([rateAfter] says when it can be: a book's once read). */
 @Composable
-fun RatingBlock(entry: LibraryEntry, plex: ServerRating?, onRate: (Double?) -> Unit) {
+fun RatingBlock(entry: LibraryEntry, plex: ServerRating?, onRate: (Double?) -> Unit, rateAfter: Int = R.string.rate_after_watching) {
     val planning = entry.status == "planning"
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +354,7 @@ fun RatingBlock(entry: LibraryEntry, plex: ServerRating?, onRate: (Double?) -> U
         }
         StarRating(entry.rating, enabled = !planning, onChange = onRate)
         if (planning) {
-            Text(stringResource(R.string.rate_after_watching), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(rateAfter), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         plex?.let {
             Spacer(Modifier.height(6.dp))
@@ -594,9 +602,9 @@ fun FactsBlock(rows: List<Pair<String, String>>) {
 }
 
 @Composable
-fun Overview(text: String?) {
+fun Overview(text: String?, title: Int = R.string.overview) {
     val t = text?.takeIf { it.isNotBlank() } ?: return
-    SectionTitle(stringResource(R.string.overview))
+    SectionTitle(stringResource(title))
     Text(t, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp))
 }
 
@@ -646,11 +654,22 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?, ext
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    val movie = type == "movie"
+    val book = type == "book"
+    // The texts of the type: "Movies are turned off…", "Turn books on", "Add series to your library?".
+    val keptText = when (type) {
+        "movie" -> R.string.library_types_kept_movies
+        "book" -> R.string.library_types_kept_books
+        else -> R.string.library_types_kept_series
+    }
+    val turnOn = when (type) {
+        "movie" -> R.string.library_types_turn_on_movies
+        "book" -> R.string.library_types_turn_on_books
+        else -> R.string.library_types_turn_on_series
+    }
     if (kept != null) {
         MineFrame {
             Text(
-                stringResource(R.string.library_types_in_library, statusLabel(kept.status)),
+                stringResource(R.string.library_types_in_library, statusLabel(kept.status, book)),
                 style = MaterialTheme.typography.titleSmall,
             )
             kept.rating?.let {
@@ -658,12 +677,12 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?, ext
             }
             extra?.invoke()
             Text(
-                stringResource(if (movie) R.string.library_types_kept_movies else R.string.library_types_kept_series),
+                stringResource(keptText),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             PrimaryButton(
-                stringResource(if (movie) R.string.library_types_turn_on_movies else R.string.library_types_turn_on_series),
+                stringResource(turnOn),
                 onClick = vm::turnOn,
                 busy = state.busy,
                 modifier = Modifier.fillMaxWidth(),
@@ -683,8 +702,29 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?, ext
     if (state.asking) {
         AlertDialog(
             onDismissRequest = vm::cancel,
-            title = { Text(stringResource(if (movie) R.string.library_types_add_movies_title else R.string.library_types_add_series_title)) },
-            text = { Text(stringResource(if (movie) R.string.library_types_add_movies_text else R.string.library_types_add_series_text, name)) },
+            title = {
+                Text(
+                    stringResource(
+                        when (type) {
+                            "movie" -> R.string.library_types_add_movies_title
+                            "book" -> R.string.library_types_add_books_title
+                            else -> R.string.library_types_add_series_title
+                        },
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        when (type) {
+                            "movie" -> R.string.library_types_add_movies_text
+                            "book" -> R.string.library_types_add_books_text
+                            else -> R.string.library_types_add_series_text
+                        },
+                        name,
+                    ),
+                )
+            },
             confirmButton = { TextButton(onClick = { vm.confirm(name, kept) }) { Text(stringResource(R.string.library_types_add_confirm)) } },
             dismissButton = { TextButton(onClick = vm::cancel) { Text(stringResource(R.string.cancel)) } },
         )

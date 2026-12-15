@@ -82,6 +82,10 @@ private val DEPARTMENTS = mapOf(
 
 fun departmentName(res: Resources, department: String): String = DEPARTMENTS[department]?.let(res::getString) ?: department
 
+/** What a person is known for; "Author" for someone known only from books (Open Library says Writing). */
+fun knownForName(res: Resources, knownFor: String, onlyBooks: Boolean): String =
+    if (onlyBooks && knownFor == "Writing") res.getString(R.string.department_author) else departmentName(res, knownFor)
+
 /**
  * A person's jobs as one line: "Director, screenplay, producer". Translated
  * names that come out the same (Screenplay and Writer in Russian) are written

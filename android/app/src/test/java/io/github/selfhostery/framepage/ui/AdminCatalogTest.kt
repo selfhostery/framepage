@@ -1,7 +1,7 @@
 package io.github.selfhostery.framepage.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -150,12 +150,14 @@ class AdminCatalogTest : AppTestBase() {
     }
 
     @Test
-    fun withoutAKeyTheRefreshIsPaused() {
+    fun withoutAKeyMoviesArePausedButBooksAreRefreshed() {
         fake.refreshKeySet = false
         launchSignedIn(admin())
         openSection("Movies", "Catalog · Movies")
-        waitForText("Paused: there is no TMDB key.")
-        compose.onNode(androidx.compose.ui.test.hasText("Run now") and androidx.compose.ui.test.hasClickAction()).assertIsNotEnabled()
+        waitForText("Movies and series are paused: there is no TMDB key.", substring = true)
+        // Books need no key, so a round can still be started and the last one shows.
+        waitForText("37 refreshed", substring = true)
+        compose.onNode(androidx.compose.ui.test.hasText("Run now") and androidx.compose.ui.test.hasClickAction()).assertIsEnabled()
         node("Server settings →").performScrollTo().performClick()
         waitForText("Sign-in protection")
         assertEquals(0, fake.refreshRuns)

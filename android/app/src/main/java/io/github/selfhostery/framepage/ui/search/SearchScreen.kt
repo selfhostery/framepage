@@ -63,6 +63,7 @@ import io.github.selfhostery.framepage.ui.common.Banner
 import io.github.selfhostery.framepage.ui.common.ErrorState
 import io.github.selfhostery.framepage.ui.common.MessageState
 import io.github.selfhostery.framepage.ui.common.PosterImage
+import io.github.selfhostery.framepage.ui.library.BOOK_STATUSES
 import io.github.selfhostery.framepage.ui.library.MOVIE_STATUSES
 import io.github.selfhostery.framepage.ui.library.SERIES_STATUSES
 import io.github.selfhostery.framepage.ui.library.StatusPill
@@ -70,9 +71,13 @@ import io.github.selfhostery.framepage.ui.movie.StatusSheet
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.shell.TopRow
 
-private val TYPES = listOf("all" to R.string.search_all, "movie" to R.string.search_movies, "series" to R.string.search_series)
+private val TYPES = listOf("all" to R.string.search_all, "movie" to R.string.search_movies, "series" to R.string.search_series, "book" to R.string.search_books)
 
-/** The Search tab: the field, All · Movies · Series, and the results of the catalog, then of TMDB. */
+/**
+ * The Search tab: the field, All · Movies · Series (· Books while the library
+ * holds books), and the results of the catalog, then of TMDB (of Open Library
+ * on the Books tab).
+ */
 @Composable
 fun SearchScreen(vm: SearchViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -85,11 +90,16 @@ fun SearchScreen(vm: SearchViewModel) {
 
     val open: (SearchItem, Boolean) -> Unit = { item, fromTmdb ->
         focus.clearFocus()
-        if (item.isSeries) shell.openSeries(item.id, item.title, fromTmdb) else shell.openMovie(item.id, item.title, fromTmdb)
+        shell.openTitle(item.type, item.id, item.title, fromTmdb)
     }
+    val account = session.account
+    // The hint names what can be found: books too while the library holds them, books alone on the Books tab or with books the only type.
+    val withBooks = account?.holds("book") == true
+    val onBooks = withBooks && (state.type == "book" || account?.onlyType == "book")
+    val types = TYPES.filter { withBooks || it.first != "book" }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        val searchLabel = stringResource(R.string.search_label)
+        val searchLabel = stringResource(if (withBooks) R.string.search_label_with_books else R.string.search_label)
         TopRow {
             TextField(
                 value = query,
@@ -97,7 +107,19 @@ fun SearchScreen(vm: SearchViewModel) {
                     query = it
                     vm.setQuery(it)
                 },
-                placeholder = { Text(stringResource(R.string.search_hint)) },
+                placeholder = {
+                    Text(
+                        stringResource(
+                            when {
+                                onBooks -> R.string.search_hint_books
+                                withBooks -> R.string.search_hint_with_books
+                                else -> R.string.search_hint
+                            },
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
@@ -126,16 +148,16 @@ fun SearchScreen(vm: SearchViewModel) {
         SingleChoiceSegmentedButtonRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = typeLabel },
         ) {
-            TYPES.forEachIndexed { i, (type, label) ->
+            types.forEachIndexed { i, (type, label) ->
                 SegmentedButton(
                     selected = state.type == type,
                     onClick = { vm.setType(type) },
-                    shape = SegmentedButtonDefaults.itemShape(i, TYPES.size),
-                ) { Text(stringResource(label)) }
+                    shape = SegmentedButtonDefaults.itemShape(i, types.size),
+                ) { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Results(state, session.account?.adminView == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open, { session.account?.holds(it) != false }) { addFor = it }
+            Results(state, withBooks, session.account?.adminView == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open, { session.account?.holds(it) != false }) { addFor = it }
         }
     }
 
@@ -143,10 +165,15 @@ fun SearchScreen(vm: SearchViewModel) {
         StatusSheet(
             title = stringResource(R.string.add_to_library),
             subtitle = item.title,
-            statuses = if (item.isSeries) SERIES_STATUSES else MOVIE_STATUSES,
+            statuses = when {
+                item.isSeries -> SERIES_STATUSES
+                item.isBook -> BOOK_STATUSES
+                else -> MOVIE_STATUSES
+            },
             current = null,
             onChoose = { status -> vm.add(item, status) },
             onDismiss = { addFor = null },
+            book = item.isBook,
         )
     }
 }
@@ -154,6 +181,7 @@ fun SearchScreen(vm: SearchViewModel) {
 @Composable
 private fun Results(
     state: SearchState,
+    withBooks: Boolean,
     admin: Boolean,
     server: String,
     vm: SearchViewModel,
@@ -164,11 +192,13 @@ private fun Results(
 ) {
     val catalog = state.catalog
     val tmdb = state.tmdb
+    // Below the catalog: TMDB's titles, or Open Library's books on the Books tab.
+    val more = if (state.type == "book") R.string.search_from_openlibrary else R.string.search_from_tmdb
     when {
         state.query.isBlank() -> MessageState(
             icon = Icons.Filled.Search,
             title = stringResource(R.string.search_start_title),
-            text = stringResource(R.string.search_start_text),
+            text = stringResource(if (withBooks) R.string.search_start_text_with_books else R.string.search_start_text),
         )
         state.failure != null -> ErrorState(state.failure, server, onRetry = vm::retry)
         catalog != null && catalog.isEmpty() && tmdb != null && tmdb.isEmpty() && !state.tmdbFailed && !state.noKey && !state.tmdbPending -> MessageState(
@@ -186,11 +216,11 @@ private fun Results(
             if (catalog == null || state.catalogPending && catalog.isEmpty()) {
                 item(key = "searching") { Searching() }
             } else if (state.tmdbPending) {
-                item(key = "h-tmdb") { Section(stringResource(R.string.search_from_tmdb), busy = true) }
+                item(key = "h-tmdb") { Section(stringResource(more), busy = true) }
             } else if (state.tmdbFailed) {
                 item(key = "partial") { Banner(Icons.Outlined.Info, stringResource(R.string.search_partial), error = false, modifier = Modifier.padding(16.dp)) }
             } else if (!tmdb.isNullOrEmpty()) {
-                item(key = "h-tmdb") { Section(stringResource(R.string.search_from_tmdb)) }
+                item(key = "h-tmdb") { Section(stringResource(more)) }
                 items(tmdb, key = { "t-" + it.id }) { item ->
                     ResultRow(item, holds(item.type), adding = item.id in state.adding, onOpen = { open(item, true) }, onAdd = { onAdd(item) })
                 }
@@ -243,7 +273,13 @@ private fun Searching() {
 
 @Composable
 private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen: () -> Unit, onAdd: () -> Unit) {
-    val badge = stringResource(if (item.isSeries) R.string.badge_series else R.string.badge_movie)
+    val badge = stringResource(
+        when {
+            item.isSeries -> R.string.badge_series
+            item.isBook -> R.string.badge_book
+            else -> R.string.badge_movie
+        },
+    )
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +293,9 @@ private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen
             Column(Modifier.weight(1f)) {
                 Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val sub = listOfNotNull(item.originalTitle.takeIf { it.isNotEmpty() && it != item.title }, item.year?.toString()).joinToString(" · ")
+                    // A book's line: its authors, then the year (a book has no other title).
+                    val first = if (item.isBook) item.authors.joinToString(", ").takeIf { it.isNotEmpty() } else item.originalTitle.takeIf { it.isNotEmpty() && it != item.title }
+                    val sub = listOfNotNull(first, item.year?.toString()).joinToString(" · ")
                     if (sub.isNotEmpty()) {
                         Text(
                             sub,
@@ -282,7 +320,7 @@ private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen
             val entry = item.entry
             when {
                 !typeOn -> Unit
-                entry != null -> StatusPill(entry.status)
+                entry != null -> StatusPill(entry.status, book = item.isBook)
                 adding -> {
                     val label = stringResource(R.string.adding)
                     CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp).semantics { contentDescription = label }, strokeWidth = 2.dp)

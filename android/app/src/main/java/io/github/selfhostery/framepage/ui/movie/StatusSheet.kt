@@ -45,6 +45,8 @@ fun StatusSheet(
     onChoose: (String) -> Unit,
     onDismiss: () -> Unit,
     onRemove: (() -> Unit)? = null,
+    /** A book's statuses are named for reading. */
+    book: Boolean = false,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
@@ -58,7 +60,7 @@ fun StatusSheet(
             for (s in statuses) {
                 val selected = s == current
                 ListItem(
-                    headlineContent = { Text(statusLabel(s)) },
+                    headlineContent = { Text(statusLabel(s, book)) },
                     leadingContent = { StatusDot(s, Modifier.padding(horizontal = 6.dp)) },
                     trailingContent = if (selected) {
                         { Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }

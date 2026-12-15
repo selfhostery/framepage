@@ -20,8 +20,8 @@ data class Account(
     val email: String,
     val displayName: String,
     val role: String,
-    /** The types the user's library holds (`movie`, `series`); a type that is not here is off: no menu, Home or Plex suggestions. */
-    val libraryTypes: List<String> = LIBRARY_TYPES,
+    /** The types the user's library holds (`movie`, `series`, `book`); a type that is not here is off: no menu, Home or Plex suggestions. */
+    val libraryTypes: List<String> = listOf("movie", "series"),
     /** False until the user answered "What will your library hold?". */
     val libraryTypesChosen: Boolean = true,
     val preferences: AccountPreferences = AccountPreferences(),
@@ -46,8 +46,15 @@ data class Account(
     val shownName: String get() = displayName.ifBlank { email }
 }
 
-/** The types of titles a library may hold, in the API's order; manga and books come later. */
-val LIBRARY_TYPES = listOf("movie", "series")
+/** The types of titles a library may hold, in the API's order; manga comes later. */
+val LIBRARY_TYPES = listOf("movie", "series", "book")
+
+/**
+ * [types] with [type] turned on or off, in the API's order. A type the app
+ * doesn't know (one the server added later) is kept, so a save never drops it.
+ */
+fun libraryTypesWith(types: List<String>, type: String, on: Boolean): List<String> =
+    LIBRARY_TYPES.filter { if (it == type) on else it in types } + types.filter { it !in LIBRARY_TYPES && it != type }
 
 /** The account's interface choices the app reads (the language and the theme are kept on the phone). */
 @Serializable
@@ -176,12 +183,62 @@ data class SearchItem(
     val year: Int? = null,
     val posterPath: String = "",
     val entry: LibraryEntry? = null,
+    /** A book's authors' names, in Open Library's order; empty for a movie or a series. */
+    val authors: List<String> = emptyList(),
 ) {
     val isSeries: Boolean get() = type == "series"
+    val isBook: Boolean get() = type == "book"
 }
 
 @Serializable
 data class CatalogSearch(val results: List<SearchItem>)
+
+/** `GET /api/search/openlibrary`: `available` is false when the server has no Open Library to ask. */
+@Serializable
+data class OpenLibrarySearch(val available: Boolean, val results: List<SearchItem>)
+
+/** A book (a work on Open Library) with its details (`GET /api/books/{id}`): the parts the book page shows. */
+@Serializable
+data class Book(
+    val id: String,
+    val title: String,
+    val originalTitle: String = "",
+    val year: Int? = null,
+    val posterPath: String = "",
+    val openLibraryUrl: String = "",
+    /** In Open Library's order; each opens a person's page. */
+    val authors: List<Person> = emptyList(),
+    val overview: String? = null,
+    /** At most ten, in English. */
+    val subjects: List<String> = emptyList(),
+    /** `fiction`, `non_fiction`, `light_novel`. */
+    val categories: List<String> = emptyList(),
+    /** True when an administrator set the categories by hand. */
+    val categoriesManual: Boolean = false,
+    val entry: LibraryEntry? = null,
+)
+
+/** A book in the user's library, with its authors' names. */
+@Serializable
+data class BookLibraryItem(
+    val id: String,
+    val title: String,
+    val year: Int? = null,
+    val posterPath: String = "",
+    val entry: LibraryEntry,
+    val categories: List<String> = emptyList(),
+    val authors: List<String> = emptyList(),
+)
+
+/** The user's books (`GET /api/library?type=book`); books are never on a media server. */
+@Serializable
+data class BookList(
+    val items: List<BookLibraryItem>,
+    override val total: Int,
+    override val hasServers: Boolean = false,
+    override val counts: Map<String, Int>,
+    override val categoryCounts: Map<String, Int>,
+) : ListCounts
 
 /** `available` is false when the server has no TMDB key: then only the catalog is searched. */
 @Serializable
@@ -292,13 +349,29 @@ data class PersonPage(
     val biography: String? = null,
     val tmdbId: Long? = null, // null for an author TMDB doesn't know
     val imdbId: String? = null,
+    /** The author's page on openlibrary.org; null for anyone who is no author there. */
+    val openLibraryUrl: String? = null,
     val inLibrary: InLibrary = InLibrary(),
     val filmography: List<FilmographyGroup> = emptyList(),
+    /** An author's books (`type` `book`), newest first, books without a year last; empty for anyone else. */
+    val books: List<SearchItem> = emptyList(),
+) {
+    /** Known only as an author of books: the department reads "Author", not "Writing". */
+    val onlyBooks: Boolean get() = books.isNotEmpty() && filmography.isEmpty()
+}
+
+/** The person's titles in the user's library, in all and by kind (watched and read are not the same thing). */
+@Serializable
+data class InLibrary(
+    val total: Int = 0,
+    val completed: Int = 0,
+    val moviesAndSeries: LibraryCount = LibraryCount(),
+    /** `completed`: read. */
+    val books: LibraryCount = LibraryCount(),
 )
 
-/** The person's movies and series in the user's library, and how many of them are Watched. */
 @Serializable
-data class InLibrary(val total: Int = 0, val completed: Int = 0)
+data class LibraryCount(val total: Int = 0, val completed: Int = 0)
 
 /** What the person did (`Actor` or a crew job) and the movies and series they did it in, newest first. */
 @Serializable
@@ -659,10 +732,16 @@ data class AdminPerson(
     /** TMDB's department (Acting, Directing, …). */
     val knownFor: String? = null,
     val profilePath: String? = null,
+    /** Catalog movies and series with a credit of theirs. */
     val movies: Int = 0,
+    /** Catalog books they wrote. */
+    val books: Int = 0,
     val pageLoaded: Boolean = false,
     val addedAt: String,
-)
+) {
+    /** Known only from books: "Author" and "only from books". */
+    val onlyBooks: Boolean get() = movies == 0 && books > 0
+}
 
 @Serializable
 data class AdminPeoplePage(val total: Int, val pagesLoaded: Int = 0, val people: List<AdminPerson>)
@@ -686,7 +765,7 @@ data class RefreshRound(
     val finishedAt: String? = null,
     val refreshed: Int = 0,
     val failed: Int = 0,
-    /** `tmdb_key_rejected`, `tmdb_rate_limited`, `tmdb_unavailable`, `internal`; null when it went through. */
+    /** `tmdb_key_rejected`, `tmdb_rate_limited`, `tmdb_unavailable`, `openlibrary_rate_limited`, `openlibrary_unavailable`, `internal`; null when it went through. */
     val stoppedBy: String? = null,
 )
 

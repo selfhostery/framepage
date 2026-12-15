@@ -6,7 +6,7 @@ import io.github.selfhostery.framepage.data.NetworkMonitor
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
-import io.github.selfhostery.framepage.data.api.LIBRARY_TYPES
+import io.github.selfhostery.framepage.data.api.libraryTypesWith
 import io.github.selfhostery.framepage.data.api.LibraryTypesUpdate
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 
 data class LibraryTypesState(
     /** The choice shown: the account's, or the one being saved. */
-    val types: List<String> = LIBRARY_TYPES,
+    val types: List<String> = listOf("movie", "series"),
     val saving: Boolean = false,
     /** The last save failed (the choice went back to the account's). */
     val failure: ApiFailure? = null,
@@ -35,7 +35,7 @@ class LibraryTypesViewModel(
     private val session: SessionRepository,
     private val network: NetworkMonitor,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(LibraryTypesState(types = session.state.value.account?.libraryTypes ?: LIBRARY_TYPES))
+    private val _state = MutableStateFlow(LibraryTypesState(types = session.state.value.account?.libraryTypes ?: listOf("movie", "series")))
     val state: StateFlow<LibraryTypesState> = _state.asStateFlow()
     private var job: Job? = null
 
@@ -52,7 +52,7 @@ class LibraryTypesViewModel(
     /** Turns [type] on or off in the choice; the last type that is on stays on. */
     fun toggled(type: String, on: Boolean): List<String>? {
         val now = _state.value.types
-        val next = LIBRARY_TYPES.filter { if (it == type) on else it in now }
+        val next = libraryTypesWith(now, type, on)
         if (next.isEmpty() || next == now) return null
         _state.update { it.copy(types = next, failure = null) }
         return next

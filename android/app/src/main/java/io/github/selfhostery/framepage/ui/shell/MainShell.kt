@@ -80,7 +80,12 @@ import io.github.selfhostery.framepage.ui.bell.BellButton
 import io.github.selfhostery.framepage.ui.common.Logo
 import io.github.selfhostery.framepage.ui.home.HomeScreen
 import io.github.selfhostery.framepage.ui.home.HomeViewModel
+import io.github.selfhostery.framepage.ui.book.BookScreen
+import io.github.selfhostery.framepage.ui.book.BookViewModel
 import io.github.selfhostery.framepage.ui.library.LibraryScreen
+import io.github.selfhostery.framepage.ui.library.icon
+import io.github.selfhostery.framepage.ui.library.label
+import io.github.selfhostery.framepage.ui.library.type
 import io.github.selfhostery.framepage.ui.library.shownSection
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.selfhostery.framepage.ui.movie.MovieScreen
@@ -147,10 +152,12 @@ import kotlinx.serialization.Serializable
 @Serializable object UsersRoute
 
 /** The administration's screens: with the administrator's view off they lead to Home, as on the website. */
-private val adminRoutes = listOf(UsersRoute::class, ServerRoute::class, CatalogMoviesRoute::class, CatalogPeopleRoute::class, CatalogSeriesRoute::class)
+private val adminRoutes = listOf(
+    UsersRoute::class, ServerRoute::class, CatalogMoviesRoute::class, CatalogPeopleRoute::class, CatalogSeriesRoute::class, CatalogBooksRoute::class,
+)
 
-// The administrator's catalog, one route per section (as the website's /catalog, /catalog/people, /catalog/series),
-// so that each keeps its own list and search.
+// The administrator's catalog, one route per section (as the website's /catalog, /catalog/people, /catalog/series,
+// /catalog/books), so that each keeps its own list and search.
 @Serializable object ServerRoute
 
 @Serializable object CatalogMoviesRoute
@@ -159,10 +166,13 @@ private val adminRoutes = listOf(UsersRoute::class, ServerRoute::class, CatalogM
 
 @Serializable object CatalogSeriesRoute
 
+@Serializable object CatalogBooksRoute
+
 private fun catalogRoute(section: CatalogSection): Any = when (section) {
     CatalogSection.MOVIES -> CatalogMoviesRoute
     CatalogSection.PEOPLE -> CatalogPeopleRoute
     CatalogSection.SERIES -> CatalogSeriesRoute
+    CatalogSection.BOOKS -> CatalogBooksRoute
 }
 
 /** A movie's page; [importing]: opened from TMDB's results, so the first open may wait for its import. */
@@ -170,6 +180,9 @@ private fun catalogRoute(section: CatalogSection): Any = when (section) {
 
 /** A series' page; [importing] as for a movie. */
 @Serializable data class SeriesRoute(val id: String, val title: String? = null, val importing: Boolean = false)
+
+/** A book's page; [importing]: opened from Open Library's results, so the first open may wait for its import. */
+@Serializable data class BookRoute(val id: String, val title: String? = null, val importing: Boolean = false)
 
 /** A season of a series with its episodes; the other seasons are its tabs. */
 @Serializable data class SeasonRoute(val seriesId: String, val number: Int)
@@ -196,6 +209,15 @@ class ShellActions(
     fun openMovie(id: String, title: String? = null, importing: Boolean = false) = openRoute(MovieRoute(id, title, importing))
 
     fun openSeries(id: String, title: String? = null, importing: Boolean = false) = openRoute(SeriesRoute(id, title, importing))
+
+    fun openBook(id: String, title: String? = null, importing: Boolean = false) = openRoute(BookRoute(id, title, importing))
+
+    /** A title's page by its type (`movie`, `series`, `book`). */
+    fun openTitle(type: String, id: String, title: String? = null, importing: Boolean = false) = when (type) {
+        "series" -> openSeries(id, title, importing)
+        "book" -> openBook(id, title, importing)
+        else -> openMovie(id, title, importing)
+    }
 
     fun openSeason(seriesId: String, number: Int) = openRoute(SeasonRoute(seriesId, number))
 
@@ -301,8 +323,7 @@ fun MainShell() {
                     server = session.server?.let(ServerAddress::display).orEmpty(),
                     counts = counts,
                     section = shownSection(section, account),
-                    movies = account?.holds("movie") != false,
-                    series = account?.holds("series") != false,
+                    holds = { account?.holds(it) != false },
                     settingsOpen = destination?.hasRoute<SettingsRoute>() == true,
                     libraryOpen = destination?.hasRoute<LibraryRoute>() == true,
                     onSection = { s ->
@@ -321,6 +342,7 @@ fun MainShell() {
                                 destination?.hasRoute<CatalogMoviesRoute>() == true -> CatalogSection.MOVIES
                                 destination?.hasRoute<CatalogPeopleRoute>() == true -> CatalogSection.PEOPLE
                                 destination?.hasRoute<CatalogSeriesRoute>() == true -> CatalogSection.SERIES
+                                destination?.hasRoute<CatalogBooksRoute>() == true -> CatalogSection.BOOKS
                                 else -> null
                             },
                             onUsers = {
@@ -418,6 +440,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         catalogPage<CatalogMoviesRoute>(nav, CatalogSection.MOVIES)
         catalogPage<CatalogPeopleRoute>(nav, CatalogSection.PEOPLE)
         catalogPage<CatalogSeriesRoute>(nav, CatalogSection.SERIES)
+        catalogPage<CatalogBooksRoute>(nav, CatalogSection.BOOKS)
         page<ServerRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel { ServerSettingsViewModel(container.api, container.network, container.messages) }
@@ -449,6 +472,17 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
                 )
             }
             SeriesScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
+        }
+        page<BookRoute> { entry ->
+            val route = entry.toRoute<BookRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                BookViewModel(
+                    route.id, container.api, container.session, container.network, container.language,
+                    container.messages, container.libraryChanges, container.appScope,
+                )
+            }
+            BookScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
         }
         page<SeasonRoute> { entry ->
             val route = entry.toRoute<SeasonRoute>()
@@ -506,7 +540,13 @@ private inline fun <reified T : Any> NavGraphBuilder.catalogPage(nav: NavHostCon
         CatalogScreen(
             vm,
             onOpenTitle = { m ->
-                nav.navigate(if (section == CatalogSection.SERIES) SeriesRoute(m.id, m.title) else MovieRoute(m.id, m.title))
+                nav.navigate(
+                    when (section) {
+                        CatalogSection.SERIES -> SeriesRoute(m.id, m.title)
+                        CatalogSection.BOOKS -> BookRoute(m.id, m.title)
+                        else -> MovieRoute(m.id, m.title)
+                    },
+                )
             },
             onOpenPerson = { p -> nav.navigate(PersonRoute(p.id, p.name)) },
             onServer = { nav.navigate(ServerRoute) { launchSingleTop = true } },
@@ -587,8 +627,7 @@ private fun MenuDrawer(
     counts: LibraryCounts,
     section: LibrarySection,
     /** Whether the library holds movies and series: a type turned off has no item. */
-    movies: Boolean,
-    series: Boolean,
+    holds: (String) -> Boolean,
     settingsOpen: Boolean,
     libraryOpen: Boolean,
     onSection: (LibrarySection) -> Unit,
@@ -615,14 +654,9 @@ private fun MenuDrawer(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp),
             )
-            if (movies) {
-                DrawerItem(Icons.Outlined.Movie, stringResource(R.string.nav_movies), counts.movies?.toString(), libraryOpen && section == LibrarySection.MOVIES) {
-                    onSection(LibrarySection.MOVIES)
-                }
-            }
-            if (series) {
-                DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), counts.series?.toString(), libraryOpen && section == LibrarySection.SERIES) {
-                    onSection(LibrarySection.SERIES)
+            for (s in LibrarySection.entries.filter { holds(it.type) }) {
+                DrawerItem(s.icon, stringResource(s.label), counts.of(s)?.toString(), libraryOpen && section == s) {
+                    onSection(s)
                 }
             }
             if (admin != null) AdminGroup(admin)
@@ -647,7 +681,7 @@ class AdminMenu(
 
 /**
  * The Administration group, as the website's menu (DESIGN.md, Navigation):
- * Catalog with Movies, People and TV Series and their counts, Manga and Books
+ * Catalog with Movies, People, TV Series and Books and their counts, Manga
  * as "Soon", then Users and Server settings.
  */
 @Composable
@@ -672,8 +706,10 @@ private fun AdminGroup(admin: AdminMenu) {
     DrawerItem(Icons.Outlined.Tv, stringResource(R.string.nav_series), admin.counts.series?.toString(), admin.catalogOpen == CatalogSection.SERIES, indent = true, description = catalog) {
         admin.onCatalog(CatalogSection.SERIES)
     }
+    DrawerItem(Icons.Outlined.Book, stringResource(R.string.nav_books), admin.counts.books?.toString(), admin.catalogOpen == CatalogSection.BOOKS, indent = true, description = catalog) {
+        admin.onCatalog(CatalogSection.BOOKS)
+    }
     SoonItem(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga))
-    SoonItem(Icons.Outlined.Book, stringResource(R.string.nav_books))
     DrawerItem(Icons.Outlined.ManageAccounts, stringResource(R.string.nav_users), null, admin.usersOpen, onClick = admin.onUsers)
     DrawerItem(Icons.Outlined.Dns, stringResource(R.string.nav_server), null, admin.serverOpen, onClick = admin.onServer)
 }

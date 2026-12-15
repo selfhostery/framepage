@@ -46,7 +46,7 @@ import io.github.selfhostery.framepage.ui.common.Banner
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.common.PrimaryButton
 import io.github.selfhostery.framepage.ui.common.failureText
-import io.github.selfhostery.framepage.ui.library.CATEGORIES
+import io.github.selfhostery.framepage.ui.library.categoriesOf
 import io.github.selfhostery.framepage.ui.library.categoryLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +68,7 @@ data class CategoriesEdit(
  * by hand (`PUT …/categories`) or back to the automatic rule (`DELETE`). The
  * server checks the role; the page shows the button only with the
  * administrator's view on. [onSaved] puts the new categories on the page.
+ * [type]: the title's type, whose set of categories is offered (a book's are its own).
  */
 class CategoriesEditor(
     private val id: String,
@@ -75,15 +76,19 @@ class CategoriesEditor(
     private val network: NetworkMonitor,
     private val messages: Messages,
     private val scope: CoroutineScope,
+    val type: String = "movie",
     private val onSaved: (TitleCategories) -> Unit,
 ) {
     private val _edit = MutableStateFlow<CategoriesEdit?>(null)
     val edit: StateFlow<CategoriesEdit?> = _edit.asStateFlow()
 
+    /** The categories offered, in the server's order. */
+    val all: List<String> = categoriesOf(type)
+
     /** Opening takes a fresh draft; a save still on its way keeps its state. */
     fun open(categories: List<String>, manual: Boolean) {
         if (_edit.value?.saving == true) return
-        _edit.value = CategoriesEdit(CATEGORIES.filter { it in categories }, manual)
+        _edit.value = CategoriesEdit(all.filter { it in categories }, manual)
     }
 
     fun close() {
@@ -92,7 +97,7 @@ class CategoriesEditor(
     }
 
     fun toggle(category: String) = _edit.update { e ->
-        e?.copy(draft = if (category in e.draft) e.draft - category else CATEGORIES.filter { it == category || it in e.draft })
+        e?.copy(draft = if (category in e.draft) e.draft - category else all.filter { it == category || it in e.draft })
     }
 
     fun save() = submit(reset = false)
@@ -139,6 +144,9 @@ private fun categoryHint(category: String): String = stringResource(
         "animation" -> R.string.category_hint_animation
         "anime" -> R.string.category_hint_anime
         "documentary" -> R.string.category_hint_documentary
+        "fiction" -> R.string.category_hint_fiction
+        "non_fiction" -> R.string.category_hint_non_fiction
+        "light_novel" -> R.string.category_hint_light_novel
         else -> R.string.category_hint_live_action
     },
 )
@@ -156,11 +164,17 @@ fun CategoriesSheet(editor: CategoriesEditor) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.category_dialog_title), style = MaterialTheme.typography.titleLarge)
             Text(
-                stringResource(if (edit.manual) R.string.category_dialog_manual else R.string.category_dialog_auto),
+                stringResource(
+                    when {
+                        editor.type == "book" -> if (edit.manual) R.string.category_dialog_manual_book else R.string.category_dialog_auto_book
+                        edit.manual -> R.string.category_dialog_manual
+                        else -> R.string.category_dialog_auto
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            for (k in CATEGORIES) {
+            for (k in editor.all) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         .toggleable(value = k in edit.draft, enabled = !edit.saving, role = Role.Checkbox) { editor.toggle(k) },

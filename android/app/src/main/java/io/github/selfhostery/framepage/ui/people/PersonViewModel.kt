@@ -31,8 +31,8 @@ data class PersonState(
 /**
  * A person's page from the server's own data; the first open of a person the
  * catalog has no details of waits for their import from TMDB, as on the
- * website. A movie of the filmography changed on another screen (its status,
- * removed) shows here at once.
+ * website. A movie of the filmography (or one of their books) changed on
+ * another screen (its status, removed) shows here at once.
  */
 class PersonViewModel(
     private val id: String,
@@ -58,7 +58,7 @@ class PersonViewModel(
                 when {
                     // Changed on the server (Plex's suggestions accepted): the marks and the counts are asked again.
                     changedId == null -> load(quiet = true)
-                    person.filmography.any { g -> g.items.any { it.title.id == changedId } } -> {
+                    person.filmography.any { g -> g.items.any { it.title.id == changedId } } || person.books.any { it.id == changedId } -> {
                         _state.update { it.copy(person = withEntry(person, changedId, change.entry)) }
                         // The counts of "In your library" are the server's.
                         load(quiet = true)
@@ -73,6 +73,7 @@ class PersonViewModel(
         filmography = p.filmography.map { g ->
             g.copy(items = g.items.map { if (it.title.id == movieId) it.copy(title = it.title.copy(entry = entry)) else it })
         },
+        books = p.books.map { if (it.id == movieId) it.copy(entry = entry) else it },
     )
 
     fun retry() = load()

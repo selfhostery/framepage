@@ -1,6 +1,6 @@
 # Books
 
-> **Status: in progress.** Built: the server and the API, the background refresh of books and the MCP tools, and the web app (this file's three pull requests). Next: Android on the same API.
+> **Status: in progress.** Built: the server and the API, the background refresh of books and the MCP tools, the web app and the Android app (docs/android.md).
 
 A **book** is a title type beside movies and series. It is a **work** on [Open Library](https://openlibrary.org) — the book as written, not one of its editions: a user marks *The Shining*, not a 2012 paperback of it. Each pull request that builds a part updates this file and moves what it built into [database.md](database.md), [development.md](development.md) and `api/openapi.yaml`.
 

@@ -1,5 +1,6 @@
 package io.github.selfhostery.framepage.ui.people
 
+import io.github.selfhostery.framepage.data.api.SearchItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -71,8 +72,8 @@ private const val LONG_BIOGRAPHY = 800
 /**
  * A person's page (the website's /people/:id): the photo, the name, the facts
  * (born, died, place of birth, their movies in the library), the biography,
- * the links to TMDB and IMDb, then the whole filmography by job, each movie
- * with the user's status when it is in the library. A movie or a series opens its page in
+ * the links to TMDB, IMDb and Open Library, then an author's books and the
+ * whole filmography by job, each title with the user's status when it is in the library. A movie or a series opens its page in
  * the app; one the catalog doesn't have yet is imported there. [name]: known
  * from where the person was tapped, shown while the page loads.
  */
@@ -111,7 +112,7 @@ fun PersonScreen(vm: PersonViewModel, name: String?, onBack: () -> Unit) {
 private fun PersonFailure(failure: ApiFailure, server: String, onRetry: () -> Unit) {
     when ((failure as? ApiFailure.Server)?.code) {
         "person_not_found" -> MessageState(Icons.Outlined.Person, stringResource(R.string.error_person_not_found), "")
-        "tmdb_unavailable", "tmdb_rate_limited" -> MessageState(
+        "tmdb_unavailable", "tmdb_rate_limited", "openlibrary_unavailable", "openlibrary_rate_limited" -> MessageState(
             Icons.Outlined.Person, stringResource(R.string.error_server_title), stringResource(R.string.error_tmdb_unavailable_people),
             action = { PrimaryButton(stringResource(R.string.retry), onRetry) },
         )
@@ -128,7 +129,17 @@ private fun PersonContent(p: PersonPage, locale: Locale) {
     val res = LocalResources.current
     LazyColumn(Modifier.fillMaxSize()) {
         item(key = "head") { Head(p, locale) }
-        if (p.filmography.isEmpty()) {
+        if (p.books.isNotEmpty()) {
+            item(key = "g-books") {
+                Text(
+                    "${stringResource(R.string.person_books)} ${p.books.size}",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp).semantics { heading() },
+                )
+            }
+            items(p.books, key = { "book-${it.id}" }) { BookRow(it) }
+        }
+        if (p.filmography.isEmpty() && p.books.isEmpty()) {
             item(key = "none") {
                 Text(
                     stringResource(R.string.person_no_movies),
@@ -157,7 +168,7 @@ private fun Head(p: PersonPage, locale: Locale) {
     val res = LocalResources.current
     val container = LocalAppContainer.current
     val context = LocalContext.current
-    val subtitle = listOfNotNull(p.originalName, p.knownFor?.let { departmentName(res, it) }).joinToString(" · ")
+    val subtitle = listOfNotNull(p.originalName, p.knownFor?.let { knownForName(res, it, p.onlyBooks) }).joinToString(" · ")
     val age = yearsBetween(p.birthday, p.deathday)
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PersonPhoto(p.name, p.profilePath, Modifier.width(160.dp), size = "h632")
@@ -174,7 +185,16 @@ private fun Head(p: PersonPage, locale: Locale) {
             }
             p.placeOfBirth?.let { Fact(stringResource(R.string.person_birthplace), it) }
             if (p.inLibrary.total > 0) {
-                Fact(stringResource(R.string.person_in_library), pluralStringResource(R.plurals.person_library, p.inLibrary.total, p.inLibrary.total, p.inLibrary.completed))
+                // Movies and series on one line, books on another: watched and read are not the same thing.
+                val watched = p.inLibrary.moviesAndSeries
+                val read = p.inLibrary.books
+                Fact(
+                    stringResource(R.string.person_in_library),
+                    listOfNotNull(
+                        watched.takeIf { it.total > 0 }?.let { pluralStringResource(R.plurals.person_library, it.total, it.total, it.completed) },
+                        read.takeIf { it.total > 0 }?.let { pluralStringResource(R.plurals.person_library_books, it.total, it.total, it.completed) },
+                    ).joinToString("\n"),
+                )
             }
         }
         p.biography?.takeIf { it.isNotBlank() }?.let { Biography(it) }
@@ -186,6 +206,11 @@ private fun Head(p: PersonPage, locale: Locale) {
             p.imdbId?.let { imdb ->
                 TextButton(onClick = { container.browser.open(context, "https://www.imdb.com/name/$imdb/") }) {
                     Text(stringResource(R.string.person_link_imdb), fontWeight = FontWeight.Bold)
+                }
+            }
+            p.openLibraryUrl?.takeIf { it.isNotEmpty() }?.let { url ->
+                TextButton(onClick = { container.browser.open(context, url) }) {
+                    Text(stringResource(R.string.person_link_openlibrary), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -217,6 +242,34 @@ private fun Biography(text: String) {
                 Text(stringResource(if (open) R.string.person_show_less else R.string.person_show_all), fontWeight = FontWeight.Bold)
             }
         }
+    }
+}
+
+/** An author's book: the year, the cover, the title and the user's status. */
+@Composable
+private fun BookRow(b: SearchItem) {
+    val shell = LocalShell.current
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { shell.openBook(b.id, b.title) }
+                .semantics(mergeDescendants = true) { }.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                b.year?.toString() ?: stringResource(R.string.person_no_year),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(40.dp),
+            )
+            PosterImage(b.posterPath, b.title, Modifier.width(40.dp), size = "w185", corner = 6.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(b.title, style = MaterialTheme.typography.titleSmall)
+                b.entry?.let { StatusPill(it.status, book = true) }
+            }
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

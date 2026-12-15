@@ -35,14 +35,18 @@ import io.github.selfhostery.framepage.ui.common.MessageState
 
 enum class FilterSheet { CATEGORY, SERVER, SORT }
 
-/** The status chips with their counts, then Category, the media server and the sort, as in the web app. */
+/**
+ * The status chips with their counts, then Category, the media server and the
+ * sort, as in the web app. [book]: the statuses are named for reading (books
+ * are never on a media server, so that filter never shows).
+ */
 @Composable
-fun ListFilters(statuses: List<String>, f: MovieFilters, list: ListCounts, vm: ListViewModel<*>, onSheet: (FilterSheet) -> Unit) {
+fun ListFilters(statuses: List<String>, f: MovieFilters, list: ListCounts, vm: ListViewModel<*>, onSheet: (FilterSheet) -> Unit, book: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusChip(stringResource(R.string.status_all), list.counts["all"] ?: 0, f.status == "all") { vm.setStatus("all") }
             for (s in statuses) {
-                StatusChip(statusLabel(s), list.counts[s] ?: 0, f.status == s) { vm.setStatus(s) }
+                StatusChip(statusLabel(s, book), list.counts[s] ?: 0, f.status == s) { vm.setStatus(s) }
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,7 +126,7 @@ fun FilterSheetView(sheet: FilterSheet, f: MovieFilters, list: ListCounts, vm: L
             when (sheet) {
                 FilterSheet.CATEGORY -> {
                     SheetTitle(stringResource(R.string.category_label))
-                    for (k in listOf("all") + CATEGORIES) {
+                    for (k in listOf("all") + vm.categories) {
                         val n = list.categoryCounts[k] ?: 0
                         Option(
                             label = if (k == "all") stringResource(R.string.category_all) else categoryLabel(k),

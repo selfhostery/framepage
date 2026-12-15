@@ -73,6 +73,9 @@ abstract class ListViewModel<L : ListCounts>(
     /** The subclass calls it once its own fields are set. */
     protected fun start() = load()
 
+    /** The categories of the list's type, for its filter. */
+    open val categories: List<String> get() = CATEGORIES
+
     protected abstract suspend fun fetch(server: FramepageApi, f: MovieFilters, lang: String): L
 
     protected fun updateList(change: (L) -> L) = _state.update { s -> s.copy(list = s.list?.let(change)) }
