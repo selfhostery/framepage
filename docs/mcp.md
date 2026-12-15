@@ -1,6 +1,6 @@
 # MCP: Framepage for AI assistants
 
-> **Status: built.** The endpoint and the six tools work (code: `internal/mcptools` and `internal/server/mcp.go`), and tokens are made on the **Access tokens** screen in Settings (`web/src/components/TokensSection.tsx`).
+> **Status: built.** The endpoint and the ten tools (six for movies, four more for books) work (code: `internal/mcptools` and `internal/server/mcp.go`), and tokens are made on the **Access tokens** screen in Settings (`web/src/components/TokensSection.tsx`).
 
 Framepage speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so an AI assistant — Claude Code, Claude Desktop, Cursor and others — can work with **your own library** on your server: "what are my highest-rated movies?", "add Arrival to my library", "I watched Dune, 8 out of 10".
 
@@ -52,7 +52,7 @@ A request to `/mcp` without a token, or with an unknown, expired or deleted one,
 
 ## Tools
 
-Six tools (three for a `read`-only token). Their names are verbs about *my library*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
+Ten tools (six for a `read`-only token): the movie tools, the book tools, and `add_to_library` and `remove_from_library` for both. Their names are verbs about *my library*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
 
 | Tool | Scope | Annotations | What it does |
 |---|---|---|---|
@@ -61,9 +61,15 @@ Six tools (three for a `read`-only token). Their names are verbs about *my libra
 | `list_my_movies` | read | read-only | My library, filtered by status and sorted |
 | `add_to_library` | write | not read-only | Puts a movie in my library with a status |
 | `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie in my library |
-| `remove_from_library` | write | destructive | Takes a movie out of my library |
+| `remove_from_library` | write | destructive | Takes a movie or a book out of my library |
+| `search_books` | read | read-only | Finds books by title or author: the catalog, then Open Library |
+| `get_book` | read | idempotent (imports a new book into the shared catalog) | Everything about one book, and my status and rating |
+| `list_my_books` | read | read-only | My books, filtered by status and sorted |
+| `update_my_book` | write | destructive (moving a rated book to `planning` removes its rating) | Changes the status and/or the rating of a book in my library |
 
-**Library types.** The tools work with movies only. While the user's library doesn't hold movies (Movies turned off in Settings → **Library**), the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user's library in Framepage doesn't hold movies…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's library as it was.
+`add_to_library` also puts a book in my library: the id tells which.
+
+**Library types.** The movie tools are there while the user's library holds movies, the book tools while it holds books (Settings → **Library**); `add_to_library` and `remove_from_library` while it holds either, and they refuse an id of a type that is turned off, saying so. Their descriptions name only what is on. While the library holds neither, the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user's library in Framepage holds neither movies nor books…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's library as it was. Series have no tools yet.
 
 **Caching.** The list results (`tools/list` and the other results that carry `ttlMs` and `cacheScope`) are marked `cacheScope: "private"`: what they offer depends on the account (library types) and the token (scope), so a shared cache must never serve one user's answer to another. The SDK's default, `public`, is overridden for every result (`privateCache` in `internal/mcptools/tools.go`).
 
@@ -73,7 +79,7 @@ The write tools are not marked idempotent, on purpose: a client may repeat an id
 
 Every movie in a tool result has an **`id`**: the movie's public id, the same one the web app and the API use (`/movies/2cdmka5azc`, see [`internal/publicid`](../internal/publicid/publicid.go)). Tools that act on a movie take that `id`.
 
-A search can return movies that aren't in the catalog yet. Their `id` works all the same: a public id encodes the movie's TMDB id, so `get_movie` or `add_to_library` with it imports the movie, as opening it in the web app does. The model sees one kind of id and no TMDB numbers, and an id never goes stale.
+A search can return movies that aren't in the catalog yet. Their `id` works all the same: a public id encodes the movie's TMDB id, so `get_movie` or `add_to_library` with it imports the movie, as opening it in the web app does. The model sees one kind of id and no TMDB numbers, and an id never goes stale. A book's `id` works the same way with its Open Library work (`search_books` → `get_book` or `add_to_library` imports it); a movie tool given a book's id, or the other way round, answers that the id is unknown.
 
 ### `search_movies`
 
@@ -94,8 +100,8 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 ### `add_to_library`
 
-- **Input:** `id`, `status` (`planning` (default), `watching`, `completed`, `dropped`).
-- **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the movie was already in the library — it is left as it is, as in the web app).
+- **Input:** `id` (a movie's or a book's), `status` (`planning` (default), `watching`, `completed`, `dropped`; a book also `paused`). A status the title's type doesn't have is refused before anything is imported.
+- **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the title was already in the library — it is left as it is, as in the web app).
 
 ### `update_my_movie`
 
@@ -105,13 +111,33 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 ### `remove_from_library`
 
+- **Input:** `id` (a movie's or a book's).
+- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_library` and `update_my_movie` (a book: `update_my_book`) if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
+
+### `search_books`
+
+- **Input:** `query` (string, required: a title or an author), `limit` (1–20, default 10).
+- **Output:** `results`: `id`, `title`, `authors`, `year` (of first publication), `my_status` (`null` if not in my library). Books of the catalog come first, then Open Library's (one request; without it, the answer says only the catalog was searched).
+
+### `get_book`
+
 - **Input:** `id`.
-- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_library` and `update_my_movie` if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
+- **Output:** `id`, `title`, `original_title`, `year`, `authors`, `subjects` (the ones worth showing), `overview`, `page_url` (`/books/{id}` in the web app), `my_entry` (or `null`). The first open of a book the catalog doesn't have imports it from Open Library, as in the web app; later opens read the database.
+
+### `list_my_books`
+
+- **Input:** `status` (`all` (default), `planning`, `watching`, `paused`, `completed`, `dropped`), `sort`, `limit`, `offset` as `list_my_movies`.
+- **Output:** `items` (`id`, `title`, `authors`, `year`, `status`, `rating`, `added_at`), `total` and `counts` per status.
+
+### `update_my_book`
+
+- **Input:** `id`, and at least one of `status` (a book's five) and `rating` (0.5 to 10 in steps of 0.5, or `null`).
+- **Output:** the entry after the change. As with movies, a book on `planning` (*Want to read*) has no rating.
 
 ### Language, statuses, errors
 
 - **Language:** titles, genres and overviews come in the language of the user's account (**Settings → Language**), English when none is chosen.
-- **Statuses** are the API's: `planning` (*Plan to watch*), `watching` (*Watching*), `completed` (*Watched*), `dropped` (*Dropped*); a movie is never `paused`. Series and books will get their own sets when they come.
+- **Statuses** are the API's: `planning` (*Plan to watch*), `watching` (*Watching*), `completed` (*Watched*), `dropped` (*Dropped*); a movie is never `paused`. A book has the series' five codes, named for reading: `planning` (*Want to read*), `watching` (*Reading*), `paused` (*Paused*), `completed` (*Read*), `dropped` (*Dropped*); the book tools' descriptions say so to the model.
 - **Errors a model can act on** — an unknown id, a movie not in the library, a rating that isn't allowed, TMDB not reachable — come back as a tool result with `isError: true` and a plain sentence, so the model can explain or try something else. So do arguments that don't fit a tool's schema (a number for `query`, say): the SDK answers them the same way. An unknown tool or invalid protocol parameters are JSON-RPC errors, from the SDK. A request the transport refuses before MCP starts gets the server's usual JSON error with its HTTP status: no or a bad token (`unauthenticated`, `forbidden`), a wrong method (`method_not_allowed`), a body that isn't JSON (`unsupported_media_type`), and a malformed body or an `Accept` without both `application/json` and `text/event-stream` (`bad_request`).
 
 No resources or prompts for now: the tools cover what an assistant needs, and every client supports tools.
@@ -162,7 +188,7 @@ The server must be reachable from where the assistant runs — on the same tailn
 ## Tests
 
 - **API tests** for the token endpoints, like every endpoint (`httptest`, a real SQLite database, answers checked against `api/openapi.yaml`).
-- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, that one user's library never shows in another's, and no tools while the user has Movies turned off (`internal/server/librarytypes_test.go`).
+- **MCP tests** (`internal/server/mcp_test.go`) with the SDK's own client against `httptest.NewServer(server.New(...))` and the fake TMDB: listing tools and their annotations by scope, every tool's success and error results, authentication (no token, wrong, expired, deleted, a session cookie), the Origin check, a public `Host` through a local reverse proxy, the transport's refusals as JSON errors, movie statuses only, the rating rule, that a search result's `id` can be opened and added, that any TMDB movie's id works without a search while changing or removing a movie the catalog lacks imports nothing, the language following the account, that one user's library never shows in another's, and no tools while the user has Movies turned off (`internal/server/librarytypes_test.go`). The book tools (`internal/server/mcp_books_test.go`, with the fake Open Library): which tools each choice of library types and scope offers, search, opening, adding with a book's status, the rating rule, listing, removing, movie and book ids kept apart, and Open Library down.
 - **UI tests** for the **Access tokens** screen: create (the token is shown once), list, revoke.
 
 ## Pull requests

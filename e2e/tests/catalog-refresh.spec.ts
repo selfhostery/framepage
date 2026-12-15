@@ -71,12 +71,16 @@ test('Run now starts a round and the panel follows it', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Run now' })).toBeEnabled()
 })
 
-test('without a TMDB key the panel is paused and links to server settings', async ({ page }) => {
-  await panelAnswers(page, { keySet: false })
+test('without a TMDB key movies and series are paused, books go on', async ({ page }) => {
+  await panelAnswers(page, {
+    keySet: false,
+    lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 3, failed: 0, stoppedBy: null },
+  })
   await page.goto('/catalog')
   const panel = page.getByRole('region', { name: 'TMDB refresh' })
-  await expect(panel).toContainText('Paused: there is no TMDB key.')
-  await expect(panel.getByRole('button', { name: 'Run now' })).toBeDisabled()
+  await expect(panel).toContainText('Movies and series are paused: there is no TMDB key. Books are refreshed all the same.')
+  await expect(panel).toContainText('3 refreshed')
+  await expect(panel.getByRole('button', { name: 'Run now' })).toBeEnabled()
   await panel.getByRole('link', { name: 'Server settings →' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Server settings' })).toBeVisible()
 })
@@ -89,6 +93,15 @@ test('a round stopped by TMDB says why', async ({ page }) => {
   const panel = page.getByRole('region', { name: 'TMDB refresh' })
   await expect(panel).toContainText('Stopped: TMDB asked to slow down. The next round tries again.')
   await expect(panel.getByRole('link', { name: 'Server settings →' })).toHaveCount(0)
+})
+
+test('a round that stopped books says Open Library is in trouble', async ({ page }) => {
+  await panelAnswers(page, {
+    lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 5, failed: 0, stoppedBy: 'openlibrary_unavailable' },
+  })
+  await page.goto('/catalog')
+  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  await expect(panel).toContainText('Books stopped: Open Library isn’t answering. The next round tries again.')
 })
 
 test('a rejected key links to server settings', async ({ page }) => {

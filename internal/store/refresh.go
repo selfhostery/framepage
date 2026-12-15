@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -11,16 +12,25 @@ import (
 // Why a title's last refresh failed (titles.refresh_error): problems of that
 // one title. The saved data stays as it was.
 const (
-	RefreshNotFound    = "not_found"    // TMDB no longer has it
+	RefreshNotFound    = "not_found"    // its source (TMDB, Open Library) no longer has it
 	RefreshWrongAnswer = "wrong_answer" // TMDB answered about another title
 )
 
-// NextDueTitle is the title from TMDB whose refresh is due earliest, if one
-// is due at now (refresh_due_at <= now); ok is false when none is.
-func (s *Store) NextDueTitle(ctx context.Context, now time.Time) (ref TitleRef, ok bool, err error) {
+// NextDueTitle is the title of one of the types whose refresh is due
+// earliest, if one is due at now (refresh_due_at <= now); ok is false when
+// none is.
+func (s *Store) NextDueTitle(ctx context.Context, now time.Time, types []string) (ref TitleRef, ok bool, err error) {
+	if len(types) == 0 {
+		return TitleRef{}, false, nil
+	}
+	raw, err := json.Marshal(types)
+	if err != nil {
+		return TitleRef{}, false, err
+	}
 	err = s.db.QueryRowContext(ctx, `
-		SELECT id, tmdb_id, type FROM titles WHERE refresh_due_at <= ? AND tmdb_id IS NOT NULL
-		ORDER BY refresh_due_at, id LIMIT 1`, formatTime(now)).Scan(&ref.ID, &ref.TMDBID, &ref.Type)
+		SELECT id, COALESCE(tmdb_id, 0), COALESCE(openlibrary_id, 0), type FROM titles
+		WHERE refresh_due_at <= ? AND type IN (SELECT value FROM json_each(?))
+		ORDER BY refresh_due_at, id LIMIT 1`, formatTime(now), string(raw)).Scan(&ref.ID, &ref.TMDBID, &ref.OpenLibraryID, &ref.Type)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TitleRef{}, false, nil
 	}
@@ -72,7 +82,7 @@ func (s *Store) RefreshCountsAt(ctx context.Context, now time.Time) (RefreshCoun
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(refresh_due_at <= ?), 0), COALESCE(SUM(refresh_due_at <= ?), 0),
 			COALESCE(SUM(refresh_due_at <= ?), 0), COALESCE(SUM(refresh_error != ''), 0)
-		FROM titles WHERE tmdb_id IS NOT NULL`,
+		FROM titles`,
 		formatTime(now), formatTime(now.Add(24*time.Hour)), formatTime(now.Add(7*24*time.Hour))).
 		Scan(&c.DueNow, &c.DueIn24Hours, &c.DueIn7Days, &c.Failed)
 	if err != nil {

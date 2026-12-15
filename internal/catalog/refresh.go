@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
+	"framepage/internal/openlibrary"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
 
 // The catalog refresh (docs/catalog-refresh.md): every title is fetched from
-// TMDB again, like at its import, when its time comes. The time is set from
-// the title's own data whenever it is saved (RefreshInterval).
+// its source again (movies and series from TMDB, books from Open Library),
+// like at its import, when its time comes. The time is set from the title's
+// own data whenever it is saved (RefreshInterval, BookRefreshInterval).
 
 // How often a title is refreshed.
 const (
@@ -76,23 +79,47 @@ type RefreshRound struct {
 	Refreshed  int
 	Failed     int
 	// StoppedBy is why the round stopped before the queue was empty:
-	// RefreshStopKeyRejected, RefreshStopRateLimited, RefreshStopUnavailable or
-	// RefreshStopInternal; "" when it went through.
+	// RefreshStopKeyRejected, RefreshStopRateLimited, RefreshStopUnavailable,
+	// RefreshStopOpenLibraryRateLimited, RefreshStopOpenLibraryUnavailable or
+	// RefreshStopInternal; "" when it went through. Trouble of one source
+	// stops its titles only: the round goes on with the other's, and says the
+	// last trouble it met.
 	StoppedBy string
 }
 
 // Why a round stopped: the codes the API answers with for the same trouble.
 const (
-	RefreshStopKeyRejected = "tmdb_key_rejected"
-	RefreshStopRateLimited = "tmdb_rate_limited"
-	RefreshStopUnavailable = "tmdb_unavailable"
-	RefreshStopInternal    = "internal"
+	RefreshStopKeyRejected            = "tmdb_key_rejected"
+	RefreshStopRateLimited            = "tmdb_rate_limited"
+	RefreshStopUnavailable            = "tmdb_unavailable"
+	RefreshStopOpenLibraryRateLimited = "openlibrary_rate_limited"
+	RefreshStopOpenLibraryUnavailable = "openlibrary_unavailable"
+	RefreshStopInternal               = "internal"
 )
+
+// refreshTypes are the title types each source of the refresh brings.
+var refreshTypes = map[string][]string{
+	sourceTMDB:        {store.TitleTypeMovie, store.TitleTypeSeries},
+	sourceOpenLibrary: {store.TitleTypeBook},
+}
+
+const (
+	sourceTMDB        = "tmdb"
+	sourceOpenLibrary = "openlibrary"
+)
+
+// sourceOf is where a title type's data comes from.
+func sourceOf(typ string) string {
+	if typ == store.TitleTypeBook {
+		return sourceOpenLibrary
+	}
+	return sourceTMDB
+}
 
 // RefreshStatus is what the administrator sees of the refresh.
 type RefreshStatus struct {
 	store.RefreshCounts
-	KeySet    bool          // without a TMDB key nothing is refreshed
+	KeySet    bool          // without a TMDB key no movie or series is refreshed (books are)
 	Running   bool          // a round is running
 	LastRound *RefreshRound // the last round that did something, nil before one
 }
@@ -188,16 +215,32 @@ func (s *Service) RefreshLoop(ctx context.Context, log *slog.Logger, interval, p
 
 // RefreshRound refreshes every title that is due, one at a time with pause
 // between them: first the ones opened while overdue, then the earliest due.
-// A problem of one title is recorded on it, which also sets its next try; any
-// other trouble (the key, the rate limit, TMDB, the database) stops the round,
-// and the next one goes on where it stopped. Without a TMDB key it does
-// nothing.
+// A problem of one title is recorded on it, which also sets its next try;
+// trouble of a source (TMDB's key, a rate limit, a source down) stops that
+// source's titles for the round, and the next round goes on where it
+// stopped; the database in trouble stops the round. Without a TMDB key only
+// books are refreshed; without Open Library, only movies and series.
 func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *slog.Logger) {
-	if ok, err := s.HasKey(ctx); err != nil || !ok {
-		if err != nil && ctx.Err() == nil {
+	sources := map[string]bool{sourceOpenLibrary: s.OpenLibrary != nil}
+	ok, err := s.HasKey(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
 			log.Error("catalog refresh", "err", err)
 		}
 		return
+	}
+	sources[sourceTMDB] = ok
+	if !sources[sourceTMDB] && !sources[sourceOpenLibrary] {
+		return
+	}
+	types := func() []string {
+		var out []string
+		for _, src := range []string{sourceTMDB, sourceOpenLibrary} {
+			if sources[src] {
+				out = append(out, refreshTypes[src]...)
+			}
+		}
+		return out
 	}
 	s.refreshMu.Lock()
 	if s.refresh.running {
@@ -241,7 +284,11 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 			case <-time.After(pause):
 			}
 		}
-		ref, ok, err := s.nextToRefresh(ctx)
+		allowed := types()
+		if len(allowed) == 0 {
+			return
+		}
+		ref, ok, err := s.nextToRefresh(ctx, allowed)
 		if err != nil {
 			if ctx.Err() == nil {
 				stop(ref, err)
@@ -261,9 +308,14 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 			// Recorded on the title by refreshTitle.
 			count(func() { round.Failed++ })
 			log.Warn("catalog refresh: title skipped", "titleId", ref.ID, "err", err)
+		case sourceTrouble(err):
+			// Trouble of the whole source: the title didn't fail on its own,
+			// so it is not counted, and it keeps its place (first in line, if
+			// it was); the other source's titles go on.
+			stop(ref, err)
+			sources[sourceOf(ref.Type)] = false
+			continue
 		default:
-			// TMDB-wide trouble: the title didn't fail on its own, so it is
-			// not counted, and it keeps its place (first in line, if it was).
 			stop(ref, err)
 			return
 		}
@@ -276,35 +328,41 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 func (s *Service) doneFirst(id int64) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
-	if len(s.refresh.first) > 0 && s.refresh.first[0] == id {
-		s.refresh.first = s.refresh.first[1:]
+	if i := slices.Index(s.refresh.first, id); i >= 0 {
+		s.refresh.first = slices.Delete(slices.Clone(s.refresh.first), i, i+1)
 	}
 }
 
-// nextToRefresh is the next title of the round: one opened while overdue if
-// it still is, else the one due earliest. A title moved first stays at the
-// head of that list until the round is done with it (doneFirst), so a round
-// stopped by TMDB trouble starts the next one with it.
-func (s *Service) nextToRefresh(ctx context.Context) (store.TitleRef, bool, error) {
+// nextToRefresh is the next title of the round: the first one opened while
+// overdue that still is and whose source is not stopped for the round, else
+// the one due earliest. A title moved first stays in that list until the
+// round is done with it (doneFirst), so a round stopped by a source's trouble
+// starts the next one with it; titles of a stopped source are passed over,
+// not dropped.
+func (s *Service) nextToRefresh(ctx context.Context, types []string) (store.TitleRef, bool, error) {
 	now := s.Now()
-	for {
-		s.refreshMu.Lock()
-		if len(s.refresh.first) == 0 {
-			s.refreshMu.Unlock()
-			break
-		}
-		id := s.refresh.first[0]
-		s.refreshMu.Unlock()
+	s.refreshMu.Lock()
+	first := slices.Clone(s.refresh.first)
+	s.refreshMu.Unlock()
+	for _, id := range first {
 		t, err := s.Store.TitleByID(ctx, id)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return store.TitleRef{}, false, err
 		}
-		if err == nil && !t.RefreshDueAt.After(now) {
-			return store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, Type: t.Type}, true, nil
+		if err != nil || t.RefreshDueAt.After(now) {
+			s.doneFirst(id) // gone from the catalog, or refreshed meanwhile
+			continue
 		}
-		s.doneFirst(id) // gone from the catalog, or refreshed meanwhile
+		if slices.Contains(types, t.Type) {
+			return refOf(t), true, nil
+		}
+		// Its source is stopped for this round: it stays in line for the next.
 	}
-	return s.Store.NextDueTitle(ctx, now)
+	return s.Store.NextDueTitle(ctx, now, types)
+}
+
+func refOf(t store.Title) store.TitleRef {
+	return store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, OpenLibraryID: t.OpenLibraryID, Type: t.Type}
 }
 
 // refreshTitle fetches a title again in every language and saves it, through
@@ -314,12 +372,15 @@ func (s *Service) nextToRefresh(ctx context.Context) (store.TitleRef, bool, erro
 // An incompleteError (the title was saved, a part of it wasn't fetched) is
 // returned as it is: the title stays due, and the round stops on it.
 func (s *Service) refreshTitle(ctx context.Context, ref store.TitleRef) error {
-	key, importIt := strconv.Itoa(ref.TMDBID), s.importMovie
-	if ref.Type == store.TitleTypeSeries {
+	key, importIt, id := strconv.Itoa(ref.TMDBID), s.importMovie, ref.TMDBID
+	switch ref.Type {
+	case store.TitleTypeSeries:
 		key, importIt = "tv/"+key, s.importSeries
+	case store.TitleTypeBook:
+		key, importIt, id = "ol/"+strconv.Itoa(ref.OpenLibraryID), s.refreshBook, ref.OpenLibraryID
 	}
 	_, err, _ := s.imports.Do(key, func() (any, error) {
-		t, err := importIt(ctx, ref.TMDBID)
+		t, err := importIt(ctx, id)
 		if titleOnly(err) {
 			if rerr := s.recordRefreshFailure(ctx, ref.ID, err); rerr != nil {
 				return t, rerr
@@ -365,7 +426,7 @@ func titleOnly(err error) bool {
 // any other error.
 func refreshErrorCode(err error) string {
 	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, tmdb.ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, tmdb.ErrNotFound), errors.Is(err, openlibrary.ErrNotFound):
 		return store.RefreshNotFound
 	case errors.Is(err, errWrongAnswer):
 		return store.RefreshWrongAnswer
@@ -382,9 +443,17 @@ func stopCode(err error) string {
 		return RefreshStopRateLimited
 	case errors.Is(err, tmdb.ErrUnavailable):
 		return RefreshStopUnavailable
+	case errors.Is(err, openlibrary.ErrRateLimited):
+		return RefreshStopOpenLibraryRateLimited
+	case errors.Is(err, openlibrary.ErrUnavailable):
+		return RefreshStopOpenLibraryUnavailable
 	}
 	return RefreshStopInternal
 }
+
+// sourceTrouble reports whether err is trouble of a whole source (its key,
+// its rate limit, it being down), which stops that source's titles only.
+func sourceTrouble(err error) bool { return stopCode(err) != RefreshStopInternal }
 
 // recordRefreshFailure keeps a title's problem and sets its next try at its
 // usual interval, by the data it has.
@@ -402,14 +471,18 @@ func (s *Service) recordRefreshFailure(ctx context.Context, titleID int64, cause
 		info = &in
 	}
 	now := s.Now()
-	return s.Store.RecordRefreshFailure(ctx, t.ID, refreshErrorCode(cause), now,
-		now.Add(RefreshInterval(t.Type, t.ReleaseDate, info, now)))
+	interval := RefreshInterval(t.Type, t.ReleaseDate, info, now)
+	if t.Type == store.TitleTypeBook {
+		interval = BookRefreshInterval(t.Year, now)
+	}
+	return s.Store.RecordRefreshFailure(ctx, t.ID, refreshErrorCode(cause), now, now.Add(interval))
 }
 
 // RefreshNow refreshes one title at once, for the administrator: it waits for
-// TMDB and answers with the title as the catalog now lists it. A problem of
-// that title is recorded on it like in a round (the answer carries it); other
-// trouble is returned (ErrNoKey, tmdb.ErrRateLimited, …). ErrNotFound: the
+// its source (TMDB, or Open Library for a book) and answers with the title as
+// the catalog now lists it. A problem of that title is recorded on it like in
+// a round (the answer carries it); other trouble is returned (ErrNoKey,
+// tmdb.ErrRateLimited, openlibrary.ErrUnavailable, …). ErrNotFound: the
 // catalog has no such title.
 func (s *Service) RefreshNow(ctx context.Context, publicID string) (CatalogTitle, error) {
 	t, err := s.Store.TitleByPublicID(ctx, publicID)
@@ -419,15 +492,16 @@ func (s *Service) RefreshNow(ctx context.Context, publicID string) (CatalogTitle
 	if err != nil {
 		return CatalogTitle{}, err
 	}
-	if t.Type == store.TitleTypeBook {
-		return CatalogTitle{}, ErrBadType // books are refreshed from Open Library, not yet one by one
-	}
-	if _, err := s.key(ctx); err != nil {
-		return CatalogTitle{}, err
+	if t.Type != store.TitleTypeBook {
+		if _, err := s.key(ctx); err != nil {
+			return CatalogTitle{}, err
+		}
+	} else if s.OpenLibrary == nil {
+		return CatalogTitle{}, openlibrary.ErrUnavailable
 	}
 	// Detached: the refresh and its record must not stop when the
 	// administrator's request goes away.
-	err = s.refreshTitle(context.WithoutCancel(ctx), store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, Type: t.Type})
+	err = s.refreshTitle(context.WithoutCancel(ctx), refOf(t))
 	if err != nil && !titleOnly(err) {
 		return CatalogTitle{}, err
 	}

@@ -32,9 +32,19 @@ func TestRefreshQueueFailuresAndCounts(t *testing.T) {
 	save(5, TitleTypeMovie, now.Add(30*24*time.Hour))
 
 	// The earliest due comes first, with its type.
-	ref, ok, err := s.NextDueTitle(ctx, now)
+	ref, ok, err := s.NextDueTitle(ctx, now, TitleTypes)
 	if err != nil || !ok || ref != (TitleRef{ID: early.ID, TMDBID: 2, Type: TitleTypeSeries}) {
 		t.Fatalf("next: %+v %v %v", ref, ok, err)
+	}
+	// Only the types asked for.
+	if ref, ok, err := s.NextDueTitle(ctx, now, []string{TitleTypeMovie}); err != nil || !ok || ref.ID != late.ID {
+		t.Fatalf("movies only: %+v %v %v", ref, ok, err)
+	}
+	if _, ok, err := s.NextDueTitle(ctx, now, []string{TitleTypeBook}); ok || err != nil {
+		t.Fatalf("books only: %v %v", ok, err)
+	}
+	if _, ok, err := s.NextDueTitle(ctx, now, nil); ok || err != nil {
+		t.Fatalf("no types: %v %v", ok, err)
 	}
 	c, err := s.RefreshCountsAt(ctx, now)
 	if err != nil || c != (RefreshCounts{DueNow: 2, DueIn24Hours: 3, DueIn7Days: 4}) {
@@ -50,7 +60,7 @@ func TestRefreshQueueFailuresAndCounts(t *testing.T) {
 		!got.RefreshDueAt.Equal(now.Add(7*24*time.Hour)) || got.OriginalTitle != "T" {
 		t.Fatalf("failed: %+v %v", got, err)
 	}
-	if ref, _, _ := s.NextDueTitle(ctx, now); ref.ID != late.ID {
+	if ref, _, _ := s.NextDueTitle(ctx, now, TitleTypes); ref.ID != late.ID {
 		t.Fatalf("next after the failure: %+v", ref)
 	}
 	if c, _ := s.RefreshCountsAt(ctx, now); c != (RefreshCounts{DueNow: 1, DueIn24Hours: 2, DueIn7Days: 4, Failed: 1}) {
@@ -67,7 +77,7 @@ func TestRefreshQueueFailuresAndCounts(t *testing.T) {
 	}
 	// Nothing is due once every title is in the future.
 	save(1, TitleTypeMovie, now.Add(time.Minute))
-	if _, ok, err := s.NextDueTitle(ctx, now); ok || err != nil {
+	if _, ok, err := s.NextDueTitle(ctx, now, TitleTypes); ok || err != nil {
 		t.Fatalf("nothing is due: %v %v", ok, err)
 	}
 }
@@ -93,7 +103,7 @@ func TestMigrationMakesEveryTitleDue(t *testing.T) {
 	old.Close()
 
 	s := openTemp(t, path)
-	ref, ok, err := s.NextDueTitle(ctx, time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC))
+	ref, ok, err := s.NextDueTitle(ctx, time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), TitleTypes)
 	if err != nil || !ok || ref.TMDBID != 2 {
 		t.Fatalf("the oldest first: %+v %v %v", ref, ok, err)
 	}

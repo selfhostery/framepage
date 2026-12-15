@@ -127,6 +127,9 @@ func (s *Service) bookOrImport(ctx context.Context, publicID string) (store.Titl
 	if err == nil && t.Type != store.TitleTypeBook {
 		return store.Title{}, ErrNotFound
 	}
+	if err == nil {
+		s.refreshSoon(t)
+	}
 	if !errors.Is(err, store.ErrNotFound) {
 		return t, err
 	}
@@ -157,6 +160,18 @@ func (s *Service) importBook(ctx context.Context, olID int) (store.Title, error)
 	if err != nil {
 		return store.Title{}, err
 	}
+	return s.Store.SaveBook(ctx, t, s.Now())
+}
+
+// refreshBook fetches a book in the catalog again and saves it. A work Open
+// Library merged into another one since is saved in its own row with the
+// other one's data: the book keeps its id and its users' entries.
+func (s *Service) refreshBook(ctx context.Context, olID int) (store.Title, error) {
+	t, err := s.fetchBook(ctx, olID)
+	if err != nil {
+		return store.Title{}, err
+	}
+	t.OpenLibraryID = olID
 	return s.Store.SaveBook(ctx, t, s.Now())
 }
 
@@ -467,4 +482,19 @@ func NamesIn(names []map[string]string, lang string) []string {
 		}
 	}
 	return out
+}
+
+// BookAuthorNames are the authors' names of books in the catalog (by title
+// id) in lang, in Open Library's order: for lists that show books without
+// their pages, like search results.
+func (s *Service) BookAuthorNames(ctx context.Context, titleIDs []int64, lang string) (map[int64][]string, error) {
+	all, err := s.Store.BookAuthors(ctx, titleIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64][]string, len(all))
+	for id, names := range all {
+		out[id] = NamesIn(names, lang)
+	}
+	return out, nil
 }

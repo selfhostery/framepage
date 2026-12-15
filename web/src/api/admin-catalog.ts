@@ -124,7 +124,7 @@ export interface RefreshRound {
   finishedAt: string | null
   refreshed: number
   failed: number
-  stoppedBy: 'tmdb_key_rejected' | 'tmdb_rate_limited' | 'tmdb_unavailable' | 'internal' | null
+  stoppedBy: 'tmdb_key_rejected' | 'tmdb_rate_limited' | 'tmdb_unavailable' | 'openlibrary_rate_limited' | 'openlibrary_unavailable' | 'internal' | null
 }
 
 /** The catalog refresh at a glance: what is due, whether a round runs, what the last one did. */

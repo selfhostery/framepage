@@ -162,8 +162,9 @@ func (s *server) writeRefreshStatus(w http.ResponseWriter, r *http.Request, stat
 }
 
 // POST /api/admin/catalog/{id}/refresh → 200 the catalog row: refreshes one
-// title from TMDB at once (the request waits for it). A problem of that title
-// (TMDB no longer has it) is in the row's refreshError; TMDB-wide trouble is
+// title from its source (TMDB; Open Library for a book) at once (the request
+// waits for it). A problem of that title (its source no longer has it) is in
+// the row's refreshError; trouble of the whole source is
 // an error answer, and the title stays as it was.
 func (s *server) handleRefreshTitle(w http.ResponseWriter, r *http.Request) {
 	t, err := s.movies.RefreshNow(r.Context(), r.PathValue("id"))
@@ -171,15 +172,8 @@ func (s *server) handleRefreshTitle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "title_not_found", "no such movie, series or book in the catalog")
 		return
 	}
-	if errors.Is(err, catalog.ErrBadType) {
-		writeValidation(w, problems{"id": problemNotAllowed})
-		return
-	}
-	if s.writeTMDBError(w, err) {
-		return
-	}
 	if err != nil {
-		s.internalError(w, r, err)
+		s.writeSourceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toCatalogItemJSON(t, langOf(r)))

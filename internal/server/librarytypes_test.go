@@ -359,7 +359,7 @@ func TestMCPWithoutMovies(t *testing.T) {
 		t.Fatal("search_movies with movies off: want an error")
 	}
 	fresh := connectMCP(t, env, newMCPToken(t, anna, "read"))
-	if got := fresh.InitializeResult().Instructions; got != mcptools.MoviesOff {
+	if got := fresh.InitializeResult().Instructions; got != mcptools.ToolsOff {
 		t.Fatalf("instructions: %q", got)
 	}
 	setLibraryTypes(t, anna, "movie", "series")

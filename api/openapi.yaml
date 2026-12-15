@@ -1664,19 +1664,21 @@ paths:
       - name: id
         in: path
         required: true
-        description: The public id of a movie or a series in the catalog.
+        description: The public id of a movie, a series or a book in the catalog.
         schema: { type: string }
     post:
       tags: [movies]
       operationId: refreshTitle
-      summary: Refresh one title from TMDB now
+      summary: Refresh one title from its source now
       description: |
-        Administrators only. Fetches a movie or a series from TMDB again, like
+        Administrators only. Fetches a movie or a series from TMDB again, or a
+        book from Open Library, like
         the catalog refresh does when its time comes (docs/catalog-refresh.md),
         and answers with its catalog row: the new data, `refreshedAt`, the next
-        `nextRefreshAt`. The request waits for TMDB (a few seconds). A problem
-        of that one title (TMDB no longer has it) is not an error: the row
-        carries it in `refreshError`, and the title keeps its data. Sent with
+        `nextRefreshAt`. The request waits for the source (a few seconds). A problem
+        of that one title (its source no longer has it) is not an error: the row
+        carries it in `refreshError`, and the title keeps its data. A book
+        needs no TMDB key. Sent with
         `Content-Type: application/json` (no body needed).
       security:
         - session: []
@@ -1719,15 +1721,9 @@ paths:
               example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "415": { $ref: "#/components/responses/JSONRequired" }
-        "422":
-          description: "`id`: `not_allowed`, a book (a book is not refreshed one by one) (`validation_failed`)."
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ValidationError" }
-              example: { error: { code: validation_failed, message: some fields are invalid, fields: { id: not_allowed } } }
-        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "429": { $ref: "#/components/responses/SourceBusy" }
         "500": { $ref: "#/components/responses/Internal" }
-        "502": { $ref: "#/components/responses/TMDBTrouble" }
+        "502": { $ref: "#/components/responses/SourceTrouble" }
 
   /api/admin/refresh:
     get:
@@ -1735,10 +1731,10 @@ paths:
       operationId: getRefreshStatus
       summary: The catalog refresh at a glance
       description: |
-        Administrators only. How many movies and series are due for a refresh
+        Administrators only. How many movies, series and books are due for a refresh
         now, within 24 hours and within 7 days, how many failed their last
         one, whether a round is running and what the last round did
-        (docs/catalog-refresh.md). Nothing is asked of TMDB.
+        (docs/catalog-refresh.md). Nothing is asked of TMDB or Open Library.
       security:
         - session: []
         - deviceSession: []
@@ -1779,7 +1775,8 @@ paths:
         Administrators only. Starts a round of the catalog refresh at once
         instead of at its next ten-minute tick: every title that is due is
         refreshed, one at a time. It does not wait for the round; a round
-        already running goes on, and without a TMDB key nothing happens. The
+        already running goes on, and without a TMDB key only books are
+        refreshed (movies and series stay paused until a key is added). The
         answer is the status as the request found it (`running` may still be
         false: the round starts a moment later). Sent with
         `Content-Type: application/json` (no body needed).
@@ -5323,7 +5320,7 @@ components:
         code:
           type: string
           enum: [not_found, wrong_answer]
-          description: "`not_found`: TMDB no longer has it; `wrong_answer`: TMDB answered about another title."
+          description: "`not_found`: its source (TMDB, Open Library) no longer has it; `wrong_answer`: TMDB answered about another title."
         at: { type: string, format: date-time, description: When the refresh failed. }
 
     RefreshStatus:
@@ -5332,10 +5329,10 @@ components:
       additionalProperties: false
       description: |
         The catalog refresh as the administrator sees it
-        (docs/catalog-refresh.md). The counts are over movies and series
-        together; each "due" count includes the earlier ones.
+        (docs/catalog-refresh.md). The counts are over movies, series and
+        books together; each "due" count includes the earlier ones.
       properties:
-        keySet: { type: boolean, description: "False: the server has no TMDB key, and nothing is refreshed until one is added." }
+        keySet: { type: boolean, description: "False: the server has no TMDB key, and no movie or series is refreshed until one is added (books are: they need none)." }
         running: { type: boolean, description: A round is running now. }
         dueNow: { type: integer, minimum: 0, description: Titles due for a refresh now. }
         dueIn24Hours: { type: integer, minimum: 0, description: Titles due within the next 24 hours. }
@@ -5355,15 +5352,19 @@ components:
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, "null"], format: date-time, description: Null while the round runs. }
         refreshed: { type: integer, minimum: 0 }
-        failed: { type: integer, minimum: 0, description: "Titles that failed on their own (not the one a stop happened at: TMDB-wide trouble is `stoppedBy`)." }
+        failed: { type: integer, minimum: 0, description: "Titles that failed on their own (not the one a stop happened at: trouble of a whole source is `stoppedBy`)." }
         stoppedBy:
           type: [string, "null"]
-          enum: [tmdb_key_rejected, tmdb_rate_limited, tmdb_unavailable, internal, null]
+          enum: [tmdb_key_rejected, tmdb_rate_limited, tmdb_unavailable, openlibrary_rate_limited, openlibrary_unavailable, internal, null]
           description: |
             Why the round stopped before the queue was empty: TMDB refused the
-            key, asked to slow down or didn't answer, or the server failed
-            (`internal`, see its log). The next round, ten minutes later or
-            when asked, goes on where it stopped. Null when it went through.
+            key, asked to slow down or didn't answer, Open Library asked to
+            slow down or didn't answer, or the server failed (`internal`, see
+            its log). Trouble of one source stops only its titles (movies and
+            series for TMDB, books for Open Library): the round goes on with
+            the other's, and this is the last trouble it met. The next round,
+            ten minutes later or when asked, goes on where it stopped. Null
+            when it went through.
 
     AdminPerson:
       type: object
