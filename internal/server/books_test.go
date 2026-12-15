@@ -407,9 +407,6 @@ func TestAdminCatalogOfBooks(t *testing.T) {
 	if b := openBook(t, admin, openlibraryfake.ShiningID); b.CategoriesManual || !slices.Equal(b.Categories, []string{"fiction"}) {
 		t.Fatalf("reset: %+v", b)
 	}
-	if e := expectValidation(t, admin.do(t, http.MethodPost, "/api/admin/catalog/"+id+"/refresh", nil)); e["id"] != "not_allowed" {
-		t.Fatalf("refresh of a book: %v", e)
-	}
 }
 
 func TestAuthorFromABookMergesIntoTheTMDBPersonOpenedLater(t *testing.T) {

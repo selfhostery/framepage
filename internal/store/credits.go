@@ -263,7 +263,8 @@ func (s *Store) creditsWhere(ctx context.Context, cond string, args ...any) ([]C
 
 // TitleRef is a title in the catalog by its two ids and its type.
 type TitleRef struct {
-	ID     int64
-	TMDBID int
-	Type   string
+	ID            int64
+	TMDBID        int // movies and series
+	OpenLibraryID int // books
+	Type          string
 }

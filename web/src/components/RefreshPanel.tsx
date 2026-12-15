@@ -56,7 +56,7 @@ export function RefreshPanel() {
         <h2 id="refresh-title" className="text-base font-bold">
           {t('refresh.title')}
         </h2>
-        <Button variant="ghost" size="sm" onClick={onRun} disabled={!s || s.running || !s.keySet || run.isPending}>
+        <Button variant="ghost" size="sm" onClick={onRun} disabled={!s || s.running || run.isPending}>
           {t('refresh.run')}
         </Button>
       </div>
@@ -81,21 +81,20 @@ export function RefreshPanel() {
             )}
           </p>
 
-          {!s.keySet ? (
+          {!s.keySet && (
             <p className="font-semibold text-accent-text">
               {t('refresh.noKey')} {serverLink}
             </p>
-          ) : (
-            round && (
-              <p className="text-muted">
-                {round.finishedAt
-                  ? t('refresh.lastRound', { from: time.format(new Date(round.startedAt)), to: time.format(new Date(round.finishedAt)), refreshed: round.refreshed, failed: round.failed })
-                  : t('refresh.lastRoundRunning', { from: time.format(new Date(round.startedAt)), refreshed: round.refreshed, failed: round.failed })}
-              </p>
-            )
+          )}
+          {round && (
+            <p className="text-muted">
+              {round.finishedAt
+                ? t('refresh.lastRound', { from: time.format(new Date(round.startedAt)), to: time.format(new Date(round.finishedAt)), refreshed: round.refreshed, failed: round.failed })
+                : t('refresh.lastRoundRunning', { from: time.format(new Date(round.startedAt)), refreshed: round.refreshed, failed: round.failed })}
+            </p>
           )}
 
-          {s.keySet && stopText && (
+          {stopText && (
             <p className="font-semibold text-accent-text">
               ⚠ {stopText} {round?.stoppedBy === 'tmdb_key_rejected' && serverLink}
             </p>

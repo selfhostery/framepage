@@ -1,6 +1,6 @@
 # Books
 
-> **Status: in progress.** Built: the server and the API (this file's first pull request). Next: the background refresh of books and MCP, then the web app. Android follows on the same API.
+> **Status: in progress.** Built: the server and the API, the background refresh of books and the MCP tools (this file's first two pull requests). Next: the web app. Android follows on the same API.
 
 A **book** is a title type beside movies and series. It is a **work** on [Open Library](https://openlibrary.org) — the book as written, not one of its editions: a user marks *The Shining*, not a 2012 paperback of it. Each pull request that builds a part updates this file and moves what it built into [database.md](database.md), [development.md](development.md) and `api/openapi.yaml`.
 
@@ -74,5 +74,5 @@ The fields are in [`api/openapi.yaml`](../api/openapi.yaml).
 ## Pull requests
 
 1. **Server and API** (this one): the Open Library client and its fake, the migration, import of books and authors, ties with TMDB's people, search, library, categories, people's pages, the administrator's catalog, covers. Books are left out of the catalog refresh for now.
-2. **Refresh and MCP**: books in the background refresh (a book first published this year or the last again in a week, any other in a month, at Open Library's pace); MCP tools for books on par with movies (`search_books`, `get_book`, `list_my_books`, `update_my_book`; `add_to_library` and `remove_from_library` take book ids; the book tools are offered only when the user's library holds books).
+2. **Refresh and MCP** (this one): books in the background refresh (a book first published this year or the last again in a week, any other in a month, at Open Library's pace); MCP tools for books on par with movies (`search_books`, `get_book`, `list_my_books`, `update_my_book`; `add_to_library` and `remove_from_library` take book ids; the book tools are offered only when the user's library holds books).
 3. **Web**: the Books tab in search, the book page, My books with filters and sorting, reading books in Continue watching on Home, books on a person's page, books in the administrator's catalog.
