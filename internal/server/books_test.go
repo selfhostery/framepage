@@ -296,7 +296,8 @@ func TestAuthorPage(t *testing.T) {
 		p.Books[0].PosterPath != "" || p.Books[2].PosterPath != "/olcover-9256043.jpg" {
 		t.Fatalf("books: %+v", p.Books)
 	}
-	if p.InLibrary.Total != 1 || p.InLibrary.Completed != 1 {
+	if p.InLibrary.Total != 1 || p.InLibrary.Completed != 1 || p.InLibrary.Books.Total != 1 || p.InLibrary.Books.Completed != 1 ||
+		p.InLibrary.MoviesAndSeries.Total != 0 {
 		t.Fatalf("in library: %+v", p.InLibrary)
 	}
 	// A person of TMDB has no books.

@@ -326,8 +326,9 @@ test('an author’s page: the books, the Open Library link, no TMDB link, no emp
   await expect(page.getByRole('link', { name: /^TMDB/ })).toHaveCount(0)
   await expect(page.getByText('No movies listed for this person.')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Actor' })).toHaveCount(0)
-  // The library counts the book (the server counts every type together).
-  await expect(page.getByText('1 title · 1 finished')).toBeVisible()
+  // The library counts books on a line of their own; no line for movies and series he has none of.
+  await expect(page.getByText('1 book · 1 read')).toBeVisible()
+  await expect(page.getByText(/movies? (and|or) series/)).toHaveCount(0)
   // A book of the list opens its page.
   await mineRow.click()
   await expect(page).toHaveURL(new RegExp(`/books/${shining.id}$`))
@@ -445,6 +446,24 @@ test('on a phone: Books in the bottom bar, search with the Books tab, the book p
   await expect(page.getByRole('heading', { level: 1, name: 'The Shining' })).toBeVisible()
   await expect(mine(page).getByRole('button', { name: /^Status Reading/ })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // The action bar, as a movie's: the status, and Rate in a bottom sheet.
+  const actions = page.getByRole('toolbar', { name: 'My book' })
+  await expect(actions.getByRole('button', { name: /^Status / })).toContainText('Reading')
+  await actions.getByRole('button', { name: 'Rate' }).click()
+  const sheet = page.getByRole('dialog', { name: 'My rating' })
+  await sheet.getByTitle('8 out of 10', { exact: true }).click()
+  await expect(sheet.getByRole('slider', { name: 'My rating' })).toHaveAttribute('aria-valuenow', '8')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(actions.getByRole('button', { name: 'Rate' })).toContainText('8')
+  await expect(mine(page).getByRole('slider', { name: 'My rating' })).toHaveAttribute('aria-valuenow', '8')
+  // A book not in my library has "Add to library" in the bar.
+  const sapiens = await find(page, 'sapiens')
+  await page.goto(`/books/${sapiens.id}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Sapiens' })).toBeVisible()
+  await page.getByRole('toolbar', { name: 'My book' }).getByRole('button', { name: 'Add to library', exact: true }).click()
+  await expect(page.getByRole('toolbar', { name: 'My book' }).getByRole('button', { name: /^Status / })).toContainText('Want to read')
+
   await search(page).fill('sapiens')
   await typeTabs(page).getByRole('button', { name: 'Books' }).click()
   await expect(page.getByRole('option', { name: /Sapiens/ })).toBeVisible()

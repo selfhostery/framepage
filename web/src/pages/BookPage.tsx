@@ -6,6 +6,7 @@ import { isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { personPath } from '../api/people'
 import { BookMine } from '../components/BookMine'
+import { MyBookBar } from '../components/MyBookBar'
 import { HeroCategories } from '../components/CategoryBits'
 import { HeroPoster } from '../components/HeroPoster'
 import { HeroShell, HeroTitle, MovieHeroFrame } from '../components/MovieHero'
@@ -39,6 +40,7 @@ export function BookPage() {
 /** The hero, then from 1024 px the rail with Mine beside the main column; narrower, one column with Mine last. */
 function BookLayout({ book: b }: { book: Book }) {
   const wide = useMediaQuery('(min-width: 1024px)')
+  const phone = useMediaQuery('(max-width: 599px)')
   // Books turned off (Settings → Library): the page as usual; Mine shows a kept entry to read only, or offers to add, turning books on.
   const typeOn = hasLibraryType(useAccount(), 'book')
   const mine = typeOn ? <BookMine book={b} /> : <TypeOffMine title={{ id: b.id, type: 'book', title: b.title, hasEntry: !!b.entry }} entry={b.entry} />
@@ -62,6 +64,8 @@ function BookLayout({ book: b }: { book: Book }) {
           {mine}
         </div>
       )}
+      {/* The footer's bottom padding keeps the page's end clear of the bar (AppShell). */}
+      {phone && <MyBookBar book={b} typeOn={typeOn} />}
     </div>
   )
 }

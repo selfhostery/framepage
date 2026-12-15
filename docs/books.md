@@ -59,7 +59,7 @@ An administrator edits them like a movie's, and a manual choice is kept.
 - `GET /api/search/openlibrary?q=` — Open Library's search.
 - `GET /api/search?type=book` — the catalog's books, each with its authors' names (`authors`).
 - `POST /api/library`, `PATCH`/`DELETE /api/library/{id}`, `GET /api/library?type=book` — the user's books (a book item has its authors' names). Books are a library type: off for a new account until turned on (`PATCH /api/me`).
-- `GET /api/people/{id}` — a person's page with `books` and `openLibraryUrl` (`tmdbId` is `null` for an author TMDB doesn't know); an author's Open Library id is a person id too.
+- `GET /api/people/{id}` — a person's page with `books`, `openLibraryUrl` and `inLibrary` by kind (`moviesAndSeries`, `books`) (`tmdbId` is `null` for an author TMDB doesn't know); an author's Open Library id is a person id too.
 - `GET /api/admin/people` — each person's `books` (catalog books they wrote) apart from `movies` (catalog movies and series).
 - `GET /api/admin/catalog?type=book`, `PUT`/`DELETE /api/admin/catalog/{id}/categories` — the administrator's catalog.
 - Covers and photos come from `GET /api/images/{size}/olcover-<id>.jpg` and `olphoto-<id>.jpg`: downloaded once from `FRAMEPAGE_OPENLIBRARY_COVERS_URL` (`-M` for `w92`/`w185`, `-L` for the bigger sizes; Open Library redirects to the Internet Archive, followed over HTTPS only), then served from disk.
@@ -78,7 +78,7 @@ The fields are in [`api/openapi.yaml`](../api/openapi.yaml).
 - **Search.** A **Books** tab (only while books are on) shows the catalog's books and, when the typing pauses, Open Library's works with their authors; *All* never asks Open Library. A result opens the book page, or is added with *+ Add* as *Want to read*.
 - **The book page** (`/books/:id`): the cover, title, authors (links to their pages), year, categories, subjects, the description and a link to Open Library, with the user's status, half-star rating (none while *Want to read*) and *Add to library* / *Remove* beside them. The first open waits for Open Library like a movie waits for TMDB.
 - **My books** (`/books`): covers with the authors' names, filters by status and category (fiction, non-fiction, light novel) with counts, and the usual sorts. Books being read are in **Continue watching** on Home.
-- **An author's page** has the author's *Books*, a link to Open Library and, only when TMDB knows them, the link to TMDB and the filmography; *In your library* counts every type together.
+- **An author's page** has the author's *Books*, a link to Open Library and, only when TMDB knows them, the link to TMDB and the filmography; *In your library* has a line for movies and series and one for books (`inLibrary.moviesAndSeries`, `inLibrary.books`). On a phone the book page has the action bar of a movie's (status, *Rate* in a bottom sheet, or *Add to library*).
 - **The administrator's catalog** has a **Books** section (`/catalog/books`: the list, the category filter, *Refresh from Open Library now* on each row); categories are edited on the book's page like a movie's; the People section tells how many catalog books a person wrote.
 
 ## Pull requests

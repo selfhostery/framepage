@@ -94,8 +94,13 @@ function Person({ p }: { p: PersonData }) {
             {p.inLibrary.total > 0 && (
               <>
                 <dt className="text-muted">{t('person.inLibrary')}</dt>
-                {/* The server counts movies, series and books together; an author's total is told without naming the types. */}
-                <dd>{t(p.books.length > 0 ? 'person.libraryAny' : 'person.library', { count: p.inLibrary.total, watched: p.inLibrary.completed })}</dd>
+                {/* Movies and series on one line, books on another: watched and read are not the same thing. */}
+                <dd className="flex flex-col">
+                  {p.inLibrary.moviesAndSeries.total > 0 && (
+                    <span>{t('person.library', { count: p.inLibrary.moviesAndSeries.total, watched: p.inLibrary.moviesAndSeries.completed })}</span>
+                  )}
+                  {p.inLibrary.books.total > 0 && <span>{t('person.libraryBooks', { count: p.inLibrary.books.total, read: p.inLibrary.books.completed })}</span>}
+                </dd>
               </>
             )}
           </dl>

@@ -3289,7 +3289,7 @@ paths:
                 imdbId: nm0000001
                 openLibraryUrl: null
                 books: []
-                inLibrary: { total: 2, completed: 1 }
+                inLibrary: { total: 2, completed: 1, moviesAndSeries: { total: 2, completed: 1 }, books: { total: 0, completed: 0 } }
                 filmography:
                   - job: Director
                     department: Directing
@@ -4929,12 +4929,28 @@ components:
           description: "An author's books (`type` `book`), newest first by first publication, books without a year last; `[]` for anyone else."
         inLibrary:
           type: object
-          required: [total, completed]
+          required: [total, completed, moviesAndSeries, books]
           additionalProperties: false
-          description: The person's movies, series and books that are in the user's library.
+          description: The person's movies, series and books that are in the user's library, in all and by kind.
           properties:
             total: { type: integer }
             completed: { type: integer, description: How many of `total` have the status `completed`. }
+            moviesAndSeries:
+              type: object
+              required: [total, completed]
+              additionalProperties: false
+              description: Of them, the movies and series.
+              properties:
+                total: { type: integer }
+                completed: { type: integer }
+            books:
+              type: object
+              required: [total, completed]
+              additionalProperties: false
+              description: Of them, the books (`completed` is read).
+              properties:
+                total: { type: integer }
+                completed: { type: integer }
         filmography:
           type: array
           items: { $ref: "#/components/schemas/FilmographyGroup" }
