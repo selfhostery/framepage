@@ -427,12 +427,14 @@ test.describe('the administrator’s catalog', () => {
     await expect(rows.first()).toContainText('Updated ')
     await expect(rows.first()).not.toContainText('⚠')
 
-    // The administrator edits the categories on the manga's page, like a movie's.
-    await rows.first().getByRole('link', { name: 'Iron Lotus' }).click()
+    // The administrator edits the categories on the manga's page, like a movie's. Northern Ink: no other test lists it,
+    // so a list open in another test never holds the change.
+    const northern = await find(page, 'northern ink')
+    await page.goto(`/manga/${northern.id}`)
     await page.getByRole('button', { name: 'Edit categories' }).click()
     const dialog = page.getByRole('dialog', { name: 'Categories' })
     await expect(dialog.getByRole('checkbox')).toHaveCount(5)
-    await expect(dialog.getByRole('checkbox', { name: /^Manhwa/ })).toBeChecked()
+    await expect(dialog.getByRole('checkbox', { name: /^OEL manga/ })).toBeChecked()
     await dialog.getByRole('checkbox', { name: /^Manhua/ }).check()
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Categories set by hand')).toBeVisible()

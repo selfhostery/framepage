@@ -1158,7 +1158,7 @@ export const en = {
   'catalog.emptyManga': 'No manga yet. A manga appears here as soon as someone opens or adds one.',
   'catalog.how1Manga': 'Everyone on this server shares one catalog of manga. A manga gets here the first time someone opens it — from search or its page — or adds it to their library: its data comes from AniList, which needs no key.',
   'catalog.how2Manga': 'After that it always opens from the catalog, without asking AniList, and the catalog refresh fetches it again now and then. Search shows the catalog’s manga at once and, on its Manga tab, adds AniList’s a moment later. Manga are never removed from the catalog, and nobody — the administrator included — can see who has a manga in their library.',
-  'catalog.howMakers': 'Makers come with the manga. A maker’s own page — dates, biography and all their manga — is fetched from AniList the first time someone opens it; a person from AniList is never merged with one from TMDB or Open Library.',
+  'catalog.howMakers': 'Makers come with the manga. A maker’s own page — dates, biography and their manga on AniList — is fetched from AniList the first time someone opens it; a person from AniList is never merged with one from TMDB or Open Library.',
   'catalog.refreshNowManga': 'Refresh from AniList now',
   'catalog.refreshError.not_found_manga': 'Not found on AniList',
   'catalog.refreshError.wrong_answer_manga': 'AniList answered about another manga',

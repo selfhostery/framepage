@@ -397,6 +397,7 @@ export function useAddToLibrary(lang: Language) {
       void qc.invalidateQueries({ queryKey: ['series'] })
       void qc.invalidateQueries({ queryKey: ['book'] })
       void qc.invalidateQueries({ queryKey: ['manga'] })
+      void qc.invalidateQueries({ queryKey: ['person'] })
     },
   })
 }
