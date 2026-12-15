@@ -57,6 +57,8 @@ export const en = {
   'search.label': 'Search movies, series, books and people',
   'search.placeholderBooks': 'Find a book or an author…',
   'search.placeholder': 'Find a movie, series, book or person…',
+  'search.labelWithManga': 'Search movies, series, books, manga and people',
+  'search.placeholderWithManga': 'Find a movie, series, book, manga or person…',
   'home.welcomeTextWithBooks': 'Keep what you want to watch or read and what you have already seen or read in one place. To start:',
   'home.stepFindTitleWithBooks': 'Find a movie, a series or a book',
   'search.results': 'Search results',

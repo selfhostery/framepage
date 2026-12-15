@@ -61,7 +61,8 @@ export function SearchBox({ account }: { account: Account }) {
   // library's only type.
   const onBooks = tab === 'book' || (withBooks && (onlyType(account) === 'book' || location.pathname === '/books' || location.pathname.startsWith('/books/')))
   const onManga = tab === 'manga' || (withManga && (onlyType(account) === 'manga' || location.pathname === '/manga' || location.pathname.startsWith('/manga/')))
-  const placeholderKey = onBooks ? 'search.placeholderBooks' : onManga ? 'search.placeholderManga' : 'search.placeholder'
+  // With manga in the library, the general hint and the field's name name them too.
+  const placeholderKey = onBooks ? 'search.placeholderBooks' : onManga ? 'search.placeholderManga' : withManga ? 'search.placeholderWithManga' : 'search.placeholder'
 
   const mainPending = mainQ !== trimmed || (main.isFetching && !main.data)
   const booksPending = wantsBooks && !!trimmed && (lateQ !== trimmed || (books.isFetching && !books.data))
@@ -183,7 +184,7 @@ export function SearchBox({ account }: { account: Account }) {
         aria-expanded={open && trimmed.length > 0}
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
-        aria-label={t('search.label')}
+        aria-label={t(withManga ? 'search.labelWithManga' : 'search.label')}
         placeholder={t(phone ? 'search.placeholderShort' : placeholderKey)}
         autoComplete="off"
         value={q}

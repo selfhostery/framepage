@@ -57,7 +57,7 @@ async function remove(page: Page, id: string) {
 }
 
 const mine = (page: Page) => page.getByRole('region', { name: 'Mine' })
-const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })
+const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies, series, books, manga and people', exact: true })
 const typeTabs = (page: Page) => page.getByRole('group', { name: 'What to search' })
 const statusFilter = (page: Page) => page.getByRole('group', { name: 'Filter by status' })
 const categoryFilter = (page: Page) => page.getByRole('group', { name: /^(Filter by category|Фильтр по категории)$/ })
@@ -88,21 +88,22 @@ test('Manga is turned on in Settings → Library, stays on after saving and relo
   await expect(page).toHaveURL(/\/manga$/)
   await expect(page.getByRole('heading', { level: 1, name: 'My manga' })).toBeVisible()
   await expect(sidebar(page).getByRole('link', { name: 'Manga', exact: true })).toHaveAttribute('aria-current', 'page')
-  // The search names manga: in My manga manga alone, elsewhere every type.
-  const field = page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })
+  // The search names manga: in My manga manga alone, elsewhere every type; its name lists manga everywhere.
+  const field = page.getByRole('combobox', { name: 'Search movies, series, books, manga and people', exact: true })
   await expect(field).toHaveAttribute('placeholder', 'Find a manga or a mangaka…')
   await page.goto('/')
-  await expect(field).toHaveAttribute('placeholder', 'Find a movie, series, book or person…')
+  await expect(field).toHaveAttribute('placeholder', 'Find a movie, series, book, manga or person…')
   // An empty library's Welcome names manga and their statuses too.
   const welcome = page.getByRole('region', { name: 'Welcome to Framepage' })
   await expect(welcome).toContainText('Find a movie, a series or a manga')
   await expect(welcome).toContainText('for a manga, Want to read, Reading or Read')
 
-  // Turned off again, the menu item goes.
+  // Turned off again, the menu item goes, and the search no longer names manga.
   await page.goto('/settings/library')
   await page.getByRole('checkbox', { name: 'Manga', exact: true }).uncheck()
   await expect(library.getByRole('status')).toHaveText('✓ Saved')
   await expect(sidebar(page).getByRole('link', { name: 'Manga' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })).toHaveAttribute('placeholder', 'Find a movie, series, book or person…')
 })
 
 test('with manga turned off /manga says so and turns them on', async ({ page }) => {
@@ -477,6 +478,12 @@ test.describe('in Russian', () => {
     await add(page, iron.id, 'watching')
     await page.goto('/manga')
     await expect(page.getByRole('heading', { level: 1, name: 'Моя манга' })).toBeVisible()
+    // The search names manga: its name everywhere, the hint alone in My manga and every type elsewhere.
+    const field = page.getByRole('combobox', { name: 'Поиск фильмов, сериалов, книг, манги и людей', exact: true })
+    await expect(field).toHaveAttribute('placeholder', 'Найти мангу или мангаку…')
+    await page.goto('/')
+    await expect(field).toHaveAttribute('placeholder', 'Найти фильм, сериал, книгу, мангу или человека…')
+    await page.goto('/manga')
     await expect(page.getByRole('group', { name: 'Фильтр по статусу' }).getByRole('button')).toHaveText(['Все1', 'Хочу прочитать0', 'Читаю1', 'Отложено0', 'Прочитано0', 'Брошено0'])
     await expect(categoryFilter(page).getByRole('button')).toHaveText(['Все1', 'Манга0', 'Манхва1', 'Маньхуа0', 'Манфра0', 'OEL-манга0'])
     await page.goto(`/manga/${iron.id}`)

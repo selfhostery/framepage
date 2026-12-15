@@ -263,6 +263,8 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'search.label': 'Поиск фильмов, сериалов, книг и людей',
   'search.placeholderBooks': 'Найти книгу или автора…',
   'search.placeholder': 'Найти фильм, сериал, книгу или человека…',
+  'search.labelWithManga': 'Поиск фильмов, сериалов, книг, манги и людей',
+  'search.placeholderWithManga': 'Найти фильм, сериал, книгу, мангу или человека…',
   'home.welcomeTextWithBooks': 'Что хотите посмотреть или прочитать и что уже посмотрели или прочитали — в одном месте. С чего начать:',
   'home.stepFindTitleWithBooks': 'Найдите фильм, сериал или книгу',
   'search.results': 'Результаты поиска',
