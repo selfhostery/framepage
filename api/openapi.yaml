@@ -396,8 +396,7 @@ paths:
             (over 64 characters). `locale` and `theme`: `invalid` (not one of the
             listed values). `adminView`: `invalid` (`null`) or `not_allowed`
             (sent by an account that is not an administrator). `libraryTypes`: `required` (an empty list: the last
-            type can't be turned off), `not_allowed` (a type that comes later:
-            `manga`) or `invalid` (an unknown type, or `null`; a value
+            type can't be turned off) or `invalid` (an unknown type, or `null`; a value
             that is not a list at all is `400` `bad_request`).
             `body`: `required` (no field was sent).
           content:

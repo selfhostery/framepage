@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import io.github.selfhostery.framepage.ui.movie.MovieViewModel
 import io.github.selfhostery.framepage.ui.search.SearchViewModel
 import io.github.selfhostery.framepage.ui.search.mergeBooks
+import io.github.selfhostery.framepage.ui.search.withoutManga
 import io.github.selfhostery.framepage.ui.signin.SignInProblem
 import io.github.selfhostery.framepage.ui.signin.SignInViewModel
 import kotlinx.coroutines.runBlocking
@@ -174,6 +175,23 @@ class ViewModelTest {
         vm.setQuery("")
         assertNull(vm.state.value.main)
         assertNull(vm.state.value.books)
+    }
+
+    @Test
+    fun mangaIsLeftOutOfTheSearch() {
+        val manga = io.github.selfhostery.framepage.data.api.SearchItem("g1", "manga", "Manga")
+        val movie = io.github.selfhostery.framepage.data.api.SearchItem("m1", "movie", "Movie")
+        val main = io.github.selfhostery.framepage.data.api.SearchSections(
+            top = manga,
+            sections = listOf(
+                io.github.selfhostery.framepage.data.api.SearchSection("movie", listOf(movie)),
+                io.github.selfhostery.framepage.data.api.SearchSection("manga", listOf(manga)),
+            ),
+        )
+        val shown = withoutManga(main)
+        assertNull(shown.top)
+        assertEquals(listOf("movie"), shown.sections.map { it.type })
+        assertEquals(main.copy(top = movie, sections = main.sections.take(1)), withoutManga(main.copy(top = movie)))
     }
 
     @Test

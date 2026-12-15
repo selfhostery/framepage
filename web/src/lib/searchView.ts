@@ -15,9 +15,12 @@ export interface SearchView {
  * there goes last. On All a section keeps SECTION_LIMIT results; nothing is shown twice (by id).
  */
 export function mergeSearchView(main: SearchAnswer, books: BookSearchAnswer | undefined, tab: SearchType): SearchView {
-  const sections = main.sections.map((s) => ({ ...s, items: [...s.items] }))
+  // The app has no manga pages yet: a manga is neither the top result nor in a section.
+  const isManga = (x: { type: string }) => x.type === 'manga'
+  const top = main.top && !isManga(main.top) ? main.top : null
+  const sections = main.sections.filter((s) => !isManga(s)).map((s) => ({ ...s, items: [...s.items] }))
   if (books) {
-    const shown = new Set<string>([main.top?.id ?? '', ...sections.flatMap((s) => s.items.map((h) => h.id))])
+    const shown = new Set<string>([top?.id ?? '', ...sections.flatMap((s) => s.items.map((h) => h.id))])
     const add = (type: 'book' | 'person', more: SearchHit[]) => {
       if (tab !== 'all' && tab !== type) return
       const fresh = more.filter((h) => !shown.has(h.id))
@@ -37,7 +40,7 @@ export function mergeSearchView(main: SearchAnswer, books: BookSearchAnswer | un
     add('book', books.books)
     add('person', books.authors)
   }
-  return { top: main.top, sections: sections.filter((s) => s.items.length > 0) }
+  return { top, sections: sections.filter((s) => s.items.length > 0) }
 }
 
 /** A row the keyboard walks: a result, or a section's "All movies →" (only when the section has more than it shows). */

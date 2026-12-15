@@ -498,3 +498,20 @@ test('on a phone: Books in the bottom bar, search with the Books tab, the book p
   await typeTabs(page).getByRole('button', { name: 'Books' }).click()
   await expect(page.getByRole('option', { name: /Sapiens/ })).toBeVisible()
 })
+
+test('a manga in the catalog is left out of the search until the app has manga pages', async ({ page }) => {
+  await signIn(page, 'bookSearch')
+  // Import a manga: the main search then finds it in the catalog.
+  const res = await page.request.get('/api/search/manga?q=nagare&lang=en')
+  expect(res.status(), await res.text()).toBe(200)
+  const manga = ((await res.json()) as { manga: Found[] }).manga[0]!
+  expect((await page.request.get(`/api/manga/${manga.id}?lang=en`)).status()).toBe(200)
+  const sections = await page.request.get('/api/search/sections?q=nagare&lang=en')
+  expect(JSON.stringify(await sections.json())).toContain(manga.id)
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await search(page).pressSequentially('nagare', { delay: 40 })
+  await expect(page.getByText('Nothing found.')).toBeVisible()
+  await expect(page.getByRole('option', { name: /Vagabond Tide/ })).toHaveCount(0)
+})

@@ -104,7 +104,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 ### `add_to_library`
 
-- **Input:** `id` (a movie's or a book's), `status` (`planning` (default), `watching`, `completed`, `dropped`; a book also `paused`). A status the title's type doesn't have is refused before anything is imported.
+- **Input:** `id` (a movie's, a book's or a manga's), `status` (`planning` (default), `watching`, `completed`, `dropped`; a book or a manga also `paused`). A status the title's type doesn't have is refused before anything is imported.
 - **Output:** the entry (`status`, `rating`, `added_at`) and `added` (`false` if the title was already in the library — it is left as it is, as in the web app).
 
 ### `update_my_movie`
