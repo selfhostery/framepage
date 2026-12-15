@@ -13,8 +13,7 @@ import io.github.selfhostery.framepage.ui.library.SeriesListViewModel
 import kotlinx.coroutines.launch
 import io.github.selfhostery.framepage.ui.movie.MovieViewModel
 import io.github.selfhostery.framepage.ui.search.SearchViewModel
-import io.github.selfhostery.framepage.ui.search.mergeBooks
-import io.github.selfhostery.framepage.ui.search.withoutManga
+import io.github.selfhostery.framepage.ui.search.mergeLate
 import io.github.selfhostery.framepage.ui.signin.SignInProblem
 import io.github.selfhostery.framepage.ui.signin.SignInViewModel
 import kotlinx.coroutines.runBlocking
@@ -178,7 +177,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun mangaIsLeftOutOfTheSearch() {
+    fun aMangaIsTheTopResultAndHasItsSection() {
         val manga = io.github.selfhostery.framepage.data.api.SearchItem("g1", "manga", "Manga")
         val movie = io.github.selfhostery.framepage.data.api.SearchItem("m1", "movie", "Movie")
         val main = io.github.selfhostery.framepage.data.api.SearchSections(
@@ -188,10 +187,35 @@ class ViewModelTest {
                 io.github.selfhostery.framepage.data.api.SearchSection("manga", listOf(manga)),
             ),
         )
-        val shown = withoutManga(main)
-        assertNull(shown.top)
-        assertEquals(listOf("movie"), shown.sections.map { it.type })
-        assertEquals(main.copy(top = movie, sections = main.sections.take(1)), withoutManga(main.copy(top = movie)))
+        // Nothing is left out any more: the answer is what the view shows.
+        assertEquals(main, mergeLate(main, null, null, "all"))
+    }
+
+    @Test
+    fun mergingTheMangaNeverMovesWhatIsShownAndFillsPeopleToo() {
+        fun manga(id: String) = io.github.selfhostery.framepage.data.api.SearchItem(id, "manga", "Manga $id")
+        val maker = io.github.selfhostery.framepage.data.api.SearchItem("p1", "person", name = "Maker", knownFor = "Writing", onlyManga = true)
+        val main = io.github.selfhostery.framepage.data.api.SearchSections(
+            top = io.github.selfhostery.framepage.data.api.SearchItem("m1", "movie", "Movie"),
+            sections = listOf(io.github.selfhostery.framepage.data.api.SearchSection("manga", listOf(manga("g1")))),
+        )
+        val found = io.github.selfhostery.framepage.data.api.MangaSearch(
+            "ok", manga = listOf(manga("g2"), manga("g1"), manga("g3"), manga("g4"), manga("g5")), people = listOf(maker),
+        )
+        val merged = mergeLate(main, null, found, "all")
+        // The section keeps its first row, gets the new ones once, four at most, and then has more; the maker's section comes last.
+        assertEquals(listOf("g1", "g2", "g3", "g4"), merged.sections.first().items.map { it.id })
+        assertTrue(merged.sections.first().more)
+        assertEquals(listOf("manga", "person"), merged.sections.map { it.type })
+        // On the Manga tab every manga and no people; on People only the makers.
+        assertEquals(listOf("manga"), mergeLate(main.copy(top = null), null, found, "manga").sections.map { it.type })
+        assertEquals(5, mergeLate(main.copy(top = null), null, found, "manga").sections.single().items.size)
+        assertEquals(listOf("person"), mergeLate(main.copy(top = null, sections = emptyList()), null, found, "person").sections.map { it.type })
+        // Not on Movies.
+        assertEquals(main, mergeLate(main, null, found, "movie"))
+        // Both late searches at once: the books and the manga each fill their own section.
+        val books = io.github.selfhostery.framepage.data.api.BookSearch("ok", books = listOf(io.github.selfhostery.framepage.data.api.SearchItem("b1", "book", "Book")))
+        assertEquals(listOf("manga", "book", "person"), mergeLate(main, books, found, "all").sections.map { it.type })
     }
 
     @Test
@@ -202,14 +226,14 @@ class ViewModelTest {
             sections = listOf(io.github.selfhostery.framepage.data.api.SearchSection("book", listOf(book("b1")))),
         )
         val books = io.github.selfhostery.framepage.data.api.BookSearch("ok", books = listOf(book("b2"), book("b1"), book("b3"), book("b4"), book("b5")))
-        val merged = mergeBooks(main, books, "all")
+        val merged = mergeLate(main, books, null, "all")
         // The section keeps its first row, gets the new ones once, four at most, and then has more.
         assertEquals(listOf("b1", "b2", "b3", "b4"), merged.sections.single().items.map { it.id })
         assertTrue(merged.sections.single().more)
         // On the Books tab every book, no limit.
-        assertEquals(5, mergeBooks(main.copy(top = null), books, "book").sections.single().items.size)
+        assertEquals(5, mergeLate(main.copy(top = null), books, null, "book").sections.single().items.size)
         // Not on Movies.
-        assertEquals(main, mergeBooks(main, books, "movie"))
+        assertEquals(main, mergeLate(main, books, null, "movie"))
     }
 
     @Test

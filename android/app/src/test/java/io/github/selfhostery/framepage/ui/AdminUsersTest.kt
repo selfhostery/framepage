@@ -58,8 +58,9 @@ class AdminUsersTest : AppTestBase() {
         waitForText("Catalog")
         waitForText("Manga")
         described("Catalog: Books").assertExists()
-        // Books are a real section now; only Manga is still "Soon".
-        assertEquals(1, compose.onAllNodesWithText("Soon").fetchSemanticsNodes().size)
+        // Books and Manga are real sections: nothing is "Soon" any more.
+        described("Catalog: Manga").assertExists()
+        assertFalse(exists("Soon"))
         // The counts of the catalog beside its items.
         waitFor("the counts", 5_000) { exists("7") && exists("2") && exists("1") }
         // The catalog's sections and Server settings are the app's screens (AdminCatalogTest, ServerSettingsTest).

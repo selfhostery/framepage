@@ -79,6 +79,7 @@ class LibraryTypesTest : AppTestBase() {
         waitForText("Movies")
         waitForText("Series")
         waitForText("Books")
+        waitForText("Manga")
         waitForText("People")
         compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dar")
         waitForText("Dark")

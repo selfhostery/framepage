@@ -19,16 +19,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** The sizes of the user's library sections, next to the sections in the menu; null until known. */
-data class LibraryCounts(val movies: Int? = null, val series: Int? = null, val books: Int? = null) {
+data class LibraryCounts(val movies: Int? = null, val series: Int? = null, val books: Int? = null, val manga: Int? = null) {
     fun of(section: LibrarySection): Int? = when (section) {
         LibrarySection.MOVIES -> movies
         LibrarySection.SERIES -> series
         LibrarySection.BOOKS -> books
+        LibrarySection.MANGA -> manga
     }
 }
 
 /** The sizes of the catalog beside the administrator's Catalog items; null until known. */
-data class CatalogCounts(val movies: Int? = null, val people: Int? = null, val series: Int? = null, val books: Int? = null)
+data class CatalogCounts(val movies: Int? = null, val people: Int? = null, val series: Int? = null, val books: Int? = null, val manga: Int? = null)
 
 /** The menu and the library section: which one is open, and the counts beside them; the account kept up to date. */
 class ShellViewModel(
@@ -63,13 +64,16 @@ class ShellViewModel(
             val movies = async { if (account.holds("movie")) apiCall(network) { server.libraryTotal("movie").total } else null }
             val series = async { if (account.holds("series")) apiCall(network) { server.libraryTotal("series").total } else null }
             val books = async { if (account.holds("book")) apiCall(network) { server.libraryTotal("book").total } else null }
+            val manga = async { if (account.holds("manga")) apiCall(network) { server.libraryTotal("manga").total } else null }
             val m = movies.await()
             val s = series.await()
             val b = books.await()
+            val g = manga.await()
             _counts.value = LibraryCounts(
                 movies = (m as? ApiResult.Ok)?.value ?: _counts.value.movies,
                 series = (s as? ApiResult.Ok)?.value ?: _counts.value.series,
                 books = (b as? ApiResult.Ok)?.value ?: _counts.value.books,
+                manga = (g as? ApiResult.Ok)?.value ?: _counts.value.manga,
             )
         }
     }
@@ -84,16 +88,19 @@ class ShellViewModel(
             val movies = async { apiCall(network) { server.adminCatalogTotal("movie").total } }
             val series = async { apiCall(network) { server.adminCatalogTotal("series").total } }
             val books = async { apiCall(network) { server.adminCatalogTotal("book").total } }
+            val manga = async { apiCall(network) { server.adminCatalogTotal("manga").total } }
             val people = async { apiCall(network) { server.adminPeopleTotal().total } }
             val m = movies.await()
             val s = series.await()
             val b = books.await()
+            val g = manga.await()
             val p = people.await()
             _catalog.value = CatalogCounts(
                 movies = (m as? ApiResult.Ok)?.value ?: _catalog.value.movies,
                 people = (p as? ApiResult.Ok)?.value ?: _catalog.value.people,
                 series = (s as? ApiResult.Ok)?.value ?: _catalog.value.series,
                 books = (b as? ApiResult.Ok)?.value ?: _catalog.value.books,
+                manga = (g as? ApiResult.Ok)?.value ?: _catalog.value.manga,
             )
         }
     }

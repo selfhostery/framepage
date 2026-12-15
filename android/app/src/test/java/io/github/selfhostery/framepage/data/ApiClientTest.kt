@@ -190,6 +190,48 @@ class ApiClientTest {
     }
 
     @Test
+    fun aMangaAndItsSearchAreAskedWithTheLanguage() {
+        signIn()
+        fake.accounts.first().libraryTypes = listOf("movie", "series", "manga")
+        fake.catalog += FakeFramepage.Title("g1", "Iron Lotus", 2018, type = "manga")
+        fake.anilist += FakeFramepage.Title("g2", "Iron Lotus Side Story", 2020, type = "manga")
+        fake.mangaMakers["g1"] = listOf(FakeFramepage.FakeMaker("a1", "Min Seo-jun", "Story"), FakeFramepage.FakeMaker("a2", "Park Ha-eun", "Art"))
+        fake.people += FakeFramepage.FakePerson("a1", "Min Seo-jun", knownFor = "Writing", movies = 0, manga = 1)
+        fake.details["g1"] = ApiClient.json.parseToJsonElement(
+            """{"format":"one_shot","publication":"releasing","chapters":201,"volumes":14,"endYear":2023,"titleRomaji":"Tetsu no Hasu","tags":["Revenge"]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val manga = runBlocking { client.api()!!.manga("g1", "ru") }
+        assertEquals("Iron Lotus", manga.title)
+        assertEquals(listOf("Min Seo-jun" to "Story", "Park Ha-eun" to "Art"), manga.creators.map { it.person.name to it.job })
+        assertEquals("one_shot", manga.format)
+        assertEquals("releasing", manga.publication)
+        assertEquals(201, manga.chapters)
+        assertEquals(14, manga.volumes)
+        assertEquals(2023, manga.endYear)
+        assertEquals("Tetsu no Hasu", manga.titleRomaji)
+        assertEquals(listOf("Revenge"), manga.tags)
+        assertEquals(listOf("manga"), manga.categories)
+        assertEquals("https://anilist.co/manga/30001", manga.anilistUrl)
+        assertNull(manga.entry)
+        assertEquals("ru", fake.lastRequest("/api/manga/g1")!!.url.queryParameter("lang"))
+
+        val found = runBlocking { client.api()!!.searchManga("iron", "en") }
+        assertEquals("ok", found.anilist)
+        assertEquals(setOf("g1", "g2"), found.manga.map { it.id }.toSet())
+        assertTrue(found.manga.all { it.isManga && it.isRead })
+        assertEquals(listOf("Min Seo-jun", "Park Ha-eun"), found.manga.first { it.id == "g1" }.authors)
+        assertEquals("iron", fake.lastRequest("/api/search/manga")!!.url.queryParameter("q"))
+        assertEquals("en", fake.lastRequest("/api/search/manga")!!.url.queryParameter("lang"))
+        // The makers who match: known only from manga.
+        val makers = runBlocking { client.api()!!.searchManga("min", "en") }.people
+        assertTrue(makers.single().onlyManga)
+        // The library of manga is the books' list with the type manga.
+        val list = runBlocking { client.api()!!.bookList("all", "all", "added", "en", type = "manga") }
+        assertEquals(0, list.total)
+        assertEquals("manga", fake.lastRequest("/api/library")!!.url.queryParameter("type"))
+    }
+
+    @Test
     fun aRatingIsRemovedWithAnExplicitNull() {
         signIn()
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 9.0)

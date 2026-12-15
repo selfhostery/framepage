@@ -43,13 +43,15 @@ data class HomeState(
     val series: HomeBlock<SeriesList>? = HomeBlock(),
     /** The books with the status Reading (a book's Watching). */
     val books: HomeBlock<BookList>? = HomeBlock(),
+    /** The manga with the status Reading (the same answer as the books'). */
+    val manga: HomeBlock<BookList>? = HomeBlock(),
     /** Whether a Plex account is connected, for the new user's steps; null until known. */
     val plexLinked: Boolean? = null,
     /** The series whose next episode is being marked: their tick waits for the answer. */
     val marking: Set<String> = emptySet(),
     val refreshing: Boolean = false,
 ) {
-    private val blocks: List<HomeBlock<*>> get() = listOfNotNull(movies, series, books)
+    private val blocks: List<HomeBlock<*>> get() = listOfNotNull(movies, series, books, manga)
 
     /** Every list asked for came: Home can tell a new user from one with nothing in progress. */
     private val loaded: Boolean get() = blocks.all { it.list != null && it.failure == null }
@@ -59,7 +61,7 @@ data class HomeState(
 
     /** A library, but nothing Watching. */
     val nothingStarted: Boolean get() = loaded && !newUser && movies?.list?.items.orEmpty().isEmpty() && series?.list?.items.orEmpty().isEmpty() &&
-            books?.list?.items.orEmpty().isEmpty()
+            books?.list?.items.orEmpty().isEmpty() && manga?.list?.items.orEmpty().isEmpty()
 
     /** Every list asked for failed, with nothing shown: the whole screen is the error. */
     val failure: ApiFailure? get() = blocks.takeIf { b -> b.isNotEmpty() && b.all { it.failure != null && it.list == null } }?.first()?.failure
@@ -67,7 +69,7 @@ data class HomeState(
 
 /**
  * Home: Continue watching, the movies and the series with the status Watching
- * and the books with Reading,
+ * and the books and the manga with Reading,
  * the user's last action first (`sort=activity`). Each type's list loads and
  * shows on its own; only the types in the user's library are asked. It follows
  * changes made elsewhere (a title's page, Search, a tick here).
@@ -89,6 +91,7 @@ class HomeViewModel(
     private var moviesJob: Job? = null
     private var seriesJob: Job? = null
     private var booksJob: Job? = null
+    private var mangaJob: Job? = null
     private var plexJob: Job? = null
     private var loadedLanguage: String? = null
 
@@ -108,7 +111,7 @@ class HomeViewModel(
         _state.update { it.copy(refreshing = true) }
         refreshFailure = null
         load(quiet = true)
-        val jobs = listOfNotNull(moviesJob, seriesJob, booksJob)
+        val jobs = listOfNotNull(moviesJob, seriesJob, booksJob, mangaJob)
         viewModelScope.launch {
             jobs.forEach { it.join() }
             _state.update { it.copy(refreshing = false) }
@@ -134,11 +137,13 @@ class HomeViewModel(
         moviesJob?.cancel()
         seriesJob?.cancel()
         booksJob?.cancel()
+        mangaJob?.cancel()
         _state.update { s ->
             s.copy(
                 movies = if (!account.holds("movie")) null else s.movies?.takeIf { quiet } ?: HomeBlock(),
                 series = if (!account.holds("series")) null else s.series?.takeIf { quiet } ?: HomeBlock(),
                 books = if (!account.holds("book")) null else s.books?.takeIf { quiet } ?: HomeBlock(),
+                manga = if (!account.holds("manga")) null else s.manga?.takeIf { quiet } ?: HomeBlock(),
             )
         }
         moviesJob = if (account.holds("movie")) {
@@ -158,6 +163,13 @@ class HomeViewModel(
         booksJob = if (account.holds("book")) {
             loadBlock(server, { s -> s.books }, { s, b -> s.copy(books = b) }) {
                 server.bookList(status = "watching", category = "all", sort = "activity", lang = lang)
+            }
+        } else {
+            null
+        }
+        mangaJob = if (account.holds("manga")) {
+            loadBlock(server, { s -> s.manga }, { s, b -> s.copy(manga = b) }) {
+                server.bookList(status = "watching", category = "all", sort = "activity", lang = lang, type = "manga")
             }
         } else {
             null

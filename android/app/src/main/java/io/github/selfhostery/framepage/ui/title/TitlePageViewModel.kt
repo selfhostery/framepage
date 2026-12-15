@@ -23,6 +23,7 @@ import io.github.selfhostery.framepage.platform.AppLanguage
 import io.github.selfhostery.framepage.ui.common.Message
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.common.failureText
+import io.github.selfhostery.framepage.ui.library.isReadType
 import io.github.selfhostery.framepage.ui.library.statusText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -69,7 +70,7 @@ abstract class TitlePageViewModel<T : Any>(
     protected val libraryChanges: LibraryChanges,
     /** Changes of the entry and Undo run here, so their answers still count after the page was left. */
     protected val appScope: CoroutineScope,
-    /** `movie`, `series` or `book`: whose categories the administrator edits, and how a status is named. */
+    /** `movie`, `series`, `book` or `manga`: whose categories the administrator edits, and how a status is named. */
     protected val titleType: String = "movie",
 ) : ViewModel() {
     private val _state = MutableStateFlow(TitleState<T>())
@@ -171,7 +172,7 @@ abstract class TitlePageViewModel<T : Any>(
                 is ApiResult.Ok -> {
                     setEntry(result.value.entry)
                     val name = nameOf(title)
-                    messages.show { res -> res.getString(R.string.added, name, statusText(res, result.value.entry.status, book = titleType == "book")) }
+                    messages.show { res -> res.getString(R.string.added, name, statusText(res, result.value.entry.status, book = isReadType(titleType))) }
                     // Plex's suggestions for the title may have changed with it.
                     load(quiet = true)
                 }

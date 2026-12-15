@@ -61,6 +61,7 @@ import io.github.selfhostery.framepage.ui.common.PosterImage
 import io.github.selfhostery.framepage.ui.common.PrimaryButton
 import io.github.selfhostery.framepage.ui.common.longDate
 import io.github.selfhostery.framepage.ui.library.StatusPill
+import io.github.selfhostery.framepage.ui.manga.mangaJobName
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import java.time.LocalDate
 import java.time.Period
@@ -72,7 +73,7 @@ private const val LONG_BIOGRAPHY = 800
 /**
  * A person's page (the website's /people/:id): the photo, the name, the facts
  * (born, died, place of birth, their movies in the library), the biography,
- * the links to TMDB, IMDb and Open Library, then an author's books and the
+ * the links to TMDB, IMDb, Open Library and AniList, then an author's books, a mangaka's manga and the
  * whole filmography by job, each title with the user's status when it is in the library. A movie or a series opens its page in
  * the app; one the catalog doesn't have yet is imported there. [name]: known
  * from where the person was tapped, shown while the page loads.
@@ -112,7 +113,7 @@ fun PersonScreen(vm: PersonViewModel, name: String?, onBack: () -> Unit) {
 private fun PersonFailure(failure: ApiFailure, server: String, onRetry: () -> Unit) {
     when ((failure as? ApiFailure.Server)?.code) {
         "person_not_found" -> MessageState(Icons.Outlined.Person, stringResource(R.string.error_person_not_found), "")
-        "tmdb_unavailable", "tmdb_rate_limited", "openlibrary_unavailable", "openlibrary_rate_limited" -> MessageState(
+        "tmdb_unavailable", "tmdb_rate_limited", "openlibrary_unavailable", "openlibrary_rate_limited", "anilist_unavailable", "anilist_rate_limited" -> MessageState(
             Icons.Outlined.Person, stringResource(R.string.error_server_title), stringResource(R.string.error_tmdb_unavailable_people),
             action = { PrimaryButton(stringResource(R.string.retry), onRetry) },
         )
@@ -139,7 +140,17 @@ private fun PersonContent(p: PersonPage, locale: Locale) {
             }
             items(p.books, key = { "book-${it.id}" }) { BookRow(it) }
         }
-        if (p.filmography.isEmpty() && p.books.isEmpty()) {
+        if (p.manga.isNotEmpty()) {
+            item(key = "g-manga") {
+                Text(
+                    "${stringResource(R.string.person_manga)} ${p.manga.size}",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp).semantics { heading() },
+                )
+            }
+            items(p.manga, key = { "manga-${it.id}" }) { BookRow(it, manga = true) }
+        }
+        if (p.filmography.isEmpty() && p.books.isEmpty() && p.manga.isEmpty()) {
             item(key = "none") {
                 Text(
                     stringResource(R.string.person_no_movies),
@@ -168,7 +179,7 @@ private fun Head(p: PersonPage, locale: Locale) {
     val res = LocalResources.current
     val container = LocalAppContainer.current
     val context = LocalContext.current
-    val subtitle = listOfNotNull(p.originalName, p.knownFor?.let { knownForName(res, it, p.onlyBooks) }).joinToString(" · ")
+    val subtitle = listOfNotNull(p.originalName, p.knownFor?.let { knownForName(res, it, p.onlyBooks, p.onlyManga) }).joinToString(" · ")
     val age = yearsBetween(p.birthday, p.deathday)
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PersonPhoto(p.name, p.profilePath, Modifier.width(160.dp), size = "h632")
@@ -185,14 +196,16 @@ private fun Head(p: PersonPage, locale: Locale) {
             }
             p.placeOfBirth?.let { Fact(stringResource(R.string.person_birthplace), it) }
             if (p.inLibrary.total > 0) {
-                // Movies and series on one line, books on another: watched and read are not the same thing.
+                // Movies and series on one line, books and manga on others: watched and read are not the same thing.
                 val watched = p.inLibrary.moviesAndSeries
                 val read = p.inLibrary.books
+                val readManga = p.inLibrary.manga
                 Fact(
                     stringResource(R.string.person_in_library),
                     listOfNotNull(
                         watched.takeIf { it.total > 0 }?.let { pluralStringResource(R.plurals.person_library, it.total, it.total, it.completed) },
                         read.takeIf { it.total > 0 }?.let { pluralStringResource(R.plurals.person_library_books, it.total, it.total, it.completed) },
+                        readManga.takeIf { it.total > 0 }?.let { pluralStringResource(R.plurals.person_library_manga, it.total, it.total, it.completed) },
                     ).joinToString("\n"),
                 )
             }
@@ -211,6 +224,11 @@ private fun Head(p: PersonPage, locale: Locale) {
             p.openLibraryUrl?.takeIf { it.isNotEmpty() }?.let { url ->
                 TextButton(onClick = { container.browser.open(context, url) }) {
                     Text(stringResource(R.string.person_link_openlibrary), fontWeight = FontWeight.Bold)
+                }
+            }
+            p.anilistUrl?.takeIf { it.isNotEmpty() }?.let { url ->
+                TextButton(onClick = { container.browser.open(context, url) }) {
+                    Text(stringResource(R.string.person_link_anilist), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -245,13 +263,13 @@ private fun Biography(text: String) {
     }
 }
 
-/** An author's book: the year, the cover, the title and the user's status. */
+/** An author's book (or a mangaka's manga, with their role in words): the year, the cover, the title and the user's status. */
 @Composable
-private fun BookRow(b: SearchItem) {
+private fun BookRow(b: SearchItem, manga: Boolean = false) {
     val shell = LocalShell.current
     Column {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { shell.openBook(b.id, b.title) }
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { shell.openTitle(if (manga) "manga" else "book", b.id, b.title) }
                 .semantics(mergeDescendants = true) { }.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -266,6 +284,9 @@ private fun BookRow(b: SearchItem) {
             PosterImage(b.posterPath, b.title, Modifier.width(40.dp), size = "w185", corner = 6.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(b.title, style = MaterialTheme.typography.titleSmall)
+                if (manga && b.role.isNotEmpty()) {
+                    Text(mangaJobName(b.role), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 b.entry?.let { StatusPill(it.status, book = true) }
             }
         }

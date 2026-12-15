@@ -86,15 +86,25 @@ import io.github.selfhostery.framepage.ui.theme.LocalExtraColors
 
 val MOVIE_STATUSES = listOf("planning", "watching", "completed", "dropped")
 val SERIES_STATUSES = listOf("planning", "watching", "paused", "completed", "dropped")
-/** A book's statuses: the series' five codes, named for reading (Want to read, Reading, Paused, Read, Dropped). */
+/** A book's or a manga's statuses: the series' five codes, named for reading (Want to read, Reading, Paused, Read, Dropped). */
 val BOOK_STATUSES = SERIES_STATUSES
 /** The categories of movies and series, in the server's order (each title type has its own set; these two share one). */
 val CATEGORIES = listOf("live_action", "animation", "anime", "documentary")
 /** The categories of books, in the server's order. */
 val BOOK_CATEGORIES = listOf("fiction", "non_fiction", "light_novel")
 
-/** The categories of a title type (`movie`, `series`, `book`). */
-fun categoriesOf(type: String): List<String> = if (type == "book") BOOK_CATEGORIES else CATEGORIES
+/** The categories of manga, in the server's order. */
+val MANGA_CATEGORIES = listOf("manga", "manhwa", "manhua", "manfra", "oel_manga")
+
+/** The categories of a title type (`movie`, `series`, `book`, `manga`). */
+fun categoriesOf(type: String): List<String> = when (type) {
+    "book" -> BOOK_CATEGORIES
+    "manga" -> MANGA_CATEGORIES
+    else -> CATEGORIES
+}
+
+/** Whether a type of title is read, and its statuses named so (Want to read, Reading, Read): a book or a manga. */
+fun isReadType(type: String): Boolean = type == "book" || type == "manga"
 val SORTS = listOf("added", "title", "year", "rating")
 val SERVER_FILTERS = listOf("any", "yes", "no")
 
@@ -318,6 +328,11 @@ fun categoryLabel(category: String): String = stringResource(
         "fiction" -> R.string.category_fiction
         "non_fiction" -> R.string.category_non_fiction
         "light_novel" -> R.string.category_light_novel
+        "manga" -> R.string.category_manga
+        "manhwa" -> R.string.category_manhwa
+        "manhua" -> R.string.category_manhua
+        "manfra" -> R.string.category_manfra
+        "oel_manga" -> R.string.category_oel_manga
         else -> R.string.category_all
     },
 )

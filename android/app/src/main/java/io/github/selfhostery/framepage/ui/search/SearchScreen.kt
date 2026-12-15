@@ -83,6 +83,7 @@ private val TYPES = listOf(
     "movie" to R.string.search_movies,
     "series" to R.string.search_series,
     "book" to R.string.search_books,
+    "manga" to R.string.search_manga,
     "person" to R.string.search_people,
 )
 
@@ -91,11 +92,12 @@ private val SECTIONS = mapOf(
     "movie" to (R.string.search_movies to R.string.search_all_movies),
     "series" to (R.string.search_series to R.string.search_all_series),
     "book" to (R.string.search_books to R.string.search_all_books),
+    "manga" to (R.string.search_manga to R.string.search_all_manga),
     "person" to (R.string.search_people to R.string.search_all_people),
 )
 
 /**
- * The Search tab: the field, All · Movies · Series · Books · People (every
+ * The Search tab: the field, All · Movies · Series · Books · Manga · People (every
  * tab always: search finds every type, whatever the library holds), and the
  * server's ranked results: on All the top result, then a section per type
  * (four rows, and "All movies →" to the tab when it found more).
@@ -115,11 +117,14 @@ fun SearchScreen(vm: SearchViewModel) {
         if (item.isPerson) shell.openPerson(item.id, item.name) else shell.openTitle(item.type, item.id, item.title, item.entry == null)
     }
     val account = session.account
-    // The hint names what can be found: everything, books alone on the Books tab or with books the only type.
+    // The hint names what can be found: everything, books (or manga) alone on their tab or when they are the only
+    // type; with manga in the library, the general hint and the field's name name them too.
     val onBooks = state.type == "book" || account?.onlyType == "book"
+    val onManga = state.type == "manga" || account?.onlyType == "manga"
+    val withManga = account?.holds("manga") == true
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        val searchLabel = stringResource(R.string.search_label)
+        val searchLabel = stringResource(if (withManga) R.string.search_label_with_manga else R.string.search_label)
         TopRow {
             TextField(
                 value = query,
@@ -129,7 +134,14 @@ fun SearchScreen(vm: SearchViewModel) {
                 },
                 placeholder = {
                     Text(
-                        stringResource(if (onBooks) R.string.search_hint_books else R.string.search_hint),
+                        stringResource(
+                            when {
+                                onBooks -> R.string.search_hint_books
+                                onManga -> R.string.search_hint_manga
+                                withManga -> R.string.search_hint_with_manga
+                                else -> R.string.search_hint
+                            },
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -179,13 +191,13 @@ fun SearchScreen(vm: SearchViewModel) {
             subtitle = item.title,
             statuses = when {
                 item.isSeries -> SERIES_STATUSES
-                item.isBook -> BOOK_STATUSES
+                item.isRead -> BOOK_STATUSES
                 else -> MOVIE_STATUSES
             },
             current = null,
             onChoose = { status -> vm.add(item, status) },
             onDismiss = { addFor = null },
-            book = item.isBook,
+            book = item.isRead,
         )
     }
 }
@@ -203,7 +215,7 @@ private fun Results(
 ) {
     val view = state.view
     val all = state.type == "all"
-    val searching = state.mainPending || state.booksPending
+    val searching = state.mainPending || state.booksPending || state.mangaPending
     val found = view != null && (view.top != null || view.sections.isNotEmpty())
     @Composable
     fun Row(item: SearchItem) = if (item.isPerson) {
@@ -218,7 +230,7 @@ private fun Results(
             text = stringResource(R.string.search_start_text),
         )
         state.failure != null -> ErrorState(state.failure, server, onRetry = vm::retry)
-        !found && !searching && !state.partial && !state.openLibraryBusy && !state.noKey -> MessageState(
+        !found && !searching && !state.partial && !state.openLibraryBusy && !state.anilistBusy && !state.noKey -> MessageState(
             icon = Icons.Outlined.SearchOff,
             title = stringResource(R.string.search_nothing_title),
             text = stringResource(R.string.search_nothing_text),
@@ -244,6 +256,7 @@ private fun Results(
                 searching -> item(key = "searching") { Searching() }
                 state.partial -> item(key = "partial") { Banner(Icons.Outlined.Info, stringResource(R.string.search_partial), error = false, modifier = Modifier.padding(16.dp)) }
                 state.openLibraryBusy -> item(key = "busy") { Banner(Icons.Outlined.Info, stringResource(R.string.search_books_busy), error = false, modifier = Modifier.padding(16.dp)) }
+                state.anilistBusy -> item(key = "busy-manga") { Banner(Icons.Outlined.Info, stringResource(R.string.search_manga_busy), error = false, modifier = Modifier.padding(16.dp)) }
                 !found -> item(key = "nothing") {
                     MessageState(
                         icon = Icons.Outlined.SearchOff,
@@ -287,13 +300,14 @@ private fun Section(text: String) {
     )
 }
 
-/** What a person is, as a search row says it: Actor, Director, Writer, Author (known only from books), else the department. */
+/** What a person is, as a search row says it: Actor, Director, Writer, Author (known only from books), Mangaka (only from manga), else the department. */
 @Composable
 private fun roleOf(p: SearchItem): String? {
     if (p.knownFor.isEmpty()) return null
     val res = LocalContext.current.resources
     return when {
         p.onlyBooks && p.knownFor == "Writing" -> stringResource(R.string.department_author)
+        p.onlyManga && p.knownFor == "Writing" -> stringResource(R.string.department_mangaka)
         p.knownFor == "Acting" -> stringResource(R.string.search_role_actor)
         p.knownFor == "Directing" -> stringResource(R.string.search_role_director)
         p.knownFor == "Writing" -> stringResource(R.string.search_role_writer)
@@ -357,6 +371,7 @@ private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen
         when {
             item.isSeries -> R.string.badge_series
             item.isBook -> R.string.badge_book
+            item.isManga -> R.string.badge_manga
             else -> R.string.badge_movie
         },
     )
@@ -373,8 +388,8 @@ private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen
             Column(Modifier.weight(1f)) {
                 Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // A book's line: its authors, then the year (a book has no other title).
-                    val first = if (item.isBook) item.authors.joinToString(", ").takeIf { it.isNotEmpty() } else item.originalTitle.takeIf { it.isNotEmpty() && it != item.title }
+                    // A book's or a manga's line: its authors or makers, then the year (they have no other title in the row).
+                    val first = if (item.isRead) item.authors.joinToString(", ").takeIf { it.isNotEmpty() } else item.originalTitle.takeIf { it.isNotEmpty() && it != item.title }
                     val sub = listOfNotNull(first, item.year?.toString()).joinToString(" · ")
                     if (sub.isNotEmpty()) {
                         Text(
@@ -394,7 +409,7 @@ private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen
             val entry = item.entry
             when {
                 !typeOn -> Unit
-                entry != null -> StatusPill(entry.status, book = item.isBook)
+                entry != null -> StatusPill(entry.status, book = item.isRead)
                 adding -> {
                     val label = stringResource(R.string.adding)
                     CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp).semantics { contentDescription = label }, strokeWidth = 2.dp)

@@ -11,6 +11,7 @@ import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
 import io.github.selfhostery.framepage.data.api.BookSearch
+import io.github.selfhostery.framepage.data.api.MangaSearch
 import io.github.selfhostery.framepage.data.api.SearchItem
 import io.github.selfhostery.framepage.data.api.SearchSection
 import io.github.selfhostery.framepage.data.api.SearchSections
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 
 data class SearchState(
     val query: String = "",
-    /** `all`, `movie`, `series`, `book` or `person`, as the API names them. */
+    /** `all`, `movie`, `series`, `book`, `manga` or `person`, as the API names them. */
     val type: String = "all",
     /** The ranked answer for the query shown (`GET /api/search/sections`); null before it came. */
     val main: SearchSections? = null,
@@ -39,21 +40,30 @@ data class SearchState(
     val books: BookSearch? = null,
     val mainPending: Boolean = false,
     val booksPending: Boolean = false,
+    /** AniList's manga search's answer for the same query (All, Manga, People); null before it came or when not asked. */
+    val manga: MangaSearch? = null,
+    val mangaPending: Boolean = false,
     /** The search couldn't be made: the screen shows the error with "Try again". */
     val failure: ApiFailure? = null,
     /** The books search failed (not Open Library's state: the request itself). */
     val booksFailed: Boolean = false,
+    /** The manga search failed (not AniList's state: the request itself). */
+    val mangaFailed: Boolean = false,
     /** The titles being added right now. */
     val adding: Set<String> = emptySet(),
 ) {
-    /** What the list shows: the main answer with the books merged in (see [mergeBooks]). */
-    val view: SearchSections? get() = main?.let { mergeBooks(it, books, type) }
+    /** What the list shows: the main answer with the books and the manga merged in (see [mergeLate]). */
+    val view: SearchSections? get() = main?.let { mergeLate(it, books, manga, type) }
 
-    /** TMDB or Open Library couldn't be searched: what was found stays, with a note. */
-    val partial: Boolean get() = main?.tmdb == "failed" || booksFailed || books?.openLibrary == "failed"
+    /** TMDB, Open Library or AniList couldn't be searched: what was found stays, with a note. */
+    val partial: Boolean get() = main?.tmdb == "failed" || booksFailed || books?.openLibrary == "failed" ||
+        mangaFailed || manga?.anilist == "failed"
 
     /** Open Library asked to slow down: its own note. */
     val openLibraryBusy: Boolean get() = books?.openLibrary == "busy"
+
+    /** AniList asked to slow down: its own note. */
+    val anilistBusy: Boolean get() = manga?.anilist == "busy"
 
     /** The server has no TMDB key: TMDB isn't searched. */
     val noKey: Boolean get() = main?.tmdb == "no_key"
@@ -65,24 +75,19 @@ const val SECTION_LIMIT = 4
 /** Whether the books search goes with a search of the type. */
 fun withBooks(type: String) = type == "all" || type == "book" || type == "person"
 
-/**
- * The answer without manga: the app has no manga pages yet, so a manga is
- * neither the top result nor in a section.
- */
-fun withoutManga(main: SearchSections): SearchSections = main.copy(
-    top = main.top?.takeIf { it.type != "manga" },
-    sections = main.sections.filter { it.type != "manga" },
-)
+/** Whether the manga search goes with a search of the type. */
+fun withManga(type: String) = type == "all" || type == "manga" || type == "person"
 
 /**
- * The main answer with the books search's merged in: its books fill the books
- * section and its authors the people section, each added after what is
- * already there, so nothing shown moves; a section that wasn't there goes
- * last. On All a section keeps [SECTION_LIMIT] results and then has more.
- * Nothing is shown twice (by id).
+ * The main answer with the late searches merged in: the books search's books
+ * fill the books section, the manga search's manga the manga section, the
+ * authors and the makers the people section, each added after what is already
+ * there, so nothing shown moves; a section that wasn't there goes last. On All
+ * a section keeps [SECTION_LIMIT] results and then has more. Nothing is shown
+ * twice (by id).
  */
-fun mergeBooks(main: SearchSections, books: BookSearch?, type: String): SearchSections {
-    if (books == null || !withBooks(type)) return main
+fun mergeLate(main: SearchSections, books: BookSearch?, manga: MangaSearch?, type: String): SearchSections {
+    if ((books == null || !withBooks(type)) && (manga == null || !withManga(type))) return main
     val sections = main.sections.toMutableList()
     val shown = (listOfNotNull(main.top) + sections.flatMap { it.items }).map { it.id }.toMutableSet()
     fun add(sectionType: String, more: List<SearchItem>) {
@@ -100,16 +105,23 @@ fun mergeBooks(main: SearchSections, books: BookSearch?, type: String): SearchSe
         val merged = SearchSection(sectionType, items, hasMore)
         if (at < 0) sections += merged else sections[at] = merged
     }
-    add("book", books.books)
-    add("person", books.authors)
+    if (books != null && withBooks(type)) {
+        add("book", books.books)
+        add("person", books.authors)
+    }
+    if (manga != null && withManga(type)) {
+        add("manga", manga.manga)
+        add("person", manga.people)
+    }
     return main.copy(sections = sections.filter { it.items.isNotEmpty() })
 }
 
 /**
  * Search, as in the web app: the server ranks the catalog and TMDB in one
  * answer, asked after a short pause in the typing; books from Open Library
- * (on All, Books and People) after a longer one, once per phrase, added below
- * what is shown. A title found only on TMDB (a book only on Open Library, a
+ * (on All, Books and People) and manga from AniList (on All, Manga and People)
+ * after a longer one, once per phrase, added below what is shown. A title
+ * found only on TMDB (a book only on Open Library, a manga only on AniList, a
  * person not in the catalog) is imported when it is opened or added.
  */
 class SearchViewModel(
@@ -136,6 +148,7 @@ class SearchViewModel(
                     s.copy(
                         main = s.main?.let { m -> m.copy(top = m.top?.with(), sections = m.sections.map { it.copy(items = it.items.with()) }) },
                         books = s.books?.let { b -> b.copy(books = b.books.with()) },
+                        manga = s.manga?.let { m -> m.copy(manga = m.manga.with()) },
                     )
                 }
             }
@@ -161,17 +174,28 @@ class SearchViewModel(
         val q = _state.value.query.trim()
         val type = _state.value.type
         if (q.isEmpty()) {
-            _state.update { it.copy(main = null, books = null, mainPending = false, booksPending = false, failure = null, booksFailed = false) }
+            _state.update {
+                it.copy(
+                    main = null, books = null, manga = null, mainPending = false, booksPending = false, mangaPending = false,
+                    failure = null, booksFailed = false, mangaFailed = false,
+                )
+            }
             return
         }
         val server = api.api() ?: return
         val lang = language.current()
         val books = withBooks(type)
+        val manga = withManga(type)
         // Rows of another phrase or tab never stay on screen: what is shown is what this one found.
-        _state.update { it.copy(main = null, books = null, mainPending = true, booksPending = books, failure = null, booksFailed = false) }
+        _state.update {
+            it.copy(
+                main = null, books = null, manga = null, mainPending = true, booksPending = books, mangaPending = manga,
+                failure = null, booksFailed = false, mangaFailed = false,
+            )
+        }
         job = viewModelScope.launch {
             // The server asks TMDB with the catalog: the search waits for a pause in the typing.
-            // Open Library asks for a request a second: a longer pause before it is asked.
+            // Open Library and AniList ask for few requests: a longer pause before they are asked.
             if (!now) delay(MAIN_DELAY_MS)
             val booksCall = if (books) {
                 async {
@@ -181,19 +205,40 @@ class SearchViewModel(
             } else {
                 null
             }
+            val mangaCall = if (manga) {
+                async {
+                    if (!now) delay(BOOKS_DELAY_MS - MAIN_DELAY_MS)
+                    apiCall(network) { server.searchManga(q, lang) }
+                }
+            } else {
+                null
+            }
             when (val main = apiCall(network) { server.search(q, type, lang) }) {
-                is ApiResult.Ok -> _state.update { it.copy(main = withoutManga(main.value), mainPending = false) }
+                is ApiResult.Ok -> _state.update { it.copy(main = main.value, mainPending = false) }
                 is ApiResult.Err -> {
                     booksCall?.cancel()
-                    _state.update { it.copy(main = null, books = null, mainPending = false, booksPending = false, failure = main.failure) }
+                    mangaCall?.cancel()
+                    _state.update {
+                        it.copy(main = null, books = null, manga = null, mainPending = false, booksPending = false, mangaPending = false, failure = main.failure)
+                    }
                     return@launch
                 }
             }
-            val found = booksCall?.await() ?: return@launch
+            // Each late search shows as soon as it comes.
+            launch {
+                val found = booksCall?.await() ?: return@launch
+                _state.update {
+                    when (found) {
+                        is ApiResult.Ok -> it.copy(books = found.value, booksPending = false)
+                        is ApiResult.Err -> it.copy(booksFailed = true, booksPending = false)
+                    }
+                }
+            }
+            val found = mangaCall?.await() ?: return@launch
             _state.update {
                 when (found) {
-                    is ApiResult.Ok -> it.copy(books = found.value, booksPending = false)
-                    is ApiResult.Err -> it.copy(booksFailed = true, booksPending = false)
+                    is ApiResult.Ok -> it.copy(manga = found.value, mangaPending = false)
+                    is ApiResult.Err -> it.copy(mangaFailed = true, mangaPending = false)
                 }
             }
         }
@@ -211,7 +256,7 @@ class SearchViewModel(
                 is ApiResult.Ok -> {
                     val added = result.value
                     libraryChanges.changed(item.id, added.entry)
-                    messages.show { res -> res.getString(R.string.added, added.title, statusText(res, added.entry.status, book = item.isBook)) }
+                    messages.show { res -> res.getString(R.string.added, added.title, statusText(res, added.entry.status, book = item.isRead)) }
                 }
                 is ApiResult.Err -> {
                     val name = session.state.value.server?.let(ServerAddress::display).orEmpty()
