@@ -5,9 +5,10 @@ import { useUpdateMe, useAccount, withLibraryType, type LibraryType } from '../a
 import { useAddToLibrary, useUpdateEntry, type LibraryEntry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { useAddBook } from '../api/books'
+import { useAddManga } from '../api/manga'
 import { useAddSeries, type Series } from '../api/series'
-import { bookErrorMessage, errorMessage, movieErrorMessage, seriesErrorMessage } from './errors'
-import { STATUS_TEXT, statusText } from './status'
+import { errorMessage, movieErrorMessage, readErrorMessage, seriesErrorMessage } from './errors'
+import { STATUS_TEXT, statusKindOf, statusText } from './status'
 import { useToast } from './toast'
 import { useLocale } from './useLocale'
 
@@ -16,7 +17,7 @@ import { useLocale } from './useLocale'
  * plan to watch has no rating, so moving a rated one to "Plan to watch" first
  * asks (`confirmPlanning`). Used by the Mine card and by the phone's action bar.
  */
-export function useEntryEditing(entry: LibraryEntry, movie: Pick<Movie, 'id'>, kind: 'movie' | 'book' = 'movie') {
+export function useEntryEditing(entry: LibraryEntry, movie: Pick<Movie, 'id'>, kind: 'movie' | 'book' | 'manga' = 'movie') {
   const locale = useLocale()
   const { t } = useTranslation()
   const toast = useToast()
@@ -74,19 +75,21 @@ export function useAddSeriesEntry(series: Series) {
   }
 }
 
-/** Adding a book that is not in my library yet, with the toast. */
-export function useAddBookEntry(book: { id: string }) {
+/** Adding a book or a manga that is not in my library yet, with the toast. */
+export function useAddReadEntry(title: { id: string }, type: 'book' | 'manga') {
   const { t } = useTranslation()
   const locale = useLocale()
-  const add = useAddBook(locale)
+  const addBook = useAddBook(locale)
+  const addManga = useAddManga(locale)
+  const add = type === 'manga' ? addManga : addBook
   const toast = useToast()
   return {
     pending: add.isPending,
-    error: add.error ? bookErrorMessage(t, add.error) : null,
+    error: add.error ? readErrorMessage(t, type, add.error) : null,
     add: (status: Status) =>
       add.mutate(
-        { id: book.id, status },
-        { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(statusText(item.entry.status, 'book')) })) },
+        { id: title.id, status },
+        { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(statusText(item.entry.status, type)) })) },
       ),
   }
 }
@@ -107,6 +110,7 @@ export function useAddTurningTypeOn(title: { id: string; type: LibraryType; hasE
   const addMovie = useAddToLibrary(locale)
   const addSeries = useAddSeries(locale)
   const addBook = useAddBook(locale)
+  const addManga = useAddManga(locale)
   const toast = useToast()
   const add = async () => {
     try {
@@ -117,11 +121,12 @@ export function useAddTurningTypeOn(title: { id: string; type: LibraryType; hasE
     }
     if (title.hasEntry) return
     try {
-      const item = await (title.type === 'movie' ? addMovie : title.type === 'series' ? addSeries : addBook).mutateAsync({ id: title.id, status: 'planning' })
-      toast.show(t('toast.added', { title: item.title, status: t(statusText(item.entry.status, title.type === 'book' ? 'book' : undefined)) }))
+      const adder = { movie: addMovie, series: addSeries, book: addBook, manga: addManga }[title.type]
+      const item = await adder.mutateAsync({ id: title.id, status: 'planning' })
+      toast.show(t('toast.added', { title: item.title, status: t(statusText(item.entry.status, statusKindOf(title.type))) }))
     } catch (err) {
-      toast.show(title.type === 'movie' ? movieErrorMessage(t, err) : title.type === 'series' ? seriesErrorMessage(t, err) : bookErrorMessage(t, err))
+      toast.show(title.type === 'movie' ? movieErrorMessage(t, err) : title.type === 'series' ? seriesErrorMessage(t, err) : readErrorMessage(t, title.type, err))
     }
   }
-  return { add, pending: turnOn.isPending || addMovie.isPending || addSeries.isPending || addBook.isPending }
+  return { add, pending: turnOn.isPending || addMovie.isPending || addSeries.isPending || addBook.isPending || addManga.isPending }
 }

@@ -13,6 +13,11 @@ export function isBooksPath(path: string) {
   return /^\/books(\/|$)/.test(path)
 }
 
+/** The pages of the Manga section: my manga and a manga. */
+export function isMangaPath(path: string) {
+  return /^\/manga(\/|$)/.test(path)
+}
+
 /** The pages of the TV Series section: my series, a series and its seasons. */
 export function isSeriesPath(path: string) {
   return /^\/series(\/|$)/.test(path)

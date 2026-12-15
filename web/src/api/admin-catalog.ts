@@ -32,7 +32,7 @@ export interface CatalogSeriesItem extends CatalogItem {
   episodeCount: number
 }
 
-export type CatalogType = 'movie' | 'series' | 'book'
+export type CatalogType = 'movie' | 'series' | 'book' | 'manga'
 
 export interface CatalogPage<T extends CatalogItem = CatalogItem> {
   total: number
@@ -77,6 +77,8 @@ export interface CatalogPerson {
   movies: number
   /** How many catalog books they wrote. */
   books: number
+  /** How many catalog manga they made. */
+  manga: number
   /** Someone opened the person's page: details and filmography are stored. */
   pageLoaded: boolean
   addedAt: string
@@ -110,14 +112,15 @@ export function useAdminPeople(q: string, lang: Language) {
   })
 }
 
-/** How many movies, series, books and people the catalog holds, for the numbers on the tabs (not narrowed by any search). */
+/** How many movies, series, books, manga and people the catalog holds, for the numbers on the tabs (not narrowed by any search). */
 export function useCatalogTotals() {
   const one = new URLSearchParams({ offset: '0', limit: '1' })
   const movies = useQuery({ queryKey: ['admin', 'catalog-total'], queryFn: () => api<CatalogPage>(`/admin/catalog?${one}`) })
   const series = useQuery({ queryKey: ['admin', 'catalog-total', 'series'], queryFn: () => api<CatalogPage>(`/admin/catalog?type=series&${one}`) })
   const books = useQuery({ queryKey: ['admin', 'catalog-total', 'book'], queryFn: () => api<CatalogPage>(`/admin/catalog?type=book&${one}`) })
+  const manga = useQuery({ queryKey: ['admin', 'catalog-total', 'manga'], queryFn: () => api<CatalogPage>(`/admin/catalog?type=manga&${one}`) })
   const people = useQuery({ queryKey: ['admin', 'people-total'], queryFn: () => api<CatalogPeoplePage>(`/admin/people?${one}`) })
-  return { movies: movies.data?.total, series: series.data?.total, books: books.data?.total, people: people.data?.total }
+  return { movies: movies.data?.total, series: series.data?.total, books: books.data?.total, manga: manga.data?.total, people: people.data?.total }
 }
 
 /** One round of the catalog refresh. */
@@ -127,7 +130,7 @@ export interface RefreshRound {
   finishedAt: string | null
   refreshed: number
   failed: number
-  stoppedBy: 'tmdb_key_rejected' | 'tmdb_rate_limited' | 'tmdb_unavailable' | 'openlibrary_rate_limited' | 'openlibrary_unavailable' | 'internal' | null
+  stoppedBy: 'tmdb_key_rejected' | 'tmdb_rate_limited' | 'tmdb_unavailable' | 'openlibrary_rate_limited' | 'openlibrary_unavailable' | 'anilist_rate_limited' | 'anilist_unavailable' | 'internal' | null
 }
 
 /** The catalog refresh at a glance: what is due, whether a round runs, what the last one did. */
@@ -162,7 +165,7 @@ export function useRunRefresh() {
   })
 }
 
-/** Administrator: fetches one title from TMDB (a book: from Open Library) now; its row in every loaded list is replaced with the answer and the panel's counts are asked for again. */
+/** Administrator: fetches one title from TMDB (a book: from Open Library, a manga: from AniList) now; its row in every loaded list is replaced with the answer and the panel's counts are asked for again. */
 export function useRefreshTitle(type: CatalogType) {
   const qc = useQueryClient()
   const lang = useLocale()

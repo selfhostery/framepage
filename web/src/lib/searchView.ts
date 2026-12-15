@@ -1,4 +1,4 @@
-import type { BookSearchAnswer, SearchAnswer, SearchHit, SearchSection, SearchType } from '../api/catalog'
+import type { BookSearchAnswer, MangaSearchAnswer, SearchAnswer, SearchHit, SearchSection, SearchType } from '../api/catalog'
 
 /** How many results a section of All shows (the server sends no more). */
 export const SECTION_LIMIT = 4
@@ -10,35 +10,38 @@ export interface SearchView {
 }
 
 /**
- * The search's answer with the books search's merged in, when it came: Open Library's books fill the books section and
- * the authors the people section, each added after what is already there, so nothing shown moves. A section that wasn't
- * there goes last. On All a section keeps SECTION_LIMIT results; nothing is shown twice (by id).
+ * The search's answer with the late searches merged in, when they came: Open Library's books fill the books section and
+ * AniList's manga the manga section, the authors and the makers the people section, each added after what is already
+ * there, so nothing shown moves. A section that wasn't there goes last. On All a section keeps SECTION_LIMIT results;
+ * nothing is shown twice (by id).
  */
-export function mergeSearchView(main: SearchAnswer, books: BookSearchAnswer | undefined, tab: SearchType): SearchView {
-  // The app has no manga pages yet: a manga is neither the top result nor in a section.
-  const isManga = (x: { type: string }) => x.type === 'manga'
-  const top = main.top && !isManga(main.top) ? main.top : null
-  const sections = main.sections.filter((s) => !isManga(s)).map((s) => ({ ...s, items: [...s.items] }))
-  if (books) {
-    const shown = new Set<string>([top?.id ?? '', ...sections.flatMap((s) => s.items.map((h) => h.id))])
-    const add = (type: 'book' | 'person', more: SearchHit[]) => {
-      if (tab !== 'all' && tab !== type) return
-      const fresh = more.filter((h) => !shown.has(h.id))
-      fresh.forEach((h) => shown.add(h.id))
-      let sec = sections.find((s) => s.type === type)
-      if (!sec) {
-        if (fresh.length === 0) return
-        sec = { type, items: [], more: false }
-        sections.push(sec)
-      }
-      sec.items.push(...fresh)
-      if (tab === 'all' && sec.items.length > SECTION_LIMIT) {
-        sec.more = true
-        sec.items = sec.items.slice(0, SECTION_LIMIT)
-      }
+export function mergeSearchView(main: SearchAnswer, late: { books?: BookSearchAnswer; manga?: MangaSearchAnswer }, tab: SearchType): SearchView {
+  const top = main.top
+  const sections = main.sections.map((s) => ({ ...s, items: [...s.items] }))
+  const shown = new Set<string>([top?.id ?? '', ...sections.flatMap((s) => s.items.map((h) => h.id))])
+  const add = (type: 'book' | 'manga' | 'person', more: SearchHit[]) => {
+    if (tab !== 'all' && tab !== type) return
+    const fresh = more.filter((h) => !shown.has(h.id))
+    fresh.forEach((h) => shown.add(h.id))
+    let sec = sections.find((s) => s.type === type)
+    if (!sec) {
+      if (fresh.length === 0) return
+      sec = { type, items: [], more: false }
+      sections.push(sec)
     }
-    add('book', books.books)
-    add('person', books.authors)
+    sec.items.push(...fresh)
+    if (tab === 'all' && sec.items.length > SECTION_LIMIT) {
+      sec.more = true
+      sec.items = sec.items.slice(0, SECTION_LIMIT)
+    }
+  }
+  if (late.books) {
+    add('book', late.books.books)
+    add('person', late.books.authors)
+  }
+  if (late.manga) {
+    add('manga', late.manga.manga)
+    add('person', late.manga.people)
   }
   return { top, sections: sections.filter((s) => s.items.length > 0) }
 }
@@ -66,6 +69,8 @@ export function hitPath(h: SearchHit): string {
       return `/series/${h.id}`
     case 'book':
       return `/books/${h.id}`
+    case 'manga':
+      return `/manga/${h.id}`
     default:
       return `/movies/${h.id}`
   }

@@ -72,8 +72,6 @@ test('Books is turned on in Settings → Library, stays on after saving and relo
   const books = page.getByRole('checkbox', { name: 'Books', exact: true })
   await expect(books).toBeEnabled()
   await expect(books).not.toBeChecked()
-  // Manga is the one type that is still "Soon".
-  await expect(page.getByRole('checkbox', { name: 'Manga Soon', exact: true })).toBeDisabled()
   await expect(sidebar(page).getByRole('link', { name: 'Books' })).toHaveCount(0)
 
   await books.check()
@@ -130,7 +128,7 @@ test('All and Books ask Open Library once per phrase, after a pause; a book open
 
   // All: typing letter by letter asks Open Library for the whole phrase only.
   await search(page).pressSequentially('shining', { delay: 40 })
-  await expect(typeTabs(page).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'People'])
+  await expect(typeTabs(page).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'Manga', 'People'])
   await expect(page.getByRole('group', { name: 'Books' }).getByRole('option', { name: /The Shining/ }).or(page.getByRole('group', { name: 'Top result' }).getByRole('option', { name: /The Shining/ }))).toBeVisible()
   await expect.poll(() => asked).toEqual(['shining'])
 
@@ -497,21 +495,4 @@ test('on a phone: Books in the bottom bar, search with the Books tab, the book p
   await search(page).fill('sapiens')
   await typeTabs(page).getByRole('button', { name: 'Books' }).click()
   await expect(page.getByRole('option', { name: /Sapiens/ })).toBeVisible()
-})
-
-test('a manga in the catalog is left out of the search until the app has manga pages', async ({ page }) => {
-  await signIn(page, 'bookSearch')
-  // Import a manga: the main search then finds it in the catalog.
-  const res = await page.request.get('/api/search/manga?q=nagare&lang=en')
-  expect(res.status(), await res.text()).toBe(200)
-  const manga = ((await res.json()) as { manga: Found[] }).manga[0]!
-  expect((await page.request.get(`/api/manga/${manga.id}?lang=en`)).status()).toBe(200)
-  const sections = await page.request.get('/api/search/sections?q=nagare&lang=en')
-  expect(JSON.stringify(await sections.json())).toContain(manga.id)
-
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/')
-  await search(page).pressSequentially('nagare', { delay: 40 })
-  await expect(page.getByText('Nothing found.')).toBeVisible()
-  await expect(page.getByRole('option', { name: /Vagabond Tide/ })).toHaveCount(0)
 })

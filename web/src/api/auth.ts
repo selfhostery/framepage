@@ -16,11 +16,11 @@ export interface Preferences {
   adminView: boolean
 }
 
-/** A type of titles a library can hold today (manga comes later). */
-export type LibraryType = 'movie' | 'series' | 'book'
+/** A type of titles a library can hold. */
+export type LibraryType = 'movie' | 'series' | 'book' | 'manga'
 
 /** Every type a library can hold, in their order. */
-export const LIBRARY_TYPES: readonly LibraryType[] = ['movie', 'series', 'book']
+export const LIBRARY_TYPES: readonly LibraryType[] = ['movie', 'series', 'book', 'manga']
 
 export interface Account {
   id: number

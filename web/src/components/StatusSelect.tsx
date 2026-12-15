@@ -39,7 +39,7 @@ export function StatusSelect({
   labelId: string
   /** A smaller button without the hint, and the list opens upwards: for the phone's action bar. */
   compact?: boolean
-  /** 'book': the statuses are named for reading. */
+  /** 'book' or 'manga': the statuses are named for reading. */
   type?: StatusKind
 }) {
   const { t } = useTranslation()

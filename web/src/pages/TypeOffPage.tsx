@@ -6,7 +6,7 @@ import { FormError } from '../components/ui/FormError'
 import { errorMessage } from '../lib/errors'
 
 /**
- * /movies, /series or /books while the user's library doesn't hold that type (an old
+ * /movies, /series, /books or /manga while the user's library doesn't hold that type (an old
  * link, a bookmark): says so, with a button that turns the type on, as
  * Settings → Library does; the page then becomes My movies or My series.
  * What the library had of the type is kept on the server and comes back.
@@ -15,7 +15,7 @@ export function TypeOffPage({ type }: { type: LibraryType }) {
   const { t } = useTranslation()
   const account = useAccount()
   const turnOn = useUpdateMe(account)
-  const s = ({ movie: 'Movies', series: 'Series', book: 'Books' } as const)[type]
+  const s = ({ movie: 'Movies', series: 'Series', book: 'Books', manga: 'Manga' } as const)[type]
   return (
     <section aria-labelledby="type-off" className="flex max-w-2xl flex-col gap-4">
       <h1 id="type-off" className="text-fluid-xl font-extrabold tracking-tight text-balance">

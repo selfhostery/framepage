@@ -6,16 +6,17 @@ import { useAddTurningTypeOn } from '../lib/entryEditing'
 import { errorMessage } from '../lib/errors'
 import { returnFocus } from '../lib/focusReturn'
 import { formatRating } from '../lib/rating'
+import { statusKindOf } from '../lib/status'
 import { useLocale } from '../lib/useLocale'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StatusChip } from './StatusChip'
 import { Button } from './ui/Button'
 import { FormError } from './ui/FormError'
 
-/** The ending of the texts of a type: libraryTypes.keptMovies, libraryTypes.keptSeries, libraryTypes.keptBooks. */
-const SUFFIX = { movie: 'Movies', series: 'Series', book: 'Books' } as const
+/** The ending of the texts of a type: libraryTypes.keptMovies, libraryTypes.keptSeries, libraryTypes.keptBooks, libraryTypes.keptManga. */
+const SUFFIX = { movie: 'Movies', series: 'Series', book: 'Books', manga: 'Manga' } as const
 
-const NOT_IN_LIBRARY = { movie: 'movie.notInLibrary', series: 'series.notInLibraryShort', book: 'book.notInLibrary' } as const
+const NOT_IN_LIBRARY = { movie: 'movie.notInLibrary', series: 'series.notInLibraryShort', book: 'book.notInLibrary', manga: 'manga.notInLibrary' } as const
 
 /** A title of a type the user's library doesn't hold (Settings → Library). */
 export interface TypeOffTitle {
@@ -100,7 +101,7 @@ function KeptEntry({ entry, type }: { entry: KeptEntryData; type: LibraryType })
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm">
       <span className="font-semibold">{t('libraryTypes.inLibrary')}</span>
-      <StatusChip status={entry.status} type={type === 'book' ? 'book' : undefined} />
+      <StatusChip status={entry.status} type={statusKindOf(type)} />
       {entry.rating !== null && (
         <span className="font-semibold">
           <span className="text-star" aria-hidden="true">★</span>
@@ -156,7 +157,7 @@ export function TypeOffBar({ title, entry }: { title: TypeOffTitle; entry: KeptE
       {entry ? (
         <>
           <span className="sr-only">{t('libraryTypes.inLibrary')} </span>
-          <StatusChip status={entry.status} type={title.type === 'book' ? 'book' : undefined} />
+          <StatusChip status={entry.status} type={statusKindOf(title.type)} />
           <span className="sr-only">{t(`libraryTypes.kept${s}`)}</span>
           <TurnTypeOnButton type={title.type} className="min-h-11" />
         </>

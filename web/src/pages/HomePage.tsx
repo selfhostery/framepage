@@ -6,6 +6,7 @@ import { useLibraryMovies, type LibraryMovie } from '../api/catalog'
 import { onlyType, hasLibraryType, useAccount } from '../api/auth'
 import { useMedia } from '../api/media'
 import { useMyBooks, type BookLibraryItem } from '../api/books'
+import { useMyManga, type MangaLibraryItem } from '../api/manga'
 import { useMySeries, type SeriesLibraryItem } from '../api/series'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
@@ -33,7 +34,7 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5'
 
 /**
  * Continue watching: the movies and the series with the status Watching and the
- * books with the status Reading, each from its own library request (the last action
+ * books and manga with the status Reading, each from its own library request (the last action
  * first, `sort=activity`), shown as soon as it arrives. Another type joins
  * as one more block here. A new user gets the first steps instead; a user with a
  * library but nothing in progress, a short note.
@@ -51,15 +52,18 @@ function Home() {
   const showBooks = hasLibraryType(account, 'book')
   const seriesList = useMySeries(locale, 'watching', 'activity', 'all', 'any', showSeries)
   const bookList = useMyBooks(locale, 'watching', 'activity', 'all', showBooks)
+  const showManga = hasLibraryType(account, 'manga')
+  const mangaList = useMyManga(locale, 'watching', 'activity', 'all', showManga)
   // Only the types the user's library holds (Settings → Library).
   const movies = showMovies ? movieList : OFF
   const series = showSeries ? seriesList : OFF
   const books = showBooks ? bookList : OFF
+  const manga = showManga ? mangaList : OFF
 
   // Only answers that are current: a failed refresh keeps the old data, and its block must show the error.
-  const loaded = movies.isSuccess && series.isSuccess && books.isSuccess && movies.data && series.data && books.data
-  const noList = loaded && movies.data.total === 0 && series.data.total === 0 && books.data.total === 0
-  const nothingStarted = loaded && movies.data.items.length === 0 && series.data.items.length === 0 && books.data.items.length === 0
+  const loaded = movies.isSuccess && series.isSuccess && books.isSuccess && manga.isSuccess && movies.data && series.data && books.data && manga.data
+  const noList = loaded && movies.data.total === 0 && series.data.total === 0 && books.data.total === 0 && manga.data.total === 0
+  const nothingStarted = loaded && movies.data.items.length === 0 && series.data.items.length === 0 && books.data.items.length === 0 && manga.data.items.length === 0
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,7 +73,7 @@ function Home() {
       {noList ? (
         <Welcome />
       ) : nothingStarted ? (
-        <NothingStarted movies={showMovies} series={showSeries} books={showBooks} />
+        <NothingStarted movies={showMovies} series={showSeries} books={showBooks} manga={showManga} />
       ) : (
         <section aria-labelledby="home-watching" className="flex flex-col gap-6">
           <h2 id="home-watching" tabIndex={-1} className="text-fluid-xl font-extrabold tracking-tight focus:outline-none">
@@ -82,7 +86,10 @@ function Home() {
             {(items: SeriesLibraryItem[]) => items.map((s) => <SeriesCard key={s.id} item={s} />)}
           </Block>
           <Block id="home-books" title={t('nav.books')} query={books}>
-            {(items: BookLibraryItem[]) => items.map((b) => <BookCard key={b.id} item={b} />)}
+            {(items: BookLibraryItem[]) => items.map((b) => <ReadingCard key={b.id} item={b} type="book" />)}
+          </Block>
+          <Block id="home-manga" title={t('nav.manga')} query={manga}>
+            {(items: MangaLibraryItem[]) => items.map((m) => <ReadingCard key={m.id} item={m} type="manga" />)}
           </Block>
         </section>
       )}
@@ -136,16 +143,16 @@ function MovieCard({ item: m }: { item: LibraryMovie }) {
   )
 }
 
-/** A book being read: its cover, title and authors, with the status in words (Reading). */
-function BookCard({ item: b }: { item: BookLibraryItem }) {
+/** A book or a manga being read: its cover, title and authors or makers, with the status in words (Reading). */
+function ReadingCard({ item: b, type }: { item: BookLibraryItem | MangaLibraryItem; type: 'book' | 'manga' }) {
   return (
     <li>
-      <Link to={`/books/${b.id}`} className="group flex flex-col gap-2">
+      <Link to={type === 'manga' ? `/manga/${b.id}` : `/books/${b.id}`} className="group flex flex-col gap-2">
         <Poster path={b.posterPath} title={b.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
         <span className="line-clamp-2 font-bold leading-snug">{b.title}</span>
         {b.authors.length > 0 && <span className="line-clamp-2 text-sm leading-snug text-muted">{b.authors.join(', ')}</span>}
         <span>
-          <StatusChip status={b.entry.status} type="book" />
+          <StatusChip status={b.entry.status} type={type} />
         </span>
       </Link>
     </li>
@@ -249,10 +256,15 @@ const linkButton =
 /** A new user's Home: what Framepage is for and the first steps; connecting Plex only while no Plex account is linked. */
 function Welcome() {
   const { t } = useTranslation()
-  // With one library type the texts name only it; with books and another type, they name books too.
+  // With one library type the texts name only it; with books or manga and another type, they name them too.
   const account = useAccount()
   const only = onlyType(account)
-  const withBooks = !only && hasLibraryType(account, 'book')
+  const books = hasLibraryType(account, 'book')
+  const manga = hasLibraryType(account, 'manga')
+  const watches = hasLibraryType(account, 'movie') || hasLibraryType(account, 'series')
+  const reads = !only && (books || manga)
+  // Books and manga alone (no movies or series): the texts are about reading.
+  const readsOnly = reads && !watches
   const media = useMedia()
   // Shown once the answer says there is none (not while it loads, so it doesn't flash away); also when it can't be asked.
   const plexLinked = media.data ? media.data.accounts.length > 0 : !media.isError
@@ -262,10 +274,10 @@ function Welcome() {
         <h2 id="home-welcome" className="text-fluid-xl font-extrabold tracking-tight text-balance">
           {t('home.welcomeTitle')}
         </h2>
-        <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : only === 'book' ? 'home.welcomeTextBooks' : withBooks ? 'home.welcomeTextWithBooks' : 'home.welcomeText')}</p>
+        <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : only === 'book' ? 'home.welcomeTextBooks' : only === 'manga' ? 'home.welcomeTextManga' : readsOnly ? 'home.welcomeTextReads' : reads ? 'home.welcomeTextWithBooks' : 'home.welcomeText')}</p>
       </div>
       <ol className="flex flex-col gap-3">
-        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : only === 'book' ? 'home.stepFindTitleBooks' : withBooks ? 'home.stepFindTitleWithBooks' : 'home.stepFindTitle')} text={t(only === 'book' ? 'home.stepFindTextBooks' : withBooks ? 'home.stepFindTextWithBooks' : 'home.stepFindText')}>
+        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : only === 'book' ? 'home.stepFindTitleBooks' : only === 'manga' ? 'home.stepFindTitleManga' : readsOnly ? 'home.stepFindTitleReads' : books && manga ? 'home.stepFindTitleWithBooksManga' : books ? 'home.stepFindTitleWithBooks' : reads ? 'home.stepFindTitleWithManga' : 'home.stepFindTitle')} text={t(only === 'book' || only === 'manga' || readsOnly ? 'home.stepFindTextBooks' : books && manga ? 'home.stepFindTextWithBooksManga' : books ? 'home.stepFindTextWithBooks' : reads ? 'home.stepFindTextWithManga' : 'home.stepFindText')}>
           <Button variant="primary" onClick={focusSearch}>
             <Search aria-hidden="true" strokeWidth={2} className="size-4.5" />
             {t('home.stepFindAction')}
@@ -302,7 +314,7 @@ function Step({ n, title, text, children }: { n: number; title: string; text: st
 }
 
 /** Someone with a library but nothing they are watching right now; links to the library pages of the types their library holds. */
-function NothingStarted({ movies, series, books }: { movies: boolean; series: boolean; books: boolean }) {
+function NothingStarted({ movies, series, books, manga }: { movies: boolean; series: boolean; books: boolean; manga: boolean }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="home-watching" className="flex flex-col gap-4">
@@ -310,7 +322,7 @@ function NothingStarted({ movies, series, books }: { movies: boolean; series: bo
         {t('home.continueWatching')}
       </h2>
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">
-        <p className="max-w-prose text-muted">{t(books && (movies || series) ? 'home.nothingStartedMixed' : books ? 'home.nothingStartedBooks' : movies && series ? 'home.nothingStarted' : movies ? 'home.nothingStartedMovies' : 'home.nothingStartedSeries')}</p>
+        <p className="max-w-prose text-muted">{t((books || manga) && (movies || series) ? 'home.nothingStartedMixed' : books && manga ? 'home.nothingStartedReads' : manga ? 'home.nothingStartedManga' : books ? 'home.nothingStartedBooks' : movies && series ? 'home.nothingStarted' : movies ? 'home.nothingStartedMovies' : 'home.nothingStartedSeries')}</p>
         <div className="flex flex-wrap gap-2">
           {movies && (
             <Link to="/movies" className={linkButton}>
@@ -325,6 +337,11 @@ function NothingStarted({ movies, series, books }: { movies: boolean; series: bo
           {books && (
             <Link to="/books" className={linkButton}>
               {t('library.myBooks')}
+            </Link>
+          )}
+          {manga && (
+            <Link to="/manga" className={linkButton}>
+              {t('library.myManga')}
             </Link>
           )}
         </div>

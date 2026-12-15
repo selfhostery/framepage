@@ -53,9 +53,9 @@ test('a new account is asked what its library will hold first, with the keyboard
   await expect(sidebar(page)).toHaveCount(0)
   await expect(box(page, 'Movies')).toBeChecked()
   await expect(box(page, 'TV Series')).toBeChecked()
-  // Books can be turned on (off to begin with); Manga is not built yet.
-  await expect(box(page, 'Manga Soon')).toBeDisabled()
-  await expect(box(page, 'Manga Soon')).not.toBeChecked()
+  // Books and Manga can be turned on (off to begin with).
+  await expect(box(page, 'Manga')).toBeEnabled()
+  await expect(box(page, 'Manga')).not.toBeChecked()
   await expect(box(page, 'Books')).toBeEnabled()
   await expect(box(page, 'Books')).not.toBeChecked()
   await expect(page.getByText('You can change this later in Settings → Library.')).toBeVisible()
@@ -104,7 +104,7 @@ test.describe('in Russian', () => {
     await signInAs(page, 'libStepPhone')
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Что будет в вашей библиотеке?' })).toBeVisible()
-    await expect(box(page, 'Манга Скоро')).toBeDisabled()
+    await expect(box(page, 'Манга')).toBeEnabled()
     await expect(page.getByText('Это можно изменить позже в Настройках → Библиотека.')).toBeVisible()
     // Nothing sticks out sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -136,8 +136,8 @@ test('series turned off leave the menu and Home but not the search, and come bac
   // The menu and Home have no series now.
   await expect(sidebar(page).getByRole('link', { name: 'TV Series' })).toHaveCount(0)
   await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toBeVisible()
-  // Manga is never in the menu (no library holds it yet), and Books is off.
-  await expect(sidebar(page).getByRole('group', { name: 'Library' }).getByRole('button', { name: 'Manga Soon' })).toHaveCount(0)
+  // Manga is off (as Books), so it is not in the menu.
+  await expect(sidebar(page).getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Manga' })).toHaveCount(0)
   await sidebar(page).getByRole('link', { name: 'Home' }).click()
   await expect(watching.getByRole('list', { name: 'Movies' })).toContainText('Interstellar')
   await expect(watching.getByRole('list', { name: 'TV Series' })).toHaveCount(0)
@@ -148,7 +148,7 @@ test('series turned off leave the menu and Home but not the search, and come bac
   const results = page.getByRole('listbox', { name: 'Search results' })
   await expect(results.getByRole('option').first()).toContainText('Severance')
   await expect(results.getByRole('option').first().getByRole('button', { name: '+ Add' })).toHaveCount(0)
-  await expect(page.getByRole('group', { name: 'What to search' }).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'People'])
+  await expect(page.getByRole('group', { name: 'What to search' }).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'Manga', 'People'])
   await page.getByRole('group', { name: 'What to search' }).getByRole('button', { name: 'Series' }).click()
   await expect(results.getByRole('option').first()).toContainText('Severance')
   await search.press('Escape')
@@ -305,8 +305,8 @@ test('the last type stays on, in the settings and on the server', async ({ page 
   await expect(box(page, 'TV Series')).toBeChecked()
   await expect(box(page, 'TV Series')).toBeDisabled()
   await expect(box(page, 'TV Series')).toHaveAccessibleDescription('At least one type stays on.')
-  // Manga can't be turned on yet.
-  await expect(box(page, 'Manga Soon')).toBeDisabled()
+  // Manga can be turned on like any other type.
+  await expect(box(page, 'Manga')).toBeEnabled()
 
   const none = await page.request.patch('/api/me', { data: { libraryTypes: [] } })
   expect(none.status()).toBe(422)

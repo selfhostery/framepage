@@ -1,6 +1,6 @@
 # Manga
 
-> **Status: in progress.** Built: the server and the API, the background refresh of manga and the MCP tools. Next: the web app, then the Android app.
+> **Status: in progress.** Built: the server and the API, the background refresh of manga and the MCP tools, and the web app. Next: the Android app.
 
 A **manga** is a title type beside movies, series and books: a manga, a manhwa, a manhua and the like, from [AniList](https://anilist.co). Each pull request that builds a part updates this file and moves what it built into [database.md](database.md), [development.md](development.md) and `api/openapi.yaml`.
 
@@ -37,7 +37,7 @@ AniList's roles become three jobs (`catalog.MangaJob`): *Story & Art*; *Story* (
 
 ## Statuses
 
-A manga has the series' five statuses with the same codes, named for reading by the clients: `planning` *Plan to read*, `watching` *Reading*, `paused` *Paused*, `completed` *Read*, `dropped` *Dropped*.
+A manga has the series' five statuses with the same codes, named for reading by the clients as a book's are: `planning` *Want to read*, `watching` *Reading*, `paused` *Paused*, `completed` *Read*, `dropped` *Dropped*.
 
 ## Categories
 
@@ -71,8 +71,18 @@ The fields are in [`api/openapi.yaml`](../api/openapi.yaml).
 
 `titles` with `type = 'manga'` and `anilist_id`, `manga` (format, publication, chapters, volumes, the three titles, genres, tags, popularity), `credits` with the jobs *Story*, *Art*, *Story & Art*, `people.anilist_id`, `manga_at`, and `person_manga`. See [database.md](database.md) (migration 41).
 
+## Web
+
+- **Library type.** Manga is a checkbox in Settings → Library and in the first-run question; a new account has it off. With it on, the menu, the rail and the phone's bottom bar get **Manga** (`/manga`); with it off, `/manga` offers to turn it on.
+- **Statuses** are named for reading, as a book's: *Want to read*, *Reading*, *Paused*, *Read*, *Dropped*.
+- **Search.** A **Manga** tab (All · Movies · Series · Books · Manga · People) shows the catalog's manga and, when the typing pauses, AniList's with their makers; All shows them in its Manga section and People adds the makers. A phrase asks `GET /api/search/manga` once, whichever of these tabs is open. A manga row shows its makers and year; *+ Add* adds it as *Want to read*. A person known only from manga reads **Mangaka**.
+- **The manga page** (`/manga/:id`): the cover, the title and the original one (the romaji as a third line when it is neither), the makers as links with their jobs in words (*Story*, *Art*, *Story & Art*), the years (`1999–2023`; `1999–` while it is coming out; one year for a one-shot or when the end is unknown), the facts (one-shot, chapters, volumes, the publication in words), the categories, the genres and the tags as chips, the description and a link to AniList, with the user's status, half-star rating (none while *Want to read*) and *Add to library* / *Remove* beside them; on a phone, the action bar of a book's. The first open waits for AniList.
+- **My manga** (`/manga`): covers with the makers' names, filters by status and by category (manga, manhwa, manhua, manfra, OEL manga) with counts, and the usual sorts. Manga being read are in **Continue watching** on Home.
+- **A maker's page** has the person's *Manga* with the role on each, a link to AniList and, only when TMDB knows them, the link to TMDB and the filmography; *In your library* has a line of its own for manga (`inLibrary.manga`).
+- **The administrator's catalog** has a **Manga** section (`/catalog/manga`: the list, the category filter, *Refresh from AniList now* on each row); categories are edited on the manga's page like a movie's; the People section tells how many catalog manga a person made. The refresh panel names AniList's trouble (`anilist_rate_limited`, `anilist_unavailable`).
+
 ## Pull requests
 
-1. **Server, API and MCP** (this one): the AniList client and its fake, the migration, import of manga and their makers, search, library, categories, people's pages, the administrator's catalog, covers, the background refresh, the MCP tools.
-2. **Web**: the Manga tab in search, the manga page, My manga with filters and sorting, manga being read in Continue watching on Home, Manga in Settings → Library, manga on a person's page, manga in the administrator's catalog.
+1. **Server, API and MCP**: the AniList client and its fake, the migration, import of manga and their makers, search, library, categories, people's pages, the administrator's catalog, covers, the background refresh, the MCP tools.
+2. **Web** (this one): the Manga tab in search, the manga page, My manga with filters and sorting, manga being read in Continue watching on Home, Manga in Settings → Library, manga on a person's page, manga in the administrator's catalog.
 3. **Android**: the same.

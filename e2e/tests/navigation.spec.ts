@@ -6,13 +6,12 @@ import { gotoMovie, signInAs } from './fixtures'
 // and the bottom bar with its drawer. Tests start as the shared administrator;
 // a regular user is the shared 'searcher', who only looks.
 
-const SOON = ['Manga']
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
 test.describe('expanded', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('the sidebar has the library without the types a library can’t hold yet, and Movies is the current one', async ({ page }) => {
+  test('the sidebar has the library with the types it holds, and Movies is the current one', async ({ page }) => {
     await page.goto('/movies')
     const nav = page.getByRole('navigation', { name: 'Main navigation' })
     await expect(nav).toBeVisible()
@@ -22,10 +21,9 @@ test.describe('expanded', () => {
     const movies = library.getByRole('link', { name: 'Movies', exact: true })
     await expect(movies).toHaveAttribute('href', '/movies')
     await expect(movies).toHaveAttribute('aria-current', 'page')
-    // Manga is not in any library yet, and Books is off for a new account: the Library group has no item for them.
-    for (const name of SOON) await expect(library.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
+    // Books and Manga are off for a new account: the Library group has no item for them.
     await expect(library.getByRole('link', { name: 'Books' })).toHaveCount(0)
-    await expect(library).not.toContainText('Soon')
+    await expect(library.getByRole('link', { name: 'Manga' })).toHaveCount(0)
     // Anime is a category of movie or series (the category filter), not an item of its own.
     await expect(library.getByRole('button', { name: /^Anime/ })).toHaveCount(0)
     await expect(library.getByRole('link', { name: 'TV Series' })).toHaveAttribute('href', '/series')
@@ -65,7 +63,9 @@ test.describe('expanded', () => {
     const books = admin.getByRole('link', { name: /^Books \d+$/ })
     await expect(books).toHaveAttribute('href', '/catalog/books')
     await expect(books).not.toHaveAttribute('aria-current', 'page')
-    for (const name of SOON) await expect(admin.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled()
+    const manga = admin.getByRole('link', { name: /^Manga \d+$/ })
+    await expect(manga).toHaveAttribute('href', '/catalog/manga')
+    await expect(manga).not.toHaveAttribute('aria-current', 'page')
     const server = admin.getByRole('link', { name: 'Server settings' })
     await expect(server).toHaveAttribute('href', '/server')
     await expect(server).not.toHaveAttribute('aria-current', 'page')
@@ -157,14 +157,15 @@ test.describe('medium', () => {
     await expect(series).toHaveAttribute('href', '/series')
     await expect(series).toHaveText('Series')
     await expect(nav.getByRole('link', { name: 'Users', exact: true })).toHaveAttribute('href', '/users')
-    // In the rail too, the library has no Manga or Books; only the catalog lists Books (Manga is not built yet).
-    for (const name of SOON) await expect(nav.getByRole('button', { name: name })).toHaveCount(0)
+    // In the rail too, the library has no Manga or Books; only the catalog lists them.
+    await expect(nav.getByRole('link', { name: 'Manga', exact: true })).toHaveCount(0)
     const server = nav.getByRole('link', { name: 'Server settings' })
     await expect(server).toHaveAttribute('href', '/server')
     await expect(server).toHaveText('Server')
     // The catalog's sections are separate items, as in the sidebar.
     const catalog = nav.getByRole('group', { name: 'Catalog' })
-    await expect(catalog.getByRole('link')).toHaveCount(4)
+    await expect(catalog.getByRole('link')).toHaveCount(5)
+    await expect(catalog.getByRole('link', { name: 'Catalog: Manga' })).toHaveAttribute('href', '/catalog/manga')
     await expect(catalog.getByRole('link', { name: 'Catalog: Movies' })).toHaveAttribute('href', '/catalog')
     await expect(catalog.getByRole('link', { name: 'Catalog: People' })).toHaveAttribute('href', '/catalog/people')
     await expect(catalog.getByRole('link', { name: 'Catalog: TV Series' })).toHaveAttribute('href', '/catalog/series')
@@ -269,7 +270,7 @@ test.describe('compact', () => {
     const drawer = page.getByRole('dialog', { name: 'Menu' })
     await expect(drawer).toBeVisible()
     await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('button', { name: /^Manga/ })).toHaveCount(0)
+    await expect(drawer.getByRole('group', { name: 'Library' }).getByRole('link', { name: /^Manga/ })).toHaveCount(0)
     await expect(drawer.getByRole('group', { name: 'Administration' }).getByRole('link', { name: /^People \d+$/ })).toBeVisible()
     const server = drawer.getByRole('group', { name: 'Administration' }).getByRole('link', { name: 'Server settings' })
     await expect(server).toHaveAttribute('href', '/server')

@@ -5,8 +5,8 @@ import { hasLibraryType, useAccount } from '../api/auth'
 import { isPublicId } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { personPath } from '../api/people'
-import { BookMine } from '../components/BookMine'
-import { MyBookBar } from '../components/MyBookBar'
+import { ReadingMine } from '../components/ReadingMine'
+import { MyReadingBar } from '../components/MyReadingBar'
 import { HeroCategories } from '../components/CategoryBits'
 import { HeroPoster } from '../components/HeroPoster'
 import { HeroShell, HeroTitle, MovieHeroFrame } from '../components/MovieHero'
@@ -43,7 +43,7 @@ function BookLayout({ book: b }: { book: Book }) {
   const phone = useMediaQuery('(max-width: 599px)')
   // Books turned off (Settings → Library): the page as usual; Mine shows a kept entry to read only, or offers to add, turning books on.
   const typeOn = hasLibraryType(useAccount(), 'book')
-  const mine = typeOn ? <BookMine book={b} /> : <TypeOffMine title={{ id: b.id, type: 'book', title: b.title, hasEntry: !!b.entry }} entry={b.entry} />
+  const mine = typeOn ? <ReadingMine title={b} type="book" /> : <TypeOffMine title={{ id: b.id, type: 'book', title: b.title, hasEntry: !!b.entry }} entry={b.entry} />
   const main = (
     <div className="flex min-w-0 flex-col gap-[clamp(2rem,1.5rem+2vw,3rem)]">
       <Overview book={b} />
@@ -65,7 +65,7 @@ function BookLayout({ book: b }: { book: Book }) {
         </div>
       )}
       {/* The footer's bottom padding keeps the page's end clear of the bar (AppShell). */}
-      {phone && <MyBookBar book={b} typeOn={typeOn} />}
+      {phone && <MyReadingBar title={b} type="book" typeOn={typeOn} />}
     </div>
   )
 }
