@@ -27,6 +27,8 @@ export const en = {
   'home.welcomeText': 'Keep the movies and series you want to see and the ones you have seen in one place. To start:',
   'home.stepFindTitle': 'Find a movie or a series',
   'home.stepFindText': 'Search for it and add it to your library with a status: Plan to watch, Watching or Watched.',
+  'home.stepFindTextWithBooks': 'Search for it and add it to your library with a status: Plan to watch, Watching or Watched — for a book, Want to read, Reading or Read.',
+  'home.stepFindTextBooks': 'Search for it and add it to your library with a status: Want to read, Reading or Read.',
   'home.stepFindAction': 'Search',
   'home.stepPlexTitle': 'Connect Plex',
   'home.stepPlexText': 'Framepage then sees what you watch on your Plex servers and suggests changes to your library.',
@@ -163,6 +165,7 @@ export const en = {
 
   'department.directing': 'Directing',
   'department.writing': 'Writing',
+  'department.author': 'Author',
   'department.production': 'Production',
   'department.sound': 'Sound and music',
   'department.camera': 'Camera',

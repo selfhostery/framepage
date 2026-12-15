@@ -6,7 +6,7 @@ import { personPath } from '../api/people'
 import { PersonPhoto } from '../components/PeopleBits'
 import { Button } from '../components/ui/Button'
 import { errorMessage } from '../lib/errors'
-import { departmentName } from '../lib/jobs'
+import { knownForName } from '../lib/jobs'
 import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
 
@@ -66,7 +66,7 @@ export function PeopleTab() {
                 <div className="min-w-0">
                   <div className="truncate font-bold group-hover:underline">{p.name}</div>
                   <div className="truncate text-xs text-muted">
-                    {[p.originalName, p.knownFor ? departmentName(t, p.knownFor) : null].filter(Boolean).join(' · ')}
+                    {[p.originalName, p.knownFor ? knownForName(t, p.knownFor, p.movies === 0 && p.books > 0) : null].filter(Boolean).join(' · ')}
                   </div>
                 </div>
                 <div className="col-start-2 flex flex-col gap-0.5 text-xs text-muted tabular-nums sm:col-start-auto sm:items-end sm:text-right">

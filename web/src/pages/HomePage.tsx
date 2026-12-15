@@ -265,7 +265,7 @@ function Welcome() {
         <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : only === 'book' ? 'home.welcomeTextBooks' : withBooks ? 'home.welcomeTextWithBooks' : 'home.welcomeText')}</p>
       </div>
       <ol className="flex flex-col gap-3">
-        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : only === 'book' ? 'home.stepFindTitleBooks' : withBooks ? 'home.stepFindTitleWithBooks' : 'home.stepFindTitle')} text={t('home.stepFindText')}>
+        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : only === 'book' ? 'home.stepFindTitleBooks' : withBooks ? 'home.stepFindTitleWithBooks' : 'home.stepFindTitle')} text={t(only === 'book' ? 'home.stepFindTextBooks' : withBooks ? 'home.stepFindTextWithBooks' : 'home.stepFindText')}>
           <Button variant="primary" onClick={focusSearch}>
             <Search aria-hidden="true" strokeWidth={2} className="size-4.5" />
             {t('home.stepFindAction')}

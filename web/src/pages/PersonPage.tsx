@@ -11,7 +11,7 @@ import { StatusChip } from '../components/StatusChip'
 import { FormError } from '../components/ui/FormError'
 import { formatDate, parseDate, today, yearsBetween } from '../lib/age'
 import { personErrorMessage } from '../lib/errors'
-import { departmentName, jobsText } from '../lib/jobs'
+import { jobsText, knownForName } from '../lib/jobs'
 import { useLocale } from '../lib/useLocale'
 
 /** A biography longer than this is shown cut, with "Show all". */
@@ -57,7 +57,8 @@ function Person({ p }: { p: PersonData }) {
   const locale = useLocale()
   const born = parseDate(p.birthday)
   const age = yearsBetween(p.birthday, p.deathday ?? today())
-  const subtitle = [p.originalName, p.knownFor ? departmentName(t, p.knownFor) : null].filter(Boolean).join(' · ')
+  const onlyBooks = p.books.length > 0 && p.filmography.length === 0
+  const subtitle = [p.originalName, p.knownFor ? knownForName(t, p.knownFor, onlyBooks) : null].filter(Boolean).join(' · ')
 
   return (
     <div className="flex flex-col gap-8">

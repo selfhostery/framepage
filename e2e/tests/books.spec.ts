@@ -95,6 +95,10 @@ test('Books is turned on in Settings → Library, stays on after saving and relo
   await expect(field).toHaveAttribute('placeholder', 'Find a book or an author…')
   await page.goto('/')
   await expect(field).toHaveAttribute('placeholder', 'Find a movie, series or book…')
+  // An empty library's Welcome names books and their statuses too.
+  const welcome = page.getByRole('region', { name: 'Welcome to Framepage' })
+  await expect(welcome).toContainText('Find a movie, a series or a book')
+  await expect(welcome).toContainText('for a book, Want to read, Reading or Read')
 
   // Turned off again, the menu item goes.
   await page.goto('/settings/library')
@@ -324,6 +328,9 @@ test('an author’s page: the books, the Open Library link, no TMDB link, no emp
   await page.goto(`/people/${book.authors[0]!.id}`)
 
   await expect(page.getByRole('heading', { level: 1, name: 'Stephen King' })).toBeVisible()
+  // An author known only from books is an author, not a screenwriter.
+  await expect(page.getByText('Author', { exact: true })).toBeVisible()
+  await expect(page.getByText('Writing', { exact: true })).toHaveCount(0)
   const books = page.getByRole('region', { name: 'Books' })
   await expect(books.getByRole('heading', { level: 2 })).toContainText('Books')
   await expect(books.getByRole('link', { name: /Carrie/ })).toHaveAttribute('href', /^\/books\/[0-9a-z]{10}$/)
@@ -421,6 +428,8 @@ test.describe('the administrator’s catalog', () => {
     await expect(row).toContainText('0 movies in the catalog')
     // Known from a book only, not from a movie's credits.
     await expect(row).toContainText('only from books')
+    await expect(row).toContainText('Author')
+    await expect(row).not.toContainText('Writing')
   })
 
   test('a regular user has no catalog', async ({ page }) => {
@@ -445,6 +454,11 @@ test.describe('in Russian', () => {
     await expect(categoryFilter(page).getByRole('button')).toHaveText(['Все1', 'Художественная1', 'Нехудожественная0', 'Ранобэ0'])
     await page.goto(`/books/${shining.id}`)
     await expect(page.getByRole('region', { name: 'Моё' }).getByRole('button', { name: /^Статус Читаю/ })).toBeVisible()
+    // The author's department reads «Автор», not «Сценарий».
+    await page.getByRole('link', { name: 'Stephen King' }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Stephen King' })).toBeVisible()
+    await expect(page.getByText('Автор', { exact: true })).toBeVisible()
+    await expect(page.getByText('Сценарий', { exact: true })).toHaveCount(0)
   })
 })
 

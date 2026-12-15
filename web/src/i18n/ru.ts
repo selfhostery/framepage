@@ -29,6 +29,8 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'home.welcomeText': 'Фильмы и сериалы, которые хотите посмотреть и которые уже посмотрели, — в одном месте. С чего начать:',
   'home.stepFindTitle': 'Найдите фильм или сериал',
   'home.stepFindText': 'Найдите его в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено».',
+  'home.stepFindTextWithBooks': 'Найдите в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено», а для книги — «Хочу прочитать», «Читаю» или «Прочитано».',
+  'home.stepFindTextBooks': 'Найдите её в поиске и добавьте к себе со статусом: «Хочу прочитать», «Читаю» или «Прочитано».',
   'home.stepFindAction': 'Поиск',
   'home.stepPlexTitle': 'Подключите Plex',
   'home.stepPlexText': 'Тогда Framepage увидит, что вы смотрите на своих серверах Plex, и предложит изменения в вашей библиотеке.',
@@ -373,6 +375,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
 
   'department.directing': 'Режиссура',
   'department.writing': 'Сценарий',
+  'department.author': 'Автор',
   'department.production': 'Продюсеры',
   'department.sound': 'Звук и музыка',
   'department.camera': 'Оператор',
