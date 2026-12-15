@@ -59,6 +59,9 @@ services:
       # under /plex; plex.tv points the server at them).
       FRAMEPAGE_PLEX_TV_URL: http://tmdbfake:18081/plextv
       FRAMEPAGE_PLEX_APP_URL: http://tmdbfake:18081/plexapp
+      # Open Library (books, authors, covers) is the fake too.
+      FRAMEPAGE_OPENLIBRARY_URL: http://tmdbfake:18081/openlibrary
+      FRAMEPAGE_OPENLIBRARY_COVERS_URL: http://tmdbfake:18081/openlibrary-covers
       # The fake speaks plain HTTP; the real server insists on HTTPS.
       FRAMEPAGE_TMDB_ALLOW_HTTP: "1"
     volumes:

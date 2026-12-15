@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"framepage/internal/catalog"
-	"framepage/internal/publicid"
 	"framepage/internal/store"
 )
 
@@ -45,8 +44,7 @@ func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bo
 // has turned off (Settings → Library): 422 with `type: not_allowed`. What is
 // already in the library stays as it is; reading it is not refused.
 func libraryTypeOr422(w http.ResponseWriter, u store.Account, publicID string) bool {
-	k, _, ok := publicid.Parse(publicID)
-	if ok && (k.Type == store.TitleTypeMovie || k.Type == store.TitleTypeSeries) && !u.HasLibraryType(k.Type) {
+	if typ := titleTypeOfID(publicID); typ != "" && !u.HasLibraryType(typ) {
 		writeValidation(w, problems{"type": problemNotAllowed})
 		return false
 	}
@@ -61,7 +59,7 @@ func (s *server) idParam(w http.ResponseWriter, r *http.Request, resolve func(co
 	id, err := resolve(r.Context(), r.PathValue("id"))
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_in_library", "this movie is not in your library")
+		writeError(w, http.StatusNotFound, "not_in_library", "this title is not in your library")
 		return 0, false
 	case err != nil:
 		s.internalError(w, r, err)
@@ -108,11 +106,11 @@ func ratingFromHalves(h *int) *float64 {
 func (s *server) writeLibraryEntryError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, catalog.ErrNotInLibrary):
-		writeError(w, http.StatusNotFound, "not_in_library", "this movie is not in your library")
+		writeError(w, http.StatusNotFound, "not_in_library", "this title is not in your library")
 	case errors.Is(err, catalog.ErrAlreadyInLibrary):
-		writeError(w, http.StatusConflict, "already_in_library", "this movie is already in your library")
+		writeError(w, http.StatusConflict, "already_in_library", "this title is already in your library")
 	case errors.Is(err, catalog.ErrNotFound):
-		writeError(w, http.StatusNotFound, "movie_not_found", "no such movie in the catalog")
+		writeError(w, http.StatusNotFound, "movie_not_found", "no such title in the catalog")
 	case errors.Is(err, catalog.ErrBadStatus):
 		writeValidation(w, problems{"status": problemInvalid})
 	case errors.Is(err, catalog.ErrRatingNotAllowed):

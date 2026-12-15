@@ -42,6 +42,8 @@ erDiagram
     titles ||--o{ credits : "has"
     titles ||--o{ title_videos : "has videos"
     titles ||--o| series : "is a series with"
+    titles ||--o| books : "is a book with"
+    people ||--o| person_books : "wrote"
     titles ||--o{ seasons : "has"
     titles ||--o{ episodes : "has"
     seasons ||--o{ season_texts : "has texts in"
@@ -71,7 +73,7 @@ erDiagram
     }
     account_library_types {
         INTEGER account_id PK,FK
-        TEXT type PK "movie | series"
+        TEXT type PK "movie | series | book"
     }
     password_resets {
         INTEGER account_id PK,FK
@@ -99,8 +101,9 @@ erDiagram
     titles {
         INTEGER id PK
         TEXT public_id UK "the id addresses use"
-        TEXT type "movie | series"
-        INTEGER tmdb_id UK "with type"
+        TEXT type "movie | series | book"
+        INTEGER tmdb_id UK "with type, NULL for a book"
+        INTEGER openlibrary_id UK "with type, a book's work"
         TEXT original_title
         TEXT original_language
         TEXT release_date "YYYY-MM-DD or empty"
@@ -130,7 +133,7 @@ erDiagram
     }
     title_categories {
         INTEGER title_id PK, FK
-        TEXT category PK "live_action | animation | anime | documentary"
+        TEXT category PK "live_action | animation | anime | documentary | fiction | non_fiction | light_novel"
     }
     series {
         INTEGER title_id PK, FK
@@ -209,7 +212,9 @@ erDiagram
     people {
         INTEGER id PK
         TEXT public_id UK "the id addresses use"
-        INTEGER tmdb_id UK
+        INTEGER tmdb_id UK "NULL for an author TMDB doesn't know"
+        INTEGER openlibrary_id UK "an author's, NULL for others"
+        TEXT wikidata_id "ties an author to TMDB"
         TEXT profile_path "photo, empty = none"
         TEXT known_for "TMDB department"
         TEXT birthday "YYYY-MM-DD or empty"
@@ -217,7 +222,17 @@ erDiagram
         TEXT place_of_birth
         TEXT imdb_id
         TEXT details_at "NULL until the person's page is opened"
+        TEXT books_at "NULL until an author's page is opened"
         TEXT created_at
+    }
+    books {
+        INTEGER title_id PK, FK
+        TEXT subjects "JSON list, Open Library's"
+    }
+    person_books {
+        INTEGER person_id PK, FK
+        TEXT items "JSON list of books"
+        TEXT fetched_at
     }
     person_texts {
         INTEGER person_id PK, FK
@@ -486,7 +501,7 @@ A new account gets `movie` and `series` from the trigger `accounts_library_types
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `account_id` | INTEGER | primary key with `type`, → `accounts.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes it |
-| `type` | TEXT | primary key part, `movie` or `series` | a type of titles the user's library holds (`titles.type`) |
+| `type` | TEXT | primary key part, `movie`, `series` or `book` (since `0039`) | a type of titles the user's library holds (`titles.type`) |
 
 `WITHOUT ROWID`. The types are read with the account (`userColumns` in `internal/store/accounts.go`), so every request knows them without another query.
 
@@ -565,14 +580,15 @@ Example row:
 
 ### `titles` — the shared catalog
 
-Added in `0005_catalog.sql`. One row per title, **shared by everyone** who has it in their library; nobody can tell who added what. A row is a movie or, since `0017`, a TV series (`type`); books and the rest will use the same table. For a series the movie columns mean: `original_title` its original name, `release_date` and `year` the first episode's, `runtime` the usual episode length, `countries` the countries it comes from, `companies` the production companies, `releases` the age ratings by country (`{"US": {"certification": "TV-MA"}}`, no dates); `budget`, `revenue` and the franchise stay `NULL`. A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while it is in someone's library.
+Added in `0005_catalog.sql`. One row per title, **shared by everyone** who has it in their library; nobody can tell who added what. A row is a movie or, since `0017`, a TV series (`type`), or, since `0039`, a book (a work on Open Library, [books.md](books.md)); manga will use the same table too. A book has `openlibrary_id` in place of `tmdb_id`, `original_title` its title, `year` the year of its first publication, `poster_path` its cover (`/olcover-<id>.jpg`, served through `/api/images` like a poster); the other movie columns stay empty or `NULL`. Exactly one source id is meant to be set; the `CHECK` asks for at least one. For a series the movie columns mean: `original_title` its original name, `release_date` and `year` the first episode's, `runtime` the usual episode length, `countries` the countries it comes from, `companies` the production companies, `releases` the age ratings by country (`{"US": {"certification": "TV-MA"}}`, no dates); `budget`, `revenue` and the franchise stay `NULL`. A row is created the first time any user opens or adds the movie (the data comes from TMDB, once) and is never deleted while it is in someone's library.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | the title's id in Framepage |
 | `public_id` | TEXT | unique; set for every row (added in migration 8, so nullable in the schema) | the id people and clients see (`/movies/n8q90q3jgz`): 10 characters of lower-case Crockford base32 that **encode** the source, the type and the source's own id (a reversible mix with a fixed key, see `internal/publicid`), so the same movie has the same id on every server, and the server can turn an id back into the TMDB id and give an id to a TMDB movie before it is in the catalog. Written with the row and never changed |
-| `type` | TEXT | not null | `movie` or `series` |
-| `tmdb_id` | INTEGER | not null; unique together with `type` | the title's id on TMDB |
+| `type` | TEXT | not null | `movie`, `series` or `book` |
+| `tmdb_id` | INTEGER | unique together with `type`; `NULL` for a book (since `0039`) | the title's id on TMDB |
+| `openlibrary_id` | INTEGER | unique together with `type`; `NULL` but for a book. Added in `0039` | the number of the book's work on Open Library (`OL81633W` → 81633) |
 | `original_title` | TEXT | not null | the title in the original language |
 | `original_language` | TEXT | not null, default `''` | the original language code, e.g. `ja` |
 | `release_date` | TEXT | not null, default `''` | `YYYY-MM-DD`, or `''` when unknown |
@@ -602,9 +618,9 @@ Added in `0005_catalog.sql`. One row per title, **shared by everyone** who has i
 
 Example row:
 
-| id | public_id | type | tmdb_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at | categories_set_at | refresh_due_at | refresh_error | refresh_failed_at |
+| id | public_id | type | tmdb_id | openlibrary_id | original_title | original_language | release_date | year | runtime | poster_path | backdrop_path | vote_average | vote_count | countries | created_at | refreshed_at | imdb_id | ratings_fetched_at | franchise_id | franchise_checked_at | budget | revenue | companies | releases | facts_checked_at | videos_checked_at | categories_set_at | refresh_due_at | refresh_error | refresh_failed_at |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `n8q90q3jgz` | `movie` | 100 | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` | `NULL` | `2026-12-31T10:00:00.140Z` | `''` | `NULL` |
+| 1 | `n8q90q3jgz` | `movie` | 100 | `NULL` | `Example movie` | `en` | `2014-11-05` | 2014 | 120 | `/example.jpg` | `/example-bg.jpg` | 8.4 | 1000 | `["US"]` | `2026-11-29T15:20:11.002Z` | `2026-11-29T15:20:11.002Z` | `tt0000001` | `2026-11-29T15:25:00.410Z` | 1 | `2026-12-01T10:00:00.120Z` | 165000000 | 701729206 | `["Example Pictures"]` | `{"US":{"date":"2014-11-05","certification":"PG-13"}}` | `2026-12-01T10:00:00.130Z` | `2026-12-01T10:00:00.140Z` | `NULL` | `2026-12-31T10:00:00.140Z` | `''` | `NULL` |
 
 ### `series` — what only a TV series has
 
@@ -773,12 +789,12 @@ Example rows:
 
 ### `title_categories` — what sort of title it is
 
-Added in `0019_title_kinds.sql` as `title_kinds`, renamed in `0032_title_categories.sql`. One row per title and category — an axis apart from the type (`titles.type`) and from TMDB's genres; a title has one or more of its type's set ([title-categories.md](title-categories.md)). Each title type has its own set (`store.CategoriesOf`); movies and series share **live action**, **animation**, **anime** and **documentary**, the only codes the `CHECK` takes today. Unless an administrator set them by hand (`titles.categories_set_at`), they follow a rule over data the title already has (`store.AutoCategories`): the English genre `Animation` (in `title_texts` of `en`) makes it `anime` when `titles.original_language` is `ja`, else `animation`; the genre `Documentary` adds `documentary`; neither makes it `live_action`. The rule never puts `anime` with `animation` or `live_action` with anything; such mixes are set by hand. The rows are written in the transaction that saves the title, so every import and refresh applies the rule again; a title set by hand keeps its rows. The migration filled them for the titles already in the catalog with the same rule. Deleting the title deletes them.
+Added in `0019_title_kinds.sql` as `title_kinds`, renamed in `0032_title_categories.sql`. One row per title and category — an axis apart from the type (`titles.type`) and from TMDB's genres; a title has one or more of its type's set ([title-categories.md](title-categories.md)). Each title type has its own set (`store.CategoriesOf`); movies and series share **live action**, **animation**, **anime** and **documentary**; books have **fiction**, **non-fiction** and **light novel** (by the book's Open Library subjects in `books.subjects`, see [title-categories.md](title-categories.md)). Unless an administrator set them by hand (`titles.categories_set_at`), they follow a rule over data the title already has (`store.AutoCategories`): the English genre `Animation` (in `title_texts` of `en`) makes it `anime` when `titles.original_language` is `ja`, else `animation`; the genre `Documentary` adds `documentary`; neither makes it `live_action`. The rule never puts `anime` with `animation` or `live_action` with anything; such mixes are set by hand. The rows are written in the transaction that saves the title, so every import and refresh applies the rule again; a title set by hand keeps its rows. The migration filled them for the titles already in the catalog with the same rule. Deleting the title deletes them.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `title_id` | INTEGER | primary key with `category`, → `titles.id`, `ON DELETE CASCADE` | the title |
-| `category` | TEXT | primary key with `title_id`; one of `live_action`, `animation`, `anime`, `documentary`; indexed with `title_id` (`title_categories_category`) for the filters | the category |
+| `category` | TEXT | primary key with `title_id`; one of `live_action`, `animation`, `anime`, `documentary`, `fiction`, `non_fiction`, `light_novel` (the last three since `0039`); indexed with `title_id` (`title_categories_category`) for the filters | the category |
 
 Example rows (an animated documentary):
 
@@ -799,27 +815,30 @@ Example row:
 
 ### `people` — cast and crew
 
-Added in `0011_people_credits.sql`. One row per person, **shared** like `titles`: the same person is one row whichever movies they are on (found by `tmdb_id` when a movie is imported). Photos are not downloaded in advance: `profile_path` is served through `/api/images` like posters, fetched into the local cache the first time a page shows it.
+Added in `0011_people_credits.sql`. One row per person, **shared** like `titles`: the same person is one row whichever movies they are on (found by `tmdb_id` when a movie is imported). Since `0039` a row is also a book's author from Open Library (`openlibrary_id`); a person both TMDB and Open Library know is one row with both ids, tied only by the same Wikidata or IMDb id, never by name ([books.md](books.md)). When two rows turn out to be one person, the author's credits move to TMDB's row and the author's row is deleted; both public ids keep opening the person, since a public id is looked up by the source id it encodes. Photos are not downloaded in advance: `profile_path` is served through `/api/images` like posters, fetched into the local cache the first time a page shows it.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | the person's id in Framepage |
 | `public_id` | TEXT | not null, unique | the id people and clients see (`/people/m1t2swwg3y`), made like a movie's from the source, the kind (person) and `tmdb_id` (`internal/publicid`, kind 2) |
-| `tmdb_id` | INTEGER | not null, unique | the person's id on TMDB |
-| `profile_path` | TEXT | not null, default `''` | a TMDB image path of the photo; `''` = TMDB has none. A later import without a photo keeps the one we have |
+| `tmdb_id` | INTEGER | unique; `NULL` for an author TMDB doesn't know (since `0039`) | the person's id on TMDB |
+| `openlibrary_id` | INTEGER | unique, nullable. Added in `0039` | an author's number on Open Library (`OL19981A` → 19981) |
+| `wikidata_id` | TEXT | not null, default `''`, indexed. Added in `0039` | the person's Wikidata id (`Q39829`), from TMDB's `external_ids` or Open Library's `remote_ids`: with `imdb_id` (also indexed since `0039`) the only ways an author and a person from TMDB are tied |
+| `profile_path` | TEXT | not null, default `''` | a TMDB image path of the photo, or an author's from Open Library (`/olphoto-<id>.jpg`); `''` = none. A later import without a photo keeps the one we have |
 | `known_for` | TEXT | not null, default `''` | TMDB's department the person is known for (`Acting`, `Directing`, …) |
 | `birthday` | TEXT | not null, default `''` | `YYYY-MM-DD` or `''`; filled when the person's own page is first opened (by the import, `Store.SavePerson`) |
 | `deathday` | TEXT | not null, default `''` | the same, `''` = alive or unknown |
 | `place_of_birth` | TEXT | not null, default `''` | the same |
 | `imdb_id` | TEXT | not null, default `''` | the same, for the link to IMDb |
-| `details_at` | TEXT | nullable | when those four and the biography were fetched; `NULL` until the page is first opened |
+| `details_at` | TEXT | nullable | when those four and the biography were fetched from TMDB; `NULL` until the page is first opened (and for an author TMDB doesn't know) |
+| `books_at` | TEXT | nullable. Added in `0039` | when an author's record and books were fetched from Open Library (`person_books`); `NULL` until their page is first opened |
 | `created_at` | TEXT | not null | when the person entered the catalog |
 
 Example row:
 
-| id | public_id | tmdb_id | profile_path | known_for | birthday | deathday | place_of_birth | imdb_id | details_at | created_at |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `m1t2swwg3y` | 525 | `/example-person.jpg` | `Directing` | `''` | `''` | `''` | `''` | `NULL` | `2026-11-30T09:12:44.310Z` |
+| id | public_id | tmdb_id | openlibrary_id | wikidata_id | profile_path | known_for | birthday | deathday | place_of_birth | imdb_id | details_at | books_at | created_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `m1t2swwg3y` | 525 | `NULL` | `''` | `/example-person.jpg` | `Directing` | `''` | `''` | `''` | `''` | `NULL` | `NULL` | `2026-11-30T09:12:44.310Z` |
 
 ### `person_texts` — names per language
 
@@ -855,6 +874,37 @@ Example row:
 | person_id | lang | items | fetched_at |
 |---|---|---|---|
 | 1 | `en` | `[{"type":"movie","tmdbId":100,"title":"Example movie","originalTitle":"Example movie","releaseDate":"2014-11-05","posterPath":"/example.jpg","kind":"crew","department":"Directing","job":"Director","character":""},{"type":"series","tmdbId":200,"title":"Example series","originalTitle":"Example series","releaseDate":"2022-02-18","posterPath":"","kind":"crew","department":"Directing","job":"Director","character":"","episodes":9}]` | `2026-11-30T09:20:01.120Z` |
+
+### `books` — what only a book has
+
+Added in `0039` (`internal/store/migrate_books.go`). One row per book (`titles.type = 'book'`), written with the title by every import (`Store.SaveBook`). Deleting the title deletes it.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `title_id` | INTEGER | primary key, → `titles.id`, `ON DELETE CASCADE` | the book |
+| `subjects` | TEXT | not null, default `'[]'` | Open Library's subjects of the work as it gives them (JSON list, English): the automatic category reads them (`store.BookCategories`), and the book page shows the ones worth showing (`catalog.ShownSubjects`) |
+
+Example row:
+
+| title_id | subjects |
+|---|---|
+| 7 | `["Fiction", "Horror tales", "Hotels"]` |
+
+### `person_books` — an author's books
+
+Added in `0039`. One row per author: the works Open Library lists for them (its search by author, the 100 with the most editions), taken **once**, when their page is first opened (with the author's record: `people.books_at`, the photo, the dates and the English biography when the person has none from TMDB). A **snapshot** like `person_filmography`, because it lists books that may not be in the catalog; which are in the catalog and the user's library is looked up at read time, and the person's page adds the catalog's books they are an author of. Deleting the person deletes it.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `person_id` | INTEGER | primary key, → `people.id`, `ON DELETE CASCADE` | the author |
+| `items` | TEXT | not null | JSON list of `{openLibraryId, title, year, coverPath}` (`store.PersonBook`); `coverPath` is in `Store.ReferencedImageFiles` |
+| `fetched_at` | TEXT | not null | when it was taken |
+
+Example row:
+
+| person_id | items | fetched_at |
+|---|---|---|
+| 3 | `[{"openLibraryId":81633,"title":"The Shining","year":1977,"coverPath":"/olcover-12376585.jpg"}]` | `2026-12-15T10:00:00.000Z` |
 
 ### `franchises` — groups of movies
 
@@ -1420,3 +1470,4 @@ Example rows on a fresh database:
 | `0036_library_types.sql` | tracked types are library types now (what a user's library holds): `account_tracked_types` → `account_library_types`, `accounts.tracked_types_chosen` → `library_types_chosen`, the trigger `accounts_track_default` made again as `accounts_library_types_default`; the data stays |
 | `0037_admin_view.sql` | `accounts.admin_view` (an administrator sees the app as an ordinary user does; `1` for every account) |
 | `0038_season_credits.sql` | `credits.season_id` and `credits.episode_id` (the people of a season and of an episode) with their indexes; series in the catalog become due for the refresh, which brings them; people's filmography snapshots are deleted (they had movies only; the next open of such a page imports the person again with their series) |
+| 39 (Go: `internal/store/migrate_books.go`) | books: `titles` and `people` made anew (SQLite can't drop a `NOT NULL`) with `tmdb_id` nullable, `openlibrary_id` and a `CHECK` for one source id; `people.wikidata_id` and `books_at` with indexes on `wikidata_id` and `imdb_id`; `books`, `person_books`; `title_categories` and `account_library_types` made anew for the wider `CHECK` (`fiction`, `non_fiction`, `light_novel`; `book`), the trigger made again. Every row and id stays; written in Go to rebuild with the foreign keys off on one connection and check them before committing |

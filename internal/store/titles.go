@@ -16,12 +16,13 @@ import (
 // TitleTypeMovie is a movie (TitleTypeSeries, in series.go, a TV series).
 const TitleTypeMovie = "movie"
 
-// Title is a movie or a series in the shared catalog.
+// Title is a movie, a series or a book in the shared catalog.
 type Title struct {
 	ID               int64
 	PublicID         string // the id addresses use (internal/publicid)
 	Type             string
-	TMDBID           int
+	TMDBID           int // movies and series; 0 for a book
+	OpenLibraryID    int // books: the number of the Open Library work; 0 otherwise
 	OriginalTitle    string
 	OriginalLanguage string
 	ReleaseDate      string // YYYY-MM-DD or ""
@@ -48,6 +49,9 @@ type Title struct {
 	// is not nil. Reading a title never fills it (SeriesInfoOf, SeasonsOf and
 	// EpisodesOf do).
 	Series *SeriesInput
+	// Book is saved with a book by SaveBook (its subjects and authors).
+	// Reading a title never fills it (BookInfoOf and CreditsOf do).
+	Book *BookInput
 	// Categories are the title's categories in the order of their type's set (store.CategoriesOf),
 	// filled whenever a title is read; CategoriesManual is true when an
 	// administrator set them by hand. Saving a title never takes them from
@@ -134,7 +138,7 @@ func NormalizeSearch(s string) string {
 	return strings.NewReplacer("ё", "е").Replace(s)
 }
 
-const titleColumns = `t.id, COALESCE(t.public_id, ''), t.type, t.tmdb_id, t.original_title, t.original_language, t.release_date, t.year,
+const titleColumns = `t.id, COALESCE(t.public_id, ''), t.type, COALESCE(t.tmdb_id, 0), COALESCE(t.openlibrary_id, 0), t.original_title, t.original_language, t.release_date, t.year,
 	t.runtime, t.poster_path, t.backdrop_path, t.vote_average, t.vote_count, t.countries,
 	t.created_at, t.refreshed_at, t.imdb_id,
 	t.budget, t.revenue, t.companies, t.releases, t.facts_checked_at, t.categories_set_at IS NOT NULL,
@@ -151,7 +155,7 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	var factsAt sql.NullString
 	var due string
 	var failedAt sql.NullString
-	dest := []any{&t.ID, &t.PublicID, &t.Type, &t.TMDBID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
+	dest := []any{&t.ID, &t.PublicID, &t.Type, &t.TMDBID, &t.OpenLibraryID, &t.OriginalTitle, &t.OriginalLanguage, &t.ReleaseDate, &year,
 		&runtime, &t.PosterPath, &t.BackdropPath, &avg, &votes, &countries, &created, &refreshed, &imdb,
 		&budget, &revenue, &companies, &releases, &factsAt, &t.CategoriesManual,
 		&due, &t.RefreshError, &failedAt}

@@ -42,7 +42,7 @@ type movieSummaryJSON struct {
 // searchItemJSON is a search result: the summary and what it is.
 type searchItemJSON struct {
 	movieSummaryJSON
-	Type string `json:"type"` // "movie" or "series"
+	Type string `json:"type"` // "movie", "series" or "book"
 }
 
 // tmdbResultJSON is a TMDB search result: the summary, what it is and TMDB's vote.
@@ -51,14 +51,14 @@ type tmdbResultJSON struct {
 	VoteAverage *float64 `json:"voteAverage"` // null when nobody voted
 }
 
-// searchType reads ?type= of a search: all (also when missing), movie or
-// series; false (and a 422 written) for anything else. A search is of the
-// catalog, so the user's library types don't narrow it.
+// searchType reads ?type= of a search: all (also when missing), movie,
+// series or book; false (and a 422 written) for anything else. A search is
+// of the catalog, so the user's library types don't narrow it.
 func searchType(w http.ResponseWriter, r *http.Request) (string, bool) {
 	switch typ := r.URL.Query().Get("type"); typ {
 	case "", "all":
 		return catalog.SearchAll, true
-	case catalog.SearchMovies, catalog.SearchSeries:
+	case catalog.SearchMovies, catalog.SearchSeries, catalog.SearchBooks:
 		return typ, true
 	default:
 		writeValidation(w, problems{"type": problemInvalid})
@@ -426,7 +426,7 @@ func (s *server) writeTMDBError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// GET /api/search?q=…&lang=ru|en&type=all|movie|series → {"results": [...]}
+// GET /api/search?q=…&lang=ru|en&type=all|movie|series|book → {"results": [...]}
 // from the shared catalog; the user's own titles come first and carry their status.
 func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
@@ -457,6 +457,10 @@ func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
 	typ, ok := searchType(w, r)
 	if !ok {
+		return
+	}
+	if typ == catalog.SearchBooks { // books come from Open Library: /api/search/openlibrary
+		writeValidation(w, problems{"type": problemInvalid})
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -575,19 +579,20 @@ func (s *server) handleAddToLibrary(w http.ResponseWriter, r *http.Request) {
 	e, t, created, err := s.movies.Add(r.Context(), u.ID, req.ID, req.Status)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
-		if k, _, _ := publicid.Parse(req.ID); k == publicid.TMDBSeries {
+		switch titleTypeOfID(req.ID) {
+		case store.TitleTypeSeries:
 			writeError(w, http.StatusNotFound, "series_not_found", "TMDB has no such series")
-			return
+		case store.TitleTypeBook:
+			writeError(w, http.StatusNotFound, "book_not_found", "Open Library has no such book")
+		default:
+			writeError(w, http.StatusNotFound, "movie_not_found", "TMDB has no such movie")
 		}
-		writeError(w, http.StatusNotFound, "movie_not_found", "TMDB has no such movie")
 		return
 	case errors.Is(err, catalog.ErrBadStatus):
 		writeValidation(w, problems{"status": problemInvalid})
 		return
 	case err != nil:
-		if !s.writeTMDBError(w, err) {
-			s.internalError(w, r, err)
-		}
+		s.writeSourceError(w, r, err)
 		return
 	}
 	status := http.StatusOK
@@ -613,7 +618,7 @@ type movieLibraryItemJSON struct {
 	ServerProgress *serverProgressJSON `json:"serverProgress"`
 }
 
-// GET /api/library?lang=…&type=movie|series&category=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
+// GET /api/library?lang=…&type=movie|series|book&category=all|anime|…&status=all|planning|…&sort=added|title|year|rating&onServer=any|yes|no →
 // {"items": [...], "counts": {"all": N, "planning": n, …}, "categoryCounts": {"all": N, "anime": n, …}, "total": N, "hasServers": bool}.
 // Counts cover the chosen category and server filter, categoryCounts the server filter
 // only, both whatever the status filter; total is the whole library. Defaults: every category and status, newest added first.
@@ -629,7 +634,7 @@ func (s *server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	if opts.OnServer != "" && !slices.Contains(catalog.OnServerFilters, opts.OnServer) {
 		p.add("onServer", problemInvalid)
 	}
-	if opts.Type != store.TitleTypeMovie && opts.Type != store.TitleTypeSeries {
+	if !slices.Contains(store.TitleTypes, opts.Type) {
 		p.add("type", problemInvalid)
 	} else if !u.HasLibraryType(opts.Type) {
 		// A type the user turned off: its library is kept, but not shown.
@@ -665,6 +670,10 @@ func (s *server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			item.Progress = toProgressJSON(p, next, opts.Lang)
+		}
+		if opts.Type == store.TitleTypeBook {
+			out = append(out, bookLibraryItemJSON{libraryItemJSON: item, Authors: catalog.NamesIn(res.Authors[it.TitleID], opts.Lang)})
+			continue
 		}
 		if opts.Type == store.TitleTypeMovie {
 			var progress *serverProgressJSON

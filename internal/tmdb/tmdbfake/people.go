@@ -82,6 +82,13 @@ type personFacts struct {
 	NoRussianBio                    bool
 }
 
+// wikidataOf are the people's Wikidata ids (external_ids). Ted Chiang's is
+// the fake Open Library's Ted Chiang's: they are one person.
+var wikidataOf = map[int]string{
+	chiang.ID: "Q1364710",
+	nolan.ID:  "Q25191",
+}
+
 var factsOf = map[int]personFacts{
 	nolan.ID:      {"1970-07-30", "", "London, England, UK", "nm0634240", false},
 	caine.ID:      {"1933-03-14", "", "London, England, UK", "nm0000323", true},
@@ -217,13 +224,16 @@ func (p person) biography(lang string) string {
 }
 
 // personJSON is the answer of /person/{id} in lang ("ru-RU"/"en-US").
-func personJSON(p person, lang string, withCredits bool) map[string]any {
+func personJSON(p person, lang string, withCredits, withExternal bool) map[string]any {
 	f := factsOf[p.ID]
 	body := map[string]any{
 		"id": p.ID, "name": p.name(lang), "biography": p.biography(lang),
 		"birthday": nullable(f.Birthday), "deathday": nullable(f.Deathday),
 		"place_of_birth": nullable(f.Place), "imdb_id": nullable(f.IMDb),
 		"profile_path": nullable(p.Profile), "known_for_department": p.KnownFor,
+	}
+	if withExternal {
+		body["external_ids"] = map[string]any{"wikidata_id": nullable(wikidataOf[p.ID]), "imdb_id": nullable(f.IMDb)}
 	}
 	if !withCredits {
 		return body

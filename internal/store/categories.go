@@ -20,6 +20,10 @@ const (
 	CategoryAnimation   = "animation"
 	CategoryAnime       = "anime"
 	CategoryDocumentary = "documentary"
+	// Books.
+	CategoryFiction    = "fiction"
+	CategoryNonFiction = "non_fiction"
+	CategoryLightNovel = "light_novel"
 )
 
 // screenCategories is the set of movies and series, in the order it is listed everywhere.
@@ -30,6 +34,7 @@ var screenCategories = []string{CategoryLiveAction, CategoryAnimation, CategoryA
 var categoriesOfType = map[string][]string{
 	TitleTypeMovie:  screenCategories,
 	TitleTypeSeries: screenCategories,
+	TitleTypeBook:   {CategoryFiction, CategoryNonFiction, CategoryLightNovel},
 }
 
 // CategoriesOf returns the categories of a title type in the order they are
@@ -61,6 +66,44 @@ func AutoCategories(genresEN []string, originalLanguage string) []string {
 	return out
 }
 
+// BookCategories is the automatic rule of books, over Open Library's
+// subjects (docs/title-categories.md): a subject that says "light novel" makes
+// it a light novel; else a sign of fiction (a subject with "fiction" in it but
+// not "non-fiction", or novels, short stories, poetry, drama, fairy tales,
+// comics, graphic novels, manga) makes it fiction; else it is non-fiction,
+// which Open Library seldom marks as such.
+func BookCategories(subjects []string) []string {
+	fiction := false
+	for _, s := range subjects {
+		s = strings.ToLower(s)
+		if strings.Contains(s, "light novel") || strings.Contains(s, "ライトノベル") {
+			return []string{CategoryLightNovel}
+		}
+		if bookFiction(s) {
+			fiction = true
+		}
+	}
+	if fiction {
+		return []string{CategoryFiction}
+	}
+	return []string{CategoryNonFiction}
+}
+
+// fictionSubjects are whole subjects (lower case) that mark a book as fiction.
+var fictionSubjects = []string{"novels", "novel", "short stories", "poetry", "drama", "fairy tales"}
+
+func bookFiction(s string) bool {
+	for _, not := range []string{"nonfiction", "non-fiction", "non fiction"} {
+		s = strings.ReplaceAll(s, not, "")
+	}
+	for _, part := range []string{"fiction", "comics", "graphic novel", "manga"} {
+		if strings.Contains(s, part) {
+			return true
+		}
+	}
+	return slices.Contains(fictionSubjects, strings.TrimSpace(s))
+}
+
 // SortCategories puts categories in the order of the type's set, dropping
 // repeats and codes the type doesn't have.
 func SortCategories(typ string, categories []string) []string {
@@ -77,14 +120,28 @@ func SortCategories(typ string, categories []string) []string {
 // English genres and original language), unless an administrator set them by
 // hand. Run in the transaction that writes the title.
 func applyAutoCategories(ctx context.Context, tx *sql.Tx, titleID int64) error {
-	var lang string
+	var typ, lang string
 	var setAt sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT original_language, categories_set_at FROM titles WHERE id = ?`, titleID).
-		Scan(&lang, &setAt); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT type, original_language, categories_set_at FROM titles WHERE id = ?`, titleID).
+		Scan(&typ, &lang, &setAt); err != nil {
 		return fmt.Errorf("title categories: %w", err)
 	}
 	if setAt.Valid {
 		return nil
+	}
+	if typ == TitleTypeBook {
+		var raw string
+		err := tx.QueryRowContext(ctx, `SELECT subjects FROM books WHERE title_id = ?`, titleID).Scan(&raw)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("book categories: %w", err)
+		}
+		var subjects []string
+		if raw != "" {
+			if err := json.Unmarshal([]byte(raw), &subjects); err != nil {
+				return fmt.Errorf("book %d subjects: %w", titleID, err)
+			}
+		}
+		return replaceCategories(ctx, tx, titleID, BookCategories(subjects))
 	}
 	var genresJSON string
 	err := tx.QueryRowContext(ctx, `SELECT genres FROM title_texts WHERE title_id = ? AND lang = 'en'`, titleID).Scan(&genresJSON)

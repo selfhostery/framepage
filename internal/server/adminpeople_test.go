@@ -16,6 +16,7 @@ type adminPeopleBody struct {
 		KnownFor     *string `json:"knownFor"`
 		ProfilePath  *string `json:"profilePath"`
 		Movies       int     `json:"movies"`
+		Books        int     `json:"books"`
 		PageLoaded   bool    `json:"pageLoaded"`
 		AddedAt      string  `json:"addedAt"`
 	} `json:"people"`

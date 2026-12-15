@@ -48,30 +48,37 @@ type PersonDetails struct {
 	Deathday     string
 	PlaceOfBirth string
 	IMDbID       string
+	WikidataID   string // ties the person to an author from Open Library
 	Texts        map[string]PersonText
 	Filmography  map[string][]TitleCredit
 }
 
 // Person is a person of the catalog with everything their page needs.
 type Person struct {
-	ID           int64
-	PublicID     string
-	TMDBID       int
-	ProfilePath  string
-	KnownFor     string
-	Birthday     string
-	Deathday     string
-	PlaceOfBirth string
-	IMDbID       string
-	DetailsAt    *time.Time // nil until the page was first opened
-	Texts        map[string]PersonText
-	Filmography  map[string][]TitleCredit
+	ID            int64
+	PublicID      string
+	TMDBID        int // 0 for an author TMDB doesn't know
+	OpenLibraryID int // 0 for a person who is no author on Open Library
+	WikidataID    string
+	ProfilePath   string
+	KnownFor      string
+	Birthday      string
+	Deathday      string
+	PlaceOfBirth  string
+	IMDbID        string
+	DetailsAt     *time.Time // nil until the page was first opened (TMDB's details)
+	BooksAt       *time.Time // nil until an author's page was first opened (Open Library's details and books)
+	Texts         map[string]PersonText
+	Filmography   map[string][]TitleCredit
+	Books         []PersonBook // an author's books from Open Library, nil when none were fetched
 }
 
 // SavePerson stores a person's details, texts and filmography: the person is
 // found by TMDB id (a movie's credits may have brought them already) and
-// details_at is set, so later opens read the database. A photo or department
-// TMDB leaves out now does not wipe the one already known.
+// details_at is set, so later opens read the database. A photo, department,
+// date or biography TMDB leaves out now does not wipe the one already known
+// (an author's from Open Library, say). An author from Open Library with the
+// person's Wikidata or IMDb id becomes one person with them.
 func (s *Store) SavePerson(ctx context.Context, d PersonDetails, now time.Time) error {
 	pub, ok := publicid.For(publicid.TMDBPerson, d.TMDBID)
 	if !ok {
@@ -86,15 +93,19 @@ func (s *Store) SavePerson(ctx context.Context, d PersonDetails, now time.Time) 
 	// The write comes first (see upsertTitle).
 	var id int64
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO people (public_id, tmdb_id, profile_path, known_for, birthday, deathday, place_of_birth, imdb_id, details_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO people (public_id, tmdb_id, profile_path, known_for, birthday, deathday, place_of_birth, imdb_id, wikidata_id, details_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (tmdb_id) DO UPDATE SET
 			profile_path = CASE WHEN excluded.profile_path <> '' THEN excluded.profile_path ELSE people.profile_path END,
 			known_for = CASE WHEN excluded.known_for <> '' THEN excluded.known_for ELSE people.known_for END,
-			birthday = excluded.birthday, deathday = excluded.deathday, place_of_birth = excluded.place_of_birth,
-			imdb_id = excluded.imdb_id, details_at = excluded.details_at
+			birthday = CASE WHEN excluded.birthday <> '' THEN excluded.birthday ELSE people.birthday END,
+			deathday = CASE WHEN excluded.deathday <> '' THEN excluded.deathday ELSE people.deathday END,
+			place_of_birth = excluded.place_of_birth,
+			imdb_id = CASE WHEN excluded.imdb_id <> '' THEN excluded.imdb_id ELSE people.imdb_id END,
+			wikidata_id = CASE WHEN excluded.wikidata_id <> '' THEN excluded.wikidata_id ELSE people.wikidata_id END,
+			details_at = excluded.details_at
 		RETURNING id`,
-		pub, d.TMDBID, d.ProfilePath, d.KnownFor, d.Birthday, d.Deathday, d.PlaceOfBirth, d.IMDbID,
+		pub, d.TMDBID, d.ProfilePath, d.KnownFor, d.Birthday, d.Deathday, d.PlaceOfBirth, d.IMDbID, d.WikidataID,
 		formatTime(now), formatTime(now)).Scan(&id)
 	if err != nil {
 		return fmt.Errorf("save person: %w", err)
@@ -105,7 +116,8 @@ func (s *Store) SavePerson(ctx context.Context, d PersonDetails, now time.Time) 
 			INSERT INTO person_texts (person_id, lang, name, biography) VALUES (?, ?, ?, ?)
 			ON CONFLICT (person_id, lang) DO UPDATE SET
 				name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE person_texts.name END,
-				biography = excluded.biography`, id, lang, t.Name, t.Biography); err != nil {
+				biography = CASE WHEN excluded.biography <> '' THEN excluded.biography ELSE person_texts.biography END`,
+			id, lang, t.Name, t.Biography); err != nil {
 			return fmt.Errorf("save person text: %w", err)
 		}
 	}
@@ -123,6 +135,9 @@ func (s *Store) SavePerson(ctx context.Context, d PersonDetails, now time.Time) 
 			id, lang, string(raw), formatTime(now)); err != nil {
 			return fmt.Errorf("save filmography: %w", err)
 		}
+	}
+	if err := linkAuthorOf(ctx, tx, id); err != nil {
+		return fmt.Errorf("link person to author: %w", err)
 	}
 	return tx.Commit()
 }
@@ -156,28 +171,60 @@ func (s *Store) PersonSeasons(ctx context.Context, personID int64) (map[int]int,
 	return out, rows.Err()
 }
 
-// PersonByPublicID loads a person with their texts and filmography; ErrNotFound
-// when the catalog doesn't have them. DetailsAt is nil for a person who is in
-// the catalog only from a movie's credits.
+// PersonByPublicID loads a person with their texts, filmography and books;
+// ErrNotFound when the catalog doesn't have them. A person is found by the
+// source and the source's id their public id encodes, so a person who is on
+// TMDB and an author on Open Library opens by either id (their stored public
+// id is the one of the source that brought them first). DetailsAt is nil for
+// a person who is in the catalog only from a movie's credits, BooksAt for an
+// author known only from a book.
 func (s *Store) PersonByPublicID(ctx context.Context, publicID string) (Person, error) {
+	k, sourceID, ok := publicid.Parse(publicID)
+	var where string
+	switch {
+	case ok && k == publicid.TMDBPerson:
+		where = `tmdb_id = ?`
+	case ok && k == publicid.OpenLibraryAuthor:
+		where = `openlibrary_id = ?`
+	default:
+		return Person{}, ErrNotFound
+	}
 	var p Person
-	var details sql.NullString
+	var details, books sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, public_id, tmdb_id, profile_path, known_for, birthday, deathday, place_of_birth, imdb_id, details_at
-		FROM people WHERE public_id = ?`, publicID).Scan(
-		&p.ID, &p.PublicID, &p.TMDBID, &p.ProfilePath, &p.KnownFor, &p.Birthday, &p.Deathday, &p.PlaceOfBirth, &p.IMDbID, &details)
+		SELECT id, public_id, COALESCE(tmdb_id, 0), COALESCE(openlibrary_id, 0), wikidata_id, profile_path, known_for,
+			birthday, deathday, place_of_birth, imdb_id, details_at, books_at
+		FROM people WHERE `+where, sourceID).Scan(
+		&p.ID, &p.PublicID, &p.TMDBID, &p.OpenLibraryID, &p.WikidataID, &p.ProfilePath, &p.KnownFor,
+		&p.Birthday, &p.Deathday, &p.PlaceOfBirth, &p.IMDbID, &details, &books)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Person{}, ErrNotFound
 	}
 	if err != nil {
 		return Person{}, err
 	}
-	if details.Valid {
-		t, err := parseTime(details.String)
-		if err != nil {
-			return Person{}, fmt.Errorf("people.details_at: %w", err)
+	for _, f := range []struct {
+		v   sql.NullString
+		dst **time.Time
+	}{{details, &p.DetailsAt}, {books, &p.BooksAt}} {
+		if f.v.Valid {
+			t, err := parseTime(f.v.String)
+			if err != nil {
+				return Person{}, fmt.Errorf("people times: %w", err)
+			}
+			*f.dst = &t
 		}
-		p.DetailsAt = &t
+	}
+	var rawBooks string
+	err = s.db.QueryRowContext(ctx, `SELECT items FROM person_books WHERE person_id = ?`, p.ID).Scan(&rawBooks)
+	switch {
+	case err == nil:
+		p.Books = []PersonBook{}
+		if err := json.Unmarshal([]byte(rawBooks), &p.Books); err != nil {
+			return Person{}, fmt.Errorf("person_books.items: %w", err)
+		}
+	case !errors.Is(err, sql.ErrNoRows):
+		return Person{}, err
 	}
 
 	p.Texts = map[string]PersonText{}
@@ -236,8 +283,9 @@ type PersonRow struct {
 	ProfilePath string
 	KnownFor    string
 	Names       map[string]string // per language; a language without a name is absent
-	Movies      int               // distinct catalog movies with a credit of theirs
-	PageLoaded  bool              // the person's own page was opened (details_at is set)
+	Movies      int               // distinct catalog movies and series with a credit of theirs
+	Books       int               // distinct catalog books they wrote
+	PageLoaded  bool              // the person's own page was opened (details_at or books_at is set)
 	CreatedAt   time.Time
 }
 
@@ -260,12 +308,13 @@ func (s *Store) PeoplePage(ctx context.Context, query string, offset, limit int)
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM people p`+where, args...).Scan(&total); err != nil {
 		return nil, 0, 0, fmt.Errorf("people count: %w", err)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM people WHERE details_at IS NOT NULL`).Scan(&loaded); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM people WHERE details_at IS NOT NULL OR books_at IS NOT NULL`).Scan(&loaded); err != nil {
 		return nil, 0, 0, fmt.Errorf("people loaded count: %w", err)
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT p.public_id, p.profile_path, p.known_for, p.details_at IS NOT NULL, p.created_at,
-			(SELECT COUNT(DISTINCT c.title_id) FROM credits c WHERE c.person_id = p.id),
+		SELECT p.public_id, p.profile_path, p.known_for, p.details_at IS NOT NULL OR p.books_at IS NOT NULL, p.created_at,
+			(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type <> 'book'),
+			(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type = 'book'),
 			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'ru'), ''),
 			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'en'), '')
 		FROM people p`+where+` ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
@@ -277,7 +326,7 @@ func (s *Store) PeoplePage(ctx context.Context, query string, offset, limit int)
 	for rows.Next() {
 		var p PersonRow
 		var created, ru, en string
-		if err := rows.Scan(&p.PublicID, &p.ProfilePath, &p.KnownFor, &p.PageLoaded, &created, &p.Movies, &ru, &en); err != nil {
+		if err := rows.Scan(&p.PublicID, &p.ProfilePath, &p.KnownFor, &p.PageLoaded, &created, &p.Movies, &p.Books, &ru, &en); err != nil {
 			return nil, 0, 0, err
 		}
 		if p.CreatedAt, err = parseTime(created); err != nil {

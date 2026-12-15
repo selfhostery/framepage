@@ -120,14 +120,15 @@ func TestValid(t *testing.T) {
 			t.Errorf("Valid(%q) = %v", s, !want)
 		}
 	}
-	// Most well-formed strings are not ids: their kind doesn't exist.
+	// Most well-formed strings are not ids: their kind doesn't exist (6 kinds
+	// of 15 exist today).
 	valid := 0
 	for _, s := range []string{"0000000000", "zzzzzzzzzz", "abcdefghjk", "0123456789", "k7m2x9q4ta", "gr8ghvg26m"} {
 		if Valid(s) {
 			valid++
 		}
 	}
-	if valid > 1 {
+	if valid > 3 {
 		t.Errorf("%d of 6 arbitrary strings are valid ids", valid)
 	}
 }

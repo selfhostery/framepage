@@ -309,6 +309,11 @@ type Person struct {
 	IMDbID       string `json:"imdb_id"`
 	ProfilePath  string `json:"profile_path"`
 	KnownFor     string `json:"known_for_department"`
+	// ExternalIDs tie the person to other catalogs: Wikidata to an author
+	// on Open Library.
+	ExternalIDs struct {
+		WikidataID string `json:"wikidata_id"`
+	} `json:"external_ids"`
 	// CombinedCredits are the movies and the series together, each marked
 	// with its MediaType.
 	CombinedCredits struct {
@@ -359,7 +364,7 @@ func (t *PersonTitle) asMovieFields() {
 func (c *Client) Person(ctx context.Context, key Key, id int, lang string) (Person, error) {
 	var p Person
 	err := c.get(ctx, key, "/person/"+strconv.Itoa(id), map[string]string{
-		"language": tmdbLanguage(lang), "append_to_response": "combined_credits",
+		"language": tmdbLanguage(lang), "append_to_response": "combined_credits,external_ids",
 	}, &p)
 	for i := range p.CombinedCredits.Cast {
 		p.CombinedCredits.Cast[i].asMovieFields()

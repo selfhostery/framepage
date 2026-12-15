@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,8 +24,9 @@ type PersonPage struct {
 	OriginalName string // the English spelling when the shown name differs, else ""
 	Biography    string // "" when there is none
 	Groups       []FilmographyGroup
-	MyTotal      int // the person's titles in the user's library
-	MyCompleted  int // of them, completed
+	Books        []BookItem // an author's books, newest first; empty for a person who wrote none
+	MyTotal      int        // the person's titles in the user's library
+	MyCompleted  int        // of them, completed
 }
 
 // FilmographyTitle is a movie or a series of a filmography. It may not be in
@@ -60,8 +62,9 @@ type FilmographyGroup struct {
 
 // Person returns a person by their public id for their page. A person whose
 // details the catalog doesn't have yet (not known at all, or known only from a
-// movie's credits) is imported from TMDB first, the only time this waits on
-// TMDB, like a movie's first open. A malformed id is ErrNotFound.
+// movie's credits or a book) is imported first, from TMDB and, for an author,
+// from Open Library, the only time this waits on them, like a movie's first
+// open. A malformed id is ErrNotFound.
 func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang string) (PersonPage, error) {
 	p, err := s.personOrImport(ctx, publicID)
 	if err != nil {
@@ -99,22 +102,33 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 	if err != nil {
 		return PersonPage{}, err
 	}
+	books, err := s.personBooks(ctx, accountID, p)
+	if err != nil {
+		return PersonPage{}, err
+	}
 	page := PersonPage{
 		Person:    p,
 		Name:      pickText(p.Texts, lang, func(t store.PersonText) string { return t.Name }),
 		Biography: pickText(p.Texts, lang, func(t store.PersonText) string { return t.Biography }),
 		Groups:    groupFilmography(items, known, seasons),
+		Books:     books,
 	}
 	if en := p.Texts["en"].Name; lang != "en" && en != "" && en != page.Name {
 		page.OriginalName = en
 	}
-	for id := range seen {
-		if e := known[id].Entry; e != nil {
+	mine := func(e *store.LibraryEntry) {
+		if e != nil {
 			page.MyTotal++
 			if e.Status == store.StatusCompleted {
 				page.MyCompleted++
 			}
 		}
+	}
+	for id := range seen {
+		mine(known[id].Entry)
+	}
+	for _, b := range books {
+		mine(b.Entry)
 	}
 	return page, nil
 }
@@ -130,14 +144,16 @@ func pickText(texts map[string]store.PersonText, lang string, field func(store.P
 }
 
 // personOrImport loads a person with their details from the catalog, or
-// imports them from TMDB (one import of a person at a time).
+// imports what is missing (one import of a person at a time): TMDB's details
+// of a person from TMDB, Open Library's record and books of an author. A
+// person who is both gets both; an author's import may find them on TMDB.
 func (s *Service) personOrImport(ctx context.Context, publicID string) (store.Person, error) {
-	k, tmdbID, ok := publicid.Parse(publicID)
-	if !ok || k != publicid.TMDBPerson {
+	k, sourceID, ok := publicid.Parse(publicID)
+	if !ok || (k != publicid.TMDBPerson && k != publicid.OpenLibraryAuthor) {
 		return store.Person{}, ErrNotFound
 	}
 	p, err := s.Store.PersonByPublicID(ctx, publicID)
-	if err == nil && p.DetailsAt != nil {
+	if err == nil && personComplete(p) {
 		return p, nil
 	}
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -145,22 +161,62 @@ func (s *Service) personOrImport(ctx context.Context, publicID string) (store.Pe
 	}
 	// The shared import must not fail because the first caller went away.
 	ctx = context.WithoutCancel(ctx)
-	v, err, _ := s.personImports.Do(strconv.Itoa(tmdbID), func() (any, error) {
-		// A caller that missed the details just before another import saved them.
-		if p, err := s.Store.PersonByPublicID(ctx, publicID); err == nil && p.DetailsAt != nil {
-			return p, nil
-		} else if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return store.Person{}, err
+	v, err, _ := s.personImports.Do(publicID, func() (any, error) {
+		// Each step brings one part: the source of the id, then the other
+		// one the person turns out to have.
+		for step := 0; ; step++ {
+			p, err := s.Store.PersonByPublicID(ctx, publicID)
+			switch {
+			case err != nil && !errors.Is(err, store.ErrNotFound):
+				return store.Person{}, err
+			case err == nil && personComplete(p):
+				return p, nil
+			case step == 3:
+				return store.Person{}, fmt.Errorf("person %s: still incomplete after importing", publicID)
+			case errors.Is(err, store.ErrNotFound) && k == publicid.TMDBPerson:
+				err = s.importPerson(ctx, sourceID)
+			case errors.Is(err, store.ErrNotFound):
+				var saved int
+				saved, err = s.importAuthor(ctx, sourceID, false)
+				if err == nil && saved != sourceID {
+					// Open Library merged the author into another one: the
+					// page is that one's (the id asked for isn't stored, and
+					// the catalog never links to it).
+					if publicID, ok = publicid.For(publicid.OpenLibraryAuthor, saved); !ok {
+						return store.Person{}, ErrNotFound
+					}
+				}
+			case p.OpenLibraryID != 0 && p.BooksAt == nil:
+				_, err = s.importAuthor(ctx, p.OpenLibraryID, p.TMDBID != 0)
+				if err != nil && p.DetailsAt != nil {
+					// A person whose books can't come now (Open Library in
+					// trouble) still has a page: their movies and series.
+					slog.Warn("a person's books not imported", "person", publicID, "err", err)
+					return p, nil
+				}
+			default:
+				err = s.importPerson(ctx, p.TMDBID)
+				if err != nil && p.BooksAt != nil {
+					// An author whose page from TMDB can't come now (no key,
+					// TMDB in trouble) still has a page: their books.
+					slog.Warn("an author's movies not imported", "person", publicID, "err", err)
+					return p, nil
+				}
+			}
+			if err != nil {
+				return store.Person{}, err
+			}
 		}
-		if err := s.importPerson(ctx, tmdbID); err != nil {
-			return store.Person{}, err
-		}
-		return s.Store.PersonByPublicID(ctx, publicID)
 	})
 	if err != nil {
 		return store.Person{}, err
 	}
 	return v.(store.Person), nil
+}
+
+// personComplete: everything the person's page shows is in the catalog.
+func personComplete(p store.Person) bool {
+	return (p.TMDBID == 0 || p.DetailsAt != nil) && (p.OpenLibraryID == 0 || p.BooksAt != nil)
 }
 
 // importPerson fetches a person from TMDB in every language and stores their
@@ -185,7 +241,7 @@ func (s *Service) importPerson(ctx context.Context, tmdbID int) error {
 		// Language-neutral facts come from the English answer, else the first.
 		if lang == "en" || i == 0 {
 			d.ProfilePath, d.KnownFor, d.Birthday, d.Deathday = p.ProfilePath, p.KnownFor, p.Birthday, p.Deathday
-			d.PlaceOfBirth, d.IMDbID = p.PlaceOfBirth, p.IMDbID
+			d.PlaceOfBirth, d.IMDbID, d.WikidataID = p.PlaceOfBirth, p.IMDbID, p.ExternalIDs.WikidataID
 		}
 		d.Texts[lang] = store.PersonText{Name: p.Name, Biography: strings.TrimSpace(p.Biography)}
 		d.Filmography[lang] = titleCredits(p)

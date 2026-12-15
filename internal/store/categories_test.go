@@ -38,21 +38,50 @@ func TestSortCategories(t *testing.T) {
 	if got := SortCategories(TitleTypeMovie, []string{CategoryDocumentary, "nope", CategoryLiveAction, CategoryDocumentary}); !slices.Equal(got, []string{CategoryLiveAction, CategoryDocumentary}) {
 		t.Fatal(got)
 	}
-	if got := SortCategories("book", []string{CategoryLiveAction}); len(got) != 0 {
+	if got := SortCategories("manga", []string{CategoryLiveAction}); len(got) != 0 {
 		t.Fatalf("a type without a set: %v", got)
+	}
+	if got := SortCategories(TitleTypeBook, []string{CategoryLiveAction, CategoryLightNovel, CategoryFiction}); !slices.Equal(got, []string{CategoryFiction, CategoryLightNovel}) {
+		t.Fatalf("a book's: %v", got)
 	}
 }
 
-// Each title type has its own set: movies and series share one today.
+// Each title type has its own set: movies and series share one, books have theirs.
 func TestCategoriesOf(t *testing.T) {
 	want := []string{CategoryLiveAction, CategoryAnimation, CategoryAnime, CategoryDocumentary}
-	for _, typ := range TitleTypes {
+	for _, typ := range []string{TitleTypeMovie, TitleTypeSeries} {
 		if got := CategoriesOf(typ); !slices.Equal(got, want) {
 			t.Errorf("%s: %v", typ, got)
 		}
 	}
-	if got := CategoriesOf("book"); got != nil {
+	if got := CategoriesOf(TitleTypeBook); !slices.Equal(got, []string{CategoryFiction, CategoryNonFiction, CategoryLightNovel}) {
 		t.Errorf("book: %v", got)
+	}
+	if got := CategoriesOf("manga"); got != nil {
+		t.Errorf("manga: %v", got)
+	}
+}
+
+// Books get their category from Open Library's subjects.
+func TestBookCategories(t *testing.T) {
+	for _, c := range []struct {
+		subjects []string
+		want     string
+	}{
+		{[]string{"Fiction", "Horror tales", "Hotels"}, CategoryFiction},
+		{[]string{"Ghost stories", "FICTION / Horror"}, CategoryFiction},
+		{[]string{"Science fiction, American"}, CategoryFiction},
+		{[]string{"Short stories"}, CategoryFiction},
+		{[]string{"Manga", "Fantasy"}, CategoryFiction},
+		{[]string{"History", "Non-Fiction", "nyt:combined-print-and-e-book-nonfiction=2015-03-01"}, CategoryNonFiction},
+		{[]string{"Civilization", "Nonfiction"}, CategoryNonFiction},
+		{nil, CategoryNonFiction},
+		{[]string{"Fiction", "Light novels"}, CategoryLightNovel},
+		{[]string{"ライトノベル"}, CategoryLightNovel},
+	} {
+		if got := BookCategories(c.subjects); !slices.Equal(got, []string{c.want}) {
+			t.Errorf("%v: %v, want %s", c.subjects, got, c.want)
+		}
 	}
 }
 

@@ -29,7 +29,7 @@ type personPageBody struct {
 	Deathday     *string `json:"deathday"`
 	PlaceOfBirth *string `json:"placeOfBirth"`
 	Biography    *string `json:"biography"`
-	TMDBID       int     `json:"tmdbId"`
+	TMDBID       *int    `json:"tmdbId"`
 	IMDbID       *string `json:"imdbId"`
 	InLibrary    struct {
 		Total     int `json:"total"`
@@ -65,7 +65,7 @@ func TestPersonPageIsImportedOnceThenLocal(t *testing.T) {
 	if tmdbfake.Requests.Load() != after {
 		t.Fatal("the second open must not call TMDB")
 	}
-	if en.ID != personPid(525) || en.Name != "Christopher Nolan" || en.OriginalName != nil || en.TMDBID != 525 ||
+	if en.ID != personPid(525) || en.Name != "Christopher Nolan" || en.OriginalName != nil || en.TMDBID == nil || *en.TMDBID != 525 ||
 		en.KnownFor == nil || *en.KnownFor != "Directing" || en.ProfilePath == nil || *en.ProfilePath != "/nolan.jpg" ||
 		en.Birthday == nil || *en.Birthday != "1970-07-30" || en.Deathday != nil ||
 		en.PlaceOfBirth == nil || en.IMDbID == nil || *en.IMDbID != "nm0634240" || en.Biography == nil {
@@ -125,7 +125,7 @@ func TestPersonPageFieldsAreNullWhenUnknownAndBiographyFallsBack(t *testing.T) {
 	// Michael Caine has no Russian biography: the English one is shown.
 	ru := rawJSON(t, account.do(t, http.MethodGet, "/api/people/"+personPid(3895)+"?lang=ru", nil))
 	wantKeys(t, "person", ru, "id", "name", "originalName", "knownFor", "profilePath", "birthday", "deathday", "placeOfBirth",
-		"biography", "tmdbId", "imdbId", "inLibrary", "filmography")
+		"biography", "tmdbId", "imdbId", "openLibraryUrl", "inLibrary", "filmography", "books")
 	if ru["biography"] != "Michael Caine is a made-up biography for the tests." {
 		t.Fatalf("biography: %v", ru["biography"])
 	}

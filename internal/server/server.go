@@ -106,6 +106,9 @@ type Deps struct {
 	// MDBList checks the MDBList key when the administrator saves it. Required
 	// for the MDBList endpoint.
 	MDBList MDBList
+	// OpenLibrary is where books come from (nil: book requests fail as Open
+	// Library being unavailable). Used when Movies is nil.
+	OpenLibrary catalog.OpenLibrary
 	// Movies is the movie service; main shares it with the background jobs so a
 	// new movie or key can wake the ratings job. Built from the other fields
 	// when nil (tests).
@@ -138,7 +141,8 @@ func New(d Deps) http.Handler {
 	}
 	movies := d.Movies
 	if movies == nil {
-		movies = &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now, PlexAppURL: d.Config.PlexAppURL}
+		movies = &catalog.Service{Store: d.Store, TMDB: d.TMDB, Secrets: d.Secrets, Now: d.Now, PlexAppURL: d.Config.PlexAppURL,
+			OpenLibrary: d.OpenLibrary}
 	}
 	ms := d.Media
 	if ms == nil {
@@ -218,6 +222,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("PUT /api/series/{id}/seasons/{number}/watched", s.requireAccount(http.HandlerFunc(s.handleSeasonWatched)))
 	mux.Handle("DELETE /api/series/{id}/seasons/{number}/watched", s.requireAccount(http.HandlerFunc(s.handleSeasonWatched)))
 	mux.Handle("POST /api/series/{id}/watched-up-to", s.requireAccount(http.HandlerFunc(s.handleWatchedUpTo)))
+	mux.Handle("GET /api/books/{id}", s.requireAccount(http.HandlerFunc(s.handleBook)))
+	mux.Handle("GET /api/search/openlibrary", s.requireAccount(http.HandlerFunc(s.handleSearchOpenLibrary)))
 	mux.Handle("GET /api/people/{id}", s.requireAccount(http.HandlerFunc(s.handlePerson)))
 	mux.Handle("GET /api/franchises/{id}", s.requireAccount(http.HandlerFunc(s.handleFranchise)))
 	mux.Handle("GET /api/library", s.requireAccount(http.HandlerFunc(s.handleLibrary)))

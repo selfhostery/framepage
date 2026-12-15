@@ -42,7 +42,8 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 - Photo, name (and the original spelling when the language differs), what they are known for (acting, directing, …).
 - Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their movies and series are in the user's library. A fact TMDB doesn't have is left out.
 - Biography in the account's language (English when TMDB has none in it); one longer than 800 characters is cut with a "Show all" button.
-- Links to TMDB and IMDb.
+- Links to TMDB and IMDb. The page's link to Open Library for an author (`openLibraryUrl`) comes with the books' web pull request.
+- An author's **books** ([books.md](books.md#authors)): the server gives them with the page (`books`); the web app shows them with the books' pull request.
 - **Filmography**, all of it, movies and series together, grouped by job (actor, director, screenplay, producer, …), newest first (a series by its first episode): year, poster, title, character or job, and the user's status for titles in their library. A series is marked as one, has how many of its episodes the person is in (TMDB's count) and, for an actor of a series in the catalog, in how many of its seasons ("19 episodes · 2 seasons"), and opens the series page. Titles not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
 
 ### For the administrator (built)
@@ -55,7 +56,7 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 
 | Table | Rows | Columns |
 |---|---|---|
-| `people` | one per person | `id`, `public_id` (unique), `tmdb_id` (unique), `profile_path`, `known_for` (TMDB department), `birthday`, `deathday`, `place_of_birth`, `imdb_id`, `details_at` (when the person's own page data was fetched; `NULL` until the page is first opened), `created_at` |
+| `people` | one per person | `id`, `public_id` (unique), `tmdb_id` (unique; `NULL` for an author TMDB doesn't know), `openlibrary_id`, `wikidata_id`, `books_at` (an author's, see [books.md](books.md#authors)), `profile_path`, `known_for` (TMDB department), `birthday`, `deathday`, `place_of_birth`, `imdb_id`, `details_at` (when the person's own page data was fetched; `NULL` until the page is first opened), `created_at` |
 | `person_texts` | per person and language | `person_id`, `lang`, `name`, `biography` |
 | `credits` | one per credit TMDB lists: an actor can have several (two roles in one movie, each with its own character and billing), a crew member one per job; a series also has its seasons' and episodes' own credits (`season_id`, `episode_id`, migration `0038_season_credits.sql`) | `id`, `title_id` → `titles`, `season_id`, `episode_id`, `person_id` → `people`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast, `Guest Star` for an episode's guest star), `position` (TMDB's billing `order` for cast; the order in TMDB's list for crew), `episodes` |
 | `credit_texts` | per credit and language | `credit_id`, `lang`, `character` (cast only; TMDB translates characters too: "Пол Атрейдес") |
@@ -73,6 +74,7 @@ New tables (migrations `0011_people_credits.sql` and `0012_person_filmography.sq
 - **Built: movies already in the catalog** got no credits when they were imported. The catalog refresh ([catalog-refresh.md](catalog-refresh.md)) fills them in, one title at a time; until then such a movie's page simply has no cast rows. It never runs while a page is waiting.
 - **Built: a series' import** stores its own credits (TMDB's `aggregate_credits` over all seasons and its creators), each season's (`/tv/{id}/season/{n}/aggregate_credits`: one more request per season and language, four at a time, since TMDB can't append it to the series' request) and each episode's guest stars and crew (in the season answers the import already gets). The catalog refresh replaces all of them; series imported before were made due for it.
 - **Built: a person's page** the first time anyone opens it: `/person/{id}?append_to_response=combined_credits` per language (TMDB's combined answer: the details with the movies and series), stored in `people`, `person_texts` and `person_filmography`, shared by everyone. The page waits for this import and then shows what was stored, exactly as a movie's first open does (the same one-import-at-a-time guard; the same TMDB error answers when TMDB can't be reached). Later opens read the database and never wait.
+- **Built: authors** of books come from Open Library and are the same people, tied to a person from TMDB only by the same Wikidata or IMDb id ([books.md](books.md#authors)). A person's page first open also imports what the other source has: an author's books, a TMDB person's movies.
 - **Photos**: TMDB's `profile_path`, served through `/api/images` like posters, which gains the profile sizes (`w185` for cards and lists, `h632` for the person page).
 
 ## API

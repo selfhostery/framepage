@@ -179,8 +179,10 @@ private fun Head(p: PersonPage, locale: Locale) {
         }
         p.biography?.takeIf { it.isNotBlank() }?.let { Biography(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val tmdb = "https://www.themoviedb.org/person/${p.tmdbId}" + if (locale.language == "ru") "?language=ru-RU" else ""
-            TextButton(onClick = { container.browser.open(context, tmdb) }) { Text(stringResource(R.string.person_link_tmdb), fontWeight = FontWeight.Bold) }
+            p.tmdbId?.let { id ->
+                val tmdb = "https://www.themoviedb.org/person/$id" + if (locale.language == "ru") "?language=ru-RU" else ""
+                TextButton(onClick = { container.browser.open(context, tmdb) }) { Text(stringResource(R.string.person_link_tmdb), fontWeight = FontWeight.Bold) }
+            }
             p.imdbId?.let { imdb ->
                 TextButton(onClick = { container.browser.open(context, "https://www.imdb.com/name/$imdb/") }) {
                     Text(stringResource(R.string.person_link_imdb), fontWeight = FontWeight.Bold)

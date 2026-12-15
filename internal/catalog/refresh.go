@@ -419,6 +419,9 @@ func (s *Service) RefreshNow(ctx context.Context, publicID string) (CatalogTitle
 	if err != nil {
 		return CatalogTitle{}, err
 	}
+	if t.Type == store.TitleTypeBook {
+		return CatalogTitle{}, ErrBadType // books are refreshed from Open Library, not yet one by one
+	}
 	if _, err := s.key(ctx); err != nil {
 		return CatalogTitle{}, err
 	}
