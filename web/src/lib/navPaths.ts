@@ -8,6 +8,11 @@ export function isLibraryPath(path: string) {
   return /^\/(movies|people|franchises)(\/|$)/.test(path)
 }
 
+/** The pages of the Books section: my books and a book. */
+export function isBooksPath(path: string) {
+  return /^\/books(\/|$)/.test(path)
+}
+
 /** The pages of the TV Series section: my series, a series and its seasons. */
 export function isSeriesPath(path: string) {
   return /^\/series(\/|$)/.test(path)

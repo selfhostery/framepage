@@ -71,6 +71,7 @@ export function PeopleTab() {
                 </div>
                 <div className="col-start-2 flex flex-col gap-0.5 text-xs text-muted tabular-nums sm:col-start-auto sm:items-end sm:text-right">
                   <span>{t('catalog.personMovies', { count: p.movies })}</span>
+                  {p.books > 0 && <span>{t('catalog.personBooks', { count: p.books })}</span>}
                   <span
                     className={`w-fit rounded-full px-2.5 py-px font-bold ${p.pageLoaded ? 'bg-status-done/12 text-status-done' : 'ring-1 ring-line ring-inset'}`}
                   >

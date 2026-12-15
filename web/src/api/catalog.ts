@@ -29,12 +29,14 @@ export interface MovieSummary {
   entry: LibraryEntry | null
 }
 
-/** What a search looks for: everything, movies or series. */
-export type SearchType = 'all' | 'movie' | 'series'
+/** What a search looks for: everything, movies, series or books. */
+export type SearchType = 'all' | 'movie' | 'series' | 'book'
 
-/** A search result: a movie or a series (its id is a series' id then). */
+/** A search result: a movie, a series (its id is a series' id then) or a book. */
 export interface SearchItem extends MovieSummary {
-  type: 'movie' | 'series'
+  type: 'movie' | 'series' | 'book'
+  /** A book's authors' names (Open Library's search and a person's books give them); absent for movies and series. */
+  authors?: string[]
 }
 
 /** A TMDB search result. */
@@ -256,12 +258,12 @@ export function useCatalogSearch(q: string, lang: Language, type: SearchType = '
   })
 }
 
-/** Search in TMDB (all: movies and series in one search); available=false when the server has no TMDB key. */
-export function useTMDBSearch(q: string, lang: Language, type: SearchType = 'all') {
+/** Search in TMDB (all: movies and series in one search); available=false when the server has no TMDB key. Books are not TMDB's: `enabled` is false for them. */
+export function useTMDBSearch(q: string, lang: Language, type: Exclude<SearchType, 'book'> = 'all', enabled = true) {
   return useQuery({
     queryKey: ['search', 'tmdb', lang, type, q],
     queryFn: () => api<{ available: boolean; results: TMDBMovie[] }>(`/search/tmdb?${params(q, lang, type)}`),
-    enabled: q.trim().length > 0,
+    enabled: enabled && q.trim().length > 0,
     staleTime: 60_000,
     retry: false,
   })
@@ -331,6 +333,7 @@ export function useAddToLibrary(lang: Language) {
       void qc.invalidateQueries({ queryKey: bellKey })
       void qc.invalidateQueries({ queryKey: ['movie'] })
       void qc.invalidateQueries({ queryKey: ['series'] })
+      void qc.invalidateQueries({ queryKey: ['book'] })
     },
   })
 }
@@ -359,9 +362,9 @@ export const entryScope = (id: string) => ({ id: `entry-${id}` })
  * one after another (a mutation scope): with quick clicks or arrow keys,
  * parallel requests could arrive out of order and the last one wouldn't win.
  */
-export function useUpdateEntry(id: string, lang: Language) {
+export function useUpdateEntry(id: string, lang: Language, kind: 'movie' | 'book' = 'movie') {
   const qc = useQueryClient()
-  const key = ['movie', lang, id]
+  const key = [kind, lang, id]
   const mutationKey = ['entry', id]
   const m = useMutation({
     mutationKey,
@@ -421,6 +424,7 @@ export function useUpdateEntry(id: string, lang: Language) {
 
 function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['movie'] })
+  void qc.invalidateQueries({ queryKey: ['book'] })
   void qc.invalidateQueries({ queryKey: ['series'] })
   void qc.invalidateQueries({ queryKey: ['season'] })
   void qc.invalidateQueries({ queryKey: ['library'] })

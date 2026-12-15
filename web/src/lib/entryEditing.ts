@@ -4,9 +4,10 @@ import { useIsMutating } from '@tanstack/react-query'
 import { useUpdateMe, useAccount, withLibraryType, type LibraryType } from '../api/auth'
 import { useAddToLibrary, useUpdateEntry, type LibraryEntry, type Movie, type MovieStatus, type Status } from '../api/catalog'
 import { ApiError } from '../api/client'
+import { useAddBook } from '../api/books'
 import { useAddSeries, type Series } from '../api/series'
-import { errorMessage, movieErrorMessage, seriesErrorMessage } from './errors'
-import { STATUS_TEXT } from './status'
+import { bookErrorMessage, errorMessage, movieErrorMessage, seriesErrorMessage } from './errors'
+import { STATUS_TEXT, statusText } from './status'
 import { useToast } from './toast'
 import { useLocale } from './useLocale'
 
@@ -15,11 +16,11 @@ import { useLocale } from './useLocale'
  * plan to watch has no rating, so moving a rated one to "Plan to watch" first
  * asks (`confirmPlanning`). Used by the Mine card and by the phone's action bar.
  */
-export function useEntryEditing(entry: LibraryEntry, movie: Movie) {
+export function useEntryEditing(entry: LibraryEntry, movie: Pick<Movie, 'id'>, kind: 'movie' | 'book' = 'movie') {
   const locale = useLocale()
   const { t } = useTranslation()
   const toast = useToast()
-  const update = useUpdateEntry(movie.id, locale)
+  const update = useUpdateEntry(movie.id, locale, kind)
   const saving = useIsMutating({ mutationKey: ['entry', movie.id] }) > 0
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
     update.mutate(
@@ -73,6 +74,23 @@ export function useAddSeriesEntry(series: Series) {
   }
 }
 
+/** Adding a book that is not in my library yet, with the toast. */
+export function useAddBookEntry(book: { id: string }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const add = useAddBook(locale)
+  const toast = useToast()
+  return {
+    pending: add.isPending,
+    error: add.error ? bookErrorMessage(t, add.error) : null,
+    add: (status: Status) =>
+      add.mutate(
+        { id: book.id, status },
+        { onSuccess: (item) => toast.show(t('toast.added', { title: item.title, status: t(statusText(item.entry.status, 'book')) })) },
+      ),
+  }
+}
+
 /**
  * Adding a title whose type the user's library doesn't hold (Settings →
  * Library): the type is turned on first (the server refuses the title
@@ -88,6 +106,7 @@ export function useAddTurningTypeOn(title: { id: string; type: LibraryType; hasE
   const turnOn = useUpdateMe(account)
   const addMovie = useAddToLibrary(locale)
   const addSeries = useAddSeries(locale)
+  const addBook = useAddBook(locale)
   const toast = useToast()
   const add = async () => {
     try {
@@ -98,11 +117,11 @@ export function useAddTurningTypeOn(title: { id: string; type: LibraryType; hasE
     }
     if (title.hasEntry) return
     try {
-      const item = await (title.type === 'movie' ? addMovie : addSeries).mutateAsync({ id: title.id, status: 'planning' })
-      toast.show(t('toast.added', { title: item.title, status: t(STATUS_TEXT[item.entry.status]) }))
+      const item = await (title.type === 'movie' ? addMovie : title.type === 'series' ? addSeries : addBook).mutateAsync({ id: title.id, status: 'planning' })
+      toast.show(t('toast.added', { title: item.title, status: t(statusText(item.entry.status, title.type === 'book' ? 'book' : undefined)) }))
     } catch (err) {
-      toast.show(title.type === 'movie' ? movieErrorMessage(t, err) : seriesErrorMessage(t, err))
+      toast.show(title.type === 'movie' ? movieErrorMessage(t, err) : title.type === 'series' ? seriesErrorMessage(t, err) : bookErrorMessage(t, err))
     }
   }
-  return { add, pending: turnOn.isPending || addMovie.isPending || addSeries.isPending }
+  return { add, pending: turnOn.isPending || addMovie.isPending || addSeries.isPending || addBook.isPending }
 }

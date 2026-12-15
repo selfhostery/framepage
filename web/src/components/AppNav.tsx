@@ -5,7 +5,7 @@ import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, U
 import { useCatalogTotals } from '../api/admin-catalog'
 import { hasLibraryType, useAdminView, type Account } from '../api/auth'
 import { cn } from '@/lib/utils'
-import { isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
+import { isBooksPath, isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
 import { activeNavClass } from '../lib/navStyles'
 import { Logo } from './Logo'
 
@@ -99,6 +99,11 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
                 {t('nav.series')}
               </NavItem>
             </li>
+            <li>
+              <NavItem to="/catalog/books" icon={Book} indent active={path === '/catalog/books'} touch={touch} onNavigate={onNavigate} count={totals.books}>
+                {t('nav.books')}
+              </NavItem>
+            </li>
             {SOON.map(([key, icon]) => (
               <li key={key}>
                 <SoonItem icon={icon} indent touch={touch}>
@@ -124,10 +129,7 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
 }
 
 /** The types of titles that are not built yet: only the administrator's catalog lists them, as "Soon" (a library can't hold them). */
-const SOON = [
-  ['nav.manga', BookOpen],
-  ['nav.books', Book],
-] as const
+const SOON = [['nav.manga', BookOpen]] as const
 
 /** The whole menu: the sidebar on a wide screen and the content of the drawer on a phone. */
 export function NavMenu({ account, touch = false, onNavigate }: { account: Account; touch?: boolean; onNavigate?: () => void }) {
@@ -158,6 +160,13 @@ export function NavMenu({ account, touch = false, onNavigate }: { account: Accou
             <li>
               <NavItem to="/series" icon={Tv} active={isSeriesPath(path)} touch={touch} onNavigate={onNavigate}>
                 {t('nav.series')}
+              </NavItem>
+            </li>
+          )}
+          {hasLibraryType(account, 'book') && (
+            <li>
+              <NavItem to="/books" icon={Book} active={isBooksPath(path)} touch={touch} onNavigate={onNavigate}>
+                {t('nav.books')}
               </NavItem>
             </li>
           )}
@@ -246,6 +255,13 @@ export function Rail({ account }: { account: Account }) {
               </RailItem>
             </li>
           )}
+          {hasLibraryType(account, 'book') && (
+            <li>
+              <RailItem to="/books" icon={Book} active={isBooksPath(path)} label={t('nav.books')}>
+                {t('nav.books')}
+              </RailItem>
+            </li>
+          )}
         </ul>
         {admin && (
           <div className="mt-3 border-t border-line pt-3">
@@ -268,6 +284,11 @@ export function Rail({ account }: { account: Account }) {
                 <li>
                   <RailItem to="/catalog/series" icon={Tv} active={path === '/catalog/series'} label={`${t('nav.catalog')}: ${t('nav.series')}`}>
                     {t('nav.seriesShort')}
+                  </RailItem>
+                </li>
+                <li>
+                  <RailItem to="/catalog/books" icon={Book} active={path === '/catalog/books'} label={`${t('nav.catalog')}: ${t('nav.books')}`}>
+                    {t('nav.books')}
                   </RailItem>
                 </li>
               </ul>

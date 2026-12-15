@@ -13,15 +13,15 @@ import { Image as ImageIcon } from 'lucide-react'
 /**
  * The poster in the movie page's hero. A click opens it at full size. For a
  * movie in my library there is also "Change poster": a personal poster for the
- * interface language, picked from the posters TMDB has.
+ * interface language, picked from the posters TMDB has (a book's cover is not changeable).
  */
-export function HeroPoster({ movie: m }: { movie: Movie }) {
+export function HeroPoster({ movie: m, changeable = true }: { movie: Pick<Movie, 'id' | 'title' | 'posterPath' | 'entry'>; changeable?: boolean }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
   const me = useMe().data
   // A personal poster is part of the library entry: not while movies are turned off.
-  const id = m.entry && me && hasLibraryType(me, 'movie') ? m.id : undefined
+  const id = changeable && m.entry && me && hasLibraryType(me, 'movie') ? m.id : undefined
   const set = useSetPoster(id)
   const accountId = me?.id ?? 0
   const [viewer, setViewer] = useState(false)

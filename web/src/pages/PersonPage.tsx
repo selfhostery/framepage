@@ -2,7 +2,7 @@ import { Button } from '../components/ui/Button'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { isPublicId } from '../api/catalog'
+import { isPublicId, type SearchItem } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { imdbPersonUrl, tmdbPersonUrl, usePerson, type FilmographyGroup, type FilmographyItem, type PersonPage as PersonData } from '../api/people'
 import { PersonPhoto } from '../components/PeopleBits'
@@ -94,7 +94,8 @@ function Person({ p }: { p: PersonData }) {
             {p.inLibrary.total > 0 && (
               <>
                 <dt className="text-muted">{t('person.inLibrary')}</dt>
-                <dd>{t('person.library', { count: p.inLibrary.total, watched: p.inLibrary.completed })}</dd>
+                {/* The server counts movies, series and books together; an author's total is told without naming the types. */}
+                <dd>{t(p.books.length > 0 ? 'person.libraryAny' : 'person.library', { count: p.inLibrary.total, watched: p.inLibrary.completed })}</dd>
               </>
             )}
           </dl>
@@ -105,6 +106,11 @@ function Person({ p }: { p: PersonData }) {
                 {t('person.linkTmdb')} ↗
               </a>
             )}
+            {p.openLibraryUrl && (
+              <a href={p.openLibraryUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+                {t('person.linkOpenLibrary')} ↗
+              </a>
+            )}
             {p.imdbId && (
               <a href={imdbPersonUrl(p.imdbId)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
                 {t('person.linkImdb')} ↗
@@ -113,7 +119,8 @@ function Person({ p }: { p: PersonData }) {
           </div>
         </div>
       </div>
-      {p.filmography.length === 0 ? <p className="text-muted">{t('person.noMovies')}</p> : p.filmography.map((g) => <Group key={g.job} group={g} />)}
+      {p.books.length > 0 && <BooksGroup books={p.books} />}
+      {p.filmography.length > 0 ? p.filmography.map((g) => <Group key={g.job} group={g} />) : p.books.length === 0 && <p className="text-muted">{t('person.noMovies')}</p>}
     </div>
   )
 }
@@ -149,6 +156,34 @@ function Group({ group }: { group: FilmographyGroup }) {
         {group.items.map((it) => (
           <li key={it.title.id}>
             <MovieRow item={it} acting={group.job === 'Actor'} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** An author's books, newest first: the year, the cover, the title and the user's status. */
+function BooksGroup({ books }: { books: SearchItem[] }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-label={t('person.books')} className="flex flex-col gap-2">
+      <h2 className="text-xl font-bold">
+        {t('person.books')} <span className="text-sm font-medium text-muted">{books.length}</span>
+      </h2>
+      <ul className="divide-y divide-line">
+        {books.map((b) => (
+          <li key={b.id}>
+            <Link to={`/books/${b.id}`} className="group grid grid-cols-[44px_40px_1fr] items-center gap-x-3.5 gap-y-1 rounded-lg py-2.5 sm:grid-cols-[52px_46px_1fr_auto]">
+              <span className="font-semibold text-muted tabular-nums">{b.year ?? t('person.noYear')}</span>
+              <Poster path={b.posterPath} title={b.title} size="xs" className="w-10 rounded-md sm:w-[46px]" />
+              <span className="font-bold group-hover:underline">{b.title}</span>
+              {b.entry && (
+                <span className="col-start-3 justify-self-start sm:col-start-auto">
+                  <StatusChip status={b.entry.status} type="book" />
+                </span>
+              )}
+            </Link>
           </li>
         ))}
       </ul>

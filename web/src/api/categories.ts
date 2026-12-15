@@ -9,7 +9,7 @@ export interface TitleCategories {
 }
 
 /**
- * Administrator: set a movie's or a series' categories by hand (categories), or put them
+ * Administrator: set a movie's, a series' or a book's categories by hand (categories), or put them
  * back under the automatic rule (null). Everything that shows categories is asked again.
  */
 export function useSetCategories(id: string) {
@@ -25,7 +25,7 @@ export function useSetCategories(id: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['library'] })
       void qc.invalidateQueries({ queryKey: ['admin', 'catalog'] })
-      return Promise.all([qc.invalidateQueries({ queryKey: ['movie'] }), qc.invalidateQueries({ queryKey: ['series'] })])
+      return Promise.all([qc.invalidateQueries({ queryKey: ['movie'] }), qc.invalidateQueries({ queryKey: ['series'] }), qc.invalidateQueries({ queryKey: ['book'] })])
     },
   })
 }

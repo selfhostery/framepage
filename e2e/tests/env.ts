@@ -296,6 +296,16 @@ export const ACCOUNT_KEYS = [
   'episodePeopleFail',
   'episodeUpcoming',
   'personSeries',
+  // books.spec.ts: books are turned on per account, and the library is the account's own.
+  'bookSettings',
+  'bookTypeOff',
+  'bookSearch',
+  'bookPage',
+  'bookList',
+  'bookHome',
+  'bookPerson',
+  'bookRussian',
+  'bookPhone',
 ] as const
 
 /** Accounts global.setup.ts leaves at "What will your library hold?"; every other one has answered it. */

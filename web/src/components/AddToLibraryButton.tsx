@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { useTranslation } from 'react-i18next'
 import { MOVIE_STATUSES, type Status } from '../api/catalog'
 import { returnFocus } from '../lib/focusReturn'
-import { STATUS_TEXT } from '../lib/status'
+import { statusText, type StatusKind } from '../lib/status'
 import { Button } from './ui/Button'
 
 /**
@@ -19,6 +19,7 @@ export function AddToLibraryButton<S extends Status>({
   menuOpen: controlledOpen,
   setMenuOpen: setControlledOpen,
   menuBelow = false,
+  type,
 }: {
   onAdd: (status: S) => void
   /** The statuses in the menu (default: a movie's); the first is the default. */
@@ -27,6 +28,8 @@ export function AddToLibraryButton<S extends Status>({
   menuBelow?: boolean
   menuOpen?: boolean
   setMenuOpen?: (open: boolean) => void
+  /** 'book': the statuses are named for reading. */
+  type?: StatusKind
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
@@ -153,7 +156,7 @@ export function AddToLibraryButton<S extends Status>({
               onClick={() => add(s)}
               className="block w-full rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-text/5 active:bg-text/[0.07]"
             >
-              {t(STATUS_TEXT[s as Status])}
+              {t(statusText(s as Status, type))}
               {s === statuses[0] && <span className="ml-2 text-xs text-muted">{t('addToLibrary.default')}</span>}
             </button>
           ))}

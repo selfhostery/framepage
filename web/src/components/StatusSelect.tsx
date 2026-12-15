@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Status } from '../api/catalog'
-import { STATUS_HINT, STATUS_TEXT } from '../lib/status'
+import { statusHint, statusText, type StatusKind } from '../lib/status'
 import { Bookmark, ChevronDown, CircleCheck, CircleMinus, CirclePause, CirclePlay } from 'lucide-react'
 
 const LOOK: Record<Status, string> = {
@@ -31,6 +31,7 @@ export function StatusSelect({
   onChange,
   labelId,
   compact = false,
+  type,
 }: {
   value: Status
   options: Status[]
@@ -38,6 +39,8 @@ export function StatusSelect({
   labelId: string
   /** A smaller button without the hint, and the list opens upwards: for the phone's action bar. */
   compact?: boolean
+  /** 'book': the statuses are named for reading. */
+  type?: StatusKind
 }) {
   const { t } = useTranslation()
   const currentId = useId()
@@ -113,8 +116,8 @@ export function StatusSelect({
       >
         <StatusIcon status={value} className={compact ? 'size-5' : undefined} />
         <span id={currentId}>
-          {t(STATUS_TEXT[value])}
-          {!compact && <span className="block text-xs font-semibold opacity-75">{t(STATUS_HINT[value])}</span>}
+          {t(statusText(value, type))}
+          {!compact && <span className="block text-xs font-semibold opacity-75">{t(statusHint(value, type))}</span>}
         </span>
         <ChevronDown aria-hidden="true" strokeWidth={1.75} className={`ml-auto ${compact ? 'size-5' : 'size-5.5'} transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -136,8 +139,8 @@ export function StatusSelect({
                 <StatusIcon status={s} className="size-5" />
               </span>
               <span>
-                <b className="block text-sm">{t(STATUS_TEXT[s])}</b>
-                <small className="block text-xs text-muted">{t(STATUS_HINT[s])}</small>
+                <b className="block text-sm">{t(statusText(s, type))}</b>
+                <small className="block text-xs text-muted">{t(statusHint(s, type))}</small>
               </span>
               {s === value && <span className="ml-auto font-extrabold text-accent-text">✓</span>}
             </button>
