@@ -308,6 +308,16 @@ export const ACCOUNT_KEYS = [
   'bookPerson',
   'bookRussian',
   'bookPhone',
+  // manga.spec.ts: the same for manga (AniList's fake).
+  'mangaSettings',
+  'mangaTypeOff',
+  'mangaSearch',
+  'mangaPage',
+  'mangaList',
+  'mangaHome',
+  'mangaPerson',
+  'mangaRussian',
+  'mangaPhone',
 ] as const
 
 /** Accounts global.setup.ts leaves at "What will your library hold?"; every other one has answered it. */

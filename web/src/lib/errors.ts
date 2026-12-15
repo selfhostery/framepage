@@ -25,6 +25,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'tmdb_key_rejected') return t('error.tmdb_key_rejected')
   if (err instanceof ApiError && err.code === 'movie_not_found') return t('error.movie_not_found')
   if (err instanceof ApiError && err.code === 'book_not_found') return t('error.book_not_found')
+  if (err instanceof ApiError && err.code === 'manga_not_found') return t('error.manga_not_found')
   if (err instanceof ApiError && err.code === 'person_not_found') return t('error.person_not_found')
   if (err instanceof ApiError && err.code === 'franchise_not_found') return t('error.franchise_not_found')
   if (err instanceof ApiError && err.code === 'too_many_tokens') return t('error.too_many_tokens')
@@ -58,16 +59,30 @@ export function bookErrorMessage(t: TFunction, err: unknown): string {
   return errorMessage(t, err)
 }
 
-/** Like errorMessage, for refreshing from TMDB or Open Library (the administrator's panel and rows): no word about saving a key. */
+/** Like bookErrorMessage, for a manga (the first open waits for AniList, which needs no key). */
+export function mangaErrorMessage(t: TFunction, err: unknown): string {
+  if (err instanceof ApiError && err.code === 'anilist_rate_limited') return t('error.anilist_rate_limited_manga')
+  if (err instanceof ApiError && err.code === 'anilist_unavailable') return t('error.anilist_unavailable_manga')
+  if (err instanceof ApiError && err.code === 'manga_not_found') return t('error.manga_not_found')
+  return errorMessage(t, err)
+}
+
+/** The error text of a book or a manga: by the type of the title the page is about. */
+export function readErrorMessage(t: TFunction, type: 'book' | 'manga', err: unknown): string {
+  return type === 'manga' ? mangaErrorMessage(t, err) : bookErrorMessage(t, err)
+}
+
+/** Like errorMessage, for refreshing from TMDB, Open Library or AniList (the administrator's panel and rows): no word about saving a key. */
 export function refreshErrorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError && err.code === 'tmdb_unavailable') return t('error.tmdb_unavailable_refresh')
   if (err instanceof ApiError && (err.code === 'openlibrary_unavailable' || err.code === 'openlibrary_rate_limited')) return t('error.openlibrary_unavailable_refresh')
+  if (err instanceof ApiError && (err.code === 'anilist_unavailable' || err.code === 'anilist_rate_limited')) return t('error.anilist_unavailable_refresh')
   return errorMessage(t, err)
 }
 
 /** Like movieErrorMessage, for a person's page (the first open waits for TMDB too). */
 export function personErrorMessage(t: TFunction, err: unknown): string {
-  if (err instanceof ApiError && (err.code === 'tmdb_unavailable' || err.code === 'tmdb_rate_limited' || err.code === 'openlibrary_unavailable' || err.code === 'openlibrary_rate_limited')) return t('error.tmdb_unavailable_people')
+  if (err instanceof ApiError && (err.code === 'tmdb_unavailable' || err.code === 'tmdb_rate_limited' || err.code === 'openlibrary_unavailable' || err.code === 'openlibrary_rate_limited' || err.code === 'anilist_unavailable' || err.code === 'anilist_rate_limited')) return t('error.tmdb_unavailable_people')
   if (err instanceof ApiError && (err.code === 'tmdb_key_missing' || err.code === 'tmdb_key_rejected')) return t('error.people_not_set_up')
   return errorMessage(t, err)
 }

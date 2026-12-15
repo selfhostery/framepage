@@ -62,7 +62,7 @@ TMDB's change lists (`/movie/changes`, `/tv/changes`: the ids changed in the las
 
 The API (`api/openapi.yaml`): `GET /api/admin/refresh` gives the panel (`RefreshStatus`), `POST /api/admin/refresh/run` is **Run now**, `POST /api/admin/catalog/{id}/refresh` is a row's **Refresh now**, and every row of `GET /api/admin/catalog` carries `nextRefreshAt` and `refreshError`.
 
-In **Catalog** (administrators only), above the list of every section (Movies, People, Series and Books: the panel is about the whole catalog), a **Catalog refresh** panel:
+In **Catalog** (administrators only), above the list of every section (Movies, People, Series, Books and Manga: the panel is about the whole catalog), a **Catalog refresh** panel:
 
 ```
 Catalog refresh                                           [Run now]
@@ -76,8 +76,9 @@ Last round: 14:05–14:07 — 37 refreshed, 1 failed
 - **Counts** (`dueNow`, `dueIn24Hours`, `dueIn7Days`; each includes the earlier ones): always shown, `0` too.
 - **Running** (`running`): the counts line ends with **Refreshing…** and **Run now** is disabled. While it runs, and for half a minute after **Run now**, the panel asks for the status again every few seconds; otherwise only when the page opens.
 - **Last round** (`lastRound`, `null` until a round since the server started did something): start and end times (a running round has no end: "since 14:05"), refreshed and failed. `stoppedBy` adds a warning line: `tmdb_rate_limited` "Stopped: TMDB asked to slow down. The next round tries again.", `tmdb_unavailable` "Stopped: TMDB isn't answering. The next round tries again.", `tmdb_key_rejected` "Stopped: TMDB doesn't accept the key." with the link to server settings, `internal` "Stopped: the server failed; its log says why."
-- **No key** (`keySet: false`): "Movies and series are paused: there is no TMDB key. Books are refreshed all the same." with the link to server settings; the last round is shown too, and **Run now** works (for books).
+- **No key** (`keySet: false`): "Movies and series are paused: there is no TMDB key. Books and manga are refreshed all the same." with the link to server settings; the last round is shown too, and **Run now** works (for books and manga).
 - **Books stopped** (`stoppedBy` `openlibrary_rate_limited`, `openlibrary_unavailable`): "Books stopped: Open Library asked to slow down / isn't answering. The next round tries again."
+- **Manga stopped** (`stoppedBy` `anilist_rate_limited`, `anilist_unavailable`): "Manga stopped: AniList asked to slow down / isn't answering. The next round tries again."
 - **Failed titles** (`failed` > 0): "3 titles failed their last refresh; their rows say why."
 - **Run now**: `POST /api/admin/refresh/run`; a toast "The refresh has started" (or "is already running").
 - **How the catalog is refreshed**: a collapsed block with the schedule (the table above in four short lines) and what is and isn't refreshed, as in [What is refreshed](#what-is-refreshed).

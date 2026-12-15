@@ -57,9 +57,11 @@ export function departmentName(t: TFunction, department: string): string {
  * The department a person is known for, as a person's page and the catalog's
  * list show it. An author known only from books has "Writing" too (the
  * department of a book's credit): it reads "Author", not "Screenplay". A
- * screenwriter of movies, an author too or not, keeps "Writing".
+ * screenwriter of movies, an author too or not, keeps "Writing". Known only
+ * from manga, "Writing" reads "Mangaka".
  */
-export function knownForName(t: TFunction, knownFor: string, onlyBooks: boolean): string {
+export function knownForName(t: TFunction, knownFor: string, onlyBooks: boolean, onlyManga = false): string {
+  if (onlyManga && knownFor === 'Writing') return t('department.mangaka')
   return onlyBooks && knownFor === 'Writing' ? t('department.author') : departmentName(t, knownFor)
 }
 
@@ -71,12 +73,24 @@ const ROLES = {
 } as const satisfies Record<string, MessageKey>
 
 /**
- * What a person is, as a search row says it: "Actor", "Director", "Writer", "Author" (known only from books), else the
- * department they are known for.
+ * What a person is, as a search row says it: "Actor", "Director", "Writer", "Author" (known only from books), "Mangaka" (only
+ * from manga), else the department they are known for.
  */
-export function personRoleName(t: TFunction, knownFor: string, onlyBooks: boolean): string {
+export function personRoleName(t: TFunction, knownFor: string, onlyBooks: boolean, onlyManga = false): string {
+  if (onlyManga && knownFor === 'Writing') return t('department.mangaka')
   if (onlyBooks && knownFor === 'Writing') return t('department.author')
   return known(ROLES, knownFor) ? t(ROLES[knownFor]) : departmentName(t, knownFor)
+}
+
+const MANGA_ROLES = {
+  Story: 'manga.job.story',
+  Art: 'manga.job.art',
+  'Story & Art': 'manga.job.storyArt',
+} as const satisfies Record<string, MessageKey>
+
+/** A maker's job on a manga in words: Story, Art or Story & Art; another AniList role stays as it is. */
+export function mangaRoleName(t: TFunction, role: string): string {
+  return known(MANGA_ROLES, role) ? t(MANGA_ROLES[role]) : role
 }
 
 const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)

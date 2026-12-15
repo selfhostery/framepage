@@ -74,7 +74,7 @@ The fields are in [`api/openapi.yaml`](../api/openapi.yaml).
 
 ## Web
 
-- **Library type.** Books is a checkbox in Settings → Library and in the first-run question (only Manga is still *Soon*); a new account has it off. With it on, the menu, the rail and the phone's bottom bar get **Books** (`/books`); with it off, `/books` offers to turn it on.
+- **Library type.** Books is a checkbox in Settings → Library and in the first-run question ; a new account has it off. With it on, the menu, the rail and the phone's bottom bar get **Books** (`/books`); with it off, `/books` offers to turn it on.
 - **Statuses** are named for reading: *Want to read*, *Reading*, *Paused*, *Read*, *Dropped*.
 - **Search.** A **Books** tab (always there, like every tab of the search) shows the catalog's books and, when the typing pauses, Open Library's works with their authors; All shows them in its Books section. A result opens the book page, or is added with *+ Add* as *Want to read*.
 - **The book page** (`/books/:id`): the cover, title, authors (links to their pages), year, categories, subjects, the description and a link to Open Library, with the user's status, half-star rating (none while *Want to read*) and *Add to library* / *Remove* beside them. The first open waits for Open Library like a movie waits for TMDB.

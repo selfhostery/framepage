@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { isPublicId, type SearchItem } from '../api/catalog'
 import { ApiError } from '../api/client'
-import { imdbPersonUrl, tmdbPersonUrl, usePerson, type FilmographyGroup, type FilmographyItem, type PersonPage as PersonData } from '../api/people'
+import { imdbPersonUrl, tmdbPersonUrl, usePerson, type FilmographyGroup, type FilmographyItem, type PersonManga, type PersonPage as PersonData } from '../api/people'
 import { PersonPhoto } from '../components/PeopleBits'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
 import { FormError } from '../components/ui/FormError'
 import { formatDate, parseDate, today, yearsBetween } from '../lib/age'
 import { personErrorMessage } from '../lib/errors'
-import { jobsText, knownForName } from '../lib/jobs'
+import { jobsText, knownForName, mangaRoleName } from '../lib/jobs'
 import { useLocale } from '../lib/useLocale'
 
 /** A biography longer than this is shown cut, with "Show all". */
@@ -57,8 +57,10 @@ function Person({ p }: { p: PersonData }) {
   const locale = useLocale()
   const born = parseDate(p.birthday)
   const age = yearsBetween(p.birthday, p.deathday ?? today())
-  const onlyBooks = p.books.length > 0 && p.filmography.length === 0
-  const subtitle = [p.originalName, p.knownFor ? knownForName(t, p.knownFor, onlyBooks) : null].filter(Boolean).join(' · ')
+  const noFilms = p.filmography.length === 0
+  const onlyBooks = p.books.length > 0 && p.manga.length === 0 && noFilms
+  const onlyManga = p.manga.length > 0 && p.books.length === 0 && noFilms
+  const subtitle = [p.originalName, p.knownFor ? knownForName(t, p.knownFor, onlyBooks, onlyManga) : null].filter(Boolean).join(' · ')
 
   return (
     <div className="flex flex-col gap-8">
@@ -95,12 +97,13 @@ function Person({ p }: { p: PersonData }) {
             {p.inLibrary.total > 0 && (
               <>
                 <dt className="text-muted">{t('person.inLibrary')}</dt>
-                {/* Movies and series on one line, books on another: watched and read are not the same thing. */}
+                {/* Movies and series on one line, books and manga on others: watched and read are not the same thing. */}
                 <dd className="flex flex-col">
                   {p.inLibrary.moviesAndSeries.total > 0 && (
                     <span>{t('person.library', { count: p.inLibrary.moviesAndSeries.total, watched: p.inLibrary.moviesAndSeries.completed })}</span>
                   )}
                   {p.inLibrary.books.total > 0 && <span>{t('person.libraryBooks', { count: p.inLibrary.books.total, read: p.inLibrary.books.completed })}</span>}
+                  {p.inLibrary.manga.total > 0 && <span>{t('person.libraryManga', { count: p.inLibrary.manga.total, read: p.inLibrary.manga.completed })}</span>}
                 </dd>
               </>
             )}
@@ -117,6 +120,11 @@ function Person({ p }: { p: PersonData }) {
                 {t('person.linkOpenLibrary')} ↗
               </a>
             )}
+            {p.anilistUrl && (
+              <a href={p.anilistUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+                {t('person.linkAniList')} ↗
+              </a>
+            )}
             {p.imdbId && (
               <a href={imdbPersonUrl(p.imdbId)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
                 {t('person.linkImdb')} ↗
@@ -126,7 +134,8 @@ function Person({ p }: { p: PersonData }) {
         </div>
       </div>
       {p.books.length > 0 && <BooksGroup books={p.books} />}
-      {p.filmography.length > 0 ? p.filmography.map((g) => <Group key={g.job} group={g} />) : p.books.length === 0 && <p className="text-muted">{t('person.noMovies')}</p>}
+      {p.manga.length > 0 && <MangaGroup manga={p.manga} />}
+      {p.filmography.length > 0 ? p.filmography.map((g) => <Group key={g.job} group={g} />) : p.books.length === 0 && p.manga.length === 0 && <p className="text-muted">{t('person.noMovies')}</p>}
     </div>
   )
 }
@@ -187,6 +196,37 @@ function BooksGroup({ books }: { books: SearchItem[] }) {
               {b.entry && (
                 <span className="col-start-3 justify-self-start sm:col-start-auto">
                   <StatusChip status={b.entry.status} type="book" />
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** A maker's manga, newest first: the year, the cover, the title with the person's role on it, and the user's status. */
+function MangaGroup({ manga }: { manga: PersonManga[] }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-label={t('person.manga')} className="flex flex-col gap-2">
+      <h2 className="text-xl font-bold">
+        {t('person.manga')} <span className="text-sm font-medium text-muted">{manga.length}</span>
+      </h2>
+      <ul className="divide-y divide-line">
+        {manga.map((m) => (
+          <li key={m.id}>
+            <Link to={`/manga/${m.id}`} className="group grid grid-cols-[44px_40px_1fr] items-center gap-x-3.5 gap-y-1 rounded-lg py-2.5 sm:grid-cols-[52px_46px_1fr_auto]">
+              <span className="font-semibold text-muted tabular-nums">{m.year ?? t('person.noYear')}</span>
+              <Poster path={m.posterPath} title={m.title} size="xs" className="w-10 rounded-md sm:w-[46px]" />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-bold group-hover:underline">{m.title}</span>
+                <span className="text-[13px] leading-snug text-muted">{mangaRoleName(t, m.role)}</span>
+              </span>
+              {m.entry && (
+                <span className="col-start-3 justify-self-start sm:col-start-auto">
+                  <StatusChip status={m.entry.status} type="manga" />
                 </span>
               )}
             </Link>

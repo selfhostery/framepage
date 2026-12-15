@@ -16,12 +16,12 @@ import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
 import { PeopleTab } from './CatalogPeopleTab'
 
-type Tab = 'movies' | 'people' | 'series' | 'books'
+type Tab = 'movies' | 'people' | 'series' | 'books' | 'manga'
 
-/** Administrator only: everything in the shared catalog, and how it fills up. Four sections (chosen in the navigation, not on the page): movies, people, series and books, at /catalog, /catalog/people, /catalog/series and /catalog/books. */
+/** Administrator only: everything in the shared catalog, and how it fills up. Five sections (chosen in the navigation, not on the page): movies, people, series, books and manga, at /catalog, /catalog/people, /catalog/series, /catalog/books and /catalog/manga. */
 export function CatalogPage({ tab }: { tab: Tab }) {
   const { t } = useTranslation()
-  const section = t(tab === 'series' ? 'nav.series' : tab === 'people' ? 'nav.people' : tab === 'books' ? 'nav.books' : 'nav.movies')
+  const section = t(tab === 'series' ? 'nav.series' : tab === 'people' ? 'nav.people' : tab === 'books' ? 'nav.books' : tab === 'manga' ? 'nav.manga' : 'nav.movies')
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
@@ -37,6 +37,13 @@ export function CatalogPage({ tab }: { tab: Tab }) {
             <p>{t('catalog.how1Books')}</p>
             <p>{t('catalog.how2Books')}</p>
             <p>{t('catalog.howAuthors')}</p>
+          </>
+        ) : tab === 'manga' ? (
+          // Manga need no key either: from AniList.
+          <>
+            <p>{t('catalog.how1Manga')}</p>
+            <p>{t('catalog.how2Manga')}</p>
+            <p>{t('catalog.howMakers')}</p>
           </>
         ) : (
           <>
@@ -55,7 +62,7 @@ export function CatalogPage({ tab }: { tab: Tab }) {
 
       <RefreshPanel />
 
-      {tab === 'people' ? <PeopleTab /> : <TitlesTab key={tab} type={tab === 'series' ? 'series' : tab === 'books' ? 'book' : 'movie'} />}
+      {tab === 'people' ? <PeopleTab /> : <TitlesTab key={tab} type={tab === 'series' ? 'series' : tab === 'books' ? 'book' : tab === 'manga' ? 'manga' : 'movie'} />}
     </div>
   )
 }
@@ -72,7 +79,7 @@ function SeriesStateChip({ status }: { status: string | null }) {
   )
 }
 
-/** The movies, the series or the books of the catalog: a search, the rows newest first, and "Show more". */
+/** The movies, the series, the books or the manga of the catalog: a search, the rows newest first, and "Show more". */
 function TitlesTab({ type }: { type: CatalogType }) {
   const { t, i18n } = useTranslation()
   const locale = useLocale()
@@ -85,6 +92,9 @@ function TitlesTab({ type }: { type: CatalogType }) {
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' })
   const series = type === 'series'
   const book = type === 'book'
+  const manga = type === 'manga'
+  // The suffix of the texts that differ by source: _book (Open Library), _manga (AniList).
+  const source = book ? '_book' : manga ? '_manga' : ''
   const toast = useToast()
   const refresh = useRefreshTitle(type)
 
@@ -121,9 +131,9 @@ function TitlesTab({ type }: { type: CatalogType }) {
           onChange={(e) => setQ(e.target.value)}
           className="min-h-11 w-full max-w-md flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-[15px] outline-none focus:border-focus focus:ring-3 focus:ring-focus/50"
         />
-        {total !== undefined && <span className="text-sm text-muted">{t(series ? 'catalog.countSeries' : book ? 'catalog.countBooks' : 'catalog.count', { n: total })}</span>}
+        {total !== undefined && <span className="text-sm text-muted">{t(series ? 'catalog.countSeries' : book ? 'catalog.countBooks' : manga ? 'catalog.countManga' : 'catalog.count', { n: total })}</span>}
       </div>
-      <CategoryFilterControl kind={book ? 'book' : 'title'} value={category} onChange={setCategory} />
+      <CategoryFilterControl kind={book ? 'book' : manga ? 'manga' : 'title'} value={category} onChange={setCategory} />
 
       {catalog.isError && !catalog.data ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -137,14 +147,14 @@ function TitlesTab({ type }: { type: CatalogType }) {
       ) : catalog.isPending ? (
         <p className="text-muted">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : category !== 'all' ? t('catalog.categoryEmpty') : t(series ? 'catalog.emptySeries' : book ? 'catalog.emptyBooks' : 'catalog.empty')}</p>
+        <p className="rounded-2xl border border-line bg-surface p-6 text-muted">{query ? t('search.nothing') : category !== 'all' ? t('catalog.categoryEmpty') : t(series ? 'catalog.emptySeries' : book ? 'catalog.emptyBooks' : manga ? 'catalog.emptyManga' : 'catalog.empty')}</p>
       ) : (
         <ul aria-label={t('catalog.title')} className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
           {items.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 sm:flex-nowrap">
               <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
               <div className="min-w-0 flex-1">
-                <Link to={`/${series ? 'series' : book ? 'books' : 'movies'}/${m.id}`} className="block truncate font-bold hover:underline">
+                <Link to={`/${series ? 'series' : book ? 'books' : manga ? 'manga' : 'movies'}/${m.id}`} className="block truncate font-bold hover:underline">
                   {m.title}
                 </Link>
                 <div className="truncate text-xs text-muted">{meta(m).filter(Boolean).join(' · ')}</div>
@@ -156,8 +166,8 @@ function TitlesTab({ type }: { type: CatalogType }) {
                 variant="ghost"
                 size="icon"
                 className="shrink-0 sm:order-last"
-                aria-label={t(book ? 'catalog.refreshNowBook' : 'catalog.refreshNow')}
-                title={t(book ? 'catalog.refreshNowBook' : 'catalog.refreshNow')}
+                aria-label={t(book ? 'catalog.refreshNowBook' : manga ? 'catalog.refreshNowManga' : 'catalog.refreshNow')}
+                title={t(book ? 'catalog.refreshNowBook' : manga ? 'catalog.refreshNowManga' : 'catalog.refreshNow')}
                 disabled={refresh.isPending}
                 aria-busy={refresh.isPending && refresh.variables === m.id}
                 onClick={() => refresh.mutate(m.id, { onError: (e) => toast.show(refreshErrorMessage(t, e)) })}
@@ -168,7 +178,7 @@ function TitlesTab({ type }: { type: CatalogType }) {
                 {series && <SeriesStateChip status={(m as CatalogSeriesItem).status} />}
                 <div>{t('catalog.added', { date: date.format(new Date(m.addedAt)) })}</div>
                 {m.refreshError ? (
-                  <div className="font-semibold text-accent-text">⚠ {t('catalog.errorLine', { error: t(`catalog.refreshError.${m.refreshError.code}${book ? '_book' : ''}` as 'catalog.refreshError.not_found'), date: date.format(new Date(m.refreshError.at)) })}</div>
+                  <div className="font-semibold text-accent-text">⚠ {t('catalog.errorLine', { error: t(`catalog.refreshError.${m.refreshError.code}${source}` as 'catalog.refreshError.not_found'), date: date.format(new Date(m.refreshError.at)) })}</div>
                 ) : (
                   <div>{t('catalog.refreshed', { date: date.format(new Date(m.refreshedAt)) })}</div>
                 )}

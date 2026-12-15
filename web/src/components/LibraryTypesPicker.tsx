@@ -8,16 +8,14 @@ const TYPES = {
   movie: { label: 'nav.movies', icon: Clapperboard },
   series: { label: 'nav.series', icon: Tv },
   book: { label: 'nav.books', icon: Book },
+  manga: { label: 'nav.manga', icon: BookOpen },
 } as const satisfies Record<LibraryType, { label: string; icon: ComponentType<LucideProps> }>
-
-/** The types Framepage doesn't know yet: shown, never chosen (a new type starts turned off). */
-const SOON = [{ label: 'nav.manga', icon: BookOpen }] as const
 
 const card = 'flex min-h-14 items-center gap-3 rounded-2xl border px-4 py-3 font-semibold'
 
 /**
- * The library types as cards with a checkbox each: Movies, TV Series and Books,
- * then Manga marked "Soon". The last type that is on can't be
+ * The library types as cards with a checkbox each: Movies, TV Series, Books and
+ * Manga. The last type that is on can't be
  * turned off (its box is disabled and says why). Used by "What will your
  * library hold?" and by Settings → Library.
  */
@@ -59,14 +57,6 @@ export function LibraryTypesPicker({ value, onChange, disabled = false }: {
             </label>
           )
         })}
-        {SOON.map(({ label, icon: Icon }) => (
-          <label key={label} className={cn(card, 'cursor-default border-line bg-bg text-muted')}>
-            <input type="checkbox" checked={false} disabled className="size-5 shrink-0 accent-amber" />
-            <Icon aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0" />
-            <span className="min-w-0 flex-1">{t(label)}</span>
-            <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold">{t('nav.soon')}</span>
-          </label>
-        ))}
       </div>
       <p id="library-types-at-least-one" className="text-xs text-muted">
         {t('libraryTypes.atLeastOne')}

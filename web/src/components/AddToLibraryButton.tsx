@@ -28,7 +28,7 @@ export function AddToLibraryButton<S extends Status>({
   menuBelow?: boolean
   menuOpen?: boolean
   setMenuOpen?: (open: boolean) => void
-  /** 'book': the statuses are named for reading. */
+  /** 'book' or 'manga': the statuses are named for reading. */
   type?: StatusKind
 }) {
   const { t } = useTranslation()

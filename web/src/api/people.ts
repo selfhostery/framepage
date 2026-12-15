@@ -25,6 +25,11 @@ export interface FilmographyGroup {
   items: FilmographyItem[]
 }
 
+/** A manga on a maker's page, with what the person did on it: Story, Art, Story & Art or another AniList role. */
+export interface PersonManga extends SearchItem {
+  role: string
+}
+
 /** A person's page (`GET /people/{id}`): every field is there, null when unknown. */
 export interface PersonPage {
   id: string
@@ -44,11 +49,15 @@ export interface PersonPage {
   imdbId: string | null
   /** The author's page on openlibrary.org; null for a person who is no author there. */
   openLibraryUrl: string | null
-  /** How many of the person's titles (movies, series and books together) are in the user's library, and how many of those are completed. */
-  /** In all, and by kind: movies and series (completed is watched) and books (completed is read). */
-  inLibrary: { total: number; completed: number; moviesAndSeries: { total: number; completed: number }; books: { total: number; completed: number } }
+  /** The maker's page on anilist.co; null for a person who is no maker there. */
+  anilistUrl: string | null
+  /** How many of the person's titles (movies, series, books and manga together) are in the user's library, and how many of those are completed. */
+  /** In all, and by kind: movies and series (completed is watched) books and manga (completed is read). */
+  inLibrary: { total: number; completed: number; moviesAndSeries: { total: number; completed: number }; books: { total: number; completed: number }; manga: { total: number; completed: number } }
   /** An author's books, newest first (books without a year last); [] for anyone else. */
   books: SearchItem[]
+  /** A maker's manga, newest first (manga without a year last), each with the person's role; [] for anyone else. */
+  manga: PersonManga[]
   filmography: FilmographyGroup[]
 }
 

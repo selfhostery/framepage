@@ -13,7 +13,7 @@ import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 
 /**
- * The category filter (All · Live action · Animation · Anime · Documentary; for books All · Fiction · Non-fiction · Light novel): a
+ * The category filter (All · Live action · Animation · Anime · Documentary; for books All · Fiction · Non-fiction · Light novel; for manga All · Manga · Manhwa · Manhua · Manfra · OEL manga): a
  * segmented control, one choice at a time; it scrolls sideways on a phone, and
  * the chosen one is scrolled to the middle of it (the bar only, never the page,
  * and without animation, so reduced motion is kept). counts, when given, are shown beside each category.
@@ -176,7 +176,7 @@ function CategoriesDialog({ id, categories, categoriesManual, kind }: { id: stri
             <div>
               <Dialog.Title className="text-fluid-lg font-bold">{t('category.dialogTitle')}</Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted">
-                {t(kind === 'book' ? (categoriesManual ? 'category.dialogManualBook' : 'category.dialogAutoBook') : categoriesManual ? 'category.dialogManual' : 'category.dialogAuto')}
+                {t(kind === 'book' ? (categoriesManual ? 'category.dialogManualBook' : 'category.dialogAutoBook') : kind === 'manga' ? (categoriesManual ? 'category.dialogManualManga' : 'category.dialogAutoManga') : categoriesManual ? 'category.dialogManual' : 'category.dialogAuto')}
               </Dialog.Description>
             </div>
             <Dialog.Close aria-label={t('movie.closeSheet')} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-text">

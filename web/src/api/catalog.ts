@@ -30,12 +30,12 @@ export interface MovieSummary {
 }
 
 /** What a search looks for: everything, one title type, or people. */
-export type SearchType = 'all' | 'movie' | 'series' | 'book' | 'person'
+export type SearchType = 'all' | 'movie' | 'series' | 'book' | 'manga' | 'person'
 
-/** A search result: a movie, a series (its id is a series' id then) or a book. */
+/** A search result: a movie, a series (its id is a series' id then), a book or a manga. */
 export interface SearchItem extends MovieSummary {
-  type: 'movie' | 'series' | 'book'
-  /** A book's authors' names (Open Library's search and a person's books give them); absent for movies and series. */
+  type: 'movie' | 'series' | 'book' | 'manga'
+  /** A book's authors' or a manga's makers' names (Open Library's and AniList's search and a person's titles give them); absent for movies and series. */
   authors?: string[]
 }
 
@@ -52,6 +52,8 @@ export interface PersonHit {
   knownFor: string
   /** Known only from books: "Writing" reads "Author". */
   onlyBooks: boolean
+  /** Known only from manga: "Writing" reads "Mangaka". */
+  onlyManga: boolean
   /** One or two titles they are known by. */
   knownWorks: string[]
 }
@@ -80,6 +82,13 @@ export interface BookSearchAnswer {
   openLibrary: 'ok' | 'busy' | 'failed' | 'unavailable'
   books: SearchItem[]
   authors: PersonHit[]
+}
+
+/** `GET /search/manga`: the manga with AniList's, and the makers whose name matched. */
+export interface MangaSearchAnswer {
+  anilist: 'ok' | 'busy' | 'failed' | 'unavailable'
+  manga: SearchItem[]
+  people: PersonHit[]
 }
 
 /** A movie with its details (`GET /movies/{id}`): every field is there, null or [] when unknown. */
@@ -311,6 +320,17 @@ export function useBookSearch(q: string, lang: Language, enabled: boolean) {
   })
 }
 
+/** The manga with AniList's and the makers it names: asked like the books search, once per phrase after a pause. */
+export function useMangaSearch(q: string, lang: Language, enabled: boolean) {
+  return useQuery({
+    queryKey: ['search', 'manga', lang, q],
+    queryFn: () => api<MangaSearchAnswer>(`/search/manga?q=${encodeURIComponent(q)}&lang=${lang}`),
+    enabled: enabled && q.trim().length > 0,
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+}
+
 /** Looks like a public id of a title, a person or a franchise (the address of their page). */
 export const isPublicId = (s: string) => /^[0-9a-hjkmnp-tv-z]{10}$/.test(s)
 
@@ -376,6 +396,7 @@ export function useAddToLibrary(lang: Language) {
       void qc.invalidateQueries({ queryKey: ['movie'] })
       void qc.invalidateQueries({ queryKey: ['series'] })
       void qc.invalidateQueries({ queryKey: ['book'] })
+      void qc.invalidateQueries({ queryKey: ['manga'] })
     },
   })
 }
@@ -404,7 +425,7 @@ export const entryScope = (id: string) => ({ id: `entry-${id}` })
  * one after another (a mutation scope): with quick clicks or arrow keys,
  * parallel requests could arrive out of order and the last one wouldn't win.
  */
-export function useUpdateEntry(id: string, lang: Language, kind: 'movie' | 'book' = 'movie') {
+export function useUpdateEntry(id: string, lang: Language, kind: 'movie' | 'book' | 'manga' = 'movie') {
   const qc = useQueryClient()
   const key = [kind, lang, id]
   const mutationKey = ['entry', id]
@@ -467,6 +488,7 @@ export function useUpdateEntry(id: string, lang: Language, kind: 'movie' | 'book
 function invalidateMovie(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: ['movie'] })
   void qc.invalidateQueries({ queryKey: ['book'] })
+  void qc.invalidateQueries({ queryKey: ['manga'] })
   void qc.invalidateQueries({ queryKey: ['series'] })
   void qc.invalidateQueries({ queryKey: ['season'] })
   void qc.invalidateQueries({ queryKey: ['library'] })

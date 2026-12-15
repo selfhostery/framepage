@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
-import { Book, Clapperboard, House, Menu, Search, Tv, X } from 'lucide-react'
+import { Book, BookOpen, Clapperboard, House, Menu, Search, Tv, X } from 'lucide-react'
 import { hasLibraryType, type Account } from '../api/auth'
 import { focusSearch } from '../lib/search'
 import { cn } from '@/lib/utils'
-import { isBooksPath, isHomePath, isLibraryPath, isSeriesPath } from '../lib/navPaths'
+import { isBooksPath, isHomePath, isLibraryPath, isMangaPath, isSeriesPath } from '../lib/navPaths'
 import { Brand, NavMenu } from './AppNav'
 
 const barItem = 'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold [&_svg]:size-5'
@@ -20,6 +20,7 @@ export function BottomBar({ account }: { account: Account }) {
   const library = isLibraryPath(path)
   const series = isSeriesPath(path)
   const books = isBooksPath(path)
+  const manga = isMangaPath(path)
   // The drawer belongs to the phone layout: once the window is wide enough for
   // the rail or the sidebar, it closes, so it never blocks them.
   useEffect(() => {
@@ -37,7 +38,7 @@ export function BottomBar({ account }: { account: Account }) {
         className={cn(
           'fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom,0px)] min-[600px]:hidden',
           // Home, Search and Menu, and one item per type the user's library holds.
-          account.libraryTypes.length === 1 ? 'grid-cols-4' : account.libraryTypes.length === 2 ? 'grid-cols-5' : 'grid-cols-6',
+          ['grid-cols-4', 'grid-cols-5', 'grid-cols-6', 'grid-cols-7'][account.libraryTypes.length - 1],
         )}
       >
         <Link to="/" aria-current={home ? 'page' : undefined} className={cn(barItem, home ? 'text-accent-text' : 'text-muted')}>
@@ -60,6 +61,12 @@ export function BottomBar({ account }: { account: Account }) {
           <Link to="/books" aria-current={books ? 'page' : undefined} className={cn(barItem, books ? 'text-accent-text' : 'text-muted')}>
             <Book strokeWidth={1.75} aria-hidden="true" />
             {t('nav.books')}
+          </Link>
+        )}
+        {hasLibraryType(account, 'manga') && (
+          <Link to="/manga" aria-current={manga ? 'page' : undefined} className={cn(barItem, manga ? 'text-accent-text' : 'text-muted')}>
+            <BookOpen strokeWidth={1.75} aria-hidden="true" />
+            {t('nav.manga')}
           </Link>
         )}
         <button

@@ -71,14 +71,14 @@ test('Run now starts a round and the panel follows it', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Run now' })).toBeEnabled()
 })
 
-test('without a TMDB key movies and series are paused, books go on', async ({ page }) => {
+test('without a TMDB key movies and series are paused, books and manga go on', async ({ page }) => {
   await panelAnswers(page, {
     keySet: false,
     lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 3, failed: 0, stoppedBy: null },
   })
   await page.goto('/catalog')
   const panel = page.getByRole('region', { name: 'Catalog refresh' })
-  await expect(panel).toContainText('Movies and series are paused: there is no TMDB key. Books are refreshed all the same.')
+  await expect(panel).toContainText('Movies and series are paused: there is no TMDB key. Books and manga are refreshed all the same.')
   await expect(panel).toContainText('3 refreshed')
   await expect(panel.getByRole('button', { name: 'Run now' })).toBeEnabled()
   await panel.getByRole('link', { name: 'Server settings →' }).click()

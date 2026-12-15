@@ -2,69 +2,70 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from 'radix-ui'
 import { Star, X } from 'lucide-react'
-import { BOOK_STATUSES, type Book } from '../api/books'
+import { BOOK_STATUSES } from '../api/books'
 import type { LibraryEntry } from '../api/catalog'
-import { bookErrorMessage } from '../lib/errors'
-import { useAddBookEntry, useEntryEditing } from '../lib/entryEditing'
+import { readErrorMessage } from '../lib/errors'
+import { useAddReadEntry, useEntryEditing } from '../lib/entryEditing'
 import { formatRating } from '../lib/rating'
 import { useLocale } from '../lib/useLocale'
 import { AddToLibraryButton } from './AddToLibraryButton'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ActionBar } from './MyMovieBar'
 import { StarRating } from './StarRating'
+import type { ReadTitle, ReadType } from './ReadingMine'
 import { StatusSelect } from './StatusSelect'
 import { TypeOffBar } from './TypeOffAdd'
 import { Button } from './ui/Button'
 import { FormError } from './ui/FormError'
 
 /**
- * The book page's action bar on a phone, as the movie's (MyMovieBar): a book in my
+ * The action bar of a book's or manga's page on a phone, as the movie's (MyMovieBar): a title in my
  * library has the status picker and "Rate", which opens a bottom sheet with the
- * stars; a book that is not has "Add to library". With books turned off it shows a
- * kept entry's status with "Turn books on", or offers to add, turning books on.
+ * stars; one that is not has "Add to library". With the type turned off it shows a
+ * kept entry's status with "Turn … on", or offers to add, turning the type on.
  */
-export function MyBookBar({ book: b, typeOn = true }: { book: Book; typeOn?: boolean }) {
+export function MyReadingBar({ title: b, type, typeOn = true }: { title: ReadTitle; type: ReadType; typeOn?: boolean }) {
   const { t } = useTranslation()
   return (
-    <ActionBar label={t('book.myBook')}>
+    <ActionBar label={t(`${type}.myTitle`)}>
       {!typeOn ? (
-        <TypeOffBar title={{ id: b.id, type: 'book', title: b.title, hasEntry: !!b.entry }} entry={b.entry} />
+        <TypeOffBar title={{ id: b.id, type, title: b.title, hasEntry: !!b.entry }} entry={b.entry} />
       ) : b.entry ? (
-        <EntryControls key={b.id} entry={b.entry} book={b} />
+        <EntryControls key={b.id} entry={b.entry} title={b} type={type} />
       ) : (
-        <AddControls book={b} />
+        <AddControls title={b} type={type} />
       )}
     </ActionBar>
   )
 }
 
-function AddControls({ book: b }: { book: Book }) {
+function AddControls({ title: b, type }: { title: ReadTitle; type: ReadType }) {
   const { t } = useTranslation()
-  const adding = useAddBookEntry(b)
+  const adding = useAddReadEntry(b, type)
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <FormError>{adding.error}</FormError>
-      <span className="sr-only">{t('book.notInLibrary')}</span>
+      <span className="sr-only">{t(`${type}.notInLibrary`)}</span>
       {adding.pending ? (
         <span className="text-sm font-semibold text-muted">{t('addToLibrary.adding')}</span>
       ) : (
-        <AddToLibraryButton type="book" statuses={BOOK_STATUSES} onAdd={adding.add} />
+        <AddToLibraryButton type={type} statuses={BOOK_STATUSES} onAdd={adding.add} />
       )}
     </div>
   )
 }
 
-function EntryControls({ entry, book: b }: { entry: LibraryEntry; book: Book }) {
+function EntryControls({ entry, title: b, type }: { entry: LibraryEntry; title: ReadTitle; type: ReadType }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const editing = useEntryEditing(entry, b, 'book')
+  const editing = useEntryEditing(entry, b, type)
   const [sheet, setSheet] = useState(false)
   return (
     <>
       {editing.confirmPlanning && entry.rating !== null && (
         <ConfirmDialog
           title={t('movie.planningQuestion')}
-          text={t('book.planningExplain', { title: b.title, rating: formatRating(locale, entry.rating) })}
+          text={t(`${type}.planningExplain`, { title: b.title, rating: formatRating(locale, entry.rating) })}
           confirmLabel={t('movie.planningConfirm')}
           onConfirm={() => {
             editing.setConfirmPlanning(false)
@@ -75,14 +76,14 @@ function EntryControls({ entry, book: b }: { entry: LibraryEntry; book: Book }) 
       )}
       {!sheet && editing.error && (
         <div className="absolute inset-x-4 bottom-full mb-2">
-          <FormError>{bookErrorMessage(t, editing.error)}</FormError>
+          <FormError>{readErrorMessage(t, type, editing.error)}</FormError>
         </div>
       )}
       <span id="bar-status" className="sr-only">
         {t('movie.status')}
       </span>
       <div className="min-w-0 flex-1">
-        <StatusSelect compact type="book" value={entry.status} options={BOOK_STATUSES} labelId="bar-status" onChange={editing.changeStatus} />
+        <StatusSelect compact type={type} value={entry.status} options={BOOK_STATUSES} labelId="bar-status" onChange={editing.changeStatus} />
       </div>
       <Dialog.Root open={sheet} onOpenChange={setSheet}>
         <Dialog.Trigger asChild>
@@ -111,9 +112,9 @@ function EntryControls({ entry, book: b }: { entry: LibraryEntry; book: Book }) 
             <span id="sheet-rating" className="sr-only">
               {t('movie.myRating')}
             </span>
-            <FormError>{editing.error ? bookErrorMessage(t, editing.error) : null}</FormError>
+            <FormError>{editing.error ? readErrorMessage(t, type, editing.error) : null}</FormError>
             {entry.status === 'planning' ? (
-              <p className="text-sm text-muted">{t('book.rateAfterReading')}</p>
+              <p className="text-sm text-muted">{t(`${type}.rateAfterReading`)}</p>
             ) : (
               <StarRating value={entry.rating} labelId="sheet-rating" saving={editing.saving} onChange={(v) => editing.patch({ rating: v })} />
             )}

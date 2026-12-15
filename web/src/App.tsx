@@ -3,7 +3,8 @@ import { hasLibraryType, useAdminView, useMe, useSetupStatus } from './api/auth'
 import { AppShell } from './components/AppShell'
 import { safeNext } from './lib/redirect'
 import { BookPage } from './pages/BookPage'
-import { MyBooksPage } from './pages/MyBooksPage'
+import { MyReadingPage } from './pages/MyReadingPage'
+import { MangaPage } from './pages/MangaPage'
 import { CreditsPage } from './pages/CreditsPage'
 import { EpisodePage } from './pages/EpisodePage'
 import { VideosPage } from './pages/VideosPage'
@@ -35,7 +36,7 @@ import { Splash } from './pages/Splash'
  * - signed out → /login (remembering where they wanted to go); /register is open to visitors;
  * - /reset-password (a link from the administrator) is open to everyone;
  * - signed in, but "What will your library hold?" not answered yet → that question first (whatever the URL);
- * - signed in → the app: Home at /, My movies at /movies, My books at /books, /settings and its sections for everyone, /server, /catalog and /users only for administrators (with the administrator's view on).
+ * - signed in → the app: Home at /, My movies at /movies, My books at /books, My manga at /manga, /settings and its sections for everyone, /server, /catalog and /users only for administrators (with the administrator's view on).
  */
 export function App() {
   const setup = useSetupStatus()
@@ -84,8 +85,10 @@ export function App() {
         <Route path="series/:id/seasons/:number/episodes/:episode" element={<EpisodePage />} />
         <Route path="series/:id/seasons/:number/episodes/:episode/credits" element={<CreditsPage kind="series" />} />
         <Route path="series/:id/credits" element={<CreditsPage kind="series" />} />
-        <Route path="books" element={account && !hasLibraryType(account, 'book') ? <TypeOffPage type="book" /> : <MyBooksPage />} />
+        <Route path="books" element={account && !hasLibraryType(account, 'book') ? <TypeOffPage type="book" /> : <MyReadingPage type="book" />} />
         <Route path="books/:id" element={<BookPage />} />
+        <Route path="manga" element={account && !hasLibraryType(account, 'manga') ? <TypeOffPage type="manga" /> : <MyReadingPage type="manga" />} />
+        <Route path="manga/:id" element={<MangaPage />} />
         {account && (
           <Route path="settings" element={<SettingsPage />}>
             {/* The layout itself decides: Profile on a wide screen, the list of sections on a phone. */}
@@ -106,6 +109,7 @@ export function App() {
         {admin && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}
         {admin && <Route path="catalog/series" element={<CatalogPage tab="series" />} />}
         {admin && <Route path="catalog/books" element={<CatalogPage tab="books" />} />}
+        {admin && <Route path="catalog/manga" element={<CatalogPage tab="manga" />} />}
         {admin && account && <Route path="users" element={<UsersPage me={account} />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

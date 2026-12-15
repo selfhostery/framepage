@@ -37,7 +37,7 @@ export function MyMovieBar({ movie: m, onPlayTrailer, typeOn = true }: { movie: 
 
 /**
  * A title page's action bar on a phone: fixed above the bottom navigation bar,
- * in the document's body (a portal). The movie's and the book's.
+ * in the document's body (a portal). The movie's, the book's and the manga's.
  */
 export function ActionBar({ label, children }: { label: string; children: ReactNode }) {
   // While the bar is on screen, notifications (Toast) rise above it, by its real
