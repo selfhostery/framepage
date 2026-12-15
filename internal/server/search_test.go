@@ -200,7 +200,7 @@ func TestSearchRanking(t *testing.T) {
 	}
 }
 
-// The sections of All are the library's types and people; a type's tab
+// The sections of All are every type (whatever the library holds) and people; a type's tab
 // searches that type only. People are TMDB's people search on their tab.
 func TestSearchSectionsAndTabs(t *testing.T) {
 	env, _, account := movieEnv(t)
@@ -214,8 +214,8 @@ func TestSearchSectionsAndTabs(t *testing.T) {
 		t.Fatalf("books tab: %+v", b)
 	}
 	expectStatus(t, patchMe(t, account, map[string]any{"libraryTypes": []string{"movie"}}), http.StatusOK)
-	if b := searchSections(t, account, "shining", "all"); b.Top != nil || len(b.Sections) != 0 {
-		t.Fatalf("books off: %+v", b)
+	if b := searchSections(t, account, "shining", "all"); b.Top == nil || b.Top.Type != "book" {
+		t.Fatalf("books off, still found: %+v", b)
 	}
 	before := tmdbfake.SearchPeopleRequests.Load()
 	b := searchSections(t, account, "nolan", "person")

@@ -1090,7 +1090,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'settings.section.library': 'Библиотека',
   'settings.library': 'Библиотека',
   'settings.librarySubtitle': 'Что хранит ваша библиотека',
-  'settings.libraryHint': 'Выключенный тип пропадает из меню, с главной, из поиска и из предложений Plex. Ничего не удаляется: включите его снова — и всё на месте.',
+  'settings.libraryHint': 'Выключенный тип пропадает из меню, с главной и из предложений Plex; поиск по-прежнему находит всё. Ничего не удаляется: включите его снова — и всё на месте.',
   'libraryTypes.offMovies': 'Фильмов нет в вашей библиотеке',
   'libraryTypes.offSeries': 'Сериалов нет в вашей библиотеке',
   'libraryTypes.offTextMovies': 'Включите их, чтобы вести здесь фильмы, которые смотрите. Всё, что вы добавляли раньше, сохранено.',

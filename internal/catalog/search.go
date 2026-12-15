@@ -182,7 +182,7 @@ func compareBool(a, b bool) int {
 // for SearchTabLimit of that type. The catalog and TMDB (in one search on
 // All) are asked at once; TMDB's trouble leaves the catalog's results.
 // Books come from the catalog only: Open Library is SearchBooks.
-func (s *Service) Search(ctx context.Context, accountID int64, libraryTypes []string, query, lang, typ string) (SearchResults, error) {
+func (s *Service) Search(ctx context.Context, accountID int64, query, lang, typ string) (SearchResults, error) {
 	if !ValidSearchType(typ) && typ != SearchPeople {
 		return SearchResults{}, ErrBadType
 	}
@@ -194,11 +194,8 @@ func (s *Service) Search(ctx context.Context, accountID int64, libraryTypes []st
 	var types []string // the title types looked for
 	switch typ {
 	case SearchAll:
-		for _, t := range typeOrder[:3] {
-			if slices.Contains(libraryTypes, t) {
-				types = append(types, t)
-			}
-		}
+		// Every type, whatever the library holds: the catalog stays whole.
+		types = typeOrder[:3]
 	case SearchPeople:
 	default:
 		types = []string{typ}

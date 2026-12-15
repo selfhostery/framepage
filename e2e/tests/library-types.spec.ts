@@ -113,7 +113,7 @@ test.describe('in Russian', () => {
   })
 })
 
-test('series turned off leave the menu, Home and the search, and come back with the library as it was', async ({ page }) => {
+test('series turned off leave the menu and Home but not the search, and come back with the library as it was', async ({ page }) => {
   await both(page, 'libSeriesOff')
   await add(page, movieId(INTERSTELLAR), 'watching')
   await add(page, seriesId(SEVERANCE), 'watching')
@@ -142,12 +142,15 @@ test('series turned off leave the menu, Home and the search, and come back with 
   await expect(watching.getByRole('list', { name: 'Movies' })).toContainText('Interstellar')
   await expect(watching.getByRole('list', { name: 'TV Series' })).toHaveCount(0)
 
-  // The search has the library's types and people: no Series tab and no series.
+  // The search is of the whole catalog: series too, with every tab; no "+ Add" for a series.
   const search = page.getByRole('combobox', { name: 'Search movies, series and people', exact: true })
   await search.fill('severance')
   const results = page.getByRole('listbox', { name: 'Search results' })
-  await expect(page.getByRole('group', { name: 'What to search' }).getByRole('button')).toHaveText(['All', 'Movies', 'People'])
-  await expect(results).toContainText('Nothing found.')
+  await expect(results.getByRole('option').first()).toContainText('Severance')
+  await expect(results.getByRole('option').first().getByRole('button', { name: '+ Add' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'What to search' }).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'People'])
+  await page.getByRole('group', { name: 'What to search' }).getByRole('button', { name: 'Series' }).click()
+  await expect(results.getByRole('option').first()).toContainText('Severance')
   await search.press('Escape')
 
   // The old address says so, with a way to turn series on.

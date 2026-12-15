@@ -73,7 +73,7 @@ func (s *server) handleSearchSections(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, problems{"type": problemInvalid})
 		return
 	}
-	res, err := s.movies.Search(r.Context(), u.ID, u.LibraryTypes, strings.TrimSpace(r.URL.Query().Get("q")), langOf(r), typ)
+	res, err := s.movies.Search(r.Context(), u.ID, strings.TrimSpace(r.URL.Query().Get("q")), langOf(r), typ)
 	if err != nil {
 		s.internalError(w, r, err)
 		return

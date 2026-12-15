@@ -5693,9 +5693,8 @@ components:
             `GET /api/library` and `/api/me/media/suggestions`) or changed (every
             change of the library of such a title; turn the type on first), leaves
             it out of Plex's suggestions and the bell, and offers no MCP tools for
-            it. The catalog doesn't depend on it: titles, people, franchises and a
-            search of one type show every type; only the search's All
-            (`GET /api/search/sections?type=all`) leaves out the types turned off. The user's data of that type stays and is
+            it. The catalog doesn't depend on it: searches, titles, people and
+            franchises show every type. The user's data of that type stays and is
             all there again once the type is turned back on. A new account's
             library holds `movie` and `series`; a type added in the future starts
             turned off. The administrator's screens of the catalog don't depend on

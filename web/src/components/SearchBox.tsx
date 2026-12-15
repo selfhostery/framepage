@@ -19,8 +19,7 @@ import { Search } from 'lucide-react'
 
 /**
  * Search in the header, over titles and people. Results open right under the field. Above them All · Movies · Series ·
- * Books · People narrows the search (a type's tab only while the library holds that type; People always; kept while the
- * app is open). The server ranks: on All the best result is on top, then a section per type (up to four rows and
+ * Books · People narrows the search (every tab always: search finds every type; kept while the app is open). The server ranks: on All the best result is on top, then a section per type (up to four rows and
  * "All movies →", which opens that tab), the best-matching section first. The catalog and TMDB come in one answer when
  * the typing pauses; books from Open Library come later (on All, Books and People, after a longer pause: it asks for a
  * request a second) and fill their sections where they are, below what is shown, so nothing moves. A result opens its
@@ -43,15 +42,14 @@ export function SearchBox({ account }: { account: Account }) {
   const admin = useAdminView(account)
 
   const withBooks = hasLibraryType(account, 'book')
-  const tabs = TABS.filter((o) => o.value === 'all' || o.value === 'person' || hasLibraryType(account, o.value))
-  // A tab whose type was turned off meanwhile is All again.
-  const tab: SearchType = tabs.some((o) => o.value === chosen) ? chosen : 'all'
+  // Every tab, whatever the library holds: search finds every type.
+  const tab = chosen
   const trimmed = q.trim()
   // The server asks TMDB with the catalog, so the search waits for a short pause in the typing; Open Library asks
   // clients to keep to a request a second: a longer pause before it is asked, once per phrase.
   const mainQ = useDebounced(trimmed, 250)
   const booksQ = useDebounced(trimmed, 700)
-  const wantsBooks = withBooks && (tab === 'all' || tab === 'book' || tab === 'person')
+  const wantsBooks = tab === 'all' || tab === 'book' || tab === 'person'
   const main = useSearch(mainQ, locale, tab)
   const books = useBookSearch(booksQ, locale, wantsBooks)
 
@@ -200,7 +198,7 @@ export function SearchBox({ account }: { account: Account }) {
       {open && trimmed && (
         <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] max-[600px]:inset-x-2 overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl">
           {/* Beside the listbox, not in it: a listbox holds only options. */}
-          <TypeSwitch tabs={tabs} value={tab} onChange={chooseTab} />
+          <TypeSwitch tabs={TABS} value={tab} onChange={chooseTab} />
           <div id="search-results" role="listbox" aria-label={t('search.results')}>
             {view?.top && (
               <Group id="search-top" label={t('search.top')}>
