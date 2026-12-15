@@ -57,7 +57,7 @@ class MovieTest : AppTestBase() {
         fake.catalog += Title("m1", "Arrival", 2016)
         launchSignedIn(anna)
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Arriv")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Arriv")
         waitForText("Arrival").performClick()
         waitForText("This movie isn’t in your library.")
     }
@@ -296,7 +296,7 @@ class MovieTest : AppTestBase() {
         fake.tmdb += Title("t1", "Arrival Day", 1999)
         launchSignedIn(anna)
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Day")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Day")
         waitForText("Arrival Day")
         fake.tmdbDown = true
         node("Arrival Day").performClick()

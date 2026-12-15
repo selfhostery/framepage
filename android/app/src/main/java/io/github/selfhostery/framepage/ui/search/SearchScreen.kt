@@ -1,5 +1,6 @@
 package io.github.selfhostery.framepage.ui.search
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,8 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -29,10 +34,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -45,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,15 +73,32 @@ import io.github.selfhostery.framepage.ui.library.MOVIE_STATUSES
 import io.github.selfhostery.framepage.ui.library.SERIES_STATUSES
 import io.github.selfhostery.framepage.ui.library.StatusPill
 import io.github.selfhostery.framepage.ui.movie.StatusSheet
+import io.github.selfhostery.framepage.ui.people.PersonPhoto
+import io.github.selfhostery.framepage.ui.people.departmentName
 import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.shell.TopRow
 
-private val TYPES = listOf("all" to R.string.search_all, "movie" to R.string.search_movies, "series" to R.string.search_series, "book" to R.string.search_books)
+private val TYPES = listOf(
+    "all" to R.string.search_all,
+    "movie" to R.string.search_movies,
+    "series" to R.string.search_series,
+    "book" to R.string.search_books,
+    "person" to R.string.search_people,
+)
+
+/** A section's heading and its "All movies →", by type. */
+private val SECTIONS = mapOf(
+    "movie" to (R.string.search_movies to R.string.search_all_movies),
+    "series" to (R.string.search_series to R.string.search_all_series),
+    "book" to (R.string.search_books to R.string.search_all_books),
+    "person" to (R.string.search_people to R.string.search_all_people),
+)
 
 /**
- * The Search tab: the field, All · Movies · Series (· Books while the library
- * holds books), and the results of the catalog, then of TMDB (of Open Library
- * on the Books tab).
+ * The Search tab: the field, All · Movies · Series · Books · People (every
+ * tab always: search finds every type, whatever the library holds), and the
+ * server's ranked results: on All the top result, then a section per type
+ * (four rows, and "All movies →" to the tab when it found more).
  */
 @Composable
 fun SearchScreen(vm: SearchViewModel) {
@@ -88,18 +110,16 @@ fun SearchScreen(vm: SearchViewModel) {
     var addFor by remember { mutableStateOf<SearchItem?>(null) }
     var query by rememberSaveable { mutableStateOf(state.query) }
 
-    val open: (SearchItem, Boolean) -> Unit = { item, fromTmdb ->
+    val open: (SearchItem) -> Unit = { item ->
         focus.clearFocus()
-        shell.openTitle(item.type, item.id, item.title, fromTmdb)
+        if (item.isPerson) shell.openPerson(item.id, item.name) else shell.openTitle(item.type, item.id, item.title, item.entry == null)
     }
     val account = session.account
-    // The hint names what can be found: books too while the library holds them, books alone on the Books tab or with books the only type.
-    val withBooks = account?.holds("book") == true
-    val onBooks = withBooks && (state.type == "book" || account?.onlyType == "book")
-    val types = TYPES.filter { withBooks || it.first != "book" }
+    // The hint names what can be found: everything, books alone on the Books tab or with books the only type.
+    val onBooks = state.type == "book" || account?.onlyType == "book"
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        val searchLabel = stringResource(if (withBooks) R.string.search_label_with_books else R.string.search_label)
+        val searchLabel = stringResource(R.string.search_label)
         TopRow {
             TextField(
                 value = query,
@@ -109,13 +129,7 @@ fun SearchScreen(vm: SearchViewModel) {
                 },
                 placeholder = {
                     Text(
-                        stringResource(
-                            when {
-                                onBooks -> R.string.search_hint_books
-                                withBooks -> R.string.search_hint_with_books
-                                else -> R.string.search_hint
-                            },
-                        ),
+                        stringResource(if (onBooks) R.string.search_hint_books else R.string.search_hint),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -145,19 +159,17 @@ fun SearchScreen(vm: SearchViewModel) {
             )
         }
         val typeLabel = stringResource(R.string.search_type)
-        SingleChoiceSegmentedButtonRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = typeLabel },
+        // Five tabs don't fit a phone's width as a segmented control: chips that scroll sideways, the chosen one kept in view.
+        val tabs = rememberScrollState()
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(tabs).padding(horizontal = 16.dp, vertical = 4.dp)
+                .selectableGroup().semantics { contentDescription = typeLabel },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            types.forEachIndexed { i, (type, label) ->
-                SegmentedButton(
-                    selected = state.type == type,
-                    onClick = { vm.setType(type) },
-                    shape = SegmentedButtonDefaults.itemShape(i, types.size),
-                ) { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
+            TYPES.forEach { (type, label) -> TypeTab(stringResource(label), state.type == type) { vm.setType(type) } }
         }
         Box(Modifier.fillMaxSize()) {
-            Results(state, withBooks, session.account?.adminView == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open, { session.account?.holds(it) != false }) { addFor = it }
+            Results(state, session.account?.adminView == true, session.server?.let(ServerAddress::display).orEmpty(), vm, open, { session.account?.holds(it) != false }) { addFor = it }
         }
     }
 
@@ -181,51 +193,58 @@ fun SearchScreen(vm: SearchViewModel) {
 @Composable
 private fun Results(
     state: SearchState,
-    withBooks: Boolean,
     admin: Boolean,
     server: String,
     vm: SearchViewModel,
-    open: (SearchItem, Boolean) -> Unit,
+    open: (SearchItem) -> Unit,
     // A title of a type the library doesn't hold has no quick Add: its page asks first and turns the type on.
     holds: (String) -> Boolean,
     onAdd: (SearchItem) -> Unit,
 ) {
-    val catalog = state.catalog
-    val tmdb = state.tmdb
-    // Below the catalog: TMDB's titles, or Open Library's books on the Books tab.
-    val more = if (state.type == "book") R.string.search_from_openlibrary else R.string.search_from_tmdb
+    val view = state.view
+    val all = state.type == "all"
+    val searching = state.mainPending || state.booksPending
+    val found = view != null && (view.top != null || view.sections.isNotEmpty())
+    @Composable
+    fun Row(item: SearchItem) = if (item.isPerson) {
+        PersonRow(item, onOpen = { open(item) })
+    } else {
+        ResultRow(item, holds(item.type), adding = item.id in state.adding, onOpen = { open(item) }, onAdd = { onAdd(item) })
+    }
     when {
         state.query.isBlank() -> MessageState(
             icon = Icons.Filled.Search,
             title = stringResource(R.string.search_start_title),
-            text = stringResource(if (withBooks) R.string.search_start_text_with_books else R.string.search_start_text),
+            text = stringResource(R.string.search_start_text),
         )
         state.failure != null -> ErrorState(state.failure, server, onRetry = vm::retry)
-        catalog != null && catalog.isEmpty() && tmdb != null && tmdb.isEmpty() && !state.tmdbFailed && !state.noKey && !state.tmdbPending -> MessageState(
+        !found && !searching && !state.partial && !state.openLibraryBusy && !state.noKey -> MessageState(
             icon = Icons.Outlined.SearchOff,
             title = stringResource(R.string.search_nothing_title),
             text = stringResource(R.string.search_nothing_text),
         )
         else -> LazyColumn(Modifier.fillMaxSize()) {
-            if (!catalog.isNullOrEmpty()) {
-                item(key = "h-catalog") { Section(stringResource(R.string.search_in_catalog)) }
-                items(catalog, key = { "c-" + it.id }) { item ->
-                    ResultRow(item, holds(item.type), adding = item.id in state.adding, onOpen = { open(item, false) }, onAdd = { onAdd(item) })
+            view?.top?.let { top ->
+                item(key = "h-top") { Section(stringResource(R.string.search_top)) }
+                item(key = "top-" + top.id) { Row(top) }
+            }
+            view?.sections.orEmpty().forEach { section ->
+                val (heading, more) = SECTIONS[section.type] ?: return@forEach
+                if (all) item(key = "h-" + section.type) { Section(stringResource(heading)) }
+                items(section.items, key = { section.type + "-" + it.id }) { Row(it) }
+                if (all && section.more) {
+                    item(key = "more-" + section.type) {
+                        TextButton(onClick = { vm.setType(section.type) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(stringResource(more))
+                        }
+                    }
                 }
             }
-            if (catalog == null || state.catalogPending && catalog.isEmpty()) {
-                item(key = "searching") { Searching() }
-            } else if (state.tmdbPending) {
-                item(key = "h-tmdb") { Section(stringResource(more), busy = true) }
-            } else if (state.tmdbFailed) {
-                item(key = "partial") { Banner(Icons.Outlined.Info, stringResource(R.string.search_partial), error = false, modifier = Modifier.padding(16.dp)) }
-            } else if (!tmdb.isNullOrEmpty()) {
-                item(key = "h-tmdb") { Section(stringResource(more)) }
-                items(tmdb, key = { "t-" + it.id }) { item ->
-                    ResultRow(item, holds(item.type), adding = item.id in state.adding, onOpen = { open(item, true) }, onAdd = { onAdd(item) })
-                }
-            } else if (catalog.isEmpty()) {
-                item(key = "nothing") {
+            when {
+                searching -> item(key = "searching") { Searching() }
+                state.partial -> item(key = "partial") { Banner(Icons.Outlined.Info, stringResource(R.string.search_partial), error = false, modifier = Modifier.padding(16.dp)) }
+                state.openLibraryBusy -> item(key = "busy") { Banner(Icons.Outlined.Info, stringResource(R.string.search_books_busy), error = false, modifier = Modifier.padding(16.dp)) }
+                !found -> item(key = "nothing") {
                     MessageState(
                         icon = Icons.Outlined.SearchOff,
                         title = stringResource(R.string.search_nothing_title),
@@ -234,7 +253,7 @@ private fun Results(
                     )
                 }
             }
-            if (state.noKey && admin && !state.tmdbPending) {
+            if (state.noKey && admin && !state.mainPending) {
                 item(key = "no-key") { Banner(Icons.Outlined.Info, stringResource(R.string.search_no_key_admin), error = false, modifier = Modifier.padding(16.dp)) }
             }
             item(key = "end") { Spacer(Modifier.size(24.dp)) }
@@ -242,24 +261,85 @@ private fun Results(
     }
 }
 
+/** One of All · Movies · Series · Books · People: a chip chosen like a radio button. */
 @Composable
-private fun Section(text: String, busy: Boolean = false) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun TypeTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.heightIn(min = 40.dp).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (busy) {
-            val searching = stringResource(R.string.search_searching)
-            CircularProgressIndicator(Modifier.size(16.dp).semantics { contentDescription = searching }, strokeWidth = 2.dp)
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
+}
+
+@Composable
+private fun Section(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp).semantics { heading() },
+    )
+}
+
+/** What a person is, as a search row says it: Actor, Director, Writer, Author (known only from books), else the department. */
+@Composable
+private fun roleOf(p: SearchItem): String? {
+    if (p.knownFor.isEmpty()) return null
+    val res = LocalContext.current.resources
+    return when {
+        p.onlyBooks && p.knownFor == "Writing" -> stringResource(R.string.department_author)
+        p.knownFor == "Acting" -> stringResource(R.string.search_role_actor)
+        p.knownFor == "Directing" -> stringResource(R.string.search_role_director)
+        p.knownFor == "Writing" -> stringResource(R.string.search_role_writer)
+        p.knownFor == "Production" -> stringResource(R.string.search_role_producer)
+        else -> departmentName(res, p.knownFor)
+    }
+}
+
+@Composable
+private fun PersonRow(p: SearchItem, onOpen: () -> Unit) {
+    val sub = listOfNotNull(roleOf(p), p.knownWorks.joinToString(", ").takeIf { it.isNotEmpty() }).joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onOpen).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PersonPhoto(p.name, p.photoPath.takeIf { it.isNotEmpty() }, Modifier.size(44.dp), round = true)
+        Column(Modifier.weight(1f)) {
+            Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (sub.isNotEmpty()) {
+                    Text(
+                        sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                Badge(stringResource(R.string.badge_person))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Badge(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 @Composable
@@ -306,13 +386,7 @@ private fun ResultRow(item: SearchItem, typeOn: Boolean, adding: Boolean, onOpen
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                    Text(
-                        badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
+                    Badge(badge)
                 }
             }
         }

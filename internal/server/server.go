@@ -205,8 +205,6 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/admin/accounts/{id}/password-reset", s.requireAdmin(http.HandlerFunc(s.handleCreatePasswordReset)))
 	mux.Handle("GET /api/admin/people", s.requireAdmin(http.HandlerFunc(s.handleAdminPeople)))
 
-	mux.Handle("GET /api/search", s.requireAccount(http.HandlerFunc(s.handleSearchLocal)))
-	mux.Handle("GET /api/search/tmdb", s.requireAccount(http.HandlerFunc(s.handleSearchTMDB)))
 	mux.Handle("GET /api/search/sections", s.requireAccount(http.HandlerFunc(s.handleSearchSections)))
 	mux.Handle("GET /api/search/books", s.requireAccount(http.HandlerFunc(s.handleSearchBooks)))
 	mux.Handle("GET /api/movies/{id}", s.requireAccount(http.HandlerFunc(s.handleMovie)))
@@ -225,7 +223,6 @@ func New(d Deps) http.Handler {
 	mux.Handle("DELETE /api/series/{id}/seasons/{number}/watched", s.requireAccount(http.HandlerFunc(s.handleSeasonWatched)))
 	mux.Handle("POST /api/series/{id}/watched-up-to", s.requireAccount(http.HandlerFunc(s.handleWatchedUpTo)))
 	mux.Handle("GET /api/books/{id}", s.requireAccount(http.HandlerFunc(s.handleBook)))
-	mux.Handle("GET /api/search/openlibrary", s.requireAccount(http.HandlerFunc(s.handleSearchOpenLibrary)))
 	mux.Handle("GET /api/people/{id}", s.requireAccount(http.HandlerFunc(s.handlePerson)))
 	mux.Handle("GET /api/franchises/{id}", s.requireAccount(http.HandlerFunc(s.handleFranchise)))
 	mux.Handle("GET /api/library", s.requireAccount(http.HandlerFunc(s.handleLibrary)))

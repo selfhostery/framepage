@@ -13,6 +13,7 @@ import io.github.selfhostery.framepage.ui.library.SeriesListViewModel
 import kotlinx.coroutines.launch
 import io.github.selfhostery.framepage.ui.movie.MovieViewModel
 import io.github.selfhostery.framepage.ui.search.SearchViewModel
+import io.github.selfhostery.framepage.ui.search.mergeBooks
 import io.github.selfhostery.framepage.ui.signin.SignInProblem
 import io.github.selfhostery.framepage.ui.signin.SignInViewModel
 import kotlinx.coroutines.runBlocking
@@ -136,38 +137,61 @@ class ViewModelTest {
     }
 
     @Test
-    fun searchShowsTheCatalogThenWhatOnlyTmdbHas() {
+    fun searchShowsTheServersRankedSectionsAndMergesTheBooks() {
         signInAnna()
         fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed")
         fake.catalog += FakeFramepage.Title("m9", "Arrival of the Birds", 2019)
         fake.catalog += FakeFramepage.Title("s1", "Arrivals", 2022, type = "series")
         fake.tmdb += FakeFramepage.Title("t1", "Arrival Day", 1999)
+        fake.openLibrary += FakeFramepage.Title("b9", "Arrival Notes", 2001, type = "book")
         val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges)
         vm.setQuery("Arriv")
-        awaitUntil { !vm.state.value.tmdbPending && vm.state.value.tmdb != null }
-        val s = vm.state.value
-        // Library first; TMDB's answer leaves out what the catalog showed.
-        assertEquals(listOf("m1", "m9", "s1"), s.catalog!!.map { it.id })
-        assertEquals(listOf("t1"), s.tmdb!!.map { it.id })
+        awaitUntil { !vm.state.value.mainPending && !vm.state.value.booksPending }
+        val view = vm.state.value.view!!
+        // The library's Arrival on top; then the sections, the books one from the later books search.
+        assertEquals("m1", view.top!!.id)
+        assertEquals(listOf("movie", "series", "book"), view.sections.map { it.type })
+        assertEquals(setOf("m9", "t1"), view.sections[0].items.map { it.id }.toSet())
+        assertEquals(listOf("b9"), view.sections[2].items.map { it.id })
 
         vm.setType("series")
-        awaitUntil { !vm.state.value.tmdbPending && vm.state.value.tmdb != null }
-        assertEquals(listOf("s1"), vm.state.value.catalog!!.map { it.id })
-        assertEquals(emptyList<String>(), vm.state.value.tmdb!!.map { it.id })
+        awaitUntil { !vm.state.value.mainPending && vm.state.value.main != null }
+        assertNull(vm.state.value.view!!.top)
+        assertEquals(listOf("s1"), vm.state.value.view!!.sections.single().items.map { it.id })
+        // Series don't ask for books.
+        assertNull(vm.state.value.books)
 
         // A change made elsewhere shows in the results.
         c.libraryChanges.changed("s1", io.github.selfhostery.framepage.data.api.LibraryEntry("paused"))
-        awaitUntil { vm.state.value.catalog!!.single().entry?.status == "paused" }
+        awaitUntil { vm.state.value.view!!.sections.single().items.single().entry?.status == "paused" }
 
         fake.tmdbDown = true
         vm.setType("all")
-        awaitUntil { !vm.state.value.tmdbPending && vm.state.value.tmdb != null }
-        assertTrue(vm.state.value.tmdbFailed)
-        assertEquals(3, vm.state.value.catalog!!.size)
+        awaitUntil { !vm.state.value.mainPending && !vm.state.value.booksPending && vm.state.value.main != null }
+        assertTrue(vm.state.value.partial)
+        assertEquals("m1", vm.state.value.view!!.top!!.id)
 
         vm.setQuery("")
-        assertNull(vm.state.value.catalog)
-        assertNull(vm.state.value.tmdb)
+        assertNull(vm.state.value.main)
+        assertNull(vm.state.value.books)
+    }
+
+    @Test
+    fun mergingTheBooksNeverMovesWhatIsShown() {
+        fun book(id: String) = io.github.selfhostery.framepage.data.api.SearchItem(id, "book", "Book $id")
+        val main = io.github.selfhostery.framepage.data.api.SearchSections(
+            top = io.github.selfhostery.framepage.data.api.SearchItem("m1", "movie", "Movie"),
+            sections = listOf(io.github.selfhostery.framepage.data.api.SearchSection("book", listOf(book("b1")))),
+        )
+        val books = io.github.selfhostery.framepage.data.api.BookSearch("ok", books = listOf(book("b2"), book("b1"), book("b3"), book("b4"), book("b5")))
+        val merged = mergeBooks(main, books, "all")
+        // The section keeps its first row, gets the new ones once, four at most, and then has more.
+        assertEquals(listOf("b1", "b2", "b3", "b4"), merged.sections.single().items.map { it.id })
+        assertTrue(merged.sections.single().more)
+        // On the Books tab every book, no limit.
+        assertEquals(5, mergeBooks(main.copy(top = null), books, "book").sections.single().items.size)
+        // Not on Movies.
+        assertEquals(main, mergeBooks(main, books, "movie"))
     }
 
     @Test

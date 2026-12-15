@@ -331,8 +331,9 @@ test('opening the address of a movie the catalog may not have yet imports it on 
   await expect(page.getByRole('heading', { level: 1, name: 'Parasite' })).toBeVisible()
   await expect(mine(page)).toContainText('This movie isn’t in your library.')
   // It is in the shared catalog now.
-  const found = await page.request.get('/api/search?q=parasite&lang=en')
-  expect(((await found.json()) as { results: { id: string }[] }).results.map((r) => r.id)).toContain(movieId(496243))
+  const found = await page.request.get('/api/search/sections?q=parasite&lang=en&type=movie')
+  const body = (await found.json()) as { sections: { items: { id: string }[] }[] }
+  expect(body.sections[0]?.items.map((r) => r.id)).toContain(movieId(496243))
 })
 
 test('a direct link shows the page at once and loads the details in the background', async ({ page }) => {

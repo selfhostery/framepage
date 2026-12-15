@@ -32,7 +32,7 @@ class NavigationTest : AppTestBase() {
         tab("Home").performClick()
         waitForText("Continue watching")
         tab("Search").performClick()
-        waitForText("Your server’s catalog first, then TMDB.", substring = true)
+        waitForText("The best match first, then a section per type", substring = true)
         tab("Library").performClick()
         waitForDescription("Arrival", substring = true)
     }

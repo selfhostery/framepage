@@ -352,8 +352,8 @@ func TestMCPSearchAndOpenFoundMovie(t *testing.T) {
 		t.Fatalf("movie: %+v", m)
 	}
 	// Opening it imported it into the catalog.
-	if hits := searchLocal(t, anna, "interstellar", "en"); len(hits) != 1 || hits[0].ID != id {
-		t.Fatalf("after get_movie: %+v", hits)
+	if _, err := env.store.TitleByPublicID(context.Background(), id); err != nil {
+		t.Fatalf("after get_movie: %v", err)
 	}
 
 	// An id found by search can also be added right away.
@@ -386,8 +386,8 @@ func TestMCPAnyTMDBMovieIDWorksWithoutSearch(t *testing.T) {
 	other := pidOf(arrival)
 	mustFail(t, call(t, s, "update_my_movie", map[string]any{"id": other, "status": "completed"}, nil), "not in the user's library")
 	mustFail(t, call(t, s, "remove_from_library", map[string]any{"id": other}, nil), "not in the user's library")
-	if hits := searchLocal(t, anna, "arrival", "en"); len(hits) != 0 {
-		t.Fatalf("imported by a change: %+v", hits)
+	if _, err := env.store.TitleByPublicID(context.Background(), other); err == nil {
+		t.Fatal("imported by a change")
 	}
 }
 func TestMCPWithoutTMDBKeyOrWhenItFails(t *testing.T) {

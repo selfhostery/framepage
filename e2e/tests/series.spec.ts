@@ -266,9 +266,9 @@ test('a series new to the catalog is imported when its page opens, and nobody ge
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
   try {
     expect((await api.post('/api/auth/login', { data: { email: other.email, password: other.password } })).status()).toBe(200)
-    const found = await api.get('/api/search?q=attack&lang=en&type=series')
-    const body = (await found.json()) as { results: { title: string; entry: unknown }[] }
-    expect(body.results).toContainEqual(expect.objectContaining({ title: 'Attack on Titan', entry: null }))
+    const found = await api.get('/api/search/sections?q=attack&lang=en&type=series')
+    const body = (await found.json()) as { sections: { items: { title: string; entry: unknown }[] }[] }
+    expect(body.sections[0]?.items).toContainEqual(expect.objectContaining({ title: 'Attack on Titan', entry: null }))
   } finally {
     await api.dispose()
   }

@@ -120,17 +120,15 @@
     <string name="error_not_in_library">This movie is no longer in your library.</string>
 
     <!-- Search -->
-    <string name="search_hint">Find a movie or series…</string>
-    <string name="search_label">Search movies and series</string>
+    <string name="search_hint">Find a movie, series, book or person…</string>
+    <string name="search_label">Search movies, series, books and people</string>
     <string name="search_clear">Clear the search</string>
     <string name="search_type">What to search</string>
     <string name="search_all">All</string>
     <string name="search_movies">Movies</string>
     <string name="search_series">Series</string>
-    <string name="search_start_title">Search movies and series</string>
-    <string name="search_start_text">Your server’s catalog first, then TMDB. Add a title with a status right from the results.</string>
-    <string name="search_in_catalog">In the catalog</string>
-    <string name="search_from_tmdb">From TMDB</string>
+    <string name="search_start_title">Search movies, series, books and people</string>
+    <string name="search_start_text">The best match first, then a section per type: your server’s catalog with TMDB and Open Library. Add a title with a status right from the results.</string>
     <string name="search_searching">Searching…</string>
     <string name="search_nothing_title">Nothing found</string>
     <string name="search_nothing_text">Try another spelling, or the original title.</string>
@@ -843,11 +841,19 @@
     <string name="error_openlibrary_unavailable_refresh">Open Library isn’t responding right now. Try again in a minute.</string>
     <string name="search_books">Books</string>
     <string name="badge_book">Book</string>
-    <string name="search_from_openlibrary">From Open Library</string>
-    <string name="search_label_with_books">Search movies, series and books</string>
+    <string name="search_people">People</string>
+    <string name="search_top">Top result</string>
+    <string name="search_all_movies">All movies →</string>
+    <string name="search_all_series">All series →</string>
+    <string name="search_all_books">All books →</string>
+    <string name="search_all_people">All people →</string>
+    <string name="search_role_actor">Actor</string>
+    <string name="search_role_director">Director</string>
+    <string name="search_role_writer">Writer</string>
+    <string name="search_role_producer">Producer</string>
+    <string name="search_books_busy">Open Library asks us to wait a little, so books from it may be missing. Try again in a minute.</string>
+    <string name="badge_person">Person</string>
     <string name="search_hint_books">Find a book or an author…</string>
-    <string name="search_hint_with_books">Find a movie, series or book…</string>
-    <string name="search_start_text_with_books">Your server’s catalog first, then TMDB, or Open Library on the Books tab. Add a title with a status right from the results.</string>
     <string name="library_types_add_books_title">Add books to your library?</string>
     <string name="library_types_add_books_text">Your library doesn’t hold books now. Adding “%1$s” turns them on: My books appears in the menu, and you can set a status and rate.</string>
     <string name="library_types_kept_books">Books are turned off in your library.</string>

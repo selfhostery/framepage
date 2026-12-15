@@ -150,13 +150,13 @@ class HomeAndLibraryTypesUnitTest {
         FakeFramepage.addSampleSeries(fake)
         val vm = SearchViewModel(c.api, c.session, c.network, c.language, c.messages, c.libraryChanges)
         vm.setQuery("ar")
-        awaitUntil { vm.state.value.catalog?.any { it.title == "Dark" } == true }
+        awaitUntil { vm.state.value.view?.sections?.flatMap { it.items }.orEmpty().any { it.title == "Dark" } || vm.state.value.view?.top?.title == "Dark" }
         anna.libraryTypes = listOf("movie")
         val account = c.session.state.value.account!!
         runBlocking { c.session.updateAccount(account.copy(libraryTypes = listOf("movie"))) }
         // The search is of the catalog: series can still be chosen and found.
         vm.setType("series")
         assertEquals("series", vm.state.value.type)
-        awaitUntil { vm.state.value.catalog?.let { r -> r.any { it.title == "Dark" } } == true }
+        awaitUntil { vm.state.value.view?.sections?.flatMap { it.items }.orEmpty().any { it.title == "Dark" } }
     }
 }

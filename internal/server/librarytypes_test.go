@@ -103,14 +103,10 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 	addToLibrary(t, account, 157336, "watching", http.StatusCreated)
 	expectStatus(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(95396), "status": "watching"}), http.StatusCreated)
 
-	type hit struct{ ID, Type string }
+	type hit = hitBody
 	search := func(path string) []hit {
 		t.Helper()
-		resp := account.do(t, http.MethodGet, path, nil)
-		expectStatus(t, resp, http.StatusOK)
-		var out struct{ Results []hit }
-		decode(t, resp, &out)
-		return out.Results
+		return searchPath(t, account, path).titleHits()
 	}
 	libraryLen := func(typ string) int {
 		t.Helper()
@@ -122,12 +118,12 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 	}
 
 	setLibraryTypes(t, account, "movie")
-	for _, path := range []string{"/api/search?q=severance", "/api/search?q=severance&type=series"} {
+	for _, path := range []string{"/api/search/sections?q=severance", "/api/search/sections?q=severance&type=series"} {
 		if got := search(path); len(got) != 1 || got[0].Type != "series" {
 			t.Fatalf("%s, series off: %+v", path, got)
 		}
 	}
-	for _, path := range []string{"/api/search/tmdb?q=simpsons", "/api/search/tmdb?q=simpsons&type=series"} {
+	for _, path := range []string{"/api/search/sections?q=simpsons", "/api/search/sections?q=simpsons&type=series"} {
 		if got := search(path); !slices.ContainsFunc(got, func(h hit) bool { return h.Type == "series" }) {
 			t.Fatalf("%s, series off: %+v", path, got)
 		}
@@ -142,7 +138,7 @@ func TestLibraryTypesFilterLibrariesNotSearch(t *testing.T) {
 	}
 
 	setLibraryTypes(t, account, "series")
-	if got := search("/api/search?q=interstellar&type=movie"); len(got) == 0 || got[0].Type != "movie" {
+	if got := search("/api/search/sections?q=interstellar&type=movie"); len(got) == 0 || got[0].Type != "movie" {
 		t.Fatalf("catalog, movies off: %+v", got)
 	}
 	// Without type the library is of movies: turned off too.

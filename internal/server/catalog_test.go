@@ -54,29 +54,59 @@ func query(q, lang string) string {
 	return "q=" + url.QueryEscape(q) + "&lang=" + lang
 }
 
+// searchPath asks the search of sections (path starts with /api/search/sections?).
+func searchPath(t *testing.T, c *client, path string) sectionsBody {
+	t.Helper()
+	resp := c.do(t, http.MethodGet, path, nil)
+	expectStatus(t, resp, http.StatusOK)
+	var b sectionsBody
+	decode(t, resp, &b)
+	return b
+}
+
+// titleHits is the titles of an answer (the top one first, people left out).
+func (b sectionsBody) titleHits() []hitBody {
+	out := []hitBody{}
+	add := func(h hitBody) {
+		if h.Type != "person" {
+			out = append(out, h)
+		}
+	}
+	if b.Top != nil {
+		add(*b.Top)
+	}
+	for _, s := range b.Sections {
+		for _, h := range s.Items {
+			add(h)
+		}
+	}
+	return out
+}
+
+// searchLocal is the titles the search finds for q: the catalog's and, with a
+// TMDB key, TMDB's (the search merges them).
 func searchLocal(t *testing.T, c *client, q, lang string) []movieBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/search?"+query(q, lang), nil)
-	expectStatus(t, resp, http.StatusOK)
-	var body struct {
-		Results []movieBody `json:"results"`
+	out := []movieBody{}
+	for _, h := range searchPath(t, c, "/api/search/sections?type=all&"+query(q, lang)).titleHits() {
+		out = append(out, movieBody{ID: h.ID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: h.Year, PosterPath: h.PosterPath, Entry: h.Entry})
 	}
-	decode(t, resp, &body)
-	return body.Results
+	return out
 }
 
 type tmdbSearchBody struct {
-	Available bool        `json:"available"`
-	Results   []movieBody `json:"results"`
+	Available bool // TMDB was asked (there is a key)
+	Results   []movieBody
 }
 
 func searchTMDB(t *testing.T, c *client, q, lang string) tmdbSearchBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/search/tmdb?"+query(q, lang), nil)
-	expectStatus(t, resp, http.StatusOK)
-	var body tmdbSearchBody
-	decode(t, resp, &body)
-	return body
+	b := searchPath(t, c, "/api/search/sections?type=all&"+query(q, lang))
+	res := []movieBody{}
+	for _, h := range b.titleHits() {
+		res = append(res, movieBody{ID: h.ID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: h.Year, PosterPath: h.PosterPath, Entry: h.Entry})
+	}
+	return tmdbSearchBody{Available: b.TMDB != nil && *b.TMDB != "no_key", Results: res}
 }
 
 // pidOf is the public id of a TMDB movie.
@@ -163,7 +193,7 @@ func TestMovieEndpointsNeedSignIn(t *testing.T) {
 	env.setupAdmin(t)
 	guest := env.newClient()
 	for _, p := range []string{
-		"/api/search?q=x", "/api/search/tmdb?q=x", "/api/movies/" + pidOf(157336), "/api/movies/" + pidOf(157336) + "/credits", "/api/movies/" + pidOf(157336) + "/videos", "/api/videos/enTrailer01/thumb", "/api/library", "/api/images/w92/a.jpg",
+		"/api/search/sections?q=x", "/api/search/books?q=x", "/api/movies/" + pidOf(157336), "/api/movies/" + pidOf(157336) + "/credits", "/api/movies/" + pidOf(157336) + "/videos", "/api/videos/enTrailer01/thumb", "/api/library", "/api/images/w92/a.jpg",
 	} {
 		expectError(t, guest.do(t, http.MethodGet, p, nil), http.StatusUnauthorized, "unauthenticated")
 	}
@@ -196,7 +226,7 @@ func TestTMDBSearch(t *testing.T) {
 	}
 	r := s.Results[0]
 	if r.TMDBID != 0 || r.ID != pidOf(157336) || r.Title != "Интерстеллар" || r.OriginalTitle != "Interstellar" || *r.Year != 2014 ||
-		r.PosterPath != "/interstellar-ru.jpg" || r.Entry != nil || *r.VoteAverage != 8.4 {
+		r.PosterPath != "/interstellar-ru.jpg" || r.Entry != nil {
 		t.Fatalf("result: %+v", r)
 	}
 	if e := searchTMDB(t, account, "interstellar", "en").Results[0]; e.Title != "Interstellar" || e.PosterPath != "/interstellar.jpg" {
@@ -204,10 +234,13 @@ func TestTMDBSearch(t *testing.T) {
 	}
 
 	// An empty query and a query nothing matches are answers, not errors.
-	for _, q := range []string{"", "   ", "nothing like this"} {
-		if s := searchTMDB(t, account, q, "en"); !s.Available || len(s.Results) != 0 {
+	for _, q := range []string{"", "   "} {
+		if s := searchTMDB(t, account, q, "en"); len(s.Results) != 0 {
 			t.Fatalf("%q: %+v", q, s)
 		}
+	}
+	if s := searchTMDB(t, account, "nothing like this", "en"); !s.Available || len(s.Results) != 0 {
+		t.Fatalf("no match: %+v", s)
 	}
 	// An unknown language is English.
 	if r := searchTMDB(t, account, "interstellar", "de").Results; len(r) != 1 || r[0].Title != "Interstellar" {
@@ -282,9 +315,8 @@ func TestAddSavesToCatalogInBothLanguages(t *testing.T) {
 		t.Fatalf("tmdb marks: %+v", s)
 	}
 
-	// Searching the catalog and looking at a catalog movie do not call TMDB.
+	// Looking at a catalog movie does not call TMDB.
 	before := tmdbfake.Requests.Load()
-	searchLocal(t, account, "inter", "en")
 	p := preview(t, account, "157336", "ru")
 	if tmdbfake.Requests.Load() != before {
 		t.Fatal("the catalog must not call TMDB")
@@ -351,7 +383,7 @@ func TestCatalogIsSharedButLibrariesArePrivate(t *testing.T) {
 	}
 	// Nothing in the answer says who added it.
 	var raw map[string]any
-	decode(t, boris.do(t, http.MethodGet, "/api/search?q=inception", nil), &raw)
+	decode(t, boris.do(t, http.MethodGet, "/api/search/sections?q=inception", nil), &raw)
 	if s := strings.ToLower(toJSON(t, raw)); strings.Contains(s, "anna") || strings.Contains(s, "user") {
 		t.Fatalf("search leaks who added the movie: %s", s)
 	}
@@ -437,7 +469,10 @@ func TestTMDBTroubleIsReported(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env, _, account := movieEnv(t)
 			storeKey(t, env, tc.key)
-			expectError(t, account.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil), tc.status, tc.code)
+			// The search never fails because of TMDB: it answers with the catalog and says so.
+			if b := searchSections(t, account, "inter", "all"); b.TMDB == nil || *b.TMDB != "failed" {
+				t.Fatalf("search: %+v", b)
+			}
 			expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), tc.status, tc.code)
 			expectError(t, account.do(t, http.MethodPost, "/api/library", map[string]any{"id": pidOf(157336), "status": "planning"}), tc.status, tc.code)
 			if l := inLibrary(t, account, "en"); len(l) != 0 {
@@ -449,11 +484,15 @@ func TestTMDBTroubleIsReported(t *testing.T) {
 
 func TestTMDBUnreachable(t *testing.T) {
 	env, _, account := movieEnv(t)
+	imported := preview(t, account, "129", "en")
 	env.tmdb.Close()
-	expectError(t, account.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil), http.StatusBadGateway, "tmdb_unavailable")
 	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil), http.StatusBadGateway, "tmdb_unavailable")
-	// The catalog keeps working.
-	if r := searchLocal(t, account, "inter", "en"); len(r) != 0 {
+	// The search keeps working: the catalog's results, and TMDB "failed".
+	b := searchSections(t, account, "spirited", "all")
+	if b.TMDB == nil || *b.TMDB != "failed" {
+		t.Fatalf("tmdb: %+v", b)
+	}
+	if r := b.titleHits(); len(r) != 1 || r[0].ID != imported.ID {
 		t.Fatalf("catalog: %+v", r)
 	}
 }
@@ -466,7 +505,6 @@ func TestUnreadableStoredKeyIsAnInternalError(t *testing.T) {
 	if err := env.store.SetTMDBKey(context.Background(), stored); err != nil {
 		t.Fatal(err)
 	}
-	expectInternal(t, account.do(t, http.MethodGet, "/api/search/tmdb?q=inter", nil))
 	expectInternal(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(157336), nil))
 }
 
@@ -577,8 +615,8 @@ func TestMovieByPublicID(t *testing.T) {
 func TestMovieImportsByIDOnOpen(t *testing.T) {
 	env, _, account := movieEnv(t)
 	id := pidOf(157336)
-	if r := searchLocal(t, account, "interstellar", "en"); len(r) != 0 {
-		t.Fatalf("the catalog should be empty: %+v", r)
+	if _, err := env.store.TitleByPublicID(context.Background(), id); err == nil {
+		t.Fatal("the catalog should be empty")
 	}
 	// The id of a TMDB search result is the id the movie has once opened or added.
 	s := searchTMDB(t, account, "interstellar", "en")
@@ -610,11 +648,11 @@ func TestMovieImportsByIDOnOpen(t *testing.T) {
 }
 
 func TestMovieByIDUnknownToTMDB(t *testing.T) {
-	_, _, account := movieEnv(t)
+	env, _, account := movieEnv(t)
 	// Well-formed, but TMDB has no such movie.
 	expectError(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(1), nil), http.StatusNotFound, "movie_not_found")
-	if r := searchLocal(t, account, "a", "en"); len(r) != 0 {
-		t.Fatalf("nothing should be imported: %+v", r)
+	if _, err := env.store.TitleByTMDB(context.Background(), store.TitleTypeMovie, 1); err == nil {
+		t.Fatal("nothing should be imported")
 	}
 }
 
@@ -646,8 +684,7 @@ func TestAnswersHaveNoInternalIDs(t *testing.T) {
 		path string
 		want bool // tmdbId expected
 	}{
-		{account, "/api/search?q=spirited", false},
-		{account, "/api/search/tmdb?q=spirited", false},
+		{account, "/api/search/sections?q=spirited", false},
 		{account, "/api/library", false},
 		{account, "/api/movies/" + id, true},
 		{admin, "/api/admin/catalog", true},

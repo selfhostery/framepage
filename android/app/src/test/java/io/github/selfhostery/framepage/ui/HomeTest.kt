@@ -125,7 +125,7 @@ class HomeTest : AppTestBase() {
         assertTrue(app.browser.opened.last(), app.browser.opened.last().endsWith("/settings/media"))
 
         button("Search").performClick()
-        waitForText("Your server’s catalog first, then TMDB.", substring = true)
+        waitForText("The best match first, then a section per type", substring = true)
     }
 
     @Test

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"framepage/internal/catalog"
@@ -44,27 +43,6 @@ type searchItemJSON struct {
 	movieSummaryJSON
 	Type    string   `json:"type"`              // "movie", "series" or "book"
 	Authors []string `json:"authors,omitempty"` // a book's authors' names; absent for movies and series
-}
-
-// tmdbResultJSON is a TMDB search result: the summary, what it is and TMDB's vote.
-type tmdbResultJSON struct {
-	searchItemJSON
-	VoteAverage *float64 `json:"voteAverage"` // null when nobody voted
-}
-
-// searchType reads ?type= of a search: all (also when missing), movie,
-// series or book; false (and a 422 written) for anything else. A search is
-// of the catalog, so the user's library types don't narrow it.
-func searchType(w http.ResponseWriter, r *http.Request) (string, bool) {
-	switch typ := r.URL.Query().Get("type"); typ {
-	case "", "all":
-		return catalog.SearchAll, true
-	case catalog.SearchMovies, catalog.SearchSeries, catalog.SearchBooks:
-		return typ, true
-	default:
-		writeValidation(w, problems{"type": problemInvalid})
-		return "", false
-	}
 }
 
 // movieJSON is a movie with its details (GET /api/movies/{id}), texts in one
@@ -425,92 +403,6 @@ func (s *server) writeTMDBError(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	return true
-}
-
-// GET /api/search?q=…&lang=ru|en&type=all|movie|series|book → {"results": [...]}
-// from the shared catalog; the user's own titles come first and carry their status.
-func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentAccount(r)
-	typ, ok := searchType(w, r)
-	if !ok {
-		return
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	out := []searchItemJSON{}
-	if q != "" {
-		hits, err := s.movies.SearchLocal(r.Context(), u.ID, q, typ)
-		if err != nil {
-			s.internalError(w, r, err)
-			return
-		}
-		var bookIDs []int64
-		for _, h := range hits {
-			if h.Title.Type == store.TitleTypeBook {
-				bookIDs = append(bookIDs, h.Title.ID)
-			}
-		}
-		authors := map[int64][]string{}
-		if len(bookIDs) > 0 {
-			if authors, err = s.movies.BookAuthorNames(r.Context(), bookIDs, langOf(r)); err != nil {
-				s.internalError(w, r, err)
-				return
-			}
-		}
-		for _, h := range hits {
-			item := searchItemJSON{movieSummaryJSON: toSummaryJSON(h.Title, langOf(r), h.Entry), Type: h.Title.Type}
-			if h.Title.Type == store.TitleTypeBook {
-				item.Authors = nonNil(authors[h.Title.ID])
-			}
-			out = append(out, item)
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": out})
-}
-
-// GET /api/search/tmdb?q=…&lang=ru|en&type=all|movie|series → {"available": bool, "results": [...]}.
-// type all (the default) is TMDB's search over movies and series together.
-// available=false when no TMDB key is set (search the catalog only).
-// Every result carries its public id, in the catalog or not (and status if in the library).
-func (s *server) handleSearchTMDB(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentAccount(r)
-	typ, ok := searchType(w, r)
-	if !ok {
-		return
-	}
-	if typ == catalog.SearchBooks { // books come from Open Library: /api/search/openlibrary
-		writeValidation(w, problems{"type": problemInvalid})
-		return
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	hasKey, err := s.movies.HasKey(r.Context())
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	out := []tmdbResultJSON{}
-	if !hasKey || q == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"available": hasKey, "results": out})
-		return
-	}
-	hits, err := s.movies.SearchTMDB(r.Context(), u.ID, q, langOf(r), typ)
-	if err != nil {
-		if !s.writeTMDBError(w, err) {
-			s.internalError(w, r, err)
-		}
-		return
-	}
-	for _, h := range hits {
-		row := tmdbResultJSON{searchItemJSON: searchItemJSON{movieSummaryJSON: movieSummaryJSON{
-			ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle, Year: catalog.YearOf(h.ReleaseDate),
-			PosterPath: h.PosterPath, Entry: optEntryJSON(h.Entry),
-		}, Type: h.Type}}
-		if h.VoteCount > 0 {
-			v := h.VoteAverage
-			row.VoteAverage = &v
-		}
-		out = append(out, row)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"available": true, "results": out})
 }
 
 // GET /api/movies/{id}?lang=… → the movie for the preview and the movie page,

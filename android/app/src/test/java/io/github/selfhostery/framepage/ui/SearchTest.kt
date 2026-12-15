@@ -1,5 +1,6 @@
 package io.github.selfhostery.framepage.ui
 
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -14,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Search: the catalog, then TMDB; the type switch; adding with a status; opening a title (and its import); the errors. */
+/** Search: the top result and the sections; the type switch; people; adding with a status; opening a title (and its import); the errors. */
 @RunWith(RobolectricTestRunner::class)
 class SearchTest : AppTestBase() {
     private fun openSearch(role: String = "user") {
@@ -25,29 +26,33 @@ class SearchTest : AppTestBase() {
         fake.tmdb += Title("t1", "Arrival Day", 1999)
         launchSignedIn(anna)
         tab("Search").performClick()
-        waitForText("Search movies and series")
+        waitForText("Search movies, series, books and people")
     }
 
-    private fun type(text: String) = compose.onNodeWithContentDescription("Search movies and series").performTextInput(text)
+    private fun type(text: String) = compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput(text)
 
     private fun searches(path: String) = fake.requests.filter { it.url.encodedPath == path }
 
     @Test
-    fun theCatalogFirstThenTmdbBelowIt() {
+    fun theTopResultThenASectionPerType() {
         openSearch()
         type("Arriv")
-        waitForText("In the catalog")
-        waitForText("From TMDB")
-        waitForText("Arrival Day")
-        // Library first, with its status; the catalog's titles are not repeated from TMDB.
+        // The library's Arrival is the best match: on top; the other movies and the series in their sections.
+        waitForText("Top result")
         waitForText("Arrival")
         waitForText("Watched")
+        waitForText("Arrival Day")
+        waitForText("Arrivals")
+        // Every title once, wherever the server found it.
         assertEquals(1, compose.onAllNodes(androidx.compose.ui.test.hasText("Arrival of the Birds")).fetchSemanticsNodes().size)
-        val catalogAt = fake.requests.indexOfLast { it.url.encodedPath == "/api/search" }
-        val tmdbAt = fake.requests.indexOfLast { it.url.encodedPath == "/api/search/tmdb" }
-        assertTrue(catalogAt < tmdbAt)
-        assertEquals("Arriv", searches("/api/search").last().url.queryParameter("q"))
-        assertEquals("en", searches("/api/search").last().url.queryParameter("lang"))
+        val top = compose.onAllNodesWithText("Arrival")[0].fetchSemanticsNode().boundsInRoot.top
+        val day = compose.onAllNodesWithText("Arrival Day")[0].fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top < day)
+        assertEquals("Arriv", searches("/api/search/sections").last().url.queryParameter("q"))
+        assertEquals("en", searches("/api/search/sections").last().url.queryParameter("lang"))
+        assertEquals("all", searches("/api/search/sections").last().url.queryParameter("type"))
+        // A section that shows all it found has no "All movies →".
+        assertFalse(exists("All movies →"))
     }
 
     @Test
@@ -56,11 +61,44 @@ class SearchTest : AppTestBase() {
         type("Arriv")
         waitForText("Arrival Day")
         choose("Series")
-        waitFor("a search of series", 5_000) { searches("/api/search").last().url.queryParameter("type") == "series" }
+        waitFor("a search of series", 5_000) { searches("/api/search/sections").last().url.queryParameter("type") == "series" }
         waitUntilGone("Arrival Day")
         waitForText("Arrivals")
         assertFalse(exists("Arrival of the Birds"))
-        waitFor("a search of TMDB's series", 5_000) { searches("/api/search/tmdb").last().url.queryParameter("type") == "series" }
+        assertFalse(exists("Top result"))
+    }
+
+    @Test
+    fun aSectionWithMoreLinksToItsTab() {
+        openSearch()
+        for (n in 1..6) fake.catalog += Title("m2$n", "Arrow $n", 2000 + n)
+        type("Arrow")
+        waitForText("All movies →").performClick()
+        waitFor("a search of movies", 5_000) { searches("/api/search/sections").last().url.queryParameter("type") == "movie" }
+        waitUntilGone("All movies →")
+        waitForText("Arrow 2")
+        assertFalse(exists("Top result"))
+    }
+
+    @Test
+    fun aPersonIsFoundByTheirNameAndOpensTheirPage() {
+        openSearch()
+        fake.people += FakeFramepage.FakePerson("p1", "Amy Adams", knownFor = "Acting")
+        fake.personPages["p1"] = FakeFramepage.FakePersonPage("p1", "Amy Adams", knownFor = "Acting", placeOfBirth = "Example City")
+        type("Amy Adams")
+        waitForText("Top result")
+        // What they are known for, then their best known work.
+        waitForText("Actor · Amy Adams's best")
+        waitForText("Person")
+        // (the field holds the name too: the row is found by its second line)
+        waitForText("Actor · Amy Adams's best").performClick()
+        waitForText("Example City")
+        // People: the people only.
+        compose.onNodeWithContentDescription("Back").performClick()
+        choose("People")
+        waitFor("a search of people", 5_000) { searches("/api/search/sections").last().url.queryParameter("type") == "person" }
+        waitForText("Amy Adams")
+        assertFalse(exists("Top result"))
     }
 
     @Test
@@ -166,7 +204,7 @@ class SearchTest : AppTestBase() {
         fake.tmdbKey = false
         type("Birds")
         waitForText("Arrival of the Birds")
-        waitFor("TMDB's answer", 5_000) { searches("/api/search/tmdb").isNotEmpty() }
+        waitFor("the search's answer", 5_000) { searches("/api/search/sections").isNotEmpty() }
         compose.waitForIdle()
         assertFalse(exists("Only the catalog is searched", substring = true))
     }
@@ -189,9 +227,9 @@ class SearchTest : AppTestBase() {
         type("Birds")
         waitForText("Arrival of the Birds")
         compose.onNodeWithContentDescription("Clear the search").performClick()
-        waitForText("Search movies and series")
+        waitForText("Search movies, series, books and people")
         assertFalse(exists("Arrival of the Birds"))
-        compose.onNodeWithContentDescription("Search movies and series").performTextReplacement("Day")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextReplacement("Day")
         waitForText("Arrival Day")
     }
 

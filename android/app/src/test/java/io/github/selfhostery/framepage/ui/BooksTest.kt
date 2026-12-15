@@ -209,7 +209,7 @@ class BooksTest : AppTestBase() {
         val anna = account()
         launchSignedIn(anna)
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Dun")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dun")
         waitForText("Dune").performClick()
         waitForText("This book isn’t in your library.")
         compose.onAllNodesWithText("Add to library").onFirst().performScrollTo().performClick()
@@ -258,7 +258,7 @@ class BooksTest : AppTestBase() {
         val anna = account(types = listOf("movie"))
         launchSignedIn(anna)
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Dun")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dun")
         waitForText("Dune").performClick()
         waitForText("Add to library")
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Status:", substring = true)).fetchSemanticsNodes().isEmpty())
@@ -369,52 +369,50 @@ class BooksTest : AppTestBase() {
     private fun searches(path: String) = fake.requests.filter { it.url.encodedPath == path }
 
     @Test
-    fun theBooksTabIsThereOnlyWhenTheLibraryHoldsBooks() {
+    fun theBooksTabIsThereEvenWhenTheLibraryHoldsNoBooks() {
         searchWorld(types = listOf("movie", "series"))
-        waitForText("Search movies and series")
-        waitForText("Series")
-        assertFalse(exists("Books"))
-        assertFalse(exists("Find a movie, series or book…"))
+        waitForText("Find a movie, series, book or person…")
+        waitForText("Books")
+        waitForText("People")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Messiah")
+        // The catalog's book is found, without a quick Add (its page asks first).
+        waitForText("Dune Messiah")
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Add Dune Messiah to library")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
     fun onTheBooksTabTheCatalogComesThenOpenLibrary() {
         searchWorld()
-        waitForDescription("Search movies, series and books")
+        waitForDescription("Search movies, series, books and people")
         choose("Books")
         waitForText("Find a book or an author…")
-        compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Dune")
-        waitForText("In the catalog")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dune")
         waitForText("Dune Messiah")
         // The catalog's book with its authors, and only books.
         waitForText("Frank Herbert · 1965")
         assertFalse(exists("Dune: Part Two"))
-        waitForText("From Open Library")
         waitForText("Dune Prophecy")
         waitForText("Example Writer · 2024")
-        assertFalse(exists("From TMDB"))
-        assertEquals("book", searches("/api/search").last().url.queryParameter("type"))
-        assertEquals("Dune", searches("/api/search/openlibrary").last().url.queryParameter("q"))
-        assertEquals("en", searches("/api/search/openlibrary").last().url.queryParameter("lang"))
-        assertTrue(searches("/api/search/tmdb").isEmpty())
-        val catalogAt = fake.requests.indexOfLast { it.url.encodedPath == "/api/search" }
-        val openLibraryAt = fake.requests.indexOfLast { it.url.encodedPath == "/api/search/openlibrary" }
-        assertTrue(catalogAt < openLibraryAt)
+        assertEquals("book", searches("/api/search/sections").last().url.queryParameter("type"))
+        assertEquals("Dune", searches("/api/search/books").last().url.queryParameter("q"))
+        assertEquals("en", searches("/api/search/books").last().url.queryParameter("lang"))
+        // Open Library's book is below the catalog's: nothing shown moved.
+        val messiah = compose.onAllNodesWithText("Dune Messiah")[0].fetchSemanticsNode().boundsInRoot.top
+        val prophecy = compose.onAllNodesWithText("Dune Prophecy")[0].fetchSemanticsNode().boundsInRoot.top
+        assertTrue(messiah < prophecy)
     }
 
     @Test
-    fun theAllTabNeverAsksOpenLibrary() {
+    fun theAllTabShowsTheTopResultAndASectionPerType() {
         searchWorld()
-        compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Dune")
-        waitForText("From TMDB")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dune")
+        // "Dune" is the library's book, exactly: the top result.
+        waitForText("Top result")
         waitForText("Dune Documentary")
-        // The catalog's books are in All, with their badge.
         waitForText("Dune Messiah")
-        waitForText("Book", substring = false)
-        // TMDB's rows show only when the search has finished: one that asked Open Library could not have shown them.
-        assertTrue(searches("/api/search/openlibrary").isEmpty())
-        assertFalse(exists("From Open Library"))
-        assertFalse(exists("Dune Prophecy"))
+        // One search of the books for the phrase.
+        waitFor("the books search", 5_000) { searches("/api/search/books").size == 1 }
+        assertEquals(1, compose.onAllNodesWithText("Dune Messiah").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -422,19 +420,30 @@ class BooksTest : AppTestBase() {
         searchWorld()
         fake.openLibraryError = "openlibrary_unavailable"
         choose("Books")
-        compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Dune")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dune")
         waitForText("Dune Messiah")
         // The screen says the search was partial once Open Library's failure came.
         waitForText("Not everything could be searched right now.", substring = true)
-        assertTrue(searches("/api/search/openlibrary").isNotEmpty())
+        assertTrue(searches("/api/search/books").isNotEmpty())
         assertFalse(exists("Dune Prophecy"))
+    }
+
+    @Test
+    fun openLibraryAskingToSlowDownSaysSo() {
+        searchWorld()
+        fake.openLibraryError = "openlibrary_rate_limited"
+        choose("Books")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dune")
+        waitForText("Dune Messiah")
+        waitForText("Open Library asks us to wait a little", substring = true)
+        assertFalse(exists("Not everything could be searched", substring = true))
     }
 
     @Test
     fun addingFromOpenLibraryUsesTheBookStatuses() {
         searchWorld()
         choose("Books")
-        compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Prophecy")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Prophecy")
         waitForDescription("Add Dune Prophecy to library")
         compose.onNodeWithContentDescription("Add Dune Prophecy to library").performClick()
         waitForText("Add to library")
@@ -455,7 +464,7 @@ class BooksTest : AppTestBase() {
         searchWorld()
         fake.importMillis = 1_500
         choose("Books")
-        compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Prophecy")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Prophecy")
         waitForText("Dune Prophecy").performClick()
         waitForText("Getting “Dune Prophecy” from Open Library…")
         waitForText("Mine", timeoutMs = 10_000)
@@ -522,7 +531,7 @@ class BooksTest : AppTestBase() {
         fake.catalog += Title("b1", "Dune", 1965, type = "book")
         launchSignedIn(account())
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Dun")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dun")
         waitForText("Dune").performClick()
         waitForDescription("Status: Read. Change")
         compose.onNodeWithContentDescription("Authors: Frank Herbert").performClick()

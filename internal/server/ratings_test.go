@@ -115,9 +115,9 @@ func TestRatingsFetchedAfterTheKeyIsSaved(t *testing.T) {
 func TestSearchAndLibraryDoNotCarryRatings(t *testing.T) {
 	_, _, account := movieEnv(t)
 	detailJSON(t, account, 157336)
-	resp := account.do(t, http.MethodGet, "/api/search?q=interstellar", nil)
+	resp := account.do(t, http.MethodGet, "/api/search/sections?q=interstellar", nil)
 	expectStatus(t, resp, http.StatusOK)
-	row := rawJSON(t, resp)["results"].([]any)[0].(map[string]any)
+	row := rawJSON(t, resp)["top"].(map[string]any)
 	if _, has := row["ratings"]; has {
 		t.Fatalf("search row has ratings: %v", row)
 	}

@@ -148,17 +148,27 @@ class ApiClientTest {
     }
 
     @Test
-    fun searchAsksTheCatalogAndTmdbWithTheTypeAndLanguage() {
+    fun searchAsksWithTheTypeAndLanguage() {
         signIn()
         fake.catalog += FakeFramepage.Title("m1", "Arrival", 2016)
         fake.tmdb += FakeFramepage.Title("t1", "Arrival Day", 1999)
-        val catalog = runBlocking { client.api()!!.search("arr", "movie", "ru") }
-        assertEquals(listOf("m1"), catalog.results.map { it.id })
-        assertEquals("movie", fake.lastRequest("/api/search")!!.url.queryParameter("type"))
-        assertEquals("ru", fake.lastRequest("/api/search")!!.url.queryParameter("lang"))
-        val tmdb = runBlocking { client.api()!!.searchTmdb("arr", "all", "en") }
-        assertTrue(tmdb.available)
-        assertEquals(setOf("m1", "t1"), tmdb.results.map { it.id }.toSet())
+        fake.people += FakeFramepage.FakePerson("p1", "Amy Arrington")
+        val movies = runBlocking { client.api()!!.search("arr", "movie", "ru") }
+        assertEquals(null, movies.top)
+        assertEquals(listOf("movie"), movies.sections.map { it.type })
+        assertEquals(setOf("m1", "t1"), movies.sections.single().items.map { it.id }.toSet())
+        assertEquals("ok", movies.tmdb)
+        assertEquals("movie", fake.lastRequest("/api/search/sections")!!.url.queryParameter("type"))
+        assertEquals("ru", fake.lastRequest("/api/search/sections")!!.url.queryParameter("lang"))
+        // All: the best on top, and a person is read with what they are known for.
+        val all = runBlocking { client.api()!!.search("arr", "all", "en") }
+        assertEquals("m1", all.top!!.id)
+        val person = all.sections.first { it.type == "person" }.items.single()
+        assertTrue(person.isPerson)
+        assertEquals("Amy Arrington", person.label)
+        assertEquals("Acting", person.knownFor)
+        val books = runBlocking { client.api()!!.searchBooks("arr", "en") }
+        assertEquals("ok", books.openLibrary)
     }
 
     @Test

@@ -85,14 +85,14 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 	_, _, account := movieEnv(t)
 	titles := func(q string) []string {
 		out := []string{}
-		for _, path := range []string{"/api/search?q=interstellar&", "/api/library?", "/api/movies/" + pidOf(157336) + "?"} {
+		for _, path := range []string{"/api/search/sections?q=interstellar&", "/api/library?", "/api/movies/" + pidOf(157336) + "?"} {
 			resp := account.do(t, http.MethodGet, path+q, nil)
 			expectStatus(t, resp, http.StatusOK)
 			var m map[string]any
 			decode(t, resp, &m)
 			switch {
-			case m["results"] != nil:
-				out = append(out, m["results"].([]any)[0].(map[string]any)["title"].(string))
+			case m["top"] != nil:
+				out = append(out, m["top"].(map[string]any)["title"].(string))
 			case m["items"] != nil:
 				items := m["items"].([]any)
 				if len(items) == 0 {
@@ -174,27 +174,16 @@ func TestEntryIsNestedInEveryMovieAnswer(t *testing.T) {
 
 	check := func(inLibrary bool) {
 		t.Helper()
-		// Local search
-		resp := account.do(t, http.MethodGet, "/api/search?q=interstellar&lang=en", nil)
+		// Search
+		resp := account.do(t, http.MethodGet, "/api/search/sections?q=interstellar&lang=en", nil)
 		expectStatus(t, resp, http.StatusOK)
-		rows := rawJSON(t, resp)["results"].([]any)
-		if len(rows) != 1 {
-			t.Fatalf("local search: %v", rows)
+		body := rawJSON(t, resp)
+		row, _ := body["top"].(map[string]any)
+		if row == nil || len(body["sections"].([]any)) != 0 {
+			t.Fatalf("search: %v", body)
 		}
-		row := rows[0].(map[string]any)
-		wantKeys(t, "local search row", row, append([]string{"type"}, summaryKeys...)...)
-		checkEntryField(t, "local search row", row, inLibrary)
-
-		// TMDB search
-		resp = account.do(t, http.MethodGet, "/api/search/tmdb?q=interstellar&lang=en", nil)
-		expectStatus(t, resp, http.StatusOK)
-		rows = rawJSON(t, resp)["results"].([]any)
-		if len(rows) != 1 {
-			t.Fatalf("tmdb search: %v", rows)
-		}
-		row = rows[0].(map[string]any)
-		wantKeys(t, "tmdb search row", row, append([]string{"voteAverage", "type"}, summaryKeys...)...)
-		checkEntryField(t, "tmdb search row", row, inLibrary)
+		wantKeys(t, "search row", row, append([]string{"type"}, summaryKeys...)...)
+		checkEntryField(t, "search row", row, inLibrary)
 
 		// Detail
 		resp = account.do(t, http.MethodGet, "/api/movies/"+id+"?lang=en", nil)
