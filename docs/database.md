@@ -975,14 +975,14 @@ Added in 41. One row per maker of manga: the manga AniList lists for them, with 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `person_id` | INTEGER | primary key, → `people.id`, `ON DELETE CASCADE` | the person |
-| `items` | TEXT | not null | JSON list of `{anilistId, title, year, coverPath, role}` (`store.PersonManga`); `coverPath` is in `Store.ReferencedImageFiles` |
+| `items` | TEXT | not null | JSON list of `{anilistId, title, originalTitle, year, coverPath, role}` (`store.PersonManga`); `coverPath` is in `Store.ReferencedImageFiles` |
 | `fetched_at` | TEXT | not null | when it was taken |
 
 Example row:
 
 | person_id | items | fetched_at |
 |---|---|---|
-| 4 | `[{"anilistId":910002,"title":"Iron Lotus","year":2018,"coverPath":"/alcover-bx910002-GhIjKl.png","role":"Art"}]` | `2026-12-15T10:00:00.000Z` |
+| 4 | `[{"anilistId":910002,"title":"Iron Lotus","originalTitle":"철 연꽃","year":2018,"coverPath":"/alcover-bx910002-GhIjKl.png","role":"Art"}]` | `2026-12-15T10:00:00.000Z` |
 
 ### `franchises` — groups of movies
 

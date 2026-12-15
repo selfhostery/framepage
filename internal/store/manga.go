@@ -379,9 +379,12 @@ func upsertStaff(ctx context.Context, tx *sql.Tx, c CreatorInput, now time.Time)
 type PersonManga struct {
 	AniListID int    `json:"anilistId"`
 	Title     string `json:"title"`
-	Year      *int   `json:"year,omitempty"`
-	CoverPath string `json:"coverPath"` // "/alcover-….jpg" or ""
-	Role      string `json:"role"`      // AniList's role of the person on it ("Story & Art", "Art", …)
+	// OriginalTitle is the original (native) title, else the romaji, as
+	// titles.original_title; empty in a snapshot taken before it was kept.
+	OriginalTitle string `json:"originalTitle,omitempty"`
+	Year          *int   `json:"year,omitempty"`
+	CoverPath     string `json:"coverPath"` // "/alcover-….jpg" or ""
+	Role          string `json:"role"`      // AniList's role of the person on it ("Story & Art", "Art", …)
 }
 
 // StaffDetails is what the first open of the page of a person from AniList
@@ -456,7 +459,7 @@ func (s *Store) PersonCatalogManga(ctx context.Context, personID int64) ([]Perso
 		if err := rows.Scan(&m.AniListID, &original, &english, &year, &m.CoverPath, &m.Role); err != nil {
 			return nil, err
 		}
-		m.Title = english
+		m.Title, m.OriginalTitle = english, original
 		if m.Title == "" {
 			m.Title = original
 		}

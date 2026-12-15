@@ -51,7 +51,8 @@ type mangakaPageBody struct {
 	AniListURL *string `json:"anilistUrl"`
 	Manga      []struct {
 		bookItemBody
-		Role string `json:"role"`
+		OriginalTitle string `json:"originalTitle"`
+		Role          string `json:"role"`
 	} `json:"manga"`
 }
 
@@ -348,6 +349,10 @@ func TestMangakaPage(t *testing.T) {
 		p.Manga[1].Title != "Vagabond Tide" || p.Manga[1].Entry == nil || p.Manga[1].Type != "manga" ||
 		p.Manga[1].PosterPath != "/alcover-bx910001-AbCdEf.jpg" || p.Manga[0].ID != mangaPid(anilistfake.LastLetterID) {
 		t.Fatalf("manga: %+v", p.Manga)
+	}
+	// The original title, as on the manga's page: one in the catalog and one only in AniList's list.
+	if p.Manga[0].OriginalTitle != "最後の手紙" || p.Manga[1].OriginalTitle != "流れの潮" {
+		t.Fatalf("original titles: %q, %q", p.Manga[0].OriginalTitle, p.Manga[1].OriginalTitle)
 	}
 	if p.InLibrary.Total != 1 || p.InLibrary.Completed != 1 || p.InLibrary.Manga.Total != 1 || p.InLibrary.Manga.Completed != 1 ||
 		p.InLibrary.MoviesAndSeries.Total != 0 || p.InLibrary.Books.Total != 0 {

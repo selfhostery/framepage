@@ -123,7 +123,7 @@ func toPersonMangaJSON(items []catalog.MangaItem) []personMangaJSON {
 	out := make([]personMangaJSON, 0, len(items))
 	for _, m := range items {
 		out = append(out, personMangaJSON{searchItemJSON: searchItemJSON{movieSummaryJSON: movieSummaryJSON{
-			ID: m.PublicID, Title: m.Title, OriginalTitle: m.Title, Year: m.Year, PosterPath: m.CoverPath, Entry: optEntryJSON(m.Entry),
+			ID: m.PublicID, Title: m.Title, OriginalTitle: m.OriginalTitle, Year: m.Year, PosterPath: m.CoverPath, Entry: optEntryJSON(m.Entry),
 		}, Type: store.TitleTypeManga}, Role: m.Role})
 	}
 	return out

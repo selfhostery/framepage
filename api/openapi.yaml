@@ -4392,7 +4392,7 @@ components:
         id: { $ref: "#/components/schemas/TitleId" }
         type: { type: string, enum: [manga] }
         title: { type: string }
-        originalTitle: { type: string }
+        originalTitle: { type: string, description: "The original title (in its own script), else the romaji, as in getManga." }
         year: { type: [integer, "null"] }
         posterPath: { type: string }
         entry:

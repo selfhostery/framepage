@@ -315,8 +315,9 @@ func (s *Service) importStaff(ctx context.Context, alID int) error {
 		}
 		at[e.Media.ID] = len(d.Manga)
 		d.Manga = append(d.Manga, store.PersonManga{AniListID: e.Media.ID,
-			Title: cmpOr(strings.TrimSpace(e.Media.Title.English), strings.TrimSpace(e.Media.Title.Romaji), strings.TrimSpace(e.Media.Title.Native)),
-			Year:  validYear(e.Media.StartDate.Year), CoverPath: images.AniListCoverPath(e.Media.Cover.ExtraLarge), Role: role})
+			Title:         cmpOr(strings.TrimSpace(e.Media.Title.English), strings.TrimSpace(e.Media.Title.Romaji), strings.TrimSpace(e.Media.Title.Native)),
+			OriginalTitle: cmpOr(strings.TrimSpace(e.Media.Title.Native), strings.TrimSpace(e.Media.Title.Romaji), strings.TrimSpace(e.Media.Title.English)),
+			Year:          validYear(e.Media.StartDate.Year), CoverPath: images.AniListCoverPath(e.Media.Cover.ExtraLarge), Role: role})
 	}
 	_, err = s.Store.SaveStaff(ctx, d, s.Now())
 	return err
@@ -326,12 +327,13 @@ func (s *Service) importStaff(ctx context.Context, alID int) error {
 // the catalog's manga they made. It may not be in the catalog: its public id
 // encodes the AniList id, so opening it imports it.
 type MangaItem struct {
-	PublicID  string
-	Title     string
-	Year      *int
-	CoverPath string
-	Role      string              // "Story & Art", "Story", "Art", or AniList's role of another job
-	Entry     *store.LibraryEntry // the user's library entry, nil if not in their library
+	PublicID      string
+	Title         string
+	OriginalTitle string // the original (native) title, else the romaji; Title when not known
+	Year          *int
+	CoverPath     string
+	Role          string              // "Story & Art", "Story", "Art", or AniList's role of another job
+	Entry         *store.LibraryEntry // the user's library entry, nil if not in their library
 }
 
 // personManga lists a person's manga: the snapshot of AniList's list and the
@@ -363,7 +365,7 @@ func (s *Service) personManga(ctx context.Context, accountID int64, p store.Pers
 		if !ok {
 			continue
 		}
-		out = append(out, MangaItem{PublicID: pid, Title: m.Title, Year: m.Year, CoverPath: m.CoverPath, Role: m.Role,
+		out = append(out, MangaItem{PublicID: pid, Title: m.Title, OriginalTitle: cmpOr(m.OriginalTitle, m.Title), Year: m.Year, CoverPath: m.CoverPath, Role: m.Role,
 			Entry: known[m.AniListID].Entry})
 	}
 	slices.SortStableFunc(out, func(a, b MangaItem) int { return nilLast(a.Year, b.Year) })
