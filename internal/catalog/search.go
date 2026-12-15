@@ -516,7 +516,8 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 			// A linked author keeps TMDB's name: Open Library's may be the better match.
 			hits[i].Match = min(hits[i].Match, MatchOf(query, a.name))
 			hits[i].books = a.works
-			if len(hits[i].KnownWorks) == 0 {
+			// One known from both sources gets one of each below (screenAndBook).
+			if len(hits[i].KnownWorks) == 0 && !hits[i].both {
 				hits[i].KnownWorks = a.works
 			}
 			continue
@@ -580,7 +581,7 @@ func screenAndBook(fromTMDB, fromOL []string, catalog []store.Title, lang string
 			screen = t.Text(lang).Title
 		}
 	}
-	if screen != "" && book != "" {
+	if screen != "" && book != "" && screen != book {
 		return []string{screen, book}
 	}
 	var out []string

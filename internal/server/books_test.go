@@ -417,6 +417,11 @@ func TestAuthorIsTiedToTMDBInTheBackground(t *testing.T) {
 	if bk := openBook(t, account, openlibraryfake.ShunaID); len(bk.Authors) != 1 || bk.Authors[0].ID != personPid(608) {
 		t.Fatalf("the book's author: %+v", bk.Authors)
 	}
+	// The books search names him by one movie and one book too, without repeats.
+	bb := searchBooksAndAuthors(t, account, "miyazaki")
+	if len(bb.Authors) != 1 || bb.Authors[0].ID != personPid(608) || !slices.Equal(bb.Authors[0].KnownWorks, []string{"Spirited Away", "Shuna's Journey"}) {
+		t.Fatalf("books search authors: %+v", bb.Authors)
+	}
 }
 
 func TestAuthorPageWithoutTMDBKey(t *testing.T) {
