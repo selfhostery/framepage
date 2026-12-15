@@ -411,9 +411,7 @@ class BooksTest : AppTestBase() {
         // The catalog's books are in All, with their badge.
         waitForText("Dune Messiah")
         waitForText("Book", substring = false)
-        // Open Library would be asked after 700 ms: wait past it.
-        Thread.sleep(1_200)
-        compose.waitForIdle()
+        // TMDB's rows show only when the search has finished: one that asked Open Library could not have shown them.
         assertTrue(searches("/api/search/openlibrary").isEmpty())
         assertFalse(exists("From Open Library"))
         assertFalse(exists("Dune Prophecy"))
@@ -426,8 +424,9 @@ class BooksTest : AppTestBase() {
         choose("Books")
         compose.onNodeWithContentDescription("Search movies, series and books").performTextInput("Dune")
         waitForText("Dune Messiah")
-        waitFor("Open Library asked", 5_000) { searches("/api/search/openlibrary").isNotEmpty() }
-        compose.waitForIdle()
+        // The screen says the search was partial once Open Library's failure came.
+        waitForText("Not everything could be searched right now.", substring = true)
+        assertTrue(searches("/api/search/openlibrary").isNotEmpty())
         assertFalse(exists("Dune Prophecy"))
     }
 
