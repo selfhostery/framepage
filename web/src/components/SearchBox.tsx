@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { hasLibraryType, useAdminView, type Account } from '../api/auth'
+import { hasLibraryType, onlyType, useAdminView, type Account } from '../api/auth'
 import { useOpenLibrarySearch } from '../api/books'
 import { useAddToLibrary, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
 import { bookErrorMessage, movieErrorMessage } from '../lib/errors'
@@ -48,6 +48,11 @@ export function SearchBox({ account }: { account: Account }) {
   // Open Library asks clients to keep to a request a second: a longer pause before the Books tab asks it.
   const olQ = useDebounced(q.trim(), 700)
   const books = type === 'book'
+  // The hint names what can be found. The search is of the whole catalog, so movies and series are always named;
+  // books too while the library holds them, and books alone on the Books tab, in My books and with books the only type.
+  const withBooks = hasLibraryType(account, 'book')
+  const onBooks = withBooks && (books || onlyType(account) === 'book' || location.pathname === '/books' || location.pathname.startsWith('/books/'))
+  const placeholderKey = onBooks ? 'search.placeholderBooks' : withBooks ? 'search.placeholderWithBooks' : 'search.placeholder'
   const local = useCatalogSearch(localQ, locale, type)
   const tmdb = useTMDBSearch(tmdbQ, locale, books ? 'all' : type, !books)
   const ol = useOpenLibrarySearch(olQ, locale, books)
@@ -155,8 +160,8 @@ export function SearchBox({ account }: { account: Account }) {
         aria-expanded={open && q.trim().length > 0}
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
-        aria-label={t('search.label')}
-        placeholder={t(phone ? 'search.placeholderShort' : 'search.placeholder')}
+        aria-label={t(withBooks ? 'search.labelWithBooks' : 'search.label')}
+        placeholder={t(phone ? 'search.placeholderShort' : placeholderKey)}
         autoComplete="off"
         value={q}
         onChange={(e) => {

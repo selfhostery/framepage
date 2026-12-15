@@ -31,16 +31,26 @@ export function CatalogPage({ tab }: { tab: Tab }) {
         <h2 id="catalog-how" className="text-base font-bold">
           {t('catalog.howTitle')}
         </h2>
-        <p>{t('catalog.how1')}</p>
-        <p>{t('catalog.how2')}</p>
-        <p>{t('catalog.howPeople')}</p>
-        {tab === 'books' && <p>{t('catalog.howBooks')}</p>}
-        <p className="text-muted">
-          {t('catalog.how3')}{' '}
-          <Link to="/server" className="font-semibold text-accent-text hover:underline">
-            {t('catalog.keyLink')}
-          </Link>
-        </p>
+        {tab === 'books' ? (
+          // Books need no key: their own text, from Open Library.
+          <>
+            <p>{t('catalog.how1Books')}</p>
+            <p>{t('catalog.how2Books')}</p>
+            <p>{t('catalog.howAuthors')}</p>
+          </>
+        ) : (
+          <>
+            <p>{t('catalog.how1')}</p>
+            <p>{t('catalog.how2')}</p>
+            <p>{t('catalog.howPeople')}</p>
+            <p className="text-muted">
+              {t('catalog.how3')}{' '}
+              <Link to="/server" className="font-semibold text-accent-text hover:underline">
+                {t('catalog.keyLink')}
+              </Link>
+            </p>
+          </>
+        )}
       </section>
 
       <RefreshPanel />

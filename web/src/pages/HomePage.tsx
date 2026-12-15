@@ -249,8 +249,10 @@ const linkButton =
 /** A new user's Home: what Framepage is for and the first steps; connecting Plex only while no Plex account is linked. */
 function Welcome() {
   const { t } = useTranslation()
-  // With one library type the texts name only it.
-  const only = onlyType(useAccount())
+  // With one library type the texts name only it; with books and another type, they name books too.
+  const account = useAccount()
+  const only = onlyType(account)
+  const withBooks = !only && hasLibraryType(account, 'book')
   const media = useMedia()
   // Shown once the answer says there is none (not while it loads, so it doesn't flash away); also when it can't be asked.
   const plexLinked = media.data ? media.data.accounts.length > 0 : !media.isError
@@ -260,10 +262,10 @@ function Welcome() {
         <h2 id="home-welcome" className="text-fluid-xl font-extrabold tracking-tight text-balance">
           {t('home.welcomeTitle')}
         </h2>
-        <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : only === 'book' ? 'home.welcomeTextBooks' : 'home.welcomeText')}</p>
+        <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : only === 'book' ? 'home.welcomeTextBooks' : withBooks ? 'home.welcomeTextWithBooks' : 'home.welcomeText')}</p>
       </div>
       <ol className="flex flex-col gap-3">
-        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : only === 'book' ? 'home.stepFindTitleBooks' : 'home.stepFindTitle')} text={t('home.stepFindText')}>
+        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : only === 'book' ? 'home.stepFindTitleBooks' : withBooks ? 'home.stepFindTitleWithBooks' : 'home.stepFindTitle')} text={t('home.stepFindText')}>
           <Button variant="primary" onClick={focusSearch}>
             <Search aria-hidden="true" strokeWidth={2} className="size-4.5" />
             {t('home.stepFindAction')}

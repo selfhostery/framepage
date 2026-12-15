@@ -57,7 +57,7 @@ async function remove(page: Page, id: string) {
 }
 
 const mine = (page: Page) => page.getByRole('region', { name: 'Mine' })
-const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies and series', exact: true })
+const search = (page: Page) => page.getByRole('combobox', { name: 'Search movies, series and books', exact: true })
 const typeTabs = (page: Page) => page.getByRole('group', { name: 'What to search' })
 const statusFilter = (page: Page) => page.getByRole('group', { name: 'Filter by status' })
 const categoryFilter = (page: Page) => page.getByRole('group', { name: /^(Filter by category|Фильтр по категории)$/ })
@@ -90,6 +90,11 @@ test('Books is turned on in Settings → Library, stays on after saving and relo
   await expect(page).toHaveURL(/\/books$/)
   await expect(page.getByRole('heading', { level: 1, name: 'My books' })).toBeVisible()
   await expect(sidebar(page).getByRole('link', { name: 'Books', exact: true })).toHaveAttribute('aria-current', 'page')
+  // The search names books: in My books books alone, elsewhere every type.
+  const field = page.getByRole('combobox', { name: 'Search movies, series and books', exact: true })
+  await expect(field).toHaveAttribute('placeholder', 'Find a book or an author…')
+  await page.goto('/')
+  await expect(field).toHaveAttribute('placeholder', 'Find a movie, series or book…')
 
   // Turned off again, the menu item goes.
   await page.goto('/settings/library')
@@ -231,6 +236,11 @@ test('a book that does not exist, and a bad address', async ({ page }) => {
   await expect(page.getByText('The book can’t be loaded right now.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
   await page.unrouteAll({ behavior: 'wait' })
+  // Open Library asking to slow down has words of its own.
+  await page.route('**/api/books/*', (route) => route.fulfill({ status: 429, json: { error: { code: 'openlibrary_rate_limited', message: 'slow down' } } }))
+  await page.goto('/books/0vbhpjwbbk')
+  await expect(page.getByText('Open Library asks us to wait a little. Try again in a minute.')).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
 })
 
 test('My books: the counts, the category and status filters, and the sorting; authors under the title', async ({ page }) => {
@@ -353,6 +363,12 @@ test.describe('the administrator’s catalog', () => {
     await page.goto('/catalog/books')
 
     await expect(page.getByRole('heading', { level: 1, name: 'Catalog · Books' })).toBeVisible()
+    // The books' own explanation (no TMDB key needed), and the refresh panel is the whole catalog's.
+    const how = page.getByRole('region', { name: 'How the catalog fills up' })
+    await expect(how).toContainText('one catalog of books')
+    await expect(how).toContainText('Authors come with the books.')
+    await expect(how).not.toContainText('TMDB key')
+    await expect(page.getByRole('region', { name: 'Catalog refresh' })).toBeVisible()
     await expect(sidebar(page).getByRole('link', { name: /^Books \d+$/ })).toHaveAttribute('aria-current', 'page')
     await page.getByRole('searchbox', { name: 'Search the catalog' }).fill('good omens')
     const rows = page.getByRole('list', { name: 'Catalog' }).getByRole('listitem')
@@ -403,6 +419,8 @@ test.describe('the administrator’s catalog', () => {
     await expect(row).toHaveCount(1)
     await expect(row).toContainText(/\d+ books? in the catalog/)
     await expect(row).toContainText('0 movies in the catalog')
+    // Known from a book only, not from a movie's credits.
+    await expect(row).toContainText('only from books')
   })
 
   test('a regular user has no catalog', async ({ page }) => {

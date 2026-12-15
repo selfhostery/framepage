@@ -75,7 +75,7 @@ export function PeopleTab() {
                   <span
                     className={`w-fit rounded-full px-2.5 py-px font-bold ${p.pageLoaded ? 'bg-status-done/12 text-status-done' : 'ring-1 ring-line ring-inset'}`}
                   >
-                    {p.pageLoaded ? t('catalog.pageLoaded') : t('catalog.fromCredits')}
+                    {p.pageLoaded ? t('catalog.pageLoaded') : p.movies === 0 && p.books > 0 ? t('catalog.fromBooks') : t('catalog.fromCredits')}
                   </span>
                   <span>{t('catalog.added', { date: date.format(new Date(p.addedAt)) })}</span>
                 </div>

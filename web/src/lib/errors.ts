@@ -52,7 +52,8 @@ export function movieErrorMessage(t: TFunction, err: unknown): string {
 
 /** Like movieErrorMessage, for a book (the first open waits for Open Library, which needs no key). */
 export function bookErrorMessage(t: TFunction, err: unknown): string {
-  if (err instanceof ApiError && (err.code === 'openlibrary_unavailable' || err.code === 'openlibrary_rate_limited')) return t('error.openlibrary_unavailable_books')
+  if (err instanceof ApiError && err.code === 'openlibrary_rate_limited') return t('error.openlibrary_rate_limited_books')
+  if (err instanceof ApiError && err.code === 'openlibrary_unavailable') return t('error.openlibrary_unavailable_books')
   if (err instanceof ApiError && err.code === 'book_not_found') return t('error.book_not_found')
   return errorMessage(t, err)
 }
