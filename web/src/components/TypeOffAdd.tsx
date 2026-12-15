@@ -12,6 +12,11 @@ import { StatusChip } from './StatusChip'
 import { Button } from './ui/Button'
 import { FormError } from './ui/FormError'
 
+/** The ending of the texts of a type: libraryTypes.keptMovies, libraryTypes.keptSeries, libraryTypes.keptBooks. */
+const SUFFIX = { movie: 'Movies', series: 'Series', book: 'Books' } as const
+
+const NOT_IN_LIBRARY = { movie: 'movie.notInLibrary', series: 'series.notInLibraryShort', book: 'book.notInLibrary' } as const
+
 /** A title of a type the user's library doesn't hold (Settings → Library). */
 export interface TypeOffTitle {
   id: string
@@ -33,7 +38,7 @@ export function TypeOffAddButton({ title, className }: { title: TypeOffTitle; cl
   const { t } = useTranslation()
   const adding = useAddTurningTypeOn(title)
   const [asking, setAsking] = useState(false)
-  const movies = title.type === 'movie'
+  const s = SUFFIX[title.type]
   if (adding.pending) {
     return (
       <span role="status" className="text-sm font-semibold text-muted">
@@ -48,8 +53,8 @@ export function TypeOffAddButton({ title, className }: { title: TypeOffTitle; cl
       </Button>
       {asking && (
         <ConfirmDialog
-          title={t(movies ? 'libraryTypes.addQuestionMovies' : 'libraryTypes.addQuestionSeries')}
-          text={t(movies ? 'libraryTypes.addExplainMovies' : 'libraryTypes.addExplainSeries', { title: title.title })}
+          title={t(`libraryTypes.addQuestion${s}`)}
+          text={t(`libraryTypes.addExplain${s}`, { title: title.title })}
           confirmLabel={t('libraryTypes.addConfirm')}
           onConfirm={() => {
             setAsking(false)
@@ -81,7 +86,7 @@ export function TurnTypeOnButton({ type, className }: { type: LibraryType; class
         }}
         className={className}
       >
-        {t(type === 'movie' ? 'libraryTypes.turnOnMovies' : 'libraryTypes.turnOnSeries')}
+        {t(`libraryTypes.turnOn${SUFFIX[type]}`)}
       </Button>
       <FormError>{turnOn.error ? errorMessage(t, turnOn.error) : null}</FormError>
     </>
@@ -89,13 +94,13 @@ export function TurnTypeOnButton({ type, className }: { type: LibraryType; class
 }
 
 /** The status and the rating of a kept entry, to read only. */
-function KeptEntry({ entry }: { entry: KeptEntryData }) {
+function KeptEntry({ entry, type }: { entry: KeptEntryData; type: LibraryType }) {
   const { t } = useTranslation()
   const locale = useLocale()
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm">
       <span className="font-semibold">{t('libraryTypes.inLibrary')}</span>
-      <StatusChip status={entry.status} />
+      <StatusChip status={entry.status} type={type === 'book' ? 'book' : undefined} />
       {entry.rating !== null && (
         <span className="font-semibold">
           <span className="text-star" aria-hidden="true">★</span>
@@ -117,7 +122,7 @@ function KeptEntry({ entry }: { entry: KeptEntryData }) {
 export function TypeOffMine({ title, entry, heading = true, children }: { title: TypeOffTitle; entry: KeptEntryData | null; heading?: boolean; children?: ReactNode }) {
   const { t } = useTranslation()
   const Tag = heading ? 'section' : 'div'
-  const movies = title.type === 'movie'
+  const s = SUFFIX[title.type]
   return (
     <Tag className="flex flex-col items-start gap-3 rounded-2xl border border-line bg-surface p-5" aria-labelledby={heading ? 'type-off-mine' : undefined}>
       {heading && (
@@ -127,14 +132,14 @@ export function TypeOffMine({ title, entry, heading = true, children }: { title:
       )}
       {entry ? (
         <>
-          <KeptEntry entry={entry} />
+          <KeptEntry entry={entry} type={title.type} />
           {children && <div className="w-full">{children}</div>}
-          <p className="text-sm text-muted">{t(movies ? 'libraryTypes.keptMovies' : 'libraryTypes.keptSeries')}</p>
+          <p className="text-sm text-muted">{t(`libraryTypes.kept${s}`)}</p>
           <TurnTypeOnButton type={title.type} />
         </>
       ) : (
         <>
-          <p className="text-sm text-muted">{t(movies ? 'movie.notInLibrary' : 'series.notInLibraryShort')}</p>
+          <p className="text-sm text-muted">{t(NOT_IN_LIBRARY[title.type])}</p>
           <TypeOffAddButton title={title} />
         </>
       )}
@@ -145,19 +150,19 @@ export function TypeOffMine({ title, entry, heading = true, children }: { title:
 /** The phone bar's part of a title whose type is turned off: its kept status and "Turn … on", or "Add to library". */
 export function TypeOffBar({ title, entry }: { title: TypeOffTitle; entry: KeptEntryData | null }) {
   const { t } = useTranslation()
-  const movies = title.type === 'movie'
+  const s = SUFFIX[title.type]
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
       {entry ? (
         <>
           <span className="sr-only">{t('libraryTypes.inLibrary')} </span>
-          <StatusChip status={entry.status} />
-          <span className="sr-only">{t(movies ? 'libraryTypes.keptMovies' : 'libraryTypes.keptSeries')}</span>
+          <StatusChip status={entry.status} type={title.type === 'book' ? 'book' : undefined} />
+          <span className="sr-only">{t(`libraryTypes.kept${s}`)}</span>
           <TurnTypeOnButton type={title.type} className="min-h-11" />
         </>
       ) : (
         <>
-          <span className="sr-only">{t(movies ? 'movie.notInLibrary' : 'series.notInLibraryShort')}</span>
+          <span className="sr-only">{t(NOT_IN_LIBRARY[title.type])}</span>
           <TypeOffAddButton title={title} className="min-h-11" />
         </>
       )}

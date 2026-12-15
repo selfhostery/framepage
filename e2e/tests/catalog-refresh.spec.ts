@@ -26,21 +26,21 @@ test('the panel shows what is due and the last round', async ({ page }) => {
     lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 37, failed: 3, stoppedBy: null },
   })
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   await expect(panel).toContainText('Due now: 12 · next 24 hours: 140 · next 7 days: 820')
   await expect(panel).toContainText(/Last round: .+ — 37 refreshed, 3 failed/)
   await expect(panel).toContainText('3 titles failed their last refresh; their rows say why.')
   await expect(panel.getByRole('button', { name: 'Run now' })).toBeEnabled()
   // The panel is on every tab.
   await page.goto('/catalog/series')
-  await expect(page.getByRole('region', { name: 'TMDB refresh' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Catalog refresh' })).toBeVisible()
   await page.goto('/catalog/people')
-  await expect(page.getByRole('region', { name: 'TMDB refresh' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Catalog refresh' })).toBeVisible()
 })
 
 test('the panel says how the catalog is refreshed, folded away at first', async ({ page }) => {
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   const text = panel.getByText('Other series (between seasons, announced, in production): weekly.')
   await expect(text).toBeHidden()
   await panel.getByText('How the catalog is refreshed').click()
@@ -57,7 +57,7 @@ test('Run now starts a round and the panel follows it', async ({ page }) => {
   })
   await page.route('**/api/admin/refresh', (route) => route.fulfill({ json: { ...status, running } }))
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   await expect(panel).not.toContainText('Refreshing…')
   await panel.getByRole('button', { name: 'Run now' }).click()
   await expect(page.getByText('The refresh has started')).toBeVisible()
@@ -77,7 +77,7 @@ test('without a TMDB key movies and series are paused, books go on', async ({ pa
     lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 3, failed: 0, stoppedBy: null },
   })
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   await expect(panel).toContainText('Movies and series are paused: there is no TMDB key. Books are refreshed all the same.')
   await expect(panel).toContainText('3 refreshed')
   await expect(panel.getByRole('button', { name: 'Run now' })).toBeEnabled()
@@ -90,7 +90,7 @@ test('a round stopped by TMDB says why', async ({ page }) => {
     lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 5, failed: 1, stoppedBy: 'tmdb_rate_limited' },
   })
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   await expect(panel).toContainText('Stopped: TMDB asked to slow down. The next round tries again.')
   await expect(panel.getByRole('link', { name: 'Server settings →' })).toHaveCount(0)
 })
@@ -100,7 +100,7 @@ test('a round that stopped books says Open Library is in trouble', async ({ page
     lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:07:00Z', refreshed: 5, failed: 0, stoppedBy: 'openlibrary_unavailable' },
   })
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   await expect(panel).toContainText('Books stopped: Open Library isn’t answering. The next round tries again.')
 })
 
@@ -109,7 +109,7 @@ test('a rejected key links to server settings', async ({ page }) => {
     lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: '2026-12-07T14:05:01Z', refreshed: 0, failed: 1, stoppedBy: 'tmdb_key_rejected' },
   })
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   await expect(panel).toContainText('Stopped: TMDB doesn’t accept the key.')
   await expect(panel.getByRole('link', { name: 'Server settings →' })).toBeVisible()
 })
@@ -120,7 +120,7 @@ test('a running round is shown as since its start', async ({ page }) => {
     lastRound: { startedAt: '2026-12-07T14:05:00Z', finishedAt: null, refreshed: 4, failed: 0, stoppedBy: null },
   })
   await page.goto('/catalog')
-  const panel = page.getByRole('region', { name: 'TMDB refresh' })
+  const panel = page.getByRole('region', { name: 'Catalog refresh' })
   await expect(panel).toContainText(/Last round: since .+ — 4 refreshed, 0 failed/)
   await expect(panel).toContainText('Refreshing…')
 })

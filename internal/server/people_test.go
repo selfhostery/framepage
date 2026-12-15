@@ -32,8 +32,16 @@ type personPageBody struct {
 	TMDBID       *int    `json:"tmdbId"`
 	IMDbID       *string `json:"imdbId"`
 	InLibrary    struct {
-		Total     int `json:"total"`
-		Completed int `json:"completed"`
+		Total           int `json:"total"`
+		Completed       int `json:"completed"`
+		MoviesAndSeries struct {
+			Total     int `json:"total"`
+			Completed int `json:"completed"`
+		} `json:"moviesAndSeries"`
+		Books struct {
+			Total     int `json:"total"`
+			Completed int `json:"completed"`
+		} `json:"books"`
 	} `json:"inLibrary"`
 	Filmography []struct {
 		Job        string         `json:"job"`
@@ -93,7 +101,8 @@ func TestPersonPageShowsTheUsersLibrary(t *testing.T) {
 	addToLibrary(t, account, 157336, "completed", http.StatusCreated)
 	addToLibrary(t, account, 27205, "planning", http.StatusCreated)
 	p := personPage(t, account, 525, "en")
-	if p.InLibrary.Total != 2 || p.InLibrary.Completed != 1 {
+	if p.InLibrary.Total != 2 || p.InLibrary.Completed != 1 || p.InLibrary.MoviesAndSeries.Total != 2 ||
+		p.InLibrary.MoviesAndSeries.Completed != 1 || p.InLibrary.Books.Total != 0 {
 		t.Fatalf("my library: %+v", p.InLibrary)
 	}
 	byTitle := map[string]filmItemBody{}

@@ -53,6 +53,16 @@ export function departmentName(t: TFunction, department: string): string {
   return known(DEPARTMENTS, department) ? t(DEPARTMENTS[department]) : department
 }
 
+/**
+ * The department a person is known for, as a person's page and the catalog's
+ * list show it. An author known only from books has "Writing" too (the
+ * department of a book's credit): it reads "Author", not "Screenplay". A
+ * screenwriter of movies, an author too or not, keeps "Writing".
+ */
+export function knownForName(t: TFunction, knownFor: string, onlyBooks: boolean): string {
+  return onlyBooks && knownFor === 'Writing' ? t('department.author') : departmentName(t, knownFor)
+}
+
 const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
 const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1)
 

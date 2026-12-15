@@ -5,7 +5,7 @@ import { Pencil, X } from 'lucide-react'
 import { useAdminView, useMe } from '../api/auth'
 import { useSetCategories } from '../api/categories'
 import { errorMessage } from '../lib/errors'
-import { CATEGORY_FILTERS, CATEGORY_HINT, CATEGORY_TEXT, CATEGORIES, labelledCategories, type Category, type CategoryFilter } from '../lib/categories'
+import { CATEGORY_HINT, CATEGORY_TEXT, categoriesOf, labelledCategories, type Category, type CategoryFilter, type CategoryKind } from '../lib/categories'
 import { useToast } from '../lib/toast'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/Button'
@@ -13,7 +13,7 @@ import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 
 /**
- * The category filter (All · Live action · Animation · Anime · Documentary): a
+ * The category filter (All · Live action · Animation · Anime · Documentary; for books All · Fiction · Non-fiction · Light novel): a
  * segmented control, one choice at a time; it scrolls sideways on a phone, and
  * the chosen one is scrolled to the middle of it (the bar only, never the page,
  * and without animation, so reduced motion is kept). counts, when given, are shown beside each category.
@@ -22,10 +22,12 @@ export function CategoryFilterControl({
   value,
   onChange,
   counts,
+  kind = 'title',
 }: {
   value: CategoryFilter
   onChange: (k: CategoryFilter) => void
   counts?: Partial<Record<CategoryFilter, number>>
+  kind?: CategoryKind
 }) {
   const { t, i18n } = useTranslation()
   const bar = useRef<HTMLDivElement>(null)
@@ -51,7 +53,7 @@ export function CategoryFilterControl({
   return (
     <div ref={bar} className="relative max-w-full overflow-x-auto [scrollbar-width:none]">
       <div role="group" aria-label={t('category.filter')} className="inline-flex gap-0.5 rounded-xl bg-raised p-1">
-        {CATEGORY_FILTERS.map((k) => (
+        {(['all', ...categoriesOf(kind)] as CategoryFilter[]).map((k) => (
           <button
             key={k}
             type="button"
@@ -106,7 +108,7 @@ export function CategoryLabels({ categories, className, inline }: { categories: 
  * "Edit categories" button with its dialog (a bottom sheet on a phone) and a note
  * when the categories were set by hand.
  */
-export function HeroCategories({ id, categories, categoriesManual }: { id: string; categories: Category[]; categoriesManual: boolean }) {
+export function HeroCategories({ id, categories, categoriesManual, kind = 'title' }: { id: string; categories: Category[]; categoriesManual: boolean; kind?: CategoryKind }) {
   const { t } = useTranslation()
   const me = useMe()
   const admin = useAdminView(me.data)
@@ -116,14 +118,15 @@ export function HeroCategories({ id, categories, categoriesManual }: { id: strin
       <div className="flex flex-wrap items-center gap-1.5">
         <CategoryLabels categories={categories} className="bg-amber text-brand" />
         {/* Not keyed by the categories: a save must not draw the button anew, or the focus is lost when the dialog closes. Opening takes a fresh draft. */}
-        <CategoriesDialog id={id} categories={categories} categoriesManual={categoriesManual} />
+        <CategoriesDialog id={id} categories={categories} categoriesManual={categoriesManual} kind={kind} />
       </div>
       {categoriesManual && <p className="text-xs text-white/80">{t('category.byHand')}</p>}
     </div>
   )
 }
 
-function CategoriesDialog({ id, categories, categoriesManual }: { id: string; categories: Category[]; categoriesManual: boolean }) {
+function CategoriesDialog({ id, categories, categoriesManual, kind }: { id: string; categories: Category[]; categoriesManual: boolean; kind: CategoryKind }) {
+  const all = categoriesOf(kind)
   const { t } = useTranslation()
   const toast = useToast()
   const [open, setOpen] = useState(false)
@@ -173,7 +176,7 @@ function CategoriesDialog({ id, categories, categoriesManual }: { id: string; ca
             <div>
               <Dialog.Title className="text-fluid-lg font-bold">{t('category.dialogTitle')}</Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted">
-                {t(categoriesManual ? 'category.dialogManual' : 'category.dialogAuto')}
+                {t(kind === 'book' ? (categoriesManual ? 'category.dialogManualBook' : 'category.dialogAutoBook') : categoriesManual ? 'category.dialogManual' : 'category.dialogAuto')}
               </Dialog.Description>
             </div>
             <Dialog.Close aria-label={t('movie.closeSheet')} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-text">
@@ -182,12 +185,12 @@ function CategoriesDialog({ id, categories, categoriesManual }: { id: string; ca
           </div>
           <fieldset className="flex flex-col">
             <legend className="sr-only">{t('category.dialogTitle')}</legend>
-            {CATEGORIES.map((k) => (
+            {all.map((k) => (
               <label key={k} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-raised">
                 <input
                   type="checkbox"
                   checked={draft.includes(k)}
-                  onChange={(e) => setDraft((d) => (e.target.checked ? CATEGORIES.filter((x) => x === k || d.includes(x)) : d.filter((x) => x !== k)))}
+                  onChange={(e) => setDraft((d) => (e.target.checked ? all.filter((x) => x === k || d.includes(x)) : d.filter((x) => x !== k)))}
                   className="mt-0.5 size-5 shrink-0 accent-amber"
                 />
                 <span className="flex flex-col font-semibold">

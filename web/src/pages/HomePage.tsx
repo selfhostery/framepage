@@ -5,8 +5,10 @@ import { Check, Search, Server } from 'lucide-react'
 import { useLibraryMovies, type LibraryMovie } from '../api/catalog'
 import { onlyType, hasLibraryType, useAccount } from '../api/auth'
 import { useMedia } from '../api/media'
+import { useMyBooks, type BookLibraryItem } from '../api/books'
 import { useMySeries, type SeriesLibraryItem } from '../api/series'
 import { Poster } from '../components/Poster'
+import { StatusChip } from '../components/StatusChip'
 import { OnServerMark } from '../components/ServerBits'
 import { ShortPlexProgress } from '../components/WatchBits'
 import { Button } from '../components/ui/Button'
@@ -30,11 +32,10 @@ export function HomePage() {
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5'
 
 /**
- * Continue watching: the movies and the series with the status Watching, each
- * from its own library request (the last action first, `sort=activity`), shown as
- * soon as it arrives. Another type joins
- * as one more block here (and books or manga as a group of their own,
- * Continue reading). A new user gets the first steps instead; a user with a
+ * Continue watching: the movies and the series with the status Watching and the
+ * books with the status Reading, each from its own library request (the last action
+ * first, `sort=activity`), shown as soon as it arrives. Another type joins
+ * as one more block here. A new user gets the first steps instead; a user with a
  * library but nothing in progress, a short note.
  */
 /** A type the user turned off: an empty library that is never asked for. */
@@ -47,15 +48,18 @@ function Home() {
   const showMovies = hasLibraryType(account, 'movie')
   const showSeries = hasLibraryType(account, 'series')
   const movieList = useLibraryMovies(locale, 'watching', 'activity', 'all', 'any', showMovies)
+  const showBooks = hasLibraryType(account, 'book')
   const seriesList = useMySeries(locale, 'watching', 'activity', 'all', 'any', showSeries)
+  const bookList = useMyBooks(locale, 'watching', 'activity', 'all', showBooks)
   // Only the types the user's library holds (Settings → Library).
   const movies = showMovies ? movieList : OFF
   const series = showSeries ? seriesList : OFF
+  const books = showBooks ? bookList : OFF
 
   // Only answers that are current: a failed refresh keeps the old data, and its block must show the error.
-  const loaded = movies.isSuccess && series.isSuccess && movies.data && series.data
-  const noList = loaded && movies.data.total === 0 && series.data.total === 0
-  const nothingStarted = loaded && movies.data.items.length === 0 && series.data.items.length === 0
+  const loaded = movies.isSuccess && series.isSuccess && books.isSuccess && movies.data && series.data && books.data
+  const noList = loaded && movies.data.total === 0 && series.data.total === 0 && books.data.total === 0
+  const nothingStarted = loaded && movies.data.items.length === 0 && series.data.items.length === 0 && books.data.items.length === 0
 
   return (
     <div className="flex flex-col gap-6">
@@ -65,7 +69,7 @@ function Home() {
       {noList ? (
         <Welcome />
       ) : nothingStarted ? (
-        <NothingStarted movies={showMovies} series={showSeries} />
+        <NothingStarted movies={showMovies} series={showSeries} books={showBooks} />
       ) : (
         <section aria-labelledby="home-watching" className="flex flex-col gap-6">
           <h2 id="home-watching" tabIndex={-1} className="text-fluid-xl font-extrabold tracking-tight focus:outline-none">
@@ -76,6 +80,9 @@ function Home() {
           </Block>
           <Block id="home-series" title={t('nav.series')} query={series}>
             {(items: SeriesLibraryItem[]) => items.map((s) => <SeriesCard key={s.id} item={s} />)}
+          </Block>
+          <Block id="home-books" title={t('nav.books')} query={books}>
+            {(items: BookLibraryItem[]) => items.map((b) => <BookCard key={b.id} item={b} />)}
           </Block>
         </section>
       )}
@@ -124,6 +131,22 @@ function MovieCard({ item: m }: { item: LibraryMovie }) {
         <span className="line-clamp-2 font-bold leading-snug">{m.title}</span>
         {m.year && <span className="text-sm text-muted">{m.year}</span>}
         <ShortPlexProgress progress={m.serverProgress} />
+      </Link>
+    </li>
+  )
+}
+
+/** A book being read: its cover, title and authors, with the status in words (Reading). */
+function BookCard({ item: b }: { item: BookLibraryItem }) {
+  return (
+    <li>
+      <Link to={`/books/${b.id}`} className="group flex flex-col gap-2">
+        <Poster path={b.posterPath} title={b.title} className="transition group-hover:ring-3 group-hover:ring-amber/60" />
+        <span className="line-clamp-2 font-bold leading-snug">{b.title}</span>
+        {b.authors.length > 0 && <span className="line-clamp-2 text-sm leading-snug text-muted">{b.authors.join(', ')}</span>}
+        <span>
+          <StatusChip status={b.entry.status} type="book" />
+        </span>
       </Link>
     </li>
   )
@@ -226,8 +249,10 @@ const linkButton =
 /** A new user's Home: what Framepage is for and the first steps; connecting Plex only while no Plex account is linked. */
 function Welcome() {
   const { t } = useTranslation()
-  // With one library type the texts name only it.
-  const only = onlyType(useAccount())
+  // With one library type the texts name only it; with books and another type, they name books too.
+  const account = useAccount()
+  const only = onlyType(account)
+  const withBooks = !only && hasLibraryType(account, 'book')
   const media = useMedia()
   // Shown once the answer says there is none (not while it loads, so it doesn't flash away); also when it can't be asked.
   const plexLinked = media.data ? media.data.accounts.length > 0 : !media.isError
@@ -237,10 +262,10 @@ function Welcome() {
         <h2 id="home-welcome" className="text-fluid-xl font-extrabold tracking-tight text-balance">
           {t('home.welcomeTitle')}
         </h2>
-        <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : 'home.welcomeText')}</p>
+        <p className="max-w-prose text-muted">{t(only === 'movie' ? 'home.welcomeTextMovies' : only === 'series' ? 'home.welcomeTextSeries' : only === 'book' ? 'home.welcomeTextBooks' : withBooks ? 'home.welcomeTextWithBooks' : 'home.welcomeText')}</p>
       </div>
       <ol className="flex flex-col gap-3">
-        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : 'home.stepFindTitle')} text={t('home.stepFindText')}>
+        <Step n={1} title={t(only === 'movie' ? 'home.stepFindTitleMovies' : only === 'series' ? 'home.stepFindTitleSeries' : only === 'book' ? 'home.stepFindTitleBooks' : withBooks ? 'home.stepFindTitleWithBooks' : 'home.stepFindTitle')} text={t(only === 'book' ? 'home.stepFindTextBooks' : withBooks ? 'home.stepFindTextWithBooks' : 'home.stepFindText')}>
           <Button variant="primary" onClick={focusSearch}>
             <Search aria-hidden="true" strokeWidth={2} className="size-4.5" />
             {t('home.stepFindAction')}
@@ -277,7 +302,7 @@ function Step({ n, title, text, children }: { n: number; title: string; text: st
 }
 
 /** Someone with a library but nothing they are watching right now; links to the library pages of the types their library holds. */
-function NothingStarted({ movies, series }: { movies: boolean; series: boolean }) {
+function NothingStarted({ movies, series, books }: { movies: boolean; series: boolean; books: boolean }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="home-watching" className="flex flex-col gap-4">
@@ -285,7 +310,7 @@ function NothingStarted({ movies, series }: { movies: boolean; series: boolean }
         {t('home.continueWatching')}
       </h2>
       <div className="flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5">
-        <p className="max-w-prose text-muted">{t(movies && series ? 'home.nothingStarted' : movies ? 'home.nothingStartedMovies' : 'home.nothingStartedSeries')}</p>
+        <p className="max-w-prose text-muted">{t(books && (movies || series) ? 'home.nothingStartedMixed' : books ? 'home.nothingStartedBooks' : movies && series ? 'home.nothingStarted' : movies ? 'home.nothingStartedMovies' : 'home.nothingStartedSeries')}</p>
         <div className="flex flex-wrap gap-2">
           {movies && (
             <Link to="/movies" className={linkButton}>
@@ -295,6 +320,11 @@ function NothingStarted({ movies, series }: { movies: boolean; series: boolean }
           {series && (
             <Link to="/series" className={linkButton}>
               {t('library.mySeries')}
+            </Link>
+          )}
+          {books && (
+            <Link to="/books" className={linkButton}>
+              {t('library.myBooks')}
             </Link>
           )}
         </div>

@@ -42,8 +42,13 @@ export interface PersonPage {
   /** For the links to TMDB and IMDb; not an id to use with the API. */
   tmdbId: number | null
   imdbId: string | null
-  /** How many of the person's movies and series are in the user's library, and how many of those are completed. */
-  inLibrary: { total: number; completed: number }
+  /** The author's page on openlibrary.org; null for a person who is no author there. */
+  openLibraryUrl: string | null
+  /** How many of the person's titles (movies, series and books together) are in the user's library, and how many of those are completed. */
+  /** In all, and by kind: movies and series (completed is watched) and books (completed is read). */
+  inLibrary: { total: number; completed: number; moviesAndSeries: { total: number; completed: number }; books: { total: number; completed: number } }
+  /** An author's books, newest first (books without a year last); [] for anyone else. */
+  books: SearchItem[]
   filmography: FilmographyGroup[]
 }
 

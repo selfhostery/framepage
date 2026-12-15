@@ -38,6 +38,13 @@ type personPageJSON struct {
 }
 
 type inLibraryCountsJSON struct {
+	Total           int          `json:"total"`
+	Completed       int          `json:"completed"`
+	MoviesAndSeries libCountJSON `json:"moviesAndSeries"`
+	Books           libCountJSON `json:"books"`
+}
+
+type libCountJSON struct {
 	Total     int `json:"total"`
 	Completed int `json:"completed"`
 }
@@ -74,7 +81,9 @@ func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
 		Birthday: strPtr(p.Person.Birthday), Deathday: strPtr(p.Person.Deathday),
 		PlaceOfBirth: strPtr(p.Person.PlaceOfBirth), Biography: strPtr(p.Biography),
 		TMDBID: idPtr(p.Person.TMDBID), IMDbID: strPtr(p.Person.IMDbID),
-		InLibrary:   inLibraryCountsJSON{Total: p.MyTotal, Completed: p.MyCompleted},
+		InLibrary: inLibraryCountsJSON{Total: p.MyTotal, Completed: p.MyCompleted,
+			MoviesAndSeries: libCountJSON{Total: p.MyTotal - p.MyBooks, Completed: p.MyCompleted - p.MyBooksDone},
+			Books:           libCountJSON{Total: p.MyBooks, Completed: p.MyBooksDone}},
 		Filmography: make([]filmGroupJSON, 0, len(p.Groups)),
 		Books:       toPersonBooksJSON(p.Books),
 	}

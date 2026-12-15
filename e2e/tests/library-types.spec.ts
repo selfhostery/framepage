@@ -53,10 +53,11 @@ test('a new account is asked what its library will hold first, with the keyboard
   await expect(sidebar(page)).toHaveCount(0)
   await expect(box(page, 'Movies')).toBeChecked()
   await expect(box(page, 'TV Series')).toBeChecked()
-  for (const later of ['Manga Soon', 'Books Soon']) {
-    await expect(box(page, later)).toBeDisabled()
-    await expect(box(page, later)).not.toBeChecked()
-  }
+  // Books can be turned on (off to begin with); Manga is not built yet.
+  await expect(box(page, 'Manga Soon')).toBeDisabled()
+  await expect(box(page, 'Manga Soon')).not.toBeChecked()
+  await expect(box(page, 'Books')).toBeEnabled()
+  await expect(box(page, 'Books')).not.toBeChecked()
   await expect(page.getByText('You can change this later in Settings → Library.')).toBeVisible()
 
   // The keyboard: Space turns Movies off; TV Series, the last one on, can't be turned off.
@@ -135,7 +136,7 @@ test('series turned off leave the menu and Home but not the search, and come bac
   // The menu and Home have no series now.
   await expect(sidebar(page).getByRole('link', { name: 'TV Series' })).toHaveCount(0)
   await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toBeVisible()
-  // Manga and Books are never in the menu (no library holds them yet).
+  // Manga is never in the menu (no library holds it yet), and Books is off.
   await expect(sidebar(page).getByRole('group', { name: 'Library' }).getByRole('button', { name: 'Manga Soon' })).toHaveCount(0)
   await sidebar(page).getByRole('link', { name: 'Home' }).click()
   await expect(watching.getByRole('list', { name: 'Movies' })).toContainText('Interstellar')
@@ -304,9 +305,8 @@ test('the last type stays on, in the settings and on the server', async ({ page 
   await expect(box(page, 'TV Series')).toBeChecked()
   await expect(box(page, 'TV Series')).toBeDisabled()
   await expect(box(page, 'TV Series')).toHaveAccessibleDescription('At least one type stays on.')
-  // Manga and Books can't be turned on yet.
+  // Manga can't be turned on yet.
   await expect(box(page, 'Manga Soon')).toBeDisabled()
-  await expect(box(page, 'Books Soon')).toBeDisabled()
 
   const none = await page.request.patch('/api/me', { data: { libraryTypes: [] } })
   expect(none.status()).toBe(422)

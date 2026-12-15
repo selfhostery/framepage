@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { Status } from '../api/catalog'
-import { STATUS_TEXT } from '../lib/status'
+import { statusText, type StatusKind } from '../lib/status'
 
 const COLORS: Record<Status, string> = {
   planning: 'text-status-plan bg-status-plan/12',
@@ -11,11 +11,11 @@ const COLORS: Record<Status, string> = {
 }
 
 /** A small colored label with the status in words. */
-export function StatusChip({ status }: { status: Status }) {
+export function StatusChip({ status, type }: { status: Status; type?: StatusKind }) {
   const { t } = useTranslation()
   return (
     <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold whitespace-nowrap ${COLORS[status]}`}>
-      {t(STATUS_TEXT[status])}
+      {t(statusText(status, type))}
     </span>
   )
 }

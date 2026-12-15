@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,19 @@ import { FormError } from './ui/FormError'
 // With `typeOn` false (movies turned off in Settings → Library) it shows a kept entry's status with "Turn movies on", or offers to add, turning movies on.
 export function MyMovieBar({ movie: m, onPlayTrailer, typeOn = true }: { movie: Movie; onPlayTrailer: () => void; typeOn?: boolean }) {
   const { t } = useTranslation()
+  return (
+    <ActionBar label={t('movie.myMovie')}>
+      {!typeOn ? <TypeOffBar title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} entry={m.entry} /> : m.entry ? <EntryControls key={m.id} entry={m.entry} movie={m} /> : <AddControls movie={m} />}
+      {m.trailer && <TrailerButton onClick={onPlayTrailer} />}
+    </ActionBar>
+  )
+}
+
+/**
+ * A title page's action bar on a phone: fixed above the bottom navigation bar,
+ * in the document's body (a portal). The movie's and the book's.
+ */
+export function ActionBar({ label, children }: { label: string; children: ReactNode }) {
   // While the bar is on screen, notifications (Toast) rise above it, by its real
   // height (it grows when it shows an error).
   const bar = useRef<HTMLDivElement>(null)
@@ -49,11 +62,10 @@ export function MyMovieBar({ movie: m, onPlayTrailer, typeOn = true }: { movie: 
     <div
       ref={bar}
       role="toolbar"
-      aria-label={t('movie.myMovie')}
+      aria-label={label}
       className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-2 backdrop-blur"
     >
-      {!typeOn ? <TypeOffBar title={{ id: m.id, type: 'movie', title: m.title, hasEntry: !!m.entry }} entry={m.entry} /> : m.entry ? <EntryControls key={m.id} entry={m.entry} movie={m} /> : <AddControls movie={m} />}
-      {m.trailer && <TrailerButton onClick={onPlayTrailer} />}
+      {children}
     </div>,
     document.body,
   )

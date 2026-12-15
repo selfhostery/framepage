@@ -27,6 +27,8 @@ type PersonPage struct {
 	Books        []BookItem // an author's books, newest first; empty for a person who wrote none
 	MyTotal      int        // the person's titles in the user's library
 	MyCompleted  int        // of them, completed
+	MyBooks      int        // of MyTotal, the person's books
+	MyBooksDone  int        // of them, completed (read)
 }
 
 // FilmographyTitle is a movie or a series of a filmography. It may not be in
@@ -129,6 +131,12 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 	}
 	for _, b := range books {
 		mine(b.Entry)
+		if b.Entry != nil {
+			page.MyBooks++
+			if b.Entry.Status == store.StatusCompleted {
+				page.MyBooksDone++
+			}
+		}
 	}
 	return page, nil
 }

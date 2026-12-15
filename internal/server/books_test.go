@@ -205,7 +205,8 @@ func TestSearchOpenLibrary(t *testing.T) {
 	expectError(t, account.do(t, http.MethodGet, "/api/search/openlibrary?q="+openlibraryfake.QueryBusy, nil), http.StatusTooManyRequests, "openlibrary_rate_limited")
 	expectError(t, account.do(t, http.MethodGet, "/api/search/openlibrary?q="+openlibraryfake.QueryUnavailable, nil), http.StatusBadGateway, "openlibrary_unavailable")
 	// The catalog's search finds the book by its author; TMDB's has no books.
-	if r := searchBooks(t, account, "/api/search?type=book&q=king"); len(r) != 1 || r[0].Type != "book" || r[0].Entry == nil {
+	if r := searchBooks(t, account, "/api/search?type=book&q=king"); len(r) != 1 || r[0].Type != "book" || r[0].Entry == nil ||
+		!slices.Equal(r[0].Authors, []string{"Stephen King"}) {
 		t.Fatalf("catalog search: %+v", r)
 	}
 	if r := searchBooks(t, account, "/api/search?q=shining"); len(r) != 1 || r[0].Type != "book" {
@@ -295,7 +296,8 @@ func TestAuthorPage(t *testing.T) {
 		p.Books[0].PosterPath != "" || p.Books[2].PosterPath != "/olcover-9256043.jpg" {
 		t.Fatalf("books: %+v", p.Books)
 	}
-	if p.InLibrary.Total != 1 || p.InLibrary.Completed != 1 {
+	if p.InLibrary.Total != 1 || p.InLibrary.Completed != 1 || p.InLibrary.Books.Total != 1 || p.InLibrary.Books.Completed != 1 ||
+		p.InLibrary.MoviesAndSeries.Total != 0 {
 		t.Fatalf("in library: %+v", p.InLibrary)
 	}
 	// A person of TMDB has no books.
