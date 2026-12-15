@@ -1003,7 +1003,7 @@ export const en = {
   'settings.section.library': 'Library',
   'settings.library': 'Library',
   'settings.librarySubtitle': 'What your library holds',
-  'settings.libraryHint': 'A type you turn off leaves the menu, Home and the suggestions from Plex; search still finds every title. Nothing is deleted: turn it on again and it is all there.',
+  'settings.libraryHint': 'A type you turn off leaves the menu, Home, the search and the suggestions from Plex. Nothing is deleted: turn it on again and it is all there.',
   'libraryTypes.offMovies': 'Movies aren’t in your library',
   'libraryTypes.offSeries': 'Series aren’t in your library',
   'libraryTypes.offTextMovies': 'Turn them on to keep the movies you watch here. Anything you added before is kept.',

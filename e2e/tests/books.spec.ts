@@ -132,7 +132,7 @@ test('All and Books ask Open Library once per phrase, after a pause; a book open
   await search(page).pressSequentially('shining', { delay: 40 })
   await expect(typeTabs(page).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'People'])
   await expect(page.getByRole('group', { name: 'Books' }).getByRole('option', { name: /The Shining/ }).or(page.getByRole('group', { name: 'Top result' }).getByRole('option', { name: /The Shining/ }))).toBeVisible()
-  expect(asked).toEqual(['shining'])
+  await expect.poll(() => asked).toEqual(['shining'])
 
   // Books: the same answer, so no second request.
   await typeTabs(page).getByRole('button', { name: 'Books' }).click()

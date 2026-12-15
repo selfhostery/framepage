@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -46,6 +47,8 @@ type Client struct {
 	// waiting counts the requests of people (not Background ones) waiting
 	// for their turn or being sent: background requests hold back meanwhile.
 	waiting atomic.Int64
+	// background makes a background request's check of the reserve and its taking of a token one step.
+	background sync.Mutex
 }
 
 // The pace Open Library asks of clients that don't identify themselves with
@@ -125,7 +128,10 @@ func (c *Client) turn(ctx context.Context) error {
 	tick := time.NewTicker(c.pace / 4)
 	defer tick.Stop()
 	for {
-		if c.waiting.Load() == 0 && c.limiter.Tokens() >= reserve+1 && c.limiter.Allow() {
+		c.background.Lock()
+		ok := c.waiting.Load() == 0 && c.limiter.Tokens() >= reserve+1 && c.limiter.Allow()
+		c.background.Unlock()
+		if ok {
 			return nil
 		}
 		select {

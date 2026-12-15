@@ -5,7 +5,9 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"framepage/internal/openlibrary"
 	"framepage/internal/openlibrary/openlibraryfake"
@@ -89,9 +91,16 @@ func TestBookPageIsImportedOnceThenLocal(t *testing.T) {
 	// The authors' records are held back until the book is open: the first
 	// open doesn't wait for them.
 	release := make(chan struct{})
+	var once sync.Once
+	free := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(free) // a failing check must not leave the handler blocked
 	env.olHook = func(w http.ResponseWriter, r *http.Request) bool {
 		if strings.HasPrefix(r.URL.Path, "/authors/") {
-			<-release
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+			}
 		}
 		return false
 	}
@@ -104,7 +113,7 @@ func TestBookPageIsImportedOnceThenLocal(t *testing.T) {
 	if len(b.Authors) != 1 || b.Authors[0].ID != authorPid(openlibraryfake.KingID) || b.Authors[0].Name != "Stephen King" || b.Authors[0].ProfilePath != nil {
 		t.Fatalf("authors at first: %+v", b.Authors)
 	}
-	close(release)
+	free()
 	env.movies.WaitBackground()
 	if openlibraryfake.AuthorRequests.Load() != authorsBefore+1 {
 		t.Fatal("the author's record must come in the background")
@@ -293,9 +302,10 @@ func TestBooksInTheLibrary(t *testing.T) {
 }
 
 func TestAuthorPage(t *testing.T) {
-	_, _, account := movieEnv(t)
+	env, _, account := movieEnv(t)
 	withBooks(t, account)
 	addBook(t, account, openlibraryfake.ShiningID, "completed", http.StatusCreated)
+	env.movies.WaitBackground() // the author's record, fetched after the book
 	before := openlibraryfake.Requests.Load()
 	p := authorPage(t, account, authorPid(openlibraryfake.KingID))
 	if openlibraryfake.Requests.Load() == before {

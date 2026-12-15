@@ -38,7 +38,8 @@ func hitJSON(h catalog.Hit) any {
 	item := searchItemJSON{movieSummaryJSON: movieSummaryJSON{ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle,
 		Year: h.Year, PosterPath: h.ImagePath, Entry: optEntryJSON(h.Entry)}, Type: h.Type}
 	if h.Type == store.TitleTypeBook {
-		item.Authors = nonNil(h.Authors)
+		// A book always has authors, [] when Open Library names none (searchItemJSON leaves an empty list out).
+		return bookHitJSON{searchItemJSON: item, Authors: nonNil(h.Authors)}
 	}
 	return item
 }

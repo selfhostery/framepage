@@ -64,7 +64,9 @@ export function SearchBox({ account }: { account: Account }) {
   const booksPending = wantsBooks && !!trimmed && (booksQ !== trimmed || (books.isFetching && !books.data))
   // The books are merged into this phrase's answer only.
   const booksFit = wantsBooks && booksQ === mainQ && books.data !== undefined
-  const view = main.data && mainQ === trimmed ? mergeSearchView(main.data, booksFit ? books.data : undefined, tab) : null
+  // When the main search fails, the books (if they came) are still shown.
+  const answer = main.data ?? (main.isError ? { top: null, sections: [], tmdb: null } : undefined)
+  const view = answer && mainQ === trimmed ? mergeSearchView(answer, booksFit ? books.data : undefined, tab) : null
   // The keyboard walks exactly the rows on screen; the highlighted one is kept by what it is, so rows added below
   // never move the highlight.
   const rows = view ? searchRows(view, tab) : []

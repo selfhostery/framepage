@@ -249,6 +249,8 @@ func (s *Service) Search(ctx context.Context, accountID int64, libraryTypes []st
 		default:
 			slog.Warn("search: TMDB not searched", "err", tmdbErr)
 			res.TMDB = SourceFailed
+			// Failed means the catalog's results only, even if a part of TMDB's answer was read.
+			tmdbTitles, tmdbPeople = nil, nil
 		}
 	}
 	for _, t := range types {
@@ -406,7 +408,9 @@ func (s *Service) mergeTMDBTitles(ctx context.Context, accountID int64, query, t
 			continue
 		}
 		if i, ok := at[pid]; ok {
-			hits[i].popularity = max(hits[i].popularity, float64(r.VoteCount))
+			if i >= 0 { // -1: already among the fresh ones (TMDB can list a title twice)
+				hits[i].popularity = max(hits[i].popularity, float64(r.VoteCount))
+			}
 			continue
 		}
 		at[pid] = -1
@@ -506,6 +510,8 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 		if p, ok := byOL[a.id]; ok {
 			i := add(p)
 			hits[i].popularity = max(hits[i].popularity, a.popularity)
+			// A linked author keeps TMDB's name: Open Library's may be the better match.
+			hits[i].Match = min(hits[i].Match, MatchOf(query, a.name))
 			if len(hits[i].KnownWorks) == 0 {
 				hits[i].KnownWorks = a.works
 			}
@@ -625,7 +631,9 @@ func (s *Service) SearchBooks(ctx context.Context, accountID int64, query, lang 
 			continue
 		}
 		if i, ok := at[pid]; ok {
-			books[i].popularity = max(books[i].popularity, float64(d.EditionCount))
+			if i >= 0 { // -1: already among the fresh ones (a work can come twice)
+				books[i].popularity = max(books[i].popularity, float64(d.EditionCount))
+			}
 			continue
 		}
 		at[pid] = -1

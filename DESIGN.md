@@ -173,7 +173,7 @@ Live action, animation, anime and documentary ([docs/title-categories.md](docs/t
 
 - **When:** once, before anything else, for an account that hasn't answered it: after sign-up, and at the first sign-in of an account made otherwise (the first administrator). It replaces every screen of the app at whatever address; Continue opens that address. Accounts that existed before were not asked.
 - **Look:** the card of the sign-in screens (`AuthLayout`) with the heading *What will your library hold?*, the types as cards with a checkbox each (two columns from 420 px, one under it): **Movies** and **TV Series** (both ticked at first; a ticked card has an amber hairline and a faint amber ground), then **Manga** and **Books** with a *Soon* pill, disabled. Under them *At least one type stays on.* (the last ticked box is disabled and described by it), *You can change this later in Settings → Library*, and the primary **Continue**.
-- **Settings → Library:** the same cards in a section, with *What your library holds* under its heading and a hint (*a type you turn off leaves the menu, Home and the suggestions from Plex; search still finds every title; nothing is deleted*); a change is saved at once, with *Saved* as in Preferences.
+- **Settings → Library:** the same cards in a section, with *What your library holds* under its heading and a hint (*a type you turn off leaves the menu, Home, the search and the suggestions from Plex; nothing is deleted*); a change is saved at once, with *Saved* as in Preferences.
 
 ## Screens (to be redesigned in this order)
 

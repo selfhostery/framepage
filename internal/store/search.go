@@ -161,11 +161,20 @@ func (s *Store) KnownWorks(ctx context.Context, personIDs []int64, n int) (map[i
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := s.loadTexts(ctx, all); err != nil {
+	// A title several people share is loaded once (loadTexts fills one copy per id), then given to each of them.
+	seen := map[int64]int{}
+	var unique []Title
+	for _, t := range all {
+		if _, ok := seen[t.ID]; !ok {
+			seen[t.ID] = len(unique)
+			unique = append(unique, t)
+		}
+	}
+	if err := s.loadTexts(ctx, unique); err != nil {
 		return nil, err
 	}
 	for i, t := range all {
-		out[owners[i]] = append(out[owners[i]], t)
+		out[owners[i]] = append(out[owners[i]], unique[seen[t.ID]])
 	}
 	return out, nil
 }

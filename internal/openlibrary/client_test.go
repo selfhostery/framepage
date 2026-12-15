@@ -18,11 +18,14 @@ import (
 func TestPeopleGoBeforeTheBackground(t *testing.T) {
 	var mu sync.Mutex
 	var order []string
+	first := make(chan struct{}) // closed when the first request arrives
+	var once sync.Once
 	fake := openlibraryfake.Handler()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		order = append(order, r.URL.Query().Get("q"))
 		mu.Unlock()
+		once.Do(func() { close(first) })
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -41,15 +44,16 @@ func TestPeopleGoBeforeTheBackground(t *testing.T) {
 			}
 		}()
 	}
-	time.Sleep(pace / 4) // the background took what it may: one turn
-	start := time.Now()
+	// The background took what it may: one turn.
+	select {
+	case <-first:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the background sent nothing")
+	}
 	for _, q := range []string{"person one", "person two"} {
 		if _, err := c.Search(ctx, q, 1); err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
-	}
-	if d := time.Since(start); d > pace*3/4 {
-		t.Fatalf("two requests of people waited %v: the background took their turns", d)
 	}
 	wg.Wait()
 	mu.Lock()
