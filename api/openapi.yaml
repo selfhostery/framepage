@@ -1775,7 +1775,8 @@ paths:
         Administrators only. Starts a round of the catalog refresh at once
         instead of at its next ten-minute tick: every title that is due is
         refreshed, one at a time. It does not wait for the round; a round
-        already running goes on, and without a TMDB key nothing happens. The
+        already running goes on, and without a TMDB key only books are
+        refreshed (movies and series stay paused until a key is added). The
         answer is the status as the request found it (`running` may still be
         false: the round starts a moment later). Sent with
         `Content-Type: application/json` (no body needed).

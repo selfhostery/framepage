@@ -328,36 +328,35 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 func (s *Service) doneFirst(id int64) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
-	if len(s.refresh.first) > 0 && s.refresh.first[0] == id {
-		s.refresh.first = s.refresh.first[1:]
+	if i := slices.Index(s.refresh.first, id); i >= 0 {
+		s.refresh.first = slices.Delete(slices.Clone(s.refresh.first), i, i+1)
 	}
 }
 
-// nextToRefresh is the next title of the round: one opened while overdue if
-// it still is, else the one due earliest. A title moved first stays at the
-// head of that list until the round is done with it (doneFirst), so a round
-// stopped by TMDB trouble starts the next one with it.
+// nextToRefresh is the next title of the round: the first one opened while
+// overdue that still is and whose source is not stopped for the round, else
+// the one due earliest. A title moved first stays in that list until the
+// round is done with it (doneFirst), so a round stopped by a source's trouble
+// starts the next one with it; titles of a stopped source are passed over,
+// not dropped.
 func (s *Service) nextToRefresh(ctx context.Context, types []string) (store.TitleRef, bool, error) {
 	now := s.Now()
-	for {
-		s.refreshMu.Lock()
-		if len(s.refresh.first) == 0 {
-			s.refreshMu.Unlock()
-			break
-		}
-		id := s.refresh.first[0]
-		s.refreshMu.Unlock()
+	s.refreshMu.Lock()
+	first := slices.Clone(s.refresh.first)
+	s.refreshMu.Unlock()
+	for _, id := range first {
 		t, err := s.Store.TitleByID(ctx, id)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return store.TitleRef{}, false, err
 		}
-		if err == nil && !t.RefreshDueAt.After(now) {
-			if !slices.Contains(types, t.Type) {
-				break // its source is stopped for this round: it stays first for the next
-			}
+		if err != nil || t.RefreshDueAt.After(now) {
+			s.doneFirst(id) // gone from the catalog, or refreshed meanwhile
+			continue
+		}
+		if slices.Contains(types, t.Type) {
 			return refOf(t), true, nil
 		}
-		s.doneFirst(id) // gone from the catalog, or refreshed meanwhile
+		// Its source is stopped for this round: it stays in line for the next.
 	}
 	return s.Store.NextDueTitle(ctx, now, types)
 }

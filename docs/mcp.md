@@ -112,7 +112,7 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 ### `remove_from_library`
 
 - **Input:** `id` (a movie's or a book's).
-- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_library` and `update_my_movie` if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
+- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_library` and `update_my_movie` (a book: `update_my_book`) if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
 
 ### `search_books`
 
