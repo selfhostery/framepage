@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The administrator's catalog: one of its sections, as the website's /catalog, /catalog/people and /catalog/series. */
-enum class CatalogSection(val type: String?) { MOVIES("movie"), PEOPLE(null), SERIES("series") }
+/** The administrator's catalog: one of its sections, as the website's /catalog, /catalog/people, /catalog/series and /catalog/books. */
+enum class CatalogSection(val type: String?) { MOVIES("movie"), PEOPLE(null), SERIES("series"), BOOKS("book") }
 
 /** A list of the catalog (titles or people): the rows loaded so far, a page at a time. */
 data class CatalogListState<T>(
@@ -186,7 +186,8 @@ class CatalogViewModel(
     private fun showFailure(failure: ApiFailure) {
         if (failure == ApiFailure.SessionExpired) return
         val name = session.state.value.server?.let(ServerAddress::display).orEmpty()
-        messages.show { res -> failureText(res, failure, name) }
+        val openLibrary = failure is ApiFailure.Server && failure.code in setOf("openlibrary_unavailable", "openlibrary_rate_limited")
+        messages.show { res -> if (openLibrary) res.getString(R.string.error_openlibrary_unavailable_refresh) else failureText(res, failure, name) }
     }
 
     companion object {
@@ -235,7 +236,7 @@ class RefreshPanelModel(
     fun run() {
         val s = _state.value
         val status = s.status ?: return
-        if (s.running || status.running || !status.keySet) return
+        if (s.running || status.running) return
         val server = api.api() ?: return
         // As on the website: what the panel showed when "Run now" was pressed.
         val wasRunning = status.running

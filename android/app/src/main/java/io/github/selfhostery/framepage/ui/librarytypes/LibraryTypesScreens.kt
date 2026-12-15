@@ -17,7 +17,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.Checkbox
@@ -97,8 +97,8 @@ fun LibraryTypesFailure(failure: ApiFailure?) {
 }
 
 /**
- * The library types with a checkbox each: Movies and TV Series, then Manga
- * and Books marked "Soon". The last type that is on can't be turned off (its
+ * The library types with a checkbox each: Movies, TV Series and Books, then
+ * Manga marked "Soon". The last type that is on can't be turned off (its
  * box is disabled and says why). Used by the question and by Settings.
  */
 @Composable
@@ -107,10 +107,20 @@ fun LibraryTypesPicker(types: List<String>, enabled: Boolean, onToggle: (String,
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (type in LIBRARY_TYPES) {
             val on = type in types
-            val last = on && types.size == 1
+            val last = on && types.count { it in LIBRARY_TYPES } == 1
             TypeRow(
-                icon = if (type == "movie") Icons.Outlined.Movie else Icons.Outlined.Tv,
-                label = stringResource(if (type == "movie") R.string.nav_movies else R.string.nav_series),
+                icon = when (type) {
+                    "movie" -> Icons.Outlined.Movie
+                    "book" -> Icons.Outlined.Book
+                    else -> Icons.Outlined.Tv
+                },
+                label = stringResource(
+                    when (type) {
+                        "movie" -> R.string.nav_movies
+                        "book" -> R.string.nav_books
+                        else -> R.string.nav_series
+                    },
+                ),
                 note = if (last) atLeastOne else null,
                 checked = on,
                 enabled = enabled && !last,
@@ -119,7 +129,6 @@ fun LibraryTypesPicker(types: List<String>, enabled: Boolean, onToggle: (String,
         }
         val soon = stringResource(R.string.nav_soon)
         TypeRow(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga), soon, checked = false, enabled = false, onChange = {})
-        TypeRow(Icons.Outlined.AutoStories, stringResource(R.string.nav_books), soon, checked = false, enabled = false, onChange = {})
     }
 }
 

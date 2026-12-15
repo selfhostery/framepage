@@ -148,7 +148,7 @@ class ServerSettingsTest : AppTestBase() {
         launchSignedIn(ada)
         tab("Menu").performClick()
         compose.onNodeWithContentDescription("Catalog: Movies").performScrollTo().performClick()
-        waitForText("Paused: there is no TMDB key.")
+        waitForText("Movies and series are paused: there is no TMDB key.", substring = true)
         node("Server settings →").performScrollTo().performClick()
         waitForText("Sign-in protection")
         assertTrue(app.browser.opened.isEmpty())

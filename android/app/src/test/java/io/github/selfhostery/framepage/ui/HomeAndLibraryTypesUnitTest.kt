@@ -64,6 +64,9 @@ class HomeAndLibraryTypesUnitTest {
         categoryCounts = emptyMap(),
     )
 
+    /** Home of a library without books (the third block is off). */
+    private fun home(movies: HomeBlock<MovieList>?, series: HomeBlock<SeriesList>?) = HomeState(movies, series, null)
+
     private fun series(total: Int) = SeriesList(emptyList(), total, false, emptyMap(), emptyMap())
 
     @Test
@@ -73,19 +76,19 @@ class HomeAndLibraryTypesUnitTest {
         assertFalse(loading.nothingStarted)
         assertNull(loading.failure)
 
-        assertTrue(HomeState(HomeBlock(movies(0, 0), false), HomeBlock(series(0), false)).newUser)
+        assertTrue(home(HomeBlock(movies(0, 0), false), HomeBlock(series(0), false)).newUser)
         // A type turned off counts as empty.
-        assertTrue(HomeState(HomeBlock(movies(0, 0), false), null).newUser)
-        val nothing = HomeState(HomeBlock(movies(3, 0), false), HomeBlock(series(0), false))
+        assertTrue(home(HomeBlock(movies(0, 0), false), null).newUser)
+        val nothing = home(HomeBlock(movies(3, 0), false), HomeBlock(series(0), false))
         assertFalse(nothing.newUser)
         assertTrue(nothing.nothingStarted)
-        val watching = HomeState(HomeBlock(movies(3, 1), false), HomeBlock(series(0), false))
+        val watching = home(HomeBlock(movies(3, 1), false), HomeBlock(series(0), false))
         assertFalse(watching.newUser || watching.nothingStarted)
         // One block failed: it says so on its own; only when all failed is the screen the error.
-        val one = HomeState(HomeBlock(movies(3, 1), false), HomeBlock(null, false, ApiFailure.Offline))
+        val one = home(HomeBlock(movies(3, 1), false), HomeBlock(null, false, ApiFailure.Offline))
         assertNull(one.failure)
         assertFalse(one.newUser || one.nothingStarted)
-        val all = HomeState(HomeBlock(null, false, ApiFailure.Offline), HomeBlock(null, false, ApiFailure.Offline))
+        val all = home(HomeBlock(null, false, ApiFailure.Offline), HomeBlock(null, false, ApiFailure.Offline))
         assertEquals(ApiFailure.Offline, all.failure)
     }
 

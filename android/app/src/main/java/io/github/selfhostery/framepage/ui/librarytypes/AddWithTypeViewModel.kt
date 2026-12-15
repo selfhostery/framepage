@@ -10,7 +10,7 @@ import io.github.selfhostery.framepage.data.api.AddRequest
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
-import io.github.selfhostery.framepage.data.api.LIBRARY_TYPES
+import io.github.selfhostery.framepage.data.api.libraryTypesWith
 import io.github.selfhostery.framepage.data.api.LibraryEntry
 import io.github.selfhostery.framepage.data.api.LibraryTypesUpdate
 import io.github.selfhostery.framepage.data.api.apiCall
@@ -72,7 +72,7 @@ class AddWithTypeViewModel(
                 libraryChanges.changed(id, entry)
             }
             val status = entry.status
-            messages.show { res -> res.getString(R.string.added, name, statusText(res, status)) }
+            messages.show { res -> res.getString(R.string.added, name, statusText(res, status, book = type == "book")) }
             true
         }
     }
@@ -97,8 +97,8 @@ class AddWithTypeViewModel(
     private suspend fun turnTypeOn(): Boolean {
         val server = api.api() ?: return false
         val before = session.state.value
-        val types = before.account?.libraryTypes ?: LIBRARY_TYPES
-        val next = LIBRARY_TYPES.filter { it == type || it in types }
+        val types = before.account?.libraryTypes ?: listOf("movie", "series")
+        val next = libraryTypesWith(types, type, on = true)
         val me = apiCall(network) { server.updateLibraryTypes(LibraryTypesUpdate(next)) }
         if (me is ApiResult.Err) {
             fail(me.failure)

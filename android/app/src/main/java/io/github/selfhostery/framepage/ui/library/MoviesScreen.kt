@@ -86,8 +86,15 @@ import io.github.selfhostery.framepage.ui.theme.LocalExtraColors
 
 val MOVIE_STATUSES = listOf("planning", "watching", "completed", "dropped")
 val SERIES_STATUSES = listOf("planning", "watching", "paused", "completed", "dropped")
+/** A book's statuses: the series' five codes, named for reading (Want to read, Reading, Paused, Read, Dropped). */
+val BOOK_STATUSES = SERIES_STATUSES
 /** The categories of movies and series, in the server's order (each title type has its own set; these two share one). */
 val CATEGORIES = listOf("live_action", "animation", "anime", "documentary")
+/** The categories of books, in the server's order. */
+val BOOK_CATEGORIES = listOf("fiction", "non_fiction", "light_novel")
+
+/** The categories of a title type (`movie`, `series`, `book`). */
+fun categoriesOf(type: String): List<String> = if (type == "book") BOOK_CATEGORIES else CATEGORIES
 val SORTS = listOf("added", "title", "year", "rating")
 val SERVER_FILTERS = listOf("any", "yes", "no")
 
@@ -239,8 +246,9 @@ private fun stringResourceText(id: Int, vararg args: Any): String = stringResour
 @Composable
 private fun Poster(movie: MovieLibraryItem) = PosterImage(movie.posterPath, movie.title)
 
+/** A status as a small chip; [book]: named for reading (Reading, Read). */
 @Composable
-fun StatusPill(status: String) {
+fun StatusPill(status: String, book: Boolean = false) {
     val extra = LocalExtraColors.current
     val color = when (status) {
         "planning" -> extra.planning
@@ -255,7 +263,7 @@ fun StatusPill(status: String) {
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
         Spacer(Modifier.size(5.dp))
-        Text(statusLabel(status), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+        Text(statusLabel(status, book), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
 }
 
@@ -276,18 +284,29 @@ fun Option(label: String, sub: String?, selected: Boolean, onClick: () -> Unit) 
     )
 }
 
-fun statusRes(status: String): Int = when (status) {
-    "planning" -> R.string.status_planning
-    "watching" -> R.string.status_watching
-    "completed" -> R.string.status_completed
-    "dropped" -> R.string.status_dropped
-    else -> R.string.status_paused
+/** The text of a status; a book's are named for reading (the codes are the series'). */
+fun statusRes(status: String, book: Boolean = false): Int = if (book) {
+    when (status) {
+        "planning" -> R.string.status_book_planning
+        "watching" -> R.string.status_book_watching
+        "completed" -> R.string.status_book_completed
+        "dropped" -> R.string.status_book_dropped
+        else -> R.string.status_book_paused
+    }
+} else {
+    when (status) {
+        "planning" -> R.string.status_planning
+        "watching" -> R.string.status_watching
+        "completed" -> R.string.status_completed
+        "dropped" -> R.string.status_dropped
+        else -> R.string.status_paused
+    }
 }
 
 @Composable
-fun statusLabel(status: String): String = stringResource(statusRes(status))
+fun statusLabel(status: String, book: Boolean = false): String = stringResource(statusRes(status, book))
 
-fun statusText(res: Resources, status: String): String = res.getString(statusRes(status))
+fun statusText(res: Resources, status: String, book: Boolean = false): String = res.getString(statusRes(status, book))
 
 @Composable
 fun categoryLabel(category: String): String = stringResource(
@@ -296,6 +315,9 @@ fun categoryLabel(category: String): String = stringResource(
         "animation" -> R.string.category_animation
         "anime" -> R.string.category_anime
         "documentary" -> R.string.category_documentary
+        "fiction" -> R.string.category_fiction
+        "non_fiction" -> R.string.category_non_fiction
+        "light_novel" -> R.string.category_light_novel
         else -> R.string.category_all
     },
 )

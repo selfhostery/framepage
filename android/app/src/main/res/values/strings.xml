@@ -622,14 +622,14 @@
     </plurals>
     <string name="catalog_page_loaded">page loaded</string>
     <string name="catalog_from_credits">only from credits</string>
-    <string name="catalog_people_note">People come into the catalog from the credits of movies. “Page loaded” means someone has opened the person’s page, so their biography and the whole filmography from TMDB are stored; “only from credits” means only the name, photo and roles in the catalog’s movies are known so far. Newest first.</string>
-    <string name="refresh_title">TMDB refresh</string>
+    <string name="catalog_people_note">People come into the catalog from the credits of movies and series, and as the authors of books. “Page loaded” means someone has opened the person’s page, so their biography and their whole filmography from TMDB, or an author’s books from Open Library, are stored; “only from credits” means only the name, photo and roles in the catalog’s titles are known so far, and “only from books” the name, photo and books in the catalog. Newest first.</string>
+    <string name="refresh_title">Catalog refresh</string>
     <string name="refresh_run">Run now</string>
     <string name="refresh_started">The refresh has started</string>
     <string name="refresh_already_running">The refresh is already running</string>
     <string name="refresh_counts">Due now: %1$s · next 24 hours: %2$s · next 7 days: %3$s</string>
     <string name="refresh_running">Refreshing…</string>
-    <string name="refresh_no_key">Paused: there is no TMDB key.</string>
+    <string name="refresh_no_key">Movies and series are paused: there is no TMDB key. Books are refreshed all the same.</string>
     <string name="refresh_server_settings">Server settings →</string>
     <string name="refresh_last_round">Last round: %1$s–%2$s — %3$d refreshed, %4$d failed</string>
     <string name="refresh_last_round_running">Last round: since %1$s — %2$d refreshed, %3$d failed</string>
@@ -648,7 +648,7 @@
     <string name="refresh_how_ended">Series that ended or were canceled: monthly.</string>
     <string name="refresh_how_other">Other series (between seasons, announced, in production): weekly.</string>
     <string name="refresh_how_kept">Refreshed: titles, overviews, posters, dates, ratings, cast and crew, videos, franchises, and for a series its seasons and episodes. Kept as they are: a user’s own poster choice, kinds the administrator set by hand, everything personal (only an episode TMDB has deleted goes, with its watched marks). People’s pages and the IMDb, Rotten Tomatoes and Metacritic ratings are not part of it.</string>
-    <string name="refresh_how_limits">A round goes through the titles that are due, 2 seconds apart, every ten minutes. If TMDB slows down, doesn’t answer or refuses the key, the round stops and the next one goes on. Opening a page never waits for it.</string>
+    <string name="refresh_how_limits">A round goes through the titles that are due, 2 seconds apart, every ten minutes. If TMDB slows down, doesn’t answer or refuses the key, its movies and series stop for the round and books go on; likewise when Open Library is in trouble. The next round goes on where it stopped. Opening a page never waits for it.</string>
     <string name="category_hint_live_action">Filmed with actors</string>
     <string name="category_hint_animation">Drawn, stop-motion or computer animated</string>
     <string name="category_hint_anime">Japanese animation</string>
@@ -811,4 +811,78 @@
     <string name="job_art_direction">Art direction</string>
     <string name="job_set_decoration">Set decoration</string>
     <string name="job_makeup_artist">Makeup artist</string>
+
+    <!-- Books (the website's texts): statuses named for reading (the codes are the series'), the book page, My books, search, categories. -->
+    <string name="status_book_planning">Want to read</string>
+    <string name="status_book_watching">Reading</string>
+    <string name="status_book_paused">Paused</string>
+    <string name="status_book_completed">Read</string>
+    <string name="status_book_dropped">Dropped</string>
+    <string name="category_fiction">Fiction</string>
+    <string name="category_non_fiction">Non-fiction</string>
+    <string name="category_light_novel">Light novel</string>
+    <string name="category_hint_fiction">Novels, stories, poetry, comics</string>
+    <string name="category_hint_non_fiction">Real events, ideas and people</string>
+    <string name="category_hint_light_novel">Japanese illustrated short novels</string>
+    <string name="category_dialog_auto_book">Set automatically from the book’s subjects on Open Library.</string>
+    <string name="category_dialog_manual_book">Set by hand: updates from Open Library keep them.</string>
+    <string name="books_empty_title">No books yet</string>
+    <string name="books_empty_text">Find a book in Search (the Books tab asks Open Library) and add it to your library.</string>
+    <string name="books_nothing_text">No books match these filters.</string>
+    <string name="book_loading">Loading the book…</string>
+    <string name="book_importing_title">Getting “%1$s” from Open Library…</string>
+    <string name="book_not_in_library">This book isn’t in your library.</string>
+    <string name="book_rate_after_reading">You can rate it once you’ve read it.</string>
+    <string name="book_planning_explain">“%1$s” will move to Want to read, and your rating of %2$s will be removed.</string>
+    <string name="book_about">About the book</string>
+    <string name="book_authors">Authors</string>
+    <string name="book_open_open_library">Open on Open Library</string>
+    <string name="error_book_not_found">There is no such book.</string>
+    <string name="error_openlibrary_unavailable_books">The book can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.</string>
+    <string name="error_openlibrary_rate_limited_books">Open Library asks us to wait a little. Try again in a minute.</string>
+    <string name="error_openlibrary_unavailable_refresh">Open Library isn’t responding right now. Try again in a minute.</string>
+    <string name="search_books">Books</string>
+    <string name="badge_book">Book</string>
+    <string name="search_from_openlibrary">From Open Library</string>
+    <string name="search_label_with_books">Search movies, series and books</string>
+    <string name="search_hint_books">Find a book or an author…</string>
+    <string name="search_hint_with_books">Find a movie, series or book…</string>
+    <string name="search_start_text_with_books">Your server’s catalog first, then TMDB, or Open Library on the Books tab. Add a title with a status right from the results.</string>
+    <string name="library_types_add_books_title">Add books to your library?</string>
+    <string name="library_types_add_books_text">Your library doesn’t hold books now. Adding “%1$s” turns them on: My books appears in the menu, and you can set a status and rate.</string>
+    <string name="library_types_kept_books">Books are turned off in your library.</string>
+    <string name="library_types_turn_on_books">Turn books on</string>
+    <plurals name="catalog_count_books">
+        <item quantity="one">Books: %d</item>
+        <item quantity="other">Books: %d</item>
+    </plurals>
+    <string name="catalog_empty_books">No books yet. A book appears here as soon as someone opens or adds one.</string>
+    <string name="catalog_how1_books">Everyone on this server shares one catalog of books. A book gets here the first time someone opens it — from search or its page — or adds it to their library: its data comes from Open Library, which needs no key.</string>
+    <string name="catalog_how2_books">After that it always opens from the catalog, without asking Open Library, and the catalog refresh fetches it again now and then. Search shows the catalog’s books at once and, on its Books tab, adds Open Library’s a moment later. Books are never removed from the catalog, and nobody — the administrator included — can see who has a book in their library.</string>
+    <string name="catalog_how_authors">Authors come with the books. An author’s own page — dates, biography and all their books — is fetched from Open Library the first time someone opens it; an author TMDB knows by the same Wikidata or IMDb id is one person, with their movies and series.</string>
+    <string name="catalog_refresh_now_book">Refresh from Open Library now</string>
+    <string name="catalog_refresh_error_not_found_book">Not found on Open Library</string>
+    <string name="catalog_refresh_error_wrong_answer_book">Open Library answered about another book</string>
+    <plurals name="catalog_person_books">
+        <item quantity="one">%d book in the catalog</item>
+        <item quantity="other">%d books in the catalog</item>
+    </plurals>
+    <string name="catalog_from_books">only from books</string>
+    <string name="refresh_stopped_openlibrary_rate_limited">Books stopped: Open Library asked to slow down. The next round tries again.</string>
+    <string name="refresh_stopped_openlibrary_unavailable">Books stopped: Open Library isn’t answering. The next round tries again.</string>
+    <string name="person_books">Books</string>
+    <string name="person_link_openlibrary">Open Library ↗</string>
+    <plurals name="person_library_books">
+        <item quantity="one">%1$d book · %2$d read</item>
+        <item quantity="other">%1$d books · %2$d read</item>
+    </plurals>
+    <string name="department_author">Author</string>
+    <string name="home_nothing_started_books">Nothing in progress. Books you are reading show up here.</string>
+    <string name="home_nothing_started_mixed">Nothing in progress. Movies, series and books you are watching or reading show up here, with the episode that comes next.</string>
+    <string name="home_welcome_text_books">Keep the books you want to read and the ones you have read in one place. To start:</string>
+    <string name="home_welcome_text_with_books">Keep what you want to watch or read and what you have already seen or read in one place. To start:</string>
+    <string name="home_step_find_title_books">Find a book</string>
+    <string name="home_step_find_title_with_books">Find a movie, a series or a book</string>
+    <string name="home_step_find_text_books">Search for it and add it to your library with a status: Want to read, Reading or Read.</string>
+    <string name="home_step_find_text_with_books">Search for it and add it to your library with a status: Plan to watch, Watching or Watched — for a book, Want to read, Reading or Read.</string>
 </resources>

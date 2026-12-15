@@ -49,6 +49,10 @@ fun failureText(res: Resources, failure: ApiFailure, server: String): String = w
         "tmdb_key_missing", "tmdb_key_rejected" -> res.getString(R.string.error_not_set_up)
         "movie_not_found" -> res.getString(R.string.error_movie_not_found)
         "series_not_found" -> res.getString(R.string.error_series_not_found)
+        "book_not_found" -> res.getString(R.string.error_book_not_found)
+        // Only books come from Open Library.
+        "openlibrary_unavailable" -> res.getString(R.string.error_openlibrary_unavailable_books)
+        "openlibrary_rate_limited" -> res.getString(R.string.error_openlibrary_rate_limited_books)
         "not_in_library" -> res.getString(R.string.error_not_in_library)
         "season_not_found" -> res.getString(R.string.error_season_not_found)
         "episode_not_found" -> res.getString(R.string.error_episode_not_found)
