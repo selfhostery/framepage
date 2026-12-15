@@ -42,7 +42,7 @@ The key jobs and their order are a table in the code (`internal/catalog`), not i
 - Photo, name (and the original spelling when the language differs), what they are known for (acting, directing, …).
 - Born (date and age; for someone who died, the date of death and the age at death), place of birth, how many of their movies and series are in the user's library. A fact TMDB doesn't have is left out.
 - Biography in the account's language (English when TMDB has none in it); one longer than 800 characters is cut with a "Show all" button.
-- Links to TMDB and IMDb (and Open Library for an author).
+- Links to TMDB and IMDb. The page's link to Open Library for an author (`openLibraryUrl`) comes with the books' web pull request.
 - An author's **books** ([books.md](books.md#authors)): the server gives them with the page (`books`); the web app shows them with the books' pull request.
 - **Filmography**, all of it, movies and series together, grouped by job (actor, director, screenplay, producer, …), newest first (a series by its first episode): year, poster, title, character or job, and the user's status for titles in their library. A series is marked as one, has how many of its episodes the person is in (TMDB's count) and, for an actor of a series in the catalog, in how many of its seasons ("19 episodes · 2 seasons"), and opens the series page. Titles not yet in the catalog are shown too: they have a public id like a search result, and opening or adding one imports it.
 

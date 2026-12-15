@@ -11,7 +11,7 @@ A **book** is a title type beside movies and series. It is a **work** on [Open L
 - **No reading progress.** A book in the library has a status and a rating (half stars), like a movie.
 - **Pages never wait on Open Library**, except the first open of a book or an author the catalog doesn't have yet, like a movie's first open. Every later open reads the database.
 - **An author is a person** — the same entity as the people of movies and series, with one page. An author and a person from TMDB are **tied only by the same Wikidata or IMDb id, never by name**: two pages for one person are better than one page for two.
-- **Open Library's limits are respected.** It asks clients that send no contact e-mail for one request a second; every request of the server waits its turn on one limiter (a burst of three, so a book's import goes at once). The server introduces itself as `Framepage/<version> (+https://github.com/selfhostery/framepage)` and sends no administrator's e-mail.
+- **Open Library's limits are respected.** It asks clients that send no contact e-mail for one request a second; every request of the server to its API waits its turn on one limiter (a burst of three, so a book's import goes at once). Covers and photos come from its cover service, once each, through the image cache. The server introduces itself as `Framepage/<version> (+https://github.com/selfhostery/framepage)` and sends no administrator's e-mail.
 
 ## What a book has
 
@@ -36,7 +36,7 @@ A book has the series' five statuses with the same codes, named for reading by t
 Books have their own set ([title-categories.md](title-categories.md)): **fiction**, **non-fiction** and **light novel**. The automatic rule reads the work's subjects (`store.BookCategories`):
 
 1. A subject with "light novel" (or ライトノベル) → `light_novel`.
-2. Otherwise a subject that marks fiction — containing "fiction" (not "non-fiction"), "comics", "graphic novel" or "manga", or one of "novels", "short stories", "poetry", "drama", "fairy tales" → `fiction`.
+2. Otherwise a subject that marks fiction — containing "fiction" (not "non-fiction"), "comics", "graphic novel" or "manga", or one of "novel", "novels", "short stories", "poetry", "drama", "fairy tales" → `fiction`.
 3. Otherwise → `non_fiction`.
 
 An administrator edits them like a movie's, and a manual choice is kept.

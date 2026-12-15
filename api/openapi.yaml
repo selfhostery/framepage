@@ -2238,7 +2238,10 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Query"
         - $ref: "#/components/parameters/Lang"
-        - $ref: "#/components/parameters/SearchType"
+        - name: type
+          in: query
+          description: "What to search: `all` (also when missing), `movie` or `series`."
+          schema: { type: string, enum: [all, movie, series] }
       responses:
         "200":
           description: "`available` is false when the server has no TMDB key."
@@ -2259,7 +2262,7 @@ paths:
                   - { id: n8q90q3jgz, type: movie, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null, voteAverage: 8.4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `all`, `movie` or `series` (`invalid`; `book` too) (`validation_failed`)."
+          description: "`type` is not `all`, `movie` or `series` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -4964,8 +4967,10 @@ components:
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
       description: |
         A person's public id, made like a title's (`TitleId`) from the source
-        (TMDB), the kind (person) and the source's own id; the same person has
-        the same id on every server. It never changes.
+        and the kind (a TMDB person, or an author on Open Library) and the
+        source's own id; the same person has the same id on every server. It
+        never changes. A person both sources know (an author tied to a TMDB
+        person) is opened by either id.
       example: m1t2swwg3y
 
     SeriesId:
@@ -5230,10 +5235,10 @@ components:
       type: string
       pattern: "^[0-9a-hjkmnp-tv-z]{10}$"
       description: |
-        A title's public id (a movie's or a series'): 10 characters of Crockford's base32 in lower case.
-        It is an encoding (not a hash) of the source (TMDB), the type (movie or series) and
-        the source's own id, so the server turns it back into the TMDB id, gives
-        an id to any TMDB movie or series, also one not in the catalog yet, and a title has
+        A title's public id (a movie's, a series' or a book's): 10 characters of Crockford's base32 in lower case.
+        It is an encoding (not a hash) of the source and the kind (a TMDB movie or series, an Open Library work) and
+        the source's own id, so the server turns it back into the source's id, gives
+        an id to any TMDB movie or series or Open Library work, also one not in the catalog yet, and a title has
         the same id on every server. It never changes. See `internal/publicid`.
       example: n8q90q3jgz
 
@@ -5488,7 +5493,7 @@ components:
           items: { $ref: "#/components/schemas/LibraryType" }
           description: |
             The types of titles the user's library holds, in this order: `movie`,
-            `series`. Never empty. A type that is not here is turned off for the
+            `series`, `book`. Never empty. A type that is not here is turned off for the
             user: clients hide what is the user's own of it (the navigation to its
             library, Home, the bell and the sync screen), and the server refuses it
             where the library is asked for (`type`: `not_allowed` in
@@ -5797,7 +5802,7 @@ components:
           type: array
           items: { type: string }
           description: |
-            The types the library holds, at least one (`movie`, `series`); repeats count
+            The types the library holds, at least one (`movie`, `series`, `book`); repeats count
             once. Replaces the whole set and marks "What will your library hold?"
             answered.
 
