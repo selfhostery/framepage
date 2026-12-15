@@ -221,6 +221,8 @@ func (s *Service) RefreshLoop(ctx context.Context, log *slog.Logger, interval, p
 // stopped; the database in trouble stops the round. Without a TMDB key only
 // books are refreshed; without Open Library, only movies and series.
 func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *slog.Logger) {
+	// The refresh asks Open Library in the turns people's requests leave.
+	ctx = openlibrary.Background(ctx)
 	sources := map[string]bool{sourceOpenLibrary: s.OpenLibrary != nil}
 	ok, err := s.HasKey(ctx)
 	if err != nil {

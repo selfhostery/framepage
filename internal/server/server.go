@@ -207,6 +207,8 @@ func New(d Deps) http.Handler {
 
 	mux.Handle("GET /api/search", s.requireAccount(http.HandlerFunc(s.handleSearchLocal)))
 	mux.Handle("GET /api/search/tmdb", s.requireAccount(http.HandlerFunc(s.handleSearchTMDB)))
+	mux.Handle("GET /api/search/sections", s.requireAccount(http.HandlerFunc(s.handleSearchSections)))
+	mux.Handle("GET /api/search/books", s.requireAccount(http.HandlerFunc(s.handleSearchBooks)))
 	mux.Handle("GET /api/movies/{id}", s.requireAccount(http.HandlerFunc(s.handleMovie)))
 	mux.Handle("GET /api/movies/{id}/credits", s.requireAccount(http.HandlerFunc(s.handleCredits)))
 	mux.Handle("GET /api/movies/{id}/videos", s.requireAccount(http.HandlerFunc(s.handleVideos)))

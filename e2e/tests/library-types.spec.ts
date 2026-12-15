@@ -142,13 +142,13 @@ test('series turned off leave the menu and Home but not the search, and come bac
   await expect(watching.getByRole('list', { name: 'Movies' })).toContainText('Interstellar')
   await expect(watching.getByRole('list', { name: 'TV Series' })).toHaveCount(0)
 
-  // The search is of the catalog: series too, with the choice of type; no "+ Add" for a series.
-  const search = page.getByRole('combobox', { name: 'Search movies and series', exact: true })
+  // The search is of the whole catalog: series too, with every tab; no "+ Add" for a series.
+  const search = page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })
   await search.fill('severance')
   const results = page.getByRole('listbox', { name: 'Search results' })
   await expect(results.getByRole('option').first()).toContainText('Severance')
   await expect(results.getByRole('option').first().getByRole('button', { name: '+ Add' })).toHaveCount(0)
-  await expect(page.getByRole('group', { name: 'What to search' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'What to search' }).getByRole('button')).toHaveText(['All', 'Movies', 'Series', 'Books', 'People'])
   await page.getByRole('group', { name: 'What to search' }).getByRole('button', { name: 'Series' }).click()
   await expect(results.getByRole('option').first()).toContainText('Severance')
   await search.press('Escape')
@@ -266,7 +266,7 @@ test('movies turned off leave the menu and Home; a movie added from its page tur
   await box(page, 'Movies').uncheck()
   await expect(librarySettings(page).getByRole('status')).toHaveText('✓ Saved')
   await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Search movies and series', exact: true })).toHaveAttribute('placeholder', 'Find a movie or series…')
+  await expect(page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })).toHaveAttribute('placeholder', 'Find a movie, series, book or person…')
 
   await page.goto('/')
   const watching = page.getByRole('region', { name: 'Continue watching' })
@@ -357,7 +357,7 @@ test('the question speaks the account’s language, not the browser’s', async 
   await expect(page.getByText('Это можно изменить позже в Настройках → Библиотека.')).toBeVisible()
 })
 
-test('with one type Home’s texts name only it, and the search still finds both', async ({ page }) => {
+test('with one type Home’s texts name only it', async ({ page }) => {
   await signInAs(page, 'libTexts')
   expect((await page.request.patch('/api/me', { data: { libraryTypes: ['movie', 'series'], locale: 'en' } })).status()).toBe(200)
   for (const type of ['movie', 'series']) {
@@ -369,7 +369,7 @@ test('with one type Home’s texts name only it, and the search still finds both
   const welcome = page.getByRole('region', { name: 'Welcome to Framepage' })
   await expect(welcome).toContainText('Keep the movies you want to see and the ones you have seen in one place.')
   await expect(welcome.getByRole('heading', { level: 3 }).first()).toHaveText('Find a movie')
-  await expect(page.getByRole('combobox', { name: 'Search movies and series', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })).toBeVisible()
 
   // A movie planned, nothing watched: the note names movies only.
   await add(page, movieId(INTERSTELLAR), 'planning')
@@ -381,7 +381,7 @@ test('with one type Home’s texts name only it, and the search still finds both
   expect((await page.request.patch('/api/me', { data: { libraryTypes: ['series'], locale: 'ru' } })).status()).toBe(200)
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Добро пожаловать во Framepage' })).toContainText('Сериалы, которые хотите посмотреть')
-  await expect(page.getByRole('combobox', { name: 'Поиск фильмов и сериалов', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Поиск фильмов, сериалов, книг и людей', exact: true })).toBeVisible()
 })
 
 test('the sync screen offers only the libraries of the library types', async ({ page }) => {

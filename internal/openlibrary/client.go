@@ -17,6 +17,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -41,15 +43,43 @@ type Client struct {
 	userAgent string
 	http      *http.Client
 	limiter   *rate.Limiter
+	pace      time.Duration // between two requests; 0 for no limit (tests)
+	// waiting counts the requests of people (not Background ones) waiting
+	// for their turn or being sent: background requests hold back meanwhile.
+	waiting atomic.Int64
+	// background makes a background request's check of the reserve and its taking of a token one step.
+	background sync.Mutex
 }
 
 // The pace Open Library asks of clients that don't identify themselves with
-// an e-mail: one request a second. A burst of three lets a book's import (the
-// work, its year and its author) go at once; after that the pace holds.
+// an e-mail: one request a second. A burst of three lets a search and a
+// book's import (the work, then its year and authors from the search index)
+// go at once; after that the pace holds.
 const (
 	pace  = time.Second
 	burst = 3
 )
+
+// reserve is how many turns of the burst background requests leave to
+// people: the next search or book is never kept waiting by the refresh.
+const reserve = burst - 1
+
+type backgroundKey struct{}
+
+// Background marks the requests made with ctx as background work (the
+// catalog refresh, an author's record fetched after their book was saved):
+// they take only the turns nobody else needs. A request of a person (a search,
+// the first open of a book or an author) goes first whenever it waits, and
+// the background never takes the last turns of the burst, so it never
+// delays one.
+func Background(ctx context.Context) context.Context {
+	return context.WithValue(ctx, backgroundKey{}, true)
+}
+
+func isBackground(ctx context.Context) bool {
+	v, _ := ctx.Value(backgroundKey{}).(bool)
+	return v
+}
 
 // UserAgent is how the server introduces itself to Open Library: the app,
 // its version and where it lives (Open Library asks for a contact; the
@@ -66,18 +96,59 @@ func New(baseURL, userAgent string) *Client {
 		userAgent: userAgent,
 		http:      &http.Client{Timeout: 15 * time.Second},
 		limiter:   rate.NewLimiter(rate.Every(pace), burst),
+		pace:      pace,
 	}
 }
 
 // Unlimited drops the pace, for tests against the fake.
 func (c *Client) Unlimited() *Client {
-	c.limiter = rate.NewLimiter(rate.Inf, 0)
+	c.limiter, c.pace = rate.NewLimiter(rate.Inf, 0), 0
 	return c
 }
 
+// Paced sets another pace (with the same burst), for tests of the turns.
+func (c *Client) Paced(every time.Duration) *Client {
+	c.limiter, c.pace = rate.NewLimiter(rate.Every(every), burst), every
+	return c
+}
+
+// turn waits until the request may go (see Background).
+func (c *Client) turn(ctx context.Context) error {
+	if !isBackground(ctx) {
+		c.waiting.Add(1)
+		err := c.limiter.Wait(ctx)
+		if err != nil {
+			c.waiting.Add(-1)
+		}
+		return err
+	}
+	if c.pace == 0 {
+		return nil
+	}
+	tick := time.NewTicker(c.pace / 4)
+	defer tick.Stop()
+	for {
+		c.background.Lock()
+		ok := c.waiting.Load() == 0 && c.limiter.Tokens() >= reserve+1 && c.limiter.Allow()
+		c.background.Unlock()
+		if ok {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
 func (c *Client) get(ctx context.Context, path string, params url.Values, out any) error {
-	if err := c.limiter.Wait(ctx); err != nil {
+	if err := c.turn(ctx); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	if !isBackground(ctx) {
+		// Until the answer is in: the background waits for a person's request.
+		defer c.waiting.Add(-1)
 	}
 	u := c.baseURL + path
 	if len(params) > 0 {
@@ -173,13 +244,38 @@ type Doc struct {
 	ID               int      // the work's number (OL…W)
 	Title            string   `json:"title"`
 	AuthorNames      []string `json:"author_name"`
-	AuthorKeys       []string `json:"author_key"`
+	AuthorKeys       []string `json:"author_key"` // in the order of AuthorNames
 	FirstPublishYear *int     `json:"first_publish_year"`
 	CoverID          int      `json:"cover_i"`
 	Key              string   `json:"key"`
+	EditionCount     int      `json:"edition_count"` // how many editions it has: how widely it is read
 }
 
-const docFields = "key,title,author_name,author_key,first_publish_year,cover_i"
+const docFields = "key,title,author_name,author_key,first_publish_year,cover_i,edition_count"
+
+// Authors are the doc's authors as numbers with their names, in its order;
+// an author whose key can't be read is left out.
+func (d Doc) Authors() []DocAuthor {
+	var out []DocAuthor
+	for i, k := range d.AuthorKeys {
+		id, ok := ParseKey(k, 'A')
+		if !ok {
+			continue
+		}
+		a := DocAuthor{ID: id}
+		if i < len(d.AuthorNames) {
+			a.Name = d.AuthorNames[i]
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// DocAuthor is an author as the search index names them.
+type DocAuthor struct {
+	ID   int
+	Name string
+}
 
 func (c *Client) search(ctx context.Context, params url.Values) ([]Doc, error) {
 	params.Set("fields", docFields)
@@ -199,7 +295,8 @@ func (c *Client) search(ctx context.Context, params url.Values) ([]Doc, error) {
 	return out, nil
 }
 
-// Search finds works by title or author, the best matches first.
+// Search finds works by title or author, the best matches first (the caller
+// tells which matched by what).
 func (c *Client) Search(ctx context.Context, query string, limit int) ([]Doc, error) {
 	return c.search(ctx, url.Values{"q": {query}, "limit": {strconv.Itoa(limit)}})
 }

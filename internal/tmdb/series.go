@@ -356,8 +356,9 @@ func (c *Client) SeriesVideos(ctx context.Context, key Key, id int, langs ...str
 
 // Media types of search results.
 const (
-	MediaMovie = "movie"
-	MediaTV    = "tv"
+	MediaMovie  = "movie"
+	MediaTV     = "tv"
+	MediaPerson = "person"
 )
 
 // asMovieFields copies a series' own fields to the movie ones, so callers read
@@ -387,19 +388,80 @@ func (c *Client) SearchSeries(ctx context.Context, key Key, query, lang string) 
 // SearchMulti returns the first page of TMDB's search over movies and series
 // together, in TMDB's own order; people are left out.
 func (c *Client) SearchMulti(ctx context.Context, key Key, query, lang string) ([]SearchResult, error) {
+	titles, _, err := c.SearchEverything(ctx, key, query, lang)
+	return titles, err
+}
+
+// PersonResult is one person of TMDB's search (/search/person, or among
+// /search/multi's results): what they are known for and a few titles they
+// are known by (movies and series, their fields made the movie's).
+type PersonResult struct {
+	ID          int            `json:"id"`
+	Name        string         `json:"name"`
+	ProfilePath string         `json:"profile_path"`
+	KnownFor    string         `json:"known_for_department"`
+	Popularity  float64        `json:"popularity"`
+	KnownTitles []SearchResult `json:"known_for"`
+}
+
+func (p *PersonResult) asMovieFields() {
+	for i := range p.KnownTitles {
+		p.KnownTitles[i].asMovieFields()
+	}
+}
+
+// SearchEverything returns the first page of TMDB's search over movies,
+// series and people together, in TMDB's own order: the titles and the people
+// apart.
+func (c *Client) SearchEverything(ctx context.Context, key Key, query, lang string) ([]SearchResult, []PersonResult, error) {
 	var body struct {
-		Results []SearchResult `json:"results"`
+		Results []json.RawMessage `json:"results"`
 	}
 	err := c.get(ctx, key, "/search/multi", map[string]string{
 		"query": query, "language": tmdbLanguage(lang), "include_adult": "false", "page": "1",
 	}, &body)
-	out := make([]SearchResult, 0, len(body.Results))
-	for _, r := range body.Results {
-		if r.MediaType != MediaMovie && r.MediaType != MediaTV {
+	if err != nil {
+		return nil, nil, err
+	}
+	titles := make([]SearchResult, 0, len(body.Results))
+	var people []PersonResult
+	for _, raw := range body.Results {
+		var kind struct {
+			MediaType string `json:"media_type"`
+		}
+		if json.Unmarshal(raw, &kind) != nil {
 			continue
 		}
-		r.asMovieFields()
-		out = append(out, r)
+		switch kind.MediaType {
+		case MediaMovie, MediaTV:
+			var r SearchResult
+			if json.Unmarshal(raw, &r) != nil {
+				continue
+			}
+			r.asMovieFields()
+			titles = append(titles, r)
+		case MediaPerson:
+			var p PersonResult
+			if json.Unmarshal(raw, &p) != nil {
+				continue
+			}
+			p.asMovieFields()
+			people = append(people, p)
+		}
 	}
-	return out, err
+	return titles, people, nil
+}
+
+// SearchPeople returns the first page of TMDB's search for people in lang.
+func (c *Client) SearchPeople(ctx context.Context, key Key, query, lang string) ([]PersonResult, error) {
+	var body struct {
+		Results []PersonResult `json:"results"`
+	}
+	err := c.get(ctx, key, "/search/person", map[string]string{
+		"query": query, "language": tmdbLanguage(lang), "include_adult": "false", "page": "1",
+	}, &body)
+	for i := range body.Results {
+		body.Results[i].asMovieFields()
+	}
+	return body.Results, err
 }

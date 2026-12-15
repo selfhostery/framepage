@@ -18,6 +18,11 @@
 //   - Sword Art Online 1: Aincrad (Reki Kawahara): a light novel.
 //   - Good Omens: two authors.
 //   - An Anonymous Chronicle: no author, no cover, no year, no subjects.
+//   - Rebecca (Daphne du Maurier): a book with the title of a movie of the
+//     fake TMDB.
+//
+// The search finds a work by its title or its authors' names, like the real
+// one, and gives each its number of editions.
 //
 // Work WorkUnavailable answers 503, WorkBusy 429; the search for
 // QueryUnavailable answers 503 and for QueryBusy 429.
@@ -36,8 +41,12 @@ import (
 )
 
 // Requests counts API calls (not covers), so tests can check that pages don't
-// call Open Library. Reset it with Requests.Store(0).
-var Requests atomic.Int64
+// call Open Library. Reset it with Requests.Store(0). AuthorRequests counts
+// the requests for an author's record among them.
+var (
+	Requests       atomic.Int64
+	AuthorRequests atomic.Int64
+)
 
 // Works and authors by number.
 const (
@@ -48,6 +57,7 @@ const (
 	SAOID          = 17283107
 	GoodOmensID    = 453936
 	ChronicleID    = 777001
+	RebeccaID      = 262463
 	MergedID       = 9000001 // redirects to The Shining
 	MergedAuthorID = 9000002 // redirects to Stephen King
 
@@ -58,6 +68,7 @@ const (
 	KawaharaID  = 6976342
 	PratchettID = 24529
 	GaimanID    = 25007
+	DuMaurierID = 1835
 
 	WorkUnavailable = 9000503
 	WorkBusy        = 9000429
@@ -84,6 +95,7 @@ type Work struct {
 	Covers      []int
 	Authors     []int
 	Year        int // the first publication year; 0 = unknown
+	Editions    int // how many editions it has; 0 = one
 }
 
 // Author is an author the fake knows.
@@ -103,7 +115,7 @@ type Author struct {
 
 // Works the fake knows, in the order the search lists them.
 var Works = []Work{
-	{ID: ShiningID, Title: "The Shining", Year: 1977, Covers: []int{12376585, -1, 12327755}, Authors: []int{KingID},
+	{ID: ShiningID, Title: "The Shining", Year: 1977, Editions: 310, Covers: []int{12376585, -1, 12327755}, Authors: []int{KingID},
 		Description: map[string]any{"type": "/type/text", "value": "Jack Torrance becomes the winter caretaker of the Overlook Hotel.\r\n\r\n----------\r\nAlso contained in:\r\n- [Some collection](https://openlibrary.org/works/OL1W)"},
 		Subjects: []string{"Fiction", "Horror tales", "nyt:e-book-fiction=2013-10-13", "New York Times bestseller", "FICTION / Horror", "Fiction, horror",
 			"Haunted hotels", "Ghost stories", "Accessible book", "Protected DAISY", "Colorado, fiction", "Alcoholism", "Families", "Hotels", "Psychics", "Telepathy", "Winter", "Caretakers"}},
@@ -121,6 +133,8 @@ var Works = []Work{
 		Description: "The world will end on Saturday.",
 		Subjects:    []string{"Fiction", "Humorous fiction", "Antichrist"}},
 	{ID: ChronicleID, Title: "An Anonymous Chronicle"},
+	{ID: RebeccaID, Title: "Rebecca", Year: 1938, Editions: 420, Covers: []int{8231996}, Authors: []int{DuMaurierID},
+		Description: "Last night I dreamt I went to Manderley again.", Subjects: []string{"Fiction", "Gothic fiction"}},
 }
 
 // Authors the fake knows.
@@ -135,6 +149,7 @@ var Authors = []Author{
 	{ID: KawaharaID, Name: "Reki Kawahara"},
 	{ID: PratchettID, Name: "Terry Pratchett", BirthDate: "28 April 1948", DeathDate: "12 March 2015", Photos: []int{6618211}},
 	{ID: GaimanID, Name: "Neil Gaiman", BirthDate: "1960-11-10"},
+	{ID: DuMaurierID, Name: "Daphne du Maurier", BirthDate: "13 May 1907", DeathDate: "19 April 1989", Photos: []int{6290233}},
 }
 
 func workByID(id int) (Work, bool) {
@@ -254,6 +269,7 @@ func Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /authors/{key}", func(w http.ResponseWriter, r *http.Request) {
 		Requests.Add(1)
+		AuthorRequests.Add(1)
 		id, _ := openlibrary.ParseKey(strings.TrimSuffix(r.PathValue("key"), ".json"), 'A')
 		if id == MergedAuthorID {
 			writeJSON(w, http.StatusOK, map[string]any{"key": "/authors/" + openlibrary.AuthorKey(id), "type": map[string]any{"key": "/type/redirect"},
@@ -320,6 +336,7 @@ func docJSON(wk Work) map[string]any {
 	if wk.Year > 0 {
 		d["first_publish_year"] = wk.Year
 	}
+	d["edition_count"] = max(wk.Editions, 1)
 	for _, c := range wk.Covers {
 		if c > 0 {
 			d["cover_i"] = c

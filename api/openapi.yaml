@@ -2172,10 +2172,12 @@ paths:
       tags: [movies]
       operationId: searchCatalog
       summary: Search the shared catalog
+      deprecated: true
       description: |
-        Movies, series and books that anyone on this server has opened or added, found
-        by any of their titles (original, Russian, English; a book also by its
-        authors): every word of the
+        Replaced by `search` and `searchBooks`; kept until the Android app
+        moves to them. Movies, series and books that anyone on this server has opened or added, found
+        by any of their titles (original, Russian, English; never by the names
+        of their people): every word of the
         query matches the start of a word in a title, case and accents don't
         matter and `ё` is `е`. `type` narrows it to one type. Titles in
         the signed-in user's own library come first and carry their `entry`; every
@@ -2214,13 +2216,159 @@ paths:
               example: { error: { code: validation_failed, message: some fields are invalid, fields: { type: invalid } } }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /api/search/sections:
+    get:
+      tags: [movies]
+      operationId: search
+      summary: Search titles and people
+      description: |
+        The search of the apps: titles (movies, series, books) and people, from
+        the shared catalog and TMDB together, as one list per type without
+        repeats. A title is found by its titles only (the original and each
+        language's), never by the names of its people; a person by their names
+        (a director's name finds the director, not the movie). Every word of
+        the query must start a word of a name; case and accents don't matter
+        and `ё` is `е`.
+
+        **Ranking**, inside a type: the exact match (the whole title or name)
+        first, then the ones that start with the query, then the ones with it
+        inside; among equals the titles in the user's library, then the most
+        popular (TMDB's votes for movies and series, TMDB's popularity for
+        people, else how many titles of theirs the catalog has).
+
+        `type` `all` (the default) looks for the types of the user's library
+        and people: `top` is the best result of all (the best match; among
+        equals one in the library, then in the order movies, series, books,
+        people), taken out of its section, and `sections` hold up to 4 results
+        each, the section with the best match first (equals in that order).
+        TMDB is asked once (its search over movies, series and people). A type
+        (`movie`, `series`, `book`, `person`) gives that type's section with up
+        to 20 results and no `top`; `person` asks TMDB's people search. Books
+        come from the catalog here: Open Library is asked by `searchBooks`,
+        which a client asks after a pause in the typing and merges into the
+        books section (and the authors into the people section) without moving
+        what is shown.
+
+        Every result carries its public `id` (known without the catalog: a
+        title or a person not in it yet is imported when its page is first
+        opened). A person TMDB and Open Library both know (tied in the catalog
+        by their Wikidata or IMDb id) is one result. `tmdb` says what became
+        of TMDB's part: `ok`, `no_key` (the server has no key: the catalog
+        only), `failed` (TMDB didn't answer: the catalog only), `null` when it
+        wasn't asked (`book`).
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/Lang"
+        - name: type
+          in: query
+          description: "What to search: `all` (also when missing), `movie`, `series`, `book` or `person`."
+          schema: { type: string, enum: [all, movie, series, book, person] }
+      responses:
+        "200":
+          description: The results; an empty query finds nothing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [top, sections, tmdb]
+                additionalProperties: false
+                properties:
+                  top:
+                    oneOf:
+                      - $ref: "#/components/schemas/SearchHit"
+                      - type: "null"
+                  sections:
+                    type: array
+                    items:
+                      type: object
+                      required: [type, items, more]
+                      additionalProperties: false
+                      properties:
+                        type: { type: string, enum: [movie, series, book, person] }
+                        items:
+                          type: array
+                          items: { $ref: "#/components/schemas/SearchHit" }
+                        more: { type: boolean, description: "More were found than `items` shows (All's four): a client links to the type's tab only then." }
+                  tmdb: { type: [string, "null"], enum: [ok, no_key, failed, null] }
+              example:
+                top: { type: person, id: m1t2swwg3y, name: Example Director, originalName: null, photoPath: /example-person.jpg, knownFor: Directing, onlyBooks: false, knownWorks: [Example movie, Another movie] }
+                sections:
+                  - type: movie
+                    items:
+                      - { id: n8q90q3jgz, type: movie, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null }
+                    more: false
+                tmdb: ok
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422":
+          description: "`type` is not `all`, `movie`, `series`, `book` or `person` (`invalid`) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { type: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/search/books:
+    get:
+      tags: [books]
+      operationId: searchBooks
+      summary: Search books, with Open Library
+      description: |
+        The books of the catalog and Open Library's search (its best 20 works)
+        as one list, ranked like `search` (Open Library's number of editions is
+        a book's popularity), and the authors Open Library's answer names whose
+        name matches the query (a person, as in `search`; one TMDB knows too is
+        that one person). A book is found by its title only: a work Open
+        Library found by its author's name is left out, and its author is in
+        `authors`. The answer is the same for every tab of the search, so a
+        phrase asks Open Library once; Open Library asks for a request a
+        second, so a client asks after a pause in the typing. `openLibrary`
+        says what became of Open Library's part: `ok`, `busy` (it asked to
+        slow down, 429: the catalog's books only), `failed` (it didn't
+        answer: the catalog's books only) or `unavailable` (the server has
+        none to ask).
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: Up to 20 books and 20 authors; an empty query finds nothing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [openLibrary, books, authors]
+                additionalProperties: false
+                properties:
+                  openLibrary: { type: string, enum: [ok, busy, failed, unavailable] }
+                  books:
+                    type: array
+                    items: { $ref: "#/components/schemas/BookSearchItem" }
+                  authors:
+                    type: array
+                    items: { $ref: "#/components/schemas/PersonHit" }
+              example:
+                openLibrary: ok
+                books:
+                  - { id: 7c2wqz1k0m, type: book, title: Example book, originalTitle: Example book, year: 1977, posterPath: /olcover-12345.jpg, entry: null, authors: [Example Author] }
+                authors:
+                  - { type: person, id: 3k9wq2x7mz, name: Example Author, originalName: null, photoPath: "", knownFor: Writing, onlyBooks: true, knownWorks: [Example book] }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
   /api/search/tmdb:
     get:
       tags: [movies]
       operationId: searchTMDB
       summary: Search TMDB
+      deprecated: true
       description: |
-        Asks TMDB (the first page of results) with the server's key; only an
+        Replaced by `search`; kept until the Android app moves to it. Asks TMDB (the first page of results) with the server's key; only an
         explicit search calls TMDB. `type` all (the default) is TMDB's search
         over movies and series together, in TMDB's order (people are left out);
         `movie` and `series` search one type (`book` is refused: books are
@@ -3186,8 +3334,9 @@ paths:
       tags: [books]
       operationId: searchOpenLibrary
       summary: Search Open Library for books
+      deprecated: true
       description: |
-        Asks Open Library's search (the best 20 works); only an explicit
+        Replaced by `searchBooks`; kept until the Android app moves to it. Asks Open Library's search (the best 20 works); only an explicit
         search calls it, and books are found on Open Library only here (the
         catalog's books are in `searchCatalog`). Every result carries its
         public `id` (known without the catalog, so the same id is used whether
@@ -4317,6 +4466,30 @@ components:
           type: array
           items: { type: string }
           description: "A book's authors' names in Open Library's order, in the language asked for; only on a book (absent on a movie or a series)."
+
+    SearchHit:
+      description: "A result of `search`: a title (`SearchItem`, `type` `movie`, `series` or `book`) or a person (`PersonHit`, `type` `person`)."
+      oneOf:
+        - $ref: "#/components/schemas/SearchItem"
+        - $ref: "#/components/schemas/PersonHit"
+
+    PersonHit:
+      type: object
+      required: [type, id, name, originalName, photoPath, knownFor, onlyBooks, knownWorks]
+      additionalProperties: false
+      description: "A person in the search results; opened with `getPerson`."
+      properties:
+        type: { type: string, enum: [person] }
+        id: { $ref: "#/components/schemas/PersonId" }
+        name: { type: string, description: "The name in the language asked for (else English, else Russian)." }
+        originalName: { type: [string, "null"], description: "The English name when `name` is another one." }
+        photoPath: { type: string, description: "The photo, served by `getImage`; `\"\"` when there is none." }
+        knownFor: { type: string, description: "TMDB's department the person is known for (`Acting`, `Directing`, `Writing`, …); `\"\"` when unknown." }
+        onlyBooks: { type: boolean, description: "Known only from books, as an author: `Writing` reads *Author* then." }
+        knownWorks:
+          type: array
+          items: { type: string }
+          description: "One or two titles the person is known by, in the language asked for (TMDB's, Open Library's works, else the catalog's most voted)."
 
     TMDBMovie:
       type: object

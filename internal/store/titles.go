@@ -373,12 +373,7 @@ func (s *Store) upsertTitle(ctx context.Context, t Title, credits []CreditInput,
 			return Title{}, err
 		}
 	}
-	// The directors' names, in every language, are searchable too.
-	directors, err := directorNames(ctx, tx, id)
-	if err != nil {
-		return Title{}, err
-	}
-	names = append(names, directors...)
+	// A title is found by its own names only: a director's name finds the person.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM titles_fts WHERE rowid = ?`, id); err != nil {
 		return Title{}, err
 	}

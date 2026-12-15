@@ -52,6 +52,7 @@ erDiagram
     episodes ||--o{ credits : "has its own"
     people ||--o{ credits : "appears in"
     people ||--o{ person_texts : "has names in"
+    people ||--|| people_fts : "is searched by"
     people ||--o{ person_filmography : "has titles in"
     franchises ||--o{ titles : "groups"
     franchises ||--o{ franchise_texts : "has texts in"
@@ -208,6 +209,10 @@ erDiagram
     titles_fts {
         INTEGER rowid "= titles.id"
         TEXT names "all titles, normalized"
+    }
+    people_fts {
+        INTEGER rowid "= people.id"
+        TEXT names "all names, normalized"
     }
     people {
         INTEGER id PK
@@ -805,13 +810,21 @@ Example rows (an animated documentary):
 
 ### `titles_fts` — the search index
 
-Added in `0005_catalog.sql`. An [FTS5](https://www.sqlite.org/fts5.html) virtual table (so not `STRICT`) with one column, `names`, and `rowid` = `titles.id`. It holds every name of a title (the original and each language) and the names of its directors (in each language, from `credits`) in one text, **normalized by the app**: lower case and `ё` written as `е`. The `unicode61` tokenizer removes accents (`remove_diacritics 2`), so `amelie` finds «Amélie». A query matches when **every word is the start of a word** in `names` (`интерст` finds «Интерстеллар»); titles in the user's own library come first. The app writes the row together with the title and its credits, in the same transaction, and writes it again when the title is refreshed.
+Added in `0005_catalog.sql`. An [FTS5](https://www.sqlite.org/fts5.html) virtual table (so not `STRICT`) with one column, `names`, and `rowid` = `titles.id`. It holds every name of a title (the original and each language) in one text; since `0040` nothing else (before, the names of its directors and authors too, so a name found the titles instead of the person), **normalized by the app**: lower case and `ё` written as `е`. The `unicode61` tokenizer removes accents (`remove_diacritics 2`), so `amelie` finds «Amélie». A query matches when **every word is the start of a word** in `names` (`интерст` finds «Интерстеллар»); titles in the user's own library come first. The app writes the row together with the title and its credits, in the same transaction, and writes it again when the title is refreshed.
 
 Example row:
 
 | rowid | names |
 |---|---|
-| 1 | `example movie` ⏎ `example movie` ⏎ `пример` ⏎ `example director` ⏎ `пример режиссёров` (the three titles and the director's two names, separated by a line break) |
+| 1 | `example movie example movie пример` (the three titles) |
+
+### `people_fts` — the search index of people
+
+Added in `0040_search_by_name.sql`. An FTS5 table like `titles_fts` (the same tokenizer), `rowid` = `people.id`, one column `names`: every name of the person in `person_texts`, `ё` written as `е`. Triggers on `person_texts` (`person_texts_search_insert`, `_update`, `_delete`) write the row again whenever a name is written, so the app never writes it itself. Search (`Store.SearchPeople`) matches like the titles' index.
+
+| rowid | names |
+|---|---|
+| 1 | `example director пример режиссеров` |
 
 ### `people` — cast and crew
 
@@ -1471,3 +1484,4 @@ Example rows on a fresh database:
 | `0037_admin_view.sql` | `accounts.admin_view` (an administrator sees the app as an ordinary user does; `1` for every account) |
 | `0038_season_credits.sql` | `credits.season_id` and `credits.episode_id` (the people of a season and of an episode) with their indexes; series in the catalog become due for the refresh, which brings them; people's filmography snapshots are deleted (they had movies only; the next open of such a page imports the person again with their series) |
 | 39 (Go: `internal/store/migrate_books.go`) | books: `titles` and `people` made anew (SQLite can't drop a `NOT NULL`) with `tmdb_id` nullable, `openlibrary_id` and a `CHECK` for one source id; `people.wikidata_id` and `books_at` with indexes on `wikidata_id` and `imdb_id`; `books`, `person_books`; `title_categories` and `account_library_types` made anew for the wider `CHECK` (`fiction`, `non_fiction`, `light_novel`; `book`), the trigger made again. Every row and id stays; written in Go to rebuild with the foreign keys off on one connection and check them before committing |
+| `0040_search_by_name.sql` | `titles_fts` written anew with the titles' own names only (no directors or authors); `people_fts` with its triggers on `person_texts`, filled from the names there |

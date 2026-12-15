@@ -1,38 +1,38 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { hasLibraryType, onlyType, useAdminView, type Account } from '../api/auth'
-import { useOpenLibrarySearch } from '../api/books'
-import { useAddToLibrary, useCatalogSearch, useTMDBSearch, type SearchItem, type SearchType } from '../api/catalog'
+import { useAddToLibrary, useBookSearch, useSearch, type PersonHit, type SearchItem, type SearchSection, type SearchType } from '../api/catalog'
 import { bookErrorMessage, movieErrorMessage } from '../lib/errors'
+import { personRoleName } from '../lib/jobs'
 import { SEARCH_INPUT_ID } from '../lib/search'
+import { hitPath, mergeSearchView, searchRows, type SearchRow } from '../lib/searchView'
 import { STATUS_TEXT, statusText } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
 import { useMediaQuery } from '../lib/useMediaQuery'
+import { PersonPhoto } from './PeopleBits'
 import { Poster } from './Poster'
 import { StatusChip } from './StatusChip'
 import { Search } from 'lucide-react'
 
 /**
- * Search in the header, over movies, series and books. Results open right under the
- * field as one list: the catalog's matches at once (my library first), then
- * titles found elsewhere a moment later, added below so nothing already shown
- * moves. Above them, All · Movies · Series (· Books, when the library holds books) narrows the search to one type
- * (kept while the app is open). The Books tab alone also asks Open Library, when the typing pauses
- * (the catalog's books come on every tab, never Open Library). The search is of the catalog: every type,
- * whatever the user's library holds (Settings → Library); a title of a type
- * turned off has no "+ Add" here, its page asks first. People don't see where a title comes from;
- * opening one's page puts it in the catalog. A result opens its page (a click or Enter). Without a TMDB key only the catalog is searched (the administrator is told).
+ * Search in the header, over titles and people. Results open right under the field. Above them All · Movies · Series ·
+ * Books · People narrows the search (every tab always: search finds every type; kept while the app is open). The server ranks: on All the best result is on top, then a section per type (up to four rows and
+ * "All movies →", which opens that tab), the best-matching section first. The catalog and TMDB come in one answer when
+ * the typing pauses; books from Open Library come later (on All, Books and People, after a longer pause: it asks for a
+ * request a second) and fill their sections where they are, below what is shown, so nothing moves. A result opens its
+ * page (a click or Enter; the arrows walk the rows); opening one puts it in the catalog. A title of a type turned off
+ * has no "+ Add" here, its page asks first. Without a TMDB key only the catalog is searched (the administrator is told).
  */
 export function SearchBox({ account }: { account: Account }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(-1)
-  const [type, setType] = useState<SearchType>('all')
+  const [activeKey, setActiveKey] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<SearchType>('all')
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // On a phone the field is narrow (the logo and the avatar share the bar): a short hint fits whole.
@@ -41,51 +41,41 @@ export function SearchBox({ account }: { account: Account }) {
   const location = useLocation()
   const admin = useAdminView(account)
 
-  // The catalog answers at once, so it follows the typing closely; TMDB is
-  // asked only when the typing pauses (every request to it is on purpose).
-  const localQ = useDebounced(q.trim(), 120)
-  const tmdbQ = useDebounced(q.trim(), 400)
-  // Open Library asks clients to keep to a request a second: a longer pause before the Books tab asks it.
-  const olQ = useDebounced(q.trim(), 700)
-  const books = type === 'book'
-  // The hint names what can be found. The search is of the whole catalog, so movies and series are always named;
-  // books too while the library holds them, and books alone on the Books tab, in My books and with books the only type.
   const withBooks = hasLibraryType(account, 'book')
-  const onBooks = withBooks && (books || onlyType(account) === 'book' || location.pathname === '/books' || location.pathname.startsWith('/books/'))
-  const placeholderKey = onBooks ? 'search.placeholderBooks' : withBooks ? 'search.placeholderWithBooks' : 'search.placeholder'
-  const local = useCatalogSearch(localQ, locale, type)
-  const tmdb = useTMDBSearch(tmdbQ, locale, books ? 'all' : type, !books)
-  const ol = useOpenLibrarySearch(olQ, locale, books)
+  // Every tab, whatever the library holds: search finds every type.
+  const tab = chosen
+  const trimmed = q.trim()
+  // The server asks TMDB with the catalog, so the search waits for a short pause in the typing; Open Library asks
+  // clients to keep to a request a second: a longer pause before it is asked, once per phrase.
+  const mainQ = useDebounced(trimmed, 250)
+  const booksQ = useDebounced(trimmed, 700)
+  const wantsBooks = tab === 'all' || tab === 'book' || tab === 'person'
+  const main = useSearch(mainQ, locale, tab)
+  const books = useBookSearch(booksQ, locale, wantsBooks)
 
-  // While a new type's answer is on its way the previous one is kept on screen:
-  // only its titles of the chosen type are shown.
-  const ofType = (m: SearchItem) => type === 'all' || m.type === type
-  const localResults = useMemo(
-    () => (localQ ? (local.data?.results ?? []).filter((m) => type === 'all' || m.type === type) : []),
-    [localQ, local.data, type],
-  )
-  const shownIds = new Set(localResults.map((m) => m.id))
-  const tmdbPending = !books && !!q.trim() && (tmdbQ !== q.trim() || (tmdb.isFetching && !tmdb.data))
-  const olPending = books && !!q.trim() && (olQ !== q.trim() || (ol.isFetching && !ol.data))
-  // Kept results of another type (placeholder data) are not this search's answer: it is still on its way.
-  const localPending = localQ !== q.trim() || (local.isFetching && (!local.data || local.isPlaceholderData))
-  // TMDB's rows wait for the catalog's (unless that search failed): they go
-  // below it, and rows on screen must never move.
-  const localDone = localQ === q.trim() && !local.isPlaceholderData && (local.isSuccess || local.isError)
-  const tmdbReady = !books && localDone && !!tmdbQ && !!tmdb.data?.available && !tmdb.isError && !tmdbPending
-  const olReady = books && localDone && !!olQ && !!ol.data?.available && !ol.isError && !olPending
-  const moreResults: SearchItem[] = tmdbReady
-    ? tmdb.data!.results.filter((m) => ofType(m) && !shownIds.has(m.id))
-    : olReady
-      ? ol.data!.results.filter((m) => !shownIds.has(m.id))
-      : []
-  // The keyboard walks exactly the rows on screen.
-  const rows = [...localResults, ...moreResults]
-  const searching = tmdbPending || olPending || localPending
-  const noKey = !books && tmdb.data && !tmdb.data.available
-  // The highlighted row must still exist; otherwise nothing is highlighted.
-  const activeIndex = active < rows.length ? active : -1
+  // The hint names what can be found: everything, and books alone on the Books tab, in My books and with books the
+  // library's only type.
+  const onBooks = tab === 'book' || (withBooks && (onlyType(account) === 'book' || location.pathname === '/books' || location.pathname.startsWith('/books/')))
+  const placeholderKey = onBooks ? 'search.placeholderBooks' : 'search.placeholder'
+
+  const mainPending = mainQ !== trimmed || (main.isFetching && !main.data)
+  const booksPending = wantsBooks && !!trimmed && (booksQ !== trimmed || (books.isFetching && !books.data))
+  // The books are merged into this phrase's answer only.
+  const booksFit = wantsBooks && booksQ === mainQ && books.data !== undefined
+  // When the main search fails, the books (if they came) are still shown.
+  const answer = main.data ?? (main.isError ? { top: null, sections: [], tmdb: null } : undefined)
+  const view = answer && mainQ === trimmed ? mergeSearchView(answer, booksFit ? books.data : undefined, tab) : null
+  // The keyboard walks exactly the rows on screen; the highlighted one is kept by what it is, so rows added below
+  // never move the highlight.
+  const rows = view ? searchRows(view, tab) : []
+  const activeIndex = rows.findIndex((r) => r.key === activeKey)
   const activeRow = rows[activeIndex]
+  const searching = mainPending || booksPending
+  const failed = main.isError || main.data?.tmdb === 'failed' || (wantsBooks && (books.isError || (booksFit && books.data?.openLibrary === 'failed')))
+  // Open Library asked to slow down: its own words, as on the book page.
+  const busy = wantsBooks && booksFit && books.data?.openLibrary === 'busy'
+  const noKey = main.data?.tmdb === 'no_key'
+  const hits = rows.filter((r) => r.kind === 'hit').length
 
   useEffect(() => {
     if (!open) return
@@ -101,15 +91,25 @@ export function SearchBox({ account }: { account: Account }) {
   if (page !== location.key) {
     setPage(location.key)
     setOpen(false)
-    setActive(-1)
+    setActiveKey(null)
   }
 
-  // The title's page; a title not in the catalog yet is imported by the page itself.
-  // The field lets go of the focus so the page is not covered by the list again.
-  const openPage = (m: SearchItem) => {
+  const chooseTab = (v: SearchType) => {
+    setChosen(v)
+    setActiveKey(null)
+    inputRef.current?.focus()
+  }
+
+  // A result's page; a title or a person not in the catalog yet is imported by the page itself. The field lets go of
+  // the focus so the page is not covered by the list again.
+  const openRow = (r: SearchRow) => {
+    if (r.kind === 'more') {
+      chooseTab(r.type)
+      return
+    }
     setOpen(false)
     inputRef.current?.blur()
-    void navigate(titlePath(m))
+    void navigate(hitPath(r.hit))
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -119,13 +119,13 @@ export function SearchBox({ account }: { account: Account }) {
     } else if (e.key === 'ArrowDown' && rows.length) {
       e.preventDefault()
       setOpen(true)
-      setActive(Math.min(activeIndex + 1, rows.length - 1))
+      setActiveKey(rows[Math.min(activeIndex + 1, rows.length - 1)]?.key ?? null)
     } else if (e.key === 'ArrowUp' && rows.length) {
       e.preventDefault()
-      setActive(Math.max(activeIndex - 1, 0))
+      setActiveKey(rows[Math.max(activeIndex - 1, 0)]?.key ?? null)
     } else if (e.key === 'Enter' && activeRow) {
       e.preventDefault()
-      openPage(activeRow)
+      openRow(activeRow)
     }
   }
 
@@ -147,6 +147,21 @@ export function SearchBox({ account }: { account: Account }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // A row as an option of the list: its id for aria-activedescendant, highlighted when the keyboard is on it.
+  const option = (r: SearchRow) => ({ id: `search-row-${rows.indexOf(r)}`, active: r.key === activeKey })
+  const onRowClick = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    // Ctrl/⌘/Shift-click opens a new tab or window: the list stays.
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    setOpen(false)
+    inputRef.current?.blur()
+  }
+  const hitRow = (r: SearchRow) =>
+    r.kind !== 'hit' ? null : r.hit.type === 'person' ? (
+      <PersonResult key={r.key} person={r.hit} {...option(r)} onOpen={onRowClick} />
+    ) : (
+      <ResultRow key={r.key} movie={r.hit} typeOn={hasLibraryType(account, r.hit.type)} {...option(r)} onOpen={onRowClick} />
+    )
+
   return (
     // On a phone the list is as wide as the top bar (its nearest positioned ancestor), not as the field beside the logo and the avatar.
     <div ref={boxRef} className="group/search relative w-full min-w-0 max-[600px]:static">
@@ -157,17 +172,17 @@ export function SearchBox({ account }: { account: Account }) {
         id={SEARCH_INPUT_ID}
         type="search"
         role="combobox"
-        aria-expanded={open && q.trim().length > 0}
+        aria-expanded={open && trimmed.length > 0}
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
-        aria-label={t(withBooks ? 'search.labelWithBooks' : 'search.label')}
+        aria-label={t('search.label')}
         placeholder={t(phone ? 'search.placeholderShort' : placeholderKey)}
         autoComplete="off"
         value={q}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)
-          setActive(-1)
+          setActiveKey(null)
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
@@ -182,32 +197,32 @@ export function SearchBox({ account }: { account: Account }) {
         </kbd>
       )}
       </div>
-      {open && q.trim() && (
+      {open && trimmed && (
         <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[70vh] max-[600px]:inset-x-2 overflow-auto rounded-2xl border border-line bg-surface p-1.5 shadow-2xl">
           {/* Beside the listbox, not in it: a listbox holds only options. */}
-          <TypeSwitch
-            books={hasLibraryType(account, 'book')}
-            value={type}
-            onChange={(v) => {
-              setType(v)
-              setActive(-1)
-              inputRef.current?.focus()
-            }}
-          />
+          <TypeSwitch tabs={TABS} value={tab} onChange={chooseTab} />
           <div id="search-results" role="listbox" aria-label={t('search.results')}>
-            {rows.map((m, i) => (
-              <ResultRow key={m.id} movie={m} typeOn={hasLibraryType(account, m.type)} active={i === activeIndex} id={`search-row-${i}`} onOpen={(e) => {
-                  // Ctrl/⌘/Shift-click opens a new tab or window: the list stays.
-                  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
-                  setOpen(false)
-                  inputRef.current?.blur()
-                }} />
+            {view?.top && (
+              <Group id="search-top" label={t('search.top')}>
+                {hitRow(rows[0]!)}
+              </Group>
+            )}
+            {view?.sections.map((s) => (
+              <Group key={s.type} id={`search-section-${s.type}`} label={tab === 'all' ? t(SECTION_TEXT[s.type].heading) : null}>
+                {rows.filter((r) => r.kind === 'hit' && r.key.startsWith(`${s.type}:`)).map(hitRow)}
+                {tab === 'all' &&
+                  rows
+                    .filter((r) => r.key === `more:${s.type}`)
+                    .map((r) => <MoreRow key={r.key} section={s} {...option(r)} onChoose={() => chooseTab(s.type)} />)}
+              </Group>
             ))}
             {searching ? (
               <Note>{t('search.searching')}</Note>
-            ) : (tmdb.isError && tmdbQ && !books) || (ol.isError && olQ && books) ? (
+            ) : failed ? (
               <Note>{t('search.partial')}</Note>
-            ) : rows.length === 0 ? (
+            ) : busy ? (
+              <Note>{t('search.booksBusy')}</Note>
+            ) : hits === 0 ? (
               <Note>{t('search.nothing')}</Note>
             ) : null}
             {noKey && admin && !searching && (
@@ -225,38 +240,97 @@ export function SearchBox({ account }: { account: Account }) {
   )
 }
 
-/** The address of a result's page. */
-const titlePath = (m: SearchItem) => `/${m.type === 'series' ? 'series' : m.type === 'book' ? 'books' : 'movies'}/${m.id}`
-
 function Note({ children }: { children: ReactNode }) {
   return <p className="mx-1.5 my-1 rounded-xl bg-bg px-3 py-2.5 text-sm text-muted">{children}</p>
 }
 
-const TYPES: { value: SearchType; label: 'search.typeAll' | 'search.typeMovies' | 'search.typeSeries' | 'search.typeBooks' }[] = [
+/** A group of options with its heading (none on a type's tab: the tab says it). */
+function Group({ id, label, children }: { id: string; label: string | null; children: ReactNode }) {
+  return (
+    <div role="group" aria-labelledby={label ? id : undefined} className="mb-1">
+      {label && (
+        <div id={id} role="presentation" className="mx-2 mt-2 mb-0.5 text-[11px] font-bold tracking-wide text-muted uppercase">
+          {label}
+        </div>
+      )}
+      {children}
+    </div>
+  )
+}
+
+type TypeLabel = 'search.typeAll' | 'search.typeMovies' | 'search.typeSeries' | 'search.typeBooks' | 'search.typePeople'
+type MoreLabel = 'search.allMovies' | 'search.allSeries' | 'search.allBooks' | 'search.allPeople'
+
+const TABS: { value: SearchType; label: TypeLabel }[] = [
   { value: 'all', label: 'search.typeAll' },
   { value: 'movie', label: 'search.typeMovies' },
   { value: 'series', label: 'search.typeSeries' },
   { value: 'book', label: 'search.typeBooks' },
+  { value: 'person', label: 'search.typePeople' },
 ]
 
-/** All · Movies · Series (· Books while the library holds books): a segmented control (DESIGN.md) over the results. */
-function TypeSwitch({ value, onChange, books }: { value: SearchType; onChange: (v: SearchType) => void; books: boolean }) {
+const SECTION_TEXT: Record<SearchSection['type'], { heading: TypeLabel; more: MoreLabel }> = {
+  movie: { heading: 'search.typeMovies', more: 'search.allMovies' },
+  series: { heading: 'search.typeSeries', more: 'search.allSeries' },
+  book: { heading: 'search.typeBooks', more: 'search.allBooks' },
+  person: { heading: 'search.typePeople', more: 'search.allPeople' },
+}
+
+/** All · Movies · Series · Books · People (the types of the library, and people): a segmented control (DESIGN.md) over the results. */
+function TypeSwitch({ tabs, value, onChange }: { tabs: typeof TABS; value: SearchType; onChange: (v: SearchType) => void }) {
   const { t } = useTranslation()
-  const shown = TYPES.filter((o) => books || o.value !== 'book')
   return (
     // preventDefault on mousedown: the field keeps the focus, so the list stays open.
-    <div role="group" aria-label={t('search.type')} className={`mx-1.5 mt-1 mb-1.5 inline-grid rounded-xl bg-bg p-1 ${shown.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`} onMouseDown={(e) => e.preventDefault()}>
-      {shown.map((o) => (
+    <div role="group" aria-label={t('search.type')} className="mx-1.5 mt-1 mb-1.5 inline-flex max-w-[calc(100%-0.75rem)] overflow-x-auto rounded-xl bg-bg p-1" onMouseDown={(e) => e.preventDefault()}>
+      {tabs.map((o) => (
         <button
           key={o.value}
           type="button"
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`min-h-8 rounded-lg px-3 text-xs font-semibold [@media(pointer:coarse)]:min-h-10 ${value === o.value ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+          className={`min-h-8 shrink-0 rounded-lg px-3 text-xs font-semibold [@media(pointer:coarse)]:min-h-10 ${value === o.value ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
         >
           {t(o.label)}
         </button>
       ))}
+    </div>
+  )
+}
+
+/** A section's "All movies →": opens the type's tab (a click or Enter). */
+function MoreRow({ section, id, active, onChoose }: { section: SearchSection; id: string; active: boolean; onChoose: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div
+      id={id}
+      role="option"
+      aria-selected={active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onChoose}
+      className={`mx-0 cursor-pointer rounded-xl px-2 py-1.5 text-xs font-semibold text-accent-text ${active ? 'bg-bg ring-2 ring-focus ring-inset' : 'hover:bg-bg'}`}
+    >
+      {t(SECTION_TEXT[section.type].more)}
+    </div>
+  )
+}
+
+function PersonResult({ person: p, id, active, onOpen }: { person: PersonHit; id: string; active: boolean; onOpen: (e: ReactMouseEvent<HTMLAnchorElement>) => void }) {
+  const { t } = useTranslation()
+  const role = p.knownFor ? personRoleName(t, p.knownFor, p.onlyBooks) : null
+  const sub = [role, p.knownWorks.join(', ')].filter(Boolean).join(' · ')
+  return (
+    // Like a title's row: the option is the row, the name a real link inside it kept out of the Tab order.
+    <div id={id} role="option" aria-selected={active} className={`flex items-center gap-1 rounded-xl ${active ? 'bg-bg ring-2 ring-focus ring-inset' : 'hover:bg-bg'}`}>
+      <Link to={hitPath(p)} tabIndex={-1} onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 pl-2 pr-2">
+        <PersonPhoto person={{ id: p.id, name: p.name, profilePath: p.photoPath || null }} round className="w-9 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-bold">{p.name}</span>
+            <span className="shrink-0 rounded-md bg-raised px-1.5 py-px text-[11px] font-semibold text-muted">{t('search.personBadge')}</span>
+          </div>
+          {sub && <div className="truncate text-xs text-muted">{sub}</div>}
+        </div>
+      </Link>
     </div>
   )
 }
@@ -273,7 +347,7 @@ function ResultRow({ movie: m, typeOn, active, id, onOpen }: { movie: SearchItem
     // The option is the row; the title is a real link inside it (a new tab, a copied address), kept out of the Tab order:
     // the keyboard stays in the field (arrows and Enter). "+ Add" is beside the link, not inside it.
     <div id={id} role="option" aria-selected={active} className={`flex items-center gap-1 rounded-xl ${active ? 'bg-bg ring-2 ring-focus ring-inset' : 'hover:bg-bg'}`}>
-      <Link to={titlePath(m)} tabIndex={-1} onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 pl-2">
+      <Link to={hitPath(m)} tabIndex={-1} onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 pl-2">
         <Poster path={m.posterPath} title={m.title} size="xs" className="w-9 shrink-0 rounded-md" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">

@@ -29,8 +29,8 @@ export interface MovieSummary {
   entry: LibraryEntry | null
 }
 
-/** What a search looks for: everything, movies, series or books. */
-export type SearchType = 'all' | 'movie' | 'series' | 'book'
+/** What a search looks for: everything, one title type, or people. */
+export type SearchType = 'all' | 'movie' | 'series' | 'book' | 'person'
 
 /** A search result: a movie, a series (its id is a series' id then) or a book. */
 export interface SearchItem extends MovieSummary {
@@ -39,9 +39,47 @@ export interface SearchItem extends MovieSummary {
   authors?: string[]
 }
 
-/** A TMDB search result. */
-export interface TMDBMovie extends SearchItem {
-  voteAverage: number | null
+/** A person in the search results. */
+export interface PersonHit {
+  type: 'person'
+  /** The person's public id: their page is /people/{id}. */
+  id: string
+  name: string
+  /** The English name when `name` is another one. */
+  originalName: string | null
+  photoPath: string
+  /** TMDB's department ("Acting", "Directing", …); "" when unknown. */
+  knownFor: string
+  /** Known only from books: "Writing" reads "Author". */
+  onlyBooks: boolean
+  /** One or two titles they are known by. */
+  knownWorks: string[]
+}
+
+/** A result of the search: a title or a person. */
+export type SearchHit = SearchItem | PersonHit
+
+/** A section of the search's results: one type, best first. */
+export interface SearchSection {
+  type: Exclude<SearchType, 'all'>
+  items: SearchHit[]
+  /** More were found than `items` shows: All's "All movies →" leads to them. */
+  more: boolean
+}
+
+/** `GET /search/sections`: the best result on top (All only) and the sections in their order. */
+export interface SearchAnswer {
+  top: SearchHit | null
+  sections: SearchSection[]
+  /** What became of TMDB's part; null when it wasn't asked. */
+  tmdb: 'ok' | 'no_key' | 'failed' | null
+}
+
+/** `GET /search/books`: the books with Open Library's, and the authors whose name matched. */
+export interface BookSearchAnswer {
+  openLibrary: 'ok' | 'busy' | 'failed' | 'unavailable'
+  books: SearchItem[]
+  authors: PersonHit[]
 }
 
 /** A movie with its details (`GET /movies/{id}`): every field is there, null or [] when unknown. */
@@ -245,26 +283,30 @@ export interface LibraryEntryPatch {
   rating?: number | null // null removes the rating
 }
 
-const params = (q: string, lang: Language, type: SearchType) => `q=${encodeURIComponent(q)}&lang=${lang}&type=${type}`
-
-/** Search in the shared catalog (instant, no TMDB). */
-export function useCatalogSearch(q: string, lang: Language, type: SearchType = 'all') {
+/**
+ * The search over the catalog and TMDB, ranked by the server: every type of the library and people on All, one type on
+ * its tab. No answer of an earlier phrase is kept on screen: the keyboard only ever picks what the phrase found.
+ */
+export function useSearch(q: string, lang: Language, type: SearchType) {
   return useQuery({
-    queryKey: ['search', 'local', lang, type, q],
-    queryFn: () => api<{ results: SearchItem[] }>(`/search?${params(q, lang, type)}`),
+    queryKey: ['search', 'sections', lang, type, q],
+    queryFn: () => api<SearchAnswer>(`/search/sections?q=${encodeURIComponent(q)}&lang=${lang}&type=${type}`),
     enabled: q.trim().length > 0,
-    placeholderData: keepPreviousData,
-    staleTime: 10_000,
+    staleTime: 30_000,
+    retry: false,
   })
 }
 
-/** Search in TMDB (all: movies and series in one search); available=false when the server has no TMDB key. Books are not TMDB's: `enabled` is false for them. */
-export function useTMDBSearch(q: string, lang: Language, type: Exclude<SearchType, 'book'> = 'all', enabled = true) {
+/**
+ * The books with Open Library's and the authors it names: the same answer on every tab, so a phrase asks Open Library
+ * once. Open Library asks for a request a second: callers ask after a pause in the typing.
+ */
+export function useBookSearch(q: string, lang: Language, enabled: boolean) {
   return useQuery({
-    queryKey: ['search', 'tmdb', lang, type, q],
-    queryFn: () => api<{ available: boolean; results: TMDBMovie[] }>(`/search/tmdb?${params(q, lang, type)}`),
+    queryKey: ['search', 'books', lang, q],
+    queryFn: () => api<BookSearchAnswer>(`/search/books?q=${encodeURIComponent(q)}&lang=${lang}`),
     enabled: enabled && q.trim().length > 0,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
     retry: false,
   })
 }
