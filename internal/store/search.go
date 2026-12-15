@@ -119,7 +119,8 @@ func (s *Store) peopleWhere(ctx context.Context, from string, args ...any) ([]Pe
 // KnownWorks returns, per person, up to n of their titles in the catalog
 // (movies, series and books) with their texts: the ones with the most votes
 // first (books have none: then the newest), what a search row names a
-// person by.
+// person by. A person with both gets the best of the screen and the best
+// book first, then the next ones.
 func (s *Store) KnownWorks(ctx context.Context, personIDs []int64, n int) (map[int64][]Title, error) {
 	out := map[int64][]Title{}
 	if len(personIDs) == 0 {
@@ -137,12 +138,12 @@ func (s *Store) KnownWorks(ctx context.Context, personIDs []int64, n int) (map[i
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT person_id, `+titleColumns+` FROM (
 			SELECT c.person_id, c.title_id,
-				ROW_NUMBER() OVER (PARTITION BY c.person_id ORDER BY COALESCE(t.vote_count, 0) DESC, t.year DESC, t.id) AS n
+				ROW_NUMBER() OVER (PARTITION BY c.person_id, t.type = 'book' ORDER BY COALESCE(t.vote_count, 0) DESC, t.year DESC, t.id) AS n
 			FROM (SELECT DISTINCT person_id, title_id FROM credits
 				WHERE person_id IN (`+strings.Join(marks, ",")+`) AND season_id IS NULL AND episode_id IS NULL) c
 			JOIN titles t ON t.id = c.title_id
 		) w JOIN titles t ON t.id = w.title_id
-		WHERE w.n <= ? ORDER BY person_id, w.n`, args...)
+		WHERE w.n <= ? ORDER BY person_id, w.n, t.type = 'book'`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("known works: %w", err)
 	}
@@ -174,7 +175,9 @@ func (s *Store) KnownWorks(ctx context.Context, personIDs []int64, n int) (map[i
 		return nil, err
 	}
 	for i, t := range all {
-		out[owners[i]] = append(out[owners[i]], unique[seen[t.ID]])
+		if len(out[owners[i]]) < n {
+			out[owners[i]] = append(out[owners[i]], unique[seen[t.ID]])
+		}
 	}
 	return out, nil
 }

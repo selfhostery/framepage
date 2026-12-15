@@ -67,7 +67,7 @@ type Store interface {
 	BookAuthors(ctx context.Context, titleIDs []int64) (map[int64][]map[string]string, error)
 	SaveAuthor(ctx context.Context, d store.AuthorDetails, now time.Time) (int64, error)
 	PersonCatalogBooks(ctx context.Context, personID int64) ([]store.PersonBook, error)
-	UpdateAuthor(ctx context.Context, a store.AuthorInput, now time.Time) error
+	UpdateAuthor(ctx context.Context, a store.AuthorInput, tmdbID int, now time.Time) error
 	AuthorsWithoutRecord(ctx context.Context, olIDs []int) ([]int, error)
 	// The search (search.go).
 	SearchPeople(ctx context.Context, query string, limit int) ([]store.PersonHit, error)

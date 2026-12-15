@@ -279,6 +279,9 @@ func TestSearchBooksAndAuthors(t *testing.T) {
 		t.Fatalf("omens: %+v", b)
 	}
 	// Open Library in trouble: the catalog's books, and the answer says so.
+	if b := searchBooksAndAuthors(t, account, openlibraryfake.QueryBusy); b.OpenLibrary != "busy" || len(b.Books) != 0 {
+		t.Fatalf("Open Library busy: %+v", b)
+	}
 	if b := searchBooksAndAuthors(t, account, openlibraryfake.QueryUnavailable); b.OpenLibrary != "failed" || len(b.Books) != 0 {
 		t.Fatalf("unavailable: %+v", b)
 	}

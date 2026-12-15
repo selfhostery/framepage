@@ -56,7 +56,7 @@ func TestSearchPeopleFollowsTheirNames(t *testing.T) {
 	if got := peopleIDs(t, s, "mcconaughey"); len(got) != 2 {
 		t.Fatalf("two people before the tie: %v", got)
 	}
-	if err := s.UpdateAuthor(ctx, AuthorInput{OpenLibraryID: 50, Name: "Matthew David McConaughey", Wikidata: "Q1", PhotoPath: "/olphoto-1.jpg"}, now); err != nil {
+	if err := s.UpdateAuthor(ctx, AuthorInput{OpenLibraryID: 50, Name: "Matthew David McConaughey", Wikidata: "Q1", PhotoPath: "/olphoto-1.jpg"}, 0, now); err != nil {
 		t.Fatal(err)
 	}
 	if got := peopleIDs(t, s, "mcconaughey"); !slices.Equal(got, []int{10297}) {
@@ -69,7 +69,7 @@ func TestSearchPeopleFollowsTheirNames(t *testing.T) {
 		t.Fatalf("merged: %+v %v", hits, err)
 	}
 	// A record without ids only fills in; an author the catalog lacks is left alone.
-	if err := s.UpdateAuthor(ctx, AuthorInput{OpenLibraryID: 999, Name: "Nobody"}, now); err != nil {
+	if err := s.UpdateAuthor(ctx, AuthorInput{OpenLibraryID: 999, Name: "Nobody"}, 0, now); err != nil {
 		t.Fatal(err)
 	}
 	if got := peopleIDs(t, s, "nobody"); len(got) != 0 {

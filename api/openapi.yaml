@@ -2284,13 +2284,14 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [type, items]
+                      required: [type, items, more]
                       additionalProperties: false
                       properties:
                         type: { type: string, enum: [movie, series, book, person] }
                         items:
                           type: array
                           items: { $ref: "#/components/schemas/SearchHit" }
+                        more: { type: boolean, description: "More were found than `items` shows (All's four): a client links to the type's tab only then." }
                   tmdb: { type: [string, "null"], enum: [ok, no_key, failed, null] }
               example:
                 top: { type: person, id: m1t2swwg3y, name: Example Director, originalName: null, photoPath: /example-person.jpg, knownFor: Directing, onlyBooks: false, knownWorks: [Example movie, Another movie] }
@@ -2298,6 +2299,7 @@ paths:
                   - type: movie
                     items:
                       - { id: n8q90q3jgz, type: movie, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null }
+                    more: false
                 tmdb: ok
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
@@ -2323,7 +2325,8 @@ paths:
         `authors`. The answer is the same for every tab of the search, so a
         phrase asks Open Library once; Open Library asks for a request a
         second, so a client asks after a pause in the typing. `openLibrary`
-        says what became of Open Library's part: `ok`, `failed` (it didn't
+        says what became of Open Library's part: `ok`, `busy` (it asked to
+        slow down, 429: the catalog's books only), `failed` (it didn't
         answer: the catalog's books only) or `unavailable` (the server has
         none to ask).
       security:
@@ -2342,7 +2345,7 @@ paths:
                 required: [openLibrary, books, authors]
                 additionalProperties: false
                 properties:
-                  openLibrary: { type: string, enum: [ok, failed, unavailable] }
+                  openLibrary: { type: string, enum: [ok, busy, failed, unavailable] }
                   books:
                     type: array
                     items: { $ref: "#/components/schemas/BookSearchItem" }

@@ -25,11 +25,14 @@ export function mergeSearchView(main: SearchAnswer, books: BookSearchAnswer | un
       let sec = sections.find((s) => s.type === type)
       if (!sec) {
         if (fresh.length === 0) return
-        sec = { type, items: [] }
+        sec = { type, items: [], more: false }
         sections.push(sec)
       }
       sec.items.push(...fresh)
-      if (tab === 'all') sec.items = sec.items.slice(0, SECTION_LIMIT)
+      if (tab === 'all' && sec.items.length > SECTION_LIMIT) {
+        sec.more = true
+        sec.items = sec.items.slice(0, SECTION_LIMIT)
+      }
     }
     add('book', books.books)
     add('person', books.authors)
@@ -37,7 +40,7 @@ export function mergeSearchView(main: SearchAnswer, books: BookSearchAnswer | un
   return { top: main.top, sections: sections.filter((s) => s.items.length > 0) }
 }
 
-/** A row the keyboard walks: a result, or a section's "All movies →". */
+/** A row the keyboard walks: a result, or a section's "All movies →" (only when the section has more than it shows). */
 export type SearchRow = { key: string; kind: 'hit'; hit: SearchHit } | { key: string; kind: 'more'; type: SearchSection['type'] }
 
 /** The rows on screen, in their order. */
@@ -46,7 +49,7 @@ export function searchRows(view: SearchView, tab: SearchType): SearchRow[] {
   if (view.top) rows.push({ key: `top:${view.top.id}`, kind: 'hit', hit: view.top })
   for (const s of view.sections) {
     for (const h of s.items) rows.push({ key: `${s.type}:${h.id}`, kind: 'hit', hit: h })
-    if (tab === 'all') rows.push({ key: `more:${s.type}`, kind: 'more', type: s.type })
+    if (tab === 'all' && s.more) rows.push({ key: `more:${s.type}`, kind: 'more', type: s.type })
   }
   return rows
 }

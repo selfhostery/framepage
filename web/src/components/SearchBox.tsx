@@ -53,10 +53,10 @@ export function SearchBox({ account }: { account: Account }) {
   const main = useSearch(mainQ, locale, tab)
   const books = useBookSearch(booksQ, locale, wantsBooks)
 
-  // The hint names what can be found: books too while the library holds them, and books alone in My books and with
-  // books the only type.
-  const onBooks = withBooks && (tab === 'book' || onlyType(account) === 'book' || location.pathname === '/books' || location.pathname.startsWith('/books/'))
-  const placeholderKey = onBooks ? 'search.placeholderBooks' : withBooks ? 'search.placeholderWithBooks' : 'search.placeholder'
+  // The hint names what can be found: everything, and books alone on the Books tab, in My books and with books the
+  // library's only type.
+  const onBooks = tab === 'book' || (withBooks && (onlyType(account) === 'book' || location.pathname === '/books' || location.pathname.startsWith('/books/')))
+  const placeholderKey = onBooks ? 'search.placeholderBooks' : 'search.placeholder'
 
   const mainPending = mainQ !== trimmed || (main.isFetching && !main.data)
   const booksPending = wantsBooks && !!trimmed && (booksQ !== trimmed || (books.isFetching && !books.data))
@@ -72,6 +72,8 @@ export function SearchBox({ account }: { account: Account }) {
   const activeRow = rows[activeIndex]
   const searching = mainPending || booksPending
   const failed = main.isError || main.data?.tmdb === 'failed' || (wantsBooks && (books.isError || (booksFit && books.data?.openLibrary === 'failed')))
+  // Open Library asked to slow down: its own words, as on the book page.
+  const busy = wantsBooks && booksFit && books.data?.openLibrary === 'busy'
   const noKey = main.data?.tmdb === 'no_key'
   const hits = rows.filter((r) => r.kind === 'hit').length
 
@@ -173,7 +175,7 @@ export function SearchBox({ account }: { account: Account }) {
         aria-expanded={open && trimmed.length > 0}
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
-        aria-label={t(withBooks ? 'search.labelWithBooks' : 'search.label')}
+        aria-label={t('search.label')}
         placeholder={t(phone ? 'search.placeholderShort' : placeholderKey)}
         autoComplete="off"
         value={q}
@@ -218,6 +220,8 @@ export function SearchBox({ account }: { account: Account }) {
               <Note>{t('search.searching')}</Note>
             ) : failed ? (
               <Note>{t('search.partial')}</Note>
+            ) : busy ? (
+              <Note>{t('search.booksBusy')}</Note>
             ) : hits === 0 ? (
               <Note>{t('search.nothing')}</Note>
             ) : null}

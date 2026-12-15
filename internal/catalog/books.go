@@ -197,7 +197,10 @@ func (s *Service) fillAuthors(ctx context.Context, olIDs []int) {
 		}
 		in := authorInput(a)
 		in.OpenLibraryID = id // the number the book saved, also when Open Library merged the author into another
-		if err := s.Store.UpdateAuthor(ctx, in, s.Now()); err != nil {
+		// TMDB's person with the same Wikidata or IMDb id is the same one: tied
+		// now, so search shows one person before anyone opens the page.
+		tmdbID := s.findOnTMDB(ctx, a.Wikidata, a.IMDb)
+		if err := s.Store.UpdateAuthor(ctx, in, tmdbID, s.Now()); err != nil {
 			slog.Warn("an author's record not saved", "author", id, "err", err)
 			return
 		}

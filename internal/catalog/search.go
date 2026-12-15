@@ -47,6 +47,7 @@ const (
 	SourceNoKey       = "no_key"      // TMDB: the server has no key, only the catalog was searched
 	SourceFailed      = "failed"      // it didn't answer: only the catalog was searched
 	SourceUnavailable = "unavailable" // Open Library: the server has none to ask
+	SourceBusy        = "busy"        // Open Library asked to slow down (429): only the catalog was searched
 )
 
 // typeOrder is the order of the sections when they match equally well.
@@ -72,15 +73,18 @@ type Hit struct {
 	KnownWorks []string
 	Match      int // MatchExact … MatchNone: the best of its names
 
-	popularity float64 // TMDB's votes (titles), its popularity (people), Open Library's editions (books)
-	credits    int     // a person's titles in the catalog: the last tie-break
-	personID   int64   // a person's row in the catalog, 0 when not in it
+	popularity float64  // TMDB's votes (titles), its popularity (people), Open Library's editions (books)
+	credits    int      // a person's titles in the catalog: the last tie-break
+	personID   int64    // a person's row in the catalog, 0 when not in it
+	both       bool     // a person known from TMDB and from Open Library
+	books      []string // the books Open Library's search named them by
 }
 
 // Section is the results of one type, best first.
 type Section struct {
 	Type string
 	Hits []Hit
+	More bool // more were found than Hits shows
 }
 
 // SearchResults is the answer of Search. Top is All's best result, taken
@@ -96,7 +100,7 @@ type SearchResults struct {
 
 // BookResults is the answer of SearchBooks.
 type BookResults struct {
-	OpenLibrary string // SourceOK, SourceFailed or SourceUnavailable
+	OpenLibrary string // SourceOK, SourceBusy, SourceFailed or SourceUnavailable
 	Books       []Hit
 	Authors     []Hit // people Open Library names as authors of a work, whose name matched
 }
@@ -311,6 +315,7 @@ func arrange(bySection map[string][]Hit, top bool, limit int) (*Hit, []Section) 
 			continue
 		}
 		if len(sec.Hits) > limit {
+			sec.More = true
 			sec.Hits = sec.Hits[:limit]
 		}
 		out = append(out, sec)
@@ -467,7 +472,8 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 			names = append(names, n)
 		}
 		h := Hit{Type: SearchPeople, PublicID: p.PublicID, ImagePath: p.ProfilePath, KnownFor: p.KnownFor,
-			OnlyBooks: p.TMDBID == 0 && p.OpenLibraryID != 0, Match: MatchOf(query, names...), credits: p.Titles + p.Books, personID: p.ID}
+			OnlyBooks: p.TMDBID == 0 && p.OpenLibraryID != 0, Match: MatchOf(query, names...), credits: p.Titles + p.Books, personID: p.ID,
+			both: p.TMDBID != 0 && p.OpenLibraryID != 0}
 		h.Title, h.OriginalTitle = personNames(p.Names, lang)
 		at[p.PublicID] = len(hits)
 		hits = append(hits, h)
@@ -509,6 +515,7 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 			hits[i].popularity = max(hits[i].popularity, a.popularity)
 			// A linked author keeps TMDB's name: Open Library's may be the better match.
 			hits[i].Match = min(hits[i].Match, MatchOf(query, a.name))
+			hits[i].books = a.works
 			if len(hits[i].KnownWorks) == 0 {
 				hits[i].KnownWorks = a.works
 			}
@@ -525,10 +532,11 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 		hits = append(hits, Hit{Type: SearchPeople, PublicID: pid, Title: a.name, KnownFor: store.AuthorDepartment, OnlyBooks: true,
 			KnownWorks: a.works, Match: MatchOf(query, a.name), popularity: a.popularity})
 	}
-	// The catalog's people without titles from a source: their own best known.
+	// The catalog's people without titles from a source, and the ones known
+	// from both TMDB and Open Library: their own best known.
 	var need []int64
 	for _, h := range hits {
-		if h.personID != 0 && len(h.KnownWorks) == 0 {
+		if h.personID != 0 && (len(h.KnownWorks) == 0 || h.both) {
 			need = append(need, h.personID)
 		}
 	}
@@ -537,7 +545,10 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 		return nil, err
 	}
 	for i := range hits {
-		if ws, ok := works[hits[i].personID]; ok && len(hits[i].KnownWorks) == 0 {
+		ws := works[hits[i].personID]
+		if hits[i].both {
+			hits[i].KnownWorks = screenAndBook(hits[i].KnownWorks, hits[i].books, ws, lang)
+		} else if len(hits[i].KnownWorks) == 0 {
 			for _, t := range ws {
 				hits[i].KnownWorks = append(hits[i].KnownWorks, t.Text(lang).Title)
 			}
@@ -547,6 +558,46 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 		}
 	}
 	return hits, nil
+}
+
+// screenAndBook names a person known from both TMDB and Open Library by one
+// of each: the best known movie or series (TMDB's first, else the catalog's)
+// and the best known book (Open Library's first, else the catalog's). With
+// only one kind known, the two best of what there is.
+func screenAndBook(fromTMDB, fromOL []string, catalog []store.Title, lang string) []string {
+	var screen, book string
+	if len(fromTMDB) > 0 {
+		screen = fromTMDB[0]
+	}
+	if len(fromOL) > 0 {
+		book = fromOL[0]
+	}
+	for _, t := range catalog {
+		switch {
+		case t.Type == store.TitleTypeBook && book == "":
+			book = t.Text(lang).Title
+		case t.Type != store.TitleTypeBook && screen == "":
+			screen = t.Text(lang).Title
+		}
+	}
+	if screen != "" && book != "" {
+		return []string{screen, book}
+	}
+	var out []string
+	for _, w := range append(append(append([]string{}, fromTMDB...), fromOL...), titlesOf(catalog, lang)...) {
+		if len(out) < 2 && !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func titlesOf(ts []store.Title, lang string) []string {
+	out := make([]string, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, t.Text(lang).Title)
+	}
+	return out
 }
 
 // personNames is a person's name in lang (else English, else Russian) and
@@ -592,6 +643,9 @@ func (s *Service) SearchBooks(ctx context.Context, accountID int64, query, lang 
 			}
 			slog.Warn("search: Open Library not searched", "err", err)
 			res.OpenLibrary = SourceFailed
+			if errors.Is(err, openlibrary.ErrRateLimited) {
+				res.OpenLibrary = SourceBusy
+			}
 			docs = nil
 		}
 	}

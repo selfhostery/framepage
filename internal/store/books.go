@@ -305,13 +305,50 @@ func upsertAuthor(ctx context.Context, tx *sql.Tx, a AuthorInput, now time.Time)
 	return id, nil
 }
 
+// linkAuthorToTMDB ties the author (people.id) to TMDB's person tmdbID (0:
+// unknown, nothing is done): a person of the catalog with that TMDB id takes
+// the author in, else (with adopt) the author gets the TMDB id. It returns
+// the person's id after that.
+func linkAuthorToTMDB(ctx context.Context, tx *sql.Tx, id int64, tmdbID int, wikidata, imdb string, adopt bool) (int64, error) {
+	if tmdbID <= 0 {
+		return id, nil
+	}
+	var other int64
+	var otherOL sql.NullInt64
+	var w, i string
+	err := tx.QueryRowContext(ctx, `SELECT id, openlibrary_id, wikidata_id, imdb_id FROM people WHERE tmdb_id = ?`, tmdbID).
+		Scan(&other, &otherOL, &w, &i)
+	switch {
+	case errors.Is(err, sql.ErrNoRows) && !adopt:
+		// Not in the catalog yet: tied when one of their pages is opened.
+	case errors.Is(err, sql.ErrNoRows):
+		// The person isn't in the catalog yet: the author is them, and their
+		// TMDB details come with the page's import.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE people SET tmdb_id = ? WHERE id = ? AND tmdb_id IS NULL`, tmdbID, id); err != nil {
+			return 0, fmt.Errorf("link author to TMDB: %w", err)
+		}
+	case err != nil:
+		return 0, err
+	case other != id && (otherOL.Valid || !sameExternal(w, wikidata) || !sameExternal(i, imdb)):
+		// Already another author, or a known id disagrees: better two
+		// pages than one page of two people.
+	case other != id:
+		if err := mergeAuthorInto(ctx, tx, id, other); err != nil {
+			return 0, err
+		}
+		return other, nil
+	}
+	return id, nil
+}
+
 // UpdateAuthor fills in an author of the catalog (by their Open Library
 // number) from their record: the photo, the Wikidata and IMDb ids, the name.
 // A book's import saves its authors with their names only, and their records
 // come after it, in the background (docs/books.md). An author whose ids are
-// now a person's from TMDB becomes one with them (see mergeAuthorInto). An
+// now a person's from TMDB (in the catalog by those ids, or the catalog's person with TMDB id tmdbID, found by them) becomes one with them (see mergeAuthorInto). An
 // author the catalog doesn't have is left alone.
-func (s *Store) UpdateAuthor(ctx context.Context, a AuthorInput, now time.Time) error {
+func (s *Store) UpdateAuthor(ctx context.Context, a AuthorInput, tmdbID int, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -340,6 +377,8 @@ func (s *Store) UpdateAuthor(ctx context.Context, a AuthorInput, now time.Time) 
 			if err := mergeAuthorInto(ctx, tx, id, into); err != nil {
 				return err
 			}
+		} else if _, err := linkAuthorToTMDB(ctx, tx, id, tmdbID, a.Wikidata, a.IMDb, false); err != nil {
+			return err
 		}
 	}
 	return tx.Commit()
@@ -538,31 +577,8 @@ func (s *Store) SaveAuthor(ctx context.Context, d AuthorDetails, now time.Time) 
 	if err != nil {
 		return 0, err
 	}
-	if d.TMDBID > 0 {
-		var other int64
-		var otherOL sql.NullInt64
-		var w, i string
-		err := tx.QueryRowContext(ctx, `SELECT id, openlibrary_id, wikidata_id, imdb_id FROM people WHERE tmdb_id = ?`, d.TMDBID).
-			Scan(&other, &otherOL, &w, &i)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			// The person isn't in the catalog yet: the author is them, and their
-			// TMDB details come with the page's import.
-			if _, err := tx.ExecContext(ctx, `
-				UPDATE people SET tmdb_id = ? WHERE id = ? AND tmdb_id IS NULL`, d.TMDBID, id); err != nil {
-				return 0, fmt.Errorf("link author to TMDB: %w", err)
-			}
-		case err != nil:
-			return 0, err
-		case other != id && (otherOL.Valid || !sameExternal(w, d.Wikidata) || !sameExternal(i, d.IMDb)):
-			// Already another author, or a known id disagrees: better two
-			// pages than one page of two people.
-		case other != id:
-			if err := mergeAuthorInto(ctx, tx, id, other); err != nil {
-				return 0, err
-			}
-			id = other
-		}
+	if id, err = linkAuthorToTMDB(ctx, tx, id, d.TMDBID, d.Wikidata, d.IMDb, true); err != nil {
+		return 0, err
 	}
 	books := d.Books
 	if books == nil {

@@ -368,7 +368,7 @@ test.describe('on a phone', () => {
 // Answers of the search for the tests that set them up: a movie, a book and the shape of an answer.
 const fakeMovie = (tmdbId: number, title: string) => ({ id: movieId(tmdbId), type: 'movie', title, originalTitle: title, year: 2020, posterPath: '', entry: null })
 const fakeBook = (id: string, title: string) => ({ id, type: 'book', title, originalTitle: title, year: 1990, posterPath: '', entry: null, authors: ['Someone'] })
-const answer = (items: object[], tmdb = 'ok') => ({ top: null, sections: items.length ? [{ type: 'movie', items }] : [], tmdb })
+const answer = (items: object[], tmdb = 'ok') => ({ top: null, sections: items.length ? [{ type: 'movie', items, more: false }] : [], tmdb })
 
 test('Arrow keys and Enter never use results that are not on screen', async ({ page }) => {
   await signInAs(page, 'searcher')
@@ -404,8 +404,8 @@ test('books from Open Library come later and fill their section below, without m
       json: {
         top: fakeMovie(900011, 'Omega'),
         sections: [
-          { type: 'book', items: [fakeBook('7c2wqz1k01', 'Omega Book Saved')] },
-          { type: 'person', items: [{ type: 'person', id: 'm1t2swwg01', name: 'Omega Person', originalName: null, photoPath: '', knownFor: 'Acting', onlyBooks: false, knownWorks: ['Omega'] }] },
+          { type: 'book', items: [fakeBook('7c2wqz1k01', 'Omega Book Saved')], more: false },
+          { type: 'person', items: [{ type: 'person', id: 'm1t2swwg01', name: 'Omega Person', originalName: null, photoPath: '', knownFor: 'Acting', onlyBooks: false, knownWorks: ['Omega'] }], more: false },
         ],
         tmdb: 'ok',
       },
@@ -417,19 +417,36 @@ test('books from Open Library come later and fill their section below, without m
     return route.fulfill({
       json: {
         openLibrary: 'ok',
-        books: [fakeBook('7c2wqz1k02', 'Omega Book Found'), fakeBook('7c2wqz1k01', 'Omega Book Saved')],
+        books: [fakeBook('7c2wqz1k02', 'Omega Book Found'), fakeBook('7c2wqz1k01', 'Omega Book Saved'), fakeBook('7c2wqz1k03', 'Omega Book Two'), fakeBook('7c2wqz1k04', 'Omega Book Three'), fakeBook('7c2wqz1k05', 'Omega Book Four')],
         authors: [{ type: 'person', id: 'm1t2swwg02', name: 'Omega Author', originalName: null, photoPath: '', knownFor: 'Writing', onlyBooks: true, knownWorks: ['Omega Book Found'] }],
       },
     })
   })
   await page.goto('/')
   await search(page).fill('omega')
-  await expect(results(page).getByRole('option')).toHaveText([/Omega/, /Omega Book Saved/, /All books/, /Omega Person/, /All people/])
+  // A section that shows everything it found has no "All … →".
+  await expect(results(page).getByRole('option')).toHaveText([/Omega/, /Omega Book Saved/, /Omega Person/])
   await expect(results(page)).toContainText('Searching…')
   release()
-  await expect(results(page).getByRole('option')).toHaveText([/Omega/, /Omega Book Saved/, /Omega Book Found/, /All books/, /Omega Person/, /Omega Author/, /All people/])
+  // Four books are shown and there are more: now Books has its link; People shows both, so none.
+  await expect(results(page).getByRole('option')).toHaveText([/Omega/, /Omega Book Saved/, /Omega Book Found/, /Omega Book Two/, /Omega Book Three/, /All books/, /Omega Person/, /Omega Author/])
   await expect(results(page)).not.toContainText('Searching…')
   await expect(row(page, 'Omega Author')).toContainText('Author · Omega Book Found')
+
+  // "All books →" opens the Books tab.
+  await results(page).getByRole('option', { name: 'All books →' }).click()
+  await expect(page.getByRole('group', { name: 'What to search' }).getByRole('button', { name: 'Books' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('Open Library asking to slow down says so in its own words', async ({ page }) => {
+  await signInAs(page, 'searcher')
+  await page.route('**/api/search/sections?*', (route) => route.fulfill({ json: answer([fakeMovie(900021, 'Tau Saved')]) }))
+  await page.route('**/api/search/books?*', (route) => route.fulfill({ json: { openLibrary: 'busy', books: [], authors: [] } }))
+  await page.goto('/')
+  await search(page).fill('tau')
+  await expect(row(page, 'Tau Saved')).toBeVisible()
+  await expect(results(page)).toContainText('Open Library asks us to wait a little, so books from it may be missing. Try again in a minute.')
+  await expect(results(page)).not.toContainText('Not everything could be searched')
 })
 
 test('when part of the search fails, what was found is still shown', async ({ page }) => {
@@ -483,7 +500,7 @@ test('a person is found by their name and comes first; their row opens their pag
   await expect(page.getByRole('heading', { level: 1, name: 'Brad Pitt' })).toBeVisible()
 })
 
-test('All: a section per type, the exact match first, "All books →" opens the tab; People has its own tab', async ({ page }) => {
+test('All: a section per type, the exact match first; the Books and People tabs', async ({ page }) => {
   await signInAs(page, 'bookSearcher')
   expect((await page.request.patch('/api/me', { data: { libraryTypes: ['movie', 'series', 'book'], locale: 'en' } })).status()).toBe(200)
   await page.goto('/')
@@ -492,11 +509,11 @@ test('All: a section per type, the exact match first, "All books →" opens the 
   await expect(results(page).getByRole('group', { name: 'Top result' }).getByRole('option')).toHaveText(/Rebecca.*Movie.*1940/)
   const books = results(page).getByRole('group', { name: 'Books' })
   await expect(books.getByRole('option', { name: /Rebecca/ })).toContainText('Daphne du Maurier')
-  await expect(books.getByRole('option', { name: 'All books →' })).toBeVisible()
+  // The one book is all there is: no "All books →".
+  await expect(books.getByRole('option', { name: 'All books →' })).toHaveCount(0)
 
-  // "All books →" opens the Books tab.
-  await books.getByRole('option', { name: 'All books →' }).click()
   const tabs = page.getByRole('group', { name: 'What to search' })
+  await tabs.getByRole('button', { name: 'Books' }).click()
   await expect(tabs.getByRole('button', { name: 'Books' })).toHaveAttribute('aria-pressed', 'true')
   await expect(results(page).getByRole('group', { name: 'Top result' })).toHaveCount(0)
   await expect(results(page).getByRole('option', { name: /All books/ })).toHaveCount(0)

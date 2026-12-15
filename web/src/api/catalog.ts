@@ -63,6 +63,8 @@ export type SearchHit = SearchItem | PersonHit
 export interface SearchSection {
   type: Exclude<SearchType, 'all'>
   items: SearchHit[]
+  /** More were found than `items` shows: All's "All movies →" leads to them. */
+  more: boolean
 }
 
 /** `GET /search/sections`: the best result on top (All only) and the sections in their order. */
@@ -75,7 +77,7 @@ export interface SearchAnswer {
 
 /** `GET /search/books`: the books with Open Library's, and the authors whose name matched. */
 export interface BookSearchAnswer {
-  openLibrary: 'ok' | 'failed' | 'unavailable'
+  openLibrary: 'ok' | 'busy' | 'failed' | 'unavailable'
   books: SearchItem[]
   authors: PersonHit[]
 }

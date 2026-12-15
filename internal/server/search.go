@@ -55,6 +55,7 @@ func hitsJSON(hits []catalog.Hit) []any {
 type sectionJSON struct {
 	Type  string `json:"type"` // movie, series, book or person
 	Items []any  `json:"items"`
+	More  bool   `json:"more"` // more were found than items shows (All's "All movies →")
 }
 
 // GET /api/search/sections?q=…&lang=…&type=all|movie|series|book|person →
@@ -84,7 +85,7 @@ func (s *server) handleSearchSections(w http.ResponseWriter, r *http.Request) {
 	}
 	sections := []sectionJSON{}
 	for _, sec := range res.Sections {
-		sections = append(sections, sectionJSON{Type: sec.Type, Items: hitsJSON(sec.Hits)})
+		sections = append(sections, sectionJSON{Type: sec.Type, Items: hitsJSON(sec.Hits), More: sec.More})
 	}
 	body["sections"] = sections
 	if res.TMDB != "" {

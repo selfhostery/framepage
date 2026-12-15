@@ -380,7 +380,6 @@ func TestAuthorIsTiedToTMDBPersonByWikidata(t *testing.T) {
 }
 
 func TestAuthorOfABookIsAPersonFromTMDBByIMDb(t *testing.T) {
-	_, _, account := movieEnv(t)
 	// Hayao Miyazaki is in the catalog from TMDB first, with his IMDb id.
 	env, _, account := movieEnv(t)
 	personPage(t, account, 608, "en")
@@ -398,6 +397,25 @@ func TestAuthorOfABookIsAPersonFromTMDBByIMDb(t *testing.T) {
 	}
 	if again := authorPage(t, account, authorPid(openlibraryfake.MiyazakiID)); again.ID != personPid(608) {
 		t.Fatalf("by the Open Library id: %+v", again)
+	}
+}
+
+// An author TMDB knows by the IMDb id of their record becomes that person in
+// the background after the book's import, before anyone opens a page: the
+// search shows one person, known for a movie and a book.
+func TestAuthorIsTiedToTMDBInTheBackground(t *testing.T) {
+	env, _, account := movieEnv(t)
+	// Miyazaki is in the catalog only as Spirited Away's director (no IMDb id yet).
+	expectStatus(t, account.do(t, http.MethodGet, "/api/movies/"+pidOf(129)+"?lang=en", nil), http.StatusOK)
+	openBook(t, account, openlibraryfake.ShunaID)
+	env.movies.WaitBackground()
+	b := searchSections(t, account, "miyazaki", "person")
+	people := b.items("person")
+	if len(people) != 1 || people[0].ID != personPid(608) || !slices.Equal(people[0].KnownWorks, []string{"Spirited Away", "Shuna's Journey"}) {
+		t.Fatalf("people: %+v", people)
+	}
+	if bk := openBook(t, account, openlibraryfake.ShunaID); len(bk.Authors) != 1 || bk.Authors[0].ID != personPid(608) {
+		t.Fatalf("the book's author: %+v", bk.Authors)
 	}
 }
 
