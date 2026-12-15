@@ -283,7 +283,8 @@ type PersonRow struct {
 	ProfilePath string
 	KnownFor    string
 	Names       map[string]string // per language; a language without a name is absent
-	Movies      int               // distinct catalog movies with a credit of theirs
+	Movies      int               // distinct catalog movies and series with a credit of theirs
+	Books       int               // distinct catalog books they wrote
 	PageLoaded  bool              // the person's own page was opened (details_at or books_at is set)
 	CreatedAt   time.Time
 }
@@ -312,7 +313,8 @@ func (s *Store) PeoplePage(ctx context.Context, query string, offset, limit int)
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT p.public_id, p.profile_path, p.known_for, p.details_at IS NOT NULL OR p.books_at IS NOT NULL, p.created_at,
-			(SELECT COUNT(DISTINCT c.title_id) FROM credits c WHERE c.person_id = p.id),
+			(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type <> 'book'),
+			(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type = 'book'),
 			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'ru'), ''),
 			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'en'), '')
 		FROM people p`+where+` ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
@@ -324,7 +326,7 @@ func (s *Store) PeoplePage(ctx context.Context, query string, offset, limit int)
 	for rows.Next() {
 		var p PersonRow
 		var created, ru, en string
-		if err := rows.Scan(&p.PublicID, &p.ProfilePath, &p.KnownFor, &p.PageLoaded, &created, &p.Movies, &ru, &en); err != nil {
+		if err := rows.Scan(&p.PublicID, &p.ProfilePath, &p.KnownFor, &p.PageLoaded, &created, &p.Movies, &p.Books, &ru, &en); err != nil {
 			return nil, 0, 0, err
 		}
 		if p.CreatedAt, err = parseTime(created); err != nil {

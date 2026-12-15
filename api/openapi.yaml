@@ -1868,6 +1868,7 @@ paths:
                     knownFor: Directing
                     profilePath: /example.jpg
                     movies: 3
+                    books: 0
                     pageLoaded: true
                     addedAt: "2026-11-29T12:00:00Z"
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -4918,7 +4919,7 @@ components:
         deathday: { type: [string, "null"], description: "YYYY-MM-DD; `null` when alive or unknown." }
         placeOfBirth: { type: [string, "null"] }
         biography: { type: [string, "null"], description: "In the language asked for; English when TMDB has none in it; `null` when there is none at all." }
-        tmdbId: { type: integer, description: "The person's id on TMDB, for the link to TMDB; 0 for an author TMDB doesn't know. It is not an id to use with this API." }
+        tmdbId: { type: [integer, "null"], description: "The person's id on TMDB, for the link to TMDB; null for an author TMDB doesn't know (no TMDB link then). It is not an id to use with this API." }
         imdbId: { type: [string, "null"], description: "The person's id on IMDb (nm0000001), for the link to IMDb." }
         openLibraryUrl: { type: [string, "null"], description: "The author's page on openlibrary.org; `null` for a person who is no author there." }
         books:
@@ -5366,7 +5367,7 @@ components:
 
     AdminPerson:
       type: object
-      required: [id, name, originalName, knownFor, profilePath, movies, pageLoaded, addedAt]
+      required: [id, name, originalName, knownFor, profilePath, movies, books, pageLoaded, addedAt]
       additionalProperties: false
       description: A person in the shared catalog, as the administrator's people list shows them.
       properties:
@@ -5375,7 +5376,8 @@ components:
         originalName: { type: [string, "null"], description: "The English spelling when the shown name differs, else `null`." }
         knownFor: { type: [string, "null"], description: "TMDB's department (Acting, Directing, …), `null` when unknown." }
         profilePath: { type: [string, "null"], description: "TMDB image path of the photo, `null` when there is none." }
-        movies: { type: integer, minimum: 0, description: How many catalog movies have a credit of this person (each movie once). }
+        movies: { type: integer, minimum: 0, description: "How many catalog movies and series have a credit of this person (each once). Books are not counted here: see `books`." }
+        books: { type: integer, minimum: 0, description: How many catalog books this person wrote (each once). }
         pageLoaded: { type: boolean, description: "Someone opened the person's page, so TMDB's details and filmography are stored." }
         addedAt: { type: string, format: date-time, description: When the person came into the catalog. }
 

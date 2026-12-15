@@ -59,7 +59,8 @@ An administrator edits them like a movie's, and a manual choice is kept.
 - `GET /api/search/openlibrary?q=` — Open Library's search.
 - `GET /api/search?type=book` — the catalog's books.
 - `POST /api/library`, `PATCH`/`DELETE /api/library/{id}`, `GET /api/library?type=book` — the user's books (a book item has its authors' names). Books are a library type: off for a new account until turned on (`PATCH /api/me`).
-- `GET /api/people/{id}` — a person's page with `books` and `openLibraryUrl`; an author's Open Library id is a person id too.
+- `GET /api/people/{id}` — a person's page with `books` and `openLibraryUrl` (`tmdbId` is `null` for an author TMDB doesn't know); an author's Open Library id is a person id too.
+- `GET /api/admin/people` — each person's `books` (catalog books they wrote) apart from `movies` (catalog movies and series).
 - `GET /api/admin/catalog?type=book`, `PUT`/`DELETE /api/admin/catalog/{id}/categories` — the administrator's catalog.
 - Covers and photos come from `GET /api/images/{size}/olcover-<id>.jpg` and `olphoto-<id>.jpg`: downloaded once from `FRAMEPAGE_OPENLIBRARY_COVERS_URL` (`-M` for `w92`/`w185`, `-L` for the bigger sizes; Open Library redirects to the Internet Archive, followed over HTTPS only), then served from disk.
 - Errors: `book_not_found` (404), `openlibrary_rate_limited` (429), `openlibrary_unavailable` (502).

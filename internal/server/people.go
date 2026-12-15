@@ -23,9 +23,9 @@ type personPageJSON struct {
 	PlaceOfBirth *string `json:"placeOfBirth"`
 	Biography    *string `json:"biography"`
 	// TMDBID, IMDbID and OpenLibraryURL are for the links to those sites,
-	// not ids of this API; TMDBID is 0 for an author TMDB doesn't know,
+	// not ids of this API; TMDBID is null for an author TMDB doesn't know,
 	// OpenLibraryURL null for a person who is no author on Open Library.
-	TMDBID         int     `json:"tmdbId"`
+	TMDBID         *int    `json:"tmdbId"`
 	IMDbID         *string `json:"imdbId"`
 	OpenLibraryURL *string `json:"openLibraryUrl"`
 	// InLibrary: how many of the person's movies, series and books are in
@@ -59,13 +59,21 @@ type filmItemJSON struct {
 	Seasons  *int `json:"seasons"`
 }
 
+// idPtr is an id from a source, nil when the source doesn't know the thing (0).
+func idPtr(id int) *int {
+	if id == 0 {
+		return nil
+	}
+	return &id
+}
+
 func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
 	out := personPageJSON{
 		ID: p.Person.PublicID, Name: p.Name, OriginalName: strPtr(p.OriginalName),
 		KnownFor: strPtr(p.Person.KnownFor), ProfilePath: strPtr(p.Person.ProfilePath),
 		Birthday: strPtr(p.Person.Birthday), Deathday: strPtr(p.Person.Deathday),
 		PlaceOfBirth: strPtr(p.Person.PlaceOfBirth), Biography: strPtr(p.Biography),
-		TMDBID: p.Person.TMDBID, IMDbID: strPtr(p.Person.IMDbID),
+		TMDBID: idPtr(p.Person.TMDBID), IMDbID: strPtr(p.Person.IMDbID),
 		InLibrary:   inLibraryCountsJSON{Total: p.MyTotal, Completed: p.MyCompleted},
 		Filmography: make([]filmGroupJSON, 0, len(p.Groups)),
 		Books:       toPersonBooksJSON(p.Books),

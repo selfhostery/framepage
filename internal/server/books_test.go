@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"framepage/internal/openlibrary"
@@ -281,7 +282,7 @@ func TestAuthorPage(t *testing.T) {
 	if openlibraryfake.Requests.Load() != after {
 		t.Fatal("the second open must not call Open Library")
 	}
-	if p.ID != authorPid(openlibraryfake.KingID) || p.Name != "Stephen King" || p.TMDBID != 0 || p.Birthday == nil || *p.Birthday != "1947-09-21" ||
+	if p.ID != authorPid(openlibraryfake.KingID) || p.Name != "Stephen King" || p.TMDBID != nil || p.Birthday == nil || *p.Birthday != "1947-09-21" ||
 		p.Biography == nil || *p.Biography != "Stephen Edwin King is an American author of horror." || p.KnownFor == nil || *p.KnownFor != "Writing" ||
 		p.OpenLibraryURL == nil || *p.OpenLibraryURL != openlibrary.AuthorURL(openlibraryfake.KingID) || len(p.Filmography) != 0 {
 		t.Fatalf("author: %+v", p)
@@ -313,7 +314,7 @@ func TestAuthorIsTiedToTMDBPersonByWikidata(t *testing.T) {
 	// Opening the author finds them on TMDB by Wikidata: one person (keeping
 	// the id they had), both ids open them.
 	p := authorPage(t, account, authorPid(openlibraryfake.ChiangID))
-	if p.TMDBID != 1126 || p.ID != authorPid(openlibraryfake.ChiangID) || len(p.Books) != 2 || len(p.Filmography) == 0 || p.OpenLibraryURL == nil {
+	if p.TMDBID == nil || *p.TMDBID != 1126 || p.ID != authorPid(openlibraryfake.ChiangID) || len(p.Books) != 2 || len(p.Filmography) == 0 || p.OpenLibraryURL == nil {
 		t.Fatalf("chiang: %+v", p)
 	}
 	viaTMDB := authorPage(t, account, personPid(1126))
@@ -353,7 +354,7 @@ func TestAuthorOfABookIsAPersonFromTMDBByIMDb(t *testing.T) {
 	}
 	// His page now brings his books from Open Library too.
 	p := authorPage(t, account, personPid(608))
-	if len(p.Books) != 1 || p.Books[0].Title != "Shuna's Journey" || len(p.Filmography) == 0 || p.TMDBID != 608 {
+	if len(p.Books) != 1 || p.Books[0].Title != "Shuna's Journey" || len(p.Filmography) == 0 || p.TMDBID == nil || *p.TMDBID != 608 {
 		t.Fatalf("miyazaki: %+v", p)
 	}
 	if again := authorPage(t, account, authorPid(openlibraryfake.MiyazakiID)); again.ID != personPid(608) {
@@ -367,7 +368,7 @@ func TestAuthorPageWithoutTMDBKey(t *testing.T) {
 	tmdbBefore := tmdbfake.Requests.Load()
 	openBook(t, admin, openlibraryfake.StoriesID)
 	p := authorPage(t, admin, authorPid(openlibraryfake.ChiangID))
-	if p.TMDBID != 0 || p.ID != authorPid(openlibraryfake.ChiangID) || len(p.Books) != 2 || p.Birthday != nil {
+	if p.TMDBID != nil || p.ID != authorPid(openlibraryfake.ChiangID) || len(p.Books) != 2 || p.Birthday != nil {
 		t.Fatalf("chiang: %+v", p)
 	}
 	if tmdbfake.Requests.Load() != tmdbBefore {
@@ -453,5 +454,27 @@ func TestAuthorMergedOnOpenLibraryOpensAsTheOtherOne(t *testing.T) {
 	p := authorPage(t, account, authorPid(openlibraryfake.MergedAuthorID))
 	if p.ID != authorPid(openlibraryfake.KingID) || p.Name != "Stephen King" || len(p.Books) == 0 {
 		t.Fatalf("merged author: %+v", p)
+	}
+}
+
+// QA on the first books pull request: an author's books are counted apart
+// from their movies, and the library's errors don't call a book a movie.
+func TestAuthorsBooksCountApartAndNeutralErrors(t *testing.T) {
+	_, admin, account := movieEnv(t)
+	setLibraryTypes(t, account, "movie", "book")
+	openBook(t, account, openlibraryfake.ShiningID)
+	if b := adminPeople(t, admin, "?q=Stephen+King"); b.Total != 1 || b.People[0].Movies != 0 || b.People[0].Books != 1 {
+		t.Fatalf("King: %+v", b)
+	}
+	resp := account.do(t, http.MethodDelete, "/api/library/"+bookPid(openlibraryfake.ShiningID), nil)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("delete: status %d", resp.StatusCode)
+	}
+	var e struct {
+		Error struct{ Code, Message string }
+	}
+	decode(t, resp, &e)
+	if e.Error.Code != "not_in_library" || strings.Contains(e.Error.Message, "movie") {
+		t.Fatalf("delete: %+v", e)
 	}
 }

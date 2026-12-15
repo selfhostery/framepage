@@ -40,7 +40,7 @@ export interface PersonPage {
   placeOfBirth: string | null
   biography: string | null
   /** For the links to TMDB and IMDb; not an id to use with the API. */
-  tmdbId: number
+  tmdbId: number | null
   imdbId: string | null
   /** How many of the person's movies and series are in the user's library, and how many of those are completed. */
   inLibrary: { total: number; completed: number }

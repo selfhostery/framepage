@@ -100,9 +100,11 @@ function Person({ p }: { p: PersonData }) {
           </dl>
           {p.biography && <Biography text={p.biography} />}
           <div className="flex flex-wrap gap-4 text-sm font-semibold">
-            <a href={tmdbPersonUrl(p.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
-              {t('person.linkTmdb')} ↗
-            </a>
+            {p.tmdbId !== null && (
+              <a href={tmdbPersonUrl(p.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+                {t('person.linkTmdb')} ↗
+              </a>
+            )}
             {p.imdbId && (
               <a href={imdbPersonUrl(p.imdbId)} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
                 {t('person.linkImdb')} ↗

@@ -290,7 +290,7 @@ data class PersonPage(
     val deathday: String? = null,
     val placeOfBirth: String? = null,
     val biography: String? = null,
-    val tmdbId: Long = 0,
+    val tmdbId: Long? = null, // null for an author TMDB doesn't know
     val imdbId: String? = null,
     val inLibrary: InLibrary = InLibrary(),
     val filmography: List<FilmographyGroup> = emptyList(),
