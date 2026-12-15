@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"framepage/internal/catalog"
+	"framepage/internal/openlibrary"
 )
 
 // personPageJSON is a person's page (GET /api/people/{id}), texts in one
@@ -21,13 +22,19 @@ type personPageJSON struct {
 	Deathday     *string `json:"deathday"`
 	PlaceOfBirth *string `json:"placeOfBirth"`
 	Biography    *string `json:"biography"`
-	// TMDBID and IMDbID are for the links to those sites, not ids of this API.
-	TMDBID int     `json:"tmdbId"`
-	IMDbID *string `json:"imdbId"`
-	// InLibrary: how many of the person's movies and series are in the user's
-	// library, and how many of those are completed.
+	// TMDBID, IMDbID and OpenLibraryURL are for the links to those sites,
+	// not ids of this API; TMDBID is 0 for an author TMDB doesn't know,
+	// OpenLibraryURL null for a person who is no author on Open Library.
+	TMDBID         int     `json:"tmdbId"`
+	IMDbID         *string `json:"imdbId"`
+	OpenLibraryURL *string `json:"openLibraryUrl"`
+	// InLibrary: how many of the person's movies, series and books are in
+	// the user's library, and how many of those are completed.
 	InLibrary   inLibraryCountsJSON `json:"inLibrary"`
 	Filmography []filmGroupJSON     `json:"filmography"`
+	// Books are an author's books, newest first ([] for a person who wrote
+	// none); a book may not be in the catalog yet, its page imports it.
+	Books []personBookJSON `json:"books"`
 }
 
 type inLibraryCountsJSON struct {
@@ -61,6 +68,11 @@ func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
 		TMDBID: p.Person.TMDBID, IMDbID: strPtr(p.Person.IMDbID),
 		InLibrary:   inLibraryCountsJSON{Total: p.MyTotal, Completed: p.MyCompleted},
 		Filmography: make([]filmGroupJSON, 0, len(p.Groups)),
+		Books:       toPersonBooksJSON(p.Books),
+	}
+	if p.Person.OpenLibraryID != 0 {
+		u := openlibrary.AuthorURL(p.Person.OpenLibraryID)
+		out.OpenLibraryURL = &u
 	}
 	for _, g := range p.Groups {
 		fg := filmGroupJSON{Job: g.Job, Department: g.Department, Items: make([]filmItemJSON, 0, len(g.Items))}
@@ -80,8 +92,9 @@ func toPersonPageJSON(p catalog.PersonPage) personPageJSON {
 }
 
 // GET /api/people/{id}?lang=… → a person's page. The first time anyone opens a
-// person whose details the catalog lacks, they are imported from TMDB (the
-// only time it waits on TMDB); after that it is read from the database.
+// person whose details the catalog lacks, they are imported from TMDB and,
+// for an author, Open Library (the only time it waits on them); after that it
+// is read from the database.
 func (s *server) handlePerson(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
 	p, err := s.movies.Person(r.Context(), u.ID, r.PathValue("id"), langOf(r))
@@ -90,9 +103,7 @@ func (s *server) handlePerson(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "person_not_found", "no such person")
 		return
 	case err != nil:
-		if !s.writeTMDBError(w, err) {
-			s.internalError(w, r, err)
-		}
+		s.writeSourceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, toPersonPageJSON(p))

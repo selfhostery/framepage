@@ -61,7 +61,7 @@ func (s *server) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
 		typ = store.TitleTypeMovie
 	}
 	p := problems{}
-	if typ != store.TitleTypeMovie && typ != store.TitleTypeSeries {
+	if !slices.Contains(store.TitleTypes, typ) {
 		p.add("type", problemInvalid)
 	}
 	category := q.Get("category")
@@ -168,7 +168,11 @@ func (s *server) writeRefreshStatus(w http.ResponseWriter, r *http.Request, stat
 func (s *server) handleRefreshTitle(w http.ResponseWriter, r *http.Request) {
 	t, err := s.movies.RefreshNow(r.Context(), r.PathValue("id"))
 	if errors.Is(err, catalog.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "title_not_found", "no such movie or series in the catalog")
+		writeError(w, http.StatusNotFound, "title_not_found", "no such movie, series or book in the catalog")
+		return
+	}
+	if errors.Is(err, catalog.ErrBadType) {
+		writeValidation(w, problems{"id": problemNotAllowed})
 		return
 	}
 	if s.writeTMDBError(w, err) {
@@ -220,7 +224,7 @@ type categoriesJSON struct {
 }
 
 // PUT /api/admin/catalog/{id}/categories {"categories": ["live_action", "animation"]} → 200 {"categories", "categoriesManual": true}:
-// an administrator sets the categories of a movie or a series in the catalog by
+// an administrator sets the categories of a movie, a series or a book in the catalog by
 // hand, and imports keep them from now on. DELETE puts them back under the
 // automatic rule. Nothing is asked of TMDB.
 func (s *server) handleSetCategories(w http.ResponseWriter, r *http.Request) {
@@ -251,7 +255,7 @@ func (s *server) handleResetCategories(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) writeCategories(w http.ResponseWriter, r *http.Request, t store.Title, err error) {
 	if errors.Is(err, catalog.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "title_not_found", "no such movie or series in the catalog")
+		writeError(w, http.StatusNotFound, "title_not_found", "no such movie, series or book in the catalog")
 		return
 	}
 	if err != nil {

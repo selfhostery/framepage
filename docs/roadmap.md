@@ -56,7 +56,9 @@ Seasons and episodes, progress per episode, and the statuses *Watching* and *Pau
 
 ## 6. Books and manga
 
-Books, then manga: progress in pages, volumes or chapters; data from book and manga catalogs; possibly audiobook servers such as Audiobookshelf as a source of "what you have".
+**Books** (in progress): works from Open Library, without editions and without reading progress — a status and a rating, like a movie; authors are people with their own pages, tied to TMDB's people by Wikidata or IMDb ids; categories fiction, non-fiction and light novel. The plan and the order of the pull requests: [books.md](books.md).
+
+Then manga: progress in volumes or chapters; data from a manga catalog. Possibly audiobook servers such as Audiobookshelf as a source of "what you have".
 
 ## 7. More ways in
 

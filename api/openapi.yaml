@@ -51,6 +51,8 @@ tags:
     description: Searching the shared catalog and TMDB, movie details, posters.
   - name: series
     description: TV series with their seasons and episodes, from the shared catalog.
+  - name: books
+    description: Books (works on Open Library), from the shared catalog and Open Library's search.
   - name: library
     description: The signed-in user's own library.
   - name: tokens
@@ -393,7 +395,7 @@ paths:
             listed values). `adminView`: `invalid` (`null`) or `not_allowed`
             (sent by an account that is not an administrator). `libraryTypes`: `required` (an empty list: the last
             type can't be turned off), `not_allowed` (a type that comes later:
-            `manga`, `book`) or `invalid` (an unknown type, or `null`; a value
+            `manga`) or `invalid` (an unknown type, or `null`; a value
             that is not a list at all is `400` `bad_request`).
             `body`: `required` (no field was sent).
           content:
@@ -1470,7 +1472,7 @@ paths:
       summary: The whole shared catalog
       description: |
         Administrators only. Every movie in the shared catalog (or every series,
-        with `type=series`), the most recently imported first, a page at a time;
+        with `type=series`, or book, `type=book`), the most recently imported first, a page at a time;
         `q` narrows it by title the same way as `searchCatalog`. It shows what
         the catalog holds and when the data came from TMDB, never who has a
         title in their library. Series rows carry the years they aired and their
@@ -1483,8 +1485,8 @@ paths:
         - name: type
           in: query
           required: false
-          description: "`movie` (when missing) or `series`."
-          schema: { type: string, enum: [movie, series] }
+          description: "`movie` (when missing), `series` or `book`."
+          schema: { type: string, enum: [movie, series, book] }
         - name: category
           in: query
           required: false
@@ -1717,6 +1719,12 @@ paths:
               example: { error: { code: title_not_found, message: no such movie or series in the catalog } }
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
         "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`id`: `not_allowed`, a book (a book is not refreshed one by one) (`validation_failed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { id: not_allowed } } }
         "429": { $ref: "#/components/responses/TMDBBusy" }
         "500": { $ref: "#/components/responses/Internal" }
         "502": { $ref: "#/components/responses/TMDBTrouble" }
@@ -2167,10 +2175,11 @@ paths:
       operationId: searchCatalog
       summary: Search the shared catalog
       description: |
-        Movies and series that anyone on this server has opened or added, found
-        by any of their titles (original, Russian, English): every word of the
+        Movies, series and books that anyone on this server has opened or added, found
+        by any of their titles (original, Russian, English; a book also by its
+        authors): every word of the
         query matches the start of a word in a title, case and accents don't
-        matter and `ё` is `е`. `type` narrows it to movies or series. Titles in
+        matter and `ё` is `е`. `type` narrows it to one type. Titles in
         the signed-in user's own library come first and carry their `entry`; every
         result says its `type`. Answers at once and never calls TMDB. Nobody can
         tell who added what.
@@ -2200,7 +2209,7 @@ paths:
                   - { id: 4kq7c1m8rz, type: series, title: Example series, originalTitle: Example series, year: 2022, posterPath: /example-series.jpg, entry: null }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `all`, `movie` or `series` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `all`, `movie`, `series` or `book` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -2216,7 +2225,8 @@ paths:
         Asks TMDB (the first page of results) with the server's key; only an
         explicit search calls TMDB. `type` all (the default) is TMDB's search
         over movies and series together, in TMDB's order (people are left out);
-        `movie` and `series` search one type. Every result says its `type` and
+        `movie` and `series` search one type (`book` is refused: books are
+        found with `searchOpenLibrary`). Every result says its `type` and
         carries its public `id` (it is known without the catalog, so the same id
         is used whether or not the title is in the catalog yet), and `entry`
         when it is in the user's library (else `null`). Without a TMDB
@@ -2249,7 +2259,7 @@ paths:
                   - { id: n8q90q3jgz, type: movie, title: Example movie, originalTitle: Example movie, year: 2014, posterPath: /example.jpg, entry: null, voteAverage: 8.4 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `all`, `movie` or `series` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `all`, `movie` or `series` (`invalid`; `book` too) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3114,6 +3124,105 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: image_unavailable, message: the image is not available right now } }
 
+  /api/books/{id}:
+    get:
+      tags: [books]
+      operationId: getBook
+      summary: A book, for the book page
+      description: |
+        The one way to open a book, by its public id (the book page's address
+        is `/books/{id}`). A book is a work on Open Library, without its
+        editions (docs/books.md). From the shared catalog; the first time
+        anyone opens a book the catalog doesn't have yet (the id says which
+        work it is), it is imported from Open Library (the work, its year of
+        first publication and main cover, its authors) and saved. This is the
+        only time the answer waits on Open Library; later opens never call it.
+        Opening a book doesn't put it in the user's library. Open Library's
+        texts are in English whatever `lang` says; authors' names follow
+        `lang` for an author TMDB knows too.
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/TitleId" }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The book, with the user's `entry` (`null` when it is not in their library).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+              example:
+                id: 7c2wqz1k0m
+                title: Example book
+                originalTitle: Example book
+                year: 1977
+                posterPath: /olcover-12345.jpg
+                entry: null
+                openLibraryId: 81633
+                openLibraryUrl: https://openlibrary.org/works/OL81633W
+                authors: [{ id: 3v9q0p7r2s, name: Example Author, profilePath: /olphoto-6789.jpg }]
+                overview: A short example.
+                subjects: [Horror, Hotels]
+                categories: [fiction]
+                categoriesManual: false
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "It is not a book id, or the catalog doesn't have the book and Open Library doesn't know it (`book_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: book_not_found, message: no such book } }
+        "429": { $ref: "#/components/responses/OpenLibraryBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/OpenLibraryTrouble" }
+
+  /api/search/openlibrary:
+    get:
+      tags: [books]
+      operationId: searchOpenLibrary
+      summary: Search Open Library for books
+      description: |
+        Asks Open Library's search (the best 20 works); only an explicit
+        search calls it, and books are found on Open Library only here (the
+        catalog's books are in `searchCatalog`). Every result carries its
+        public `id` (known without the catalog, so the same id is used whether
+        or not the book is in the catalog yet; open it with `getBook`), its
+        authors' names and `entry` when it is in the user's library (else
+        `null`). `available` is false when the server has no Open Library to
+        ask.
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The results; an empty query finds nothing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, results]
+                additionalProperties: false
+                properties:
+                  available: { type: boolean }
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/BookSearchItem" }
+              example:
+                available: true
+                results:
+                  - { id: 7c2wqz1k0m, type: book, title: Example book, originalTitle: Example book, year: 1977, posterPath: /olcover-12345.jpg, entry: null, authors: [Example Author] }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/OpenLibraryBusy" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "502": { $ref: "#/components/responses/OpenLibraryTrouble" }
+
   /api/people/{id}:
     get:
       tags: [movies]
@@ -3135,10 +3244,19 @@ paths:
         user's own entry for titles in their library and `inLibrary` counts
         them.
 
+        An author also has their books (`books`, newest first, from Open
+        Library's list of their works and the catalog's books by them); like a
+        title, a book not in the catalog yet is imported when opened
+        (`getBook`). An author and a person from TMDB are one person (one page,
+        both public ids open it) only when Open Library and TMDB give them the
+        same Wikidata or IMDb id, never by name (docs/books.md).
+
         The first time anyone opens a person whose details the catalog doesn't
-        have yet, they are imported from TMDB before the answer (like the first
-        open of a movie); the answer then comes from the database and TMDB is
-        never called again. Names, texts and titles follow `lang`; job and
+        have yet, they are imported before the answer (like the first
+        open of a movie): from TMDB, and an author from Open Library (with a
+        TMDB key, an author is also looked up on TMDB by their Wikidata and
+        IMDb ids); the answer then comes from the database and neither is
+        called again. Names, texts and titles follow `lang`; job and
         department names are TMDB's English ones (a client translates the common
         ones).
       security:
@@ -3168,6 +3286,8 @@ paths:
                 biography: A short example biography.
                 tmdbId: 525
                 imdbId: nm0000001
+                openLibraryUrl: null
+                books: []
                 inLibrary: { total: 2, completed: 1 }
                 filmography:
                   - job: Director
@@ -3205,9 +3325,9 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: person_not_found, message: no such person } }
         "409": { $ref: "#/components/responses/TMDBKeyMissing" }
-        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "429": { $ref: "#/components/responses/SourceBusy" }
         "500": { $ref: "#/components/responses/Internal" }
-        "502": { $ref: "#/components/responses/TMDBTrouble" }
+        "502": { $ref: "#/components/responses/SourceTrouble" }
 
   /api/franchises/{id}:
     get:
@@ -3276,7 +3396,8 @@ paths:
         `category` and `status` and ordered by `sort`; by default everything, the most
         recently added first. A series item also carries the user's `progress`
         (with the next episode), a movie item its play in progress on the user's
-        media servers (`serverProgress`, read from the database). Titles and posters follow
+        media servers (`serverProgress`, read from the database), a book item
+        its authors' names. Titles and posters follow
         `lang`. `counts` covers the titles of the chosen category and server filter
         (the whole library when none is chosen) and `categoryCounts` the library narrowed by
         the server filter, both whatever the status filter (`categoryCounts` also whatever the category), so a client can show the number next to every filter. Sorting by title uses
@@ -3290,8 +3411,8 @@ paths:
         - $ref: "#/components/parameters/Lang"
         - name: type
           in: query
-          description: "`movie` (when missing) or `series`."
-          schema: { type: string, enum: [movie, series] }
+          description: "`movie` (when missing), `series` or `book`."
+          schema: { type: string, enum: [movie, series, book] }
         - name: category
           in: query
           description: Show only titles of this category; `all` or missing shows every category.
@@ -3350,20 +3471,17 @@ paths:
                       oneOf:
                         - $ref: "#/components/schemas/MovieLibraryItem"
                         - $ref: "#/components/schemas/SeriesLibraryItem"
+                        - $ref: "#/components/schemas/BookLibraryItem"
                   categoryCounts:
                     type: object
-                    description: Entries per category over the type's library narrowed by `onServer`, whatever the category and status filters, and `all` for their total. A title of two categories counts in both.
-                    required: [all, live_action, animation, anime, documentary]
-                    additionalProperties: false
+                    description: Entries per category of the type (`Category`; movies and series have `live_action`, `animation`, `anime`, `documentary`, books `fiction`, `non_fiction`, `light_novel`) over the type's library narrowed by `onServer`, whatever the category and status filters, and `all` for their total. A title of two categories counts in both.
+                    required: [all]
+                    additionalProperties: { type: integer, minimum: 0 }
                     properties:
                       all: { type: integer, minimum: 0 }
-                      live_action: { type: integer, minimum: 0 }
-                      animation: { type: integer, minimum: 0 }
-                      anime: { type: integer, minimum: 0 }
-                      documentary: { type: integer, minimum: 0 }
                   counts:
                     type: object
-                    description: Entries per status of the type over the titles of the chosen category (the whole library when none is chosen), and `all` for their total; `watching` for movies and series, `paused` only for series.
+                    description: Entries per status of the type over the titles of the chosen category (the whole library when none is chosen), and `all` for their total; `paused` only for series and books.
                     required: [all, planning, watching, completed, dropped]
                     additionalProperties: false
                     properties:
@@ -3382,7 +3500,7 @@ paths:
                 categoryCounts: { all: 1, live_action: 1, animation: 0, anime: 0, documentary: 0 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "422":
-          description: "`type` is not `movie` or `series`, or is a type the user has turned off (`not_allowed`: the library is kept but not shown), `category` is not `all` or a category of the type, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
+          description: "`type` is not `movie`, `series` or `book`, or is a type the user has turned off (`not_allowed`: the library is kept but not shown), `category` is not `all` or a category of the type, `status` is not `all` or a status of the type, `sort` is not a known order, or `onServer` is not `any`, `yes` or `no` (`invalid`) (`validation_failed`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -3395,11 +3513,11 @@ paths:
     post:
       tags: [library]
       operationId: addToLibrary
-      summary: Add a movie or a series to the user's library
+      summary: Add a movie, a series or a book to the user's library
       description: |
-        Takes a movie's or a series' id; `status` must be one of the title's
+        Takes a movie's, a series' or a book's id; `status` must be one of the title's
         type (a movie can't be `paused`). A series is imported like
-        `getSeries` when the catalog lacks it. A movie that is already in the catalog is added without TMDB, so adding
+        `getSeries` when the catalog lacks it, a book like `getBook`. A movie that is already in the catalog is added without TMDB, so adding
         works without a TMDB key. A new one is fetched from TMDB in every
         language and saved to the catalog first. A movie that is already in the
         user's library is left exactly as it was (200 instead of 201). The answer
@@ -3420,7 +3538,7 @@ paths:
               properties:
                 id:
                   $ref: "#/components/schemas/TitleId"
-                  description: A movie's or a series' public id (`SeriesId`).
+                  description: A movie's, a series' (`SeriesId`) or a book's public id.
                 status: { $ref: "#/components/schemas/Status" }
             example: { id: n8q90q3jgz, status: planning }
       responses:
@@ -3440,7 +3558,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404":
-          description: "The catalog doesn't have the movie (or series) and TMDB doesn't know it (`movie_not_found`, `series_not_found`)."
+          description: "The catalog doesn't have the movie (or series, or book) and TMDB (Open Library) doesn't know it (`movie_not_found`, `series_not_found`, `book_not_found`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -3457,9 +3575,9 @@ paths:
                   code: validation_failed
                   message: some fields are invalid
                   fields: { status: invalid }
-        "429": { $ref: "#/components/responses/TMDBBusy" }
+        "429": { $ref: "#/components/responses/SourceBusy" }
         "500": { $ref: "#/components/responses/Internal" }
-        "502": { $ref: "#/components/responses/TMDBTrouble" }
+        "502": { $ref: "#/components/responses/SourceTrouble" }
 
   /api/library/{id}:
     parameters:
@@ -4024,19 +4142,101 @@ components:
       enum: [planning, watching, paused, completed, dropped]
       description: |
         A status in a user's library. A movie has `planning`, `watching`, `completed`
-        and `dropped` (`MovieStatus`); a series also `paused`. A
+        and `dropped` (`MovieStatus`); a series also `paused`. A book has the
+        series' five, named for reading: `planning` (want to read), `watching`
+        (reading), `paused`, `completed` (read), `dropped`. A
         status the title's type doesn't have is refused (`invalid`).
 
     Category:
       type: string
-      enum: [live_action, animation, anime, documentary]
+      enum: [live_action, animation, anime, documentary, fiction, non_fiction, light_novel]
       description: |
         What sort of title it is within its type (docs/title-categories.md).
-        Each title type has its own set; movies and series share this one:
-        live action, animation, anime or documentary. A title has one or more
+        Each title type has its own set. Movies and series share live action,
+        animation, anime and documentary; books have fiction, non-fiction and
+        light novel. A title has one or more
         of its type's set, listed in this order. They follow an automatic rule (TMDB's genres Animation and
-        Documentary and the original language) unless an administrator set
-        them by hand (`setCategories`).
+        Documentary and the original language; a book's subjects on Open
+        Library) unless an administrator set them by hand (`setCategories`).
+
+    Book:
+      type: object
+      required: [id, title, originalTitle, year, posterPath, entry, openLibraryId, openLibraryUrl, authors, overview, subjects, categories, categoriesManual]
+      additionalProperties: false
+      description: |
+        A book (a work on Open Library) with its details. Every field is
+        always there; what is not known is `null` (or `[]`).
+      properties:
+        id: { $ref: "#/components/schemas/TitleId" }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"], description: "The year of its first publication, `null` when unknown." }
+        posterPath:
+          type: string
+          description: 'The cover, as part of an image address (`/olcover-…jpg`); "" when there is none. Load it from `/api/images/{size}{posterPath}`.'
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/LibraryEntry"
+            - type: "null"
+        openLibraryId: { type: integer, description: "The work's number on Open Library (OL81633W is 81633), for the link. It is not an id to use with this API." }
+        openLibraryUrl: { type: string, description: The work's page on openlibrary.org. }
+        authors:
+          type: array
+          items: { $ref: "#/components/schemas/Person" }
+          description: "In Open Library's order; each opens with `getPerson`."
+        overview: { type: [string, "null"], description: "Open Library's description, in English; `null` when there is none." }
+        subjects:
+          type: array
+          items: { type: string }
+          description: "Open Library's genres and themes worth showing (records' and lists' marks left out), at most ten, in English."
+        categories:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Category" }
+          description: "`fiction`, `non_fiction` or `light_novel`."
+        categoriesManual: { type: boolean, description: True when an administrator set them by hand. }
+
+    BookSearchItem:
+      type: object
+      required: [id, type, title, originalTitle, year, posterPath, entry, authors]
+      additionalProperties: false
+      description: "A book of Open Library's search: a `SearchItem` of type `book` with its authors' names."
+      properties:
+        id: { $ref: "#/components/schemas/TitleId" }
+        type: { type: string, enum: [book] }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"], description: "The year of its first publication." }
+        posterPath: { type: string }
+        entry:
+          oneOf:
+            - $ref: "#/components/schemas/LibraryEntry"
+            - type: "null"
+        authors:
+          type: array
+          items: { type: string }
+
+    BookLibraryItem:
+      type: object
+      required: [id, title, originalTitle, year, posterPath, entry, categories, onServer, authors]
+      additionalProperties: false
+      description: A book in the user's library (`getLibrary`).
+      properties:
+        id: { $ref: "#/components/schemas/TitleId" }
+        title: { type: string }
+        originalTitle: { type: string }
+        year: { type: [integer, "null"] }
+        posterPath: { type: string }
+        entry: { $ref: "#/components/schemas/LibraryEntry" }
+        categories:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Category" }
+        onServer: { type: boolean, description: Always false (media servers have movies and series only). }
+        authors:
+          type: array
+          items: { type: string }
+          description: The authors' names in the language asked for, in Open Library's order.
 
     TitleCategories:
       type: object
@@ -4103,10 +4303,10 @@ components:
       description: "A search result: a `MovieSummary` (a series' has its `SeriesId`) and what it is."
       properties:
         id: { $ref: "#/components/schemas/TitleId" }
-        type: { type: string, enum: [movie, series], description: "A movie (opened with `getMovie`) or a series (`getSeries`)." }
+        type: { type: string, enum: [movie, series, book], description: "A movie (opened with `getMovie`), a series (`getSeries`) or a book (`getBook`)." }
         title: { type: string }
         originalTitle: { type: string }
-        year: { type: [integer, "null"], description: "The release year, or the year of a series' first episode." }
+        year: { type: [integer, "null"], description: "The release year, the year of a series' first episode or of a book's first publication." }
         posterPath: { type: string }
         entry:
           oneOf:
@@ -4698,7 +4898,7 @@ components:
 
     PersonPage:
       type: object
-      required: [id, name, originalName, knownFor, profilePath, birthday, deathday, placeOfBirth, biography, tmdbId, imdbId, inLibrary, filmography]
+      required: [id, name, originalName, knownFor, profilePath, birthday, deathday, placeOfBirth, biography, tmdbId, imdbId, openLibraryUrl, inLibrary, filmography, books]
       additionalProperties: false
       description: |
         A person with their filmography, in one language. Every field is always
@@ -4707,7 +4907,7 @@ components:
         id: { $ref: "#/components/schemas/PersonId" }
         name: { type: string, description: The name in the language asked for. }
         originalName: { type: [string, "null"], description: "The English spelling when the name shown is in another language and differs; `null` otherwise." }
-        knownFor: { type: [string, "null"], description: "TMDB's department the person is known for (Acting, Directing, Writing, Production, ...)." }
+        knownFor: { type: [string, "null"], description: "TMDB's department the person is known for (Acting, Directing, Writing, Production, ...); `Writing` for an author TMDB doesn't know." }
         profilePath:
           type: [string, "null"]
           description: 'The photo, as part of an image address; `null` when there is none. Load it from `/api/images/{size}{profilePath}` with size `w185` or `h632`.'
@@ -4715,13 +4915,18 @@ components:
         deathday: { type: [string, "null"], description: "YYYY-MM-DD; `null` when alive or unknown." }
         placeOfBirth: { type: [string, "null"] }
         biography: { type: [string, "null"], description: "In the language asked for; English when TMDB has none in it; `null` when there is none at all." }
-        tmdbId: { type: integer, description: "The person's id on TMDB, for the link to TMDB. It is not an id to use with this API." }
+        tmdbId: { type: integer, description: "The person's id on TMDB, for the link to TMDB; 0 for an author TMDB doesn't know. It is not an id to use with this API." }
         imdbId: { type: [string, "null"], description: "The person's id on IMDb (nm0000001), for the link to IMDb." }
+        openLibraryUrl: { type: [string, "null"], description: "The author's page on openlibrary.org; `null` for a person who is no author there." }
+        books:
+          type: array
+          items: { $ref: "#/components/schemas/SearchItem" }
+          description: "An author's books (`type` `book`), newest first by first publication, books without a year last; `[]` for anyone else."
         inLibrary:
           type: object
           required: [total, completed]
           additionalProperties: false
-          description: The person's movies and series that are in the user's library.
+          description: The person's movies, series and books that are in the user's library.
           properties:
             total: { type: integer }
             completed: { type: integer, description: How many of `total` have the status `completed`. }
@@ -5039,7 +5244,7 @@ components:
       description: A movie in the shared catalog, as the administrator's catalog lists it.
       properties:
         id: { $ref: "#/components/schemas/TitleId" }
-        tmdbId: { type: integer, description: "The movie's id on TMDB (the administrator sees the source)." }
+        tmdbId: { type: integer, description: "The movie's id on TMDB (the administrator sees the source); 0 for a book (its source is Open Library: `openLibraryId` of `getBook`)." }
         title: { type: string, description: The title in the language asked for. }
         originalTitle: { type: string }
         year: { type: [integer, "null"] }
@@ -5308,8 +5513,8 @@ components:
 
     LibraryType:
       type: string
-      enum: [movie, series]
-      description: A type of titles a library can hold. `manga` and `book` come later.
+      enum: [movie, series, book]
+      description: A type of titles a library can hold. `manga` comes later.
 
     Preferences:
       type: object
@@ -5659,8 +5864,8 @@ components:
     SearchType:
       name: type
       in: query
-      description: "What to search: `all` (also when missing), `movie` or `series`."
-      schema: { type: string, enum: [all, movie, series] }
+      description: "What to search: `all` (also when missing), `movie`, `series` or `book`."
+      schema: { type: string, enum: [all, movie, series, book] }
     Lang:
       name: lang
       in: query
@@ -5794,6 +5999,30 @@ components:
           example: { error: { code: tmdb_rate_limited, message: "TMDB asks to slow down; try again in a minute" } }
     TMDBTrouble:
       description: "TMDB refuses the server's key (`tmdb_key_rejected`), or can't be reached or answers with an error (`tmdb_unavailable`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: tmdb_unavailable, message: TMDB is not reachable right now } }
+    OpenLibraryBusy:
+      description: "Open Library asks to slow down (`openlibrary_rate_limited`). Nothing is saved."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: openlibrary_rate_limited, message: "Open Library asks to slow down; try again in a minute" } }
+    OpenLibraryTrouble:
+      description: "Open Library can't be reached or answers with an error (`openlibrary_unavailable`). Nothing is saved."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: openlibrary_unavailable, message: Open Library is not reachable right now } }
+    SourceBusy:
+      description: "TMDB or, for a book or an author, Open Library asks to slow down (`tmdb_rate_limited`, `openlibrary_rate_limited`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: tmdb_rate_limited, message: "TMDB asks to slow down; try again in a minute" } }
+    SourceTrouble:
+      description: "TMDB refuses the server's key (`tmdb_key_rejected`) or can't be reached (`tmdb_unavailable`), or, for a book or an author, Open Library can't be reached (`openlibrary_unavailable`)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

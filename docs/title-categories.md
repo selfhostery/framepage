@@ -4,7 +4,7 @@
 
 ## What a category is
 
-- A **category** says what sort of title it is within its type ([GLOSSARY.md](../GLOSSARY.md)). **Each title type has its own set of categories**; movies and series share one, *what sort of picture* they are: **live action**, **animation**, **anime** or **documentary**. Manga and books will bring their own sets with their types (in the code, `store.CategoriesOf` gives a type's set). It is a separate axis: not a **type** (`movie`, `series` — what the title *is* and which data it has: seasons, episodes) and not a **genre** (TMDB's list, in each language, as TMDB gives it).
+- A **category** says what sort of title it is within its type ([GLOSSARY.md](../GLOSSARY.md)). **Each title type has its own set of categories**; movies and series share one, *what sort of picture* they are: **live action**, **animation**, **anime** or **documentary**. Books have **fiction**, **non-fiction** and **light novel** (`fiction`, `non_fiction`, `light_novel`), set by a rule over their Open Library subjects ([books.md](books.md#categories)); manga will bring its own set with its type (in the code, `store.CategoriesOf` gives a type's set). It is a separate axis: not a **type** (`movie`, `series` — what the title *is* and which data it has: seasons, episodes) and not a **genre** (TMDB's list, in each language, as TMDB gives it).
 - A title has **one or more** categories. Most have one; a few have two: *Waltz with Bashir* is animation and documentary, *Who Framed Roger Rabbit* live action and animation, *The Animatrix* animation and anime.
 - The categories of movies and series are a fixed list, stored as codes:
 
@@ -20,7 +20,7 @@
 
 ## The automatic rule
 
-Every title gets its categories from data it already has, so nothing is asked of TMDB: the **English genre names** (`title_texts` of `en`; TMDB's names are the same for movies and TV: `Animation`, `Documentary`) and the **original language** (`titles.original_language`).
+This section is the rule of movies and series; books have theirs in [books.md](books.md#categories). Every title gets its categories from data it already has, so nothing is asked of TMDB: the **English genre names** (`title_texts` of `en`; TMDB's names are the same for movies and TV: `Animation`, `Documentary`) and the **original language** (`titles.original_language`).
 
 1. The genre **Animation** and the original language **Japanese** (`ja`) → `anime`.
 2. Otherwise the genre **Animation** → `animation`.

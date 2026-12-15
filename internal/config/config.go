@@ -36,6 +36,18 @@ const DefaultYouTubeThumbURL = "https://i.ytimg.com/vi"
 // FRAMEPAGE_MDBLIST_API_URL is empty.
 const DefaultMDBListAPIURL = "https://api.mdblist.com"
 
+// DefaultOpenLibraryURL is the Open Library API, used when
+// FRAMEPAGE_OPENLIBRARY_URL is empty.
+const DefaultOpenLibraryURL = "https://openlibrary.org"
+
+// DefaultOpenLibraryCoversURL is where Open Library serves covers and authors'
+// photos, used when FRAMEPAGE_OPENLIBRARY_COVERS_URL is empty.
+const DefaultOpenLibraryCoversURL = "https://covers.openlibrary.org"
+
+// ErrOpenLibraryNotHTTPS: like TMDB's, the Open Library addresses must use
+// HTTPS; plain HTTP only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1.
+var ErrOpenLibraryNotHTTPS = errors.New("config: FRAMEPAGE_OPENLIBRARY_URL and FRAMEPAGE_OPENLIBRARY_COVERS_URL must be https:// addresses (plain http only for tests, with FRAMEPAGE_TMDB_ALLOW_HTTP=1)")
+
 // DefaultPlexTVURL is plex.tv (sign-in, an account's servers), used when
 // FRAMEPAGE_PLEX_TV_URL is empty.
 const DefaultPlexTVURL = "https://plex.tv"
@@ -86,6 +98,11 @@ type Config struct {
 	// app (FRAMEPAGE_PLEX_APP_URL). Only tests point them elsewhere, at the
 	// fake Plex.
 	PlexTVURL, PlexAppURL string
+	// OpenLibraryURL is the Open Library API (FRAMEPAGE_OPENLIBRARY_URL) and
+	// OpenLibraryCoversURL where its covers and authors' photos are
+	// downloaded from, once (FRAMEPAGE_OPENLIBRARY_COVERS_URL). Only tests
+	// point them elsewhere, at the fake.
+	OpenLibraryURL, OpenLibraryCoversURL string
 	// LogLevel follows the build: development builds log everything,
 	// release builds only what matters (see logLevelFor).
 	LogLevel slog.Level
@@ -111,6 +128,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 
 		PlexTVURL:  valueOr(getenv("FRAMEPAGE_PLEX_TV_URL"), DefaultPlexTVURL),
 		PlexAppURL: valueOr(getenv("FRAMEPAGE_PLEX_APP_URL"), DefaultPlexAppURL),
+
+		OpenLibraryURL:       valueOr(getenv("FRAMEPAGE_OPENLIBRARY_URL"), DefaultOpenLibraryURL),
+		OpenLibraryCoversURL: valueOr(getenv("FRAMEPAGE_OPENLIBRARY_COVERS_URL"), DefaultOpenLibraryCoversURL),
 	}
 	allowHTTP := strings.TrimSpace(getenv("FRAMEPAGE_TMDB_ALLOW_HTTP")) == "1"
 	for _, raw := range []string{cfg.TMDBAPIURL, cfg.TMDBImageURL} {
@@ -128,6 +148,11 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	for _, raw := range []string{cfg.PlexTVURL, cfg.PlexAppURL} {
 		if u, err := url.Parse(raw); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
 			return Config{}, ErrPlexNotHTTPS
+		}
+	}
+	for _, raw := range []string{cfg.OpenLibraryURL, cfg.OpenLibraryCoversURL} {
+		if u, err := url.Parse(raw); err != nil || u.Host == "" || !(u.Scheme == "https" || (u.Scheme == "http" && allowHTTP)) {
+			return Config{}, ErrOpenLibraryNotHTTPS
 		}
 	}
 	return cfg, nil

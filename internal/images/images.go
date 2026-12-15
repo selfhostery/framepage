@@ -1,6 +1,7 @@
-// Package images keeps local copies of TMDB posters and backdrops. Browsers
-// only ever load images from our server: the first request downloads the file
-// from TMDB once, every later one is served from disk with a long cache.
+// Package images keeps local copies of TMDB posters and backdrops, and of
+// Open Library's book covers and authors' photos (WithCovers). Browsers only
+// ever load images from our server: the first request downloads the file from
+// the source once, every later one is served from disk with a long cache.
 package images
 
 import (
@@ -47,6 +48,58 @@ type Cache struct {
 	baseURL string
 	http    *http.Client
 	flat    bool // files straight in dir (thumbnails), not in a folder per size
+	// covers is where Open Library's covers and authors' photos come from
+	// (see WithCovers); "" = none.
+	covers     string
+	coversHTTP *http.Client
+}
+
+// The names of Open Library's pictures in the cache: a book's cover
+// "olcover-<id>.jpg", an author's photo "olphoto-<id>.jpg". The catalog keeps
+// them as poster and photo paths like TMDB's, so clients ask for them the
+// same way.
+const (
+	CoverPrefix = "olcover-"
+	PhotoPrefix = "olphoto-"
+)
+
+var olPicture = regexp.MustCompile(`^(olcover|olphoto)-([1-9][0-9]{0,11})\.jpg$`)
+
+// CoverPath and PhotoPath are the stored paths of an Open Library cover and
+// author's photo ("" for an id <= 0).
+func CoverPath(id int) string { return olPath(CoverPrefix, id) }
+func PhotoPath(id int) string { return olPath(PhotoPrefix, id) }
+
+func olPath(prefix string, id int) string {
+	if id <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("/%s%d.jpg", prefix, id)
+}
+
+// WithCovers makes the cache take Open Library's pictures (CoverPrefix,
+// PhotoPrefix) from coversURL (e.g. https://covers.openlibrary.org). Open
+// Library answers with a redirect to the Internet Archive, which is followed
+// over HTTPS only.
+func (c *Cache) WithCovers(coversURL string) *Cache {
+	c.covers = strings.TrimRight(coversURL, "/")
+	c.coversHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: toArchive}
+	return c
+}
+
+// toArchive follows a redirect within the first request's origin or to the
+// Internet Archive over HTTPS, where Open Library keeps its covers.
+func toArchive(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	first := via[0].URL
+	host := req.URL.Hostname()
+	if (req.URL.Scheme == first.Scheme && req.URL.Host == first.Host) ||
+		(req.URL.Scheme == "https" && (host == "archive.org" || strings.HasSuffix(host, ".archive.org"))) {
+		return nil
+	}
+	return fmt.Errorf("redirect to %s://%s refused", req.URL.Scheme, req.URL.Host)
 }
 
 // NewThumbs makes a cache of video thumbnails in dir that downloads from
@@ -81,6 +134,22 @@ func (c *Cache) Path(ctx context.Context, size, file string) (string, error) {
 	if !slices.Contains(Sizes, size) || !fileName.MatchString(file) {
 		return "", ErrBadRequest
 	}
+	if m := olPicture.FindStringSubmatch(file); m != nil {
+		if c.covers == "" {
+			return "", ErrBadRequest
+		}
+		// Open Library has three sizes: S (too small for any of ours), M
+		// (180 wide) for cards and lists, L for the rest.
+		olSize := "L"
+		if size == "w92" || size == "w185" {
+			olSize = "M"
+		}
+		kind := "b"
+		if m[1] == "olphoto" {
+			kind = "a"
+		}
+		return c.fetchWith(ctx, c.coversHTTP, filepath.Join(c.dir, size, file), c.covers+"/"+kind+"/id/"+m[2]+"-"+olSize+".jpg")
+	}
 	return c.fetch(ctx, filepath.Join(c.dir, size, file), c.baseURL+"/"+size+"/"+file)
 }
 
@@ -96,6 +165,10 @@ func (c *Cache) Thumb(ctx context.Context, key string) (string, error) {
 
 // fetch returns the local file, downloading it from url when there is none.
 func (c *Cache) fetch(ctx context.Context, local, url string) (string, error) {
+	return c.fetchWith(ctx, c.http, local, url)
+}
+
+func (c *Cache) fetchWith(ctx context.Context, client *http.Client, local, url string) (string, error) {
 	if _, err := os.Stat(local); err == nil {
 		return local, nil
 	}
@@ -106,7 +179,7 @@ func (c *Cache) fetch(ctx context.Context, local, url string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	resp, err := c.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}

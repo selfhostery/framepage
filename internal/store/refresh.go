@@ -15,11 +15,11 @@ const (
 	RefreshWrongAnswer = "wrong_answer" // TMDB answered about another title
 )
 
-// NextDueTitle is the title whose refresh is due earliest, if one is due at
-// now (refresh_due_at <= now); ok is false when none is.
+// NextDueTitle is the title from TMDB whose refresh is due earliest, if one
+// is due at now (refresh_due_at <= now); ok is false when none is.
 func (s *Store) NextDueTitle(ctx context.Context, now time.Time) (ref TitleRef, ok bool, err error) {
 	err = s.db.QueryRowContext(ctx, `
-		SELECT id, tmdb_id, type FROM titles WHERE refresh_due_at <= ?
+		SELECT id, tmdb_id, type FROM titles WHERE refresh_due_at <= ? AND tmdb_id IS NOT NULL
 		ORDER BY refresh_due_at, id LIMIT 1`, formatTime(now)).Scan(&ref.ID, &ref.TMDBID, &ref.Type)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TitleRef{}, false, nil
@@ -72,7 +72,7 @@ func (s *Store) RefreshCountsAt(ctx context.Context, now time.Time) (RefreshCoun
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(refresh_due_at <= ?), 0), COALESCE(SUM(refresh_due_at <= ?), 0),
 			COALESCE(SUM(refresh_due_at <= ?), 0), COALESCE(SUM(refresh_error != ''), 0)
-		FROM titles`,
+		FROM titles WHERE tmdb_id IS NOT NULL`,
 		formatTime(now), formatTime(now.Add(24*time.Hour)), formatTime(now.Add(7*24*time.Hour))).
 		Scan(&c.DueNow, &c.DueIn24Hours, &c.DueIn7Days, &c.Failed)
 	if err != nil {

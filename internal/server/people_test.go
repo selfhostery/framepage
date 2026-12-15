@@ -125,7 +125,7 @@ func TestPersonPageFieldsAreNullWhenUnknownAndBiographyFallsBack(t *testing.T) {
 	// Michael Caine has no Russian biography: the English one is shown.
 	ru := rawJSON(t, account.do(t, http.MethodGet, "/api/people/"+personPid(3895)+"?lang=ru", nil))
 	wantKeys(t, "person", ru, "id", "name", "originalName", "knownFor", "profilePath", "birthday", "deathday", "placeOfBirth",
-		"biography", "tmdbId", "imdbId", "inLibrary", "filmography")
+		"biography", "tmdbId", "imdbId", "openLibraryUrl", "inLibrary", "filmography", "books")
 	if ru["biography"] != "Michael Caine is a made-up biography for the tests." {
 		t.Fatalf("biography: %v", ru["biography"])
 	}

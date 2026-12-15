@@ -132,14 +132,14 @@ func upsertPerson(ctx context.Context, tx *sql.Tx, p PersonInput, now time.Time)
 	return id, nil
 }
 
-// directorNames lists the names, in every language, of a movie's directors
-// or a series' creators, for the search index (not the directors of a
+// directorNames lists the names, in every language, of a movie's directors,
+// a series' creators or a book's authors, for the search index (not the directors of a
 // series' episodes).
 func directorNames(ctx context.Context, tx *sql.Tx, titleID int64) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT pt.name FROM credits c JOIN person_texts pt ON pt.person_id = c.person_id
 		WHERE c.title_id = ? AND c.season_id IS NULL AND c.episode_id IS NULL
-			AND c.kind = 'crew' AND c.job IN ('Director', 'Creator') ORDER BY c.position, pt.lang`, titleID)
+			AND c.kind = 'crew' AND c.job IN ('Director', 'Creator', 'Author') ORDER BY c.position, pt.lang`, titleID)
 	if err != nil {
 		return nil, err
 	}

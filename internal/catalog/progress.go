@@ -14,8 +14,11 @@ var SeriesStatuses = []string{store.StatusPlanning, store.StatusWatching, store.
 
 // StatusesFor are the statuses a title of the type can have in a library.
 func StatusesFor(typ string) []string {
-	if typ == store.TitleTypeSeries {
+	switch typ {
+	case store.TitleTypeSeries:
 		return SeriesStatuses
+	case store.TitleTypeBook:
+		return BookStatuses
 	}
 	return MovieStatuses
 }

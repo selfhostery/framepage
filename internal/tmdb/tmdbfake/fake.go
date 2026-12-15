@@ -164,8 +164,9 @@ func Handler() http.Handler {
 			notFound(w)
 			return
 		}
-		withCredits := strings.Contains(r.URL.Query().Get("append_to_response"), "combined_credits")
-		writeJSON(w, http.StatusOK, personJSON(p, r.URL.Query().Get("language"), withCredits))
+		appended := r.URL.Query().Get("append_to_response")
+		writeJSON(w, http.StatusOK, personJSON(p, r.URL.Query().Get("language"),
+			strings.Contains(appended, "combined_credits"), strings.Contains(appended, "external_ids")))
 	})
 	// Posters and backdrops: the same tiny image for every file, except the
 	// names that make the fake misbehave (see ImageMissing and ImageBroken).

@@ -19,6 +19,7 @@ import (
 	"framepage/internal/images"
 	"framepage/internal/mdblist"
 	"framepage/internal/media"
+	"framepage/internal/openlibrary"
 	"framepage/internal/secret"
 	"framepage/internal/server"
 	"framepage/internal/store"
@@ -157,7 +158,9 @@ func run() error {
 	mdblistClient := mdblist.New(cfg.MDBListAPIURL)
 	// One movie service for the web server and the background jobs, so a movie
 	// imported or a key saved while serving a request can wake the ratings job.
-	svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now, MDBList: mdblistClient, PlexAppURL: cfg.PlexAppURL}
+	olClient := openlibrary.New(cfg.OpenLibraryURL, openlibrary.UserAgent(version.Version))
+	svc := &catalog.Service{Store: st, TMDB: tmdbClient, Secrets: box, Now: time.Now, MDBList: mdblistClient, PlexAppURL: cfg.PlexAppURL,
+		OpenLibrary: olClient}
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshDone := make(chan struct{})
 	go func() {
@@ -185,7 +188,7 @@ func run() error {
 		<-ratingsDone
 	}()
 
-	posters := images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL)
+	posters := images.New(filepath.Join(cfg.DataDir, "images"), cfg.TMDBImageURL).WithCovers(cfg.OpenLibraryCoversURL)
 	videoThumbs := images.NewThumbs(filepath.Join(cfg.DataDir, "video-thumbs"), cfg.YouTubeThumbURL)
 
 	// Removes cached pictures that nothing in the database refers to any more

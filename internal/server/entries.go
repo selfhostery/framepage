@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"framepage/internal/catalog"
-	"framepage/internal/publicid"
 	"framepage/internal/store"
 )
 
@@ -45,8 +44,7 @@ func (s *server) titleIDParam(w http.ResponseWriter, r *http.Request) (int64, bo
 // has turned off (Settings → Library): 422 with `type: not_allowed`. What is
 // already in the library stays as it is; reading it is not refused.
 func libraryTypeOr422(w http.ResponseWriter, u store.Account, publicID string) bool {
-	k, _, ok := publicid.Parse(publicID)
-	if ok && (k.Type == store.TitleTypeMovie || k.Type == store.TitleTypeSeries) && !u.HasLibraryType(k.Type) {
+	if typ := titleTypeOfID(publicID); typ != "" && !u.HasLibraryType(typ) {
 		writeValidation(w, problems{"type": problemNotAllowed})
 		return false
 	}
