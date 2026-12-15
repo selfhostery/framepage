@@ -197,55 +197,37 @@ func TestBookErrors(t *testing.T) {
 		expectError(t, account.do(t, http.MethodGet, "/api/books/"+c.id, nil), c.status, c.code)
 	}
 	// Nothing was saved by the failures.
-	if r := searchBooks(t, account, "/api/search?type=book&q=shining"); len(r) != 0 {
+	if r := searchBookTitles(t, account, "book", "shining"); len(r) != 0 {
 		t.Fatalf("catalog: %+v", r)
 	}
 }
 
-func searchBooks(t *testing.T, c *client, path string) []bookItemBody {
+// searchBookTitles is the titles the sections search finds for q (type is "all" or "book").
+func searchBookTitles(t *testing.T, c *client, typ, q string) []hitBody {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, path, nil)
-	expectStatus(t, resp, http.StatusOK)
-	var body struct {
-		Available *bool          `json:"available"`
-		Results   []bookItemBody `json:"results"`
-	}
-	decode(t, resp, &body)
-	return body.Results
+	return searchPath(t, c, "/api/search/sections?type="+typ+"&q="+url.QueryEscape(q)).titleHits()
 }
 
-func TestSearchOpenLibrary(t *testing.T) {
+func TestSearchBooksInTheCatalogAndOpenLibrary(t *testing.T) {
 	_, _, account := movieEnv(t)
 	withBooks(t, account)
 	addBook(t, account, openlibraryfake.ShiningID, "watching", http.StatusCreated)
-	r := searchBooks(t, account, "/api/search/openlibrary?q="+url.QueryEscape("stephen king"))
-	if len(r) != 1 || r[0].ID != bookPid(openlibraryfake.ShiningID) || r[0].Type != "book" || r[0].Title != "The Shining" ||
-		r[0].Year == nil || *r[0].Year != 1977 || r[0].PosterPath != "/olcover-12376585.jpg" ||
-		!slices.Equal(r[0].Authors, []string{"Stephen King"}) || r[0].Entry == nil || r[0].Entry.Status != "watching" {
-		t.Fatalf("results: %+v", r)
+	// Open Library's matches: a book not yet in the catalog has no entry.
+	if b := searchBooksAndAuthors(t, account, "omens"); len(b.Books) != 1 || b.Books[0].Entry != nil || len(b.Books[0].Authors) != 2 {
+		t.Fatalf("omens: %+v", b)
 	}
-	if r := searchBooks(t, account, "/api/search/openlibrary?q=omens"); len(r) != 1 || r[0].Entry != nil || len(r[0].Authors) != 2 {
-		t.Fatalf("omens: %+v", r)
-	}
-	if r := searchBooks(t, account, "/api/search/openlibrary?q="); len(r) != 0 {
-		t.Fatalf("empty query: %+v", r)
-	}
-	expectError(t, account.do(t, http.MethodGet, "/api/search/openlibrary?q="+openlibraryfake.QueryBusy, nil), http.StatusTooManyRequests, "openlibrary_rate_limited")
-	expectError(t, account.do(t, http.MethodGet, "/api/search/openlibrary?q="+openlibraryfake.QueryUnavailable, nil), http.StatusBadGateway, "openlibrary_unavailable")
 	// The catalog's search finds the book by its title, never by its
 	// author's name (that finds the person); TMDB's has no books.
-	if r := searchBooks(t, account, "/api/search?type=book&q=shin"); len(r) != 1 || r[0].Type != "book" || r[0].Entry == nil ||
-		!slices.Equal(r[0].Authors, []string{"Stephen King"}) {
+	if r := searchBookTitles(t, account, "book", "shin"); len(r) != 1 || r[0].Type != "book" || r[0].ID != bookPid(openlibraryfake.ShiningID) ||
+		r[0].Title != "The Shining" || r[0].Year == nil || *r[0].Year != 1977 || r[0].PosterPath != "/olcover-12376585.jpg" ||
+		r[0].Entry == nil || r[0].Entry.Status != "watching" || !slices.Equal(r[0].Authors, []string{"Stephen King"}) {
 		t.Fatalf("catalog search: %+v", r)
 	}
-	if r := searchBooks(t, account, "/api/search?type=book&q=king"); len(r) != 0 {
+	if r := searchBookTitles(t, account, "book", "king"); len(r) != 0 {
 		t.Fatalf("catalog search by the author: %+v", r)
 	}
-	if r := searchBooks(t, account, "/api/search?q=shining"); len(r) != 1 || r[0].Type != "book" {
+	if r := searchBookTitles(t, account, "all", "shining"); len(r) != 1 || r[0].Type != "book" {
 		t.Fatalf("catalog search of all types: %+v", r)
-	}
-	if e := expectValidation(t, account.do(t, http.MethodGet, "/api/search/tmdb?type=book&q=shining", nil)); e["type"] != "invalid" {
-		t.Fatalf("tmdb search of books: %v", e)
 	}
 }
 

@@ -195,7 +195,7 @@ class EpisodeTest : AppTestBase() {
         FakeFramepage.addSampleSeries(fake)
         launchSignedIn(anna)
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Far")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Far")
         waitForText("Fargo").performClick()
         waitForText("Series are turned off in your library.")
         compose.onNodeWithContentDescription("Season 1,", substring = true).performScrollTo().performClick()

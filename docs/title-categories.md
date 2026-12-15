@@ -71,7 +71,7 @@ The series' existing `series.kind` (TMDB's type: *Scripted*, *Documentary*, *Rea
 | `PUT /api/admin/catalog/{id}/categories` `{"categories": ["live_action", "animation"]}` | administrators only: set the categories of a movie or a series by hand (1 to 4 distinct codes, else 422 `validation_failed` on `categories`); answers with `{"categories": […], "categoriesManual": true}` |
 | `DELETE /api/admin/catalog/{id}/categories` | administrators only: back to automatic; answers with the categories the rule gives and `"categoriesManual": false` |
 
-The search (`/api/search`, `/api/search/tmdb`) doesn't change: the categories are not needed there.
+The search (`/api/search/sections`) doesn't change: the categories are not needed there.
 
 ## Screens
 

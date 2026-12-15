@@ -58,7 +58,7 @@ An administrator edits them like a movie's, and a manual choice is kept.
 
 - `GET /api/books/{id}` — a book's page (imports it on the first open).
 - `GET /api/search/books?q=` — the books with Open Library's, and the authors who match.
-- `GET /api/search/sections?type=book` — the catalog's books, each with its authors' names (`authors`). (`GET /api/search/openlibrary` and `GET /api/search?type=book` stay for the Android app until it moves.)
+- `GET /api/search/sections?type=book` — the catalog's books, each with its authors' names (`authors`).
 - `POST /api/library`, `PATCH`/`DELETE /api/library/{id}`, `GET /api/library?type=book` — the user's books (a book item has its authors' names). Books are a library type: off for a new account until turned on (`PATCH /api/me`).
 - `GET /api/people/{id}` — a person's page with `books`, `openLibraryUrl` and `inLibrary` by kind (`moviesAndSeries`, `books`) (`tmdbId` is `null` for an author TMDB doesn't know); an author's Open Library id is a person id too.
 - `GET /api/admin/people` — each person's `books` (catalog books they wrote) apart from `movies` (catalog movies and series).

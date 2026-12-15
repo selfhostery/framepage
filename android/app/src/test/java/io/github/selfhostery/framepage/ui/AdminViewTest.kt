@@ -36,10 +36,10 @@ class AdminViewTest : AppTestBase() {
     private fun searchWithoutKey() {
         fake.tmdbKey = false
         tab("Search").performClick()
-        waitForText("Search movies and series")
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Birds")
+        waitForText("Search movies, series, books and people")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Birds")
         waitForText("Arrival of the Birds")
-        waitFor("TMDB's answer", 5_000) { fake.requests.any { it.url.encodedPath == "/api/search/tmdb" } }
+        waitFor("the search's answer", 5_000) { fake.requests.any { it.url.encodedPath == "/api/search/sections" } }
         compose.waitForIdle()
     }
 

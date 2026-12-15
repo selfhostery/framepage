@@ -332,9 +332,8 @@ class FakeFramepage : Dispatcher() {
             }
             path == "/api/library" && request.method == "POST" -> withAccount(request) { add(it, request) }
             path == "/api/library" -> withAccount(request) { list(it, request) }
-            path == "/api/search" -> withAccount(request) { searchCatalog(it, request) }
-            path == "/api/search/tmdb" -> withAccount(request) { searchTmdb(it, request) }
-            path == "/api/search/openlibrary" -> withAccount(request) { searchOpenLibrary(request) }
+            path == "/api/search/sections" -> withAccount(request) { searchSections(request) }
+            path == "/api/search/books" -> withAccount(request) { searchBooks(request) }
             path.startsWith("/api/books/") -> withAccount(request) { book(path.removePrefix("/api/books/")) }
             path.startsWith("/api/movies/") && path.endsWith("/credits") ->
                 withAccount(request) { fullCredits(path.removePrefix("/api/movies/").removeSuffix("/credits"), "movie") }
@@ -666,35 +665,90 @@ class FakeFramepage : Dispatcher() {
     private fun matches(t: Title, q: String, type: String) =
         (type == "all" || t.type == type) && q.isNotBlank() && t.title.contains(q.trim(), ignoreCase = true)
 
-    private fun searchCatalog(a: Account, request: RecordedRequest): MockResponse {
-        val q = request.url.queryParameter("q").orEmpty()
-        val type = request.url.queryParameter("type") ?: "all"
-        if (type !in listOf("all", "movie", "series", "book")) return error(422, "validation_failed")
-        val found = withList().filter { matches(it, q, type) }.sortedBy { if (entryOf(it.id) != null) 0 else 1 }
-        return json(200, buildJsonObject { put("results", JsonArray(found.map { summaryJson(it) })) })
+    /** As the server ranks: the exact title, then one starting with the words, then one having them; the library's first. */
+    private fun rank(label: String, q: String, inLibrary: Boolean): Int {
+        val l = label.lowercase()
+        val w = q.trim().lowercase()
+        val match = when {
+            l == w -> 0
+            l.startsWith(w) -> 1
+            else -> 2
+        }
+        return match * 2 + if (inLibrary) 0 else 1
     }
 
-    private fun searchTmdb(a: Account, request: RecordedRequest): MockResponse {
+    private fun personHitJson(p: FakePerson) = buildJsonObject {
+        put("type", "person")
+        put("id", p.id)
+        put("name", p.name)
+        put("originalName", JsonNull)
+        put("photoPath", "")
+        put("knownFor", p.knownFor ?: "")
+        put("onlyBooks", p.movies == 0 && p.books > 0)
+        put("knownWorks", JsonArray(listOf(JsonPrimitive(p.name + "'s best"))))
+    }
+
+    /** How many results a section of All has (as the server). */
+    private val sectionLimit = 4
+
+    /**
+     * `GET /api/search/sections`: the catalog with TMDB (unless it is down or has
+     * no key), ranked; on All the best on top and a section per type, the one
+     * with the best match first. Open Library's books come from [searchBooks].
+     */
+    private fun searchSections(request: RecordedRequest): MockResponse {
         val q = request.url.queryParameter("q").orEmpty()
         val type = request.url.queryParameter("type") ?: "all"
-        if (tmdbDown) return error(502, "tmdb_unavailable")
-        if (!tmdbKey) return json(200, buildJsonObject { put("available", false); put("results", JsonArray(emptyList())) })
-        // TMDB knows the catalog's titles too.
-        val found = (tmdb + withList()).filter { it.type != "book" && matches(it, q, type) }.distinctBy { it.id }
+        if (type !in listOf("all", "movie", "series", "book", "person")) return error(422, "validation_failed")
+        val tmdbState = when {
+            type == "book" -> null
+            tmdbDown -> "failed"
+            !tmdbKey -> "no_key"
+            else -> "ok"
+        }
+        val titles = (withList() + if (tmdbState == "ok") tmdb else emptyList()).filter { matches(it, q, type) }.distinctBy { it.id }
+        data class Hit(val key: Int, val type: String, val json: kotlinx.serialization.json.JsonObject)
+        val hits = titles.map { Hit(rank(it.title, q, entryOf(it.id) != null), it.type, summaryJson(it)) } +
+            if (type == "all" || type == "person") {
+                people.filter { q.isNotBlank() && it.name.contains(q.trim(), ignoreCase = true) }.map { Hit(rank(it.name, q, false), "person", personHitJson(it)) }
+            } else {
+                emptyList()
+            }
+        val order = listOf("movie", "series", "book", "person")
+        var sections = order.mapNotNull { t -> hits.filter { it.type == t }.sortedBy { it.key }.takeIf { it.isNotEmpty() }?.let { t to it } }
+            .sortedBy { it.second.first().key / 2 }
+        var top: Hit? = null
+        if (type == "all" && sections.isNotEmpty()) {
+            top = sections.minBy { it.second.first().key / 2 }.second.first()
+            sections = sections.map { (t, hs) -> t to hs.filter { it !== top } }.filter { it.second.isNotEmpty() }
+        }
+        val limit = if (type == "all") sectionLimit else 20
         return json(200, buildJsonObject {
-            put("available", true)
-            put("results", JsonArray(found.map { summaryJson(it, "voteAverage" to 7.5) }))
+            put("top", top?.json ?: JsonNull)
+            put("sections", JsonArray(sections.map { (t, hs) ->
+                buildJsonObject {
+                    put("type", t)
+                    put("items", JsonArray(hs.take(limit).map { it.json }))
+                    put("more", hs.size > limit)
+                }
+            }))
+            put("tmdb", tmdbState?.let(::JsonPrimitive) ?: JsonNull)
         })
     }
 
-    /** Open Library's best works for the query: its own books and the catalog's, with the user's entries. */
-    private fun searchOpenLibrary(request: RecordedRequest): MockResponse {
+    /** `GET /api/search/books`: the catalog's books with Open Library's (its own and the catalog's), with the user's entries. */
+    private fun searchBooks(request: RecordedRequest): MockResponse {
         val q = request.url.queryParameter("q").orEmpty()
-        openLibraryError?.let { return error(statusOf(it), it) }
-        val found = (openLibrary + withList()).filter { matches(it, q, "book") }.distinctBy { it.id }
+        val state = when (openLibraryError) {
+            null -> "ok"
+            "openlibrary_rate_limited" -> "busy"
+            else -> "failed"
+        }
+        val found = (withList() + if (state == "ok") openLibrary else emptyList()).filter { matches(it, q, "book") }.distinctBy { it.id }
         return json(200, buildJsonObject {
-            put("available", true)
-            put("results", JsonArray(found.map { summaryJson(it) }))
+            put("openLibrary", state)
+            put("books", JsonArray(found.map { summaryJson(it) }))
+            put("authors", JsonArray(emptyList()))
         })
     }
 

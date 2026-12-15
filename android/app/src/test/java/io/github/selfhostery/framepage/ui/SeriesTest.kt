@@ -223,7 +223,7 @@ class SeriesTest : AppTestBase() {
     fun searchOpensTheSeriesPageAndBackComesToTheResults() {
         signedIn()
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Dar")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dar")
         waitForText("Dark").performClick()
         waitForText("Mine")
         waitForText("Seasons")

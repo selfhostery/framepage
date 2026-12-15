@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	"framepage/internal/catalog"
 	"framepage/internal/openlibrary"
@@ -84,32 +83,6 @@ func (s *server) handleBook(w http.ResponseWriter, r *http.Request) {
 type bookHitJSON struct {
 	searchItemJSON
 	Authors []string `json:"authors"`
-}
-
-// GET /api/search/openlibrary?q=… → {"available": bool, "results": [...]}:
-// Open Library's search for books, best matches first. Every result carries
-// its public id, in the catalog or not (and its entry if in the library).
-// available=false when the server has no Open Library to ask.
-func (s *server) handleSearchOpenLibrary(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentAccount(r)
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	available := s.movies.OpenLibrary != nil
-	out := []bookHitJSON{}
-	if !available || q == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"available": available, "results": out})
-		return
-	}
-	hits, err := s.movies.SearchOpenLibrary(r.Context(), u.ID, q)
-	if err != nil {
-		s.writeSourceError(w, r, err)
-		return
-	}
-	for _, h := range hits {
-		out = append(out, bookHitJSON{searchItemJSON: searchItemJSON{movieSummaryJSON: movieSummaryJSON{
-			ID: h.PublicID, Title: h.Title, OriginalTitle: h.Title, Year: h.Year, PosterPath: h.CoverPath, Entry: optEntryJSON(h.Entry),
-		}, Type: store.TitleTypeBook}, Authors: nonNil(h.Authors)})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"available": true, "results": out})
 }
 
 // bookLibraryItemJSON is a book of the library: with its authors' names.

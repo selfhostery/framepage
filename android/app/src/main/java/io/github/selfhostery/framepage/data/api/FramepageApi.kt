@@ -77,8 +77,9 @@ interface FramepageApi {
     suspend fun book(@Path("id") id: String, @Query("lang") lang: String): Book
 
     /** Open Library's search: only the Books tab of Search asks it. */
-    @GET("api/search/openlibrary")
-    suspend fun searchOpenLibrary(@Query("q") q: String, @Query("lang") lang: String): OpenLibrarySearch
+    /** The books with Open Library's and the matching authors: the same answer for All, Books and People. */
+    @GET("api/search/books")
+    suspend fun searchBooks(@Query("q") q: String, @Query("lang") lang: String): BookSearch
 
     /** Like a movie, the first open of a series the catalog doesn't have waits for its import. */
     @GET("api/series/{id}")
@@ -150,11 +151,9 @@ interface FramepageApi {
     @GET("api/people/{id}")
     suspend fun person(@Path("id") id: String, @Query("lang") lang: String): PersonPage
 
-    @GET("api/search")
-    suspend fun search(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): CatalogSearch
-
-    @GET("api/search/tmdb")
-    suspend fun searchTmdb(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): TmdbSearch
+    /** The catalog and TMDB, ranked by the server: `type` is `all`, `movie`, `series`, `book` or `person`. */
+    @GET("api/search/sections")
+    suspend fun search(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): SearchSections
 
     @POST("api/library")
     suspend fun addToLibrary(@Body body: AddRequest, @Query("lang") lang: String): AddedTitle

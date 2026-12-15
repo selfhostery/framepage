@@ -10,8 +10,10 @@ import io.github.selfhostery.framepage.data.api.AddRequest
 import io.github.selfhostery.framepage.data.api.ApiClient
 import io.github.selfhostery.framepage.data.api.ApiFailure
 import io.github.selfhostery.framepage.data.api.ApiResult
+import io.github.selfhostery.framepage.data.api.BookSearch
 import io.github.selfhostery.framepage.data.api.SearchItem
-import io.github.selfhostery.framepage.data.api.TmdbSearch
+import io.github.selfhostery.framepage.data.api.SearchSection
+import io.github.selfhostery.framepage.data.api.SearchSections
 import io.github.selfhostery.framepage.data.api.apiCall
 import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.platform.AppLanguage
@@ -29,30 +31,77 @@ import kotlinx.coroutines.launch
 
 data class SearchState(
     val query: String = "",
-    /** `all`, `movie`, `series` or `book`, as the API names them. */
+    /** `all`, `movie`, `series`, `book` or `person`, as the API names them. */
     val type: String = "all",
-    /** The catalog's answer for the query shown, the library first; null before it came. */
-    val catalog: List<SearchItem>? = null,
-    /** TMDB's titles (Open Library's books on the Books tab) that the catalog's answer doesn't have; null before they came. */
-    val tmdb: List<SearchItem>? = null,
-    val catalogPending: Boolean = false,
-    val tmdbPending: Boolean = false,
-    /** The catalog couldn't be searched: the screen shows the error with "Try again". */
+    /** The ranked answer for the query shown (`GET /api/search/sections`); null before it came. */
+    val main: SearchSections? = null,
+    /** The books search's answer for the same query (All, Books, People); null before it came or when not asked. */
+    val books: BookSearch? = null,
+    val mainPending: Boolean = false,
+    val booksPending: Boolean = false,
+    /** The search couldn't be made: the screen shows the error with "Try again". */
     val failure: ApiFailure? = null,
-    /** TMDB (or Open Library) couldn't be searched: the catalog's results stay, with a note. */
-    val tmdbFailed: Boolean = false,
-    /** The server has no TMDB key: only the catalog is searched. */
-    val noKey: Boolean = false,
+    /** The books search failed (not Open Library's state: the request itself). */
+    val booksFailed: Boolean = false,
     /** The titles being added right now. */
     val adding: Set<String> = emptySet(),
-)
+) {
+    /** What the list shows: the main answer with the books merged in (see [mergeBooks]). */
+    val view: SearchSections? get() = main?.let { mergeBooks(it, books, type) }
+
+    /** TMDB or Open Library couldn't be searched: what was found stays, with a note. */
+    val partial: Boolean get() = main?.tmdb == "failed" || booksFailed || books?.openLibrary == "failed"
+
+    /** Open Library asked to slow down: its own note. */
+    val openLibraryBusy: Boolean get() = books?.openLibrary == "busy"
+
+    /** The server has no TMDB key: TMDB isn't searched. */
+    val noKey: Boolean get() = main?.tmdb == "no_key"
+}
+
+/** How many results a section of All shows (the server sends no more). */
+const val SECTION_LIMIT = 4
+
+/** Whether the books search goes with a search of the type. */
+fun withBooks(type: String) = type == "all" || type == "book" || type == "person"
 
 /**
- * Search, as in the web app: the catalog at once (it never calls TMDB), then
- * TMDB when the typing pauses, its titles below the catalog's so nothing
- * shown moves. The Books tab asks Open Library instead of TMDB, after a
- * longer pause; All never asks Open Library. A title found only on TMDB (a
- * book only on Open Library) is imported when it is opened or added.
+ * The main answer with the books search's merged in: its books fill the books
+ * section and its authors the people section, each added after what is
+ * already there, so nothing shown moves; a section that wasn't there goes
+ * last. On All a section keeps [SECTION_LIMIT] results and then has more.
+ * Nothing is shown twice (by id).
+ */
+fun mergeBooks(main: SearchSections, books: BookSearch?, type: String): SearchSections {
+    if (books == null || !withBooks(type)) return main
+    val sections = main.sections.toMutableList()
+    val shown = (listOfNotNull(main.top) + sections.flatMap { it.items }).map { it.id }.toMutableSet()
+    fun add(sectionType: String, more: List<SearchItem>) {
+        if (type != "all" && type != sectionType) return
+        val fresh = more.filter { shown.add(it.id) }
+        val at = sections.indexOfFirst { it.type == sectionType }
+        if (at < 0 && fresh.isEmpty()) return
+        val old = if (at < 0) SearchSection(sectionType, emptyList()) else sections[at]
+        var items = old.items + fresh
+        var hasMore = old.more
+        if (type == "all" && items.size > SECTION_LIMIT) {
+            items = items.take(SECTION_LIMIT)
+            hasMore = true
+        }
+        val merged = SearchSection(sectionType, items, hasMore)
+        if (at < 0) sections += merged else sections[at] = merged
+    }
+    add("book", books.books)
+    add("person", books.authors)
+    return main.copy(sections = sections.filter { it.items.isNotEmpty() })
+}
+
+/**
+ * Search, as in the web app: the server ranks the catalog and TMDB in one
+ * answer, asked after a short pause in the typing; books from Open Library
+ * (on All, Books and People) after a longer one, once per phrase, added below
+ * what is shown. A title found only on TMDB (a book only on Open Library, a
+ * person not in the catalog) is imported when it is opened or added.
  */
 class SearchViewModel(
     private val api: ApiClient,
@@ -73,8 +122,12 @@ class SearchViewModel(
                 // Titles changed on the server (accepted suggestions of Plex): the results are asked again.
                 if (!change.known) return@collect search(now = true)
                 _state.update { s ->
-                    fun List<SearchItem>?.with() = this?.map { if (it.id == change.id) it.copy(entry = change.entry) else it }
-                    s.copy(catalog = s.catalog.with(), tmdb = s.tmdb.with())
+                    fun SearchItem.with() = if (id == change.id) copy(entry = change.entry) else this
+                    fun List<SearchItem>.with() = map { it.with() }
+                    s.copy(
+                        main = s.main?.let { m -> m.copy(top = m.top?.with(), sections = m.sections.map { it.copy(items = it.items.with()) }) },
+                        books = s.books?.let { b -> b.copy(books = b.books.with()) },
+                    )
                 }
             }
         }
@@ -84,15 +137,6 @@ class SearchViewModel(
         if (query == _state.value.query) return
         _state.update { it.copy(query = query) }
         search()
-    }
-
-    init {
-        // Books turned off (here or on the website) take the Books tab away: the search goes back to All.
-        viewModelScope.launch {
-            session.state.collect { st ->
-                if (_state.value.type == "book" && st.account?.holds("book") == false) setType("all")
-            }
-        }
     }
 
     fun setType(type: String) {
@@ -108,47 +152,39 @@ class SearchViewModel(
         val q = _state.value.query.trim()
         val type = _state.value.type
         if (q.isEmpty()) {
-            _state.update { it.copy(catalog = null, tmdb = null, catalogPending = false, tmdbPending = false, failure = null, tmdbFailed = false) }
+            _state.update { it.copy(main = null, books = null, mainPending = false, booksPending = false, failure = null, booksFailed = false) }
             return
         }
         val server = api.api() ?: return
         val lang = language.current()
-        val books = type == "book"
-        _state.update { it.copy(catalogPending = true, tmdbPending = true) }
+        val books = withBooks(type)
+        // Rows of another phrase or tab never stay on screen: what is shown is what this one found.
+        _state.update { it.copy(main = null, books = null, mainPending = true, booksPending = books, failure = null, booksFailed = false) }
         job = viewModelScope.launch {
-            // The catalog follows the typing closely; TMDB is asked only when it pauses,
-            // Open Library (a request a second, it asks) after a longer pause.
-            if (!now) delay(CATALOG_DELAY_MS)
-            val tmdbCall = async {
-                if (!now) delay((if (books) OPEN_LIBRARY_DELAY_MS else TMDB_DELAY_MS) - CATALOG_DELAY_MS)
-                if (books) {
-                    apiCall(network) { server.searchOpenLibrary(q, lang).let { TmdbSearch(it.available, it.results) } }
-                } else {
-                    apiCall(network) { server.searchTmdb(q, type, lang) }
+            // The server asks TMDB with the catalog: the search waits for a pause in the typing.
+            // Open Library asks for a request a second: a longer pause before it is asked.
+            if (!now) delay(MAIN_DELAY_MS)
+            val booksCall = if (books) {
+                async {
+                    if (!now) delay(BOOKS_DELAY_MS - MAIN_DELAY_MS)
+                    apiCall(network) { server.searchBooks(q, lang) }
                 }
+            } else {
+                null
             }
-            when (val catalog = apiCall(network) { server.search(q, type, lang) }) {
-                is ApiResult.Ok -> _state.update {
-                    it.copy(catalog = catalog.value.results.filter { r -> type == "all" || r.type == type }, tmdb = null, catalogPending = false, failure = null)
-                }
+            when (val main = apiCall(network) { server.search(q, type, lang) }) {
+                is ApiResult.Ok -> _state.update { it.copy(main = main.value, mainPending = false) }
                 is ApiResult.Err -> {
-                    tmdbCall.cancel()
-                    _state.update { it.copy(catalog = null, tmdb = null, catalogPending = false, tmdbPending = false, failure = catalog.failure) }
+                    booksCall?.cancel()
+                    _state.update { it.copy(main = null, books = null, mainPending = false, booksPending = false, failure = main.failure) }
                     return@launch
                 }
             }
-            val tmdb = tmdbCall.await()
-            _state.update { s ->
-                val shown = s.catalog.orEmpty().map { it.id }.toSet()
-                when (tmdb) {
-                    is ApiResult.Ok -> s.copy(
-                        tmdb = tmdb.value.results.filter { (type == "all" || it.type == type) && it.id !in shown },
-                        // Open Library needs no key.
-                        noKey = !books && !tmdb.value.available,
-                        tmdbFailed = false,
-                        tmdbPending = false,
-                    )
-                    is ApiResult.Err -> s.copy(tmdb = emptyList(), tmdbFailed = true, noKey = false, tmdbPending = false)
+            val found = booksCall?.await() ?: return@launch
+            _state.update {
+                when (found) {
+                    is ApiResult.Ok -> it.copy(books = found.value, booksPending = false)
+                    is ApiResult.Err -> it.copy(booksFailed = true, booksPending = false)
                 }
             }
         }
@@ -177,8 +213,7 @@ class SearchViewModel(
     }
 
     companion object {
-        const val CATALOG_DELAY_MS = 120L
-        const val TMDB_DELAY_MS = 400L
-        const val OPEN_LIBRARY_DELAY_MS = 700L
+        const val MAIN_DELAY_MS = 250L
+        const val BOOKS_DELAY_MS = 700L
     }
 }

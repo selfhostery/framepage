@@ -470,19 +470,35 @@ func movieClient(t *testing.T) (*testEnv, *flakyStore, *client) {
 }
 
 func TestSearchDatabaseErrors(t *testing.T) {
-	for _, tc := range []struct{ method, path string }{
-		{"SearchTitles", "/api/search?q=inter"},
-		{"GetTMDBKey", "/api/search/tmdb?q=inter"},
-		{"LookupTMDB", "/api/search/tmdb?q=inter"},
-	} {
-		t.Run(tc.method, func(t *testing.T) {
-			_, fs, account := movieClient(t)
-			fs.set(tc.method, true)
-			expectInternal(t, account.do(t, http.MethodGet, tc.path, nil))
-			fs.set(tc.method, false)
-			expectStatus(t, account.do(t, http.MethodGet, tc.path, nil), http.StatusOK)
-		})
-	}
+	const path = "/api/search/sections?q=inter"
+	// The catalog's search failing is the server's fault.
+	t.Run("SearchTitles", func(t *testing.T) {
+		_, fs, account := movieClient(t)
+		fs.set("SearchTitles", true)
+		expectInternal(t, account.do(t, http.MethodGet, path, nil))
+		fs.set("SearchTitles", false)
+		expectStatus(t, account.do(t, http.MethodGet, path, nil), http.StatusOK)
+	})
+	// The key can't be read: TMDB isn't searched, the catalog's answer says "failed".
+	t.Run("GetTMDBKey", func(t *testing.T) {
+		_, fs, account := movieClient(t)
+		fs.set("GetTMDBKey", true)
+		if b := searchPath(t, account, path); b.TMDB == nil || *b.TMDB != "failed" {
+			t.Fatalf("tmdb: %+v", b.TMDB)
+		}
+		fs.set("GetTMDBKey", false)
+		if b := searchPath(t, account, path); b.TMDB == nil || *b.TMDB != "ok" {
+			t.Fatalf("tmdb: %+v", b.TMDB)
+		}
+	})
+	// Matching TMDB's results with the catalog fails: the server's fault.
+	t.Run("LookupTMDB", func(t *testing.T) {
+		_, fs, account := movieClient(t)
+		fs.set("LookupTMDB", true)
+		expectInternal(t, account.do(t, http.MethodGet, path, nil))
+		fs.set("LookupTMDB", false)
+		expectStatus(t, account.do(t, http.MethodGet, path, nil), http.StatusOK)
+	})
 }
 
 func TestPreviewDatabaseErrors(t *testing.T) {

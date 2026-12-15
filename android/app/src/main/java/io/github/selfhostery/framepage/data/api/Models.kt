@@ -173,29 +173,70 @@ data class SeriesList(
 @Serializable
 data class LibraryTotal(val total: Int)
 
-/** A search result (`SearchItem`; TMDB's have the same fields). */
+/**
+ * A search result (`SearchHit`): a title (`movie`, `series`, `book`) or a
+ * person (`person`: `name`, `photoPath`, `knownFor`, `knownWorks`; no title).
+ */
 @Serializable
 data class SearchItem(
     val id: String,
     val type: String,
-    val title: String,
+    val title: String = "",
     val originalTitle: String = "",
     val year: Int? = null,
     val posterPath: String = "",
     val entry: LibraryEntry? = null,
     /** A book's authors' names, in Open Library's order; empty for a movie or a series. */
     val authors: List<String> = emptyList(),
+    /** A person's name (in the asked language). */
+    val name: String = "",
+    val photoPath: String = "",
+    /** TMDB's department a person is known for ("Acting", …); "" when unknown. */
+    val knownFor: String = "",
+    /** A person known only from books: "Writing" reads "Author". */
+    val onlyBooks: Boolean = false,
+    /** One or two titles a person is known by. */
+    val knownWorks: List<String> = emptyList(),
 ) {
     val isSeries: Boolean get() = type == "series"
     val isBook: Boolean get() = type == "book"
+    val isPerson: Boolean get() = type == "person"
+
+    /** What the row is called: a title's title, a person's name. */
+    val label: String get() = if (isPerson) name else title
 }
 
+/** A section of the search's results: one type (`movie`, `series`, `book`, `person`), best first. */
 @Serializable
-data class CatalogSearch(val results: List<SearchItem>)
+data class SearchSection(
+    val type: String,
+    val items: List<SearchItem>,
+    /** More were found than `items` shows: All links to the type's tab. */
+    val more: Boolean = false,
+)
 
-/** `GET /api/search/openlibrary`: `available` is false when the server has no Open Library to ask. */
+/**
+ * `GET /api/search/sections`: on All the best result (`top`) and a section per
+ * type, in their order; `tmdb` is `ok`, `no_key`, `failed` or null (not asked).
+ */
 @Serializable
-data class OpenLibrarySearch(val available: Boolean, val results: List<SearchItem>)
+data class SearchSections(
+    val top: SearchItem? = null,
+    val sections: List<SearchSection> = emptyList(),
+    val tmdb: String? = null,
+)
+
+/**
+ * `GET /api/search/books`: the books with Open Library's and the authors whose
+ * name matched; `openLibrary` is `ok`, `busy` (it asked to slow down),
+ * `failed` or `unavailable`.
+ */
+@Serializable
+data class BookSearch(
+    val openLibrary: String,
+    val books: List<SearchItem> = emptyList(),
+    val authors: List<SearchItem> = emptyList(),
+)
 
 /** A book (a work on Open Library) with its details (`GET /api/books/{id}`): the parts the book page shows. */
 @Serializable
@@ -239,10 +280,6 @@ data class BookList(
     override val counts: Map<String, Int>,
     override val categoryCounts: Map<String, Int>,
 ) : ListCounts
-
-/** `available` is false when the server has no TMDB key: then only the catalog is searched. */
-@Serializable
-data class TmdbSearch(val available: Boolean, val results: List<SearchItem>)
 
 @Serializable
 data class AddRequest(val id: String, val status: String)

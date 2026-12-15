@@ -32,11 +32,11 @@ async function signIn(page: Page, key: AccountKey, types = TYPES) {
 
 /** The first book Open Library's fake finds for the words: its public id (a book opens, and is imported, by it). */
 async function find(page: Page, q: string): Promise<Found> {
-  const res = await page.request.get(`/api/search/openlibrary?q=${encodeURIComponent(q)}&lang=en`)
+  const res = await page.request.get(`/api/search/books?q=${encodeURIComponent(q)}&lang=en`)
   expect(res.status(), await res.text()).toBe(200)
-  const body = (await res.json()) as { results: Found[] }
-  expect(body.results.length, `Open Library's fake knows nothing of "${q}"`).toBeGreaterThan(0)
-  return body.results[0]!
+  const body = (await res.json()) as { books: Found[] }
+  expect(body.books.length, `Open Library's fake knows nothing of "${q}"`).toBeGreaterThan(0)
+  return body.books[0]!
 }
 
 /** Puts a book in the library (status as the code: planning, watching, paused, completed, dropped), with a rating when given. */

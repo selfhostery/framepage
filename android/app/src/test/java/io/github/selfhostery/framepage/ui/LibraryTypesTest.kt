@@ -73,16 +73,18 @@ class LibraryTypesTest : AppTestBase() {
     fun searchFindsATypeTurnedOffAndKeepsTheTypeSwitch() {
         signedIn(types = listOf("movie"))
         tab("Search").performClick()
-        waitForText("Find a movie or series…")
+        waitForText("Find a movie, series, book or person…")
         // One type on, and still the whole switch.
         waitForText("All")
         waitForText("Movies")
         waitForText("Series")
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Dar")
+        waitForText("Books")
+        waitForText("People")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dar")
         waitForText("Dark")
         choose("Series")
         waitFor("a search of series", 5_000) {
-            fake.requests.filter { it.url.encodedPath == "/api/search" }.last().url.queryParameter("type") == "series"
+            fake.requests.filter { it.url.encodedPath == "/api/search/sections" }.last().url.queryParameter("type") == "series"
         }
         waitForText("Dark")
         assertTrue(seriesLists().isEmpty())
@@ -108,7 +110,7 @@ class LibraryTypesTest : AppTestBase() {
     fun aSeriesKeptWhileSeriesAreOffShowsItsEntryToReadAndTurnsSeriesOn() {
         val anna = signedIn(types = listOf("movie"))
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Far")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Far")
         waitForText("Fargo").performClick()
         // Mine shows the kept entry to read only: no status menu, no "Add to library".
         waitForText("In your library: Paused")
@@ -141,7 +143,7 @@ class LibraryTypesTest : AppTestBase() {
         val anna = signedIn(types = listOf("series"))
         fake.catalog += FakeFramepage.Title("m9", "Arrival of the Birds", 2019)
         tab("Search").performClick()
-        compose.onNodeWithContentDescription("Search movies and series").performTextInput("Birds")
+        compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Birds")
         waitForText("Arrival of the Birds").performClick()
         waitForText("Add to library")
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Status:", substring = true)).fetchSemanticsNodes().isEmpty())

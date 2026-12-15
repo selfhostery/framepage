@@ -100,7 +100,7 @@ Every answer is read from the database; only `GET /api/series/{id}` may import (
 | `POST /api/series/{id}/watched-up-to` `{"season": 2, "episode": 5}` | tick every regular episode up to this one |
 | `POST /api/library`, `PATCH`, `DELETE`, restore | unchanged, they take a series id as well; the status is checked against the title's type |
 | `GET /api/library?type=series` | the library of one type (`movie` when missing, so current clients don't change); series items carry their progress and up next |
-| `GET /api/search`, `GET /api/search/tmdb` | results of both types, each with `type`; `GET /api/search/tmdb?type=series` searches series only |
+| `GET /api/search/sections` | results of every type, each with `type`; `type=series` searches series only |
 | `GET /api/admin/catalog?type=series` | the administrator's catalog of one type |
 
 Until the series screens exist, the movie endpoints (`/api/movies/{id}`, the library, search, the admin catalog) keep answering with movies only, so the current web app never meets a series.
