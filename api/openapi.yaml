@@ -4313,6 +4313,10 @@ components:
           oneOf:
             - $ref: "#/components/schemas/LibraryEntry"
             - type: "null"
+        authors:
+          type: array
+          items: { type: string }
+          description: "A book's authors' names in Open Library's order, in the language asked for; only on a book (absent on a movie or a series)."
 
     TMDBMovie:
       type: object

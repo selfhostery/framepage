@@ -42,7 +42,8 @@ type movieSummaryJSON struct {
 // searchItemJSON is a search result: the summary and what it is.
 type searchItemJSON struct {
 	movieSummaryJSON
-	Type string `json:"type"` // "movie", "series" or "book"
+	Type    string   `json:"type"`              // "movie", "series" or "book"
+	Authors []string `json:"authors,omitempty"` // a book's authors' names; absent for movies and series
 }
 
 // tmdbResultJSON is a TMDB search result: the summary, what it is and TMDB's vote.
@@ -442,8 +443,25 @@ func (s *server) handleSearchLocal(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
+		var bookIDs []int64
 		for _, h := range hits {
-			out = append(out, searchItemJSON{movieSummaryJSON: toSummaryJSON(h.Title, langOf(r), h.Entry), Type: h.Title.Type})
+			if h.Title.Type == store.TitleTypeBook {
+				bookIDs = append(bookIDs, h.Title.ID)
+			}
+		}
+		authors := map[int64][]string{}
+		if len(bookIDs) > 0 {
+			if authors, err = s.movies.BookAuthorNames(r.Context(), bookIDs, langOf(r)); err != nil {
+				s.internalError(w, r, err)
+				return
+			}
+		}
+		for _, h := range hits {
+			item := searchItemJSON{movieSummaryJSON: toSummaryJSON(h.Title, langOf(r), h.Entry), Type: h.Title.Type}
+			if h.Title.Type == store.TitleTypeBook {
+				item.Authors = nonNil(authors[h.Title.ID])
+			}
+			out = append(out, item)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": out})
