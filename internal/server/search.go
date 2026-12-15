@@ -10,7 +10,8 @@ import (
 
 // The search: GET /api/search/sections (the catalog and TMDB, every type and
 // people, ranked) and GET /api/search/books (the books with Open Library's,
-// which answers later). docs/development.md, "The search".
+// which answers later) and GET /api/search/manga (the manga with AniList's,
+// the same way). docs/development.md, "The search".
 
 // personHitJSON is a person in the search results.
 type personHitJSON struct {
@@ -21,6 +22,7 @@ type personHitJSON struct {
 	PhotoPath    string   `json:"photoPath"`    // "" when there is none
 	KnownFor     string   `json:"knownFor"`     // TMDB's department ("Acting", "Directing", …); "" when unknown
 	OnlyBooks    bool     `json:"onlyBooks"`    // known only from books: an author ("Writing" reads "Author")
+	OnlyManga    bool     `json:"onlyManga"`    // known only from manga (AniList): a manga's author or artist
 	KnownWorks   []string `json:"knownWorks"`   // one or two titles they are known by, in the answer's language
 }
 
@@ -29,7 +31,7 @@ type personHitJSON struct {
 func hitJSON(h catalog.Hit) any {
 	if h.Type == catalog.SearchPeople {
 		p := personHitJSON{Type: h.Type, ID: h.PublicID, Name: h.Title, PhotoPath: h.ImagePath, KnownFor: h.KnownFor,
-			OnlyBooks: h.OnlyBooks, KnownWorks: nonNil(h.KnownWorks)}
+			OnlyBooks: h.OnlyBooks, OnlyManga: h.OnlyManga, KnownWorks: nonNil(h.KnownWorks)}
 		if h.OriginalTitle != "" {
 			p.OriginalName = &h.OriginalTitle
 		}
@@ -37,8 +39,9 @@ func hitJSON(h catalog.Hit) any {
 	}
 	item := searchItemJSON{movieSummaryJSON: movieSummaryJSON{ID: h.PublicID, Title: h.Title, OriginalTitle: h.OriginalTitle,
 		Year: h.Year, PosterPath: h.ImagePath, Entry: optEntryJSON(h.Entry)}, Type: h.Type}
-	if h.Type == store.TitleTypeBook {
-		// A book always has authors, [] when Open Library names none (searchItemJSON leaves an empty list out).
+	if h.Type == store.TitleTypeBook || h.Type == store.TitleTypeManga {
+		// A book always has authors, [] when Open Library names none, and a
+		// manga its makers (searchItemJSON leaves an empty list out).
 		return bookHitJSON{searchItemJSON: item, Authors: nonNil(h.Authors)}
 	}
 	return item
@@ -53,15 +56,15 @@ func hitsJSON(hits []catalog.Hit) []any {
 }
 
 type sectionJSON struct {
-	Type  string `json:"type"` // movie, series, book or person
+	Type  string `json:"type"` // movie, series, book, manga or person
 	Items []any  `json:"items"`
 	More  bool   `json:"more"` // more were found than items shows (All's "All movies →")
 }
 
-// GET /api/search/sections?q=…&lang=…&type=all|movie|series|book|person →
+// GET /api/search/sections?q=…&lang=…&type=all|movie|series|book|manga|person →
 // {"top", "sections", "tmdb"}: titles of every type of the user's library and
 // people (all, the default), or of one type, from the catalog and TMDB as one
-// ranked list per type. tmdb is null when TMDB wasn't asked (books), "ok",
+// ranked list per type. tmdb is null when TMDB wasn't asked (books, manga), "ok",
 // "no_key" or "failed" (then only the catalog was searched).
 func (s *server) handleSearchSections(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
@@ -69,7 +72,7 @@ func (s *server) handleSearchSections(w http.ResponseWriter, r *http.Request) {
 	switch typ {
 	case "", "all":
 		typ = catalog.SearchAll
-	case catalog.SearchMovies, catalog.SearchSeries, catalog.SearchBooks, catalog.SearchPeople:
+	case catalog.SearchMovies, catalog.SearchSeries, catalog.SearchBooks, catalog.SearchManga, catalog.SearchPeople:
 	default:
 		writeValidation(w, problems{"type": problemInvalid})
 		return

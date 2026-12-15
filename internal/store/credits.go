@@ -243,5 +243,6 @@ type TitleRef struct {
 	ID            int64
 	TMDBID        int // movies and series
 	OpenLibraryID int // books
+	AniListID     int // manga
 	Type          string
 }

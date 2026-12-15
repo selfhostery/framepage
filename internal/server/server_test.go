@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"framepage/internal/anilist"
+	"framepage/internal/anilist/anilistfake"
 	"framepage/internal/catalog"
 	"framepage/internal/config"
 	"framepage/internal/images"
@@ -71,6 +73,11 @@ type testEnv struct {
 	openLibrary *httptest.Server
 	olCovers    *httptest.Server
 	olHook      func(w http.ResponseWriter, r *http.Request) bool
+	// aniList is the fake AniList (its GraphQL endpoint and pictures); alHook,
+	// when set, answers a request to the endpoint first (true: answered).
+	aniList  *httptest.Server
+	alImages *httptest.Server
+	alHook   func(w http.ResponseWriter, r *http.Request) bool
 	// plex is the fake Plex (plex.tv and two servers) at plexSrv; plexHook,
 	// when set, answers a request to it first (true: answered).
 	plex     *plexfake.Fake
@@ -142,16 +149,30 @@ func newTestEnvWith(t *testing.T, wrap func(*store.Store) DataStore) *testEnv {
 	t.Cleanup(e.openLibrary.Close)
 	e.olCovers = httptest.NewServer(openlibraryfake.Covers())
 	t.Cleanup(e.olCovers.Close)
+	alHandler := anilistfake.Handler()
+	e.aniList = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		hook := e.alHook
+		e.mu.Unlock()
+		if hook != nil && hook(w, r) {
+			return
+		}
+		alHandler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(e.aniList.Close)
+	e.alImages = httptest.NewServer(anilistfake.Images())
+	t.Cleanup(e.alImages.Close)
 	ds := wrap(st)
 	e.movies = &catalog.Service{Store: ds, TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, Now: e.now, MDBList: mdbClient,
-		PlexAppURL: e.plexSrv.URL + "/plexapp", OpenLibrary: openlibrary.New(e.openLibrary.URL, "framepage-test").Unlimited()}
+		PlexAppURL: e.plexSrv.URL + "/plexapp", OpenLibrary: openlibrary.New(e.openLibrary.URL, "framepage-test").Unlimited(),
+		AniList: anilist.New(e.aniList.URL, "framepage-test").Unlimited()}
 	e.media = &media.Service{Store: ds, Secrets: box, PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp",
 		Now: e.now, Matcher: e.movies, Suggester: e.movies}
 	e.srv = httptest.NewServer(specChecked(t, New(Deps{
 		Config: config.Config{TMDBImageURL: e.tmdb.URL + "/t/p", PlexTVURL: e.plexSrv.URL + "/plextv", PlexAppURL: e.plexSrv.URL + "/plexapp"},
 		Store:  ds, Now: e.now, Logger: slog.New(slog.NewTextHandler(&e.logs, nil)),
 		TMDB: tmdb.New(e.tmdb.URL + "/3"), Secrets: box, MDBList: mdbClient, Movies: e.movies, Media: e.media,
-		Images:      images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p").WithCovers(e.olCovers.URL),
+		Images:      images.New(filepath.Join(dataDir, "images"), e.tmdb.URL+"/t/p").WithCovers(e.olCovers.URL).WithAniList(e.alImages.URL),
 		VideoThumbs: images.NewThumbs(filepath.Join(dataDir, "video-thumbs"), e.tmdb.URL+"/yt/vi"),
 	})))
 	t.Cleanup(e.srv.Close)

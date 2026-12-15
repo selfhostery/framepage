@@ -57,8 +57,11 @@ func TestCategoriesOf(t *testing.T) {
 	if got := CategoriesOf(TitleTypeBook); !slices.Equal(got, []string{CategoryFiction, CategoryNonFiction, CategoryLightNovel}) {
 		t.Errorf("book: %v", got)
 	}
-	if got := CategoriesOf("manga"); got != nil {
+	if got := CategoriesOf(TitleTypeManga); !slices.Equal(got, []string{CategoryManga, CategoryManhwa, CategoryManhua, CategoryManfra, CategoryOELManga}) {
 		t.Errorf("manga: %v", got)
+	}
+	if got := CategoriesOf("comics"); got != nil {
+		t.Errorf("comics: %v", got)
 	}
 }
 
@@ -202,5 +205,17 @@ func TestCatalogPageByCategory(t *testing.T) {
 	}
 	if _, total, err = s.CatalogPage(ctx, TitleTypeMovie, CategoryAnime, "spirited", 0, 10); err != nil || total != 1 {
 		t.Fatalf("anime and its title: %d, %v", total, err)
+	}
+}
+
+// Manga get their category from AniList's country of origin.
+func TestMangaCategories(t *testing.T) {
+	for country, want := range map[string]string{
+		"JP": CategoryManga, "jp": CategoryManga, "KR": CategoryManhwa, "CN": CategoryManhua, "TW": CategoryManhua,
+		"FR": CategoryManfra, "US": CategoryOELManga, "": CategoryOELManga,
+	} {
+		if got := MangaCategories(country); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: %v, want %s", country, got, want)
+		}
 	}
 }

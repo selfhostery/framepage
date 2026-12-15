@@ -10,7 +10,7 @@ Every step below keeps these:
 - **Fast.** Pages read only the local database. Outside services (TMDB, Plex and the like) are called in the background or on an explicit action, never while a page opens — except the first open of a movie the catalog doesn't have yet, or of a person's page whose details it doesn't have yet: that one waits for the import, so every page is drawn from our own data.
 - **One API.** The web app, the Android app, the Telegram bot and AI assistants all use the same API and the same rules on the server.
 - **Simple to host.** One program with a built-in database.
-- **Ready for every type of title.** A title has a type (`movie` and `series` now; later `book` and `manga`) and one or more categories of its type's set (for movies and series live action, animation, anime, documentary: [title-categories.md](title-categories.md)); anime is a category of movie or series, not a type of its own. Things only one type has (seasons and episodes, volumes and chapters, editions) are added with that type, without changing the core.
+- **Ready for every type of title.** A title has a type (`movie`, `series`, `book` and `manga`) and one or more categories of its type's set (for movies and series live action, animation, anime, documentary: [title-categories.md](title-categories.md)); anime is a category of movie or series, not a type of its own. Things only one type has (seasons and episodes, volumes and chapters, editions) are added with that type, without changing the core.
 
 ## 1. Movies — the first version
 
@@ -58,7 +58,9 @@ Seasons and episodes, progress per episode, and the statuses *Watching* and *Pau
 
 **Books** (in progress): works from Open Library, without editions and without reading progress — a status and a rating, like a movie; authors are people with their own pages, tied to TMDB's people by Wikidata or IMDb ids; categories fiction, non-fiction and light novel. The plan and the order of the pull requests: [books.md](books.md).
 
-Then manga: progress in volumes or chapters; data from a manga catalog. Possibly audiobook servers such as Audiobookshelf as a source of "what you have".
+**Manga** (in progress): manga, manhwa, manhua and the like from AniList (light novels stay books), without reading progress — a status and a rating, with chapters, volumes and whether it is still coming out shown as facts; authors and artists are people with their own pages, never tied to TMDB's or Open Library's by name; categories manga, manhwa, manhua, manfra and OEL manga, from the country of origin. The plan: [manga.md](manga.md).
+
+Possibly audiobook servers such as Audiobookshelf as a source of "what you have".
 
 ## 7. More ways in
 

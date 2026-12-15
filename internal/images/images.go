@@ -52,6 +52,9 @@ type Cache struct {
 	// (see WithCovers); "" = none.
 	covers     string
 	coversHTTP *http.Client
+	// anilist is where AniList's covers and people's pictures come from
+	// (see WithAniList); "" = none.
+	anilist string
 }
 
 // The names of Open Library's pictures in the cache: a book's cover
@@ -75,6 +78,41 @@ func olPath(prefix string, id int) string {
 		return ""
 	}
 	return fmt.Sprintf("/%s%d.jpg", prefix, id)
+}
+
+// The names of AniList's pictures in the cache: a manga's cover
+// "alcover-<AniList's file name>", a person's picture "alstaff-<…>". AniList
+// names its files itself (bx30013-tZQDjZBwUoG1.jpg), the same at every size.
+const (
+	AniListCoverPrefix = "alcover-"
+	AniListStaffPrefix = "alstaff-"
+)
+
+var (
+	alPicture  = regexp.MustCompile(`^(alcover|alstaff)-([A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp))$`)
+	alCoverURL = regexp.MustCompile(`/media/manga/cover/(?:large|medium|small)/([A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp))$`)
+	alStaffURL = regexp.MustCompile(`/staff/(?:large|medium)/([A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp))$`)
+)
+
+// AniListCoverPath and AniListStaffPath are the stored paths of a picture
+// AniList gives by its address ("" for none, an address of another shape,
+// or AniList's placeholder picture).
+func AniListCoverPath(url string) string { return alPath(alCoverURL, AniListCoverPrefix, url) }
+func AniListStaffPath(url string) string { return alPath(alStaffURL, AniListStaffPrefix, url) }
+
+func alPath(re *regexp.Regexp, prefix, url string) string {
+	m := re.FindStringSubmatch(url)
+	if m == nil || strings.HasPrefix(m[1], "default.") {
+		return ""
+	}
+	return "/" + prefix + m[1]
+}
+
+// WithAniList makes the cache take AniList's pictures (AniListCoverPrefix,
+// AniListStaffPrefix) from imagesURL (e.g. https://s4.anilist.co/file/anilistcdn).
+func (c *Cache) WithAniList(imagesURL string) *Cache {
+	c.anilist = strings.TrimRight(imagesURL, "/")
+	return c
 }
 
 // WithCovers makes the cache take Open Library's pictures (CoverPrefix,
@@ -149,6 +187,23 @@ func (c *Cache) Path(ctx context.Context, size, file string) (string, error) {
 			kind = "a"
 		}
 		return c.fetchWith(ctx, c.coversHTTP, filepath.Join(c.dir, size, file), c.covers+"/"+kind+"/id/"+m[2]+"-"+olSize+".jpg")
+	}
+	if m := alPicture.FindStringSubmatch(file); m != nil {
+		if c.anilist == "" {
+			return "", ErrBadRequest
+		}
+		local := filepath.Join(c.dir, size, file)
+		if m[1] == "alstaff" {
+			return c.fetch(ctx, local, c.anilist+"/staff/large/"+m[2])
+		}
+		// AniList's folders are named one size down from its fields: the
+		// folder medium holds the size it calls large (about 230 wide), for
+		// cards and lists; the folder large its extra large, for the rest.
+		folder := "large"
+		if size == "w92" || size == "w185" {
+			folder = "medium"
+		}
+		return c.fetch(ctx, local, c.anilist+"/media/manga/cover/"+folder+"/"+m[2])
 	}
 	return c.fetch(ctx, filepath.Join(c.dir, size, file), c.baseURL+"/"+size+"/"+file)
 }

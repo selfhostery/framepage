@@ -1,5 +1,5 @@
 // Package mcptools is Framepage's set of Model Context Protocol tools, for
-// movies and books. It has
+// movies, books and manga. It has
 // no HTTP in it: New builds an MCP server for one request's user, and every
 // tool calls internal/catalog, so the rules (private libraries, the shared
 // catalog, no rating on a title you plan to watch or read) are the web app's. The
@@ -42,11 +42,12 @@ type tools struct {
 	baseURL string
 	movies  bool // the user's library holds movies: the movie tools are there
 	books   bool // the same for books
+	manga   bool // the same for manga
 }
 
 // ToolsOff is what an assistant is told when the user's library holds
-// neither movies nor books: every tool is about one of them, so there are none.
-const ToolsOff = "The user's library in Framepage holds neither movies nor books (both are turned off in Settings → Library), and the tools work with those only, so there are no tools. Turning Movies or Books on again brings their tools back with the user's library as it was."
+// no movies, books or manga: every tool is about one of them, so there are none.
+const ToolsOff = "The user's library in Framepage holds no movies, books or manga (they are turned off in Settings → Library), and the tools work with those only, so there are no tools. Turning Movies, Books or Manga on again brings their tools back with the user's library as it was."
 
 // privateCache marks every cacheable result (tools/list and the like) as
 // private: the server is built per account, and what it lists depends on the
@@ -59,14 +60,16 @@ func privateCache(_ context.Context, _ mcp.Request, c *mcp.Cacheable) {
 // New builds the MCP server for one user. The write tools exist only when
 // canWrite is set, so a read-only token never sees them; the movie tools only
 // while the user's library holds movies, the book tools only while it holds
-// books, and no tool while it holds neither.
+// books, the manga tools only while it holds manga, and no tool while it
+// holds none of them.
 func New(svc *catalog.Service, u store.Account, canWrite bool, baseURL string) *mcp.Server {
 	t := &tools{svc: svc, account: u, lang: "en", baseURL: strings.TrimRight(baseURL, "/"),
-		movies: u.HasLibraryType(store.TitleTypeMovie), books: u.HasLibraryType(store.TitleTypeBook)}
+		movies: u.HasLibraryType(store.TitleTypeMovie), books: u.HasLibraryType(store.TitleTypeBook),
+		manga: u.HasLibraryType(store.TitleTypeManga)}
 	if u.Locale != nil && slices.Contains(catalog.Languages, *u.Locale) {
 		t.lang = *u.Locale
 	}
-	if !t.movies && !t.books {
+	if !t.movies && !t.books && !t.manga {
 		// The tools capability stays, so tools/list answers with no tools
 		// instead of an error.
 		return mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, &mcp.ServerOptions{
@@ -76,7 +79,7 @@ func New(svc *catalog.Service, u store.Account, canWrite bool, baseURL string) *
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "framepage", Version: version.Version}, &mcp.ServerOptions{SetCacheable: privateCache})
 
-	// Open world: the tools that may ask TMDB or Open Library (search, and
+	// Open world: the tools that may ask TMDB, Open Library or AniList (search, and
 	// opening or adding a title the catalog doesn't have yet); the others only
 	// read or change the library.
 	f, tr := false, true
@@ -85,6 +88,9 @@ func New(svc *catalog.Service, u store.Account, canWrite bool, baseURL string) *
 	}
 	if t.books {
 		t.addBookTools(s, canWrite)
+	}
+	if t.manga {
+		t.addMangaTools(s, canWrite)
 	}
 	if !canWrite {
 		return s
@@ -106,33 +112,57 @@ func New(svc *catalog.Service, u store.Account, canWrite bool, baseURL string) *
 	return s
 }
 
+// on are the kinds of title the tools take, in their order: a movie, a
+// book, a manga, each while the user's library holds it.
+func (t *tools) on() []string {
+	var out []string
+	for _, k := range []struct {
+		kind string
+		on   bool
+	}{{"movie", t.movies}, {"book", t.books}, {"manga", t.manga}} {
+		if k.on {
+			out = append(out, k.kind)
+		}
+	}
+	return out
+}
+
 // kinds names what the library tools take ("a movie or a book") and where
 // their ids come from.
 func (t *tools) kinds() (kinds, from string) {
-	switch {
-	case t.movies && t.books:
-		return "a movie or a book", "search_movies or search_books"
-	case t.books:
-		return "a book", "search_books"
+	var names, searches []string
+	for _, k := range t.on() {
+		names = append(names, "a "+k)
+		searches = append(searches, searchTool[k])
 	}
-	return "a movie", "search_movies"
+	return oneOf(names), oneOf(searches)
 }
 
+// searchTool and updateTool are each kind's tools.
+var (
+	searchTool = map[string]string{"movie": "search_movies", "book": "search_books", "manga": "search_manga"}
+	updateTool = map[string]string{"movie": "update_my_movie", "book": "update_my_book", "manga": "update_my_manga"}
+)
+
 func (t *tools) bookNote() string {
-	if !t.books {
-		return ""
+	var note string
+	switch {
+	case t.books && t.manga:
+		note = "A book or a manga can also be paused. " + bookStatusMeaning + " " + mangaStatusMeaning + " "
+	case t.books:
+		note = "A book can also be paused. " + bookStatusMeaning + " "
+	case t.manga:
+		note = "A manga can also be paused. " + mangaStatusMeaning + " "
 	}
-	return "A book can also be paused. " + bookStatusMeaning + " "
+	return note
 }
 
 func (t *tools) updateTools() string {
-	switch {
-	case t.movies && t.books:
-		return "update_my_movie or update_my_book"
-	case t.books:
-		return "update_my_book"
+	var names []string
+	for _, k := range t.on() {
+		names = append(names, updateTool[k])
 	}
-	return "update_my_movie"
+	return oneOf(names)
 }
 
 // ratingSchema is an update tool's input schema with rating as a number or null.
@@ -213,9 +243,9 @@ func (t *tools) addMovieTools(s *mcp.Server, canWrite bool) {
 
 // ---- results ----
 
-// entryOut is the user's library entry for a movie or a book.
+// entryOut is the user's library entry for a movie, a book or a manga.
 type entryOut struct {
-	Status  string   `json:"status" jsonschema:"planning, watching, paused (books only), completed or dropped"`
+	Status  string   `json:"status" jsonschema:"planning, watching, paused (books and manga only), completed or dropped"`
 	Rating  *float64 `json:"rating" jsonschema:"0.5 to 10, null if not rated"`
 	AddedAt string   `json:"added_at" jsonschema:"when it was added to the library, RFC 3339"`
 }
@@ -637,8 +667,8 @@ func (t *tools) listMyMovies(ctx context.Context, _ *mcp.CallToolRequest, in lib
 // ---- add_to_library ----
 
 type addIn struct {
-	ID     string `json:"id" jsonschema:"the movie's or the book's id from search_movies or search_books"`
-	Status string `json:"status,omitempty" jsonschema:"planning (default), watching, paused (books only), completed or dropped"`
+	ID     string `json:"id" jsonschema:"the movie's, the book's or the manga's id from search_movies, search_books or search_manga"`
+	Status string `json:"status,omitempty" jsonschema:"planning (default), watching, paused (books and manga only), completed or dropped"`
 }
 
 type addOut struct {
@@ -646,11 +676,14 @@ type addOut struct {
 	Added bool     `json:"added" jsonschema:"false if the movie was already in the library and was left as it is"`
 }
 
-// typeOf is the type of title an id is for, by its kind: a book, or else a
-// movie (a series' id is no movie's, and the movie tools say so).
+// typeOf is the type of title an id is for, by its kind: a book, a manga, or
+// else a movie (a series' id is no movie's, and the movie tools say so).
 func typeOf(id string) string {
-	if isBookID(id) {
+	switch {
+	case isBookID(id):
 		return store.TitleTypeBook
+	case isMangaID(id):
+		return store.TitleTypeManga
 	}
 	return store.TitleTypeMovie
 }
@@ -660,8 +693,10 @@ func (t *tools) offered(typ string) string {
 	switch {
 	case typ == store.TitleTypeBook && !t.books:
 		return "The user's library doesn't hold books (Books are turned off in Settings → Library)."
+	case typ == store.TitleTypeManga && !t.manga:
+		return "The user's library doesn't hold manga (Manga is turned off in Settings → Library)."
 	case typ == store.TitleTypeMovie && !t.movies:
-		return "The user's library doesn't hold movies (Movies are turned off in Settings → Library). Ids of books come from search_books."
+		return "The user's library doesn't hold movies (Movies are turned off in Settings → Library). Ids of books come from search_books, of manga from search_manga."
 	}
 	return ""
 }
@@ -683,6 +718,10 @@ func (t *tools) addToLibrary(ctx context.Context, _ *mcp.CallToolRequest, in add
 	if typ == store.TitleTypeBook {
 		var p catalog.BookPage
 		p, msg, err = t.resolveBook(ctx, in.ID)
+		publicID = p.Title.PublicID
+	} else if typ == store.TitleTypeManga {
+		var p catalog.MangaPage
+		p, msg, err = t.resolveManga(ctx, in.ID)
 		publicID = p.Title.PublicID
 	} else {
 		var p catalog.Preview
@@ -802,7 +841,7 @@ type entryResult struct {
 // ---- remove_from_library ----
 
 type removeIn struct {
-	ID string `json:"id" jsonschema:"the movie's or the book's id"`
+	ID string `json:"id" jsonschema:"the movie's, the book's or the manga's id"`
 }
 
 func (t *tools) removeFromLibrary(ctx context.Context, _ *mcp.CallToolRequest, in removeIn) (*mcp.CallToolResult, entryResult, error) {
@@ -817,6 +856,10 @@ func (t *tools) removeFromLibrary(ctx context.Context, _ *mcp.CallToolRequest, i
 	if typ == store.TitleTypeBook {
 		var p catalog.BookPage
 		p, msg, err = t.bookInCatalog(ctx, in.ID, notThere)
+		title = p.Title
+	} else if typ == store.TitleTypeManga {
+		var p catalog.MangaPage
+		p, msg, err = t.mangaInCatalog(ctx, in.ID, notThere)
 		title = p.Title
 	} else {
 		var p catalog.Preview

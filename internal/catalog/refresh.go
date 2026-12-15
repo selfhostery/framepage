@@ -8,15 +8,18 @@ import (
 	"strconv"
 	"time"
 
+	"framepage/internal/anilist"
 	"framepage/internal/openlibrary"
 	"framepage/internal/store"
 	"framepage/internal/tmdb"
 )
 
 // The catalog refresh (docs/catalog-refresh.md): every title is fetched from
-// its source again (movies and series from TMDB, books from Open Library),
+// its source again (movies and series from TMDB, books from Open Library,
+// manga from AniList),
 // like at its import, when its time comes. The time is set from the title's
-// own data whenever it is saved (RefreshInterval, BookRefreshInterval).
+// own data whenever it is saved (RefreshInterval, BookRefreshInterval,
+// MangaRefreshInterval).
 
 // How often a title is refreshed.
 const (
@@ -94,6 +97,8 @@ const (
 	RefreshStopUnavailable            = "tmdb_unavailable"
 	RefreshStopOpenLibraryRateLimited = "openlibrary_rate_limited"
 	RefreshStopOpenLibraryUnavailable = "openlibrary_unavailable"
+	RefreshStopAniListRateLimited     = "anilist_rate_limited"
+	RefreshStopAniListUnavailable     = "anilist_unavailable"
 	RefreshStopInternal               = "internal"
 )
 
@@ -101,17 +106,22 @@ const (
 var refreshTypes = map[string][]string{
 	sourceTMDB:        {store.TitleTypeMovie, store.TitleTypeSeries},
 	sourceOpenLibrary: {store.TitleTypeBook},
+	sourceAniList:     {store.TitleTypeManga},
 }
 
 const (
 	sourceTMDB        = "tmdb"
 	sourceOpenLibrary = "openlibrary"
+	sourceAniList     = "anilist"
 )
 
 // sourceOf is where a title type's data comes from.
 func sourceOf(typ string) string {
-	if typ == store.TitleTypeBook {
+	switch typ {
+	case store.TitleTypeBook:
 		return sourceOpenLibrary
+	case store.TitleTypeManga:
+		return sourceAniList
 	}
 	return sourceTMDB
 }
@@ -222,8 +232,8 @@ func (s *Service) RefreshLoop(ctx context.Context, log *slog.Logger, interval, p
 // books are refreshed; without Open Library, only movies and series.
 func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *slog.Logger) {
 	// The refresh asks Open Library in the turns people's requests leave.
-	ctx = openlibrary.Background(ctx)
-	sources := map[string]bool{sourceOpenLibrary: s.OpenLibrary != nil}
+	ctx = anilist.Background(openlibrary.Background(ctx))
+	sources := map[string]bool{sourceOpenLibrary: s.OpenLibrary != nil, sourceAniList: s.AniList != nil}
 	ok, err := s.HasKey(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -232,12 +242,12 @@ func (s *Service) RefreshRound(ctx context.Context, pause time.Duration, log *sl
 		return
 	}
 	sources[sourceTMDB] = ok
-	if !sources[sourceTMDB] && !sources[sourceOpenLibrary] {
+	if !sources[sourceTMDB] && !sources[sourceOpenLibrary] && !sources[sourceAniList] {
 		return
 	}
 	types := func() []string {
 		var out []string
-		for _, src := range []string{sourceTMDB, sourceOpenLibrary} {
+		for _, src := range []string{sourceTMDB, sourceOpenLibrary, sourceAniList} {
 			if sources[src] {
 				out = append(out, refreshTypes[src]...)
 			}
@@ -364,7 +374,7 @@ func (s *Service) nextToRefresh(ctx context.Context, types []string) (store.Titl
 }
 
 func refOf(t store.Title) store.TitleRef {
-	return store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, OpenLibraryID: t.OpenLibraryID, Type: t.Type}
+	return store.TitleRef{ID: t.ID, TMDBID: t.TMDBID, OpenLibraryID: t.OpenLibraryID, AniListID: t.AniListID, Type: t.Type}
 }
 
 // refreshTitle fetches a title again in every language and saves it, through
@@ -380,6 +390,8 @@ func (s *Service) refreshTitle(ctx context.Context, ref store.TitleRef) error {
 		key, importIt = "tv/"+key, s.importSeries
 	case store.TitleTypeBook:
 		key, importIt, id = "ol/"+strconv.Itoa(ref.OpenLibraryID), s.refreshBook, ref.OpenLibraryID
+	case store.TitleTypeManga:
+		key, importIt, id = "al/"+strconv.Itoa(ref.AniListID), s.importManga, ref.AniListID
 	}
 	_, err, _ := s.imports.Do(key, func() (any, error) {
 		t, err := importIt(ctx, id)
@@ -428,7 +440,7 @@ func titleOnly(err error) bool {
 // any other error.
 func refreshErrorCode(err error) string {
 	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, tmdb.ErrNotFound), errors.Is(err, openlibrary.ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, tmdb.ErrNotFound), errors.Is(err, openlibrary.ErrNotFound), errors.Is(err, anilist.ErrNotFound):
 		return store.RefreshNotFound
 	case errors.Is(err, errWrongAnswer):
 		return store.RefreshWrongAnswer
@@ -449,6 +461,10 @@ func stopCode(err error) string {
 		return RefreshStopOpenLibraryRateLimited
 	case errors.Is(err, openlibrary.ErrUnavailable):
 		return RefreshStopOpenLibraryUnavailable
+	case errors.Is(err, anilist.ErrRateLimited):
+		return RefreshStopAniListRateLimited
+	case errors.Is(err, anilist.ErrUnavailable):
+		return RefreshStopAniListUnavailable
 	}
 	return RefreshStopInternal
 }
@@ -477,6 +493,13 @@ func (s *Service) recordRefreshFailure(ctx context.Context, titleID int64, cause
 	if t.Type == store.TitleTypeBook {
 		interval = BookRefreshInterval(t.Year, now)
 	}
+	if t.Type == store.TitleTypeManga {
+		m, err := s.Store.MangaInfoOf(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		interval = MangaRefreshInterval(m.Publication)
+	}
 	return s.Store.RecordRefreshFailure(ctx, t.ID, refreshErrorCode(cause), now, now.Add(interval))
 }
 
@@ -494,12 +517,19 @@ func (s *Service) RefreshNow(ctx context.Context, publicID string) (CatalogTitle
 	if err != nil {
 		return CatalogTitle{}, err
 	}
-	if t.Type != store.TitleTypeBook {
+	switch t.Type {
+	case store.TitleTypeBook:
+		if s.OpenLibrary == nil {
+			return CatalogTitle{}, openlibrary.ErrUnavailable
+		}
+	case store.TitleTypeManga:
+		if s.AniList == nil {
+			return CatalogTitle{}, anilist.ErrUnavailable
+		}
+	default:
 		if _, err := s.key(ctx); err != nil {
 			return CatalogTitle{}, err
 		}
-	} else if s.OpenLibrary == nil {
-		return CatalogTitle{}, openlibrary.ErrUnavailable
 	}
 	// Detached: the refresh and its record must not stop when the
 	// administrator's request goes away.

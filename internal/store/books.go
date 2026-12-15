@@ -212,41 +212,7 @@ func (s *Store) LookupOpenLibrary(ctx context.Context, accountID int64, ids []in
 // language, in Open Library's order: for lists that show a book with its
 // authors.
 func (s *Store) BookAuthors(ctx context.Context, titleIDs []int64) (map[int64][]map[string]string, error) {
-	out := map[int64][]map[string]string{}
-	if len(titleIDs) == 0 {
-		return out, nil
-	}
-	args := make([]any, len(titleIDs))
-	marks := make([]string, len(titleIDs))
-	for i, id := range titleIDs {
-		args[i] = id
-		marks[i] = "?"
-	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT c.title_id, c.person_id, pt.lang, pt.name
-		FROM credits c JOIN person_texts pt ON pt.person_id = c.person_id
-		WHERE c.title_id IN (`+strings.Join(marks, ",")+`) AND c.job = 'Author'
-		ORDER BY c.title_id, c.position, c.id`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("book authors: %w", err)
-	}
-	defer rows.Close()
-	last := map[int64]int64{} // title → the person of its last name
-	for rows.Next() {
-		var titleID, personID int64
-		var lang, name string
-		if err := rows.Scan(&titleID, &personID, &lang, &name); err != nil {
-			return nil, err
-		}
-		list := out[titleID]
-		if p, ok := last[titleID]; !ok || p != personID {
-			list = append(list, map[string]string{})
-			last[titleID] = personID
-		}
-		list[len(list)-1][lang] = name
-		out[titleID] = list
-	}
-	return out, rows.Err()
+	return s.makersOf(ctx, titleIDs, []string{AuthorJob})
 }
 
 // upsertAuthor finds or makes the person of an author from Open Library, by

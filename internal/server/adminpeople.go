@@ -14,9 +14,11 @@ type adminPersonJSON struct {
 	KnownFor     *string `json:"knownFor"`
 	ProfilePath  *string `json:"profilePath"`
 	// Movies is how many catalog movies and series have a credit of
-	// theirs; Books how many catalog books they wrote.
+	// theirs; Books how many catalog books they wrote; Manga how many catalog
+	// manga they made.
 	Movies int `json:"movies"`
 	Books  int `json:"books"`
+	Manga  int `json:"manga"`
 	// PageLoaded: someone opened the person's page, so TMDB's details are here.
 	PageLoaded bool      `json:"pageLoaded"`
 	AddedAt    time.Time `json:"addedAt"`
@@ -40,7 +42,7 @@ func (s *server) handleAdminPeople(w http.ResponseWriter, r *http.Request) {
 	for _, p := range people {
 		out = append(out, adminPersonJSON{
 			ID: p.PublicID, Name: p.Name, OriginalName: strPtr(p.OriginalName), KnownFor: strPtr(p.KnownFor),
-			ProfilePath: strPtr(p.ProfilePath), Movies: p.Movies, Books: p.Books, PageLoaded: p.PageLoaded, AddedAt: p.CreatedAt,
+			ProfilePath: strPtr(p.ProfilePath), Movies: p.Movies, Books: p.Books, Manga: p.Manga, PageLoaded: p.PageLoaded, AddedAt: p.CreatedAt,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "pagesLoaded": loaded, "people": out})

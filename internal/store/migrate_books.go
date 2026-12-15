@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 
 	"github.com/pressly/goose/v3"
@@ -142,7 +141,14 @@ BEGIN
 END;
 `
 
-func addBooks(ctx context.Context, db *sql.DB) (err error) {
+func addBooks(ctx context.Context, db *sql.DB) error {
+	return rebuildTables(ctx, db, 39, booksSQL)
+}
+
+// rebuildTables runs a migration that makes tables anew (see booksMigration)
+// with the foreign keys off, on one connection of its own, and checks that
+// every reference still holds before it commits.
+func rebuildTables(ctx context.Context, db *sql.DB, version int, script string) (err error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
@@ -163,7 +169,7 @@ func addBooks(ctx context.Context, db *sql.DB) (err error) {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, booksSQL); err != nil {
+	if _, err := tx.ExecContext(ctx, script); err != nil {
 		return err
 	}
 	// The tables were made anew with the same ids, so every reference must
@@ -175,10 +181,10 @@ func addBooks(ctx context.Context, db *sql.DB) (err error) {
 	broken := rows.Next()
 	rows.Close()
 	if broken {
-		return errors.New("migration 39: a foreign key no longer holds")
+		return fmt.Errorf("migration %d: a foreign key no longer holds", version)
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("migration 39: %w", err)
+		return fmt.Errorf("migration %d: %w", version, err)
 	}
 	return tx.Commit()
 }

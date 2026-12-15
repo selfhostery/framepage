@@ -42,6 +42,10 @@ type personPageBody struct {
 			Total     int `json:"total"`
 			Completed int `json:"completed"`
 		} `json:"books"`
+		Manga struct {
+			Total     int `json:"total"`
+			Completed int `json:"completed"`
+		} `json:"manga"`
 	} `json:"inLibrary"`
 	Filmography []struct {
 		Job        string         `json:"job"`
@@ -134,7 +138,7 @@ func TestPersonPageFieldsAreNullWhenUnknownAndBiographyFallsBack(t *testing.T) {
 	// Michael Caine has no Russian biography: the English one is shown.
 	ru := rawJSON(t, account.do(t, http.MethodGet, "/api/people/"+personPid(3895)+"?lang=ru", nil))
 	wantKeys(t, "person", ru, "id", "name", "originalName", "knownFor", "profilePath", "birthday", "deathday", "placeOfBirth",
-		"biography", "tmdbId", "imdbId", "openLibraryUrl", "inLibrary", "filmography", "books")
+		"biography", "tmdbId", "imdbId", "openLibraryUrl", "anilistUrl", "inLibrary", "filmography", "books", "manga")
 	if ru["biography"] != "Michael Caine is a made-up biography for the tests." {
 		t.Fatalf("biography: %v", ru["biography"])
 	}

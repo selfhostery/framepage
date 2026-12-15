@@ -52,7 +52,7 @@ A request to `/mcp` without a token, or with an unknown, expired or deleted one,
 
 ## Tools
 
-Ten tools (six for a `read`-only token): the movie tools, the book tools, and `add_to_library` and `remove_from_library` for both. Their names are verbs about *my library*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
+Fourteen tools (nine for a `read`-only token): the movie tools, the book tools, the manga tools, and `add_to_library` and `remove_from_library` for all three. Their names are verbs about *my library*, so a model picks the right one without guessing; each description says when to use it and where its ids come from. Every tool answers with **structured content** (a JSON object with a schema) and a short text summary for clients that only show text.
 
 | Tool | Scope | Annotations | What it does |
 |---|---|---|---|
@@ -61,15 +61,19 @@ Ten tools (six for a `read`-only token): the movie tools, the book tools, and `a
 | `list_my_movies` | read | read-only | My library, filtered by status and sorted |
 | `add_to_library` | write | not read-only | Puts a movie in my library with a status |
 | `update_my_movie` | write | destructive (moving a rated movie to `planning` removes its rating) | Changes the status and/or the rating of a movie in my library |
-| `remove_from_library` | write | destructive | Takes a movie or a book out of my library |
+| `remove_from_library` | write | destructive | Takes a movie, a book or a manga out of my library |
 | `search_books` | read | read-only | Finds books by title (Open Library also by author): the catalog, then Open Library |
 | `get_book` | read | idempotent (imports a new book into the shared catalog) | Everything about one book, and my status and rating |
 | `list_my_books` | read | read-only | My books, filtered by status and sorted |
 | `update_my_book` | write | destructive (moving a rated book to `planning` removes its rating) | Changes the status and/or the rating of a book in my library |
+| `search_manga` | read | read-only | Finds manga by title (English, romaji or the original): the catalog, then AniList |
+| `get_manga` | read | idempotent (imports a new manga into the shared catalog) | Everything about one manga, and my status and rating |
+| `list_my_manga` | read | read-only | My manga, filtered by status and sorted |
+| `update_my_manga` | write | destructive (moving a rated manga to `planning` removes its rating) | Changes the status and/or the rating of a manga in my library |
 
-`add_to_library` also puts a book in my library: the id tells which.
+`add_to_library` also puts a book or a manga in my library: the id tells which.
 
-**Library types.** The movie tools are there while the user's library holds movies, the book tools while it holds books (Settings → **Library**); `add_to_library` and `remove_from_library` while it holds either, and they refuse an id of a type that is turned off, saying so. Their descriptions name only what is on. While the library holds neither, the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user's library in Framepage holds neither movies nor books…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's library as it was. Series have no tools yet.
+**Library types.** The movie tools are there while the user's library holds movies, the book tools while it holds books, the manga tools while it holds manga (Settings → **Library**); `add_to_library` and `remove_from_library` while it holds any of them, and they refuse an id of a type that is turned off, saying so. Their descriptions name only what is on. While the library holds none of them, the server offers **no tools** at all: `tools/list` answers an empty list, a call to any of them is an unknown tool, and the server's `instructions` say why ("The user's library in Framepage holds no movies, books or manga…"), so the assistant can tell the user. The choice is read with the user on every request: turned on again, the tools are back at once, with the user's library as it was. Series have no tools yet.
 
 **Caching.** The list results (`tools/list` and the other results that carry `ttlMs` and `cacheScope`) are marked `cacheScope: "private"`: what they offer depends on the account (library types) and the token (scope), so a shared cache must never serve one user's answer to another. The SDK's default, `public`, is overridden for every result (`privateCache` in `internal/mcptools/tools.go`).
 
@@ -111,8 +115,8 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 ### `remove_from_library`
 
-- **Input:** `id` (a movie's or a book's).
-- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_library` and `update_my_movie` (a book: `update_my_book`) if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
+- **Input:** `id` (a movie's, a book's or a manga's).
+- **Output:** the removed entry (`status`, `rating`, `added_at`), so the model can tell the user what was removed and put it back with `add_to_library` and `update_my_movie` (a book: `update_my_book`, a manga: `update_my_manga`) if asked. The entry put back gets a new `added_at`: the date the movie was first added can't be restored through MCP (the web app's *Undo* can, right after removing).
 
 ### `search_books`
 
@@ -133,6 +137,26 @@ A search can return movies that aren't in the catalog yet. Their `id` works all 
 
 - **Input:** `id`, and at least one of `status` (a book's five) and `rating` (0.5 to 10 in steps of 0.5, or `null`).
 - **Output:** the entry after the change. As with movies, a book on `planning` (*Want to read*) has no rating.
+
+### `search_manga`
+
+- **Input:** `query` (string, required: a title in English, romaji or the original), `limit` (1–20, default 10).
+- **Output:** `results`: `id`, `title`, `creators` (the author and the artist), `year` (it started), `my_status`. The catalog's manga and AniList's as one ranked list (one request; without it, the answer says only the catalog was searched). A light novel is a book, not a manga.
+
+### `get_manga`
+
+- **Input:** `id`.
+- **Output:** `id`, `title`, `title_romaji`, `title_native`, `creators` (`name`, `job`: Story, Art or Story & Art), `format`, `publication`, `start_year`, `end_year`, `chapters`, `volumes`, `categories`, `genres`, `tags`, `overview`, `page_url` (`/manga/{id}`), `my_entry` (or `null`). The first open of a manga the catalog doesn't have imports it from AniList.
+
+### `list_my_manga`
+
+- **Input:** as `list_my_books`.
+- **Output:** `items` (`id`, `title`, `creators`, `year`, `status`, `rating`, `added_at`), `total` and `counts` per status.
+
+### `update_my_manga`
+
+- **Input:** `id`, and at least one of `status` (a manga's five, as a book's) and `rating`.
+- **Output:** the entry after the change. A manga on `planning` (*Plan to read*) has no rating.
 
 ### Language, statuses, errors
 

@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"framepage/internal/anilist"
 	"framepage/internal/images"
 	"framepage/internal/openlibrary"
 	"framepage/internal/publicid"
@@ -46,16 +47,16 @@ const (
 	SourceOK          = "ok"
 	SourceNoKey       = "no_key"      // TMDB: the server has no key, only the catalog was searched
 	SourceFailed      = "failed"      // it didn't answer: only the catalog was searched
-	SourceUnavailable = "unavailable" // Open Library: the server has none to ask
-	SourceBusy        = "busy"        // Open Library asked to slow down (429): only the catalog was searched
+	SourceUnavailable = "unavailable" // Open Library, AniList: the server has none to ask
+	SourceBusy        = "busy"        // Open Library or AniList asked to slow down (429): only the catalog was searched
 )
 
 // typeOrder is the order of the sections when they match equally well.
-var typeOrder = []string{store.TitleTypeMovie, store.TitleTypeSeries, store.TitleTypeBook, SearchPeople}
+var typeOrder = []string{store.TitleTypeMovie, store.TitleTypeSeries, store.TitleTypeBook, store.TitleTypeManga, SearchPeople}
 
 // Hit is one result of the search: a title or a person.
 type Hit struct {
-	Type     string // store.TitleTypeMovie, …Series, …Book or SearchPeople
+	Type     string // store.TitleTypeMovie, …Series, …Book, …Manga or SearchPeople
 	PublicID string // a title's or a person's; known without the catalog
 	// Title is a title's title, or a person's name, in the language asked.
 	// OriginalTitle is a title's original title; a person's English name
@@ -63,17 +64,18 @@ type Hit struct {
 	Title, OriginalTitle string
 	Year                 *int
 	ImagePath            string              // a title's poster, a person's photo; "" when none
-	Authors              []string            // a book's authors
+	Authors              []string            // a book's authors, a manga's makers
 	Entry                *store.LibraryEntry // the user's library entry; nil when not in their library
 	// A person: TMDB's department ("Acting", "Directing", …), whether they
 	// are known only from books (an author: "Writing" reads "Author" then),
 	// and one or two titles they are known by.
 	KnownFor   string
 	OnlyBooks  bool
+	OnlyManga  bool // known only from manga (AniList): a manga's author or artist
 	KnownWorks []string
 	Match      int // MatchExact … MatchNone: the best of its names
 
-	popularity float64  // TMDB's votes (titles), its popularity (people), Open Library's editions (books)
+	popularity float64  // TMDB's votes (titles), its popularity (people), Open Library's editions (books), AniList's popularity (manga) and favourites (its people)
 	credits    int      // a person's titles in the catalog: the last tie-break
 	personID   int64    // a person's row in the catalog, 0 when not in it
 	both       bool     // a person known from TMDB and from Open Library
@@ -185,7 +187,8 @@ func compareBool(a, b bool) int {
 // SearchSectionLimit results a section and the best one on top; a type's tab
 // for SearchTabLimit of that type. The catalog and TMDB (in one search on
 // All) are asked at once; TMDB's trouble leaves the catalog's results.
-// Books come from the catalog only: Open Library is SearchBooks.
+// Books and manga come from the catalog only: Open Library is SearchBooks,
+// AniList SearchManga.
 func (s *Service) Search(ctx context.Context, accountID int64, query, lang, typ string) (SearchResults, error) {
 	if !ValidSearchType(typ) && typ != SearchPeople {
 		return SearchResults{}, ErrBadType
@@ -199,7 +202,7 @@ func (s *Service) Search(ctx context.Context, accountID int64, query, lang, typ 
 	switch typ {
 	case SearchAll:
 		// Every type, whatever the library holds: the catalog stays whole.
-		types = typeOrder[:3]
+		types = typeOrder[:4]
 	case SearchPeople:
 	default:
 		types = []string{typ}
@@ -255,7 +258,7 @@ func (s *Service) Search(ctx context.Context, accountID int64, query, lang, typ 
 		}
 	}
 	for _, t := range types {
-		if t == store.TitleTypeBook {
+		if t == store.TitleTypeBook || t == store.TitleTypeManga {
 			continue
 		}
 		merged, err := s.mergeTMDBTitles(ctx, accountID, query, t, bySection[t], tmdbTitles)
@@ -265,7 +268,7 @@ func (s *Service) Search(ctx context.Context, accountID int64, query, lang, typ 
 		bySection[t] = merged
 	}
 	if people {
-		hits, err := s.mergePeople(ctx, query, lang, catalogPeople, tmdbPeople, nil)
+		hits, err := s.mergePeople(ctx, query, lang, catalogPeople, tmdbPeople, nil, nil)
 		if err != nil {
 			return SearchResults{}, err
 		}
@@ -364,6 +367,19 @@ func (s *Service) catalogTitles(ctx context.Context, accountID int64, query, lan
 			return nil, err
 		}
 	}
+	var mangaInfo map[int64]store.MangaInfo
+	if typ == store.TitleTypeManga && len(found) > 0 {
+		ids := make([]int64, len(found))
+		for i, h := range found {
+			ids[i] = h.Title.ID
+		}
+		if authors, err = s.MangaCreatorNames(ctx, ids, lang); err != nil {
+			return nil, err
+		}
+		if mangaInfo, err = s.Store.MangaInfos(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
 	hits := make([]Hit, 0, len(found))
 	for _, f := range found {
 		t := f.Title
@@ -371,13 +387,19 @@ func (s *Service) catalogTitles(ctx context.Context, accountID int64, query, lan
 		for _, tx := range t.Texts {
 			names = append(names, tx.Title)
 		}
+		if m, ok := mangaInfo[t.ID]; ok {
+			names = append(names, m.Romaji, m.English, m.Native)
+		}
 		tx := t.Text(lang)
 		h := Hit{Type: t.Type, PublicID: t.PublicID, Title: tx.Title, OriginalTitle: t.OriginalTitle, Year: t.Year,
 			ImagePath: tx.PosterPath, Entry: f.Entry, Match: MatchOf(query, names...)}
 		if t.VoteCount != nil {
 			h.popularity = float64(*t.VoteCount)
 		}
-		if typ == store.TitleTypeBook {
+		if m, ok := mangaInfo[t.ID]; ok {
+			h.popularity = float64(m.Popularity)
+		}
+		if typ == store.TitleTypeBook || typ == store.TitleTypeManga {
 			h.Authors = authors[t.ID]
 			if h.Authors == nil {
 				h.Authors = []string{}
@@ -444,7 +466,7 @@ type olAuthor struct {
 // authors Open Library named: a person TMDB or Open Library gives who is in
 // the catalog is the catalog's person (a person from TMDB and an author tied
 // by their Wikidata or IMDb id are one row there), so nobody is listed twice.
-func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog []store.PersonHit, fromTMDB []tmdb.PersonResult, authors []olAuthor) ([]Hit, error) {
+func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog []store.PersonHit, fromTMDB []tmdb.PersonResult, authors []olAuthor, staff []alStaff) ([]Hit, error) {
 	tmdbIDs := make([]int, 0, len(fromTMDB))
 	for _, p := range fromTMDB {
 		tmdbIDs = append(tmdbIDs, p.ID)
@@ -461,6 +483,14 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 	if err != nil {
 		return nil, err
 	}
+	alIDs := make([]int, 0, len(staff))
+	for _, p := range staff {
+		alIDs = append(alIDs, p.id)
+	}
+	byAL, err := s.Store.PeopleByAniList(ctx, alIDs)
+	if err != nil {
+		return nil, err
+	}
 	var hits []Hit
 	at := map[string]int{} // public id → index in hits
 	add := func(p store.PersonHit) int {
@@ -472,7 +502,8 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 			names = append(names, n)
 		}
 		h := Hit{Type: SearchPeople, PublicID: p.PublicID, ImagePath: p.ProfilePath, KnownFor: p.KnownFor,
-			OnlyBooks: p.TMDBID == 0 && p.OpenLibraryID != 0, Match: MatchOf(query, names...), credits: p.Titles + p.Books, personID: p.ID,
+			OnlyBooks: p.TMDBID == 0 && p.OpenLibraryID != 0, OnlyManga: p.TMDBID == 0 && p.OpenLibraryID == 0 && p.AniListID != 0,
+			Match: MatchOf(query, names...), credits: p.Titles + p.Books + p.Manga, personID: p.ID,
 			both: p.TMDBID != 0 && p.OpenLibraryID != 0}
 		h.Title, h.OriginalTitle = personNames(p.Names, lang)
 		at[p.PublicID] = len(hits)
@@ -532,6 +563,27 @@ func (s *Service) mergePeople(ctx context.Context, query, lang string, catalog [
 		at[pid] = len(hits)
 		hits = append(hits, Hit{Type: SearchPeople, PublicID: pid, Title: a.name, KnownFor: store.AuthorDepartment, OnlyBooks: true,
 			KnownWorks: a.works, Match: MatchOf(query, a.name), popularity: a.popularity})
+	}
+	for _, a := range staff {
+		if p, ok := byAL[a.id]; ok {
+			i := add(p)
+			hits[i].popularity = max(hits[i].popularity, a.popularity)
+			hits[i].Match = min(hits[i].Match, MatchOf(query, a.names...))
+			if len(hits[i].KnownWorks) == 0 {
+				hits[i].KnownWorks = a.works
+			}
+			continue
+		}
+		pid, ok := publicid.For(publicid.AniListStaff, a.id)
+		if !ok {
+			continue
+		}
+		if _, ok := at[pid]; ok {
+			continue
+		}
+		at[pid] = len(hits)
+		hits = append(hits, Hit{Type: SearchPeople, PublicID: pid, Title: a.names[0], ImagePath: a.photo, KnownFor: store.AuthorDepartment,
+			OnlyManga: true, KnownWorks: a.works, Match: MatchOf(query, a.names...), popularity: a.popularity})
 	}
 	// The catalog's people without titles from a source, and the ones known
 	// from both TMDB and Open Library: their own best known.
@@ -712,7 +764,7 @@ func (s *Service) SearchBooks(ctx context.Context, accountID int64, query, lang 
 	}
 	res.Books = append(res.Books, books...)
 	if len(authors) > 0 {
-		people, err := s.mergePeople(ctx, query, lang, nil, nil, authors)
+		people, err := s.mergePeople(ctx, query, lang, nil, nil, authors, nil)
 		if err != nil {
 			return BookResults{}, err
 		}
@@ -721,6 +773,134 @@ func (s *Service) SearchBooks(ctx context.Context, accountID int64, query, lang 
 			people = people[:SearchTabLimit]
 		}
 		res.Authors = append(res.Authors, people...)
+	}
+	return res, nil
+}
+
+// alStaff is a person AniList's search found by their name, with the manga
+// they are known for.
+type alStaff struct {
+	id         int
+	names      []string // the name to show first, then the original
+	photo      string
+	works      []string
+	popularity float64
+}
+
+// MangaResults is the answer of SearchManga.
+type MangaResults struct {
+	AniList string // SourceOK, SourceBusy, SourceFailed or SourceUnavailable
+	Manga   []Hit
+	People  []Hit // people AniList found by their name, who made manga
+}
+
+// SearchManga finds manga for a user in the catalog and on AniList, as one
+// list ranked like Search's (AniList's popularity is a manga's), and the
+// people AniList found by their name. A manga is found by its names only:
+// AniList's search looks at nothing else. AniList's trouble leaves the
+// catalog's manga.
+func (s *Service) SearchManga(ctx context.Context, accountID int64, query, lang string) (MangaResults, error) {
+	query = strings.TrimSpace(query)
+	res := MangaResults{AniList: SourceOK, Manga: []Hit{}, People: []Hit{}}
+	if query == "" {
+		return res, nil
+	}
+	manga, err := s.catalogTitles(ctx, accountID, query, lang, store.TitleTypeManga)
+	if err != nil {
+		return MangaResults{}, err
+	}
+	var found anilist.SearchResult
+	switch {
+	case s.AniList == nil:
+		res.AniList = SourceUnavailable
+	default:
+		found, err = s.AniList.Search(ctx, query, searchLimit)
+		if err != nil {
+			if ctx.Err() != nil {
+				return MangaResults{}, ctx.Err()
+			}
+			slog.Warn("search: AniList not searched", "err", err)
+			res.AniList = SourceFailed
+			if errors.Is(err, anilist.ErrRateLimited) {
+				res.AniList = SourceBusy
+			}
+			found = anilist.SearchResult{}
+		}
+	}
+	at := map[string]int{}
+	for i, m := range manga {
+		at[m.PublicID] = i
+	}
+	var fresh []Hit
+	var freshIDs []int
+	for _, m := range found.Manga {
+		pid, ok := publicid.For(publicid.AniListManga, m.ID)
+		if !ok {
+			continue
+		}
+		if i, ok := at[pid]; ok {
+			if i >= 0 {
+				manga[i].popularity = max(manga[i].popularity, float64(m.Popularity))
+			}
+			continue
+		}
+		at[pid] = -1
+		info := store.MangaInfo{Romaji: strings.TrimSpace(m.Title.Romaji), English: strings.TrimSpace(m.Title.English),
+			Native: strings.TrimSpace(m.Title.Native)}
+		makers := []string{}
+		for _, c := range creatorsOf(m.Staff.Edges) {
+			makers = append(makers, c.Name)
+		}
+		match := MatchOf(query, info.Romaji, info.English, info.Native)
+		fresh = append(fresh, Hit{Type: store.TitleTypeManga, PublicID: pid, Title: MangaTitle(info),
+			OriginalTitle: cmpOr(info.Native, info.Romaji, info.English), Year: validYear(m.StartDate.Year),
+			ImagePath: images.AniListCoverPath(m.Cover.ExtraLarge), Authors: makers, Match: match, popularity: float64(m.Popularity)})
+		freshIDs = append(freshIDs, m.ID)
+	}
+	known, err := s.Store.LookupAniList(ctx, accountID, freshIDs)
+	if err != nil {
+		return MangaResults{}, err
+	}
+	for i := range fresh {
+		fresh[i].Entry = known[freshIDs[i]].Entry
+	}
+	manga = append(manga, fresh...)
+	slices.SortStableFunc(manga, compareHits)
+	if len(manga) > SearchTabLimit {
+		manga = manga[:SearchTabLimit]
+	}
+	res.Manga = append(res.Manga, manga...)
+	var staff []alStaff
+	for _, p := range found.People {
+		names := []string{}
+		for _, n := range []string{p.Name.Full, p.Name.Native} {
+			if n = strings.TrimSpace(n); n != "" {
+				names = append(names, n)
+			}
+		}
+		if len(names) == 0 || MatchOf(query, names...) == MatchNone {
+			continue
+		}
+		works := []string{}
+		for _, e := range p.Manga.Edges {
+			title := cmpOr(strings.TrimSpace(e.Media.Title.English), strings.TrimSpace(e.Media.Title.Romaji), strings.TrimSpace(e.Media.Title.Native))
+			if len(works) < 2 && title != "" && !slices.Contains(works, title) {
+				works = append(works, title)
+			}
+		}
+		staff = append(staff, alStaff{id: p.ID, names: names, photo: images.AniListStaffPath(p.Image.Large), works: works,
+			popularity: float64(p.Favourites)})
+	}
+	if len(staff) > 0 {
+		people, err := s.mergePeople(ctx, query, lang, nil, nil, nil, staff)
+		if err != nil {
+			return MangaResults{}, err
+		}
+		slices.SortStableFunc(people, compareHits)
+		if len(people) > SearchTabLimit {
+			people = people[:SearchTabLimit]
+		}
+		res.People = append(res.People, people...)
 	}
 	return res, nil
 }

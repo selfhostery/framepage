@@ -63,8 +63,8 @@ type Account struct {
 
 // TitleTypes are the types of titles a library can hold today, in their order.
 // A type added later starts turned off for every account (see 0031 and 0035):
-// books came with 0039.
-var TitleTypes = []string{TitleTypeMovie, TitleTypeSeries, TitleTypeBook}
+// books came with 0039, manga with 0041.
+var TitleTypes = []string{TitleTypeMovie, TitleTypeSeries, TitleTypeBook, TitleTypeManga}
 
 // HasLibraryType reports whether the user's library holds titles of the type.
 func (u Account) HasLibraryType(typ string) bool { return slices.Contains(u.LibraryTypes, typ) }

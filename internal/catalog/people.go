@@ -24,11 +24,14 @@ type PersonPage struct {
 	OriginalName string // the English spelling when the shown name differs, else ""
 	Biography    string // "" when there is none
 	Groups       []FilmographyGroup
-	Books        []BookItem // an author's books, newest first; empty for a person who wrote none
-	MyTotal      int        // the person's titles in the user's library
-	MyCompleted  int        // of them, completed
-	MyBooks      int        // of MyTotal, the person's books
-	MyBooksDone  int        // of them, completed (read)
+	Books        []BookItem  // an author's books, newest first; empty for a person who wrote none
+	MyTotal      int         // the person's titles in the user's library
+	MyCompleted  int         // of them, completed
+	MyBooks      int         // of MyTotal, the person's books
+	MyBooksDone  int         // of them, completed (read)
+	Manga        []MangaItem // a person's manga, newest first; empty for a person who made none
+	MyManga      int         // of MyTotal, the person's manga
+	MyMangaDone  int         // of them, completed (read)
 }
 
 // FilmographyTitle is a movie or a series of a filmography. It may not be in
@@ -108,12 +111,17 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 	if err != nil {
 		return PersonPage{}, err
 	}
+	manga, err := s.personManga(ctx, accountID, p)
+	if err != nil {
+		return PersonPage{}, err
+	}
 	page := PersonPage{
 		Person:    p,
 		Name:      pickText(p.Texts, lang, func(t store.PersonText) string { return t.Name }),
 		Biography: pickText(p.Texts, lang, func(t store.PersonText) string { return t.Biography }),
 		Groups:    groupFilmography(items, known, seasons),
 		Books:     books,
+		Manga:     manga,
 	}
 	if en := p.Texts["en"].Name; lang != "en" && en != "" && en != page.Name {
 		page.OriginalName = en
@@ -138,6 +146,15 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 			}
 		}
 	}
+	for _, m := range manga {
+		mine(m.Entry)
+		if m.Entry != nil {
+			page.MyManga++
+			if m.Entry.Status == store.StatusCompleted {
+				page.MyMangaDone++
+			}
+		}
+	}
 	return page, nil
 }
 
@@ -157,7 +174,7 @@ func pickText(texts map[string]store.PersonText, lang string, field func(store.P
 // person who is both gets both; an author's import may find them on TMDB.
 func (s *Service) personOrImport(ctx context.Context, publicID string) (store.Person, error) {
 	k, sourceID, ok := publicid.Parse(publicID)
-	if !ok || (k != publicid.TMDBPerson && k != publicid.OpenLibraryAuthor) {
+	if !ok || (k != publicid.TMDBPerson && k != publicid.OpenLibraryAuthor && k != publicid.AniListStaff) {
 		return store.Person{}, ErrNotFound
 	}
 	p, err := s.Store.PersonByPublicID(ctx, publicID)
@@ -183,6 +200,12 @@ func (s *Service) personOrImport(ctx context.Context, publicID string) (store.Pe
 				return store.Person{}, fmt.Errorf("person %s: still incomplete after importing", publicID)
 			case errors.Is(err, store.ErrNotFound) && k == publicid.TMDBPerson:
 				err = s.importPerson(ctx, sourceID)
+			case errors.Is(err, store.ErrNotFound) && k == publicid.AniListStaff:
+				err = s.importStaff(ctx, sourceID)
+			case p.AniListID != 0 && p.MangaAt == nil:
+				// A maker of manga is only ever from AniList (it gives no other
+				// ids to tie them to another source).
+				err = s.importStaff(ctx, p.AniListID)
 			case errors.Is(err, store.ErrNotFound):
 				var saved int
 				saved, err = s.importAuthor(ctx, sourceID, false)
@@ -224,7 +247,7 @@ func (s *Service) personOrImport(ctx context.Context, publicID string) (store.Pe
 
 // personComplete: everything the person's page shows is in the catalog.
 func personComplete(p store.Person) bool {
-	return (p.TMDBID == 0 || p.DetailsAt != nil) && (p.OpenLibraryID == 0 || p.BooksAt != nil)
+	return (p.TMDBID == 0 || p.DetailsAt != nil) && (p.OpenLibraryID == 0 || p.BooksAt != nil) && (p.AniListID == 0 || p.MangaAt != nil)
 }
 
 // importPerson fetches a person from TMDB in every language and stores their

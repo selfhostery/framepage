@@ -162,14 +162,14 @@ func (s *server) writeRefreshStatus(w http.ResponseWriter, r *http.Request, stat
 }
 
 // POST /api/admin/catalog/{id}/refresh → 200 the catalog row: refreshes one
-// title from its source (TMDB; Open Library for a book) at once (the request
+// title from its source (TMDB; Open Library for a book, AniList for a manga) at once (the request
 // waits for it). A problem of that title (its source no longer has it) is in
 // the row's refreshError; trouble of the whole source is
 // an error answer, and the title stays as it was.
 func (s *server) handleRefreshTitle(w http.ResponseWriter, r *http.Request) {
 	t, err := s.movies.RefreshNow(r.Context(), r.PathValue("id"))
 	if errors.Is(err, catalog.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "title_not_found", "no such movie, series or book in the catalog")
+		writeError(w, http.StatusNotFound, "title_not_found", "no such movie, series, book or manga in the catalog")
 		return
 	}
 	if err != nil {
@@ -218,7 +218,7 @@ type categoriesJSON struct {
 }
 
 // PUT /api/admin/catalog/{id}/categories {"categories": ["live_action", "animation"]} → 200 {"categories", "categoriesManual": true}:
-// an administrator sets the categories of a movie, a series or a book in the catalog by
+// an administrator sets the categories of a movie, a series, a book or a manga in the catalog by
 // hand, and imports keep them from now on. DELETE puts them back under the
 // automatic rule. Nothing is asked of TMDB.
 func (s *server) handleSetCategories(w http.ResponseWriter, r *http.Request) {
@@ -249,7 +249,7 @@ func (s *server) handleResetCategories(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) writeCategories(w http.ResponseWriter, r *http.Request, t store.Title, err error) {
 	if errors.Is(err, catalog.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "title_not_found", "no such movie, series or book in the catalog")
+		writeError(w, http.StatusNotFound, "title_not_found", "no such movie, series, book or manga in the catalog")
 		return
 	}
 	if err != nil {

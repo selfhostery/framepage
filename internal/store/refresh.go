@@ -12,7 +12,7 @@ import (
 // Why a title's last refresh failed (titles.refresh_error): problems of that
 // one title. The saved data stays as it was.
 const (
-	RefreshNotFound    = "not_found"    // its source (TMDB, Open Library) no longer has it
+	RefreshNotFound    = "not_found"    // its source (TMDB, Open Library, AniList) no longer has it
 	RefreshWrongAnswer = "wrong_answer" // TMDB answered about another title
 )
 
@@ -28,9 +28,9 @@ func (s *Store) NextDueTitle(ctx context.Context, now time.Time, types []string)
 		return TitleRef{}, false, err
 	}
 	err = s.db.QueryRowContext(ctx, `
-		SELECT id, COALESCE(tmdb_id, 0), COALESCE(openlibrary_id, 0), type FROM titles
+		SELECT id, COALESCE(tmdb_id, 0), COALESCE(openlibrary_id, 0), COALESCE(anilist_id, 0), type FROM titles
 		WHERE refresh_due_at <= ? AND type IN (SELECT value FROM json_each(?))
-		ORDER BY refresh_due_at, id LIMIT 1`, formatTime(now), string(raw)).Scan(&ref.ID, &ref.TMDBID, &ref.OpenLibraryID, &ref.Type)
+		ORDER BY refresh_due_at, id LIMIT 1`, formatTime(now), string(raw)).Scan(&ref.ID, &ref.TMDBID, &ref.OpenLibraryID, &ref.AniListID, &ref.Type)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TitleRef{}, false, nil
 	}

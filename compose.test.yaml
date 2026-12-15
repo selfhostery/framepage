@@ -62,6 +62,9 @@ services:
       # Open Library (books, authors, covers) is the fake too.
       FRAMEPAGE_OPENLIBRARY_URL: http://tmdbfake:18081/openlibrary
       FRAMEPAGE_OPENLIBRARY_COVERS_URL: http://tmdbfake:18081/openlibrary-covers
+      # AniList (manga, their makers, pictures) is the fake too.
+      FRAMEPAGE_ANILIST_URL: http://tmdbfake:18081/anilist
+      FRAMEPAGE_ANILIST_IMAGES_URL: http://tmdbfake:18081/anilist-images
       # The fake speaks plain HTTP; the real server insists on HTTPS.
       FRAMEPAGE_TMDB_ALLOW_HTTP: "1"
     volumes:
