@@ -532,7 +532,7 @@ func (p BookPage) AuthorsIn(lang string) []Person {
 	return out
 }
 
-// NamesIn picks each name in lang (else English, else Russian).
+// NamesIn picks each name in lang (else in the next language of store.TextLangs).
 func NamesIn(names []map[string]string, lang string) []string {
 	out := make([]string, 0, len(names))
 	for _, n := range names {

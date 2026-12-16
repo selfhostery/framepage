@@ -25,6 +25,8 @@ func tmdbLanguage(lang string) string {
 	switch lang {
 	case "ru":
 		return "ru-RU"
+	case "de":
+		return "de-DE"
 	default:
 		return "en-US"
 	}
@@ -229,7 +231,7 @@ func (c *Client) get(ctx context.Context, key Key, path string, params map[strin
 	return nil
 }
 
-// SearchMovies returns the first page of TMDB movie search results in lang ("ru"/"en").
+// SearchMovies returns the first page of TMDB movie search results in lang ("ru"/"en"/"de").
 func (c *Client) SearchMovies(ctx context.Context, key Key, query, lang string) ([]SearchResult, error) {
 	var body struct {
 		Results []SearchResult `json:"results"`
@@ -248,7 +250,7 @@ type Image struct {
 	ISO      *string `json:"iso_639_1"` // nil: no text on the image
 }
 
-// MoviePosters returns the movie's posters with text in lang ("ru"/"en"), in
+// MoviePosters returns the movie's posters with text in lang ("ru"/"en"/"de"), in
 // TMDB order. Textless posters and other languages are left out.
 func (c *Client) MoviePosters(ctx context.Context, key Key, id int, lang string) ([]Image, error) {
 	var body struct {
@@ -270,10 +272,10 @@ func (c *Client) MoviePosters(ctx context.Context, key Key, id int, lang string)
 // VideoLanguages are the video languages every movie request asks for: TMDB
 // answers only with videos in the request's own language (and English)
 // unless told, and "null" is the videos with no language.
-const VideoLanguages = "ru,en,null"
+const VideoLanguages = "ru,en,de,null"
 
 // Movie returns full details with credits, release dates and videos in lang
-// ("ru"/"en"). The videos come in Russian, English and with no language; a
+// ("ru"/"en"/"de"). The videos come in Russian, English, German and with no language; a
 // movie in another original language needs Videos besides.
 func (c *Client) Movie(ctx context.Context, key Key, id int, lang string) (Movie, error) {
 	var m Movie
@@ -361,7 +363,7 @@ func (t *PersonTitle) asMovieFields() {
 }
 
 // Person returns a person's details with their movie and series credits in
-// lang ("ru"/"en"); ErrNotFound when TMDB doesn't know them.
+// lang ("ru"/"en"/"de"); ErrNotFound when TMDB doesn't know them.
 func (c *Client) Person(ctx context.Context, key Key, id int, lang string) (Person, error) {
 	var p Person
 	err := c.get(ctx, key, "/person/"+strconv.Itoa(id), map[string]string{
@@ -395,7 +397,7 @@ type CollectionPart struct {
 	PosterPath    string `json:"poster_path"`
 }
 
-// Collection returns a franchise with its movies in lang ("ru"/"en");
+// Collection returns a franchise with its movies in lang ("ru"/"en"/"de");
 // ErrNotFound when TMDB doesn't know it.
 func (c *Client) Collection(ctx context.Context, key Key, id int, lang string) (Collection, error) {
 	var col Collection

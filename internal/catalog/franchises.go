@@ -86,7 +86,7 @@ func (s *Service) franchiseView(ctx context.Context, accountID int64, f store.Fr
 
 func buildFranchiseView(f store.Franchise, known map[int]store.KnownTMDB, lang string) FranchiseView {
 	v := FranchiseView{Franchise: f, Parts: []FranchisePartView{}}
-	order := []string{lang, "en", "ru"}
+	order := store.TextLangs(lang)
 	for _, l := range order {
 		if v.Name == "" {
 			v.Name = f.Texts[l].Name

@@ -102,14 +102,14 @@ func (s *Store) ApplyPosterChoices(ctx context.Context, accountID int64, titles 
 	for id, chosen := range found {
 		t := &titles[idx[id]]
 		// Copy the maps: titles may share them with other copies of the same title.
-		texts := make(map[string]TitleText, len(t.Texts)+2)
+		texts := make(map[string]TitleText, len(t.Texts)+len(Languages))
 		for l, tx := range t.Texts {
 			texts[l] = tx
 		}
 		// Pin every language's default poster first. Text() falls back from a
 		// language with no poster of its own to the others, and without this a
 		// choice made for one language would leak into another one's fallback.
-		for _, l := range []string{"en", "ru"} {
+		for _, l := range Languages {
 			tx := texts[l]
 			tx.PosterPath = t.Text(l).PosterPath
 			texts[l] = tx

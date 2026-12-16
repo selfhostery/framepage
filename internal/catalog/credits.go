@@ -106,9 +106,10 @@ type Full struct {
 	Departments []Department
 }
 
-// pick returns the text in lang, else English, else Russian.
+// pick returns the text in lang, else in the next language of store.TextLangs
+// that has one.
 func pick(texts map[string]string, lang string) string {
-	for _, l := range []string{lang, "en", "ru"} {
+	for _, l := range store.TextLangs(lang) {
 		if v := texts[l]; v != "" {
 			return v
 		}

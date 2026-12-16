@@ -43,7 +43,7 @@ type Account struct {
 	DisplayName  string
 	PasswordHash string
 	Role         Role
-	// Locale is "ru" or "en"; nil = not chosen (the browser language is used).
+	// Locale is one of Languages; nil = not chosen (the browser language is used).
 	Locale *string
 	// Theme is "system", "light" or "dark".
 	Theme string

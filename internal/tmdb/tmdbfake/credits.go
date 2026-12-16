@@ -161,6 +161,7 @@ var creditsOf = map[int]credits{
 	},
 }
 
+// The names of people are the same in German as in English, like on TMDB.
 func (p person) name(lang string) string {
 	if lang == "ru-RU" {
 		return p.RU
@@ -168,17 +169,35 @@ func (p person) name(lang string) string {
 	return p.EN
 }
 
-// creditsJSON is the "credits" object of a movie answer in lang ("ru-RU"/"en-US").
+// germanCharacters are the characters TMDB has a German name for (by the
+// English one); the others are the same in German.
+var germanCharacters = map[string]string{
+	"Young Murph": "Junge Murph", "Tom (adult)": "Tom (erwachsen)", "Murph (old)": "Murph (alt)",
+	"TARS (voice)": "TARS (Stimme)", "Tom (teen)": "Tom (jugendlich)", "Colonel Weber": "Oberst Weber",
+	"Chihiro (voice)": "Chihiro (Stimme)", "Haku (voice)": "Haku (Stimme)", "Yubaba (voice)": "Yubaba (Stimme)",
+	"Narrator": "Erzähler", "Scarecrow": "Scarecrow",
+}
+
+// character is a character's name in lang.
+func character(en, ru, lang string) string {
+	switch lang {
+	case "ru-RU":
+		return ru
+	case "de-DE":
+		if de, ok := germanCharacters[en]; ok {
+			return de
+		}
+	}
+	return en
+}
+
+// creditsJSON is the "credits" object of a movie answer in lang ("ru-RU"/"en-US"/"de-DE").
 func creditsJSON(movieID int, lang string) map[string]any {
 	c := creditsOf[movieID]
 	cast := []map[string]any{}
 	for i, a := range c.Cast {
-		ch := a.EN
-		if lang == "ru-RU" {
-			ch = a.RU
-		}
 		cast = append(cast, map[string]any{
-			"id": a.P.ID, "name": a.P.name(lang), "character": ch, "order": i,
+			"id": a.P.ID, "name": a.P.name(lang), "character": character(a.EN, a.RU, lang), "order": i,
 			"profile_path": nullable(a.P.Profile), "known_for_department": a.P.KnownFor,
 		})
 	}

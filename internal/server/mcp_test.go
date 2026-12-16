@@ -571,6 +571,11 @@ func TestMCPLanguageFollowsAccount(t *testing.T) {
 	if f.Results[0].Title != "Интерстеллар" {
 		t.Fatalf("search: %+v", f.Results)
 	}
+	expectStatus(t, patchMe(t, anna, map[string]string{"locale": "de"}), http.StatusOK)
+	call(t, s, "search_movies", map[string]any{"query": "chihiros reise"}, &f)
+	if len(f.Results) == 0 || f.Results[0].Title != "Chihiros Reise ins Zauberland" {
+		t.Fatalf("search in German: %+v", f.Results)
+	}
 }
 
 func TestMCPLibrariesArePrivate(t *testing.T) {

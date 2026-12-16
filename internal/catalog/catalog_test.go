@@ -142,10 +142,11 @@ func TestAddKeepsEveryLanguage(t *testing.T) {
 		*title.Year != 2001 || *title.Runtime != 125 || *title.VoteCount != 17300 || title.Countries[0] != "JP" {
 		t.Fatalf("title-level fields: %+v", title)
 	}
-	ru, en := title.Texts["ru"], title.Texts["en"]
+	ru, en, de := title.Texts["ru"], title.Texts["en"], title.Texts["de"]
 	if ru.Title != "Унесённые призраками" || ru.PosterPath != "/spirited-ru.jpg" ||
-		en.Title != "Spirited Away" || en.PosterPath != "/spirited.jpg" {
-		t.Fatalf("texts: %+v / %+v", ru, en)
+		en.Title != "Spirited Away" || en.PosterPath != "/spirited.jpg" ||
+		de.Title != "Chihiros Reise ins Zauberland" || de.PosterPath != "/spirited-de.jpg" || len(de.Genres) != 3 || de.Genres[1] != "Familie" {
+		t.Fatalf("texts: %+v / %+v / %+v", ru, en, de)
 	}
 	if !title.RefreshedAt.Equal(e.now) {
 		t.Fatalf("RefreshedAt = %v, want the service's clock", title.RefreshedAt)

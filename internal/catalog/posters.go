@@ -9,7 +9,7 @@ import (
 	"framepage/internal/tmdb"
 )
 
-// ErrBadLang means a language other than ru or en.
+// ErrBadLang means a language the catalog doesn't keep (Languages).
 var ErrBadLang = errors.New("catalog: unknown language")
 
 // PosterOption is one poster the user can pick.

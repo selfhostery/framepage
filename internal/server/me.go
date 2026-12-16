@@ -15,7 +15,7 @@ import (
 
 // Supported values; the web UI offers the same lists.
 var (
-	supportedLocales = []string{"ru", "en"}
+	supportedLocales = store.Languages
 	supportedThemes  = []string{"system", "light", "dark"}
 )
 

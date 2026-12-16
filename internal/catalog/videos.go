@@ -27,7 +27,7 @@ func videoFromTMDB(v tmdb.Video) store.Video {
 }
 
 // videosFromTMDB collects a movie's videos from the answers of the movie
-// request (one per language: they carry Russian, English and language-less
+// request (one per language: they carry the catalog languages' and language-less
 // videos alike) and, when the movie's original language is another one, from
 // one more request for that language. YouTube videos only, each key once.
 // A failed extra request is logged and returned as err: ok is false, so the

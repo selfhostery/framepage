@@ -1830,7 +1830,7 @@ paths:
           in: query
           required: false
           schema: { type: string }
-          description: Part of a name, in Russian or English; empty lists everyone.
+          description: Part of a name, in any of the catalog's languages (Russian, English, German); empty lists everyone.
         - $ref: "#/components/parameters/Lang"
         - name: offset
           in: query
@@ -2375,7 +2375,7 @@ paths:
         The one way to open a movie, by its public id (the movie page's address
         is `/movies/{id}`). From the shared catalog; the first time anyone opens
         a movie the catalog doesn't have yet (the id says which TMDB movie it
-        is), it is imported from TMDB in every language (Russian and English)
+        is), it is imported from TMDB in every language (Russian, English and German)
         and saved. This is the only time the answer waits on TMDB; later opens
         never call TMDB, and a movie in the catalog opens without a TMDB key.
         Opening a movie doesn't put it in the user's library. Texts, people's
@@ -4537,7 +4537,7 @@ components:
       properties:
         type: { type: string, enum: [person] }
         id: { $ref: "#/components/schemas/PersonId" }
-        name: { type: string, description: "The name in the language asked for (else English, else Russian)." }
+        name: { type: string, description: "The name in the language asked for (else English, else another language of the catalog)." }
         originalName: { type: [string, "null"], description: "The English name when `name` is another one." }
         photoPath: { type: string, description: "The photo, served by `getImage`; `\"\"` when there is none." }
         knownFor: { type: string, description: "TMDB's department the person is known for (`Acting`, `Directing`, `Writing`, …); `\"\"` when unknown." }
@@ -4599,7 +4599,7 @@ components:
           description: The production companies (studios) in TMDB's order; `[]` when unknown.
         release:
           description: |
-            The release in the country of the answer's language (`lang=ru`: Russia, otherwise the United States),
+            The release in the country of the answer's language (`lang=ru`: Russia, `lang=de`: Germany, otherwise the United States),
             `null` when TMDB has nothing for that country. `date` is the earliest theatrical release there
             (else limited, premiere, digital), `certification` the age rating.
           oneOf:
@@ -5257,7 +5257,7 @@ components:
       additionalProperties: false
       properties:
         number: { type: integer, minimum: 0, description: "The season's number; 0 is Specials." }
-        name: { type: [string, "null"], description: "The name in the language asked for (else English, else Russian); `null` when TMDB has none." }
+        name: { type: [string, "null"], description: "The name in the language asked for (else English, else another language of the catalog); `null` when TMDB has none." }
         posterPath: { type: [string, "null"], description: "The season's poster, `null` when it has none (show the series' poster)." }
         airDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` when unknown." }
         episodeCount: { type: integer, minimum: 0 }
@@ -5391,7 +5391,7 @@ components:
       additionalProperties: false
       properties:
         number: { type: integer }
-        name: { type: [string, "null"], description: "In the language asked for, else English, else Russian; `null` when TMDB has none (a client shows \"Episode 5\")." }
+        name: { type: [string, "null"], description: "In the language asked for, else English, else another language of the catalog; `null` when TMDB has none (a client shows \"Episode 5\")." }
         overview: { type: [string, "null"] }
         airDate: { type: [string, "null"], description: "YYYY-MM-DD; `null` when not known yet." }
         runtime: { type: [integer, "null"], description: Minutes. }
@@ -5442,7 +5442,7 @@ components:
         networks: { type: array, items: { type: string } }
         companies: { type: array, items: { type: string }, description: The production companies in TMDB's order. }
         ageRating:
-          description: "The age rating in the country of the answer's language (RU for ru, US for en); `null` when TMDB has none."
+          description: "The age rating in the country of the answer's language (RU for ru, DE for de, US for en); `null` when TMDB has none."
           oneOf:
             - type: object
               required: [country, rating]
@@ -5618,7 +5618,7 @@ components:
       description: A person in the shared catalog, as the administrator's people list shows them.
       properties:
         id: { $ref: "#/components/schemas/PersonId" }
-        name: { type: string, description: "The name in the language asked for (else English, else Russian)." }
+        name: { type: string, description: "The name in the language asked for (else English, else another language of the catalog)." }
         originalName: { type: [string, "null"], description: "The English spelling when the shown name differs, else `null`." }
         knownFor: { type: [string, "null"], description: "TMDB's department (Acting, Directing, …), `null` when unknown." }
         profilePath: { type: [string, "null"], description: "TMDB image path of the photo, `null` when there is none." }
@@ -5778,7 +5778,7 @@ components:
       properties:
         locale:
           type: [string, "null"]
-          enum: [ru, en, null]
+          enum: [ru, en, de, null]
           description: "`null` until the user chooses a language; clients then use the browser's."
         theme:
           type: string
@@ -6043,7 +6043,7 @@ components:
         displayName:
           type: string
           description: 'Shown instead of the e-mail. `""` clears it. Up to 64 characters after trimming (`too_long` otherwise).'
-        locale: { type: string, enum: [ru, en] }
+        locale: { type: string, enum: [ru, en, de] }
         theme: { type: string, enum: [system, light, dark] }
         adminView:
           type: boolean
@@ -6123,7 +6123,7 @@ components:
       schema: { type: string }
       description: |
         The language of the texts in the answer (titles, directors, genres,
-        posters), `ru` or `en`. One rule for every endpoint, never sent in a
+        posters), `ru`, `en` or `de`. One rule for every endpoint, never sent in a
         body. When it is missing or anything else, the signed-in user's saved
         language (`preferences.locale`) is used, else `en`.
 

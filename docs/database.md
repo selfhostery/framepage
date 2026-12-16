@@ -66,7 +66,7 @@ erDiagram
         TEXT display_name "'' = not set"
         TEXT password_hash "argon2id"
         TEXT role "admin | user"
-        TEXT locale "ru | en | NULL = not chosen"
+        TEXT locale "ru | en | de | NULL = not chosen"
         TEXT theme "system | light | dark"
         INTEGER admin_view "0 | 1"
         TEXT created_at
@@ -160,7 +160,7 @@ erDiagram
     }
     season_texts {
         INTEGER season_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT name
         TEXT overview
         TEXT poster_path
@@ -180,7 +180,7 @@ erDiagram
     }
     episode_texts {
         INTEGER episode_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT name "'' = no name in that language"
         TEXT overview
     }
@@ -202,7 +202,7 @@ erDiagram
     }
     title_texts {
         INTEGER title_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT title
         TEXT overview
         TEXT genres "JSON array"
@@ -265,13 +265,13 @@ erDiagram
     }
     person_texts {
         INTEGER person_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT name
         TEXT biography
     }
     person_filmography {
         INTEGER person_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT items "JSON list of credits"
         TEXT fetched_at
     }
@@ -285,7 +285,7 @@ erDiagram
     }
     franchise_texts {
         INTEGER franchise_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT name
         TEXT overview
         TEXT parts "JSON list of the movies"
@@ -304,7 +304,7 @@ erDiagram
     }
     credit_texts {
         INTEGER credit_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT character
     }
     library_entries {
@@ -323,7 +323,7 @@ erDiagram
     poster_choices {
         INTEGER account_id PK, FK
         INTEGER title_id PK, FK
-        TEXT lang PK "ru | en"
+        TEXT lang PK "ru | en | de"
         TEXT poster_path "TMDB image path"
         TEXT updated_at
     }
@@ -504,7 +504,7 @@ The first account, created by `POST /api/setup`, is the administrator.
 | `display_name` | TEXT | not null, default `''` | the name shown in the interface; `''` = not set, clients show the e-mail |
 | `password_hash` | TEXT | not null | argon2id hash in PHC format, with its parameters; never sent to clients |
 | `role` | TEXT | not null, `admin` or `user` | what the account may do |
-| `locale` | TEXT | nullable, `ru` or `en` | the interface language the user chose; `NULL` = not chosen yet, clients use the browser's language |
+| `locale` | TEXT | nullable, `ru`, `en` or `de` | the interface language the user chose; `NULL` = not chosen yet, clients use the browser's language |
 | `theme` | TEXT | not null, default `system`, `system`, `light` or `dark` | the interface theme; `system` follows the device's light or dark setting |
 | `admin_view` | INTEGER | not null, default `1`, `0` or `1` | an administrator's choice to see the administration in clients (`1`) or exactly what an ordinary user sees (`0`); only the interface, `role` decides the rights. Sent as `preferences.adminView`, always `false` for an account that is not an administrator (its value is kept, unused, if the role changes) |
 | `created_at` | TEXT | not null, default now | when the account was created |
@@ -695,12 +695,12 @@ Example row:
 
 ### `season_texts` — a season's name, overview and poster per language
 
-TMDB localizes a season's name and overview and picks its poster per language. A language without a value falls back to English, then Russian; a season with no poster at all shows the series' poster.
+TMDB localizes a season's name and overview and picks its poster per language. A language without a value falls back to English, then the other languages (Russian, German); a season with no poster at all shows the series' poster.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `season_id` | INTEGER | primary key with `lang`, → `seasons.id`, `ON DELETE CASCADE` | the season |
-| `lang` | TEXT | primary key with `season_id` | `ru` or `en` |
+| `lang` | TEXT | primary key with `season_id` | `ru`, `en` or `de` |
 | `name` | TEXT | not null, default `''` | `Season 1`, `Specials`, or the season's own name |
 | `overview` | TEXT | not null, default `''` | |
 | `poster_path` | TEXT | not null, default `''` | a TMDB image path |
@@ -742,7 +742,7 @@ Replaced with every import of the series. TMDB calls an episode it has no name f
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `episode_id` | INTEGER | primary key with `lang`, → `episodes.id`, `ON DELETE CASCADE` | the episode |
-| `lang` | TEXT | primary key with `episode_id` | `ru` or `en` |
+| `lang` | TEXT | primary key with `episode_id` | `ru`, `en` or `de` |
 | `name` | TEXT | not null, default `''` | `''` = no name in that language |
 | `overview` | TEXT | not null, default `''` | |
 
@@ -798,12 +798,12 @@ Example rows:
 
 ### `title_texts` — what is different per language
 
-One row per title and language (`ru` and `en`). TMDB localizes more than titles: the poster and backdrop it picks depend on the language too (people's names are in `person_texts`), so all of it is kept per language, and a client shows the row of the language of the interface. If a language lacks a value, the server falls back to English, then Russian, then the `titles` row.
+One row per title and language (`ru`, `en` and `de`). TMDB localizes more than titles: the poster and backdrop it picks depend on the language too (people's names are in `person_texts`), so all of it is kept per language, and a client shows the row of the language of the interface. If a language lacks a value, the server falls back to English, then the other languages (Russian, German), then the `titles` row. Books and manga have only an `en` row (Open Library and AniList give one language).
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `title_id` | INTEGER | primary key with `lang`, → `titles.id`, `ON DELETE CASCADE` | the title |
-| `lang` | TEXT | primary key with `title_id` | `ru` or `en` |
+| `lang` | TEXT | primary key with `title_id` | `ru`, `en` or `de` |
 | `title` | TEXT | not null | the title in that language |
 | `overview` | TEXT | not null, default `''` | the short description |
 | `genres` | TEXT | not null, default `'[]'` | JSON array of genre names in that language |
@@ -882,12 +882,12 @@ Example row:
 
 ### `person_texts` — names per language
 
-One row per person and language: TMDB writes «Тимоти Шаламе» in Russian and «Timothée Chalamet» in English. A client shows the row of its language and falls back to English, then Russian. `biography` is filled when the person's own page is first opened (empty until then, and when TMDB has none in that language: the page then shows the English one). The import also fills a language's name again, and keeps the name a movie's credits gave when TMDB sends none.
+One row per person and language: TMDB writes «Тимоти Шаламе» in Russian and «Timothée Chalamet» in English. A client shows the row of its language and falls back to English, then the other languages (Russian, German); TMDB's German names are mostly the English ones. `biography` is filled when the person's own page is first opened (empty until then, and when TMDB has none in that language: the page then shows the English one). The import also fills a language's name again, and keeps the name a movie's credits gave when TMDB sends none.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `person_id` | INTEGER | primary key with `lang`, → `people.id`, `ON DELETE CASCADE` | the person |
-| `lang` | TEXT | primary key with `person_id` | `ru` or `en` |
+| `lang` | TEXT | primary key with `person_id` | `ru`, `en` or `de` |
 | `name` | TEXT | not null | the name in that language |
 | `biography` | TEXT | not null, default `''` | the biography in that language |
 
@@ -905,7 +905,7 @@ One row per person and language: the movies and series TMDB lists for the person
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `person_id` | INTEGER | primary key with `lang`, → `people.id`, `ON DELETE CASCADE` | the person |
-| `lang` | TEXT | primary key with `person_id` | `ru` or `en` |
+| `lang` | TEXT | primary key with `person_id` | `ru`, `en` or `de` |
 | `items` | TEXT | not null | JSON list, one object per credit: `type` (`movie` or `series`), `tmdbId`, `title`, `originalTitle`, `releaseDate` (`YYYY-MM-DD`, a series' first air date, or `""`), `posterPath`, `kind` (`cast` or `crew`), `department`, `job` (`Actor` for cast), `character` (cast only), `episodes` (series only: how many episodes, as TMDB counts them); grouped and ordered when read |
 | `fetched_at` | TEXT | not null | when the snapshot was taken |
 
@@ -1010,7 +1010,7 @@ One row per franchise and language: the name and overview TMDB writes in that la
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `franchise_id` | INTEGER | primary key with `lang`, → `franchises.id`, `ON DELETE CASCADE` | the franchise |
-| `lang` | TEXT | primary key with `franchise_id` | `ru` or `en` |
+| `lang` | TEXT | primary key with `franchise_id` | `ru`, `en` or `de` |
 | `name` | TEXT | not null | the name in that language |
 | `overview` | TEXT | not null, default `''` | the description; `''` = none (the page falls back to English) |
 | `parts` | TEXT | not null | JSON list in release order (no date last), one object per movie: `tmdbId`, `title`, `originalTitle`, `releaseDate` (`YYYY-MM-DD` or `""`), `year` (a number or `null`), `posterPath` (`""` when none) |
@@ -1068,7 +1068,7 @@ One row per cast credit and language: TMDB translates characters too («Пол �
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `credit_id` | INTEGER | primary key with `lang`, → `credits.id`, `ON DELETE CASCADE` | the credit |
-| `lang` | TEXT | primary key with `credit_id` | `ru` or `en` |
+| `lang` | TEXT | primary key with `credit_id` | `ru`, `en` or `de` |
 | `character` | TEXT | not null, default `''` | the character in that language |
 
 Example rows:
@@ -1126,7 +1126,7 @@ A user's own poster for a title, **separately for each language** (the posters T
 |---|---|---|---|
 | `account_id` | INTEGER | primary key with `title_id` and `lang`, → `accounts.id`, `ON DELETE CASCADE` | whose choice; deleting the account deletes its choices |
 | `title_id` | INTEGER | primary key with `account_id` and `lang`, → `titles.id`, `ON DELETE RESTRICT` | the title |
-| `lang` | TEXT | primary key with the two above | `ru` or `en`: the interface language the choice is for |
+| `lang` | TEXT | primary key with the two above | `ru`, `en` or `de`: the interface language the choice is for |
 | `poster_path` | TEXT | not null | the TMDB image path, e.g. `/abc.jpg` (one file name; the API refuses anything else) |
 | `updated_at` | TEXT | not null | when it was chosen |
 
@@ -1507,5 +1507,6 @@ Example rows on a fresh database:
 | File | What it adds |
 |---|---|
 | `0001_base.sql` | everything above: every table, index and trigger as of v0.4.0, and the mark `PRAGMA user_version = 1` |
+| 2 (`migrate_german.go`, in Go) | German: `accounts.locale` accepts `de` (the table is made anew with the new CHECK, the foreign keys off on a connection of its own, every id and the AUTOINCREMENT counter kept, the trigger made again), and every movie and series without a `de` row in `title_texts` is due for the catalog refresh at once (`titles.refresh_due_at`), so the refresh brings its German texts. The mark `user_version` stays `1`: it says the database was made by `0001_base.sql`, and `goose_db_version` says how far it is |
 
 The migrations before v0.4.0 (41 of them, three in Go) were folded into `0001_base.sql` in v0.4.0, when there were no users and no real data yet; the schema they made is the same. A database made by those migrations can't be brought up to date: the server leaves it alone and stops with the error "the database was created by an older version of Framepage (before v0.4.0)…" (`store.ErrOldDatabase`). Move the file aside (or, on the development stand, delete it) and start with a new database. From here on a change is a new migration after `0001_base.sql`; a migration merged into `main` is never edited.
