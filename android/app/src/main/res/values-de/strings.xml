@@ -290,7 +290,7 @@
     <string name="offer_watching_failed">„%1$s“ wurde nicht als „Schaue ich“ markiert. %2$s</string>
     <string name="unmark_failed">%1$s ist weiterhin als gesehen markiert. %2$s</string>
     <string name="mark_season">Ganze Staffel gesehen</string>
-    <string name="unmark_season">Staffel als ungesehen markieren</string>
+    <string name="unmark_season">Als ungesehen markieren</string>
     <string name="watched_up_to">Bis hier gesehen</string>
     <string name="tick_episode">Gesehen: %1$s</string>
     <string name="airs_on">Erscheint am %1$s</string>
@@ -482,7 +482,7 @@
     <string name="sync_reading_link">Fortschritt im Browser ansehen</string>
     <string name="sync_sum_add">%1$d hinzufügen</string>
     <string name="sync_sum_change">%1$d ändern</string>
-    <string name="sync_sum_ratings">Bewertungen: %1$d</string>
+    <string name="sync_sum_ratings">%1$d bewerten</string>
     <string name="sync_nothing_selected">Nichts ausgewählt</string>
     <plurals name="sync_will_decline">
         <item quantity="one">%d ohne Haken wird abgelehnt</item>

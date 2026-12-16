@@ -1,6 +1,10 @@
 package io.github.selfhostery.framepage.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -14,6 +18,7 @@ import io.github.selfhostery.framepage.ui.common.longDate
 import io.github.selfhostery.framepage.ui.common.lowercaseFirst
 import io.github.selfhostery.framepage.ui.people.jobsText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,6 +51,31 @@ class GermanTest : AppTestBase() {
         waitForText("Einstellungen").performClick()
         waitForText("Sprache & Design")
         waitForText("Deutsch")
+    }
+
+    @Test
+    fun theSeasonButtonFitsTheNarrowPhone() {
+        app.language.tag = "de"
+        val anna = fake.addAccount("anna@example.com")
+        FakeFramepage.addSampleSeries(fake)
+        launchSignedIn(anna)
+        tab("Bibliothek").performClick()
+        compose.onNodeWithContentDescription("Filme, Bereich der Bibliothek wechseln").performClick()
+        choose("Serien")
+        waitForDescription("Dark, Schaue ich", substring = true)
+        compose.onNodeWithContentDescription("Dark, Schaue ich", substring = true).performClick()
+        waitForText("Meins")
+        compose.onNodeWithContentDescription("Staffel 1,", substring = true).performScrollTo().performClick()
+        waitForText("Episode name", substring = true)
+        node("Ganze Staffel gesehen").performClick()
+        waitForText("Als ungesehen markieren")
+        // On one line, inside the screen.
+        val label = node("Als ungesehen markieren")
+        val layouts = mutableListOf<TextLayoutResult>()
+        label.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertEquals(1, layouts.single().lineCount)
+        val screen = compose.onAllNodes(isRoot())[0].fetchSemanticsNode().boundsInRoot
+        assertTrue(label.fetchSemanticsNode().boundsInRoot.right <= screen.right)
     }
 
     @Test
