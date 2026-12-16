@@ -670,7 +670,8 @@ paths:
       summary: Check a sign-in to Plex
       description: |
         Asks plex.tv once whether the code was entered (the web app asks
-        every few seconds while its dialog is open). Until then `state` is
+        every five seconds while the code waits, and at once when the user
+        presses "Code entered"). Until then `state` is
         `waiting`. Once it was entered, Framepage asks plex.tv for the Plex
         Home of the account that entered it: when the Home has other profiles
         than that account, `state` is `choose_profile` with the `profiles`
@@ -6007,7 +6008,7 @@ components:
         id: { type: string, description: "Framepage's id of the sign-in (not plex.tv's)." }
         code: { type: string, description: "The short code to enter on `linkUrl` (four characters)." }
         linkUrl: { type: string, format: uri, description: "The plex.tv page where the code is entered: https://plex.tv/link." }
-        expiresAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: "When the code expires (plex.tv's time, else about 15 minutes after the start): the web app counts down to it and stops checking then." }
 
     PlexSignInState:
       type: object
