@@ -407,7 +407,7 @@ class MangaTest : AppTestBase() {
     fun anEmptyLibraryOfMangaSaysWhatToDo() {
         openMyManga(account())
         waitForText("No manga yet")
-        waitForText("Find a manga with the search at the top", substring = true)
+        waitForText("Find a manga in Search", substring = true)
     }
 
     @Test
@@ -538,6 +538,8 @@ class MangaTest : AppTestBase() {
     @Test
     fun aMakerKnownOnlyFromMangaReadsMangaka() {
         fake.people += FakePerson("a1", "Min Seo-jun", knownFor = "Writing", movies = 0, manga = 2)
+        // Only AniList has it: on screen, it says the late search is merged.
+        fake.anilist += Title("g8", "Min Seo Chronicles", 2020, type = "manga")
         searchWorld()
         searchField().performTextInput("Min Seo")
         waitForText("Min Seo-jun")
@@ -546,6 +548,7 @@ class MangaTest : AppTestBase() {
         assertFalse(exists("Author", substring = true))
         // The makers of the late search are in the People section too, once.
         waitFor("the late search", 5_000) { lateSearches("manga", "Min Seo") == 1 }
+        waitForText("Min Seo Chronicles")
         assertEquals(1, compose.onAllNodesWithText("Min Seo-jun").fetchSemanticsNodes().size)
     }
 

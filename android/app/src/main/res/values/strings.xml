@@ -904,7 +904,7 @@
     <string name="category_dialog_auto_manga">Set automatically from the country of origin on AniList.</string>
     <string name="category_dialog_manual_manga">Set by hand: updates from AniList keep them.</string>
     <string name="manga_empty_title">No manga yet</string>
-    <string name="manga_empty_text">Find a manga with the search at the top (the Manga tab asks AniList) and add it to your library.</string>
+    <string name="manga_empty_text">Find a manga in Search (the Manga tab asks AniList) and add it to your library.</string>
     <string name="manga_nothing_text">No manga match these filters.</string>
     <string name="manga_loading">Loading the manga…</string>
     <string name="manga_importing_title">Getting “%1$s” from AniList…</string>

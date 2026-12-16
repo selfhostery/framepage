@@ -119,8 +119,9 @@ fun SearchScreen(vm: SearchViewModel) {
     val account = session.account
     // The hint names what can be found: everything, books (or manga) alone on their tab or when they are the only
     // type; with manga in the library, the general hint and the field's name name them too.
-    val onBooks = state.type == "book" || account?.onlyType == "book"
-    val onManga = state.type == "manga" || account?.onlyType == "manga"
+    // The tab chosen comes before the library's only type.
+    val onBooks = state.type == "book" || (state.type != "manga" && account?.onlyType == "book")
+    val onManga = state.type == "manga" || (state.type != "book" && account?.onlyType == "manga")
     val withManga = account?.holds("manga") == true
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {

@@ -969,7 +969,7 @@
     <string name="category_dialog_auto_manga">Определены автоматически по стране происхождения на AniList.</string>
     <string name="category_dialog_manual_manga">Заданы вручную: обновления с AniList их сохраняют.</string>
     <string name="manga_empty_title">Манги пока нет</string>
-    <string name="manga_empty_text">Найдите мангу через поиск сверху (вкладка «Манга» ищет в AniList) и добавьте в библиотеку.</string>
+    <string name="manga_empty_text">Найдите мангу в поиске (вкладка «Манга» ищет в AniList) и добавьте в библиотеку.</string>
     <string name="manga_nothing_text">Нет манги, подходящей под эти фильтры.</string>
     <string name="manga_loading">Загружаем мангу…</string>
     <string name="manga_importing_title">Загружаем «%1$s» с AniList…</string>
