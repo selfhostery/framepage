@@ -79,11 +79,17 @@ test.describe('media servers', () => {
     await expect(who.getByText('Open plex.tv/link and enter this code')).toBeVisible()
     await expect(who.getByLabel('Code')).toHaveText(/^[A-Z0-9]{4}$/)
     await expect(who.getByRole('link', { name: 'Open plex.tv/link' })).toHaveAttribute('href', 'https://plex.tv/link')
-    await expect(who.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['1Code', '2Profile', '3Connected'])
+    await expect(who.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['1Code', '2Profile'])
     // Nobody pressed anything: the automatic check finds the code entered.
     await expect(who.getByText('Code entered.')).toBeVisible({ timeout: 14_000 })
     await expect(who.getByRole('heading', { name: 'Who are you?' })).toBeVisible()
     await expect(who.getByRole('listitem').and(who.locator('[aria-current="step"]'))).toHaveText('2Profile')
+    // The step done shows a check instead of its number.
+    const chain = who.getByRole('list', { name: 'Steps' }).getByRole('listitem')
+    await expect(chain.nth(0)).toHaveText('Code')
+    await expect(chain.nth(0).locator('svg')).toHaveCount(1)
+    await expect(chain.nth(1).locator('svg')).toHaveCount(0)
+    await expect(chain).toHaveCount(2)
     const profiles = who.getByRole('group', { name: 'Plex profiles' })
     await expect(profiles.getByRole('radio')).toHaveCount(3)
     await expect(profiles.getByText('Managed')).toHaveCount(2)
@@ -481,8 +487,14 @@ test.describe('media servers', () => {
     const note = page.getByRole('tooltip')
     await expect(note).toHaveCount(0)
     await info.click()
-    await expect(note).toContainText('Your own Plex: sign in to Plex and enter the code yourself.')
-    await expect(note).toContainText('send the code to the owner of that Plex Home. They enter it while signed in to their own account.')
+    await expect(note).toContainText(
+      'Send this code and the link plex.tv/link to the owner of that Plex Home. They open the link while signed in to their own account and enter the code. Then pick your profile in the next step.',
+    )
+    await expect(note).not.toContainText('Your own Plex')
+    const noteLink = note.locator('a', { hasText: 'plex.tv/link' })
+    await expect(noteLink).toHaveAttribute('href', 'https://plex.tv/link')
+    await expect(noteLink).toHaveAttribute('target', '_blank')
+    await expect(noteLink).toHaveAttribute('rel', 'noopener noreferrer')
     await expect(info).toHaveAttribute('aria-expanded', 'true')
     await expect(info).toHaveAttribute('aria-describedby', (await note.getAttribute('id'))!)
     // It stays when the pointer leaves; another press closes it.
@@ -510,12 +522,31 @@ test.describe('media servers', () => {
     await expect(note).toHaveCount(0)
     await expect(info).toBeFocused()
     await expect(step).toBeVisible()
+    // The note has a link of its own: Tab goes into it, Escape from there gives the focus back to the button.
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
     await expect(note).toBeVisible()
     await page.keyboard.press('Tab')
+    await expect(noteLink).toBeFocused()
+    await expect(note).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(note).toHaveCount(0)
-
+    await expect(info).toBeFocused()
+    // Tab out of the link goes on after the button; Shift+Tab goes back to before it.
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(noteLink).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(note).toHaveCount(0)
+    await expect(info).not.toBeFocused()
+    await expect(step.getByRole('link', { name: 'Open plex.tv/link' })).not.toBeFocused()
+    await info.focus()
+    await page.keyboard.press('Tab')
+    await expect(noteLink).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(note).toHaveCount(0)
+    await expect(step.getByRole('link', { name: 'Open plex.tv/link' })).toBeFocused()
   })
 
   test('on a 390 px phone the steps are one column and the note fits', async ({ page }) => {
@@ -530,6 +561,9 @@ test.describe('media servers', () => {
     await expect(step.getByLabel('Code')).toHaveText('X7KQ')
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     expect(await fits()).toBe(true)
+    // On a phone the chain gives way to one line.
+    await expect(step.getByText('Step 1 of 2 · Code')).toBeVisible()
+    await expect(step.getByRole('list', { name: 'Steps' })).toBeHidden()
     const box = (await step.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(390)
@@ -1072,7 +1106,7 @@ test.describe('media servers', () => {
       await expect(step.getByText(/^Действует ещё (15:00|14:\d\d)$/)).toBeVisible()
       await expect(step.getByText(/^Проверяем каждые 10 секунд… следующая проверка через ([1-9]|10) с$/)).toBeVisible()
       await step.getByRole('button', { name: 'Смотрите в чужом Plex Home? Сначала прочитайте это' }).click()
-      await expect(page.getByRole('tooltip')).toContainText('отправьте код владельцу этого Plex Home')
+      await expect(page.getByRole('tooltip')).toContainText('Отправьте этот код и ссылку plex.tv/link владельцу Plex Home')
       await step.getByRole('button', { name: 'Код введён' }).click()
       await expect(step.getByText('Код ещё не введён — продолжаем проверять.')).toBeVisible()
     })

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { CircleCheck, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, TimerOff } from 'lucide-react'
+import { Trans, useTranslation } from 'react-i18next'
+import { Check, CircleCheck, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, TimerOff } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useCheckPlexSignIn, useChoosePlexProfile, useStartPlexSignIn, type PlexProfile, type PlexSignIn } from '../api/media'
 import { copyText } from '../lib/copy'
@@ -213,12 +213,12 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
     )
   }
 
+  // Connected is no step of its own: it shows the account at once, with both steps done.
   const steps: { key: Step; label: string }[] = [
     { key: 'code', label: t('media.step.code') },
     { key: 'profile', label: t('media.step.profile') },
-    { key: 'done', label: t('media.step.done') },
   ]
-  const at = steps.findIndex((s) => s.key === step)
+  const at = step === 'done' ? steps.length : steps.findIndex((s) => s.key === step)
   // The checks line: the countdown, or "Checking now…"; both keep their
   // place, so the line never changes its height.
   const live = pin !== null && !final && !expired && !fetching
@@ -236,19 +236,27 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
         <h3 id="plex-connect-title" ref={titleRef} tabIndex={-1} className="font-bold outline-none">
           {t('media.signInTitle')}
         </h3>
-        <ol aria-label={t('media.steps')} className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-muted">
+        {step !== 'done' && (
+          <p className="text-xs font-semibold text-muted sm:hidden">
+            {t('media.stepOf', { n: at + 1, total: steps.length, label: steps[at]?.label ?? '' })}
+          </p>
+        )}
+        <ol aria-label={t('media.steps')} className="hidden items-center text-xs font-semibold text-muted sm:flex">
           {steps.map((s, i) => (
-            <li key={s.key} aria-current={i === at ? 'step' : undefined} className={cn('flex items-center gap-1.5', i === at && 'text-text')}>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'grid size-5 place-items-center rounded-full border text-[11px] tabular-nums',
-                  i < at ? 'border-status-done bg-status-done/15 text-status-done' : i === at ? 'border-accent text-text' : 'border-line',
-                )}
-              >
-                {i + 1}
+            <li key={s.key} aria-current={i === at ? 'step' : undefined} className={cn('flex items-center', i === at && 'text-text')}>
+              {i > 0 && <span aria-hidden="true" className={cn('mx-2 h-0.5 w-6 rounded-full', i <= at ? 'bg-primary' : 'bg-line')} />}
+              <span className={cn('flex items-center gap-1.5', i > at && 'text-muted')}>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'grid size-5 place-items-center rounded-full border text-[11px] tabular-nums',
+                    i < at ? 'border-primary bg-primary text-primary-fg' : i === at ? 'border-primary text-text' : 'border-muted',
+                  )}
+                >
+                  {i < at ? <Check className="size-3" strokeWidth={3} /> : i + 1}
+                </span>
+                {s.label}
               </span>
-              {s.label}
             </li>
           ))}
         </ol>
@@ -420,8 +428,18 @@ function CodeBox({ pin, expired, left }: { pin: PlexSignIn | null; expired: bool
       </div>
       <div inert={!usable || undefined} className={cn(!usable && 'invisible')}>
         <InfoTip text={t('media.notOwner')}>
-          <p>{t('media.whoOwn')}</p>
-          <p>{t('media.whoHome')}</p>
+          <p>
+            <Trans
+              i18nKey="media.whoHome"
+              components={{
+                plex: (
+                  <a href="https://plex.tv/link" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                    plex.tv/link
+                  </a>
+                ),
+              }}
+            />
+          </p>
         </InfoTip>
       </div>
     </div>

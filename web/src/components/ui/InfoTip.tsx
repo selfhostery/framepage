@@ -35,6 +35,16 @@ export function InfoTip({
   const pinned = by === 'press' || by === 'focus'
   const leaving = useRef<number | undefined>(undefined)
   const noteId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const note = useRef<HTMLDivElement>(null)
+  // Set while the code moves the focus to the button: that must not open the note.
+  const refocusing = useRef(false)
+  const toButton = () => {
+    refocusing.current = true
+    trigger.current?.focus()
+    refocusing.current = false
+  }
+  const focusable = () => note.current?.querySelector<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
 
   const show = (how: 'hover' | 'press' | 'focus') => {
     window.clearTimeout(leaving.current)
@@ -61,6 +71,7 @@ export function InfoTip({
       }}
     >
       <Popover.Trigger
+        ref={trigger}
         aria-label={text ? undefined : label}
         aria-describedby={open ? noteId : undefined}
         className={cn(
@@ -76,14 +87,23 @@ export function InfoTip({
         onPointerEnter={(e) => mouse(e) && show('hover')}
         onPointerLeave={(e) => mouse(e) && hideSoon()}
         // Only the keyboard's focus opens it: a press focuses the button too.
-        onFocus={(e) => e.currentTarget.matches(':focus-visible') && show('focus')}
-        onBlur={() => by === 'focus' && close()}
+        onFocus={(e) => !refocusing.current && e.currentTarget.matches(':focus-visible') && show('focus')}
+        onBlur={(e) => by === 'focus' && !note.current?.contains(e.relatedTarget) && close()}
+        // A note with a link or a button of its own: Tab goes into it.
+        onKeyDown={(e) => {
+          if (e.key !== 'Tab' || e.shiftKey || !open) return
+          const first = focusable()
+          if (!first) return
+          e.preventDefault()
+          first.focus()
+        }}
       >
         <Info aria-hidden="true" className="size-4 shrink-0" />
         {text}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
+          ref={note}
           id={noteId}
           role="tooltip"
           side="bottom"
@@ -93,6 +113,15 @@ export function InfoTip({
           // The focus stays on the button.
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
+          // Escape from inside gives the focus back to the button.
+          onEscapeKeyDown={() => note.current?.contains(document.activeElement) && toButton()}
+          // Tab out of the note continues the normal order from the button: forward after it, back before it.
+          onKeyDown={(e) => {
+            if (e.key !== 'Tab') return
+            toButton()
+            close()
+          }}
+          onBlur={(e) => by === 'focus' && !note.current?.contains(e.relatedTarget) && e.relatedTarget !== trigger.current && close()}
           onPointerEnter={(e) => mouse(e) && show('hover')}
           onPointerLeave={(e) => mouse(e) && hideSoon()}
           className="z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col gap-2 rounded-xl border border-line bg-overlay px-4 py-3 text-sm text-text shadow-xl"
