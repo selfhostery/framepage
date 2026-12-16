@@ -117,8 +117,9 @@ export function AddToLibraryButton<S extends Status>({
   }
 
   return (
-    <div ref={ref} className="relative inline-flex">
-      <Button type="button" onClick={() => add(statuses[0]!)} className="rounded-r-none">
+    // A long label (German) wraps onto a second line instead of pushing the arrow out of a narrow card.
+    <div ref={ref} className="relative inline-flex max-w-full">
+      <Button type="button" onClick={() => add(statuses[0]!)} className="min-w-0 shrink rounded-r-none whitespace-normal">
         {t('addToLibrary.addToLibrary')}
       </Button>
       <Button

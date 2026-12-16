@@ -93,7 +93,16 @@ test('the catalog is in German: texts from TMDB, dates, numbers, the age rating 
   await expect(page.getByRole('link', { name: /^TMDB 8,4, / }).first()).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336?language=de-DE')
 
   // Adding it: the toast and the status speak German.
-  await page.getByRole('region', { name: 'Meins' }).getByRole('button', { name: 'Zur Bibliothek hinzufügen' }).click()
+  // The longer German label fits the card on a desktop: the arrow stays inside it.
+  const mine = page.getByRole('region', { name: 'Meins' })
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(mine.getByRole('button', { name: 'Mit anderem Status hinzufügen' })).toBeVisible()
+    const card = (await mine.boundingBox())!
+    const arrow = (await mine.getByRole('button', { name: 'Mit anderem Status hinzufügen' }).boundingBox())!
+    expect(arrow.x + arrow.width, `at ${width}`).toBeLessThanOrEqual(card.x + card.width)
+  }
+  await mine.getByRole('button', { name: 'Zur Bibliothek hinzufügen' }).click()
   await expect(page.getByText('„Interstellar“ zur Bibliothek hinzugefügt: Will ich sehen')).toBeVisible()
 })
 

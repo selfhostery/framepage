@@ -83,7 +83,8 @@ function LineBox({ line }: { line: Line }) {
 function buildLines(m: Movie, t: TFunction, locale: Language): Line[] {
   const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
-  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+  // Grouping always, so German writes "4.000" next to "37.200" (by default it groups only from five digits).
+  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1, useGrouping: 'always' })
   const votes = (n: number | null) => (n === null ? null : t('ratings.votes', { count: n, n: compact.format(n) }))
   const out: Line[] = []
 
@@ -116,7 +117,8 @@ function buildLines(m: Movie, t: TFunction, locale: Language): Line[] {
       .map(([v, kind, fmt]) => ({ value: fmt(v!.value), note: who(kind, v!.votes) }))
     return { parts, spoken: parts.map((p) => `${p.value}, ${p.note}`).join('; ') }
   }
-  const percent = (n: number) => `${whole.format(n)}%`
+  const share = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 })
+  const percent = (n: number) => share.format(n / 100)
 
   if (r.rottenTomatoes) {
     const { critics, audience } = r.rottenTomatoes

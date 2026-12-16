@@ -110,7 +110,7 @@ export interface Movie extends MovieSummary {
   revenue: number | null
   /** The studios, in TMDB's order. */
   companies: string[]
-  /** The release in the country of the answer's language (Russia for ru, the United States for en); null when TMDB has none. */
+  /** The release in the country of the answer's language (Russia for ru, Germany for de, the United States for en); null when TMDB has none. */
   release: MovieRelease | null
   overview: string | null
   backdropPath: string | null
@@ -220,7 +220,7 @@ export interface MovieVideos {
 }
 
 export interface MovieRelease {
-  country: 'RU' | 'US'
+  country: 'RU' | 'DE' | 'US'
   /** YYYY-MM-DD. */
   date: string | null
   /** The age rating: "16+", "PG-13". */

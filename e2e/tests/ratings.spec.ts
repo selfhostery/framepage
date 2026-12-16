@@ -107,7 +107,7 @@ test('Russian: labels, plural forms and number formats', async ({ page }) => {
   const row = tiles(page)
   await expect(row.getByRole('link', { name: 'TMDB 8,4, 37,2 тыс. голосов' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336?language=ru-RU')
   await expect(row.getByRole('link', { name: 'IMDb 8,7, 2,2 млн голосов' })).toBeVisible()
-  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73%, 400 критиков; 86%, 250 тыс. зрителей' })
+  const rt = row.getByRole('link', { name: 'Rotten Tomatoes 73 %, 400 критиков; 86 %, 250 тыс. зрителей' })
   await expect(rt).toContainText('400 критиков')
   const mc = row.getByRole('link', { name: 'Metacritic 74, 46 критиков; 8,6, 4 тыс. пользователей' })
   await expect(mc).toContainText('4 тыс. пользователей')
@@ -120,8 +120,8 @@ test('German: labels, plural forms and number formats', async ({ page }) => {
   const row = tiles(page)
   await expect(row.getByRole('link', { name: 'TMDB 8,4, 37.200 Stimmen' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/157336?language=de-DE')
   await expect(row.getByRole('link', { name: 'IMDb 8,7, 2,2 Mio. Stimmen' })).toBeVisible()
-  await expect(row.getByRole('link', { name: 'Rotten Tomatoes 73%, 400 Kritiker; 86%, 250.000 Zuschauer' })).toBeVisible()
-  await expect(row.getByRole('link', { name: 'Metacritic 74, 46 Kritiker; 8,6, 4000 Nutzer' })).toBeVisible()
+  await expect(row.getByRole('link', { name: 'Rotten Tomatoes 73 %, 400 Kritiker; 86 %, 250.000 Zuschauer' })).toBeVisible()
+  await expect(row.getByRole('link', { name: 'Metacritic 74, 46 Kritiker; 8,6, 4.000 Nutzer' })).toBeVisible()
 })
 
 test('opening a movie never waits on MDBList: the page draws with the ratings it has', async ({ page }) => {
