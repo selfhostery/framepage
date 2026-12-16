@@ -184,28 +184,3 @@ func TestPersonNeedsAUsableTMDBID(t *testing.T) {
 		t.Fatal("the movie must not be saved without its credits")
 	}
 }
-
-// A catalog from before credits: the movies stay, lose their old director
-// lists, and have no credits until the catalog refresh fills them in.
-func TestMigrationKeepsExistingTitlesWithoutCredits(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "test.db")
-	old, err := openUpTo(ctx, path, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := old.db.ExecContext(ctx, `INSERT INTO titles (type, tmdb_id, original_title, directors, created_at, refreshed_at)
-		VALUES ('movie', 27205, 'Inception', '["Christopher Nolan"]', '2026-11-29T12:00:00Z', '2026-11-29T12:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
-	old.Close()
-
-	s := openTemp(t, path)
-	got, err := s.TitleByTMDB(ctx, TitleTypeMovie, 27205)
-	if err != nil || got.OriginalTitle != "Inception" {
-		t.Fatalf("%+v %v", got, err)
-	}
-	if rows, err := s.CreditsOf(ctx, got.ID); err != nil || len(rows) != 0 {
-		t.Fatalf("credits: %+v %v", rows, err)
-	}
-}

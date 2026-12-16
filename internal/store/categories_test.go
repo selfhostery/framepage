@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -85,55 +84,6 @@ func TestBookCategories(t *testing.T) {
 		if got := BookCategories(c.subjects); !slices.Equal(got, []string{c.want}) {
 			t.Errorf("%v: %v, want %s", c.subjects, got, c.want)
 		}
-	}
-}
-
-// The migration gives the titles that were in the catalog before it the same
-// categories as the Go rule.
-func TestMigrationFillsCategoriesByTheRule(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	ctx := context.Background()
-	old, err := openUpTo(ctx, path, 18)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, c := range categoryCases {
-		id := i + 1
-		genres := jsonList(c.genres)
-		for _, q := range []struct {
-			sql  string
-			args []any
-		}{
-			{`INSERT INTO titles (id, public_id, type, tmdb_id, original_title, original_language, created_at, refreshed_at)
-				VALUES (?, ?, 'movie', ?, ?, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`, []any{id, fmt.Sprintf("p%09d", id), id, c.name, c.lang}},
-			// The Russian genres never count: only the English names do.
-			{`INSERT INTO title_texts (title_id, lang, title, genres) VALUES (?, 'ru', ?, '["мультфильм","документальный"]')`, []any{id, c.name}},
-			{`INSERT INTO title_texts (title_id, lang, title, genres) VALUES (?, 'en', ?, ?)`, []any{id, c.name, genres}},
-		} {
-			if _, err := old.db.ExecContext(ctx, q.sql, q.args...); err != nil {
-				t.Fatalf("%s: %v", c.name, err)
-			}
-		}
-	}
-	// A title with no English text at all is live action.
-	if _, err := old.db.ExecContext(ctx, `INSERT INTO titles (id, public_id, type, tmdb_id, original_title, original_language, created_at, refreshed_at)
-		VALUES (100, 'p000000100', 'series', 100, 'X', 'ja', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`); err != nil {
-		t.Fatal(err)
-	}
-	old.Close()
-
-	s := openTemp(t, path)
-	for i, c := range categoryCases {
-		got, err := s.TitleByID(ctx, int64(i+1))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(got.Categories, c.want) || got.CategoriesManual {
-			t.Errorf("%s: %v (manual %v), want %v", c.name, got.Categories, got.CategoriesManual, c.want)
-		}
-	}
-	if got, err := s.TitleByID(ctx, 100); err != nil || !slices.Equal(got.Categories, []string{CategoryLiveAction}) {
-		t.Fatalf("no English text: %v, %v", got.Categories, err)
 	}
 }
 

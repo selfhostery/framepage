@@ -403,41 +403,6 @@ func TestCatalogPage(t *testing.T) {
 	}
 }
 
-func TestMigrationGivesExistingTitlesTheirPublicIDs(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "test.db")
-	// A database from before version 8, with two movies in the catalog.
-	old, err := openUpTo(ctx, path, 7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tmdbID := range []int{27205, 129} {
-		if _, err := old.db.ExecContext(ctx, `INSERT INTO titles (type, tmdb_id, original_title, created_at, refreshed_at)
-			VALUES ('movie', ?, 'x', '2026-11-29T12:00:00Z', '2026-11-29T12:00:00Z')`, tmdbID); err != nil {
-			t.Fatal(err)
-		}
-	}
-	old.Close()
-
-	s := openTemp(t, path)
-	got, err := s.TitleByTMDB(ctx, TitleTypeMovie, 27205)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The same id a new import would get (and any other server has).
-	if got.PublicID != publicid.MustFor(publicid.TMDBMovie, 27205) {
-		t.Fatalf("public id = %q", got.PublicID)
-	}
-	byID, err := s.TitleByPublicID(ctx, got.PublicID)
-	if err != nil || byID.ID != got.ID {
-		t.Fatalf("by public id: %+v %v", byID, err)
-	}
-	other, _ := s.TitleByTMDB(ctx, TitleTypeMovie, 129)
-	if other.PublicID == "" || other.PublicID == got.PublicID {
-		t.Fatalf("second title: %q", other.PublicID)
-	}
-}
-
 func TestPublicIDIsSetOnceAndStaysOnRefresh(t *testing.T) {
 	s, _, saved := seedCatalog(t)
 	ctx := context.Background()

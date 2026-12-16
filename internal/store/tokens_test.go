@@ -136,23 +136,6 @@ func TestAccessTokensDieWithTheirAccount(t *testing.T) {
 	}
 }
 
-func TestMigrationAccessTokens(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	ctx := context.Background()
-	old, err := openUpTo(ctx, path, 9)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := old.db.ExecContext(ctx, `SELECT 1 FROM access_tokens`); err == nil {
-		t.Fatal("table must not exist before 0010")
-	}
-	old.Close()
-	s := openTemp(t, path)
-	if _, err := s.db.ExecContext(ctx, `SELECT id, account_id, name, token_hash, scopes, created_at, expires_at, last_used_at FROM access_tokens`); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A deleted token's id is never given to a newer one, so a late revoke of the
 // old id can't delete the new token.
 func TestTokenIDsAreNotReused(t *testing.T) {

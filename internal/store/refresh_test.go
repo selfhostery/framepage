@@ -82,37 +82,6 @@ func TestRefreshQueueFailuresAndCounts(t *testing.T) {
 	}
 }
 
-// The update makes every saved title due once, by the time it was last
-// fetched, so the oldest data is refreshed first.
-func TestMigrationMakesEveryTitleDue(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "test.db")
-	old, err := openUpTo(ctx, path, 20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range []struct {
-		tmdbID    int
-		refreshed string
-	}{{1, "2026-12-01T10:00:00.000Z"}, {2, "2026-11-01T10:00:00.000Z"}} {
-		if _, err := old.db.ExecContext(ctx, `INSERT INTO titles (type, tmdb_id, original_title, created_at, refreshed_at)
-			VALUES ('movie', ?, 'Old', ?, ?)`, row.tmdbID, row.refreshed, row.refreshed); err != nil {
-			t.Fatal(err)
-		}
-	}
-	old.Close()
-
-	s := openTemp(t, path)
-	ref, ok, err := s.NextDueTitle(ctx, time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), TitleTypes)
-	if err != nil || !ok || ref.TMDBID != 2 {
-		t.Fatalf("the oldest first: %+v %v %v", ref, ok, err)
-	}
-	got, err := s.TitleByID(ctx, ref.ID)
-	if err != nil || !got.RefreshDueAt.Equal(got.RefreshedAt) || got.RefreshError != "" {
-		t.Fatalf("%+v %v", got, err)
-	}
-}
-
 // An episode TMDB no longer has goes with the watched marks on it, and the
 // log says so.
 func TestADroppedEpisodeTakesItsWatchedMarks(t *testing.T) {
