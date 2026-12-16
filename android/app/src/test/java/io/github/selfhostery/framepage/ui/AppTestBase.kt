@@ -120,6 +120,11 @@ abstract class AppTestBase {
         return compose.onAllNodesWithText(text, substring = substring)[0]
     }
 
+    /** The search field's hint is just "Search"; the bottom bar's Search tab has the same text, so the field makes two. */
+    fun waitForSearchHint() {
+        waitFor("the search field's hint", 5_000) { compose.onAllNodesWithText("Search", useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
+    }
+
     fun waitForDescription(text: String, substring: Boolean = false, timeoutMs: Long = 5_000) {
         waitFor("description \"$text\"", timeoutMs) {
             compose.onAllNodesWithContentDescription(text, substring = substring).fetchSemanticsNodes().isNotEmpty()

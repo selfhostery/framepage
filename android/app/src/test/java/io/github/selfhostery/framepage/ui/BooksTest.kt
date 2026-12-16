@@ -371,7 +371,7 @@ class BooksTest : AppTestBase() {
     @Test
     fun theBooksTabIsThereEvenWhenTheLibraryHoldsNoBooks() {
         searchWorld(types = listOf("movie", "series"))
-        waitForText("Find a movie, series, book or person…")
+        waitForSearchHint()
         waitForText("Books")
         waitForText("People")
         compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Messiah")
@@ -385,7 +385,7 @@ class BooksTest : AppTestBase() {
         searchWorld()
         waitForDescription("Search movies, series, books and people")
         choose("Books")
-        waitForText("Find a book or an author…")
+        waitForSearchHint()
         compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Dune")
         waitForText("Dune Messiah")
         // The catalog's book with its authors, and only books.

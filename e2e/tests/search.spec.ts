@@ -21,7 +21,7 @@ const row = (page: Page, title: string) => results(page).getByRole('option').fil
 const myMovies = (page: Page, name = 'My movies') => page.getByRole('list', { name })
 const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'added to your library' })
 
-// The edges are the same everywhere: under 600 px the hint is short, the "/" is gone and the padding is tight;
+// The edges are the same everywhere: under 600 px the "/" is gone and the padding is tight;
 // under 420 px the logo has no name. At exactly 600 and 420 px the other side applies.
 test.describe('the edges of the phone layout', () => {
   const edges = [
@@ -38,7 +38,7 @@ test.describe('the edges of the phone layout', () => {
       const input = page.getByRole('combobox')
       await expect(input).toBeVisible()
       const hint = await input.getAttribute('placeholder')
-      expect(hint === 'Search').toBe(phone)
+      expect(hint).toBe('Search')
       expect(await input.evaluate((el) => getComputedStyle(el).paddingRight)).toBe(phone ? '8px' : '40px')
       await expect(page.locator('header kbd')).toBeVisible({ visible: !phone })
       await expect(page.locator('header').getByText('Framepage')).toBeVisible({ visible: name && width < 600 })
@@ -46,7 +46,7 @@ test.describe('the edges of the phone layout', () => {
   }
 })
 
-// On a phone the hint of the field is short, so that it fits whole beside the logo and the avatar.
+// The hint is one short word, so that it fits whole beside the logo and the avatar on a phone.
 for (const locale of ['ru-RU', 'en-US']) {
   test.describe(`the hint of the field on a phone, ${locale}`, () => {
     test.use({ locale })
@@ -67,7 +67,7 @@ for (const locale of ['ru-RU', 'en-US']) {
             const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
             return { need: ctx.measureText(el.placeholder).width, room, hint: el.placeholder }
           })
-          expect(hint.length, 'the phone has a short hint').toBeLessThan(20)
+          expect(hint.length, 'the hint is short').toBeLessThan(20)
           expect(need, `"${hint}" needs ${need}px, the field has ${room}px`).toBeLessThanOrEqual(room)
         })
       }

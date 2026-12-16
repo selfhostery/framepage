@@ -73,7 +73,7 @@ class LibraryTypesTest : AppTestBase() {
     fun searchFindsATypeTurnedOffAndKeepsTheTypeSwitch() {
         signedIn(types = listOf("movie"))
         tab("Search").performClick()
-        waitForText("Find a movie, series, book or person…")
+        waitForSearchHint()
         // One type on, and still the whole switch.
         waitForText("All")
         waitForText("Movies")

@@ -266,7 +266,7 @@ test('movies turned off leave the menu and Home; a movie added from its page tur
   await box(page, 'Movies').uncheck()
   await expect(librarySettings(page).getByRole('status')).toHaveText('✓ Saved')
   await expect(sidebar(page).getByRole('link', { name: 'Movies' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })).toHaveAttribute('placeholder', 'Find a movie, series, book or person…')
+  await expect(page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })).toHaveAttribute('placeholder', 'Search')
 
   await page.goto('/')
   const watching = page.getByRole('region', { name: 'Continue watching' })

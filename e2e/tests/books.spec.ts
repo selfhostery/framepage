@@ -88,11 +88,11 @@ test('Books is turned on in Settings → Library, stays on after saving and relo
   await expect(page).toHaveURL(/\/books$/)
   await expect(page.getByRole('heading', { level: 1, name: 'My books' })).toBeVisible()
   await expect(sidebar(page).getByRole('link', { name: 'Books', exact: true })).toHaveAttribute('aria-current', 'page')
-  // The search names books: in My books books alone, elsewhere every type.
+  // The hint is just "Search" everywhere; the field's name lists the types.
   const field = page.getByRole('combobox', { name: 'Search movies, series, books and people', exact: true })
-  await expect(field).toHaveAttribute('placeholder', 'Find a book or an author…')
+  await expect(field).toHaveAttribute('placeholder', 'Search')
   await page.goto('/')
-  await expect(field).toHaveAttribute('placeholder', 'Find a movie, series, book or person…')
+  await expect(field).toHaveAttribute('placeholder', 'Search')
   // An empty library's Welcome names books and their statuses too.
   const welcome = page.getByRole('region', { name: 'Welcome to Framepage' })
   await expect(welcome).toContainText('Find a movie, a series or a book')
