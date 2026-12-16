@@ -44,7 +44,7 @@ class GermanTest : AppTestBase() {
 
         tab("Menü").performClick()
         waitForText("Einstellungen").performClick()
-        waitForText("Allgemein")
+        waitForText("Sprache & Design")
         waitForText("Deutsch")
     }
 
