@@ -5,12 +5,12 @@
 <h1 align="center">Framepage</h1>
 
 <p align="center">
-  <b>Your own log of everything you watch and read — on your own server</b>
+  <b>Everything you watch and read, in one place</b>
 </p>
 
 ---
 
-Framepage keeps track of the movies and series you have watched and want to watch: find a movie or a series, put it in your library, rate it. It runs on your own server, so your library and your habits stay with you. A family or a small group can share one server, each with a private library.
+Framepage keeps track of what you watch and read. Add a title to your library, give it a status and rate it. Connect your media server and Framepage suggests updates from what you watched. It runs on your own server, so your library stays yours.
 
 Movie data comes from [TMDB](https://www.themoviedb.org/).
 
