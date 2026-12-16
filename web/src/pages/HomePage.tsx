@@ -11,6 +11,7 @@ import { useMySeries, type SeriesLibraryItem } from '../api/series'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
 import { OnServerMark } from '../components/ServerBits'
+import { PlexLogo } from '../components/PlexLogo'
 import { ShortPlexProgress } from '../components/WatchBits'
 import { Button } from '../components/ui/Button'
 import { errorMessage } from '../lib/errors'
@@ -284,7 +285,7 @@ function Welcome() {
           </Button>
         </Step>
         {!plexLinked && (
-          <Step n={2} title={t('home.stepPlexTitle')} text={t('home.stepPlexText')}>
+          <Step n={2} icon={<PlexLogo />} title={t('home.stepPlexTitle')} text={t('home.stepPlexText')}>
             <Link to="/settings/media" className={linkButton}>
               <Server aria-hidden="true" strokeWidth={1.75} className="size-4.5" />
               {t('home.stepPlexAction')}
@@ -296,7 +297,7 @@ function Welcome() {
   )
 }
 
-function Step({ n, title, text, children }: { n: number; title: string; text: string; children: ReactNode }) {
+function Step({ n, icon, title, text, children }: { n: number; icon?: ReactNode; title: string; text: string; children: ReactNode }) {
   return (
     <li className="flex gap-4 rounded-2xl border border-line bg-surface p-5">
       <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-sm font-bold text-accent-text tabular-nums">
@@ -304,7 +305,10 @@ function Step({ n, title, text, children }: { n: number; title: string; text: st
       </span>
       <div className="flex min-w-0 flex-col items-start gap-3">
         <div className="flex flex-col gap-1">
-          <h3 className="font-bold">{title}</h3>
+          <h3 className="flex items-center gap-2 font-bold">
+            {icon}
+            {title}
+          </h3>
           <p className="text-sm text-muted">{text}</p>
         </div>
         {children}

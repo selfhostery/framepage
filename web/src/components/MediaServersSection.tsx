@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { CircleSlash, Link2, LoaderCircle, Lock, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
+import { CircleSlash, LoaderCircle, Lock, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../api/client'
 import {
   useBell,
@@ -24,6 +24,7 @@ import { useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
 import { ConfirmDialog } from './ConfirmDialog'
+import { PlexLogo } from './PlexLogo'
 import { Button } from './ui/Button'
 import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
@@ -51,7 +52,7 @@ const LIBRARY_COUNTS = { movie: 'media.library.movies', show: 'media.library.sho
 function PlexMark() {
   return (
     <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand text-amber">
-      <Server className="size-5" />
+      <PlexLogo className="size-6" />
     </span>
   )
 }
@@ -106,7 +107,7 @@ export function MediaServersSection() {
           </div>
           <div>
             <Button onClick={signIn}>
-              <Link2 aria-hidden="true" />
+              <PlexLogo mono />
               {t('media.connect')}
             </Button>
           </div>
@@ -484,7 +485,8 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
       }}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-surface p-6 text-text shadow-2xl backdrop:bg-black/55"
     >
-      <h2 id="plex-signin-title" className="text-lg font-bold">
+      <h2 id="plex-signin-title" className="flex items-center gap-2 text-lg font-bold">
+        <PlexLogo />
         {profiles && !final ? t('media.whoTitle') : t('media.signInTitle')}
       </h2>
       {profiles && !final ? (
