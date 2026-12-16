@@ -10,15 +10,25 @@
 
 ---
 
-Framepage keeps track of what you watch and read. Add a title to your library, give it a status and rate it. Connect your media server and Framepage suggests updates from what you watched. It runs on your own server, so your library stays yours.
-
-Movie data comes from [TMDB](https://www.themoviedb.org/).
+Framepage keeps track of what you watch and read. Add a title to your library, give it a status and rate it. Connect your media server and Framepage suggests updates from what you watch there. It runs on your own server, so your library stays yours.
 
 ## Why
 
-- **Private.** No account at someone else's service, no tracking, no ads.
-- **Fast.** Pages open from a local database, never waiting on an outside service.
-- **Simple to host.** One small program with a built-in database; nothing else to run.
+New media servers and new takes on the *arr stack appear almost every day. Trying them is fun, but every move means carrying your history over again. Framepage is meant to be the one simple source of truth for what you watch and read. It does one job well and connects to whatever you run next.
+
+- **Private.** Your library and your habits stay on your server. No tracking, no ads.
+- **Fast.** Pages open from your own database. An outside service is asked only once, when a title is new.
+- **Simple to host.** One Docker container with a built-in database. Nothing else to run.
+- **Shared.** Invite family and friends to your server. Each person keeps a private library.
+- **Your way.** Use Framepage in the browser, in the Android app, through the API or with an AI assistant over MCP. iOS and desktop apps are planned, and plugins for tools like Obsidian are welcome. You choose how it fits into your day.
+- **Open.** Read and audit the code, fork it, open an issue, suggest a feature or send a pull request.
+- **Built with AI.** Developed with AI from day one, and pull requests made with AI are welcome. [See below](#built-with-ai).
+
+## Built with AI
+
+Framepage is written with AI coding assistants, mainly Claude, and that is on purpose. New media servers and tools appear faster than one person can follow, and AI lets the project keep up without losing its core. The author decides what to build, approves the designs and checks every step in the running app. The code, tests and docs are largely written by AI.
+
+Pull requests made with AI are welcome. They go through the same tests and review as any other change.
 
 ## Status
 
@@ -37,10 +47,6 @@ To run it on your own server with Docker, see [docs/self-hosting.md](docs/self-h
 5. **More ways in** — an Android app, a Telegram bot, and access for AI assistants.
 
 The details are in the [roadmap](docs/roadmap.md).
-
-## Built with AI
-
-Framepage is developed with AI coding assistants based on large language models (mainly Claude). The author decides what to build, approves designs and checks every step in the running app; the code, tests and docs are largely written by the AI. Every change goes through tests and a pull request, and commits made with AI carry a `Co-Authored-By` line.
 
 ## License
 
