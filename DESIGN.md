@@ -102,6 +102,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 | **Poster card** | poster 2:3, title (2 lines max), year muted, the user's status as a small chip; the whole card is the link |
 | **Person card** | photo 2:3, name, role or job muted (jobs in amber for the key crew) |
 | **Row** | a heading, an optional "All →" link, a horizontally scrolling list with snap; the last card can be "All N →" |
+| **Plex mark** | Plex's own chevron, unchanged (Simple Icons' `plex`, 7.0.0), in Plex's yellow `#EBAF00` (`web/src/components/PlexLogo.tsx`). Only on the dark tile of the Plex card in Settings → Media servers; nowhere else (a bare chevron beside text reads as an arrow `›`, so not on buttons, headings or the Home step; the Android app has no Plex card, so no mark). Always decorative (`aria-hidden`): the word *Plex* stands beside it. Plex is a trademark of Plex, Inc.; the mark is used only to point at the integration. |
 | **Rating tile** | source badge, big value, small count line; one per source |
 | **Status chip** | color + word (and icon in the status picker) |
 | **Fact list** | label (xs, muted) above value (base, ink), grouped with small uppercase captions |

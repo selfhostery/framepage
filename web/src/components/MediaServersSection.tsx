@@ -24,6 +24,7 @@ import { useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useToast } from '../lib/toast'
 import { useLocale } from '../lib/useLocale'
 import { ConfirmDialog } from './ConfirmDialog'
+import { PlexLogo } from './PlexLogo'
 import { Button } from './ui/Button'
 import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
@@ -51,7 +52,7 @@ const LIBRARY_COUNTS = { movie: 'media.library.movies', show: 'media.library.sho
 function PlexMark() {
   return (
     <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand text-amber">
-      <Server className="size-5" />
+      <PlexLogo className="size-6" />
     </span>
   )
 }
