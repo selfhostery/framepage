@@ -51,9 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.annotation.DrawableRes
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -398,7 +395,7 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
             PrimaryButton(stringResource(R.string.home_step_find_action), onClick = shell.openSearch, icon = Icons.Filled.Search, modifier = Modifier.fillMaxWidth())
         }
         if (offerPlex) {
-            Step(2, stringResource(R.string.home_step_plex_title), stringResource(R.string.home_step_plex_text), titleIcon = R.drawable.ic_plex) {
+            Step(2, stringResource(R.string.home_step_plex_title), stringResource(R.string.home_step_plex_text)) {
                 OutlinedButton(
                     onClick = { session.server?.let { container.browser.open(context, it.resolve("settings/media").toString()) } },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -412,7 +409,7 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
 }
 
 @Composable
-private fun Step(n: Int, title: String, text: String, @DrawableRes titleIcon: Int? = null, action: @Composable () -> Unit) {
+private fun Step(n: Int, title: String, text: String, action: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).padding(16.dp),
@@ -425,10 +422,7 @@ private fun Step(n: Int, title: String, text: String, @DrawableRes titleIcon: In
             Text(n.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
-                if (titleIcon != null) Icon(painterResource(titleIcon), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall)
-            }
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             action()
         }
