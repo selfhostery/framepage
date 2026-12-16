@@ -627,9 +627,13 @@ export function imageUrl(path: string | undefined | null, size: 'w92' | 'w185' |
   return path ? `/api/images/${size}${path}` : null
 }
 
+/** The query that opens a themoviedb.org page in the interface language (English is its default). */
+const TMDB_LANGUAGE: Record<Language, string> = { en: '', ru: '?language=ru-RU', de: '?language=de-DE' }
+export const tmdbLanguageQuery = (lang: Language) => TMDB_LANGUAGE[lang]
+
 /** The movie's page on themoviedb.org, a link the user opens on purpose. */
 export function tmdbMovieUrl(tmdbId: number, lang: Language): string {
-  return `https://www.themoviedb.org/movie/${tmdbId}${lang === 'ru' ? '?language=ru-RU' : ''}`
+  return `https://www.themoviedb.org/movie/${tmdbId}${tmdbLanguageQuery(lang)}`
 }
 
 /** A movie's full cast and crew (`GET /movies/{id}/credits`). */

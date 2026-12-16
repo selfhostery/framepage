@@ -389,6 +389,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'movie.studios': 'Студии',
   'movie.budget': 'Бюджет',
   'movie.boxOffice': 'Сборы',
+  'movie.ageRating.DE': 'Возрастной рейтинг в Германии',
   'movie.ageRating.RU': 'Возрастной рейтинг в России',
   'movie.ageRating.US': 'Возрастной рейтинг в США',
   'movie.overview': 'Описание',

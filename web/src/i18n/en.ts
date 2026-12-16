@@ -1,4 +1,4 @@
-// English texts: the source of keys. Every key here must also exist in ru.ts
+// English texts: the source of keys. Every key here must also exist in ru.ts and de.ts
 // (TypeScript checks it). Keys are flat strings; dots are only for grouping.
 export const en = {
   'nav.label': 'Main navigation',
@@ -179,6 +179,7 @@ export const en = {
   'movie.studios': 'Studios',
   'movie.budget': 'Budget',
   'movie.boxOffice': 'Box office',
+  'movie.ageRating.DE': 'Age rating in Germany',
   'movie.ageRating.RU': 'Age rating in Russia',
   'movie.ageRating.US': 'Age rating in the United States',
   'movie.overview': 'Overview',
