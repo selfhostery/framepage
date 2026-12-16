@@ -501,7 +501,7 @@ class BooksTest : AppTestBase() {
     fun nothingStartedWithBooksAndOtherTypes() {
         fake.movies += Movie("b1", "Dune", 1965, "completed", rating = 9.0, categories = listOf("fiction"), type = "book")
         launchSignedIn(account())
-        waitForText("Nothing in progress. Movies, series and books you are watching or reading show up here", substring = true)
+        waitForText("Nothing in progress. What you are watching or reading shows up here", substring = true)
         button("Books").performClick()
         waitForDescription("Dune, 1965", substring = true)
     }
@@ -618,8 +618,10 @@ class BooksTest : AppTestBase() {
         anna.libraryTypesChosen = false
         launchSignedIn(anna)
         waitForText("What will your library hold?")
-        // Only Manga is still "Soon".
-        assertEquals(1, compose.onAllNodesWithText("Soon").fetchSemanticsNodes().size)
+        // Manga is a real checkbox too, and nothing is "Soon".
+        assertFalse(exists("Soon"))
+        box("Manga").assertIsEnabled()
+        box("Manga").assertIsOff()
         box("Books").assertIsEnabled()
         box("Books").performClick()
         box("Books").assertIsOn()
@@ -704,7 +706,7 @@ class BooksTest : AppTestBase() {
         fake.refreshKeySet = false
         launchSignedIn(admin())
         openCatalogBooks()
-        waitForText("Movies and series are paused: there is no TMDB key. Books are refreshed all the same.")
+        waitForText("Movies and series are paused: there is no TMDB key. Books and manga are refreshed all the same.")
         // The last round shows all the same.
         waitForText("37 refreshed", substring = true)
         compose.onNode(hasText("Run now") and hasClickAction()).performScrollTo().assertIsEnabled().performClick()

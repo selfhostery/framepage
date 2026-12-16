@@ -58,7 +58,6 @@
     <string name="nav_series">TV Series</string>
     <string name="nav_manga">Manga</string>
     <string name="nav_books">Books</string>
-    <string name="nav_soon">Soon</string>
     <string name="nav_settings">Settings</string>
     <string name="library_switch">%1$s, switch the library section</string>
 
@@ -620,14 +619,14 @@
     </plurals>
     <string name="catalog_page_loaded">page loaded</string>
     <string name="catalog_from_credits">only from credits</string>
-    <string name="catalog_people_note">People come into the catalog from the credits of movies and series, and as the authors of books. “Page loaded” means someone has opened the person’s page, so their biography and their whole filmography from TMDB, or an author’s books from Open Library, are stored; “only from credits” means only the name, photo and roles in the catalog’s titles are known so far, and “only from books” the name, photo and books in the catalog. Newest first.</string>
+    <string name="catalog_people_note">People come into the catalog from the credits of movies and series, and as the authors of books and the makers of manga. “Page loaded” means someone has opened the person’s page, so their biography and their whole filmography from TMDB, or an author’s books from Open Library, or a maker’s manga from AniList, are stored; “only from credits” means only the name, photo and roles in the catalog’s titles are known so far, and “only from books” or “only from manga” the name, photo and books or manga in the catalog. Newest first.</string>
     <string name="refresh_title">Catalog refresh</string>
     <string name="refresh_run">Run now</string>
     <string name="refresh_started">The refresh has started</string>
     <string name="refresh_already_running">The refresh is already running</string>
     <string name="refresh_counts">Due now: %1$s · next 24 hours: %2$s · next 7 days: %3$s</string>
     <string name="refresh_running">Refreshing…</string>
-    <string name="refresh_no_key">Movies and series are paused: there is no TMDB key. Books are refreshed all the same.</string>
+    <string name="refresh_no_key">Movies and series are paused: there is no TMDB key. Books and manga are refreshed all the same.</string>
     <string name="refresh_server_settings">Server settings →</string>
     <string name="refresh_last_round">Last round: %1$s–%2$s — %3$d refreshed, %4$d failed</string>
     <string name="refresh_last_round_running">Last round: since %1$s — %2$d refreshed, %3$d failed</string>
@@ -646,7 +645,7 @@
     <string name="refresh_how_ended">Series that ended or were canceled: monthly.</string>
     <string name="refresh_how_other">Other series (between seasons, announced, in production): weekly.</string>
     <string name="refresh_how_kept">Refreshed: titles, overviews, posters, dates, ratings, cast and crew, videos, franchises, and for a series its seasons and episodes. Kept as they are: a user’s own poster choice, kinds the administrator set by hand, everything personal (only an episode TMDB has deleted goes, with its watched marks). People’s pages and the IMDb, Rotten Tomatoes and Metacritic ratings are not part of it.</string>
-    <string name="refresh_how_limits">A round goes through the titles that are due, 2 seconds apart, every ten minutes. If TMDB slows down, doesn’t answer or refuses the key, its movies and series stop for the round and books go on; likewise when Open Library is in trouble. The next round goes on where it stopped. Opening a page never waits for it.</string>
+    <string name="refresh_how_limits">A round goes through the titles that are due, 2 seconds apart, every ten minutes. If TMDB slows down, doesn’t answer or refuses the key, its movies and series stop for the round and books and manga go on; likewise when Open Library or AniList is in trouble. The next round goes on where it stopped. Opening a page never waits for it.</string>
     <string name="category_hint_live_action">Filmed with actors</string>
     <string name="category_hint_animation">Drawn, stop-motion or computer animated</string>
     <string name="category_hint_anime">Japanese animation</string>
@@ -884,11 +883,101 @@
     </plurals>
     <string name="department_author">Author</string>
     <string name="home_nothing_started_books">Nothing in progress. Books you are reading show up here.</string>
-    <string name="home_nothing_started_mixed">Nothing in progress. Movies, series and books you are watching or reading show up here, with the episode that comes next.</string>
+    <string name="home_nothing_started_mixed">Nothing in progress. What you are watching or reading shows up here, with the episode that comes next.</string>
     <string name="home_welcome_text_books">Keep the books you want to read and the ones you have read in one place. To start:</string>
     <string name="home_welcome_text_with_books">Keep what you want to watch or read and what you have already seen or read in one place. To start:</string>
     <string name="home_step_find_title_books">Find a book</string>
     <string name="home_step_find_title_with_books">Find a movie, a series or a book</string>
     <string name="home_step_find_text_books">Search for it and add it to your library with a status: Want to read, Reading or Read.</string>
     <string name="home_step_find_text_with_books">Search for it and add it to your library with a status: Plan to watch, Watching or Watched — for a book, Want to read, Reading or Read.</string>
+    <!-- Manga (the website's texts): statuses are the books'; the manga page, My manga, search, categories, the catalog. -->
+    <string name="category_manga">Manga</string>
+    <string name="category_manhwa">Manhwa</string>
+    <string name="category_manhua">Manhua</string>
+    <string name="category_manfra">Manfra</string>
+    <string name="category_oel_manga">OEL manga</string>
+    <string name="category_hint_manga">From Japan</string>
+    <string name="category_hint_manhwa">From Korea</string>
+    <string name="category_hint_manhua">From China and Taiwan</string>
+    <string name="category_hint_manfra">From France</string>
+    <string name="category_hint_oel_manga">From anywhere else</string>
+    <string name="category_dialog_auto_manga">Set automatically from the country of origin on AniList.</string>
+    <string name="category_dialog_manual_manga">Set by hand: updates from AniList keep them.</string>
+    <string name="manga_empty_title">No manga yet</string>
+    <string name="manga_empty_text">Find a manga in Search (the Manga tab asks AniList) and add it to your library.</string>
+    <string name="manga_nothing_text">No manga match these filters.</string>
+    <string name="manga_loading">Loading the manga…</string>
+    <string name="manga_importing_title">Getting “%1$s” from AniList…</string>
+    <string name="manga_not_in_library">This manga isn’t in your library.</string>
+    <string name="manga_rate_after_reading">You can rate it once you’ve read it.</string>
+    <string name="manga_planning_explain">“%1$s” will move to Want to read, and your rating of %2$s will be removed.</string>
+    <string name="manga_about">About the manga</string>
+    <string name="manga_makers">Makers</string>
+    <string name="manga_open_anilist">AniList ↗</string>
+    <string name="manga_one_shot">One-shot</string>
+    <string name="manga_job_story">Story</string>
+    <string name="manga_job_art">Art</string>
+    <string name="manga_job_story_art">Story &amp; Art</string>
+    <string name="manga_publication_finished">Finished</string>
+    <string name="manga_publication_releasing">Releasing</string>
+    <string name="manga_publication_not_yet_released">Not yet released</string>
+    <string name="manga_publication_cancelled">Cancelled</string>
+    <string name="manga_publication_hiatus">On hiatus</string>
+    <string name="error_manga_not_found">There is no such manga.</string>
+    <string name="error_anilist_unavailable_manga">The manga can’t be loaded right now. Try again in a minute; if that doesn’t help, tell the server’s administrator.</string>
+    <string name="error_anilist_rate_limited_manga">AniList asks us to wait a little. Try again in a minute.</string>
+    <string name="library_types_kept_manga">Manga are turned off in your library.</string>
+    <string name="library_types_turn_on_manga">Turn manga on</string>
+    <string name="library_types_add_manga_title">Add manga to your library?</string>
+    <string name="library_types_add_manga_text">Your library doesn’t hold manga now. Adding “%1$s” turns them on: My manga appears in the menu, and you can set a status and rate.</string>
+    <string name="search_manga">Manga</string>
+    <string name="badge_manga">Manga</string>
+    <string name="search_all_manga">All manga →</string>
+    <string name="search_manga_busy">AniList asks us to wait a little, so manga from it may be missing. Try again in a minute.</string>
+    <string name="search_hint_manga">Find a manga or a mangaka…</string>
+    <string name="search_hint_with_manga">Find a movie, series, book, manga or person…</string>
+    <string name="search_label_with_manga">Search movies, series, books, manga and people</string>
+    <string name="department_mangaka">Mangaka</string>
+    <string name="person_manga">Manga</string>
+    <string name="person_link_anilist">AniList ↗</string>
+    <string name="catalog_empty_manga">No manga yet. A manga appears here as soon as someone opens or adds one.</string>
+    <string name="catalog_how1_manga">Everyone on this server shares one catalog of manga. A manga gets here the first time someone opens it — from search or its page — or adds it to their library: its data comes from AniList, which needs no key.</string>
+    <string name="catalog_how2_manga">After that it always opens from the catalog, without asking AniList, and the catalog refresh fetches it again now and then. Search shows the catalog’s manga at once and, on its Manga tab, adds AniList’s a moment later. Manga are never removed from the catalog, and nobody — the administrator included — can see who has a manga in their library.</string>
+    <string name="catalog_how_makers">Makers come with the manga. A maker’s own page — dates, biography and their manga on AniList — is fetched from AniList the first time someone opens it; a person from AniList is never merged with one from TMDB or Open Library.</string>
+    <string name="catalog_refresh_now_manga">Refresh from AniList now</string>
+    <string name="catalog_refresh_error_not_found_manga">Not found on AniList</string>
+    <string name="catalog_refresh_error_wrong_answer_manga">AniList answered about another manga</string>
+    <string name="catalog_from_manga">only from manga</string>
+    <string name="refresh_stopped_anilist_rate_limited">Manga stopped: AniList asked to slow down. The next round tries again.</string>
+    <string name="refresh_stopped_anilist_unavailable">Manga stopped: AniList isn’t answering. The next round tries again.</string>
+    <string name="home_nothing_started_manga">Nothing in progress. Manga you are reading show up here.</string>
+    <string name="home_nothing_started_reads">Nothing in progress. Books and manga you are reading show up here.</string>
+    <string name="home_welcome_text_manga">Keep the manga you want to read and the ones you have read in one place. To start:</string>
+    <string name="home_welcome_text_reads">Keep the books and manga you want to read and the ones you have read in one place. To start:</string>
+    <string name="home_step_find_title_manga">Find a manga</string>
+    <string name="home_step_find_title_reads">Find a book or a manga</string>
+    <string name="home_step_find_title_with_books_manga">Find a movie, a series, a book or a manga</string>
+    <string name="home_step_find_title_with_manga">Find a movie, a series or a manga</string>
+    <string name="home_step_find_text_with_books_manga">Search for it and add it to your library with a status: Plan to watch, Watching or Watched — for a book or a manga, Want to read, Reading or Read.</string>
+    <string name="home_step_find_text_with_manga">Search for it and add it to your library with a status: Plan to watch, Watching or Watched — for a manga, Want to read, Reading or Read.</string>
+    <plurals name="manga_chapters">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+    <plurals name="manga_volumes">
+        <item quantity="one">%d volume</item>
+        <item quantity="other">%d volumes</item>
+    </plurals>
+    <plurals name="catalog_count_manga">
+        <item quantity="one">Manga: %d</item>
+        <item quantity="other">Manga: %d</item>
+    </plurals>
+    <plurals name="catalog_person_manga">
+        <item quantity="one">%d manga in the catalog</item>
+        <item quantity="other">%d manga in the catalog</item>
+    </plurals>
+    <plurals name="person_library_manga">
+        <item quantity="one">%1$d manga · %2$d read</item>
+        <item quantity="other">%1$d manga · %2$d read</item>
+    </plurals>
 </resources>

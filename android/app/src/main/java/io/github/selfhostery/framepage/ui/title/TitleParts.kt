@@ -102,6 +102,7 @@ import io.github.selfhostery.framepage.ui.common.failureText
 import io.github.selfhostery.framepage.ui.common.imageUrl
 import io.github.selfhostery.framepage.ui.common.longDate
 import io.github.selfhostery.framepage.ui.library.formatRating
+import io.github.selfhostery.framepage.ui.library.isReadType
 import io.github.selfhostery.framepage.ui.library.categoryLabel
 import io.github.selfhostery.framepage.ui.library.statusLabel
 import io.github.selfhostery.framepage.ui.movie.StarRating
@@ -122,7 +123,7 @@ fun LoadFailure(failure: ApiFailure, server: String, notFoundCode: String, notFo
     val res = LocalResources.current
     when (code) {
         notFoundCode -> MessageState(icon, stringResource(notFoundText), "")
-        "tmdb_unavailable", "tmdb_rate_limited", "tmdb_key_missing", "tmdb_key_rejected", "openlibrary_unavailable", "openlibrary_rate_limited" -> MessageState(
+        "tmdb_unavailable", "tmdb_rate_limited", "tmdb_key_missing", "tmdb_key_rejected", "openlibrary_unavailable", "openlibrary_rate_limited", "anilist_unavailable", "anilist_rate_limited" -> MessageState(
             icon = icon,
             title = stringResource(R.string.error_server_title),
             text = failureText(res, failure, server),
@@ -202,7 +203,7 @@ fun TitleTopActions(webPath: String?, inLibrary: Boolean, onBack: () -> Unit, on
     }
 }
 
-/** "Remove your rating?" before a rated title goes to Plan to watch ([explain]: a book's goes to Want to read). */
+/** "Remove your rating?" before a rated title goes to Plan to watch ([explain]: a book's or a manga's goes to Want to read). */
 @Composable
 fun PlanningDialog(name: String, rating: Double?, onConfirm: () -> Unit, onCancel: () -> Unit, explain: Int = R.string.planning_explain) {
     AlertDialog(
@@ -238,7 +239,7 @@ fun Hero(
     categoriesManual: Boolean = false,
     /** Administrator's view only: opens the edit of the categories; null hides the button. */
     onEditCategories: (() -> Unit)? = null,
-    /** A line under the title before the meta line: a book's authors, each a link to their page. */
+    /** A line under the title before the meta line: a book's authors or a manga's makers, each a link to their page. */
     byline: (@Composable () -> Unit)? = null,
 ) {
     val backdrop = imageUrl(backdropPath, "w780")
@@ -334,7 +335,7 @@ fun StatusButton(status: String, book: Boolean = false, onClick: () -> Unit) {
     }
 }
 
-/** My rating out of ten stars in halves, with Clear; none while planned ([rateAfter] says when it can be: a book's once read). */
+/** My rating out of ten stars in halves, with Clear; none while planned ([rateAfter] says when it can be: a book's or a manga's once read). */
 @Composable
 fun RatingBlock(entry: LibraryEntry, plex: ServerRating?, onRate: (Double?) -> Unit, rateAfter: Int = R.string.rate_after_watching) {
     val planning = entry.status == "planning"
@@ -654,16 +655,18 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?, ext
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    val book = type == "book"
+    val book = isReadType(type)
     // The texts of the type: "Movies are turned off…", "Turn books on", "Add series to your library?".
     val keptText = when (type) {
         "movie" -> R.string.library_types_kept_movies
         "book" -> R.string.library_types_kept_books
+        "manga" -> R.string.library_types_kept_manga
         else -> R.string.library_types_kept_series
     }
     val turnOn = when (type) {
         "movie" -> R.string.library_types_turn_on_movies
         "book" -> R.string.library_types_turn_on_books
+        "manga" -> R.string.library_types_turn_on_manga
         else -> R.string.library_types_turn_on_series
     }
     if (kept != null) {
@@ -708,6 +711,7 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?, ext
                         when (type) {
                             "movie" -> R.string.library_types_add_movies_title
                             "book" -> R.string.library_types_add_books_title
+                            "manga" -> R.string.library_types_add_manga_title
                             else -> R.string.library_types_add_series_title
                         },
                     ),
@@ -719,6 +723,7 @@ fun AddWithType(id: String, type: String, name: String, kept: LibraryEntry?, ext
                         when (type) {
                             "movie" -> R.string.library_types_add_movies_text
                             "book" -> R.string.library_types_add_books_text
+                            "manga" -> R.string.library_types_add_manga_text
                             else -> R.string.library_types_add_series_text
                         },
                         name,

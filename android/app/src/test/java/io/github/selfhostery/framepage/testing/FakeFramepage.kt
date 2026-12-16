@@ -119,6 +119,22 @@ class FakeFramepage : Dispatcher() {
     /** Open Library's search fails with this error code (`openlibrary_rate_limited`, `openlibrary_unavailable`) while set. */
     @Volatile var openLibraryError: String? = null
 
+    /** A manga's maker: opens the person page [id]; [job] is `Story`, `Art` or `Story & Art`. */
+    data class FakeMaker(val id: String, val name: String, val job: String = "Story & Art")
+
+    /** The manga only AniList knows (type `manga`; imported on the first open or add), and the makers of every manga by its id. */
+    val anilist = CopyOnWriteArrayList<Title>()
+    val mangaMakers = java.util.concurrent.ConcurrentHashMap<String, List<FakeMaker>>()
+
+    /** AniList's search fails with this error code (`anilist_rate_limited`, `anilist_unavailable`) while set. */
+    @Volatile var anilistError: String? = null
+
+    /** A manga's page (`GET /api/manga/{id}`) fails with this error code (`manga_not_found`, `anilist_rate_limited`, `anilist_unavailable`) while set. */
+    @Volatile var mangaError: String? = null
+
+    /** The late searches asked so far (`GET /api/search/books`, `/api/search/manga`), by their phrase, to check they are asked once. */
+    val lateSearches = CopyOnWriteArrayList<String>()
+
     /** A book's page (`GET /api/books/{id}`) fails with this error code (`book_not_found`, `openlibrary_rate_limited`, `openlibrary_unavailable`) while set. */
     @Volatile var bookError: String? = null
 
@@ -177,7 +193,7 @@ class FakeFramepage : Dispatcher() {
     @Volatile var adminFailsWith: Int? = null
 
     /** A person of the shared catalog, for the administrator's list. */
-    data class FakePerson(val id: String, val name: String, val knownFor: String? = "Acting", val movies: Int = 1, val pageLoaded: Boolean = false, val books: Int = 0)
+    data class FakePerson(val id: String, val name: String, val knownFor: String? = "Acting", val movies: Int = 1, val pageLoaded: Boolean = false, val books: Int = 0, val manga: Int = 0)
 
     /** The people of the catalog (the administrator's list), the newest last. */
     val people = CopyOnWriteArrayList<FakePerson>()
@@ -211,6 +227,9 @@ class FakeFramepage : Dispatcher() {
         /** An author's books (ids of the catalog or of Open Library), shown as the Books group. */
         val bookIds: List<String> = emptyList(),
         val openLibraryUrl: String? = null,
+        /** A mangaka's manga: the id (of the catalog or of AniList) and the person's role on it. */
+        val manga: List<Pair<String, String>> = emptyList(),
+        val anilistUrl: String? = null,
         /** False: an author TMDB doesn't know (`tmdbId` null). */
         val onTmdb: Boolean = true,
     )
@@ -334,6 +353,8 @@ class FakeFramepage : Dispatcher() {
             path == "/api/library" -> withAccount(request) { list(it, request) }
             path == "/api/search/sections" -> withAccount(request) { searchSections(request) }
             path == "/api/search/books" -> withAccount(request) { searchBooks(request) }
+            path == "/api/search/manga" -> withAccount(request) { searchManga(request) }
+            path.startsWith("/api/manga/") -> withAccount(request) { mangaPage(path.removePrefix("/api/manga/")) }
             path.startsWith("/api/books/") -> withAccount(request) { book(path.removePrefix("/api/books/")) }
             path.startsWith("/api/movies/") && path.endsWith("/credits") ->
                 withAccount(request) { fullCredits(path.removePrefix("/api/movies/").removeSuffix("/credits"), "movie") }
@@ -382,6 +403,7 @@ class FakeFramepage : Dispatcher() {
         val inLibrary = p.credits.map { it.movieId }.distinct().mapNotNull { entryOf(it) }
         val bookEntries = p.bookIds.mapNotNull { entryOf(it) }
         val books = p.bookIds.mapNotNull { titleOf(it) }.sortedByDescending { it.year ?: Int.MIN_VALUE }
+        val mangaEntries = p.manga.mapNotNull { entryOf(it.first) }
         return json(200, buildJsonObject {
             put("id", p.id)
             put("name", p.name)
@@ -396,9 +418,12 @@ class FakeFramepage : Dispatcher() {
             put("imdbId", p.imdbId)
             put("openLibraryUrl", p.openLibraryUrl)
             put("books", JsonArray(books.map { summaryJson(it) }))
+            put("anilistUrl", p.anilistUrl)
+            put("manga", JsonArray(p.manga.mapNotNull { (id, role) -> titleOf(id)?.let { t -> JsonObject(summaryJson(t) + ("role" to JsonPrimitive(role))) } }))
             put("inLibrary", buildJsonObject {
-                put("total", inLibrary.size + bookEntries.size)
-                put("completed", inLibrary.count { it.status == "completed" } + bookEntries.count { it.status == "completed" })
+                put("total", inLibrary.size + bookEntries.size + mangaEntries.size)
+                put("completed", inLibrary.count { it.status == "completed" } + bookEntries.count { it.status == "completed" } + mangaEntries.count { it.status == "completed" })
+                put("manga", buildJsonObject { put("total", mangaEntries.size); put("completed", mangaEntries.count { it.status == "completed" }) })
                 put("moviesAndSeries", buildJsonObject { put("total", inLibrary.size); put("completed", inLibrary.count { it.status == "completed" }) })
                 put("books", buildJsonObject { put("total", bookEntries.size); put("completed", bookEntries.count { it.status == "completed" }) })
             })
@@ -504,13 +529,13 @@ class FakeFramepage : Dispatcher() {
             val t = withList().firstOrNull { it.id == parts[0] } ?: return error(404, "title_not_found")
             return when {
                 parts.getOrNull(1) == "refresh" && request.method == "POST" -> {
-                    if (!refreshKeySet && t.type != "book") return error(409, "tmdb_key_missing")
+                    if (!refreshKeySet && t.type != "book" && t.type != "manga") return error(409, "tmdb_key_missing")
                     refreshedTitles += t.id
                     json(200, catalogRowJson(t, refreshedAt = "2026-12-12T09:00:00Z"))
                 }
                 parts.getOrNull(1) == "categories" && request.method == "PUT" -> {
                     val wanted = body(request)["categories"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("categories", "required")
-                    val known = if (t.type == "book") BOOK_CATEGORIES else listOf("live_action", "animation", "anime", "documentary")
+                    val known = categoryKinds(t.type)
                     if (wanted.isEmpty() || wanted.any { it !in known }) return validation("categories", "invalid")
                     titleCategories[t.id] = known.filter { it in wanted }
                     manualCategories += t.id
@@ -567,7 +592,15 @@ class FakeFramepage : Dispatcher() {
 
     /** A title's categories: those set by hand, else the automatic ones (live action). */
     fun categoriesOf(id: String): List<String> =
-        titleCategories[id] ?: autoCategories[id] ?: listOf(if ((catalog + movies.map { Title(it.id, it.title, it.year, it.type) }).any { it.id == id && it.type == "book" }) "fiction" else "live_action")
+        titleCategories[id] ?: autoCategories[id]
+            ?: listOf(categoryKinds((catalog + movies.map { Title(it.id, it.title, it.year, it.type) }).firstOrNull { it.id == id }?.type ?: "movie").first())
+
+    /** The categories of a type, in the server's order. */
+    private fun categoryKinds(type: String) = when (type) {
+        "book" -> BOOK_CATEGORIES
+        "manga" -> MANGA_CATEGORIES
+        else -> listOf("live_action", "animation", "anime", "documentary")
+    }
 
     private fun categoriesJson(id: String) = buildJsonObject {
         put("categories", JsonArray(categoriesOf(id).map { JsonPrimitive(it) }))
@@ -576,7 +609,7 @@ class FakeFramepage : Dispatcher() {
 
     private fun catalogRowJson(t: Title, refreshedAt: String = "2026-12-01T10:00:00Z") = buildJsonObject {
         put("id", t.id)
-        if (t.type != "book") put("tmdbId", 100)
+        if (t.type != "book" && t.type != "manga") put("tmdbId", 100)
         put("title", t.title)
         put("originalTitle", t.originalTitle)
         put("year", t.year)
@@ -604,6 +637,7 @@ class FakeFramepage : Dispatcher() {
         put("profilePath", JsonNull)
         put("movies", p.movies)
         put("books", p.books)
+        put("manga", p.manga)
         put("pageLoaded", p.pageLoaded)
         put("addedAt", "2026-11-29T12:00:00Z")
     }
@@ -653,9 +687,12 @@ class FakeFramepage : Dispatcher() {
         put("posterPath", "")
         val e = entryOf(t.id)
         put("entry", if (e != null) entryJson(e) else JsonNull)
-        if (t.type == "book") put("authors", JsonArray(bookAuthors[t.id].orEmpty().map { JsonPrimitive(it.name) }))
+        if (t.type == "book" || t.type == "manga") put("authors", JsonArray(authorsOf(t.id).map { JsonPrimitive(it) }))
         if (extra != null) put(extra.first, extra.second)
     }
+
+    /** The names of a book's authors or a manga's makers. */
+    private fun authorsOf(id: String): List<String> = bookAuthors[id].orEmpty().map { it.name } + mangaMakers[id].orEmpty().map { it.name }
 
     /** The catalog with the titles of the library (what is in a library is in the catalog). */
     private fun withList(): List<Title> =
@@ -684,7 +721,8 @@ class FakeFramepage : Dispatcher() {
         put("originalName", JsonNull)
         put("photoPath", "")
         put("knownFor", p.knownFor ?: "")
-        put("onlyBooks", p.movies == 0 && p.books > 0)
+        put("onlyBooks", p.movies == 0 && p.books > 0 && p.manga == 0)
+        put("onlyManga", p.movies == 0 && p.books == 0 && p.manga > 0)
         put("knownWorks", JsonArray(listOf(JsonPrimitive(p.name + "'s best"))))
     }
 
@@ -699,9 +737,9 @@ class FakeFramepage : Dispatcher() {
     private fun searchSections(request: RecordedRequest): MockResponse {
         val q = request.url.queryParameter("q").orEmpty()
         val type = request.url.queryParameter("type") ?: "all"
-        if (type !in listOf("all", "movie", "series", "book", "person")) return error(422, "validation_failed")
+        if (type !in listOf("all", "movie", "series", "book", "manga", "person")) return error(422, "validation_failed")
         val tmdbState = when {
-            type == "book" -> null
+            type == "book" || type == "manga" -> null
             tmdbDown -> "failed"
             !tmdbKey -> "no_key"
             else -> "ok"
@@ -714,7 +752,7 @@ class FakeFramepage : Dispatcher() {
             } else {
                 emptyList()
             }
-        val order = listOf("movie", "series", "book", "person")
+        val order = listOf("movie", "series", "book", "manga", "person")
         var sections = order.mapNotNull { t -> hits.filter { it.type == t }.sortedBy { it.key }.takeIf { it.isNotEmpty() }?.let { t to it } }
             .sortedBy { it.second.first().key / 2 }
         var top: Hit? = null
@@ -744,6 +782,7 @@ class FakeFramepage : Dispatcher() {
             "openlibrary_rate_limited" -> "busy"
             else -> "failed"
         }
+        lateSearches += "books:$q"
         val found = (withList() + if (state == "ok") openLibrary else emptyList()).filter { matches(it, q, "book") }.distinctBy { it.id }
         return json(200, buildJsonObject {
             put("openLibrary", state)
@@ -752,9 +791,31 @@ class FakeFramepage : Dispatcher() {
         })
     }
 
+    /** `GET /api/search/manga`: the catalog's manga with AniList's (its own and the catalog's), the makers who match, with the user's entries. */
+    private fun searchManga(request: RecordedRequest): MockResponse {
+        val q = request.url.queryParameter("q").orEmpty()
+        lateSearches += "manga:$q"
+        val state = when (anilistError) {
+            null -> "ok"
+            "anilist_rate_limited" -> "busy"
+            else -> "failed"
+        }
+        val found = (withList() + if (state == "ok") anilist else emptyList()).filter { matches(it, q, "manga") }.distinctBy { it.id }
+        val makers = if (state == "ok") {
+            people.filter { it.manga > 0 && q.isNotBlank() && it.name.contains(q.trim(), ignoreCase = true) }
+        } else {
+            emptyList()
+        }
+        return json(200, buildJsonObject {
+            put("anilist", state)
+            put("manga", JsonArray(found.map { summaryJson(it) }))
+            put("people", JsonArray(makers.map { personHitJson(it) }))
+        })
+    }
+
     private fun statusOf(code: String) = when (code) {
-        "book_not_found" -> 404
-        "openlibrary_rate_limited" -> 429
+        "book_not_found", "manga_not_found" -> 404
+        "openlibrary_rate_limited", "anilist_rate_limited" -> 429
         else -> 502
     }
 
@@ -778,9 +839,44 @@ class FakeFramepage : Dispatcher() {
         return json(200, answer)
     }
 
-    /** A title of the catalog, the library or Open Library, by id (no import). */
+    /** A manga of the catalog (or only on AniList: imported on this first open); the page's answer. */
+    private fun mangaPage(id: String): MockResponse {
+        mangaError?.let { return error(statusOf(it), it) }
+        val t = catalogTitle(id)
+        if (t == null || t.type != "manga") return error(404, "manga_not_found")
+        val answer = buildJsonObject {
+            summaryJson(t).forEach { (k, v) -> if (k != "authors" && k != "type") put(k, v) }
+            put("anilistId", 30001)
+            put("anilistUrl", "https://anilist.co/manga/30001")
+            put("titleEnglish", t.title)
+            put("titleRomaji", JsonNull)
+            put("titleNative", JsonNull)
+            put("creators", JsonArray(mangaMakers[t.id].orEmpty().map { m ->
+                buildJsonObject {
+                    put("person", buildJsonObject { put("id", m.id); put("name", m.name); put("profilePath", JsonNull) })
+                    put("job", m.job)
+                }
+            }))
+            put("format", "manga")
+            put("publication", JsonNull)
+            put("startDate", JsonNull)
+            put("endYear", JsonNull)
+            put("chapters", JsonNull)
+            put("volumes", JsonNull)
+            put("country", "JP")
+            put("genres", JsonArray(emptyList()))
+            put("tags", JsonArray(emptyList()))
+            put("overview", "A short example.")
+            put("categories", JsonArray(categoriesOf(t.id).map { JsonPrimitive(it) }))
+            put("categoriesManual", t.id in manualCategories)
+            details[id]?.forEach { (k, v) -> put(k, v) }
+        }
+        return json(200, answer)
+    }
+
+    /** A title of the catalog, the library, Open Library or AniList, by id (no import). */
     private fun titleOf(id: String): Title? =
-        catalog.firstOrNull { it.id == id } ?: entryOf(id)?.let { Title(it.id, it.title, it.year, it.type) } ?: openLibrary.firstOrNull { it.id == id }
+        catalog.firstOrNull { it.id == id } ?: entryOf(id)?.let { Title(it.id, it.title, it.year, it.type) } ?: openLibrary.firstOrNull { it.id == id } ?: anilist.firstOrNull { it.id == id }
 
     /** A title of the catalog; one only TMDB knows is imported (as the real server does on first open or add). */
     private fun catalogTitle(id: String): Title? {
@@ -791,6 +887,12 @@ class FakeFramepage : Dispatcher() {
             if (importMillis > 0) Thread.sleep(importMillis)
             catalog += t
             openLibrary.remove(t)
+            return t
+        }
+        anilist.firstOrNull { it.id == id }?.let { t ->
+            if (importMillis > 0) Thread.sleep(importMillis)
+            catalog += t
+            anilist.remove(t)
             return t
         }
         val t = tmdb.firstOrNull { it.id == id } ?: return null
@@ -1119,8 +1221,8 @@ class FakeFramepage : Dispatcher() {
         }
         val types = b["libraryTypes"]?.jsonArray?.map { it.jsonPrimitive.content } ?: return validation("body", "required")
         if (types.isEmpty()) return validation("libraryTypes", "required")
-        if (types.any { it !in listOf("movie", "series", "book") }) return validation("libraryTypes", "invalid")
-        a.libraryTypes = listOf("movie", "series", "book").filter { it in types }
+        if (types.any { it !in LIBRARY_TYPES }) return validation("libraryTypes", "invalid")
+        a.libraryTypes = LIBRARY_TYPES.filter { it in types }
         a.libraryTypesChosen = true
         return json(200, accountJson(a))
     }
@@ -1145,9 +1247,9 @@ class FakeFramepage : Dispatcher() {
                 else -> l.sortedByDescending { it.addedOrder }
             }
         }
-        val kinds = if (type == "book") BOOK_CATEGORIES else listOf("live_action", "animation", "anime", "documentary")
+        val kinds = categoryKinds(type)
         val answer = buildJsonObject {
-            put("items", JsonArray(shown.map { if (type == "series") seriesItemJson(it) else if (type == "book") bookItemJson(it) else movieJson(it) }))
+            put("items", JsonArray(shown.map { if (type == "series") seriesItemJson(it) else if (type == "book" || type == "manga") bookItemJson(it) else movieJson(it) }))
             put("total", ofType.size)
             put("hasServers", hasServers)
             put("counts", buildJsonObject {
@@ -1171,7 +1273,7 @@ class FakeFramepage : Dispatcher() {
         put("entry", entryJson(m))
         put("categories", JsonArray(m.categories.map { JsonPrimitive(it) }))
         put("onServer", false)
-        put("authors", JsonArray(bookAuthors[m.id].orEmpty().map { JsonPrimitive(it.name) }))
+        put("authors", JsonArray(authorsOf(m.id).map { JsonPrimitive(it) }))
     }
 
     // ---- Series ----
@@ -1416,6 +1518,8 @@ class FakeFramepage : Dispatcher() {
 
     companion object {
         val BOOK_CATEGORIES = listOf("fiction", "non_fiction", "light_novel")
+        val MANGA_CATEGORIES = listOf("manga", "manhwa", "manhua", "manfra", "oel_manga")
+        val LIBRARY_TYPES = listOf("movie", "series", "book", "manga")
 
         /** What Plex says about a movie: on a server, rated, half played, watched twice. */
         fun plexDetails(): JsonObject = ApiClient.json.parseToJsonElement(

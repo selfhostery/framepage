@@ -18,6 +18,7 @@ import io.github.selfhostery.framepage.data.session.SessionRepository
 import io.github.selfhostery.framepage.platform.AppLanguage
 import io.github.selfhostery.framepage.ui.common.Messages
 import io.github.selfhostery.framepage.ui.common.failureText
+import io.github.selfhostery.framepage.ui.library.isReadType
 import io.github.selfhostery.framepage.ui.library.statusText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +73,7 @@ class AddWithTypeViewModel(
                 libraryChanges.changed(id, entry)
             }
             val status = entry.status
-            messages.show { res -> res.getString(R.string.added, name, statusText(res, status, book = type == "book")) }
+            messages.show { res -> res.getString(R.string.added, name, statusText(res, status, book = isReadType(type))) }
             true
         }
     }

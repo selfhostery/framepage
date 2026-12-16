@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,8 +54,19 @@ fun BooksScreen(vm: BooksViewModel) {
     ) { state, list, onSheet -> BookGrid(state.filters, list, onSheet, vm) }
 }
 
+/** Library → Manga (My manga): as My books, the covers with the makers; the categories are manga, manhwa, manhua, manfra and OEL manga. */
 @Composable
-private fun BookGrid(f: MovieFilters, list: BookList, onSheet: (FilterSheet) -> Unit, vm: BooksViewModel) {
+fun MangaListScreen(vm: MangaListViewModel) {
+    ListScreen(
+        vm = vm,
+        emptyIcon = Icons.AutoMirrored.Outlined.MenuBook,
+        emptyTitle = R.string.manga_empty_title,
+        emptyText = R.string.manga_empty_text,
+    ) { state, list, onSheet -> BookGrid(state.filters, list, onSheet, vm, manga = true) }
+}
+
+@Composable
+private fun BookGrid(f: MovieFilters, list: BookList, onSheet: (FilterSheet) -> Unit, vm: ListViewModel<BookList>, manga: Boolean = false) {
     val shell = LocalShell.current
     // At a large font size three columns get too narrow for the titles.
     val columns = if (LocalDensity.current.fontScale >= 1.3f) 2 else 3
@@ -69,15 +81,15 @@ private fun BookGrid(f: MovieFilters, list: BookList, onSheet: (FilterSheet) -> 
             ListFilters(BOOK_STATUSES, f, list, vm, onSheet, book = true)
         }
         if (list.items.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "nothing") { NothingMatches(f, list, vm, R.string.books_nothing_text) }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "nothing") { NothingMatches(f, list, vm, if (manga) R.string.manga_nothing_text else R.string.books_nothing_text) }
         }
         items(list.items, key = { it.id }) { book ->
-            BookCard(book, onClick = { shell.openBook(book.id, book.title) })
+            BookCard(book, onClick = { shell.openTitle(if (manga) "manga" else "book", book.id, book.title) })
         }
     }
 }
 
-/** A book of My books: the cover, the title, the authors, the year with my rating, and the status. */
+/** A book of My books (or a manga of My manga, with its makers): the cover, the title, the authors, the year with my rating, and the status. */
 @Composable
 private fun BookCard(book: BookLibraryItem, onClick: () -> Unit) {
     val status = statusLabel(book.entry.status, book = true)
@@ -126,4 +138,22 @@ class BooksViewModel(
 
     override suspend fun fetch(server: FramepageApi, f: MovieFilters, lang: String): BookList =
         server.bookList(status = f.status, category = f.category, sort = f.sort, lang = lang)
+}
+
+/** Library → Manga: the user's manga (the same answer as the books' list), with the filters by status and category and the sort. */
+class MangaListViewModel(
+    api: ApiClient,
+    session: SessionRepository,
+    network: NetworkMonitor,
+    language: AppLanguage,
+    libraryChanges: LibraryChanges,
+) : ListViewModel<BookList>(api, session, network, language, libraryChanges) {
+    init {
+        start()
+    }
+
+    override val categories: List<String> get() = MANGA_CATEGORIES
+
+    override suspend fun fetch(server: FramepageApi, f: MovieFilters, lang: String): BookList =
+        server.bookList(status = f.status, category = f.category, sort = f.sort, lang = lang, type = "manga")
 }

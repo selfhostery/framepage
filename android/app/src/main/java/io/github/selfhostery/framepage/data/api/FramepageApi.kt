@@ -60,6 +60,7 @@ interface FramepageApi {
         @Query("type") type: String = "series",
     ): SeriesList
 
+    /** The user's books (`type` book) or manga (`type` manga): the same answer, the makers' names in `authors`. */
     @GET("api/library")
     suspend fun bookList(
         @Query("status") status: String,
@@ -76,10 +77,17 @@ interface FramepageApi {
     @GET("api/books/{id}")
     suspend fun book(@Path("id") id: String, @Query("lang") lang: String): Book
 
-    /** Open Library's search: only the Books tab of Search asks it. */
     /** The books with Open Library's and the matching authors: the same answer for All, Books and People. */
     @GET("api/search/books")
     suspend fun searchBooks(@Query("q") q: String, @Query("lang") lang: String): BookSearch
+
+    /** Like a book, the first open of a manga the catalog doesn't have waits for its import from AniList. */
+    @GET("api/manga/{id}")
+    suspend fun manga(@Path("id") id: String, @Query("lang") lang: String): Manga
+
+    /** The manga with AniList's and the matching people: the same answer for All, Manga and People. */
+    @GET("api/search/manga")
+    suspend fun searchManga(@Query("q") q: String, @Query("lang") lang: String): MangaSearch
 
     /** Like a movie, the first open of a series the catalog doesn't have waits for its import. */
     @GET("api/series/{id}")
@@ -151,7 +159,7 @@ interface FramepageApi {
     @GET("api/people/{id}")
     suspend fun person(@Path("id") id: String, @Query("lang") lang: String): PersonPage
 
-    /** The catalog and TMDB, ranked by the server: `type` is `all`, `movie`, `series`, `book` or `person`. */
+    /** The catalog and TMDB, ranked by the server: `type` is `all`, `movie`, `series`, `book`, `manga` or `person`. */
     @GET("api/search/sections")
     suspend fun search(@Query("q") q: String, @Query("type") type: String, @Query("lang") lang: String): SearchSections
 

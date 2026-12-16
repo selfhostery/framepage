@@ -20,7 +20,7 @@ data class Account(
     val email: String,
     val displayName: String,
     val role: String,
-    /** The types the user's library holds (`movie`, `series`, `book`); a type that is not here is off: no menu, Home or Plex suggestions. */
+    /** The types the user's library holds (`movie`, `series`, `book`, `manga`); a type that is not here is off: no menu, Home or Plex suggestions. */
     val libraryTypes: List<String> = listOf("movie", "series"),
     /** False until the user answered "What will your library hold?". */
     val libraryTypesChosen: Boolean = true,
@@ -46,8 +46,8 @@ data class Account(
     val shownName: String get() = displayName.ifBlank { email }
 }
 
-/** The types of titles a library may hold, in the API's order; manga comes later. */
-val LIBRARY_TYPES = listOf("movie", "series", "book")
+/** The types of titles a library may hold, in the API's order. */
+val LIBRARY_TYPES = listOf("movie", "series", "book", "manga")
 
 /**
  * [types] with [type] turned on or off, in the API's order. A type the app
@@ -174,7 +174,7 @@ data class SeriesList(
 data class LibraryTotal(val total: Int)
 
 /**
- * A search result (`SearchHit`): a title (`movie`, `series`, `book`) or a
+ * A search result (`SearchHit`): a title (`movie`, `series`, `book`, `manga`) or a
  * person (`person`: `name`, `photoPath`, `knownFor`, `knownWorks`; no title).
  */
 @Serializable
@@ -186,7 +186,7 @@ data class SearchItem(
     val year: Int? = null,
     val posterPath: String = "",
     val entry: LibraryEntry? = null,
-    /** A book's authors' names, in Open Library's order; empty for a movie or a series. */
+    /** A book's authors' or a manga's makers' names, in the source's order; empty for a movie or a series. */
     val authors: List<String> = emptyList(),
     /** A person's name (in the asked language). */
     val name: String = "",
@@ -195,18 +195,26 @@ data class SearchItem(
     val knownFor: String = "",
     /** A person known only from books: "Writing" reads "Author". */
     val onlyBooks: Boolean = false,
+    /** A person known only from manga: "Writing" reads "Mangaka". */
+    val onlyManga: Boolean = false,
     /** One or two titles a person is known by. */
     val knownWorks: List<String> = emptyList(),
+    /** On a person's page, a manga's: what the person did on it (`Story`, `Art`, `Story & Art`). */
+    val role: String = "",
 ) {
     val isSeries: Boolean get() = type == "series"
     val isBook: Boolean get() = type == "book"
+    val isManga: Boolean get() = type == "manga"
+
+    /** A book or a manga: the statuses are named for reading and the line under the title is the makers' names. */
+    val isRead: Boolean get() = isBook || isManga
     val isPerson: Boolean get() = type == "person"
 
     /** What the row is called: a title's title, a person's name. */
     val label: String get() = if (isPerson) name else title
 }
 
-/** A section of the search's results: one type (`movie`, `series`, `book`, `person`), best first. */
+/** A section of the search's results: one type (`movie`, `series`, `book`, `manga`, `person`), best first. */
 @Serializable
 data class SearchSection(
     val type: String,
@@ -236,6 +244,50 @@ data class BookSearch(
     val openLibrary: String,
     val books: List<SearchItem> = emptyList(),
     val authors: List<SearchItem> = emptyList(),
+)
+
+/**
+ * `GET /api/search/manga`: the catalog's manga with AniList's and the people
+ * who made manga and whose name matched; `anilist` is `ok`, `busy` (it asked
+ * to slow down), `failed` or `unavailable`.
+ */
+@Serializable
+data class MangaSearch(
+    val anilist: String,
+    val manga: List<SearchItem> = emptyList(),
+    val people: List<SearchItem> = emptyList(),
+)
+
+/** One of a manga's makers: the person and the job (`Story`, `Art` or `Story & Art`). */
+@Serializable
+data class MangaCreator(val person: Person, val job: String)
+
+/** A manga (an AniList entry, a manga or a one-shot) with its details (`GET /api/manga/{id}`): the parts the manga page shows. */
+@Serializable
+data class Manga(
+    val id: String,
+    val title: String,
+    val originalTitle: String = "",
+    val year: Int? = null,
+    val posterPath: String = "",
+    val entry: LibraryEntry? = null,
+    val anilistUrl: String = "",
+    val titleRomaji: String? = null,
+    val creators: List<MangaCreator> = emptyList(),
+    /** `manga` or `one_shot`. */
+    val format: String = "manga",
+    /** `finished`, `releasing`, `not_yet_released`, `cancelled`, `hiatus`; null when AniList doesn't say. */
+    val publication: String? = null,
+    val endYear: Int? = null,
+    val chapters: Int? = null,
+    val volumes: Int? = null,
+    val genres: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val overview: String? = null,
+    /** `manga`, `manhwa`, `manhua`, `manfra`, `oel_manga`. */
+    val categories: List<String> = emptyList(),
+    /** True when an administrator set the categories by hand. */
+    val categoriesManual: Boolean = false,
 )
 
 /** A book (a work on Open Library) with its details (`GET /api/books/{id}`): the parts the book page shows. */
@@ -392,9 +444,16 @@ data class PersonPage(
     val filmography: List<FilmographyGroup> = emptyList(),
     /** An author's books (`type` `book`), newest first, books without a year last; empty for anyone else. */
     val books: List<SearchItem> = emptyList(),
+    /** The person's page on anilist.co; null for anyone who is not on AniList. */
+    val anilistUrl: String? = null,
+    /** A mangaka's manga (`type` `manga`), each with the person's `role`, newest first; empty for anyone else. */
+    val manga: List<SearchItem> = emptyList(),
 ) {
     /** Known only as an author of books: the department reads "Author", not "Writing". */
-    val onlyBooks: Boolean get() = books.isNotEmpty() && filmography.isEmpty()
+    val onlyBooks: Boolean get() = books.isNotEmpty() && filmography.isEmpty() && manga.isEmpty()
+
+    /** Known only as a maker of manga: the department reads "Mangaka". */
+    val onlyManga: Boolean get() = manga.isNotEmpty() && filmography.isEmpty() && books.isEmpty()
 }
 
 /** The person's titles in the user's library, in all and by kind (watched and read are not the same thing). */
@@ -405,6 +464,7 @@ data class InLibrary(
     val moviesAndSeries: LibraryCount = LibraryCount(),
     /** `completed`: read. */
     val books: LibraryCount = LibraryCount(),
+    val manga: LibraryCount = LibraryCount(),
 )
 
 @Serializable
@@ -773,11 +833,16 @@ data class AdminPerson(
     val movies: Int = 0,
     /** Catalog books they wrote. */
     val books: Int = 0,
+    /** Catalog manga they made. */
+    val manga: Int = 0,
     val pageLoaded: Boolean = false,
     val addedAt: String,
 ) {
     /** Known only from books: "Author" and "only from books". */
-    val onlyBooks: Boolean get() = movies == 0 && books > 0
+    val onlyBooks: Boolean get() = movies == 0 && books > 0 && manga == 0
+
+    /** Known only from manga: "Mangaka" and "only from manga". */
+    val onlyManga: Boolean get() = movies == 0 && books == 0 && manga > 0
 }
 
 @Serializable
@@ -802,7 +867,7 @@ data class RefreshRound(
     val finishedAt: String? = null,
     val refreshed: Int = 0,
     val failed: Int = 0,
-    /** `tmdb_key_rejected`, `tmdb_rate_limited`, `tmdb_unavailable`, `openlibrary_rate_limited`, `openlibrary_unavailable`, `internal`; null when it went through. */
+    /** `tmdb_key_rejected`, `tmdb_rate_limited`, `tmdb_unavailable`, `openlibrary_rate_limited`, `openlibrary_unavailable`, `anilist_rate_limited`, `anilist_unavailable`, `internal`; null when it went through. */
     val stoppedBy: String? = null,
 )
 

@@ -118,6 +118,7 @@ fun CatalogScreen(
             CatalogSection.PEOPLE -> R.string.nav_people
             CatalogSection.SERIES -> R.string.nav_series
             CatalogSection.BOOKS -> R.string.nav_books
+            CatalogSection.MANGA -> R.string.nav_manga
         },
     )
     val titles by vm.titles.collectAsStateWithLifecycle()
@@ -129,7 +130,7 @@ fun CatalogScreen(
         TopRow { ScreenTitle(stringResource(R.string.catalog_title_in, sectionName), Modifier.weight(1f).semantics { heading() }) }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                HowCard(books = section == CatalogSection.BOOKS, onKey = onServer)
+                HowCard(section, onKey = onServer)
                 RefreshPanel(vm.refresh, locale, onServer = onServer)
             }
             if (section == CatalogSection.PEOPLE) {
@@ -163,6 +164,7 @@ fun CatalogScreen(
             } else {
                 val series = section == CatalogSection.SERIES
                 val book = section == CatalogSection.BOOKS
+                val manga = section == CatalogSection.MANGA
                 item {
                     SearchField(query, stringResource(R.string.catalog_search), stringResource(R.string.catalog_search)) {
                         query = it
@@ -174,6 +176,7 @@ fun CatalogScreen(
                                 when {
                                     series -> R.plurals.catalog_count_series
                                     book -> R.plurals.catalog_count_books
+                                    manga -> R.plurals.catalog_count_manga
                                     else -> R.plurals.catalog_count
                                 },
                                 it,
@@ -191,13 +194,14 @@ fun CatalogScreen(
                         titles.category != "all" -> R.string.catalog_category_empty
                         series -> R.string.catalog_empty_series
                         book -> R.string.catalog_empty_books
+                        manga -> R.string.catalog_empty_manga
                         else -> R.string.catalog_empty
                     },
                     onRetry = vm::retry,
                     onMore = vm::loadMore,
                     key = { it.id },
                 ) { m ->
-                    TitleRow(m, series, book, locale, refreshing = titles.refreshing, onOpen = { onOpenTitle(m) }, onRefresh = { vm.refreshTitle(m.id) })
+                    TitleRow(m, series, book, manga, locale, refreshing = titles.refreshing, onOpen = { onOpenTitle(m) }, onRefresh = { vm.refreshTitle(m.id) })
                 }
             }
         }
@@ -278,14 +282,19 @@ internal fun Link(text: String, onClick: () -> Unit) {
 
 /** "How the catalog fills up", as on the website. */
 @Composable
-private fun HowCard(books: Boolean, onKey: () -> Unit) {
+private fun HowCard(section: CatalogSection, onKey: () -> Unit) {
     Card {
         CardTitle(stringResource(R.string.catalog_how_title))
-        if (books) {
+        if (section == CatalogSection.BOOKS) {
             // Books need no key: their own text, from Open Library.
             Body(stringResource(R.string.catalog_how1_books))
             Body(stringResource(R.string.catalog_how2_books))
             Body(stringResource(R.string.catalog_how_authors))
+        } else if (section == CatalogSection.MANGA) {
+            // Manga need no key either: from AniList.
+            Body(stringResource(R.string.catalog_how1_manga))
+            Body(stringResource(R.string.catalog_how2_manga))
+            Body(stringResource(R.string.catalog_how_makers))
         } else {
             Body(stringResource(R.string.catalog_how1))
             Body(stringResource(R.string.catalog_how2))
@@ -319,7 +328,7 @@ private fun RefreshPanel(model: RefreshPanelModel, locale: Locale, onServer: () 
                 Body(stringResource(R.string.refresh_counts, n.format(s.dueNow), n.format(s.dueIn24Hours), n.format(s.dueIn7Days)))
                 if (s.running) Body(stringResource(R.string.refresh_running), bold = true, color = MaterialTheme.colorScheme.tertiary)
                 val round = s.lastRound
-                // Without a TMDB key books are still refreshed: the round and its stop show anyway.
+                // Without a TMDB key books and manga are still refreshed: the round and its stop show anyway.
                 if (!s.keySet) {
                     Body(stringResource(R.string.refresh_no_key), color = warn, bold = true)
                     Link(stringResource(R.string.refresh_server_settings), onServer)
@@ -376,6 +385,8 @@ private fun stoppedText(code: String): String? = when (code) {
     "tmdb_key_rejected" -> stringResource(R.string.refresh_stopped_tmdb_key_rejected)
     "openlibrary_rate_limited" -> stringResource(R.string.refresh_stopped_openlibrary_rate_limited)
     "openlibrary_unavailable" -> stringResource(R.string.refresh_stopped_openlibrary_unavailable)
+    "anilist_rate_limited" -> stringResource(R.string.refresh_stopped_anilist_rate_limited)
+    "anilist_unavailable" -> stringResource(R.string.refresh_stopped_anilist_unavailable)
     "internal" -> stringResource(R.string.refresh_stopped_internal)
     else -> null
 }
@@ -448,7 +459,7 @@ private fun CategoryFilter(value: String, categories: List<String>, onChange: (S
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TitleRow(m: CatalogItem, series: Boolean, book: Boolean, locale: Locale, refreshing: String?, onOpen: () -> Unit, onRefresh: () -> Unit) {
+private fun TitleRow(m: CatalogItem, series: Boolean, book: Boolean, manga: Boolean, locale: Locale, refreshing: String?, onOpen: () -> Unit, onRefresh: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
@@ -477,8 +488,13 @@ private fun TitleRow(m: CatalogItem, series: Boolean, book: Boolean, locale: Loc
             if (error != null) {
                 val what = stringResource(
                     when {
-                        error.code == "wrong_answer" -> if (book) R.string.catalog_refresh_error_wrong_answer_book else R.string.catalog_refresh_error_wrong_answer
+                        error.code == "wrong_answer" -> when {
+                            book -> R.string.catalog_refresh_error_wrong_answer_book
+                            manga -> R.string.catalog_refresh_error_wrong_answer_manga
+                            else -> R.string.catalog_refresh_error_wrong_answer
+                        }
                         book -> R.string.catalog_refresh_error_not_found_book
+                        manga -> R.string.catalog_refresh_error_not_found_manga
                         else -> R.string.catalog_refresh_error_not_found
                     },
                 )
@@ -494,7 +510,13 @@ private fun TitleRow(m: CatalogItem, series: Boolean, book: Boolean, locale: Loc
             Text(stringResource(R.string.catalog_next, nextText(m.nextRefreshAt, locale)), style = MaterialTheme.typography.bodySmall, color = muted)
         }
         val busy = refreshing == m.id
-        val label = stringResource(if (book) R.string.catalog_refresh_now_book else R.string.catalog_refresh_now)
+        val label = stringResource(
+            when {
+                book -> R.string.catalog_refresh_now_book
+                manga -> R.string.catalog_refresh_now_manga
+                else -> R.string.catalog_refresh_now
+            },
+        )
         IconButton(onClick = onRefresh, enabled = refreshing == null, modifier = Modifier.semantics { contentDescription = label }) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, contentDescription = null)
         }
@@ -579,16 +601,23 @@ private fun PersonRow(p: AdminPerson, locale: Locale, onOpen: () -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(p.originalName, p.knownFor?.let { knownForName(LocalResources.current, it, p.onlyBooks) })
+            val sub = listOfNotNull(p.originalName, p.knownFor?.let { knownForName(LocalResources.current, it, p.onlyBooks, p.onlyManga) })
             if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(pluralStringResource(R.plurals.catalog_person_movies, p.movies, p.movies), style = MaterialTheme.typography.bodySmall, color = muted)
             if (p.books > 0) Text(pluralStringResource(R.plurals.catalog_person_books, p.books, p.books), style = MaterialTheme.typography.bodySmall, color = muted)
+            if (p.manga > 0) Text(pluralStringResource(R.plurals.catalog_person_manga, p.manga, p.manga), style = MaterialTheme.typography.bodySmall, color = muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (p.pageLoaded) {
                     Chip(stringResource(R.string.catalog_page_loaded), MaterialTheme.colorScheme.tertiary)
                 } else {
                     Text(
-                        stringResource(if (p.onlyBooks) R.string.catalog_from_books else R.string.catalog_from_credits),
+                        stringResource(
+                            when {
+                                p.onlyBooks -> R.string.catalog_from_books
+                                p.onlyManga -> R.string.catalog_from_manga
+                                else -> R.string.catalog_from_credits
+                            },
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),

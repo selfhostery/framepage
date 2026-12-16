@@ -64,8 +64,8 @@ class HomeAndLibraryTypesUnitTest {
         categoryCounts = emptyMap(),
     )
 
-    /** Home of a library without books (the third block is off). */
-    private fun home(movies: HomeBlock<MovieList>?, series: HomeBlock<SeriesList>?) = HomeState(movies, series, null)
+    /** Home of a library without books and manga (the third and fourth blocks are off). */
+    private fun home(movies: HomeBlock<MovieList>?, series: HomeBlock<SeriesList>?) = HomeState(movies, series, null, null)
 
     private fun series(total: Int) = SeriesList(emptyList(), total, false, emptyMap(), emptyMap())
 

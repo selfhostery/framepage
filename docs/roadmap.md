@@ -56,9 +56,9 @@ Seasons and episodes, progress per episode, and the statuses *Watching* and *Pau
 
 ## 6. Books and manga
 
-**Books** (in progress): works from Open Library, without editions and without reading progress — a status and a rating, like a movie; authors are people with their own pages, tied to TMDB's people by Wikidata or IMDb ids; categories fiction, non-fiction and light novel. The plan and the order of the pull requests: [books.md](books.md).
+**Books** (built): works from Open Library, without editions and without reading progress — a status and a rating, like a movie; authors are people with their own pages, tied to TMDB's people by Wikidata or IMDb ids; categories fiction, non-fiction and light novel. The plan and the order of the pull requests: [books.md](books.md).
 
-**Manga** (in progress): manga, manhwa, manhua and the like from AniList (light novels stay books), without reading progress — a status and a rating, with chapters, volumes and whether it is still coming out shown as facts; authors and artists are people with their own pages, never tied to TMDB's or Open Library's by name; categories manga, manhwa, manhua, manfra and OEL manga, from the country of origin. The plan: [manga.md](manga.md).
+**Manga** (built): manga, manhwa, manhua and the like from AniList (light novels stay books), without reading progress — a status and a rating, with chapters, volumes and whether it is still coming out shown as facts; authors and artists are people with their own pages, never tied to TMDB's or Open Library's by name; categories manga, manhwa, manhua, manfra and OEL manga, from the country of origin. The plan: [manga.md](manga.md).
 
 Possibly audiobook servers such as Audiobookshelf as a source of "what you have".
 

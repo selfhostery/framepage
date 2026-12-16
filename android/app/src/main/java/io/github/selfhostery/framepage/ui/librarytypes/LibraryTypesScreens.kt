@@ -97,8 +97,8 @@ fun LibraryTypesFailure(failure: ApiFailure?) {
 }
 
 /**
- * The library types with a checkbox each: Movies, TV Series and Books, then
- * Manga marked "Soon". The last type that is on can't be turned off (its
+ * The library types with a checkbox each: Movies, TV Series, Books and
+ * Manga. The last type that is on can't be turned off (its
  * box is disabled and says why). Used by the question and by Settings.
  */
 @Composable
@@ -112,12 +112,14 @@ fun LibraryTypesPicker(types: List<String>, enabled: Boolean, onToggle: (String,
                 icon = when (type) {
                     "movie" -> Icons.Outlined.Movie
                     "book" -> Icons.Outlined.Book
+                    "manga" -> Icons.AutoMirrored.Outlined.MenuBook
                     else -> Icons.Outlined.Tv
                 },
                 label = stringResource(
                     when (type) {
                         "movie" -> R.string.nav_movies
                         "book" -> R.string.nav_books
+                        "manga" -> R.string.nav_manga
                         else -> R.string.nav_series
                     },
                 ),
@@ -127,8 +129,6 @@ fun LibraryTypesPicker(types: List<String>, enabled: Boolean, onToggle: (String,
                 onChange = { onToggle(type, it) },
             )
         }
-        val soon = stringResource(R.string.nav_soon)
-        TypeRow(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga), soon, checked = false, enabled = false, onChange = {})
     }
 }
 

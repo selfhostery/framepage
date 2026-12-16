@@ -53,6 +53,10 @@ fun failureText(res: Resources, failure: ApiFailure, server: String): String = w
         // Only books come from Open Library.
         "openlibrary_unavailable" -> res.getString(R.string.error_openlibrary_unavailable_books)
         "openlibrary_rate_limited" -> res.getString(R.string.error_openlibrary_rate_limited_books)
+        "manga_not_found" -> res.getString(R.string.error_manga_not_found)
+        // Only manga come from AniList.
+        "anilist_unavailable" -> res.getString(R.string.error_anilist_unavailable_manga)
+        "anilist_rate_limited" -> res.getString(R.string.error_anilist_rate_limited_manga)
         "not_in_library" -> res.getString(R.string.error_not_in_library)
         "season_not_found" -> res.getString(R.string.error_season_not_found)
         "episode_not_found" -> res.getString(R.string.error_episode_not_found)

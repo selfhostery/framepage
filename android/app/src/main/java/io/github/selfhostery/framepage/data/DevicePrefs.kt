@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-enum class LibrarySection { MOVIES, SERIES, BOOKS }
+enum class LibrarySection { MOVIES, SERIES, BOOKS, MANGA }
 
 /**
  * Choices that belong to this phone, not to the account: the theme and the

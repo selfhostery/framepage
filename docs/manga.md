@@ -1,6 +1,6 @@
 # Manga
 
-> **Status: in progress.** Built: the server and the API, the background refresh of manga and the MCP tools, and the web app. Next: the Android app.
+> **Status: built.** The server and the API, the background refresh of manga and the MCP tools, the web app and the Android app ([android.md](android.md)).
 
 A **manga** is a title type beside movies, series and books: a manga, a manhwa, a manhua and the like, from [AniList](https://anilist.co). Each pull request that builds a part updates this file and moves what it built into [database.md](database.md), [development.md](development.md) and `api/openapi.yaml`.
 
@@ -81,8 +81,19 @@ The fields are in [`api/openapi.yaml`](../api/openapi.yaml).
 - **A maker's page** has the person's *Manga* with the role on each, a link to AniList and, only when TMDB knows them, the link to TMDB and the filmography; *In your library* has a line of its own for manga (`inLibrary.manga`).
 - **The administrator's catalog** has a **Manga** section (`/catalog/manga`: the list, the category filter, *Refresh from AniList now* on each row); categories are edited on the manga's page like a movie's; the People section tells how many catalog manga a person made. The refresh panel names AniList's trouble (`anilist_rate_limited`, `anilist_unavailable`).
 
+## Android
+
+As on the web, with the Android app's own screens ([android.md](android.md)):
+
+- **Library type.** Manga is a checkbox in Settings → Library and in the first-run question; a new account has it off. With it on, the menu's drawer, the Library's section sheet and the Home's buttons get **Manga**; the administrator's Catalog has **Manga** with its count (nothing is *Soon* any more).
+- **Search.** The chips are All · Movies · Series · Books · Manga · People; the catalog's manga come in the sections and as the top result, and AniList's `GET /api/search/manga` is asked again each time the phrase or the tab changes on All, Manga and People, after a pause of 700 ms, and merged below what is shown (`mergeLate`). A manga's row shows its makers and the year; *Add* opens the status sheet and saves the status chosen there; a person known only from manga reads **Mangaka**.
+- **The manga page** with the makers and their jobs, the years, the facts (one-shot, chapters, volumes, the publication in words), the categories, the genres and the tags, Mine as a book's, About and **AniList ↗**; the first open of a manga the catalog doesn't have waits for the import and says so.
+- **My manga**: covers with the makers, the status and category filters with counts, the sorts. Manga being read are in **Continue watching** on Home.
+- **A maker's page** has the *Manga* with the role on each, **AniList ↗**, and a line for manga in *In your library*; no link to TMDB for a person known only from AniList.
+- **The administrator's Catalog → Manga** (the list, the category filter, *Refresh from AniList now*, the makers' counts in People) and the refresh panel naming AniList's trouble.
+
 ## Pull requests
 
 1. **Server, API and MCP**: the AniList client and its fake, the migration, import of manga and their makers, search, library, categories, people's pages, the administrator's catalog, covers, the background refresh, the MCP tools.
-2. **Web** (this one): the Manga tab in search, the manga page, My manga with filters and sorting, manga being read in Continue watching on Home, Manga in Settings → Library, manga on a person's page, manga in the administrator's catalog.
-3. **Android**: the same.
+2. **Web**: the Manga tab in search, the manga page, My manga with filters and sorting, manga being read in Continue watching on Home, Manga in Settings → Library, manga on a person's page, manga in the administrator's catalog.
+3. **Android** (this one): the same in the app: the library type, search with the Manga chip and AniList, the manga page, My manga, Home's Manga block, the maker's page, the administrator's Catalog → Manga.

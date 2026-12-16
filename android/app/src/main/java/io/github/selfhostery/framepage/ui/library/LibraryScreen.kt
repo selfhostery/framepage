@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Tv
@@ -46,7 +47,7 @@ import io.github.selfhostery.framepage.ui.shell.LocalShell
 import io.github.selfhostery.framepage.ui.shell.TopRow
 
 /**
- * Library: the section chosen last (Movies, TV Series or Books), switched by
+ * Library: the section chosen last (Movies, TV Series, Books or Manga), switched by
  * its title ("Movies ▾") or in the menu.
  */
 @Composable
@@ -91,6 +92,12 @@ fun LibraryScreen() {
                 }
                 BooksScreen(vm)
             }
+            LibrarySection.MANGA -> {
+                val vm = viewModel {
+                    MangaListViewModel(container.api, container.session, container.network, container.language, container.libraryChanges)
+                }
+                MangaListScreen(vm)
+            }
         }
     }
     if (picking) SectionSheet(current, account, onDismiss = { picking = false })
@@ -101,6 +108,7 @@ val LibrarySection.type: String get() = when (this) {
     LibrarySection.MOVIES -> "movie"
     LibrarySection.SERIES -> "series"
     LibrarySection.BOOKS -> "book"
+    LibrarySection.MANGA -> "manga"
 }
 
 /** The section's name in the menu and over its list. */
@@ -108,12 +116,14 @@ val LibrarySection.label: Int get() = when (this) {
     LibrarySection.MOVIES -> R.string.nav_movies
     LibrarySection.SERIES -> R.string.nav_series
     LibrarySection.BOOKS -> R.string.nav_books
+    LibrarySection.MANGA -> R.string.nav_manga
 }
 
 val LibrarySection.icon: androidx.compose.ui.graphics.vector.ImageVector get() = when (this) {
     LibrarySection.MOVIES -> Icons.Outlined.Movie
     LibrarySection.SERIES -> Icons.Outlined.Tv
     LibrarySection.BOOKS -> Icons.Outlined.Book
+    LibrarySection.MANGA -> Icons.AutoMirrored.Outlined.MenuBook
 }
 
 /** The section to show: the one chosen, or, when its type is turned off, the first one that is on. */

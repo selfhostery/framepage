@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The administrator's catalog: one of its sections, as the website's /catalog, /catalog/people, /catalog/series and /catalog/books. */
-enum class CatalogSection(val type: String?) { MOVIES("movie"), PEOPLE(null), SERIES("series"), BOOKS("book") }
+/** The administrator's catalog: one of its sections, as the website's /catalog, /catalog/people, /catalog/series, /catalog/books and /catalog/manga. */
+enum class CatalogSection(val type: String?) { MOVIES("movie"), PEOPLE(null), SERIES("series"), BOOKS("book"), MANGA("manga") }
 
 /** A list of the catalog (titles or people): the rows loaded so far, a page at a time. */
 data class CatalogListState<T>(

@@ -3,6 +3,7 @@ package io.github.selfhostery.framepage.ui.home
 import io.github.selfhostery.framepage.ui.library.statusLabel
 import io.github.selfhostery.framepage.ui.library.StatusPill
 import io.github.selfhostery.framepage.data.api.BookLibraryItem
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -151,6 +152,11 @@ private fun ContinueWatching(state: HomeState, vm: HomeViewModel) {
                 BookRow(b) { shell.openBook(b.id) }
             }
         }
+        state.manga?.let { block ->
+            block("manga", R.string.nav_manga, block.list?.items, block.failure, vm::retry, { it.id }) { m: BookLibraryItem ->
+                BookRow(m) { shell.openManga(m.id) }
+            }
+        }
     }
 }
 
@@ -226,7 +232,7 @@ private fun MovieRow(m: MovieLibraryItem, onOpen: () -> Unit) {
     }
 }
 
-/** A book being read: the cover, the title, the authors and the status in words (Reading). */
+/** A book or a manga being read: the cover, the title, the authors or makers and the status in words (Reading). */
 @Composable
 private fun BookRow(b: BookLibraryItem, onOpen: () -> Unit) {
     val status = statusLabel(b.entry.status, book = true)
@@ -329,8 +335,11 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
     val session by container.session.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val only = account.onlyType
-    // With books and another type, the texts name books too.
-    val withBooks = only == null && account.holds("book")
+    // With books or manga and another type, the texts name them too; with books and manga alone, they are about reading.
+    val books = account.holds("book")
+    val manga = account.holds("manga")
+    val reads = only == null && (books || manga)
+    val readsOnly = reads && !account.holds("movie") && !account.holds("series")
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -345,7 +354,12 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
                     "movie" -> R.string.home_welcome_text_movies
                     "series" -> R.string.home_welcome_text_series
                     "book" -> R.string.home_welcome_text_books
-                    else -> if (withBooks) R.string.home_welcome_text_with_books else R.string.home_welcome_text
+                    "manga" -> R.string.home_welcome_text_manga
+                    else -> when {
+                        readsOnly -> R.string.home_welcome_text_reads
+                        reads -> R.string.home_welcome_text_with_books
+                        else -> R.string.home_welcome_text
+                    }
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
@@ -358,13 +372,22 @@ private fun Welcome(account: Account, offerPlex: Boolean) {
                     "movie" -> R.string.home_step_find_title_movies
                     "series" -> R.string.home_step_find_title_series
                     "book" -> R.string.home_step_find_title_books
-                    else -> if (withBooks) R.string.home_step_find_title_with_books else R.string.home_step_find_title
+                    "manga" -> R.string.home_step_find_title_manga
+                    else -> when {
+                        readsOnly -> R.string.home_step_find_title_reads
+                        books && manga -> R.string.home_step_find_title_with_books_manga
+                        books -> R.string.home_step_find_title_with_books
+                        reads -> R.string.home_step_find_title_with_manga
+                        else -> R.string.home_step_find_title
+                    }
                 },
             ),
             stringResource(
                 when {
-                    only == "book" -> R.string.home_step_find_text_books
-                    withBooks -> R.string.home_step_find_text_with_books
+                    only == "book" || only == "manga" || readsOnly -> R.string.home_step_find_text_books
+                    reads && books && manga -> R.string.home_step_find_text_with_books_manga
+                    reads && books -> R.string.home_step_find_text_with_books
+                    reads -> R.string.home_step_find_text_with_manga
                     else -> R.string.home_step_find_text
                 },
             ),
@@ -414,12 +437,15 @@ private fun NothingStarted(account: Account) {
     val movies = account.holds("movie")
     val series = account.holds("series")
     val books = account.holds("book")
+    val manga = account.holds("manga")
     MessageState(
         icon = Icons.Outlined.PlayCircle,
         title = stringResource(R.string.home_continue_watching),
         text = stringResource(
             when {
-                books && (movies || series) -> R.string.home_nothing_started_mixed
+                (books || manga) && (movies || series) -> R.string.home_nothing_started_mixed
+                books && manga -> R.string.home_nothing_started_reads
+                manga -> R.string.home_nothing_started_manga
                 books -> R.string.home_nothing_started_books
                 movies && series -> R.string.home_nothing_started
                 movies -> R.string.home_nothing_started_movies
@@ -445,6 +471,12 @@ private fun NothingStarted(account: Account) {
                     OutlinedButton(onClick = { shell.chooseSection(LibrarySection.BOOKS) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Book, contentDescription = null, Modifier.size(20.dp))
                         Text(stringResource(R.string.nav_books), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (manga) {
+                    OutlinedButton(onClick = { shell.chooseSection(LibrarySection.MANGA) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, Modifier.size(20.dp))
+                        Text(stringResource(R.string.nav_manga), modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }

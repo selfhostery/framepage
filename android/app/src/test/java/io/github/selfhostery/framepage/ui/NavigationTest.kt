@@ -45,7 +45,7 @@ class NavigationTest : AppTestBase() {
         // The counts come from the server when the menu opens.
         waitForText("6")
         waitForText("4")
-        // Manga and Books are not in a library (they come later): the menu has no item for them.
+        // Manga and Books are off for this account: the menu has no item for them.
         assertFalse(exists("Manga"))
         assertFalse(exists("Books"))
         assertFalse(exists("Soon"))

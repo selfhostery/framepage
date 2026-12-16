@@ -68,7 +68,7 @@ data class CategoriesEdit(
  * by hand (`PUT …/categories`) or back to the automatic rule (`DELETE`). The
  * server checks the role; the page shows the button only with the
  * administrator's view on. [onSaved] puts the new categories on the page.
- * [type]: the title's type, whose set of categories is offered (a book's are its own).
+ * [type]: the title's type, whose set of categories is offered (a book's and a manga's are their own).
  */
 class CategoriesEditor(
     private val id: String,
@@ -147,6 +147,11 @@ private fun categoryHint(category: String): String = stringResource(
         "fiction" -> R.string.category_hint_fiction
         "non_fiction" -> R.string.category_hint_non_fiction
         "light_novel" -> R.string.category_hint_light_novel
+        "manga" -> R.string.category_hint_manga
+        "manhwa" -> R.string.category_hint_manhwa
+        "manhua" -> R.string.category_hint_manhua
+        "manfra" -> R.string.category_hint_manfra
+        "oel_manga" -> R.string.category_hint_oel_manga
         else -> R.string.category_hint_live_action
     },
 )
@@ -167,6 +172,7 @@ fun CategoriesSheet(editor: CategoriesEditor) {
                 stringResource(
                     when {
                         editor.type == "book" -> if (edit.manual) R.string.category_dialog_manual_book else R.string.category_dialog_auto_book
+                        editor.type == "manga" -> if (edit.manual) R.string.category_dialog_manual_manga else R.string.category_dialog_auto_manga
                         edit.manual -> R.string.category_dialog_manual
                         else -> R.string.category_dialog_auto
                     },

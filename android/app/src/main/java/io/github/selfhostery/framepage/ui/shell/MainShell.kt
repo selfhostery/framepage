@@ -82,6 +82,8 @@ import io.github.selfhostery.framepage.ui.home.HomeScreen
 import io.github.selfhostery.framepage.ui.home.HomeViewModel
 import io.github.selfhostery.framepage.ui.book.BookScreen
 import io.github.selfhostery.framepage.ui.book.BookViewModel
+import io.github.selfhostery.framepage.ui.manga.MangaScreen
+import io.github.selfhostery.framepage.ui.manga.MangaViewModel
 import io.github.selfhostery.framepage.ui.library.LibraryScreen
 import io.github.selfhostery.framepage.ui.library.icon
 import io.github.selfhostery.framepage.ui.library.label
@@ -153,11 +155,11 @@ import kotlinx.serialization.Serializable
 
 /** The administration's screens: with the administrator's view off they lead to Home, as on the website. */
 private val adminRoutes = listOf(
-    UsersRoute::class, ServerRoute::class, CatalogMoviesRoute::class, CatalogPeopleRoute::class, CatalogSeriesRoute::class, CatalogBooksRoute::class,
+    UsersRoute::class, ServerRoute::class, CatalogMoviesRoute::class, CatalogPeopleRoute::class, CatalogSeriesRoute::class, CatalogBooksRoute::class, CatalogMangaRoute::class,
 )
 
 // The administrator's catalog, one route per section (as the website's /catalog, /catalog/people, /catalog/series,
-// /catalog/books), so that each keeps its own list and search.
+// /catalog/books, /catalog/manga), so that each keeps its own list and search.
 @Serializable object ServerRoute
 
 @Serializable object CatalogMoviesRoute
@@ -168,11 +170,14 @@ private val adminRoutes = listOf(
 
 @Serializable object CatalogBooksRoute
 
+@Serializable object CatalogMangaRoute
+
 private fun catalogRoute(section: CatalogSection): Any = when (section) {
     CatalogSection.MOVIES -> CatalogMoviesRoute
     CatalogSection.PEOPLE -> CatalogPeopleRoute
     CatalogSection.SERIES -> CatalogSeriesRoute
     CatalogSection.BOOKS -> CatalogBooksRoute
+    CatalogSection.MANGA -> CatalogMangaRoute
 }
 
 /** A movie's page; [importing]: opened from TMDB's results, so the first open may wait for its import. */
@@ -183,6 +188,9 @@ private fun catalogRoute(section: CatalogSection): Any = when (section) {
 
 /** A book's page; [importing]: opened from Open Library's results, so the first open may wait for its import. */
 @Serializable data class BookRoute(val id: String, val title: String? = null, val importing: Boolean = false)
+
+/** A manga's page; [importing]: opened from AniList's results, so the first open may wait for its import. */
+@Serializable data class MangaRoute(val id: String, val title: String? = null, val importing: Boolean = false)
 
 /** A season of a series with its episodes; the other seasons are its tabs. */
 @Serializable data class SeasonRoute(val seriesId: String, val number: Int)
@@ -212,10 +220,13 @@ class ShellActions(
 
     fun openBook(id: String, title: String? = null, importing: Boolean = false) = openRoute(BookRoute(id, title, importing))
 
-    /** A title's page by its type (`movie`, `series`, `book`). */
+    fun openManga(id: String, title: String? = null, importing: Boolean = false) = openRoute(MangaRoute(id, title, importing))
+
+    /** A title's page by its type (`movie`, `series`, `book`, `manga`). */
     fun openTitle(type: String, id: String, title: String? = null, importing: Boolean = false) = when (type) {
         "series" -> openSeries(id, title, importing)
         "book" -> openBook(id, title, importing)
+        "manga" -> openManga(id, title, importing)
         else -> openMovie(id, title, importing)
     }
 
@@ -343,6 +354,7 @@ fun MainShell() {
                                 destination?.hasRoute<CatalogPeopleRoute>() == true -> CatalogSection.PEOPLE
                                 destination?.hasRoute<CatalogSeriesRoute>() == true -> CatalogSection.SERIES
                                 destination?.hasRoute<CatalogBooksRoute>() == true -> CatalogSection.BOOKS
+                                destination?.hasRoute<CatalogMangaRoute>() == true -> CatalogSection.MANGA
                                 else -> null
                             },
                             onUsers = {
@@ -441,6 +453,7 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
         catalogPage<CatalogPeopleRoute>(nav, CatalogSection.PEOPLE)
         catalogPage<CatalogSeriesRoute>(nav, CatalogSection.SERIES)
         catalogPage<CatalogBooksRoute>(nav, CatalogSection.BOOKS)
+        catalogPage<CatalogMangaRoute>(nav, CatalogSection.MANGA)
         page<ServerRoute> {
             val container = LocalAppContainer.current
             val vm = viewModel { ServerSettingsViewModel(container.api, container.network, container.messages) }
@@ -483,6 +496,17 @@ private fun ShellNavHost(nav: NavHostController, modifier: Modifier) {
                 )
             }
             BookScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
+        }
+        page<MangaRoute> { entry ->
+            val route = entry.toRoute<MangaRoute>()
+            val container = LocalAppContainer.current
+            val vm = viewModel {
+                MangaViewModel(
+                    route.id, container.api, container.session, container.network, container.language,
+                    container.messages, container.libraryChanges, container.appScope,
+                )
+            }
+            MangaScreen(vm, route.title, route.importing, onBack = { nav.popBackStack() })
         }
         page<SeasonRoute> { entry ->
             val route = entry.toRoute<SeasonRoute>()
@@ -544,6 +568,7 @@ private inline fun <reified T : Any> NavGraphBuilder.catalogPage(nav: NavHostCon
                     when (section) {
                         CatalogSection.SERIES -> SeriesRoute(m.id, m.title)
                         CatalogSection.BOOKS -> BookRoute(m.id, m.title)
+                        CatalogSection.MANGA -> MangaRoute(m.id, m.title)
                         else -> MovieRoute(m.id, m.title)
                     },
                 )
@@ -681,8 +706,8 @@ class AdminMenu(
 
 /**
  * The Administration group, as the website's menu (DESIGN.md, Navigation):
- * Catalog with Movies, People, TV Series and Books and their counts, Manga
- * as "Soon", then Users and Server settings.
+ * Catalog with Movies, People, TV Series, Books and Manga and their counts, then
+ * Users and Server settings.
  */
 @Composable
 private fun AdminGroup(admin: AdminMenu) {
@@ -709,7 +734,9 @@ private fun AdminGroup(admin: AdminMenu) {
     DrawerItem(Icons.Outlined.Book, stringResource(R.string.nav_books), admin.counts.books?.toString(), admin.catalogOpen == CatalogSection.BOOKS, indent = true, description = catalog) {
         admin.onCatalog(CatalogSection.BOOKS)
     }
-    SoonItem(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga))
+    DrawerItem(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.nav_manga), admin.counts.manga?.toString(), admin.catalogOpen == CatalogSection.MANGA, indent = true, description = catalog) {
+        admin.onCatalog(CatalogSection.MANGA)
+    }
     DrawerItem(Icons.Outlined.ManageAccounts, stringResource(R.string.nav_users), null, admin.usersOpen, onClick = admin.onUsers)
     DrawerItem(Icons.Outlined.Dns, stringResource(R.string.nav_server), null, admin.serverOpen, onClick = admin.onServer)
 }
@@ -722,26 +749,6 @@ private fun GroupTitle(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp).semantics { heading() },
     )
-}
-
-/** A type of the catalog that is not built yet: shown, dimmed, with "Soon"; it does nothing. */
-@Composable
-private fun SoonItem(icon: ImageVector, label: String) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 40.dp, end = 24.dp).alpha(0.6f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-        Text(
-            stringResource(R.string.nav_soon),
-            style = MaterialTheme.typography.labelSmall,
-            color = muted,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-    }
 }
 
 @Composable

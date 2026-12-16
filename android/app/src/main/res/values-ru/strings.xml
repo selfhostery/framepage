@@ -55,7 +55,6 @@
     <string name="nav_series">Сериалы</string>
     <string name="nav_manga">Манга</string>
     <string name="nav_books">Книги</string>
-    <string name="nav_soon">Скоро</string>
     <string name="nav_settings">Настройки</string>
     <string name="library_switch">%1$s, сменить раздел библиотеки</string>
 
@@ -667,14 +666,14 @@
     </plurals>
     <string name="catalog_page_loaded">страница загружена</string>
     <string name="catalog_from_credits">только из титров</string>
-    <string name="catalog_people_note">Люди попадают в каталог из титров фильмов и сериалов и как авторы книг. «Страница загружена» — кто-то уже открывал страницу человека, и у него сохранены биография и вся фильмография с TMDB или, у автора, книги из Open Library; «только из титров» — пока известны имя, фото и роли в тайтлах каталога, «только из книг» — имя, фото и книги каталога. Новые сверху.</string>
+    <string name="catalog_people_note">Люди попадают в каталог из титров фильмов и сериалов и как авторы книг и создатели манги. «Страница загружена» — кто-то уже открывал страницу человека, и у него сохранены биография и вся фильмография с TMDB или, у автора, книги из Open Library, а у создателя манги — манга из AniList; «только из титров» — пока известны имя, фото и роли в тайтлах каталога, «только из книг» и «только из манги» — имя, фото и книги или манга каталога. Новые сверху.</string>
     <string name="refresh_title">Обновление каталога</string>
     <string name="refresh_run">Запустить сейчас</string>
     <string name="refresh_started">Обновление запущено</string>
     <string name="refresh_already_running">Обновление уже идёт</string>
     <string name="refresh_counts">Пора сейчас: %1$s · в ближайшие 24 часа: %2$s · в ближайшие 7 дней: %3$s</string>
     <string name="refresh_running">Обновляется…</string>
-    <string name="refresh_no_key">Фильмы и сериалы на паузе: нет ключа TMDB. Книги обновляются и без него.</string>
+    <string name="refresh_no_key">Фильмы и сериалы на паузе: нет ключа TMDB. Книги и манга обновляются и без него.</string>
     <string name="refresh_server_settings">Настройки сервера →</string>
     <string name="refresh_last_round">Последний круг: %1$s–%2$s — обновлено %3$d, ошибок %4$d</string>
     <string name="refresh_last_round_running">Последний круг: с %1$s — обновлено %2$d, ошибок %3$d</string>
@@ -695,7 +694,7 @@
     <string name="refresh_how_ended">Завершённые и отменённые сериалы: раз в месяц.</string>
     <string name="refresh_how_other">Остальные сериалы (между сезонами, анонсированные, в производстве): раз в неделю.</string>
     <string name="refresh_how_kept">Обновляется: названия, описания, постеры, даты, рейтинги, актёры и съёмочная группа, видео, франшизы, у сериала — сезоны и серии. Не трогается: собственный выбор постера пользователя, виды, выставленные администратором вручную, всё личное (уходит только серия, удалённая на TMDB, вместе с отметками о просмотре). Страницы людей и рейтинги IMDb, Rotten Tomatoes и Metacritic сюда не входят.</string>
-    <string name="refresh_how_limits">Круг проходит по тайтлам, которым пора, с паузой 2 секунды, раз в десять минут. Если TMDB просит не спешить, не отвечает или не принимает ключ, фильмы и сериалы в этом круге останавливаются, а книги обновляются дальше; так же и при проблемах Open Library. Следующий круг продолжает с того же места. Открытие страницы его никогда не ждёт.</string>
+    <string name="refresh_how_limits">Круг проходит по тайтлам, которым пора, с паузой 2 секунды, раз в десять минут. Если TMDB просит не спешить, не отвечает или не принимает ключ, фильмы и сериалы в этом круге останавливаются, а книги и манга обновляются дальше; так же и при проблемах Open Library или AniList. Следующий круг продолжает с того же места. Открытие страницы его никогда не ждёт.</string>
     <string name="category_hint_live_action">Снято с актёрами</string>
     <string name="category_hint_animation">Рисованная, кукольная или компьютерная анимация</string>
     <string name="category_hint_anime">Японская анимация</string>
@@ -949,11 +948,111 @@
     </plurals>
     <string name="department_author">Автор</string>
     <string name="home_nothing_started_books">Сейчас ничего не читаете. Здесь появятся книги, которые вы читаете.</string>
-    <string name="home_nothing_started_mixed">Сейчас ничего не смотрите и не читаете. Здесь появятся фильмы, сериалы и книги, которые вы смотрите или читаете, — со следующей серией.</string>
+    <string name="home_nothing_started_mixed">Сейчас ничего не смотрите и не читаете. Здесь появится то, что вы смотрите или читаете, — со следующей серией.</string>
     <string name="home_welcome_text_books">Книги, которые хотите прочитать и которые уже прочитали, — в одном месте. С чего начать:</string>
     <string name="home_welcome_text_with_books">Что хотите посмотреть или прочитать и что уже посмотрели или прочитали — в одном месте. С чего начать:</string>
     <string name="home_step_find_title_books">Найдите книгу</string>
     <string name="home_step_find_title_with_books">Найдите фильм, сериал или книгу</string>
     <string name="home_step_find_text_books">Найдите её в поиске и добавьте к себе со статусом: «Хочу прочитать», «Читаю» или «Прочитано».</string>
     <string name="home_step_find_text_with_books">Найдите в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено», а для книги — «Хочу прочитать», «Читаю» или «Прочитано».</string>
+    <!-- Manga (the website's texts): statuses are the books'; the manga page, My manga, search, categories, the catalog. -->
+    <string name="category_manga">Манга</string>
+    <string name="category_manhwa">Манхва</string>
+    <string name="category_manhua">Маньхуа</string>
+    <string name="category_manfra">Манфра</string>
+    <string name="category_oel_manga">OEL-манга</string>
+    <string name="category_hint_manga">Из Японии</string>
+    <string name="category_hint_manhwa">Из Кореи</string>
+    <string name="category_hint_manhua">Из Китая и Тайваня</string>
+    <string name="category_hint_manfra">Из Франции</string>
+    <string name="category_hint_oel_manga">Из любых других стран</string>
+    <string name="category_dialog_auto_manga">Определены автоматически по стране происхождения на AniList.</string>
+    <string name="category_dialog_manual_manga">Заданы вручную: обновления с AniList их сохраняют.</string>
+    <string name="manga_empty_title">Манги пока нет</string>
+    <string name="manga_empty_text">Найдите мангу в поиске (вкладка «Манга» ищет в AniList) и добавьте в библиотеку.</string>
+    <string name="manga_nothing_text">Нет манги, подходящей под эти фильтры.</string>
+    <string name="manga_loading">Загружаем мангу…</string>
+    <string name="manga_importing_title">Загружаем «%1$s» с AniList…</string>
+    <string name="manga_not_in_library">Этой манги нет в вашей библиотеке.</string>
+    <string name="manga_rate_after_reading">Оценить можно после прочтения.</string>
+    <string name="manga_planning_explain">«%1$s» перейдёт в «Хочу прочитать», а ваша оценка %2$s будет удалена.</string>
+    <string name="manga_about">О манге</string>
+    <string name="manga_makers">Авторы</string>
+    <string name="manga_open_anilist">AniList ↗</string>
+    <string name="manga_one_shot">Ваншот</string>
+    <string name="manga_job_story">Сюжет</string>
+    <string name="manga_job_art">Рисунок</string>
+    <string name="manga_job_story_art">Сюжет и рисунок</string>
+    <string name="manga_publication_finished">Завершена</string>
+    <string name="manga_publication_releasing">Выходит</string>
+    <string name="manga_publication_not_yet_released">Ещё не вышла</string>
+    <string name="manga_publication_cancelled">Отменена</string>
+    <string name="manga_publication_hiatus">На паузе</string>
+    <string name="error_manga_not_found">Такой манги нет.</string>
+    <string name="error_anilist_unavailable_manga">Сейчас не получается загрузить мангу. Попробуйте через минуту; если не поможет, скажите администратору сервера.</string>
+    <string name="error_anilist_rate_limited_manga">AniList просит немного подождать. Попробуйте через минуту.</string>
+    <string name="library_types_kept_manga">Манга в вашей библиотеке выключена.</string>
+    <string name="library_types_turn_on_manga">Включить мангу</string>
+    <string name="library_types_add_manga_title">Добавить мангу в вашу библиотеку?</string>
+    <string name="library_types_add_manga_text">Сейчас в вашей библиотеке нет манги. Если добавить «%1$s», она включится: в меню появится «Моя манга», и можно будет выбрать статус и поставить оценку.</string>
+    <string name="search_manga">Манга</string>
+    <string name="badge_manga">Манга</string>
+    <string name="search_all_manga">Вся манга →</string>
+    <string name="search_manga_busy">AniList просит немного подождать, поэтому манги из него может не хватать. Попробуйте через минуту.</string>
+    <string name="search_hint_manga">Найти мангу или мангаку…</string>
+    <string name="search_hint_with_manga">Найти фильм, сериал, книгу, мангу или человека…</string>
+    <string name="search_label_with_manga">Поиск фильмов, сериалов, книг, манги и людей</string>
+    <string name="department_mangaka">Мангака</string>
+    <string name="person_manga">Манга</string>
+    <string name="person_link_anilist">AniList ↗</string>
+    <string name="catalog_empty_manga">Манги пока нет. Манга появится здесь, как только кто-нибудь откроет или добавит её.</string>
+    <string name="catalog_how1_manga">У всех на этом сервере один общий каталог манги. Манга попадает сюда, когда её впервые кто-то открывает — из поиска или со страницы — или добавляет к себе: данные приходят с AniList, ключ не нужен.</string>
+    <string name="catalog_how2_manga">Дальше манга всегда открывается из каталога, без запросов к AniList, а обновление каталога время от времени загружает её заново. Поиск сразу показывает мангу каталога, а на вкладке «Манга» чуть позже добавляет найденную в AniList. Манга из каталога не удаляется, и никто — даже администратор — не видит, у кого она в библиотеке.</string>
+    <string name="catalog_how_makers">Авторы приходят вместе с мангой. Собственная страница автора — даты, биография и его манга на AniList — загружается с AniList, когда её впервые кто-то открывает; человек из AniList никогда не сливается с человеком из TMDB или Open Library.</string>
+    <string name="catalog_refresh_now_manga">Обновить с AniList сейчас</string>
+    <string name="catalog_refresh_error_not_found_manga">Не найдено на AniList</string>
+    <string name="catalog_refresh_error_wrong_answer_manga">AniList ответил о другой манге</string>
+    <string name="catalog_from_manga">только из манги</string>
+    <string name="refresh_stopped_anilist_rate_limited">Манга остановлена: AniList просит снизить частоту. Следующий круг попробует снова.</string>
+    <string name="refresh_stopped_anilist_unavailable">Манга остановлена: AniList не отвечает. Следующий круг попробует снова.</string>
+    <string name="home_nothing_started_manga">Сейчас ничего не читаете. Здесь появится манга, которую вы читаете.</string>
+    <string name="home_nothing_started_reads">Сейчас ничего не читаете. Здесь появятся книги и манга, которые вы читаете.</string>
+    <string name="home_welcome_text_manga">Манга, которую хотите прочитать и которую уже прочитали, — в одном месте. С чего начать:</string>
+    <string name="home_welcome_text_reads">Книги и манга, которые хотите прочитать и которые уже прочитали, — в одном месте. С чего начать:</string>
+    <string name="home_step_find_title_manga">Найдите мангу</string>
+    <string name="home_step_find_title_reads">Найдите книгу или мангу</string>
+    <string name="home_step_find_title_with_books_manga">Найдите фильм, сериал, книгу или мангу</string>
+    <string name="home_step_find_title_with_manga">Найдите фильм, сериал или мангу</string>
+    <string name="home_step_find_text_with_books_manga">Найдите в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено», а для книги или манги — «Хочу прочитать», «Читаю» или «Прочитано».</string>
+    <string name="home_step_find_text_with_manga">Найдите в поиске и добавьте к себе со статусом: «Хочу посмотреть», «Смотрю» или «Просмотрено», а для манги — «Хочу прочитать», «Читаю» или «Прочитано».</string>
+    <plurals name="manga_chapters">
+        <item quantity="one">%d глава</item>
+        <item quantity="few">%d главы</item>
+        <item quantity="many">%d глав</item>
+        <item quantity="other">%d главы</item>
+    </plurals>
+    <plurals name="manga_volumes">
+        <item quantity="one">%d том</item>
+        <item quantity="few">%d тома</item>
+        <item quantity="many">%d томов</item>
+        <item quantity="other">%d тома</item>
+    </plurals>
+    <plurals name="catalog_count_manga">
+        <item quantity="one">Манги: %d</item>
+        <item quantity="few">Манги: %d</item>
+        <item quantity="many">Манги: %d</item>
+        <item quantity="other">Манги: %d</item>
+    </plurals>
+    <plurals name="catalog_person_manga">
+        <item quantity="one">%d манга в каталоге</item>
+        <item quantity="few">%d манги в каталоге</item>
+        <item quantity="many">%d манг в каталоге</item>
+        <item quantity="other">%d манги в каталоге</item>
+    </plurals>
+    <plurals name="person_library_manga">
+        <item quantity="one">%1$d манга · прочитано: %2$d</item>
+        <item quantity="few">%1$d манги · прочитано: %2$d</item>
+        <item quantity="many">%1$d манг · прочитано: %2$d</item>
+        <item quantity="other">%1$d манги · прочитано: %2$d</item>
+    </plurals>
 </resources>
