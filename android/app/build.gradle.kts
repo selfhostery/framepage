@@ -86,7 +86,7 @@ android {
 
     // Only the two languages the app is translated into.
     androidResources {
-        localeFilters += listOf("en", "ru")
+        localeFilters += listOf("en", "ru", "de")
     }
 
     testOptions {

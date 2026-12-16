@@ -213,7 +213,11 @@ private fun Head(p: PersonPage, locale: Locale) {
         p.biography?.takeIf { it.isNotBlank() }?.let { Biography(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             p.tmdbId?.let { id ->
-                val tmdb = "https://www.themoviedb.org/person/$id" + if (locale.language == "ru") "?language=ru-RU" else ""
+                val tmdb = "https://www.themoviedb.org/person/$id" + when (locale.language) {
+                    "ru" -> "?language=ru-RU"
+                    "de" -> "?language=de-DE"
+                    else -> ""
+                }
                 TextButton(onClick = { container.browser.open(context, tmdb) }) { Text(stringResource(R.string.person_link_tmdb), fontWeight = FontWeight.Bold) }
             }
             p.imdbId?.let { imdb ->

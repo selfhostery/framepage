@@ -42,17 +42,20 @@ object CustomTabsBrowser : Browser {
 
 /** The language of the app's texts: the phone's, or one chosen in Settings. */
 interface AppLanguage {
-    /** `en` or `ru`, or null to follow the phone. */
+    /** `en`, `ru` or `de`, or null to follow the phone. */
     fun chosen(): String?
 
     fun choose(tag: String?)
 
-    /** The language the texts are shown in now: `ru` or `en`. Also the API's `lang`. */
-    fun current(): String {
-        val tag = chosen() ?: Locale.getDefault().language
-        return if (tag == "ru") "ru" else "en"
-    }
+    /** The language the texts are shown in now: `en`, `ru` or `de`. Also the API's `lang`. */
+    fun current(): String = appLanguageOf(chosen() ?: Locale.getDefault().language)
 }
+
+/** The app's languages; English is the default, as for its texts. */
+val APP_LANGUAGES = listOf("en", "ru", "de")
+
+/** The app's language for a language tag: English when the app doesn't have it. */
+fun appLanguageOf(tag: String?): String = tag?.takeIf { it in APP_LANGUAGES } ?: "en"
 
 /**
  * Android's per-app language: kept by the system from Android 13 and by
@@ -70,8 +73,7 @@ object SystemAppLanguage : AppLanguage {
     }
 
     override fun current(): String {
-        val tag = chosen() ?: LocaleListCompat.getAdjustedDefault()[0]?.language
-        return if (tag == "ru") "ru" else "en"
+        return appLanguageOf(chosen() ?: LocaleListCompat.getAdjustedDefault()[0]?.language)
     }
 }
 

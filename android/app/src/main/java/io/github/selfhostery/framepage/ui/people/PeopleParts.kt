@@ -34,6 +34,7 @@ import io.github.selfhostery.framepage.R
 import io.github.selfhostery.framepage.data.api.Person
 import io.github.selfhostery.framepage.ui.common.ServerImage
 import io.github.selfhostery.framepage.ui.common.imageUrl
+import io.github.selfhostery.framepage.ui.common.lowercaseFirst
 import io.github.selfhostery.framepage.ui.title.Navy
 
 // TMDB names jobs and departments in English; the common ones are translated
@@ -92,16 +93,18 @@ fun knownForName(res: Resources, knownFor: String, onlyBooks: Boolean, onlyManga
 /**
  * A person's jobs as one line: "Director, screenplay, producer". Translated
  * names that come out the same (Screenplay and Writer in Russian) are written
- * once; the line starts with a capital, a translated name after it with a small letter.
+ * once; the line starts with a capital, a translated name after it with a small letter
+ * (not in German, where they are nouns).
  */
 fun jobsText(res: Resources, jobs: List<String>): String {
+    val locale = res.configuration.locales[0]
     val seen = mutableSetOf<String>()
     val parts = mutableListOf<String>()
     for (job in jobs) {
         val known = JOBS[job]
         val text = known?.let(res::getString) ?: job
         if (!seen.add(text)) continue
-        parts +=if (parts.isNotEmpty() && known != null) text.replaceFirstChar { it.lowercaseChar() } else text
+        parts +=if (parts.isNotEmpty() && known != null) lowercaseFirst(text, locale) else text
     }
     if (parts.isNotEmpty()) parts[0] = parts[0].replaceFirstChar { it.uppercaseChar() }
     return parts.joinToString(", ")

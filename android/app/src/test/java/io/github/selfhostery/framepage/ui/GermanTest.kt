@@ -1,0 +1,88 @@
+package io.github.selfhostery.framepage.ui
+
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import io.github.selfhostery.framepage.platform.appLanguageOf
+import io.github.selfhostery.framepage.testing.FakeFramepage
+import io.github.selfhostery.framepage.testing.FakeFramepage.Title
+import io.github.selfhostery.framepage.testing.FakeLanguage
+import io.github.selfhostery.framepage.ui.common.decimal
+import io.github.selfhostery.framepage.ui.common.longDate
+import io.github.selfhostery.framepage.ui.common.lowercaseFirst
+import io.github.selfhostery.framepage.ui.people.jobsText
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Locale
+
+/** German, the app's third language: its texts on the narrowest phone, the API asked in German, German dates and numbers. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "de-w320dp-h891dp-port")
+class GermanTest : AppTestBase() {
+    @Test
+    fun theAppIsInGermanAndAsksTheServerInGerman() {
+        app.language.tag = "de"
+        val anna = fake.addAccount("anna@example.com")
+        fake.movies += FakeFramepage.Movie("m1", "Arrival", 2016, "completed", rating = 9.0)
+        fake.catalog += Title("m9", "Arrival of the Birds", 2019)
+        launchSignedIn(anna)
+
+        tab("Bibliothek").performClick()
+        waitForDescription("Arrival", substring = true)
+        val list = fake.requests.last { it.url.encodedPath == "/api/library" && it.url.queryParameter("lang") != null }
+        assertEquals("de", list.url.queryParameter("lang"))
+
+        tab("Suche").performClick()
+        compose.onNodeWithContentDescription("Filme, Serien, Bücher und Personen suchen").performTextInput("Arriv")
+        waitForText("Arrival of the Birds")
+        assertEquals("de", fake.lastRequest("/api/search/sections")?.url?.queryParameter("lang"))
+
+        tab("Menü").performClick()
+        waitForText("Einstellungen").performClick()
+        waitForText("Allgemein")
+        waitForText("Deutsch")
+    }
+
+    @Test
+    fun germanIsChosenInSettings() {
+        launchSignedIn(fake.addAccount("anna@example.com"))
+        tab("Menü").performClick()
+        waitForText("Einstellungen").performClick()
+        // The phone is German: the system default says so.
+        waitForText("Systemstandard (Deutsch)")
+        node("Sprache").performClick()
+        choose("English")
+        assertEquals("en", app.language.tag)
+        node("Sprache").performClick()
+        waitForText("Русский")
+        choose("Deutsch")
+        assertEquals("de", app.language.tag)
+    }
+
+    @Test
+    fun theLanguageOfTheApiFollowsTheApp() {
+        assertEquals("de", appLanguageOf("de"))
+        assertEquals("ru", appLanguageOf("ru"))
+        assertEquals("en", appLanguageOf("en"))
+        // A language the app doesn't have: English, as its texts.
+        assertEquals("en", appLanguageOf("fr"))
+        assertEquals("en", appLanguageOf(null))
+        assertEquals("de", FakeLanguage("de").current())
+    }
+
+    @Test
+    fun datesNumbersAndJobsTheGermanWay() {
+        assertEquals("12. März 2025", longDate("2025-03-12", Locale.GERMAN))
+        assertEquals("8,4", decimal(8.4, Locale.GERMAN))
+        // German nouns keep their capital inside a line.
+        assertEquals("Folge 3 abhaken", lowercaseFirst("Folge 3 abhaken", Locale.GERMAN))
+        assertEquals("tick episode 3", lowercaseFirst("Tick episode 3", Locale.ENGLISH))
+        val res = ApplicationProvider.getApplicationContext<Context>().resources
+        assertEquals("Regie, Drehbuch, Produktion", jobsText(res, listOf("Director", "Screenplay", "Producer")))
+    }
+}
