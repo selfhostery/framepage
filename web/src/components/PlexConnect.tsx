@@ -243,12 +243,12 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
           {steps.map((s, i) => (
             <li key={s.key} aria-current={i === at ? 'step' : undefined} className={cn('flex items-center', i === at && 'text-text')}>
               {i > 0 && <span aria-hidden="true" className={cn('mx-2 h-0.5 w-6 rounded-full', i <= at ? 'bg-primary' : 'bg-line')} />}
-              <span className={cn('flex items-center gap-1.5', i > at && 'opacity-60')}>
+              <span className={cn('flex items-center gap-1.5', i > at && 'text-muted')}>
                 <span
                   aria-hidden="true"
                   className={cn(
                     'grid size-5 place-items-center rounded-full border text-[11px] tabular-nums',
-                    i < at ? 'border-primary bg-primary text-primary-fg' : i === at ? 'border-primary text-text' : 'border-line',
+                    i < at ? 'border-primary bg-primary text-primary-fg' : i === at ? 'border-primary text-text' : 'border-muted',
                   )}
                 >
                   {i < at ? <Check className="size-3" strokeWidth={3} /> : i + 1}

@@ -522,12 +522,31 @@ test.describe('media servers', () => {
     await expect(note).toHaveCount(0)
     await expect(info).toBeFocused()
     await expect(step).toBeVisible()
+    // The note has a link of its own: Tab goes into it, Escape from there gives the focus back to the button.
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
     await expect(note).toBeVisible()
     await page.keyboard.press('Tab')
+    await expect(noteLink).toBeFocused()
+    await expect(note).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(note).toHaveCount(0)
-
+    await expect(info).toBeFocused()
+    // Tab out of the link goes on after the button; Shift+Tab goes back to before it.
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(noteLink).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(note).toHaveCount(0)
+    await expect(info).not.toBeFocused()
+    await expect(step.getByRole('link', { name: 'Open plex.tv/link' })).not.toBeFocused()
+    await info.focus()
+    await page.keyboard.press('Tab')
+    await expect(noteLink).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(note).toHaveCount(0)
+    await expect(step.getByRole('link', { name: 'Open plex.tv/link' })).toBeFocused()
   })
 
   test('on a 390 px phone the steps are one column and the note fits', async ({ page }) => {
