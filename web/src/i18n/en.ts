@@ -375,7 +375,6 @@ export const en = {
   'media.stepOf': 'Step {{n}} of {{total}} · {{label}}',
   'media.step.code': 'Code',
   'media.step.profile': 'Profile',
-  'media.step.done': 'Connected',
   'media.done': 'Done',
   'media.whoTitle': 'Who are you?',
   'media.whoText': 'This Plex account has several profiles. Pick yours: Framepage reads only what this profile watched and rated.',

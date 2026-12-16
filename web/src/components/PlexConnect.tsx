@@ -213,12 +213,12 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
     )
   }
 
+  // Connected is no step of its own: it shows the account at once, with both steps done.
   const steps: { key: Step; label: string }[] = [
     { key: 'code', label: t('media.step.code') },
     { key: 'profile', label: t('media.step.profile') },
-    { key: 'done', label: t('media.step.done') },
   ]
-  const at = steps.findIndex((s) => s.key === step)
+  const at = step === 'done' ? steps.length : steps.findIndex((s) => s.key === step)
   // The checks line: the countdown, or "Checking now…"; both keep their
   // place, so the line never changes its height.
   const live = pin !== null && !final && !expired && !fetching
@@ -236,9 +236,11 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
         <h3 id="plex-connect-title" ref={titleRef} tabIndex={-1} className="font-bold outline-none">
           {t('media.signInTitle')}
         </h3>
-        <p className="text-xs font-semibold text-muted sm:hidden">
-          {t('media.stepOf', { n: at + 1, total: steps.length, label: steps[at]?.label ?? '' })}
-        </p>
+        {step !== 'done' && (
+          <p className="text-xs font-semibold text-muted sm:hidden">
+            {t('media.stepOf', { n: at + 1, total: steps.length, label: steps[at]?.label ?? '' })}
+          </p>
+        )}
         <ol aria-label={t('media.steps')} className="hidden items-center text-xs font-semibold text-muted sm:flex">
           {steps.map((s, i) => (
             <li key={s.key} aria-current={i === at ? 'step' : undefined} className={cn('flex items-center', i === at && 'text-text')}>

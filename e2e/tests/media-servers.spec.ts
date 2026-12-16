@@ -79,7 +79,7 @@ test.describe('media servers', () => {
     await expect(who.getByText('Open plex.tv/link and enter this code')).toBeVisible()
     await expect(who.getByLabel('Code')).toHaveText(/^[A-Z0-9]{4}$/)
     await expect(who.getByRole('link', { name: 'Open plex.tv/link' })).toHaveAttribute('href', 'https://plex.tv/link')
-    await expect(who.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['1Code', '2Profile', '3Connected'])
+    await expect(who.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['1Code', '2Profile'])
     // Nobody pressed anything: the automatic check finds the code entered.
     await expect(who.getByText('Code entered.')).toBeVisible({ timeout: 14_000 })
     await expect(who.getByRole('heading', { name: 'Who are you?' })).toBeVisible()
@@ -89,7 +89,7 @@ test.describe('media servers', () => {
     await expect(chain.nth(0)).toHaveText('Code')
     await expect(chain.nth(0).locator('svg')).toHaveCount(1)
     await expect(chain.nth(1).locator('svg')).toHaveCount(0)
-    await expect(chain.nth(2)).toHaveText('3Connected')
+    await expect(chain).toHaveCount(2)
     const profiles = who.getByRole('group', { name: 'Plex profiles' })
     await expect(profiles.getByRole('radio')).toHaveCount(3)
     await expect(profiles.getByText('Managed')).toHaveCount(2)
@@ -562,7 +562,7 @@ test.describe('media servers', () => {
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     expect(await fits()).toBe(true)
     // On a phone the chain gives way to one line.
-    await expect(step.getByText('Step 1 of 3 · Code')).toBeVisible()
+    await expect(step.getByText('Step 1 of 2 · Code')).toBeVisible()
     await expect(step.getByRole('list', { name: 'Steps' })).toBeHidden()
     const box = (await step.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)

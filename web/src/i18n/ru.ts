@@ -597,7 +597,6 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'media.stepOf': 'Шаг {{n}} из {{total}} · {{label}}',
   'media.step.code': 'Код',
   'media.step.profile': 'Профиль',
-  'media.step.done': 'Подключено',
   'media.done': 'Готово',
   'media.whoTitle': 'Кто вы?',
   'media.whoText': 'В этом аккаунте Plex несколько профилей. Выберите свой: Framepage читает только то, что смотрели и оценивали в этом профиле.',
