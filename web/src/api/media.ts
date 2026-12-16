@@ -69,6 +69,8 @@ export interface PlexSignIn {
   code: string
   linkUrl: string
   expiresAt: string
+  /** Seconds the code still lives by the server's clock (at most 900): the countdown starts from the answer. */
+  expiresIn: number
 }
 
 /** A profile of the Plex Home of the account that entered the code. */

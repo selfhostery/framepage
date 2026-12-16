@@ -98,7 +98,8 @@ type Sealer interface {
 const (
 	identityTimeout  = 5 * time.Second
 	librariesTimeout = 15 * time.Second
-	// pinLife is how long a sign-in waits when plex.tv doesn't say.
+	// pinLife is how long a sign-in waits when plex.tv doesn't say, and the
+	// longest it waits whatever plex.tv says.
 	pinLife = 15 * time.Minute
 	// choiceLife is how long the token of the account that entered the
 	// code waits in memory for the user to pick a Plex Home profile.
@@ -206,6 +207,9 @@ type PIN struct {
 	Code      string // the short code to enter on LinkURL
 	LinkURL   string // plex.tv/link
 	ExpiresAt time.Time
+	// ExpiresIn is how long the code still lives by the server's clock, at
+	// most pinLife: the web app counts down from it, not by its own clock.
+	ExpiresIn time.Duration
 }
 
 // SignIn is how far a sign-in got: State is SignInWaiting (the code was not
@@ -266,8 +270,10 @@ func (s *Service) StartPIN(ctx context.Context, accountID int64) (PIN, error) {
 	}
 	id := hex.EncodeToString(b)
 	now := s.now()
+	// plex.tv's time, else pinLife; never longer than pinLife, whatever
+	// plex.tv's clock says.
 	exp := p.ExpiresAt
-	if exp.IsZero() || exp.Before(now) {
+	if exp.IsZero() || exp.Before(now) || exp.After(now.Add(pinLife)) {
 		exp = now.Add(pinLife)
 	}
 	s.mu.Lock()
@@ -282,7 +288,7 @@ func (s *Service) StartPIN(ctx context.Context, accountID int64) (PIN, error) {
 	}
 	s.pins[id] = &pending{accountID: accountID, pin: p, expires: exp}
 	s.mu.Unlock()
-	return PIN{ID: id, Code: p.Code, LinkURL: plextv.LinkURL, ExpiresAt: exp}, nil
+	return PIN{ID: id, Code: p.Code, LinkURL: plextv.LinkURL, ExpiresAt: exp, ExpiresIn: exp.Sub(now)}, nil
 }
 
 // take marks the user's sign-in busy (one request at a time), or answers

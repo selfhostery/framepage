@@ -166,10 +166,12 @@ func (s *server) mediaError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// POST /api/me/media/plex/pin → 201 {id, code, linkUrl, expiresAt}: starts a
-// sign-in to Plex. Whoever is signed in to the right Plex account (the user,
-// or the owner of their Plex Home) enters code on linkUrl (plex.tv/link);
-// the web app then checks the sign-in by its id.
+// POST /api/me/media/plex/pin → 201 {id, code, linkUrl, expiresAt,
+// expiresIn}: starts a sign-in to Plex. Whoever is signed in to the right
+// Plex account (the user, or the owner of their Plex Home) enters code on
+// linkUrl (plex.tv/link); the web app then checks the sign-in by its id.
+// expiresIn (whole seconds, at most 900) lets the web app count down
+// without trusting the browser's clock.
 func (s *server) handleStartPlexPIN(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
 	p, err := s.media.StartPIN(r.Context(), u.ID)
@@ -177,7 +179,8 @@ func (s *server) handleStartPlexPIN(w http.ResponseWriter, r *http.Request) {
 		s.mediaError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"id": p.ID, "code": p.Code, "linkUrl": p.LinkURL, "expiresAt": p.ExpiresAt.UTC()})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": p.ID, "code": p.Code, "linkUrl": p.LinkURL, "expiresAt": p.ExpiresAt.UTC(),
+		"expiresIn": int((p.ExpiresIn + time.Second - 1) / time.Second)})
 }
 
 type plexProfileJSON struct {

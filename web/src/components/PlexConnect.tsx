@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw } from 'lucide-react'
+import { CircleCheck, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, TimerOff } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useCheckPlexSignIn, useChoosePlexProfile, useStartPlexSignIn, type PlexProfile, type PlexSignIn } from '../api/media'
 import { copyText } from '../lib/copy'
@@ -13,12 +13,21 @@ import { InfoTip } from './ui/InfoTip'
 import { TextField } from './ui/TextField'
 
 /** How often the open sign-in asks whether the code was entered on plex.tv/link. */
-export const CHECK_EVERY_MS = 5000
+export const CHECK_EVERY_MS = 10_000
+
+/** "Checking now…" stays at least this long, so it can be read. */
+const CHECKING_AT_LEAST_MS = 1500
+
+/** The longest a code lives (the server never says more). */
+const CODE_LIFE_S = 15 * 60
 
 /** The codes that end a sign-in: a new code has to be got. */
 const FINAL = new Set(['pin_expired', 'pin_not_found', 'plex_account_taken'])
 
 type Step = 'code' | 'profile' | 'done'
+
+/** The page's own steady clock, in ms: the countdowns don't depend on the time of day the browser thinks it is. */
+const clock = () => performance.now()
 
 /** "14:32": minutes and seconds left. */
 function minutesSeconds(ms: number) {
@@ -31,12 +40,15 @@ function minutesSeconds(ms: number) {
  * gives a short code, and whoever is signed in to the right Plex account
  * enters it on plex.tv/link — the user, or the owner of the Plex Home their
  * profile is in (the user sends them the code; the ⓘ note says so). The page
- * asks every five seconds whether it was entered and says when it asks next;
- * "Code entered" asks at once. The code expires at the time plex.tv gave it;
- * then, or whenever the user wants, "Get a new code" starts again (the
- * server forgets the old one). When that account's Plex Home has other
- * profiles, the user then says who they are (with the profile's PIN when it
- * has one). Cancel collapses the steps.
+ * asks every ten seconds whether it was entered and says when it asks next
+ * ("Checking now…" while it asks, for at least 1.5 s); "Code entered" asks
+ * at once. The code expires `expiresIn` seconds after the server's answer,
+ * counted by the page's own clock, so a browser clock that is off doesn't
+ * matter; then, or whenever the user wants, "Get a new code" starts again
+ * (the server forgets the old one). While a code is being got, a veil with
+ * a spinner covers the code's panel, which keeps its place and size. When
+ * that account's Plex Home has other profiles, the user then says who they
+ * are (with the profile's PIN when it has one). Cancel collapses the steps.
  */
 export function PlexConnect({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
   const { t } = useTranslation()
@@ -53,47 +65,62 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
     setAccountId(id)
     setDone(true)
   }
-  // The clock of the countdowns, a tick a second while a code waits.
-  const [now, setNow] = useState(() => Date.now())
+  // The clock of the countdowns (clock()), a tick a second while a code
+  // waits; when the code expires and when the next check is due.
+  const [now, setNow] = useState(clock)
+  const [deadline, setDeadline] = useState(0)
   const [nextAt, setNextAt] = useState(0)
   // "Code entered" was pressed and its check runs; then whether it was not entered yet.
   const [pressed, setPressed] = useState(false)
   const [notYet, setNotYet] = useState(false)
-  const [asking, setAsking] = useState(false)
+  // "Checking now…": a check runs, or ended less than 1.5 s after it started.
+  const [checkingNow, setCheckingNow] = useState(false)
   // The sign-in the answers belong to: those of a code given up are dropped.
   const current = useRef<string | null>(null)
   const checking = useRef(false)
   const userAsked = useRef(false)
   const started = useRef(false)
+  // The last check started, and the timer that ends its "Checking now…".
+  const lastCheck = useRef(0)
+  const holdTimer = useRef(0)
   const titleRef = useRef<HTMLHeadingElement>(null)
   // Collapsed, the focus goes back to what opened the steps, or to what took its place.
   useReturnFocusOnUnmount(() => (accountId !== null ? document.getElementById(`media-account-${accountId}`) : null) ?? returnTo?.() ?? null)
+  useEffect(() => () => window.clearTimeout(holdTimer.current), [])
 
   const step: Step = done ? 'done' : profiles && !final ? 'profile' : 'code'
-  const expiresAt = pin ? Date.parse(pin.expiresAt) : 0
-  const expired = pin !== null && ((final instanceof ApiError && final.code === 'pin_expired') || now >= expiresAt)
-  const waiting = step === 'code' && pin !== null && !final && !expired
+  const fetching = start.isPending
+  const expired = pin !== null && ((final instanceof ApiError && final.code === 'pin_expired') || now >= deadline)
+  const waiting = step === 'code' && pin !== null && !final && !expired && !fetching
+  // The sign-in ended: only a new code helps.
+  const ended = (final !== null && !expired) || (start.isError && !pin)
 
   const begin = () => {
     current.current = null
     checking.current = false
     userAsked.current = false
+    window.clearTimeout(holdTimer.current)
+    // The old code stays under the veil until the new one comes; one that
+    // ended is not shown again.
+    if (ended) setPin(null)
     setFinal(null)
-    setPin(null)
     setProfiles(null)
     setPressed(false)
     setNotYet(false)
-    setAsking(false)
+    setCheckingNow(false)
     check.reset()
     choose.reset()
     start.mutate(undefined, {
       onSuccess: (p) => {
         current.current = p.id
-        const at = Date.now()
+        const at = clock()
         setNow(at)
+        setDeadline(at + Math.min(CODE_LIFE_S, Math.max(0, p.expiresIn)) * 1000)
         setNextAt(at + CHECK_EVERY_MS)
         setPin(p)
       },
+      // The error shows in the step, with Start again.
+      onError: () => setPin(null),
     })
   }
 
@@ -117,7 +144,10 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
     // A check already on its way answers the press too.
     if (checking.current) return
     checking.current = true
-    setAsking(true)
+    const seq = ++lastCheck.current
+    const startedAt = clock()
+    window.clearTimeout(holdTimer.current)
+    setCheckingNow(true)
     check.mutate(id, {
       onSuccess: (s) => {
         if (current.current !== id) return
@@ -133,10 +163,17 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
         checking.current = false
         userAsked.current = false
         setPressed(false)
-        setAsking(false)
-        const at = Date.now()
-        setNow(at)
-        setNextAt(at + CHECK_EVERY_MS)
+        // "Checking now…" stays until 1.5 s after the check started; the
+        // next check is ten seconds after this one started.
+        const after = () => {
+          if (current.current !== id || lastCheck.current !== seq) return
+          setCheckingNow(false)
+          setNow(clock())
+          setNextAt(startedAt + CHECK_EVERY_MS)
+        }
+        const wait = startedAt + CHECKING_AT_LEAST_MS - clock()
+        if (wait > 0) holdTimer.current = window.setTimeout(after, wait)
+        else after()
       },
     })
   }
@@ -144,23 +181,21 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
   // A tick a second for the countdowns.
   useEffect(() => {
     if (!waiting) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    const timer = window.setInterval(() => setNow(clock()), 1000)
     return () => window.clearInterval(timer)
   }, [waiting])
 
-  // The next check, five seconds after the last answer.
+  // The next check, ten seconds after the last one started.
   const tick = useEffectEvent(() => ask(false))
   useEffect(() => {
-    if (!waiting || asking) return
-    const timer = window.setTimeout(tick, Math.max(0, nextAt - Date.now()))
+    if (!waiting || checkingNow) return
+    const timer = window.setTimeout(tick, Math.max(0, nextAt - clock()))
     return () => window.clearTimeout(timer)
-  }, [waiting, asking, nextAt])
+  }, [waiting, checkingNow, nextAt])
 
   const problem = (final && !expired ? final : null) ?? start.error ?? (step === 'code' && !expired ? check.error : null)
   const problemText =
     problem instanceof ApiError && problem.code === 'plex_account_taken' ? t('media.accountTaken') : problem ? errorMessage(t, problem) : null
-  // The sign-in ended: only a new code helps.
-  const ended = (final !== null && !expired) || (start.isError && !pin)
 
   const pick = (profileId: number, code: string | null) => {
     const id = current.current
@@ -184,6 +219,16 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
     { key: 'done', label: t('media.step.done') },
   ]
   const at = steps.findIndex((s) => s.key === step)
+  // The checks line: the countdown, or "Checking now…"; both keep their
+  // place, so the line never changes its height.
+  const live = pin !== null && !final && !expired && !fetching
+  const showCountdown = live && !checkingNow
+  const showChecking = live && checkingNow
+  // Without a usable code "Code entered" is plainly unavailable, not a pressed primary.
+  const noCode = !pin || fetching || expired
+  const left = pin && !expired ? deadline - now : null
+  // Read out once each: the last minute, and the expiry (not the countdowns).
+  const told = expired && !fetching ? t('media.codeExpired') : waiting && left !== null && left <= 60_000 ? t('media.lastMinute') : ''
 
   return (
     <section aria-labelledby="plex-connect-title" className="flex flex-col gap-4 rounded-xl border border-line bg-raised/40 p-4 sm:p-5">
@@ -223,37 +268,71 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
 
       {step === 'code' && (
         <>
-          {/* An old code is no use once the sign-in ended. */}
-          {pin && !ended ? (
-            <CodeBox pin={pin} expired={expired} />
-          ) : (
-            !ended && (
-              <p role="status" className="text-sm font-semibold text-muted">
-                {t('media.starting')}
-              </p>
-            )
+          {/* An old code is no use once the sign-in ended. While a code is
+              being got, a veil covers the panel, which keeps its place and size. */}
+          {!ended && (
+            <div data-testid="plex-code-panel" className="relative" aria-busy={fetching || undefined}>
+              <div inert={fetching || expired || undefined} className={cn('flex flex-col gap-3', expired && 'invisible')}>
+                <CodeBox pin={pin} expired={expired} left={left} />
+                <p aria-hidden="true" className="grid text-sm text-muted tabular-nums">
+                  <span className={cn('col-start-1 row-start-1', !showCountdown && 'invisible')}>
+                    {t('media.checkEvery', { n: Math.min(CHECK_EVERY_MS / 1000, Math.max(1, Math.ceil((nextAt - now) / 1000))) })}
+                  </span>
+                  <span className={cn('col-start-1 row-start-1 flex items-center gap-1.5', !showChecking && 'invisible')}>
+                    <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                    {t('media.checkingNow')}
+                  </span>
+                </p>
+              </div>
+              {/* Expired: in the code's place, the same size, what happened and what to do. */}
+              {expired && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line bg-surface/60 p-4 text-center">
+                  <p aria-hidden="true" className="flex items-center gap-2 font-semibold">
+                    <TimerOff aria-hidden="true" className="size-5 shrink-0 text-muted" />
+                    {t('media.codeExpired')}
+                  </p>
+                  <Button onClick={begin} disabled={fetching}>
+                    <RefreshCw aria-hidden="true" className="size-4" />
+                    {t('media.newCode')}
+                  </Button>
+                </div>
+              )}
+              {fetching && (
+                <div className="absolute -inset-2 grid place-items-center rounded-xl bg-raised/80 backdrop-blur-[2px]">
+                  <p role="status" className="flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold shadow-sm">
+                    <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                    {pin ? t('media.gettingNewCode') : t('media.starting')}
+                  </p>
+                </div>
+              )}
+            </div>
           )}
 
-          {waiting && (
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
-              <span>{asking ? t('media.checkingCode') : t('media.checkEvery', { n: Math.min(CHECK_EVERY_MS / 1000, Math.max(1, Math.ceil((nextAt - now) / 1000))) })}</span>
-              <span>{t('media.expiresIn', { time: minutesSeconds(expiresAt - now) })}</span>
-            </p>
-          )}
-          {/* What changed, read out once: not the countdowns. */}
-          <p role="status" className={cn('text-sm font-semibold empty:hidden', expired ? 'text-text' : 'text-muted')}>
-            {expired ? t('media.codeExpired') : waiting && notYet ? t('media.notYet') : null}
+          <p role="status" className="sr-only">
+            {told}
           </p>
-          {problemText && (
+          {/* The answer to a press of Code entered, read out once. */}
+          <p role="status" className="text-sm font-semibold text-muted empty:hidden">
+            {waiting && notYet ? t('media.notYet') : null}
+          </p>
+          {problemText && !fetching && (
             <p role="alert" className="text-sm font-semibold text-status-drop">
               {problemText}
             </p>
           )}
 
-          {/* On a phone one column, the main action on top. */}
+          {/* On a phone one column, the main action on top. The same buttons
+              while a code is got, waits and expired (then Get a new code is
+              in the panel), so the row keeps its height. */}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            {waiting && (
-              <Button variant="ghost" className="sm:mr-auto" onClick={begin} disabled={start.isPending}>
+            {!ended && (
+              <Button
+                variant="ghost"
+                className={cn('sm:mr-auto', expired && 'invisible')}
+                onClick={begin}
+                disabled={fetching}
+                inert={expired || undefined}
+              >
                 <RefreshCw aria-hidden="true" className="size-4" />
                 {t('media.newCode')}
               </Button>
@@ -261,12 +340,16 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
             <Button variant="ghost" onClick={onClose}>
               {t('common.cancel')}
             </Button>
-            {ended || expired ? (
-              <Button onClick={begin} disabled={start.isPending}>
-                {expired ? t('media.newCode') : t('media.startAgain')}
+            {ended ? (
+              <Button onClick={begin} disabled={fetching}>
+                {t('media.startAgain')}
               </Button>
             ) : (
-              <Button onClick={() => ask(true)} disabled={!pin || pressed}>
+              <Button
+                onClick={() => ask(true)}
+                disabled={noCode || pressed}
+                className={cn(noCode && 'disabled:bg-raised disabled:text-muted disabled:opacity-100')}
+              >
                 {pressed && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
                 {pressed ? t('media.connecting') : t('media.allowed')}
               </Button>
@@ -278,55 +361,69 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
   )
 }
 
-/** The code, big, with Copy code and Open plex.tv/link; greyed out once it expired. */
-function CodeBox({ pin, expired }: { pin: PlexSignIn; expired: boolean }) {
+/**
+ * The code, big, with Copy code and Open plex.tv/link, and under it how long
+ * it still lives; greyed out once it expired. Without a code yet, a
+ * placeholder of the same size. What is not shown keeps its place, so the
+ * panel's size doesn't change when a new code comes.
+ */
+function CodeBox({ pin, expired, left }: { pin: PlexSignIn | null; expired: boolean; left: number | null }) {
   const { t } = useTranslation()
   const toast = useToast()
   const codeRef = useRef<HTMLElement>(null)
   const copy = async () => {
-    if (await copyText(pin.code, codeRef.current)) toast.show(t('media.codeCopied'))
+    if (pin && (await copyText(pin.code, codeRef.current))) toast.show(t('media.codeCopied'))
   }
+  const usable = pin !== null && !expired
   return (
     <div className="flex flex-col gap-3">
       <p className="font-semibold">{t('media.signInText')}</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <code
-          ref={codeRef}
-          aria-label={t('media.code')}
-          aria-disabled={expired || undefined}
-          className={cn(
-            'rounded-xl border border-line bg-surface px-4 py-2 font-mono text-3xl font-bold tracking-[0.3em] select-all',
-            expired && 'text-muted line-through opacity-60 select-none',
-          )}
-        >
-          {pin.code}
-        </code>
-        {!expired && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={() => void copy()}>
-              <Copy aria-hidden="true" className="size-4" />
-              {t('media.copyCode')}
-            </Button>
-            <a
-              href={pin.linkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-raised px-3 py-1.5 text-sm font-bold hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--raised))] active:bg-[color-mix(in_srgb,var(--text)_22%,var(--raised))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [@media(any-pointer:coarse)]:min-h-11"
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="flex flex-col gap-1">
+          {pin ? (
+            <code
+              ref={codeRef}
+              aria-label={t('media.code')}
+              aria-disabled={expired || undefined}
+              className={cn(
+                'rounded-xl border border-line bg-surface px-4 py-2 font-mono text-3xl font-bold tracking-[0.3em] select-all',
+                expired && 'text-muted line-through opacity-60 select-none',
+              )}
             >
-              <ExternalLink aria-hidden="true" className="size-4" />
-              {t('media.openLink')}
-            </a>
-          </div>
-        )}
-      </div>
-      {!expired && (
-        <div>
-          <InfoTip text={t('media.notOwner')}>
-            <p>{t('media.whoOwn')}</p>
-            <p>{t('media.whoHome')}</p>
-          </InfoTip>
+              {pin.code}
+            </code>
+          ) : (
+            <span aria-hidden="true" className="rounded-xl border border-line bg-surface px-4 py-2 font-mono text-3xl font-bold tracking-[0.3em]">
+              <span className="invisible">0000</span>
+            </span>
+          )}
+          {/* The code's own countdown, under it; not read out. */}
+          <span aria-hidden="true" className={cn('text-sm text-muted tabular-nums', left === null && 'invisible')}>
+            {t('media.expiresIn', { time: minutesSeconds(left ?? CODE_LIFE_S * 1000) })}
+          </span>
         </div>
-      )}
+        <div inert={!usable || undefined} className={cn('flex flex-wrap gap-2 sm:pt-2.5', !usable && 'invisible')}>
+          <Button variant="secondary" size="sm" onClick={() => void copy()}>
+            <Copy aria-hidden="true" className="size-4" />
+            {t('media.copyCode')}
+          </Button>
+          <a
+            href={pin?.linkUrl ?? 'https://plex.tv/link'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-xl bg-raised px-3 py-1.5 text-sm font-bold hover:bg-[color-mix(in_srgb,var(--text)_12%,var(--raised))] active:bg-[color-mix(in_srgb,var(--text)_22%,var(--raised))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [@media(any-pointer:coarse)]:min-h-11"
+          >
+            <ExternalLink aria-hidden="true" className="size-4" />
+            {t('media.openLink')}
+          </a>
+        </div>
+      </div>
+      <div inert={!usable || undefined} className={cn(!usable && 'invisible')}>
+        <InfoTip text={t('media.notOwner')}>
+          <p>{t('media.whoOwn')}</p>
+          <p>{t('media.whoHome')}</p>
+        </InfoTip>
+      </div>
     </div>
   )
 }

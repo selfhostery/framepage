@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -76,6 +77,7 @@ type pinBody struct {
 	Code      string `json:"code"`
 	LinkURL   string `json:"linkUrl"`
 	ExpiresAt string `json:"expiresAt"`
+	ExpiresIn int    `json:"expiresIn"`
 }
 
 func startPIN(t *testing.T, c *client) pinBody {
@@ -235,7 +237,7 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	}
 	// A code for plex.tv/link: four characters, as a TV app gets.
 	p := startPIN(t, anna)
-	if p.ID == "" || len(p.Code) != 4 || p.LinkURL != "https://plex.tv/link" || p.ExpiresAt == "" {
+	if p.ID == "" || len(p.Code) != 4 || p.LinkURL != "https://plex.tv/link" || p.ExpiresAt == "" || p.ExpiresIn < 895 || p.ExpiresIn > 900 {
 		t.Fatalf("pin: %+v", p)
 	}
 	// The owner's Plex Home has other profiles: the user says who they are.
@@ -330,6 +332,43 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 	if got := myMedia(t, anna); len(got) != 1 || *got[0].LinkedAt != *a.LinkedAt {
 		t.Fatalf("after signing in again: %+v", got)
 	}
+}
+
+// The code's life comes as seconds by the server's clock (the browser's may
+// be off), from plex.tv's expiry, never longer than 15 minutes.
+func TestPlexSignInExpiresInByTheServersClock(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	expiringAt := func(exp time.Time) {
+		env.setPlexHook(func(w http.ResponseWriter, r *http.Request) bool {
+			if r.Method != http.MethodPost || r.URL.Path != "/plextv/api/v2/pins" {
+				return false
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprintf(w, `{"id": 7001, "code": "X7KQ", "expiresAt": %q, "authToken": null}`, exp.UTC().Format(time.RFC3339))
+			return true
+		})
+	}
+	for _, c := range []struct {
+		name string
+		exp  time.Time
+		min  int
+		max  int
+	}{
+		{"plex.tv's expiry", env.now().Add(10 * time.Minute), 595, 600},
+		{"plex.tv's clock ahead", env.now().Add(2 * time.Hour), 900, 900},
+		{"plex.tv's clock behind", env.now().Add(-time.Hour), 900, 900},
+	} {
+		expiringAt(c.exp)
+		p := startPIN(t, anna)
+		exp, err := time.Parse(time.RFC3339Nano, p.ExpiresAt)
+		if err != nil || p.ExpiresIn < c.min || p.ExpiresIn > c.max || exp.After(env.now().Add(15*time.Minute)) {
+			t.Fatalf("%s: %+v %v", c.name, p, err)
+		}
+	}
+	env.setPlexHook(nil)
 }
 
 func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
