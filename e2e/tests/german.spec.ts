@@ -119,3 +119,21 @@ test('a series in German: seasons, episodes and their plural forms', async ({ pa
   await expect(seasons.getByRole('link', { name: 'Staffel 1 2022 · 3 Folgen' })).toBeVisible()
   await expect(seasons.getByRole('link', { name: 'Specials 2022 · 1 Folge' })).toBeVisible()
 })
+
+test('on a phone the season button wraps its German label instead of widening the page', async ({ page }) => {
+  await signInAs(page, 'germanSeason')
+  expect((await page.request.patch('/api/me', { data: { locale: 'de' } })).status()).toBe(200)
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${seriesPath(SEVERANCE)}/seasons/1`)
+  await page.getByRole('button', { name: 'Ganze Staffel gesehen' }).click()
+  const unmark = page.getByRole('button', { name: 'Als ungesehen markieren' })
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(unmark).toBeVisible()
+    expect(await fits(), `at ${width}`).toBe(true)
+  }
+  await unmark.click()
+  await expect(page.getByRole('button', { name: 'Ganze Staffel gesehen' })).toBeVisible()
+  expect(await fits()).toBe(true)
+})
