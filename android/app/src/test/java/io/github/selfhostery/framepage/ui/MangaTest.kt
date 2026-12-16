@@ -452,7 +452,7 @@ class MangaTest : AppTestBase() {
     @Test
     fun theChipsHaveMangaBetweenBooksAndPeople() {
         searchWorld()
-        waitForText("Find a movie, series, book, manga or person…")
+        waitForSearchHint()
         waitForText("All")
         waitForText("Movies")
         waitForText("Series")
@@ -466,7 +466,7 @@ class MangaTest : AppTestBase() {
     @Test
     fun withoutMangaInTheLibraryTheHintKeepsToTheOtherTypes() {
         searchWorld(types = listOf("movie", "series"))
-        waitForText("Find a movie, series, book or person…")
+        waitForSearchHint()
         // The tab is there all the same.
         waitForText("Manga")
         compose.onNodeWithContentDescription("Search movies, series, books and people").performTextInput("Gaiden")
@@ -480,7 +480,7 @@ class MangaTest : AppTestBase() {
         searchWorld()
         waitForDescription(searchLabel)
         choose("Manga")
-        waitForText("Find a manga or a mangaka…")
+        waitForSearchHint()
         searchField().performTextInput("Iron Lotus")
         waitForText("Iron Lotus Gaiden")
         // The catalog's manga with its makers and the year, and only manga.

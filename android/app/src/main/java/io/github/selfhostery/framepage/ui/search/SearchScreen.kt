@@ -117,11 +117,6 @@ fun SearchScreen(vm: SearchViewModel) {
         if (item.isPerson) shell.openPerson(item.id, item.name) else shell.openTitle(item.type, item.id, item.title, item.entry == null)
     }
     val account = session.account
-    // The hint names what can be found: everything, books (or manga) alone on their tab or when they are the only
-    // type; with manga in the library, the general hint and the field's name name them too.
-    // The tab chosen comes before the library's only type.
-    val onBooks = state.type == "book" || (state.type != "manga" && account?.onlyType == "book")
-    val onManga = state.type == "manga" || (state.type != "book" && account?.onlyType == "manga")
     val withManga = account?.holds("manga") == true
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -135,14 +130,7 @@ fun SearchScreen(vm: SearchViewModel) {
                 },
                 placeholder = {
                     Text(
-                        stringResource(
-                            when {
-                                onBooks -> R.string.search_hint_books
-                                onManga -> R.string.search_hint_manga
-                                withManga -> R.string.search_hint_with_manga
-                                else -> R.string.search_hint
-                            },
-                        ),
+                        stringResource(R.string.search_hint),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

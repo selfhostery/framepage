@@ -114,7 +114,7 @@
     <string name="error_series_not_found">Такого сериала нет.</string>
     <string name="error_not_in_library">Этого фильма уже нет в вашей библиотеке.</string>
 
-    <string name="search_hint">Найти фильм, сериал, книгу или человека…</string>
+    <string name="search_hint">Поиск</string>
     <string name="search_label">Поиск фильмов, сериалов, книг и людей</string>
     <string name="search_clear">Очистить поиск</string>
     <string name="search_type">Что искать</string>
@@ -911,7 +911,6 @@
     <string name="search_role_producer">Продюсер</string>
     <string name="search_books_busy">Open Library просит немного подождать, поэтому книг из неё может не хватать. Попробуйте через минуту.</string>
     <string name="badge_person">Человек</string>
-    <string name="search_hint_books">Найти книгу или автора…</string>
     <string name="library_types_add_books_title">Добавить книги в вашу библиотеку?</string>
     <string name="library_types_add_books_text">Сейчас в вашей библиотеке нет книг. Если добавить «%1$s», они включатся: в меню появятся «Мои книги», и можно будет поставить статус и оценку.</string>
     <string name="library_types_kept_books">Книги в вашей библиотеке выключены.</string>
@@ -999,8 +998,6 @@
     <string name="badge_manga">Манга</string>
     <string name="search_all_manga">Вся манга →</string>
     <string name="search_manga_busy">AniList просит немного подождать, поэтому манги из него может не хватать. Попробуйте через минуту.</string>
-    <string name="search_hint_manga">Найти мангу или мангаку…</string>
-    <string name="search_hint_with_manga">Найти фильм, сериал, книгу, мангу или человека…</string>
     <string name="search_label_with_manga">Поиск фильмов, сериалов, книг, манги и людей</string>
     <string name="department_mangaka">Мангака</string>
     <string name="person_manga">Манга</string>

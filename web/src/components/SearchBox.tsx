@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { hasLibraryType, onlyType, useAdminView, type Account } from '../api/auth'
+import { hasLibraryType, useAdminView, type Account } from '../api/auth'
 import { useAddToLibrary, useBookSearch, useMangaSearch, useSearch, type PersonHit, type SearchItem, type SearchSection, type SearchType } from '../api/catalog'
 import { movieErrorMessage, readErrorMessage } from '../lib/errors'
 import { personRoleName } from '../lib/jobs'
@@ -11,7 +11,6 @@ import { STATUS_TEXT, statusKindOf, statusText } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { useDebounced } from '../lib/useDebounced'
 import { useLocale } from '../lib/useLocale'
-import { useMediaQuery } from '../lib/useMediaQuery'
 import { PersonPhoto } from './PeopleBits'
 import { Poster } from './Poster'
 import { StatusChip } from './StatusChip'
@@ -36,13 +35,10 @@ export function SearchBox({ account }: { account: Account }) {
   const [chosen, setChosen] = useState<SearchType>('all')
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  // On a phone the field is narrow (the logo and the avatar share the bar): a short hint fits whole.
-  const phone = useMediaQuery('(width < 600px)')
   const navigate = useNavigate()
   const location = useLocation()
   const admin = useAdminView(account)
 
-  const withBooks = hasLibraryType(account, 'book')
   const withManga = hasLibraryType(account, 'manga')
   // Every tab, whatever the library holds: search finds every type.
   const tab = chosen
@@ -56,13 +52,6 @@ export function SearchBox({ account }: { account: Account }) {
   const main = useSearch(mainQ, locale, tab)
   const books = useBookSearch(lateQ, locale, wantsBooks)
   const manga = useMangaSearch(lateQ, locale, wantsManga)
-
-  // The hint names what can be found: everything, and books alone on the Books tab, in My books and with books the
-  // library's only type.
-  const onBooks = tab === 'book' || (withBooks && (onlyType(account) === 'book' || location.pathname === '/books' || location.pathname.startsWith('/books/')))
-  const onManga = tab === 'manga' || (withManga && (onlyType(account) === 'manga' || location.pathname === '/manga' || location.pathname.startsWith('/manga/')))
-  // With manga in the library, the general hint and the field's name name them too.
-  const placeholderKey = onBooks ? 'search.placeholderBooks' : onManga ? 'search.placeholderManga' : withManga ? 'search.placeholderWithManga' : 'search.placeholder'
 
   const mainPending = mainQ !== trimmed || (main.isFetching && !main.data)
   const booksPending = wantsBooks && !!trimmed && (lateQ !== trimmed || (books.isFetching && !books.data))
@@ -185,7 +174,7 @@ export function SearchBox({ account }: { account: Account }) {
         aria-controls="search-results"
         aria-activedescendant={activeIndex >= 0 ? `search-row-${activeIndex}` : undefined}
         aria-label={t(withManga ? 'search.labelWithManga' : 'search.label')}
-        placeholder={t(phone ? 'search.placeholderShort' : placeholderKey)}
+        placeholder={t('search.placeholder')}
         autoComplete="off"
         value={q}
         onChange={(e) => {

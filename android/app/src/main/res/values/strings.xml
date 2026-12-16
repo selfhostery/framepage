@@ -119,7 +119,7 @@
     <string name="error_not_in_library">This movie is no longer in your library.</string>
 
     <!-- Search -->
-    <string name="search_hint">Find a movie, series, book or person…</string>
+    <string name="search_hint">Search</string>
     <string name="search_label">Search movies, series, books and people</string>
     <string name="search_clear">Clear the search</string>
     <string name="search_type">What to search</string>
@@ -852,7 +852,6 @@
     <string name="search_role_producer">Producer</string>
     <string name="search_books_busy">Open Library asks us to wait a little, so books from it may be missing. Try again in a minute.</string>
     <string name="badge_person">Person</string>
-    <string name="search_hint_books">Find a book or an author…</string>
     <string name="library_types_add_books_title">Add books to your library?</string>
     <string name="library_types_add_books_text">Your library doesn’t hold books now. Adding “%1$s” turns them on: My books appears in the menu, and you can set a status and rate.</string>
     <string name="library_types_kept_books">Books are turned off in your library.</string>
@@ -934,8 +933,6 @@
     <string name="badge_manga">Manga</string>
     <string name="search_all_manga">All manga →</string>
     <string name="search_manga_busy">AniList asks us to wait a little, so manga from it may be missing. Try again in a minute.</string>
-    <string name="search_hint_manga">Find a manga or a mangaka…</string>
-    <string name="search_hint_with_manga">Find a movie, series, book, manga or person…</string>
     <string name="search_label_with_manga">Search movies, series, books, manga and people</string>
     <string name="department_mangaka">Mangaka</string>
     <string name="person_manga">Manga</string>
