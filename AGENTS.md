@@ -9,9 +9,8 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 ## Rules
 
 1. **Docs follow the code.** A change that affects what the project does, how it is run or how it is built updates the matching docs in the same pull request.
-   - [README.md](README.md) stays **short and written for people**: what Framepage is, why, its status and plans. Details go to `docs/`, and README only links to them.
+   - [README.md](README.md) stays **short and written for people**: what Framepage is, why, its status. Details go to `docs/`, and README only links to them.
    - This file is updated whenever the way of working changes.
-   - [docs/roadmap.md](docs/roadmap.md) holds the plans. A pull request that finishes or changes a planned step updates it.
 2. **Tests are part of the work.** A feature is finished only with its tests, and only when the whole suite passes. Priority: UI tests → API tests → unit tests where the logic is tricky. Tests never call real outside services; they use fakes.
 3. **One API for every client.** The web app, and later Android, a Telegram bot and AI assistants, all go through the same API and the same rules. Permissions are decided on the server, never only in a client.
 4. **Speed is a requirement.** Opening a page never waits on an outside service. External calls happen only on an explicit user action or in the background. The one exception: the first time anyone opens a movie the shared catalog doesn't have yet, a series it doesn't have yet (with all its seasons; also when one of its seasons is opened first), or a person's page whose details it doesn't have yet (a person may be in the catalog from a movie's credits before their page is ever opened), it is imported from TMDB before it is shown, so every page is drawn from our own data; after that it never waits again.
@@ -20,6 +19,13 @@ Framepage is a self-hosted personal log of the movies you watch — later series
 7. **Prefer well-maintained libraries.** When a popular, actively maintained package does what we need, use it instead of writing our own.
 8. **Screens follow [DESIGN.md](DESIGN.md).** Read it before building or changing any screen: its tokens, components and size classes, and its check at phone, tablet and desktop widths in both themes. A change of look starts in DESIGN.md, not in a component.
 9. **Use the terms of [GLOSSARY.md](GLOSSARY.md)** in code, docs and pull requests, and do not drift to synonyms. **GLOSSARY.md changes only with the owner's approval**: adding, rewording or removing a term needs the owner's agreement on the exact text first; propose it, do not edit the glossary on your own. When a term is renamed, the code, the API, the database and the docs are renamed with it.
+
+## Principles
+
+- **Private libraries, shared catalog.** Each user's statuses, ratings and history are theirs alone. Data about a title is stored once per server and shared, and never shows who added it.
+- **Fast.** Pages read only the local database. Outside services (TMDB, Plex and the like) are called in the background or on an explicit action, never while a page opens. The one exception is the first open of a movie the catalog doesn't have yet, or of a person's page whose details it doesn't have yet. That open waits for the import, so every page is drawn from our own data.
+- **Simple to host.** One program with a built-in database.
+- **Ready for every type of title.** A title has a type (`movie`, `series`, `book` and `manga`) and one or more categories of its type's set (for movies and series: live action, animation, anime, documentary, see [docs/title-categories.md](docs/title-categories.md)). Anime is a category of movie or series, not a type of its own. Things only one type has (seasons and episodes, volumes and chapters, editions) are added with that type, without changing the core.
 
 ## Commands
 

@@ -55,16 +55,6 @@ Turn off the types you don't need, and Framepage shows just the rest. Nothing is
 - **Plex.** Framepage sees what you watch there and suggests updates to your library. You accept or decline each one, and Framepage never writes to Plex. **No key needed**, you sign in with a short code on plex.tv. See [docs/media-servers.md](docs/media-servers.md).
 - **Jellyfin.** Planned.
 
-## Plans
-
-1. **Movies** — search, your library with statuses and ratings, a page for every movie.
-2. **Easy self-hosting** — a Docker image and a short setup guide.
-3. **Media servers** — Plex works; linking unmatched items by hand and Jellyfin come later.
-4. **Series and anime**, then **books and manga**.
-5. **More ways in** — an Android app, a Telegram bot, and access for AI assistants.
-
-The details are in the [roadmap](docs/roadmap.md).
-
 ## License
 
 Framepage is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it; if you let other people use a modified version — including over a network — you must share your changes under the same license.

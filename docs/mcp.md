@@ -217,7 +217,7 @@ The server must be reachable from where the assistant runs — on the same tailn
 
 ## Pull requests
 
-1. **This design** (`docs/mcp.md`, roadmap link).
+1. **This design** (`docs/mcp.md`).
 2. **Personal access tokens, API:** the table and migration, `/api/me/tokens`, the verifier the MCP endpoint will use, API tests, `api/openapi.yaml`, `docs/database.md`.
 3. **The MCP endpoint and its tools** (done): `/mcp`, the six tools, MCP tests, this document updated from *design* to *how it works*.
 4. **The Access tokens screen** in Settings, with UI tests (done).

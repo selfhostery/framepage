@@ -102,7 +102,7 @@ Everything follows the API's conventions (`docs/development.md`): `?lang`, field
 
 ## Pull requests
 
-1. **This design** (`docs/people.md`, roadmap link).
+1. **This design** (`docs/people.md`).
 2. **People and credits, API** (done): the migration, import of credits, the backfill task, `cast`/`makers` in a movie's answer, `GET /api/movies/{id}/credits`, profile sizes in `/api/images`, `directors` replaced; tests; `api/openapi.yaml`, `docs/database.md`.
 3. **The movie page and the full list** (done): the two rows and `/movies/:id/credits`, with UI tests.
 4. **A person's page** (done): `GET /api/people/{id}` with its import (`catalog.Service.Person`, one import of a person at a time), `/people/:id`, the links from the cards and rows, with API and UI tests.

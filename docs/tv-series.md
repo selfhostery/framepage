@@ -35,7 +35,7 @@ Prototype of the series page and the season view: **[interactive prototype](http
 
 ## Data model
 
-The series itself is a row of `titles` with `type = 'series'`; what only series have goes into new tables, so the core and the movie code do not change (roadmap: "added with that type, without changing the core").
+The series itself is a row of `titles` with `type = 'series'`; what only series have goes into new tables, so the core and the movie code do not change.
 
 **`titles` (existing columns, reused):** `original_title` ← `original_name`, `release_date` ← `first_air_date`, `year` — the first year, `runtime` — the usual episode length (`episode_run_time[0]`, else the most common episode runtime), `countries` ← `origin_country`, `companies` ← production companies, `releases` ← `content_ratings` (country → `{"certification": …}`, no date), `imdb_id`, posters, backdrops, votes, `facts_checked_at` and `videos_checked_at` as for movies. `budget`, `revenue` and `franchise_id` stay `NULL` (TMDB has no collections of series).
 
@@ -127,7 +127,7 @@ One part each, in this order. Every part has its tests (API tests with the fake 
 3. **Series in the library (API):** the statuses `watching` and `paused`, adding a series to the library, `episode_watches` and the tick endpoints with the status rules, progress and up next, `GET /api/library?type=series`.
 4. **The series screens (web)** as approved in the prototype: the series page with its action bar, the season view, and My series behind the TV Series item.
 5. **Search with both types and the admin catalog (web + the API parts they need).**
-6. **Fresh data:** the background refresh of series (and with it the movie refresh from the roadmap), MDBList ratings for series.
+6. **Fresh data:** the background refresh of series (and with it the movie refresh), MDBList ratings for series.
 7. **People and assistants:** series in a person's filmography; the MCP tools learn series.
 
 ## Open questions (with the default taken)
@@ -136,6 +136,6 @@ One part each, in this order. Every part has its tests (API tests with the fake 
 2. **Ratings of seasons and episodes.** *Default:* only the series is rated in the first version; per-season ratings can come later without changing what is stored now.
 3. **Automatic statuses** (ticking moves to `watching`). *Decided (2026-12-11):* `completed` is never automatic; after the last episode of an ended series the user is offered it (above). A user can still set any status by hand.
 4. **Specials** (season 0). *Default:* shown last, can be ticked, don't count toward progress or "completed".
-5. **Rewatches and watch dates.** *Default:* one mark per episode now (`watched_at` is kept); rewatches come with the roadmap's "watch dates and rewatches" step.
+5. **Rewatches and watch dates.** *Default:* one mark per episode now (`watched_at` is kept); rewatches come later.
 6. **Search over TMDB:** one `/search/multi` request for mixed results. *Default:* yes; a chosen type chip uses `/search/movie` or `/search/tv`.
 7. **First open of a very long series** waits for 3 requests per language (a few seconds). *Default:* accepted, as the one allowed wait; to be measured on a real key before building further.

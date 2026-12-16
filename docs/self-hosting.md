@@ -120,7 +120,7 @@ networks:
     external: true   # the network your proxy container is on
 ```
 
-The proxy must send `X-Forwarded-Proto: https` (most do by default): Framepage then marks its sign-in cookie as HTTPS-only. Framepage doesn't use the visitor's address from the proxy yet, so the limit on failed sign-ins counts all visitors coming through the proxy together; this is on the [roadmap](roadmap.md#2-easy-self-hosting).
+The proxy must send `X-Forwarded-Proto: https` (most do by default): Framepage then marks its sign-in cookie as HTTPS-only. Framepage doesn't use the visitor's address from the proxy yet, so the limit on failed sign-ins counts all visitors coming through the proxy together.
 
 ## Settings
 

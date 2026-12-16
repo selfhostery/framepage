@@ -97,7 +97,7 @@ Some old movie (1999)   ⚠ Not found on TMDB (5 Dec) · Next 5 Jan             
 
 ## Not now
 
-TMDB's change lists; refreshing only the seasons that change; refreshing people's pages; a schedule the administrator can set; a history of what changed; "refresh everything"; request budgets and `Retry-After`; a page waiting for or polling a refresh; cleaning up old poster files (its own roadmap step).
+TMDB's change lists; refreshing only the seasons that change; refreshing people's pages; a schedule the administrator can set; a history of what changed; "refresh everything"; request budgets and `Retry-After`; a page waiting for or polling a refresh; cleaning up old poster files.
 
 ## Pull requests
 

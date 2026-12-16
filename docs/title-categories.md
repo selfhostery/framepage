@@ -16,7 +16,7 @@
   | `documentary` | Documentary | Документальное |
 
   Recorded stage performances (concerts, theatre) are not a category for now.
-- **Anime is a category, not a type.** An anime movie is a movie of the category `anime`, an anime series a series of the category `anime`; they live in My movies and My series with the rest and are found with the category filter. Anime catalogs (their own numbering of seasons and episodes, their own ids) come later as one more **source of data** for the same types, not as a type of their own. This replaces the earlier plan of a type `anime` ([roadmap](roadmap.md), [tv-series.md](tv-series.md)).
+- **Anime is a category, not a type.** An anime movie is a movie of the category `anime`, an anime series a series of the category `anime`; they live in My movies and My series with the rest and are found with the category filter. Anime catalogs (their own numbering of seasons and episodes, their own ids) come later as one more **source of data** for the same types, not as a type of their own. This replaces the earlier plan of a type `anime` (see [tv-series.md](tv-series.md)).
 
 ## The automatic rule
 
