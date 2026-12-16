@@ -47,13 +47,12 @@ async function openCodeStep(page: Page) {
   await steps(page).getByRole('button', { name: 'Code entered' }).click()
 }
 
-/** A sign-in the test answers itself: its id, code and expiry. */
-const madeUpPin = (id: string, code: string, expiresAt: number) => ({
+/** A sign-in the test answers itself: its id, code and life in seconds (the server's clock is the test's). */
+const madeUpPin = (id: string, code: string, expiresIn = 900) => ({
   status: 201,
-  json: { id, code, linkUrl: 'https://plex.tv/link', expiresAt: new Date(expiresAt).toISOString() },
+  json: { id, code, linkUrl: 'https://plex.tv/link', expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(), expiresIn },
 })
 const NOT_YET = { json: { state: 'waiting', accountId: null, profiles: null } }
-const FIFTEEN_MINUTES = 15 * 60_000
 
 test.describe('media servers', () => {
   // The tests that connect the fake Plex share one Plex account, so none runs beside another.
@@ -72,7 +71,7 @@ test.describe('media servers', () => {
     await expect(s.getByText('You get a short code to enter on plex.tv/link.')).toBeVisible()
 
     // A short code to enter on plex.tv/link, in steps on the page; the page
-    // asks every five seconds until it was entered. The owner's Plex Home has
+    // asks every ten seconds until it was entered. The owner's Plex Home has
     // other profiles, so the user then says who they are.
     await s.getByRole('button', { name: 'Connect Plex' }).click()
     const who = steps(page)
@@ -82,7 +81,7 @@ test.describe('media servers', () => {
     await expect(who.getByRole('link', { name: 'Open plex.tv/link' })).toHaveAttribute('href', 'https://plex.tv/link')
     await expect(who.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['1Code', '2Profile', '3Connected'])
     // Nobody pressed anything: the automatic check finds the code entered.
-    await expect(who.getByText('Code entered.')).toBeVisible({ timeout: 8000 })
+    await expect(who.getByText('Code entered.')).toBeVisible({ timeout: 14_000 })
     await expect(who.getByRole('heading', { name: 'Who are you?' })).toBeVisible()
     await expect(who.getByRole('listitem').and(who.locator('[aria-current="step"]'))).toHaveText('2Profile')
     const profiles = who.getByRole('group', { name: 'Plex profiles' })
@@ -293,21 +292,24 @@ test.describe('media servers', () => {
     await expect(s.getByRole('button', { name: /^(Check again|Checking…)$/ })).toHaveCount(0)
   })
 
-  test('the code step: checks every five seconds, Code entered, the countdown, a new code and Cancel', async ({ page }) => {
+  test('the code step: checks every ten seconds, Code entered, the countdown by the code, a new code under a veil and Cancel', async ({ page }) => {
     await freshAccount(page, 'plexDialog')
-    // The page's clock is the test's: it runs, and the test moves it forward
-    // to the next check or past the expiry. (Paused, it would hold the
-    // app's own timers too.)
-    await page.clock.install()
+    // The page's clock is the test's, and an hour behind the server's: the
+    // countdown comes from the server's expiresIn, not from that clock. It
+    // runs, and the test moves it forward to the next check or past the
+    // expiry. (Paused, it would hold the app's own timers too.)
+    await page.clock.install({ time: Date.now() - 60 * 60_000 })
     const codes = ['X7KQ', 'M4PZ', 'R2DW']
     let started = 0
+    // A held answer stands for a slow plex.tv, for the start and for the checks.
+    let startHold: Promise<void> | null = null
+    let startRelease = () => {}
     await page.route('**/api/me/media/plex/pin', async (route) => {
       const n = started++
-      const now = await page.evaluate(() => Date.now())
-      return route.fulfill(madeUpPin(`pin${n}`, codes[n], now + FIFTEEN_MINUTES))
+      if (startHold) await startHold
+      return route.fulfill(madeUpPin(`pin${n}`, codes[n]))
     })
     const checks: string[] = []
-    // A held answer stands for a slow plex.tv.
     let hold: Promise<void> | null = null
     let release = () => {}
     await page.route('**/api/me/media/plex/pin/*', async (route) => {
@@ -318,27 +320,63 @@ test.describe('media servers', () => {
     await page.goto('/settings/media')
     const connect = section(page).getByRole('button', { name: 'Connect Plex' })
     await connect.focus()
+    startHold = new Promise((resolve) => (startRelease = resolve))
     await page.keyboard.press('Enter')
 
     const step = steps(page)
+    const panel = step.getByTestId('plex-code-panel')
     const code = step.getByLabel('Code')
-    await expect(code).toHaveText('X7KQ')
-    await expect(step.getByText('Open plex.tv/link and enter this code')).toBeVisible()
-    await expect(step.getByText(/^Code expires in 1[45]:\d\d$/)).toBeVisible()
-    const every = step.getByText(/^Checking every 5 seconds… next check in [1-5] s$/)
-    await expect(every).toBeVisible()
     const entered = step.getByRole('button', { name: 'Code entered' })
+    const height = async () => (await panel.boundingBox())!.height
 
-    // The automatic check says it checks, and doesn't press the button.
+    // The first code: a placeholder of the code's size under a veil, and Code entered can't be pressed yet.
+    await expect(step.getByRole('status').filter({ hasText: 'Getting a code from plex.tv…' })).toBeVisible()
+    await expect(panel).toHaveAttribute('aria-busy', 'true')
+    await expect(entered).toBeDisabled()
+    await expect(code).toHaveCount(0)
+    const placeholder = await height()
+    startHold = null
+    startRelease()
+    await expect(code).toHaveText('X7KQ')
+    await expect(panel).not.toHaveAttribute('aria-busy')
+    await expect(entered).toBeEnabled()
+    expect(await height()).toBe(placeholder)
+
+    await expect(step.getByText('Open plex.tv/link and enter this code')).toBeVisible()
+    // The code's countdown, under the code, by the server's expiresIn: never more than 15:00.
+    const expires = step.getByText(/^Expires in /)
+    await expect(expires).toHaveText(/^Expires in (15:00|14:\d\d)$/)
+    const codeBox = (await code.boundingBox())!
+    const expiresBox = (await expires.boundingBox())!
+    expect(expiresBox.y).toBeGreaterThanOrEqual(codeBox.y + codeBox.height)
+    expect(expiresBox.y).toBeLessThan(codeBox.y + codeBox.height + 16)
+    expect(Math.abs(expiresBox.x - codeBox.x)).toBeLessThan(2)
+    const every = step.getByText(/^Checking every 10 seconds… next check in ([1-9]|10) s$/)
+    const now = step.getByText('Checking now…')
+    await expect(every).toBeVisible()
+    await expect(now).toBeHidden()
+    const waiting = await height()
+
+    // The automatic check, ten seconds later, says "Checking now…" in the same
+    // place, and doesn't press the button.
     hold = new Promise((resolve) => (release = resolve))
-    await page.clock.fastForward(5000)
-    await expect.poll(() => checks.length).toBeGreaterThan(0)
-    await expect(step.getByText('Checking whether the code was entered…')).toBeVisible()
+    await page.clock.fastForward(10_000)
+    await expect.poll(() => checks.length).toBe(1)
+    await expect(now).toBeVisible()
+    await expect(every).toBeHidden()
+    expect(await height()).toBe(waiting)
     await expect(entered).toBeEnabled()
     await expect(step.getByRole('button', { name: 'Connecting to Plex…' })).toHaveCount(0)
+    // A quick answer: "Checking now…" still stays 1.5 s after the check started, then the next countdown.
+    const answered = page.waitForResponse('**/api/me/media/plex/pin/pin0')
     hold = null
     release()
+    await answered
+    await expect(now).toBeVisible()
+    await page.clock.fastForward(1500)
     await expect(every).toBeVisible()
+    await expect(now).toBeHidden()
+    expect(await height()).toBe(waiting)
     await expect(step.getByText('Not entered yet — we keep checking.')).toHaveCount(0)
 
     // Code entered asks at once and says so; not entered yet: the page keeps checking.
@@ -352,36 +390,60 @@ test.describe('media servers', () => {
     await expect(step.getByRole('status').filter({ hasText: 'Not entered yet — we keep checking.' })).toBeVisible()
     await expect(entered).toBeEnabled()
     const afterPress = checks.length
-    await page.clock.fastForward(5000)
+    await page.clock.fastForward(1500)
+    await page.clock.fastForward(10_000)
     await expect.poll(() => checks.length).toBeGreaterThan(afterPress)
 
     // The countdown: when the code expires it fades, the checks stop and a new code is offered.
     await page.clock.fastForward('10:00')
-    await expect(step.getByText(/^Code expires in 4:\d\d$/)).toBeVisible()
+    await expect(expires).toHaveText(/^Expires in 4:\d\d$/)
     await page.clock.fastForward('05:00')
     await expect(step.getByRole('status').filter({ hasText: 'The code expired.' })).toBeVisible()
     await expect(code).toHaveAttribute('aria-disabled', 'true')
     await expect(entered).toHaveCount(0)
     await expect(step.getByRole('button', { name: 'Copy code' })).toHaveCount(0)
-    await expect(step.getByText(/^Code expires in/)).toHaveCount(0)
-    await expect(every).toHaveCount(0)
+    await expect(expires).toBeHidden()
+    await expect(every).toBeHidden()
     const asked = checks.length
-    await page.clock.fastForward(20_000)
+    await page.clock.fastForward(30_000)
     await page.waitForTimeout(300)
     expect(checks.length).toBe(asked)
 
-    // A new code: the countdown starts again and the checks ask for the new sign-in.
+    // A new code: the panel stays in its place and size under a veil, the old
+    // code under it, until the new code comes with a new countdown.
+    const expiredHeight = await height()
+    startHold = new Promise((resolve) => (startRelease = resolve))
     await step.getByRole('button', { name: 'Get a new code' }).click()
+    await expect(step.getByRole('status').filter({ hasText: 'Getting a new code…' })).toBeVisible()
+    await expect(panel).toHaveAttribute('aria-busy', 'true')
+    await expect(code).toHaveText('X7KQ')
+    expect(await height()).toBe(expiredHeight)
+    await expect(step.getByRole('button', { name: 'Get a new code' })).toBeDisabled()
+    startHold = null
+    startRelease()
     await expect(code).toHaveText('M4PZ')
+    await expect(panel).not.toHaveAttribute('aria-busy')
+    await expect(step.getByText('Getting a new code…')).toHaveCount(0)
     await expect(code).not.toHaveAttribute('aria-disabled')
-    await expect(step.getByText(/^Code expires in 1[45]:\d\d$/)).toBeVisible()
-    await page.clock.fastForward(5000)
+    await expect(expires).toHaveText(/^Expires in (15:00|14:\d\d)$/)
+    expect(await height()).toBe(waiting)
+    await page.clock.fastForward(10_000)
     await expect.poll(() => checks.at(-1)).toBe('pin1')
 
     // A new code also while the old one still works: the old one is given up.
+    await page.clock.fastForward(1500)
+    startHold = new Promise((resolve) => (startRelease = resolve))
     await step.getByRole('button', { name: 'Get a new code' }).click()
+    await expect(step.getByRole('status').filter({ hasText: 'Getting a new code…' })).toBeVisible()
+    await expect(code).toHaveText('M4PZ')
+    await expect(entered).toBeDisabled()
+    expect(await height()).toBe(waiting)
+    startHold = null
+    startRelease()
     await expect(code).toHaveText('R2DW')
-    await page.clock.fastForward(5000)
+    await expect(entered).toBeEnabled()
+    expect(await height()).toBe(waiting)
+    await page.clock.fastForward(10_000)
     await expect.poll(() => checks.at(-1)).toBe('pin2')
     expect(started).toBe(3)
 
@@ -393,7 +455,7 @@ test.describe('media servers', () => {
 
   test('the note for a Plex Home opens by a press, the mouse and the keyboard', async ({ page }) => {
     await freshAccount(page, 'plexDialog')
-    await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin('abc', 'X7KQ', Date.now() + FIFTEEN_MINUTES)))
+    await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin('abc', 'X7KQ')))
     await page.route('**/api/me/media/plex/pin/abc', (route) => route.fulfill(NOT_YET))
     await page.goto('/settings/media')
     await section(page).getByRole('button', { name: 'Connect Plex' }).click()
@@ -445,7 +507,7 @@ test.describe('media servers', () => {
   test('on a 390 px phone the steps are one column and the note fits', async ({ page }) => {
     await freshAccount(page, 'plexDialog')
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin('abc', 'X7KQ', Date.now() + FIFTEEN_MINUTES)))
+    await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin('abc', 'X7KQ')))
     await page.route('**/api/me/media/plex/pin/abc', (route) => route.fulfill(NOT_YET))
     await page.goto('/settings/media')
     await section(page).getByRole('button', { name: 'Connect Plex' }).click()
@@ -473,7 +535,8 @@ test.describe('media servers', () => {
   test('after the sign-in failed, the old code is no longer shown', async ({ page }) => {
     await freshAccount(page, 'plexFailed')
     let id = 'abc'
-    await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin(id, 'X7KQ', Date.now() + FIFTEEN_MINUTES)))
+    let startAnswer: { status: number; json: object } | null = null
+    await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(startAnswer ?? madeUpPin(id, 'X7KQ')))
     let answer = { status: 200, ...NOT_YET } as { status: number; json: object }
     await page.route('**/api/me/media/plex/pin/*', (route) => route.fulfill(answer))
     await page.goto('/settings/media')
@@ -505,6 +568,14 @@ test.describe('media servers', () => {
     await expect(step.getByRole('alert')).toBeVisible()
     await expect(code).toBeHidden()
     await expect(step.getByRole('button', { name: 'Start again' })).toBeVisible()
+
+    // plex.tv doesn't give a new code: no veil, the error, and Start again.
+    startAnswer = { status: 502, json: { error: { code: 'plex_unavailable', message: 'plex.tv is unavailable' } } }
+    await step.getByRole('button', { name: 'Start again' }).click()
+    await expect(step.getByRole('alert')).toHaveText('plex.tv doesn’t answer right now. Try again in a minute.')
+    await expect(step.locator('[aria-busy]')).toHaveCount(0)
+    await expect(code).toBeHidden()
+    await expect(step.getByRole('button', { name: 'Start again' })).toBeEnabled()
   })
 
   test('a Plex Home profile with a PIN: a wrong PIN is told, the right one connects it, and no other user can take it', async ({ page }) => {
@@ -967,15 +1038,17 @@ test.describe('media servers', () => {
 
     test('the steps of connecting Plex read in Russian', async ({ page }) => {
       await freshAccount(page, 'plexDialog')
-      await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin('abc', 'X7KQ', Date.now() + FIFTEEN_MINUTES)))
+      // The page's clock an hour ahead: the code still lives its 15 minutes.
+      await page.clock.install({ time: Date.now() + 60 * 60_000 })
+      await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin('abc', 'X7KQ')))
       await page.route('**/api/me/media/plex/pin/abc', (route) => route.fulfill(NOT_YET))
       await page.goto('/settings/media')
       const s = page.getByRole('region', { name: 'Медиасерверы' })
       await s.getByRole('button', { name: 'Подключить Plex' }).click()
       const step = s.getByRole('region', { name: 'Подключение Plex' })
       await expect(step.getByText('Откройте plex.tv/link и введите этот код')).toBeVisible()
-      await expect(step.getByText(/^Код действует ещё 1[45]:\d\d$/)).toBeVisible()
-      await expect(step.getByText(/^Проверяем каждые 5 секунд… следующая проверка через [1-5] с$/)).toBeVisible()
+      await expect(step.getByText(/^Действует ещё (15:00|14:\d\d)$/)).toBeVisible()
+      await expect(step.getByText(/^Проверяем каждые 10 секунд… следующая проверка через ([1-9]|10) с$/)).toBeVisible()
       await step.getByRole('button', { name: 'Смотрите в чужом Plex Home? Сначала прочитайте это' }).click()
       await expect(page.getByRole('tooltip')).toContainText('отправьте код владельцу этого Plex Home')
       await step.getByRole('button', { name: 'Код введён' }).click()

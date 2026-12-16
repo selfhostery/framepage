@@ -650,7 +650,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PlexSignIn" }
-              example: { id: 9f2c4e1a7b3d5f60a1b2c3d4e5f60718, code: X7KQ, linkUrl: "https://plex.tv/link", expiresAt: "2026-12-08T09:15:00Z" }
+              example: { id: 9f2c4e1a7b3d5f60a1b2c3d4e5f60718, code: X7KQ, linkUrl: "https://plex.tv/link", expiresAt: "2026-12-08T09:15:00Z", expiresIn: 900 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "415": { $ref: "#/components/responses/JSONRequired" }
@@ -670,7 +670,7 @@ paths:
       summary: Check a sign-in to Plex
       description: |
         Asks plex.tv once whether the code was entered (the web app asks
-        every five seconds while the code waits, and at once when the user
+        every ten seconds while the code waits, and at once when the user
         presses "Code entered"). Until then `state` is
         `waiting`. Once it was entered, Framepage asks plex.tv for the Plex
         Home of the account that entered it: when the Home has other profiles
@@ -6002,13 +6002,14 @@ components:
 
     PlexSignIn:
       type: object
-      required: [id, code, linkUrl, expiresAt]
+      required: [id, code, linkUrl, expiresAt, expiresIn]
       additionalProperties: false
       properties:
         id: { type: string, description: "Framepage's id of the sign-in (not plex.tv's)." }
         code: { type: string, description: "The short code to enter on `linkUrl` (four characters)." }
         linkUrl: { type: string, format: uri, description: "The plex.tv page where the code is entered: https://plex.tv/link." }
-        expiresAt: { type: string, format: date-time, description: "When the code expires (plex.tv's time, else about 15 minutes after the start): the web app counts down to it and stops checking then." }
+        expiresAt: { type: string, format: date-time, description: "When the code expires: plex.tv's time, else 15 minutes after the start, and never later than that." }
+        expiresIn: { type: integer, minimum: 0, maximum: 900, description: "Whole seconds the code still lives, by the server's clock (at most 15 minutes): the web app counts down from the moment of the answer, so a browser's clock that is off doesn't matter, and stops checking at zero." }
 
     PlexSignInState:
       type: object
