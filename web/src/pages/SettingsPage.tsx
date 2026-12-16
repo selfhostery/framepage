@@ -2,7 +2,7 @@ import { useState, type ChangeEvent, type ComponentType, type FormEvent } from '
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
-import { ChevronLeft, ChevronRight, HardDrive, Library, Plug, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Library, Plug, Server, ShieldCheck, SlidersHorizontal, UserRound, type LucideProps } from 'lucide-react'
 import { useShownPreferences, useUpdateMe, type LibraryType, type Account } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Button } from '../components/ui/Button'
@@ -35,7 +35,7 @@ const SECTIONS = [
   { path: '/settings/preferences', label: 'settings.section.preferences', icon: SlidersHorizontal },
   { path: '/settings/library', label: 'settings.section.library', icon: Library },
   { path: '/settings/security', label: 'settings.section.security', icon: ShieldCheck },
-  { path: '/settings/media', label: 'settings.section.media', icon: HardDrive },
+  { path: '/settings/media', label: 'settings.section.media', icon: Server },
   { path: '/settings/api', label: 'settings.section.api', icon: Plug },
 ] as const satisfies readonly { path: string; label: string; icon: ComponentType<LucideProps> }[]
 type Section = (typeof SECTIONS)[number]

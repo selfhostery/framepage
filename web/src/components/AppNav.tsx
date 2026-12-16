@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Book, Clapperboard, House, LayoutGrid, Server, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
+import { BookOpen, Book, Clapperboard, House, LayoutGrid, ServerCog, Tv, UserCog, Users, type LucideProps } from 'lucide-react'
 import { useCatalogTotals } from '../api/admin-catalog'
 import { hasLibraryType, useAdminView, type Account } from '../api/auth'
 import { cn } from '@/lib/utils'
@@ -106,7 +106,7 @@ function AdminGroup({ path, touch, onNavigate }: { path: string; touch: boolean;
           </NavItem>
         </li>
         <li>
-          <NavItem to="/server" icon={Server} active={path === '/server'} touch={touch} onNavigate={onNavigate}>
+          <NavItem to="/server" icon={ServerCog} active={path === '/server'} touch={touch} onNavigate={onNavigate}>
             {t('nav.server')}
           </NavItem>
         </li>
@@ -303,7 +303,7 @@ export function Rail({ account }: { account: Account }) {
                 </RailItem>
               </li>
               <li>
-                <RailItem to="/server" icon={Server} active={path === '/server'} label={t('nav.server')}>
+                <RailItem to="/server" icon={ServerCog} active={path === '/server'} label={t('nav.server')}>
                   {t('nav.serverShort')}
                 </RailItem>
               </li>

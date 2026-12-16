@@ -90,7 +90,7 @@ Contrast: body text ≥ 4.5:1 on its ground, large text and icons ≥ 3:1, in bo
 
 ## Components
 
-Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), restyled with the tokens; icons from **Lucide** (stroke 1.75, 20 px default). A component is added to `ui/` only when a screen needs it.
+Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), restyled with the tokens; icons from **Lucide** (stroke 1.75, 20 px default). **Servers:** media servers (Plex and the like: the Settings menu item, the Home step, server chips, the unmatched-files page) are always Lucide `Server` (Android: `Dns`); the Framepage server itself (the administrator's *Server* item) is `ServerCog` (Android: `DisplaySettings`), so the two are never confused. A component is added to `ui/` only when a screen needs it.
 
 | Component | Rule |
 |---|---|
@@ -112,7 +112,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 ## Navigation (approved on 2026-12-01)
 
 - **Home first:** **Home** (`/`, a house icon) is the first item on every size class, above the Library group; the logo leads there too.
-- **Library by type:** Movies, TV Series, Books and Manga: only the types the user's library holds (Books and Manga are off for a new account until turned on; they were announced as *Soon* until they were built). Anime has no item: it is a category of movie or series, found with the category filter. **Administration** (administrators only): **Catalog** with one entry per type and People, then **Users** and **Server settings** (Server icon; in the rail, labelled *Server*). The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
+- **Library by type:** Movies, TV Series, Books and Manga: only the types the user's library holds (Books and Manga are off for a new account until turned on; they were announced as *Soon* until they were built). Anime has no item: it is a category of movie or series, found with the category filter. **Administration** (administrators only): **Catalog** with one entry per type and People, then **Users** and **Server settings** (`ServerCog` icon; in the rail, labelled *Server*). The **account** is not in the navigation: it sits in the top bar's right corner on every size class.
 - **expanded:** a sidebar on the left (~248 px) with labels and counts.
 - **One structure everywhere:** the same items in the same order on every size class — Home, then Library (Movies, TV Series), then for administrators Administration: Catalog with **Movies**, **People** and **TV Series** as separate items (with their counts where there is room), then Users and Server settings. A page never repeats the menu as tabs: the catalog page has a title naming its section (*Catalog · Movies*), and the current item of the menu is marked.
 - **medium:** an icon rail (~76 px) with short labels, Home first; the administration part sits under a hairline, a small **Catalog** caption over three icons (Movies, People, Series; each named *Catalog: …* for assistive technology), then Users and Server (short for Server settings) under a hairline of their own; a long label (over 9 characters, such as *Пользователи*) is set in a smaller type to stay whole; if it still does not fit it wraps inside its item, never past the highlight.

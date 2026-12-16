@@ -118,7 +118,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.DisplaySettings
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.ManageAccounts
@@ -738,7 +738,7 @@ private fun AdminGroup(admin: AdminMenu) {
         admin.onCatalog(CatalogSection.MANGA)
     }
     DrawerItem(Icons.Outlined.ManageAccounts, stringResource(R.string.nav_users), null, admin.usersOpen, onClick = admin.onUsers)
-    DrawerItem(Icons.Outlined.Dns, stringResource(R.string.nav_server), null, admin.serverOpen, onClick = admin.onServer)
+    DrawerItem(Icons.Outlined.DisplaySettings, stringResource(R.string.nav_server), null, admin.serverOpen, onClick = admin.onServer)
 }
 
 @Composable
