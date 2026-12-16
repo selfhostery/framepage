@@ -327,7 +327,8 @@ test.describe('media servers', () => {
     const panel = step.getByTestId('plex-code-panel')
     const code = step.getByLabel('Code')
     const entered = step.getByRole('button', { name: 'Code entered' })
-    const height = async () => (await panel.boundingBox())!.height
+    // The whole step's height: the same while a code is got, waits, is checked and expired.
+    const height = async () => (await step.boundingBox())!.height
 
     // The first code: a placeholder of the code's size under a veil, and Code entered can't be pressed yet.
     await expect(step.getByRole('status').filter({ hasText: 'Getting a code from plex.tv…' })).toBeVisible()
@@ -374,10 +375,16 @@ test.describe('media servers', () => {
     await answered
     await expect(now).toBeVisible()
     await page.clock.fastForward(1500)
-    await expect(every).toBeVisible()
     await expect(now).toBeHidden()
+    // Ten seconds from the start of one check to the start of the next: the 1.5 s are part of them.
+    await expect(step.getByText(/^Checking every 10 seconds… next check in [1-9] s$/)).toBeVisible()
     expect(await height()).toBe(waiting)
     await expect(step.getByText('Not entered yet — we keep checking.')).toHaveCount(0)
+    const first = checks.length
+    await page.clock.fastForward(8500)
+    await expect.poll(() => checks.length).toBe(first + 1)
+    await page.clock.fastForward(1500)
+    await expect(every).toBeVisible()
 
     // Code entered asks at once and says so; not entered yet: the page keeps checking.
     hold = new Promise((resolve) => (release = resolve))
@@ -394,16 +401,24 @@ test.describe('media servers', () => {
     await page.clock.fastForward(10_000)
     await expect.poll(() => checks.length).toBeGreaterThan(afterPress)
 
-    // The countdown: when the code expires it fades, the checks stop and a new code is offered.
+    // The countdown: the last minute is read out once; when the code expires,
+    // the panel says so in the code's place with Get a new code, the checks
+    // stop, and the step keeps its height.
     await page.clock.fastForward('10:00')
     await expect(expires).toHaveText(/^Expires in 4:\d\d$/)
-    await page.clock.fastForward('05:00')
-    await expect(step.getByRole('status').filter({ hasText: 'The code expired.' })).toBeVisible()
+    await expect(step.getByRole('status').filter({ hasText: 'The code expires in a minute.' })).toHaveCount(0)
+    await page.clock.fastForward('04:05')
+    await expect(step.getByRole('status').filter({ hasText: 'The code expires in a minute.' })).toHaveCount(1)
+    await page.clock.fastForward('01:00')
+    await expect(step.getByRole('status').filter({ hasText: 'The code expired.' })).toHaveCount(1)
+    await expect(panel.getByText('The code expired.')).toBeVisible()
     await expect(code).toHaveAttribute('aria-disabled', 'true')
-    await expect(entered).toHaveCount(0)
+    await expect(entered).toBeDisabled()
     await expect(step.getByRole('button', { name: 'Copy code' })).toHaveCount(0)
+    await expect(step.getByRole('button', { name: 'Get a new code' })).toHaveCount(1)
     await expect(expires).toBeHidden()
     await expect(every).toBeHidden()
+    expect(await height()).toBe(waiting)
     const asked = checks.length
     await page.clock.fastForward(30_000)
     await page.waitForTimeout(300)
@@ -411,13 +426,12 @@ test.describe('media servers', () => {
 
     // A new code: the panel stays in its place and size under a veil, the old
     // code under it, until the new code comes with a new countdown.
-    const expiredHeight = await height()
     startHold = new Promise((resolve) => (startRelease = resolve))
     await step.getByRole('button', { name: 'Get a new code' }).click()
     await expect(step.getByRole('status').filter({ hasText: 'Getting a new code…' })).toBeVisible()
     await expect(panel).toHaveAttribute('aria-busy', 'true')
     await expect(code).toHaveText('X7KQ')
-    expect(await height()).toBe(expiredHeight)
+    expect(await height()).toBe(waiting)
     await expect(step.getByRole('button', { name: 'Get a new code' })).toBeDisabled()
     startHold = null
     startRelease()
@@ -507,6 +521,7 @@ test.describe('media servers', () => {
   test('on a 390 px phone the steps are one column and the note fits', async ({ page }) => {
     await freshAccount(page, 'plexDialog')
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.clock.install()
     await page.route('**/api/me/media/plex/pin', (route) => route.fulfill(madeUpPin('abc', 'X7KQ')))
     await page.route('**/api/me/media/plex/pin/abc', (route) => route.fulfill(NOT_YET))
     await page.goto('/settings/media')
@@ -528,6 +543,13 @@ test.describe('media servers', () => {
     expect(n.x + n.width).toBeLessThanOrEqual(390)
     await info.click()
     await expect(note).toHaveCount(0)
+    // Expired, the step keeps its height: the code's place says so, with Get a new code.
+    const waiting = box.height
+    await page.clock.fastForward('15:00')
+    await expect(step.getByTestId('plex-code-panel').getByText('The code expired.')).toBeVisible()
+    await expect(step.getByRole('button', { name: 'Get a new code' })).toBeVisible()
+    expect((await step.boundingBox())!.height).toBe(waiting)
+    expect(await fits()).toBe(true)
     await step.getByRole('button', { name: 'Cancel' }).click()
     await expect(step).toHaveCount(0)
   })

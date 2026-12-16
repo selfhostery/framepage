@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw } from 'lucide-react'
+import { CircleCheck, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, TimerOff } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useCheckPlexSignIn, useChoosePlexProfile, useStartPlexSignIn, type PlexProfile, type PlexSignIn } from '../api/media'
 import { copyText } from '../lib/copy'
@@ -163,13 +163,13 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
         checking.current = false
         userAsked.current = false
         setPressed(false)
-        // "Checking now…" stays until 1.5 s after the check started; then the next countdown.
+        // "Checking now…" stays until 1.5 s after the check started; the
+        // next check is ten seconds after this one started.
         const after = () => {
           if (current.current !== id || lastCheck.current !== seq) return
-          const at = clock()
           setCheckingNow(false)
-          setNow(at)
-          setNextAt(at + CHECK_EVERY_MS)
+          setNow(clock())
+          setNextAt(startedAt + CHECK_EVERY_MS)
         }
         const wait = startedAt + CHECKING_AT_LEAST_MS - clock()
         if (wait > 0) holdTimer.current = window.setTimeout(after, wait)
@@ -185,7 +185,7 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
     return () => window.clearInterval(timer)
   }, [waiting])
 
-  // The next check, ten seconds after the last one ended.
+  // The next check, ten seconds after the last one started.
   const tick = useEffectEvent(() => ask(false))
   useEffect(() => {
     if (!waiting || checkingNow) return
@@ -224,8 +224,11 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
   const live = pin !== null && !final && !expired && !fetching
   const showCountdown = live && !checkingNow
   const showChecking = live && checkingNow
-  // Without a code yet "Code entered" is plainly unavailable, not a pressed primary.
-  const noCode = !pin || fetching
+  // Without a usable code "Code entered" is plainly unavailable, not a pressed primary.
+  const noCode = !pin || fetching || expired
+  const left = pin && !expired ? deadline - now : null
+  // Read out once each: the last minute, and the expiry (not the countdowns).
+  const told = expired && !fetching ? t('media.codeExpired') : waiting && left !== null && left <= 60_000 ? t('media.lastMinute') : ''
 
   return (
     <section aria-labelledby="plex-connect-title" className="flex flex-col gap-4 rounded-xl border border-line bg-raised/40 p-4 sm:p-5">
@@ -269,8 +272,8 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
               being got, a veil covers the panel, which keeps its place and size. */}
           {!ended && (
             <div data-testid="plex-code-panel" className="relative" aria-busy={fetching || undefined}>
-              <div inert={fetching || undefined} className="flex flex-col gap-3">
-                <CodeBox pin={pin} expired={expired} left={pin && !expired ? deadline - now : null} />
+              <div inert={fetching || expired || undefined} className={cn('flex flex-col gap-3', expired && 'invisible')}>
+                <CodeBox pin={pin} expired={expired} left={left} />
                 <p aria-hidden="true" className="grid text-sm text-muted tabular-nums">
                   <span className={cn('col-start-1 row-start-1', !showCountdown && 'invisible')}>
                     {t('media.checkEvery', { n: Math.min(CHECK_EVERY_MS / 1000, Math.max(1, Math.ceil((nextAt - now) / 1000))) })}
@@ -281,6 +284,19 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
                   </span>
                 </p>
               </div>
+              {/* Expired: in the code's place, the same size, what happened and what to do. */}
+              {expired && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line bg-surface/60 p-4 text-center">
+                  <p aria-hidden="true" className="flex items-center gap-2 font-semibold">
+                    <TimerOff aria-hidden="true" className="size-5 shrink-0 text-muted" />
+                    {t('media.codeExpired')}
+                  </p>
+                  <Button onClick={begin} disabled={fetching}>
+                    <RefreshCw aria-hidden="true" className="size-4" />
+                    {t('media.newCode')}
+                  </Button>
+                </div>
+              )}
               {fetching && (
                 <div className="absolute -inset-2 grid place-items-center rounded-xl bg-raised/80 backdrop-blur-[2px]">
                   <p role="status" className="flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold shadow-sm">
@@ -292,9 +308,12 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
             </div>
           )}
 
-          {/* What changed, read out once: not the countdowns. */}
-          <p role="status" className={cn('text-sm font-semibold empty:hidden', expired ? 'text-text' : 'text-muted')}>
-            {expired && !fetching ? t('media.codeExpired') : waiting && notYet ? t('media.notYet') : null}
+          <p role="status" className="sr-only">
+            {told}
+          </p>
+          {/* The answer to a press of Code entered, read out once. */}
+          <p role="status" className="text-sm font-semibold text-muted empty:hidden">
+            {waiting && notYet ? t('media.notYet') : null}
           </p>
           {problemText && !fetching && (
             <p role="alert" className="text-sm font-semibold text-status-drop">
@@ -302,10 +321,18 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
             </p>
           )}
 
-          {/* On a phone one column, the main action on top. */}
+          {/* On a phone one column, the main action on top. The same buttons
+              while a code is got, waits and expired (then Get a new code is
+              in the panel), so the row keeps its height. */}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            {!ended && !expired && (
-              <Button variant="ghost" className="sm:mr-auto" onClick={begin} disabled={fetching}>
+            {!ended && (
+              <Button
+                variant="ghost"
+                className={cn('sm:mr-auto', expired && 'invisible')}
+                onClick={begin}
+                disabled={fetching}
+                inert={expired || undefined}
+              >
                 <RefreshCw aria-hidden="true" className="size-4" />
                 {t('media.newCode')}
               </Button>
@@ -313,9 +340,9 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
             <Button variant="ghost" onClick={onClose}>
               {t('common.cancel')}
             </Button>
-            {ended || expired ? (
+            {ended ? (
               <Button onClick={begin} disabled={fetching}>
-                {expired ? t('media.newCode') : t('media.startAgain')}
+                {t('media.startAgain')}
               </Button>
             ) : (
               <Button

@@ -371,6 +371,7 @@ export const en = {
   'media.codeExpired': 'The code expired.',
   'media.newCode': 'Get a new code',
   'media.gettingNewCode': 'Getting a new code…',
+  'media.lastMinute': 'The code expires in a minute.',
   'media.steps': 'Steps',
   'media.step.code': 'Code',
   'media.step.profile': 'Profile',

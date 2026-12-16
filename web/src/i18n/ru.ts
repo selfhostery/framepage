@@ -593,6 +593,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'media.codeExpired': 'Срок кода истёк.',
   'media.newCode': 'Получить новый код',
   'media.gettingNewCode': 'Получаем новый код…',
+  'media.lastMinute': 'Код истечёт через минуту.',
   'media.steps': 'Шаги',
   'media.step.code': 'Код',
   'media.step.profile': 'Профиль',
