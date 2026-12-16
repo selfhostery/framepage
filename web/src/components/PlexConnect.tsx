@@ -47,6 +47,12 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
   const [profiles, setProfiles] = useState<PlexProfile[] | null>(null)
   const [final, setFinal] = useState<unknown>(null)
   const [done, setDone] = useState(false)
+  // The account connected: Done gives the focus to its heading.
+  const [accountId, setAccountId] = useState<number | null>(null)
+  const linked = (id: number | null) => {
+    setAccountId(id)
+    setDone(true)
+  }
   // The clock of the countdowns, a tick a second while a code waits.
   const [now, setNow] = useState(() => Date.now())
   const [nextAt, setNextAt] = useState(0)
@@ -61,7 +67,7 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
   const started = useRef(false)
   const titleRef = useRef<HTMLHeadingElement>(null)
   // Collapsed, the focus goes back to what opened the steps, or to what took its place.
-  useReturnFocusOnUnmount(returnTo)
+  useReturnFocusOnUnmount(() => (accountId !== null ? document.getElementById(`media-account-${accountId}`) : null) ?? returnTo?.() ?? null)
 
   const step: Step = done ? 'done' : profiles && !final ? 'profile' : 'code'
   const expiresAt = pin ? Date.parse(pin.expiresAt) : 0
@@ -115,7 +121,7 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
     check.mutate(id, {
       onSuccess: (s) => {
         if (current.current !== id) return
-        if (s.state === 'linked') setDone(true)
+        if (s.state === 'linked') linked(s.accountId)
         else if (s.state === 'choose_profile' && s.profiles) setProfiles(s.profiles)
         else if (userAsked.current) setNotYet(true)
       },
@@ -163,7 +169,7 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
       { id, profileId, pin: code },
       {
         onSuccess: (s) => {
-          if (s.state === 'linked') setDone(true)
+          if (s.state === 'linked') linked(s.accountId)
         },
         onError: (e) => {
           if (e instanceof ApiError && FINAL.has(e.code)) setFinal(e)

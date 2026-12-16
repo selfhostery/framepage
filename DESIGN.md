@@ -179,7 +179,7 @@ Live action, animation, anime and documentary ([docs/title-categories.md](docs/t
 
 ## Connecting Plex (decided on 2026-12-16)
 
-- **No popup:** *Connect Plex* opens the Plex card in Settings → Media servers into steps on the page (`raised` ground, a hairline): a title, the steps *Code*, *Profile*, *Connected* (numbered, the current one marked), then the step itself; *Cancel* collapses it and gives the focus back to *Connect Plex*. On a phone the same, in one column.
+- **No popup:** *Connect Plex* opens the Plex card in Settings → Media servers into steps on the page (`raised` ground, a hairline): a title, the steps *Code*, *Profile*, *Connected* (numbered, the current one marked), then the step itself; *Cancel* collapses it and gives the focus back to *Connect Plex*; *Done* gives it to the heading of the account just connected. On a phone the same, in one column.
 - **Code:** one line, *Open plex.tv/link and enter this code*; the code big (mono, 3xl) with *Copy code* and *Open plex.tv/link* beside it; under it the ⓘ note for those who watch in someone else’s Plex Home. A muted line says when the page checks next and when the code expires (*Checking every 5 seconds… next check in 3 s · Code expires in 14:32*); what changes (*Not entered yet — we keep checking.*, *The code expired.*) is read out once, the countdowns are not. Actions: *Get a new code* (ghost, left), *Cancel*, *Code entered* (primary; only a press shows it working). Expired: the code fades and is struck out, and *Get a new code* becomes the primary action.
 - **Profile:** *Code entered.* in `status-done`, then *Who are you?* with the profiles as before. **Connected:** *Plex connected.* and *Done*.
 

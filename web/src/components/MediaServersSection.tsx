@@ -191,7 +191,7 @@ function AccountBlock({
       <div className="flex flex-wrap items-center gap-3.5">
         <PlexMark />
         <div className="min-w-48 flex-1">
-          <h3 className="font-bold break-words">{t('media.account', { name: account.name })}</h3>
+          <h3 id={`media-account-${account.id}`} tabIndex={-1} className="font-bold break-words outline-none">{t('media.account', { name: account.name })}</h3>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
             <span>{t('media.signedIn', { date: date.format(new Date(account.linkedAt)) })}</span>
             {account.error === null && (

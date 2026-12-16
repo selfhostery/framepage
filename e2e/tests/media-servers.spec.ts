@@ -105,9 +105,10 @@ test.describe('media servers', () => {
     } finally {
       expect((await fake('slow', { delay: 0 })).status()).toBe(204)
     }
-    // Done collapses the steps.
+    // Done collapses the steps and gives the focus to the account just connected.
     await who.getByRole('button', { name: 'Done' }).click()
     await expect(who).toHaveCount(0)
+    await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toBeFocused()
     // The first sync starts by itself and the settings follow it.
     await expect(s.getByText(/^Last sync /).first()).toBeVisible({ timeout: 40_000 })
 
