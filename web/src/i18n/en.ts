@@ -424,7 +424,7 @@ export const en = {
   'catalog.countSeries': 'Series: {{n}}',
   'catalog.titleIn': 'Catalog · {{section}}',
   'catalog.howTitle': 'How the catalog fills up',
-  'catalog.how1': 'Everyone on this server shares one catalog of movies. A movie gets here the first time someone opens it — from search or its page — or adds it to their library: its data is fetched from TMDB with the server’s key, in Russian and in English.',
+  'catalog.how1': 'Everyone on this server shares one catalog of movies. A movie gets here the first time someone opens it — from search or its page — or adds it to their library: its data is fetched from TMDB with the server’s key, in English, Russian and German.',
   'catalog.how2': 'After that it always opens from the catalog, without asking TMDB. Search shows the catalog’s movies at once and adds TMDB’s a moment later; users see one list of results and don’t need to know where a movie comes from. Movies are never removed from the catalog, and nobody — the administrator included — can see who has a movie in their library.',
   'catalog.howPeople': 'People come with the cast and crew of the movies. A person’s own page — biography and the whole filmography — is fetched from TMDB the first time someone opens it.',
   'catalog.how3': 'Without a TMDB key only the catalog is searched and new movies can’t be added.',

@@ -22,9 +22,9 @@ test('Deutsch is chosen in the settings, switches the interface, stays after a r
   await page.getByLabel('Language').selectOption('de')
   await expect(html(page)).toHaveAttribute('lang', 'de')
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
-  await expect(page.getByLabel('Sprache')).toHaveValue('de')
+  await expect(page.getByLabel('Sprache', { exact: true })).toHaveValue('de')
   await expect(page.getByText('Dunkel', { exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Präferenzen' }).getByRole('status')).toHaveText('✓ Gespeichert')
+  await expect(page.getByRole('region', { name: 'Sprache & Design' }).getByRole('status')).toHaveText('✓ Gespeichert')
 
   // Saved in the account, not only in this browser.
   const me = (await (await page.request.get('/api/me')).json()) as { preferences: { locale: string } }
