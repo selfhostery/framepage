@@ -21,13 +21,10 @@ type Store struct {
 // ErrPathHasQuestionMark is returned for a database path that contains "?".
 var ErrPathHasQuestionMark = errors.New(`database path must not contain "?"`)
 
-// Open opens (or creates) the database file at path and applies pending migrations.
+// Open opens (or creates) the database file at path and applies pending
+// migrations. A database made before v0.4.0 is left as it is: Open returns
+// ErrOldDatabase.
 func Open(ctx context.Context, path string) (*Store, error) {
-	return openUpTo(ctx, path, 0)
-}
-
-// openUpTo applies migrations up to version upTo (0 = all).
-func openUpTo(ctx context.Context, path string, upTo int) (*Store, error) {
 	// Settings go to the driver after a "?" in the same string, and the driver
 	// cuts the file name at the first "?". A "?" in the path itself would make
 	// it silently open a different file, so refuse such a path instead.
@@ -52,8 +49,11 @@ func openUpTo(ctx context.Context, path string, upTo int) (*Store, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	s := &Store{db: db}
-	if err := s.migrate(ctx, upTo); err != nil {
+	if err := s.migrate(ctx); err != nil {
 		db.Close()
+		if errors.Is(err, ErrOldDatabase) {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
 		return nil, err
 	}
 	return s, nil

@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"framepage/internal/publicid"
 )
 
 // TitleTypeMovie is a movie (TitleTypeSeries, in series.go, a TV series).
@@ -210,7 +212,7 @@ func scanTitle(row interface{ Scan(...any) error }, extra ...any) (Title, error)
 	if t.RefreshedAt, err = parseTime(refreshed); err != nil {
 		return Title{}, err
 	}
-	if due != "" { // '' only before the first save after the migration: due at once
+	if due != "" { // '' (the column's default) = due at once
 		if t.RefreshDueAt, err = parseTime(due); err != nil {
 			return Title{}, err
 		}
@@ -284,6 +286,11 @@ type Facts struct {
 	Budget, Revenue *int64
 	Companies       []string
 	Releases        map[string]Release
+}
+
+// titlePublicID is the public id of a TMDB title (see internal/publicid).
+func titlePublicID(typ string, tmdbID int) string {
+	return publicid.MustFor(publicid.Kind{Source: "tmdb", Type: typ}, tmdbID)
 }
 
 // UpsertTitle saves a title from TMDB (insert, or refresh if it exists) with

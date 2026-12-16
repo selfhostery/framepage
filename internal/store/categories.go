@@ -53,8 +53,7 @@ func CategoriesOf(typ string) []string {
 // AutoCategories is the automatic rule of movies and series: the English genre
 // Animation makes a title anime when its original language is Japanese, else
 // animation; the genre Documentary adds documentary; a title with neither is
-// live action. The migration 0019_title_kinds.sql applied the same rule in SQL
-// to the titles that were in the catalog before.
+// live action.
 func AutoCategories(genresEN []string, originalLanguage string) []string {
 	var out []string
 	if slices.Contains(genresEN, "Animation") {

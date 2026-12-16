@@ -50,14 +50,14 @@ This section is the rule of movies and series; books have theirs in [books.md](b
 
 ## Data model
 
-One migration (`0019_title_kinds.sql`; its table and column were renamed by `0032_title_categories.sql` to the names below):
+In the database (`internal/store/migrations/0001_base.sql`, described in [Database](database.md)):
 
 | Table / column | What |
 |---|---|
 | `title_categories` (`title_id` → `titles.id` `ON DELETE CASCADE`, `category`) | one row per title and category; primary key (`title_id`, `category`); `category` is checked against the four codes; an index on (`category`, `title_id`) for the filters |
 | `titles.categories_set_at` | `NULL` = the categories follow the rule; a time = an administrator set them then, and the rule leaves them alone |
 
-The migration fills `title_categories` for every title already in the catalog with the rule above (in SQL, over `title_texts.genres` of `en` and `original_language`). A test checks that the SQL and the Go rule agree on the same titles.
+When the categories were added, a migration filled `title_categories` for every title already in the catalog with the rule above (in SQL, over `title_texts.genres` of `en` and `original_language`); since v0.4.0 the migrations start from `0001_base.sql`, and every title gets its categories when it is saved.
 
 The series' existing `series.kind` (TMDB's type: *Scripted*, *Documentary*, *Reality*…) stays what it is and is not used by the rule; the genre is the signal TMDB keeps for movies and series alike.
 
