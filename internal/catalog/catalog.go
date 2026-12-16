@@ -35,8 +35,21 @@ var (
 	ErrNotFound    = errors.New("catalog: movie, series, book, manga or person not found")
 )
 
-// Languages the catalog keeps texts in.
-var Languages = []string{"ru", "en"}
+// Languages the catalog keeps texts in (store.Languages).
+var Languages = store.Languages
+
+// ReleaseCountry is the country whose release and age rating an answer in
+// lang shows (ISO 3166-1): Russia for Russian, Germany for German, otherwise
+// the United States.
+func ReleaseCountry(lang string) string {
+	switch lang {
+	case "ru":
+		return "RU"
+	case "de":
+		return "DE"
+	}
+	return "US"
+}
 
 // MovieStatuses are the statuses a movie can have in a library.
 var MovieStatuses = []string{store.StatusPlanning, store.StatusWatching, store.StatusCompleted, store.StatusDropped}
@@ -992,9 +1005,9 @@ func sortItems(items []store.LibraryItem, by, lang string) {
 	var cmpFn func(a, b store.LibraryItem) int
 	switch by {
 	case SortTitle:
-		tag := language.English
-		if lang == "ru" {
-			tag = language.Russian
+		tag, err := language.Parse(lang)
+		if err != nil {
+			tag = language.English
 		}
 		c := collate.New(tag)
 		cmpFn = func(a, b store.LibraryItem) int {

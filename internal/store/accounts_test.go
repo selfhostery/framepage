@@ -387,7 +387,7 @@ func TestPreferenceConstraints(t *testing.T) {
 	s := openTemp(t, filepath.Join(t.TempDir(), "test.db"))
 	ctx := context.Background()
 	u, _ := s.CreateFirstAdmin(ctx, "victor@example.com", "hash")
-	if _, err := s.UpdateProfile(ctx, u.ID, Profile{Locale: str("de")}); err == nil {
+	if _, err := s.UpdateProfile(ctx, u.ID, Profile{Locale: str("fr")}); err == nil {
 		t.Fatal("an unknown locale must be refused by the database (CHECK)")
 	}
 	if _, err := s.UpdateProfile(ctx, u.ID, Profile{Theme: str("neon")}); err == nil {
@@ -396,7 +396,7 @@ func TestPreferenceConstraints(t *testing.T) {
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO accounts (email, password_hash, role, theme) VALUES ('a@example.com', 'h', 'user', NULL)`); err == nil {
 		t.Fatal("a NULL theme must be refused by the database")
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO accounts (email, password_hash, role, locale) VALUES ('a@example.com', 'h', 'user', 'de')`); err == nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO accounts (email, password_hash, role, locale) VALUES ('a@example.com', 'h', 'user', 'fr')`); err == nil {
 		t.Fatal("an unknown locale must be refused by the database (CHECK)")
 	}
 }

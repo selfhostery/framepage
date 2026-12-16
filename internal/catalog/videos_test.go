@@ -76,7 +76,7 @@ func TestImportStoresTheYouTubeVideos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Videos) != 12 { // 15 listed, minus the Vimeo one, the bad key and the French one TMDB wasn't asked for
+	if len(p.Videos) != 13 { // 16 listed, minus the Vimeo one, the bad key and the French one TMDB wasn't asked for
 		t.Fatalf("%d videos: %+v", len(p.Videos), p.Videos)
 	}
 	byKey := map[string]store.Video{}

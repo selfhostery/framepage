@@ -40,7 +40,7 @@ func TestSeriesWithSeasonsAndCredits(t *testing.T) {
 	if len(s.AggregateCredits.Cast) != 2 || len(s.AggregateCredits.Cast[1].Roles) != 2 || len(s.CreatedBy) != 1 {
 		t.Fatalf("credits: %+v %+v", s.AggregateCredits, s.CreatedBy)
 	}
-	if len(s.ContentRatings.Results) != 2 || len(s.Videos.Results) != 2 {
+	if len(s.ContentRatings.Results) != 3 || len(s.Videos.Results) != 3 {
 		t.Fatalf("ratings and videos: %+v %+v", s.ContentRatings, s.Videos)
 	}
 	s1 := s.SeasonDetails[1]

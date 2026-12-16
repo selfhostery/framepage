@@ -7,9 +7,11 @@ import (
 	"strings"
 )
 
-// A few TV series for tests, with Russian and English texts. Like the real
-// TMDB, an episode with no name in a language is called "Episode N" /
-// "Эпизод N" there. Descriptions are short placeholders written for the tests.
+// A few TV series for tests, with Russian, English and German texts. Like the
+// real TMDB, an episode with no name in a language is called "Episode N" /
+// "Эпизод N" / "Folge N" there, and a season with no German name "Staffel N".
+// People's names and characters are the same in German as in English.
+// Descriptions are short placeholders written for the tests.
 
 // SeriesText is what differs by language for a series, a season or an episode.
 type SeriesText struct {
@@ -24,7 +26,7 @@ type FakeEpisode struct {
 	AirDate, Still      string
 	Type                string // standard, finale, mid_season
 	Vote                float64
-	RU, EN              SeriesText // Name and Overview only
+	RU, EN, DE          SeriesText // Name and Overview only
 	Guests              []FakeGuest
 	Crew                []FakeJob
 }
@@ -49,7 +51,7 @@ type FakeJob struct {
 type FakeSeason struct {
 	ID, Number int
 	AirDate    string
-	RU, EN     SeriesText // Name, Overview and Poster
+	RU, EN, DE SeriesText // Name, Overview and Poster
 	Episodes   []FakeEpisode
 	Cast       []FakeCast
 	Crew       []FakeCrew
@@ -93,6 +95,8 @@ type FakeSeries struct {
 	Seasons                           []FakeSeason
 	Videos                            []Video
 	RU, EN                            SeriesText
+	// DE is the German text; a series without one is answered in English.
+	DE SeriesText
 	// Unsent are seasons the series lists but TMDB leaves out of its answer;
 	// VideosDown makes /tv/{id}/videos fail as if TMDB were down.
 	Unsent     []int
@@ -100,8 +104,11 @@ type FakeSeries struct {
 }
 
 func (s FakeSeries) text(lang string) SeriesText {
-	if strings.HasPrefix(lang, "ru") {
+	switch {
+	case strings.HasPrefix(lang, "ru"):
 		return s.RU
+	case strings.HasPrefix(lang, "de") && s.DE.Name != "":
+		return s.DE
 	}
 	return s.EN
 }
@@ -113,7 +120,7 @@ func longSeasons(n int) []FakeSeason {
 	for i := 1; i <= n; i++ {
 		num := strconv.Itoa(i)
 		out = append(out, FakeSeason{ID: 9000 + i, Number: i, AirDate: strconv.Itoa(1989+i) + "-09-01",
-			RU: SeriesText{Name: "Сезон " + num}, EN: SeriesText{Name: "Season " + num},
+			RU: SeriesText{Name: "Сезон " + num}, EN: SeriesText{Name: "Season " + num}, DE: SeriesText{Name: "Staffel " + num},
 			Episodes: []FakeEpisode{{ID: 90000 + i, Number: 1, Runtime: 22, AirDate: strconv.Itoa(1989+i) + "-09-01", Type: "standard",
 				RU: SeriesText{Name: "Начало сезона " + num}, EN: SeriesText{Name: "Season " + num + " opener"}}}})
 	}
@@ -122,14 +129,15 @@ func longSeasons(n int) []FakeSeason {
 
 // SeriesList is what the fake TMDB knows about series. Tests rely on these
 // ids, names and numbers. Severance has Specials, an episode with no Russian
-// name, an English and a Russian video; The Simpsons has 18 seasons (more than
+// name and one with no German name, a season with no German name, an
+// English, a Russian and a German video; The Simpsons has 18 seasons (more than
 // one request holds); Attack on Titan is Japanese with a Japanese trailer
 // TMDB gives only when that language is asked for.
 var SeriesList = []FakeSeries{
 	{ID: 95396, IMDbID: "tt11280740", TVDBID: 371980, OriginalName: "Severance", OriginalLanguage: "en",
 		FirstAirDate: "2022-02-18", LastAirDate: "2025-03-21", Status: "Returning Series", Type: "Scripted",
 		Vote: 8.4, Votes: 2900, Countries: []string{"US"}, Companies: []string{"Red Hour Productions", "Fifth Season"},
-		Networks: []string{"Apple TV+"}, Ratings: map[string]string{"US": "TV-MA", "RU": "18+"},
+		Networks: []string{"Apple TV+"}, Ratings: map[string]string{"US": "TV-MA", "RU": "18+", "DE": "16"},
 		Creators: []FakeCrew{{ID: 1910848, RU: "Дэн Эриксон", EN: "Dan Erickson"}},
 		Cast: []FakeCast{
 			{ID: 55536, RU: "Адам Скотт", EN: "Adam Scott", Profile: "/adam-scott.jpg", Characters: []string{"Mark Scout"}, Episodes: 19},
@@ -142,11 +150,13 @@ var SeriesList = []FakeSeries{
 		},
 		Seasons: []FakeSeason{
 			{ID: 3001, Number: 0, AirDate: "2022-04-08", RU: SeriesText{Name: "Спецматериалы"}, EN: SeriesText{Name: "Specials"},
+				DE: SeriesText{Name: "Specials"},
 				Episodes: []FakeEpisode{{ID: 4001, Number: 1, Runtime: 12, AirDate: "2022-04-08", Type: "standard",
-					RU: SeriesText{Name: "За кадром"}, EN: SeriesText{Name: "Behind the Scenes"}}}},
+					RU: SeriesText{Name: "За кадром"}, EN: SeriesText{Name: "Behind the Scenes"}, DE: SeriesText{Name: "Hinter den Kulissen"}}}},
 			{ID: 3002, Number: 1, AirDate: "2022-02-18",
 				RU: SeriesText{Name: "Сезон 1", Overview: "Первый сезон.", Poster: "/severance-s1-ru.jpg"},
 				EN: SeriesText{Name: "Season 1", Overview: "The first season.", Poster: "/severance-s1.jpg"},
+				DE: SeriesText{Name: "Staffel 1", Overview: "Die erste Staffel."},
 				Cast: []FakeCast{
 					{ID: 55536, RU: "Адам Скотт", EN: "Adam Scott", Profile: "/adam-scott.jpg", Characters: []string{"Mark Scout"}, Episodes: 3},
 					{ID: 1240487, RU: "Бритт Лоуэр", EN: "Britt Lower", Characters: []string{"Helly R."}, Episodes: 3},
@@ -161,6 +171,7 @@ var SeriesList = []FakeSeries{
 					{ID: 4101, Number: 1, Runtime: 57, AirDate: "2022-02-18", Still: "/sev-101.jpg", Type: "standard", Vote: 8.1,
 						RU:     SeriesText{Name: "Хорошие новости об аде", Overview: "Хелли просыпается."},
 						EN:     SeriesText{Name: "Good News About Hell", Overview: "Helly wakes up."},
+						DE:     SeriesText{Name: "Gute Nachrichten über die Hölle", Overview: "Helly wacht auf."},
 						Guests: []FakeGuest{{ID: 1502449, RU: "Майкл Чернус", EN: "Michael Chernus", Profile: "/chernus.jpg", CharacterRU: "Рикен", Character: "Ricken"}},
 						Crew: []FakeJob{
 							{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Job: "Director"},
@@ -170,6 +181,7 @@ var SeriesList = []FakeSeries{
 					{ID: 4102, Number: 2, Runtime: 54, AirDate: "2022-02-18", Still: "/sev-102.jpg", Type: "standard", Vote: 7.9,
 						RU:     SeriesText{Name: "Эпизод 2"},
 						EN:     SeriesText{Name: "Half Loop", Overview: "A tour of the floor."},
+						DE:     SeriesText{Name: "Halbe Schleife", Overview: "Ein Rundgang durch die Etage."},
 						Guests: []FakeGuest{{ID: 1502449, RU: "Майкл Чернус", EN: "Michael Chernus", Profile: "/chernus.jpg", CharacterRU: "Рикен", Character: "Ricken"}},
 						Crew: []FakeJob{
 							{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Job: "Director"},
@@ -190,35 +202,41 @@ var SeriesList = []FakeSeries{
 				},
 				Episodes: []FakeEpisode{
 					{ID: 4201, Number: 1, Runtime: 52, AirDate: "2025-01-17", Type: "standard",
-						RU: SeriesText{Name: "Здравствуйте, мисс Кобел"}, EN: SeriesText{Name: "Hello, Ms. Cobel"},
+						RU: SeriesText{Name: "Здравствуйте, мисс Кобел"}, EN: SeriesText{Name: "Hello, Ms. Cobel"}, DE: SeriesText{Name: "Hallo, Ms. Cobel"},
 						Crew: []FakeJob{{ID: 7399, RU: "Бен Стиллер", EN: "Ben Stiller", Department: "Directing", Job: "Director"}}},
 					{ID: 4202, Number: 2, Runtime: 54, AirDate: "2025-01-24", Type: "finale",
-						RU: SeriesText{Name: "Прощайте, миссис Селвиг"}, EN: SeriesText{Name: "Goodbye, Mrs. Selvig"}},
+						RU: SeriesText{Name: "Прощайте, миссис Селвиг"}, EN: SeriesText{Name: "Goodbye, Mrs. Selvig"}, DE: SeriesText{Name: "Auf Wiedersehen, Mrs. Selvig"}},
 				}},
 		},
 		Videos: []Video{
 			{"sevTrailer1", "YouTube", "Trailer", "Severance - Official Trailer", true, "2022-01-13T17:00:00.000Z", "en"},
 			{"sevTeaserRu", "YouTube", "Teaser", "Разделение - тизер", true, "2022-01-20T10:00:00.000Z", "ru"},
+			{"sevTrailrDe", "YouTube", "Trailer", "Severance - Trailer (Deutsch)", true, "2022-01-14T10:00:00.000Z", "de"},
 		},
 		RU: SeriesText{Name: "Разделение", Overview: "Офисные работники с разделённой памятью.", Genres: []string{"драма", "детектив"},
 			Poster: "/severance-ru.jpg", Backdrop: "/severance-bg.jpg"},
 		EN: SeriesText{Name: "Severance", Overview: "Office workers whose memories are split.", Genres: []string{"Drama", "Mystery"},
-			Poster: "/severance.jpg", Backdrop: "/severance-bg.jpg"}},
+			Poster: "/severance.jpg", Backdrop: "/severance-bg.jpg"},
+		DE: SeriesText{Name: "Severance", Overview: "Büroangestellte, deren Erinnerungen in zwei Hälften geteilt sind.", Genres: []string{"Drama", "Mystery"},
+			Poster: "/severance-de.jpg", Backdrop: "/severance-bg.jpg"}},
 	{ID: 456, IMDbID: "tt0096697", OriginalName: "The Simpsons", OriginalLanguage: "en",
 		FirstAirDate: "1989-12-17", LastAirDate: "2007-05-20", Status: "Returning Series", Type: "Scripted", NextAirDate: "2030-01-01",
 		Vote: 8.0, Votes: 10000, RunTime: []int{22}, Countries: []string{"US"}, Networks: []string{"FOX"},
 		Seasons: longSeasons(18),
 		RU:      SeriesText{Name: "Симпсоны", Genres: []string{"мультфильм"}, Poster: "/simpsons.jpg"},
-		EN:      SeriesText{Name: "The Simpsons", Genres: []string{"Animation"}, Poster: "/simpsons.jpg"}},
+		EN:      SeriesText{Name: "The Simpsons", Genres: []string{"Animation"}, Poster: "/simpsons.jpg"},
+		DE:      SeriesText{Name: "Die Simpsons", Genres: []string{"Animation"}, Poster: "/simpsons.jpg"}},
 	{ID: 1429, OriginalName: "進撃の巨人", OriginalLanguage: "ja",
 		FirstAirDate: "2013-04-07", LastAirDate: "2013-04-07", Status: "Ended", Type: "Scripted",
 		Countries: []string{"JP"},
 		Seasons: []FakeSeason{{ID: 7001, Number: 1, AirDate: "2013-04-07", RU: SeriesText{Name: "Сезон 1"}, EN: SeriesText{Name: "Season 1"},
+			DE: SeriesText{Name: "Staffel 1"},
 			Episodes: []FakeEpisode{{ID: 7101, Number: 1, Runtime: 24, AirDate: "2013-04-07", Type: "finale",
-				RU: SeriesText{Name: "Тебе, через 2000 лет"}, EN: SeriesText{Name: "To You, in 2000 Years"}}}}},
+				RU: SeriesText{Name: "Тебе, через 2000 лет"}, EN: SeriesText{Name: "To You, in 2000 Years"}, DE: SeriesText{Name: "Dir, in 2000 Jahren"}}}}},
 		Videos: []Video{{"aotTrailrJa", "YouTube", "Trailer", "進撃の巨人 PV", true, "2013-03-01T00:00:00.000Z", "ja"}},
 		RU:     SeriesText{Name: "Атака титанов", Genres: []string{"мультфильм"}},
-		EN:     SeriesText{Name: "Attack on Titan", Genres: []string{"Animation"}}},
+		EN:     SeriesText{Name: "Attack on Titan", Genres: []string{"Animation"}},
+		DE:     SeriesText{Name: "Attack on Titan", Genres: []string{"Animation"}}},
 	// A French series whose request for French videos fails, and a series
 	// whose second season TMDB lists but doesn't send.
 	{ID: 61, OriginalName: "Lupin", OriginalLanguage: "fr", FirstAirDate: "2021-01-08", Status: "Returning Series", VideosDown: true,
@@ -232,14 +250,14 @@ var SeriesList = []FakeSeries{
 			{ID: 6201, Number: 1, EN: SeriesText{Name: "Season 1"}, Episodes: []FakeEpisode{{ID: 62001, Number: 1, Type: "standard"}}},
 			{ID: 6202, Number: 2, EN: SeriesText{Name: "Season 2"}, Episodes: []FakeEpisode{{ID: 62002, Number: 1, Type: "standard"}}},
 		},
-		RU: SeriesText{Name: "Пропуски"}, EN: SeriesText{Name: "Gaps"}},
+		RU: SeriesText{Name: "Пропуски"}, EN: SeriesText{Name: "Gaps"}, DE: SeriesText{Name: "Lücken"}},
 	// A series still airing: its second episode airs in the far future.
 	{ID: 63, OriginalName: "Upcoming", OriginalLanguage: "en", FirstAirDate: "2020-01-01", Status: "Returning Series", NextAirDate: "2099-01-01",
 		Seasons: []FakeSeason{{ID: 6301, Number: 1, EN: SeriesText{Name: "Season 1"}, Episodes: []FakeEpisode{
 			{ID: 63001, Number: 1, AirDate: "2020-01-01", Type: "standard", EN: SeriesText{Name: "Pilot"}},
 			{ID: 63002, Number: 2, AirDate: "2099-01-01", Type: "standard", EN: SeriesText{Name: "Later"}},
 		}}},
-		RU: SeriesText{Name: "Скоро"}, EN: SeriesText{Name: "Upcoming"}},
+		RU: SeriesText{Name: "Скоро"}, EN: SeriesText{Name: "Upcoming"}, DE: SeriesText{Name: "Demnächst"}},
 }
 
 func seriesByID(id int) (FakeSeries, bool) {
@@ -253,22 +271,34 @@ func seriesByID(id int) (FakeSeries, bool) {
 
 // placeholderName is what TMDB calls an episode with no name in a language.
 func placeholderName(lang string, n int) string {
-	if strings.HasPrefix(lang, "ru") {
+	switch {
+	case strings.HasPrefix(lang, "ru"):
 		return "Эпизод " + strconv.Itoa(n)
+	case strings.HasPrefix(lang, "de"):
+		return "Folge " + strconv.Itoa(n)
 	}
 	return "Episode " + strconv.Itoa(n)
 }
 
 func seasonJSON(s FakeSeason, lang string) map[string]any {
 	tx := s.EN
-	if strings.HasPrefix(lang, "ru") {
+	switch {
+	case strings.HasPrefix(lang, "ru"):
 		tx = s.RU
+	case strings.HasPrefix(lang, "de"):
+		tx = s.DE
+		if tx.Name == "" {
+			tx.Name = "Staffel " + strconv.Itoa(s.Number)
+		}
 	}
 	eps := []map[string]any{}
 	for _, e := range s.Episodes {
 		et := e.EN
-		if strings.HasPrefix(lang, "ru") {
+		switch {
+		case strings.HasPrefix(lang, "ru"):
 			et = e.RU
+		case strings.HasPrefix(lang, "de"):
+			et = e.DE
 		}
 		name := et.Name
 		if name == "" {
@@ -363,7 +393,7 @@ func seriesSearchJSON(query, lang string) []map[string]any {
 	q := foldForSearch(query)
 	results := []map[string]any{}
 	for _, s := range SeriesList {
-		if q == "" || !strings.Contains(foldForSearch(s.OriginalName+" "+s.RU.Name+" "+s.EN.Name), q) {
+		if q == "" || !strings.Contains(foldForSearch(s.OriginalName+" "+s.RU.Name+" "+s.EN.Name+" "+s.DE.Name), q) {
 			continue
 		}
 		results = append(results, seriesResultJSON(s, lang))

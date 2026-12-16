@@ -333,8 +333,7 @@ func (s *Store) PeoplePage(ctx context.Context, query string, offset, limit int)
 			(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type IN ('movie', 'series')),
 			(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type = 'book'),
 			(SELECT COUNT(DISTINCT c.title_id) FROM credits c JOIN titles t ON t.id = c.title_id WHERE c.person_id = p.id AND t.type = 'manga'),
-			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'ru'), ''),
-			COALESCE((SELECT name FROM person_texts WHERE person_id = p.id AND lang = 'en'), '')
+			(SELECT json_group_object(lang, name) FROM person_texts WHERE person_id = p.id AND name <> '')
 		FROM people p`+where+` ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
 		append(args, limit, offset)...)
 	if err != nil {
@@ -343,18 +342,16 @@ func (s *Store) PeoplePage(ctx context.Context, query string, offset, limit int)
 	defer rows.Close()
 	for rows.Next() {
 		var p PersonRow
-		var created, ru, en string
-		if err := rows.Scan(&p.PublicID, &p.ProfilePath, &p.KnownFor, &p.PageLoaded, &created, &p.Movies, &p.Books, &p.Manga, &ru, &en); err != nil {
+		var created, names string
+		if err := rows.Scan(&p.PublicID, &p.ProfilePath, &p.KnownFor, &p.PageLoaded, &created, &p.Movies, &p.Books, &p.Manga, &names); err != nil {
 			return nil, 0, 0, err
 		}
 		if p.CreatedAt, err = parseTime(created); err != nil {
 			return nil, 0, 0, fmt.Errorf("people.created_at: %w", err)
 		}
 		p.Names = map[string]string{}
-		for lang, name := range map[string]string{"ru": ru, "en": en} {
-			if name != "" {
-				p.Names[lang] = name
-			}
+		if err := json.Unmarshal([]byte(names), &p.Names); err != nil {
+			return nil, 0, 0, fmt.Errorf("person_texts names: %w", err)
 		}
 		people = append(people, p)
 	}

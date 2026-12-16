@@ -163,7 +163,7 @@ func TestSpecCheckCatchesMismatches(t *testing.T) {
 		{"wrong enum", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"root","preferences":{"locale":null,"theme":"system","adminView":true},"libraryTypes":["movie"],"libraryTypesChosen":true}`, false},
 		{"missing preferences", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin"}`, false},
 		{"unknown theme", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":null,"theme":"neon","adminView":true},"libraryTypes":["movie"],"libraryTypesChosen":true}`, false},
-		{"unknown locale", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":"de","theme":"dark","adminView":true},"libraryTypes":["movie"],"libraryTypesChosen":true}`, false},
+		{"unknown locale", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":"fr","theme":"dark","adminView":true},"libraryTypes":["movie"],"libraryTypesChosen":true}`, false},
 		{"unknown library type", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":null,"theme":"dark","adminView":true},"libraryTypes":["comics"],"libraryTypesChosen":true}`, false},
 		{"null locale", "GET", "/api/me", 200, `{"id":1,"email":"a@example.com","displayName":"","role":"admin","preferences":{"locale":null,"theme":"dark","adminView":true},"libraryTypes":["movie"],"libraryTypesChosen":true}`, true},
 		{"undocumented status", "GET", "/api/health", 418, `{"error":{"code":"teapot","message":"x"}}`, false},

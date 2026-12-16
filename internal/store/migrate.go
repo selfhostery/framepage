@@ -15,13 +15,16 @@ import (
 // in order, in its own transaction; goose records them in goose_db_version.
 // 0001_base.sql is the whole schema as of v0.4.0, when the migrations before
 // it were folded into it. Never edit a migration that has been merged; add a
-// new one instead.
+// new one instead. A migration that needs Go (version 2, migrate_german.go)
+// is registered in migrations() instead of a file.
 //
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
 // baselineMark is the user_version 0001_base.sql sets. A database with tables
-// but another user_version was made by the migrations before v0.4.0.
+// but another user_version was made by the migrations before v0.4.0. Later
+// migrations leave it as it is: it marks a database goose can bring up to
+// date, and goose_db_version says how far it is.
 const baselineMark = 1
 
 // ErrOldDatabase is returned by Open for a database made by a version of
@@ -34,7 +37,7 @@ func (s *Store) migrations() (*goose.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return goose.NewProvider(goose.DialectSQLite3, s.db, dir)
+	return goose.NewProvider(goose.DialectSQLite3, s.db, dir, goose.WithGoMigrations(germanMigration))
 }
 
 // migrate applies pending migrations, after checking that the database is

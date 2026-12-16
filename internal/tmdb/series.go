@@ -245,8 +245,8 @@ func decodeSeries(raw json.RawMessage) (Series, error) {
 // the same time.
 const SeasonCreditsAtOnce = 4
 
-// Series returns a series in lang ("ru"/"en") with everything Framepage keeps:
-// the details, cast and crew, age ratings, the IMDb id, videos (Russian,
+// Series returns a series in lang ("ru"/"en"/"de") with everything Framepage keeps:
+// the details, cast and crew, age ratings, the IMDb id, videos (Russian, German,
 // English and with no language) and every season with its episodes and its
 // own cast and crew.
 //

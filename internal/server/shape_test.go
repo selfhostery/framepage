@@ -113,7 +113,7 @@ func TestLangDefaultsToTheAccountsLanguage(t *testing.T) {
 		t.Fatalf("no lang, no locale: %v", got)
 	}
 	expectStatus(t, patchMe(t, account, map[string]string{"locale": "ru"}), http.StatusOK)
-	for _, q := range []string{"", "lang=", "lang=de", "lang=RU"} {
+	for _, q := range []string{"", "lang=", "lang=fr", "lang=RU"} {
 		if got := titles(q); !slices.Equal(got, []string{"Интерстеллар", "Интерстеллар", "Интерстеллар"}) {
 			t.Fatalf("?%s with locale ru: %v", q, got)
 		}

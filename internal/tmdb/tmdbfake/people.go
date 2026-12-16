@@ -38,6 +38,27 @@ var extraMovies = map[int]extraMovie{
 	9000001: {9000001, "Untitled Christopher Nolan Project", "Новый фильм Кристофера Нолана", "Untitled Christopher Nolan Project", "", ""},
 }
 
+// germanTitles are the German titles of the extra movies that have one of
+// their own; the others keep the English title in German, as on TMDB.
+var germanTitles = map[int]string{
+	1124:    "Prestige – Die Meister der Magie",
+	807:     "Sieben",
+	9000001: "Neues Projekt von Christopher Nolan",
+}
+
+// title is the extra movie's title in lang.
+func (e extraMovie) title(lang string) string {
+	switch lang {
+	case "ru-RU":
+		return e.RU
+	case "de-DE":
+		if de, ok := germanTitles[e.ID]; ok {
+			return de
+		}
+	}
+	return e.EN
+}
+
 type extraCredit struct {
 	Movie     int
 	Cast      bool
@@ -218,6 +239,9 @@ func seriesCreditsOf(id int, lang string) (cast, crew []map[string]any) {
 }
 
 func (p person) biography(lang string) string {
+	if lang == "de-DE" {
+		return p.EN + " – eine erfundene Biografie für die Tests."
+	}
 	if lang == "ru-RU" {
 		if f := factsOf[p.ID]; f.NoRussianBio {
 			return ""
@@ -227,7 +251,7 @@ func (p person) biography(lang string) string {
 	return p.EN + " is a made-up biography for the tests."
 }
 
-// personJSON is the answer of /person/{id} in lang ("ru-RU"/"en-US").
+// personJSON is the answer of /person/{id} in lang ("ru-RU"/"en-US"/"de-DE").
 func personJSON(p person, lang string, withCredits, withExternal bool) map[string]any {
 	f := factsOf[p.ID]
 	body := map[string]any{
@@ -242,7 +266,6 @@ func personJSON(p person, lang string, withCredits, withExternal bool) map[strin
 	if !withCredits {
 		return body
 	}
-	ru := lang == "ru-RU"
 	movie := func(id int) map[string]any {
 		if m, ok := movieByID(id); ok {
 			tx := m.text(lang)
@@ -252,10 +275,7 @@ func personJSON(p person, lang string, withCredits, withExternal bool) map[strin
 			}
 		}
 		e := extraMovies[id]
-		title := e.EN
-		if ru {
-			title = e.RU
-		}
+		title := e.title(lang)
 		return map[string]any{
 			"id": id, "media_type": "movie", "title": title, "original_title": e.Original,
 			"release_date": e.Date, "poster_path": nullable(e.Poster),
@@ -276,11 +296,7 @@ func personJSON(p person, lang string, withCredits, withExternal bool) map[strin
 			if a.P.ID != p.ID {
 				continue
 			}
-			ch := a.EN
-			if ru {
-				ch = a.RU
-			}
-			add(&cast, mv.ID, map[string]any{"character": ch, "order": i})
+			add(&cast, mv.ID, map[string]any{"character": character(a.EN, a.RU, lang), "order": i})
 		}
 		for _, m := range c.Crew {
 			if m.P.ID == p.ID {
@@ -290,11 +306,7 @@ func personJSON(p person, lang string, withCredits, withExternal bool) map[strin
 	}
 	for _, x := range extraCreditsOf[p.ID] {
 		if x.Cast {
-			ch := x.EN
-			if ru {
-				ch = x.RU
-			}
-			add(&cast, x.Movie, map[string]any{"character": ch, "order": 0})
+			add(&cast, x.Movie, map[string]any{"character": character(x.EN, x.RU, lang), "order": 0})
 		} else {
 			add(&crew, x.Movie, map[string]any{"department": x.Dept, "job": x.Job})
 		}

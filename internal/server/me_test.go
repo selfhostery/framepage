@@ -134,7 +134,7 @@ func TestUpdateMeValidation(t *testing.T) {
 	}{
 		{"name too long", map[string]string{"displayName": strings.Repeat("a", 65)}, "displayName", "too_long"},
 		{"name too long after trimming spaces", map[string]string{"displayName": " " + strings.Repeat("я", 65) + " "}, "displayName", "too_long"},
-		{"unknown locale", map[string]string{"locale": "de"}, "locale", "invalid"},
+		{"unknown locale", map[string]string{"locale": "fr"}, "locale", "invalid"},
 		{"empty locale", map[string]string{"locale": ""}, "locale", "invalid"},
 		{"unknown theme", map[string]string{"theme": "neon"}, "theme", "invalid"},
 		{"empty theme", map[string]string{"theme": ""}, "theme", "invalid"},

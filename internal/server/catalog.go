@@ -13,7 +13,7 @@ import (
 	"framepage/internal/tmdb"
 )
 
-// langOf is the language of the texts in an answer: ?lang=ru|en; when it is
+// langOf is the language of the texts in an answer: ?lang=ru|en|de; when it is
 // missing or unknown, the signed-in user's saved language, else English. One
 // rule for every endpoint (the language of a poster choice follows it too).
 func langOf(r *http.Request) string {
@@ -65,7 +65,8 @@ type movieJSON struct {
 	VoteCount        *int     `json:"voteCount"`
 	// The facts about the movie. Budget and Revenue are US dollars; Companies
 	// are the studios in TMDB order; Release is the release in the country of
-	// the answer's language (RU for ru, US for en), null when TMDB has none.
+	// the answer's language (catalog.ReleaseCountry: RU for ru, DE for de, US
+	// for en), null when TMDB has none.
 	OriginalLanguage *string      `json:"originalLanguage"`
 	Budget           *int64       `json:"budget"`
 	Revenue          *int64       `json:"revenue"`
@@ -209,10 +210,7 @@ type releaseJSON struct {
 
 // toReleaseJSON picks the release of the language's country.
 func toReleaseJSON(t store.Title, lang string) *releaseJSON {
-	country := "US"
-	if lang == "ru" {
-		country = "RU"
-	}
+	country := catalog.ReleaseCountry(lang)
 	r, ok := t.Releases[country]
 	if !ok {
 		return nil

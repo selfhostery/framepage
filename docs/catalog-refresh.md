@@ -42,7 +42,7 @@ Automatic, no settings. When a title is imported or refreshed, its next refresh 
 
 The time counts from the title's own refresh, not from midnight, so refreshes spread over the day by themselves.
 
-**Load:** a movie costs 2 requests (one per language) plus one for videos in another original language and 2 for its franchise; a series 2, plus one per 20 seasons beyond the first 15 in each language, one per season and language for the season's cast and crew (TMDB can't append it to the series' request) and one for videos. A catalog of 5,000 titles comes to about 1,000 requests a day.
+**Load:** a movie costs 3 requests (one per language: Russian, English, German) plus one for videos in another original language and 3 for its franchise; a series 3, plus one per 20 seasons beyond the first 15 in each language, one per season and language for the season's cast and crew (TMDB can't append it to the series' request) and one for videos. A catalog of 5,000 titles comes to about 1,500 requests a day (German, the third language, added half again to the 1,000 of two languages).
 
 ## TMDB's limits
 
@@ -53,8 +53,9 @@ TMDB's change lists (`/movie/changes`, `/tv/changes`: the ids changed in the las
 ## How it runs
 
 - **One background job for movies and series**, in place of the four backfill jobs (credits, franchises, facts, videos) that filled in titles imported before those were kept: a refresh brings all of it. After the update every title is due once, oldest first.
-- It runs at start, every ten minutes and when asked; a round takes every title that is due, earliest first. Every refresh of a movie also fetches its franchise again (2 requests), so a new part of a collection reaches the franchise page.
+- It runs at start, every ten minutes and when asked; a round takes every title that is due, earliest first. Every refresh of a movie also fetches its franchise again (3 requests), so a new part of a collection reaches the franchise page.
 - **A page never waits for it.** Opening a movie or a series whose refresh is overdue puts it first in the queue; the page shows the saved data, and the fresh data is there on the first open after that refresh is done. (Day to day a round clears the queue in minutes, so a title is overdue mostly when the server was off or had no key. Right after the update every title is due at once: a catalog of 5,000 titles then takes a few hours, 2 seconds a title, oldest first, and the panel shows the queue shrinking.)
+- **A new catalog language** comes the same way: when German was added (migration 2), every movie and series without German texts was made due at once, so the refresh brings them over the following rounds, oldest due first; until then a page shows English in its place. People's pages keep the languages they were imported in (they are not refreshed yet); a person's name in a title's cast comes with the title's refresh.
 - The queue is the database (`titles.refresh_due_at`); the last round and the titles moved first live in the server's memory, so a restart forgets them and the next round starts over from the database.
 - The administrator can **refresh one title now** (the request waits for TMDB, a few seconds, and answers with the fresh row) and **run the queue now** (starts a round at once; there is no "refresh everything", which would take hours and help nobody).
 

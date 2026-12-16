@@ -43,6 +43,7 @@ var videosOf = map[int][]Video{
 		{"bad key!!!!", "YouTube", "Trailer", "A key of the wrong shape", true, "2014-10-02T09:00:00.000Z", "en"},
 		{"ruTrailer01", "YouTube", "Trailer", "Интерстеллар - Официальный трейлер", true, "2014-10-10T12:00:00.000Z", "ru"},
 		{"ruTeaser001", "YouTube", "Teaser", "Интерстеллар - Тизер", false, "2014-06-10T12:00:00.000Z", "ru"},
+		{"deTrailer01", "YouTube", "Trailer", "Interstellar - Trailer (Deutsch)", true, "2014-10-12T12:00:00.000Z", "de"},
 		{"frTrailer01", "YouTube", "Trailer", "Interstellar - Bande-annonce", true, "2014-10-20T12:00:00.000Z", "fr"},
 		{ThumbMissing, "YouTube", "Clip", "A clip whose thumbnail is gone", false, "2014-11-21T09:00:00.000Z", "en"},
 	},

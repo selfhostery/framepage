@@ -85,7 +85,7 @@ func TestPeoplePage(t *testing.T) {
 		{Person: nolan, Kind: CreditCrew, Department: "Directing", Job: "Director", Position: 0},
 		{Person: person(777, "Сто% Процентов", "100%_Real", ""), Kind: CreditCast, Department: CastDepartment, Job: CastJob, Position: 0},
 	})
-	if err := s.SavePerson(ctx, PersonDetails{TMDBID: 525, KnownFor: "Directing", Texts: map[string]PersonText{"en": {Name: "Christopher Nolan"}}}, time.Now()); err != nil {
+	if err := s.SavePerson(ctx, PersonDetails{TMDBID: 525, KnownFor: "Directing", Texts: map[string]PersonText{"en": {Name: "Christopher Nolan"}, "de": {Name: "Christopher Nolan (de)"}}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -99,7 +99,7 @@ func TestPeoplePage(t *testing.T) {
 	}
 	n := byID[publicid.MustFor(publicid.TMDBPerson, 525)]
 	// Three credits on Interstellar and one on Inception are two movies; page loaded.
-	if n.Movies != 2 || !n.PageLoaded || n.Names["ru"] != "Кристофер Нолан" || n.Names["en"] != "Christopher Nolan" || n.KnownFor != "Directing" || n.ProfilePath != "/nolan.jpg" {
+	if n.Movies != 2 || !n.PageLoaded || n.Names["ru"] != "Кристофер Нолан" || n.Names["en"] != "Christopher Nolan" || n.Names["de"] != "Christopher Nolan (de)" || n.KnownFor != "Directing" || n.ProfilePath != "/nolan.jpg" {
 		t.Fatalf("Nolan: %+v", n)
 	}
 	if z := byID[publicid.MustFor(publicid.TMDBPerson, 947)]; z.Movies != 1 || z.PageLoaded {

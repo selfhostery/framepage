@@ -288,7 +288,7 @@ func (s *Service) importSeries(ctx context.Context, tmdbID int) (store.Title, er
 }
 
 // seriesVideosFromTMDB is videosFromTMDB for a series, except that a failed
-// request for the original language keeps the Russian and English videos
+// request for the original language keeps the videos in the catalog's languages
 // (they are saved as they are, and the error says the rest is missing).
 func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID int, original string, answers map[string]tmdb.Series) ([]store.Video, bool, error) {
 	var all []tmdb.Video
@@ -307,9 +307,9 @@ func (s *Service) seriesVideosFromTMDB(ctx context.Context, key tmdb.Key, tmdbID
 }
 
 // placeholderName matches what TMDB calls an episode it has no name for in a
-// language ("Episode 5", "Эпизод 5"): such a name is stored as "" so the
-// other language's real name is shown instead.
-var placeholderName = regexp.MustCompile(`^(Episode|Эпизод|Серия) \d+$`)
+// language ("Episode 5", "Эпизод 5", "Folge 5"): such a name is stored as ""
+// so another language's real name is shown instead.
+var placeholderName = regexp.MustCompile(`^(Episode|Эпизод|Серия|Folge) \d+$`)
 
 // seriesFromTMDB builds the title with its series data from the answers in
 // every language. Language-neutral fields come from the English answer.
@@ -638,11 +638,11 @@ func episodeCreditsFromTMDB(answers map[string]tmdb.Series, season, episodeTMDBI
 	return b.done()
 }
 
-// SeasonText is a season's texts in one language, falling back to English,
-// then Russian; a season with no name gets none (clients name it by number).
+// SeasonText is a season's texts in one language, falling back in the order
+// of store.TextLangs; a season with no name gets none (clients name it by number).
 func SeasonText(se store.Season, lang string) store.SeasonText {
 	var out store.SeasonText
-	for _, l := range []string{lang, "en", "ru"} {
+	for _, l := range store.TextLangs(lang) {
 		tx := se.Texts[l]
 		if out.Name == "" {
 			out.Name = tx.Name
@@ -660,7 +660,7 @@ func SeasonText(se store.Season, lang string) store.SeasonText {
 // EpisodeText is an episode's texts in one language, with the same fallback.
 func EpisodeText(e store.Episode, lang string) store.EpisodeText {
 	var out store.EpisodeText
-	for _, l := range []string{lang, "en", "ru"} {
+	for _, l := range store.TextLangs(lang) {
 		tx := e.Texts[l]
 		if out.Name == "" {
 			out.Name = tx.Name

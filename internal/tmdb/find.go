@@ -24,7 +24,7 @@ type Found struct {
 // Find looks up a movie, a series or a person by their id in another catalog
 // (source SourceIMDb with "tt0816692" or "nm0000175", SourceTVDB with "81189",
 // SourceWikidata with "Q39829"), with titles in lang
-// ("ru"/"en"). Series come with the movie fields filled, like SearchSeries.
+// ("ru"/"en"/"de"). Series come with the movie fields filled, like SearchSeries.
 func (c *Client) Find(ctx context.Context, key Key, source, id, lang string) (Found, error) {
 	var body struct {
 		Movies []SearchResult `json:"movie_results"`

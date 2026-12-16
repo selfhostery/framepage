@@ -21,10 +21,14 @@ const (
 	UndatedID = 9000102
 )
 
-// CollectionName is the collection's name per language ("ru-RU", else English).
+// CollectionName is the collection's name per language ("ru-RU", "de-DE",
+// else English).
 func CollectionName(lang string) string {
-	if lang == "ru-RU" {
+	switch lang {
+	case "ru-RU":
 		return "Звездочёты: Коллекция"
+	case "de-DE":
+		return "Sterngucker – Filmreihe"
 	}
 	return "Stargazers Collection"
 }
@@ -35,6 +39,8 @@ var beyond = Movie{ID: BeyondID, OriginalTitle: "Stargazers: Beyond", OriginalLa
 	RU: text{"Звездочёты: Дальше", "Продолжение истории о тех, кто смотрит на звёзды.", []string{"фантастика"},
 		"/beyond-ru.jpg", "/beyond-bg.jpg"},
 	EN: text{"Stargazers: Beyond", "The story of those who watch the stars goes on.", []string{"Science Fiction"},
+		"/beyond.jpg", "/beyond-bg.jpg"},
+	DE: text{"Sterngucker: Jenseits", "Die Geschichte derer, die zu den Sternen blicken, geht weiter.", []string{"Science Fiction"},
 		"/beyond.jpg", "/beyond-bg.jpg"}}
 
 // collectionParts lists the collection's parts as TMDB would: not in release
@@ -55,8 +61,11 @@ func collectionOf(movieID int) int {
 func collectionPartJSON(id int, lang string) map[string]any {
 	if id == UndatedID {
 		title := "Stargazers: Untitled"
-		if lang == "ru-RU" {
+		switch lang {
+		case "ru-RU":
 			title = "Звездочёты: Без названия"
+		case "de-DE":
+			title = "Sterngucker: Ohne Titel"
 		}
 		return map[string]any{"id": id, "title": title, "original_title": "Stargazers: Untitled",
 			"release_date": "", "poster_path": nil}
@@ -73,8 +82,11 @@ func collectionJSON(lang string) map[string]any {
 		parts = append(parts, collectionPartJSON(id, lang))
 	}
 	overview := "A made-up series about people who watch the stars."
-	if lang == "ru-RU" {
+	switch lang {
+	case "ru-RU":
 		overview = "Выдуманная серия о тех, кто смотрит на звёзды."
+	case "de-DE":
+		overview = "Eine erfundene Filmreihe über Menschen, die zu den Sternen blicken."
 	}
 	return map[string]any{
 		"id": CollectionID, "name": CollectionName(lang), "overview": overview,

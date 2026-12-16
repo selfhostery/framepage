@@ -653,10 +653,11 @@ func titlesOf(ts []store.Title, lang string) []string {
 	return out
 }
 
-// personNames is a person's name in lang (else English, else Russian) and
+// personNames is a person's name in lang (else in the next language of
+// store.TextLangs that has one) and
 // their English name when that is another one.
 func personNames(names map[string]string, lang string) (name, english string) {
-	for _, l := range []string{lang, "en", "ru"} {
+	for _, l := range store.TextLangs(lang) {
 		if names[l] != "" {
 			name = names[l]
 			break

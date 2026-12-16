@@ -173,10 +173,7 @@ func toSeriesCastJSON(c []catalog.CastEntry) []seriesCastJSON {
 
 // toAgeRatingJSON picks the age rating of the language's country.
 func toAgeRatingJSON(t store.Title, lang string) *ageRatingJSON {
-	country := "US"
-	if lang == "ru" {
-		country = "RU"
-	}
+	country := catalog.ReleaseCountry(lang)
 	r, ok := t.Releases[country]
 	if !ok || r.Certification == "" {
 		return nil

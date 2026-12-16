@@ -82,11 +82,7 @@ func knownForJSON(p person, lang string) []map[string]any {
 			continue
 		}
 		e := extraMovies[x.Movie]
-		title := e.EN
-		if lang == "ru-RU" {
-			title = e.RU
-		}
-		out = append(out, map[string]any{"id": e.ID, "media_type": "movie", "title": title, "original_title": e.Original,
+		out = append(out, map[string]any{"id": e.ID, "media_type": "movie", "title": e.title(lang), "original_title": e.Original,
 			"release_date": e.Date, "poster_path": nullable(e.Poster)})
 	}
 	return out

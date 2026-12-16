@@ -77,7 +77,7 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 	}
 	items := p.Filmography[lang]
 	if items == nil {
-		for _, l := range []string{"en", "ru"} {
+		for _, l := range store.TextLangs("en") {
 			if items = p.Filmography[l]; items != nil {
 				break
 			}
@@ -158,9 +158,10 @@ func (s *Service) Person(ctx context.Context, accountID int64, publicID, lang st
 	return page, nil
 }
 
-// pickText returns the non-empty text in lang, else English, else Russian.
+// pickText returns the non-empty text in lang, else in the next language of
+// store.TextLangs that has one.
 func pickText(texts map[string]store.PersonText, lang string, field func(store.PersonText) string) string {
-	for _, l := range []string{lang, "en", "ru"} {
+	for _, l := range store.TextLangs(lang) {
 		if v := field(texts[l]); v != "" {
 			return v
 		}
@@ -473,7 +474,7 @@ func departmentRank(d string) int {
 // ListedPerson is a person in the administrator's list of people.
 type ListedPerson struct {
 	store.PersonRow
-	Name         string // in the language asked for, else English, else Russian
+	Name         string // in the language asked for, else English, else another language (store.TextLangs)
 	OriginalName string // the English spelling when the shown name differs, else ""
 }
 

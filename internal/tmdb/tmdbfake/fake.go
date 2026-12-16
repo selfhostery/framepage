@@ -306,7 +306,7 @@ func movieSearchJSON(query, lang string) []map[string]any {
 	q := foldForSearch(query)
 	results := []map[string]any{}
 	for _, m := range Movies {
-		if q == "" || !strings.Contains(foldForSearch(m.OriginalTitle+" "+m.RU.Title+" "+m.EN.Title), q) {
+		if q == "" || !strings.Contains(foldForSearch(m.OriginalTitle+" "+m.RU.Title+" "+m.EN.Title+" "+m.DE.Title), q) {
 			continue
 		}
 		results = append(results, movieResultJSON(m, lang))

@@ -75,7 +75,7 @@ type Title struct {
 	// RecordRefreshFailure sets them.
 	RefreshError    string
 	RefreshFailedAt *time.Time
-	// Texts by language ("ru", "en").
+	// Texts by language (Languages).
 	Texts map[string]TitleText
 	// PosterChoices (language → poster path) are the viewing user's own
 	// posters, already applied to Texts. Only ApplyPosterChoices sets it.
@@ -99,11 +99,11 @@ type TitleText struct {
 }
 
 // Text returns everything language-dependent in lang. Missing pieces fall
-// back to English, then Russian, then the title-level values (original title,
-// fallback poster/backdrop).
+// back in the order of TextLangs (English, then the other languages), then
+// to the title-level values (original title, fallback poster/backdrop).
 func (t Title) Text(lang string) TitleText {
 	var out TitleText
-	for _, l := range []string{lang, "en", "ru"} {
+	for _, l := range TextLangs(lang) {
 		tx, ok := t.Texts[l]
 		if !ok {
 			continue

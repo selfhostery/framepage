@@ -228,7 +228,7 @@ func TestMovieFacts(t *testing.T) {
 			ru = &m.ReleaseDates.Results[i]
 		}
 	}
-	if len(m.ReleaseDates.Results) != 2 || ru == nil || len(ru.Releases) != 3 || ru.Releases[2].Certification != "12+" ||
+	if len(m.ReleaseDates.Results) != 3 || ru == nil || len(ru.Releases) != 3 || ru.Releases[2].Certification != "12+" ||
 		ru.Releases[2].Type != 3 || ru.Releases[2].Date != "2014-11-06T00:00:00.000Z" {
 		t.Fatalf("releases: %+v", m.ReleaseDates.Results)
 	}
@@ -256,21 +256,23 @@ func TestMovieVideosKeepOnlyYouTubeWithAGoodKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(asked.Get("append_to_response"), "videos") || asked.Get("include_video_language") != "ru,en,null" {
+	if !strings.Contains(asked.Get("append_to_response"), "videos") || asked.Get("include_video_language") != "ru,en,de,null" {
 		t.Fatalf("request: %v", asked)
 	}
-	// The request asked for Russian, English and no language: no French video comes.
-	var ru, other int
+	// The request asked for Russian, English, German and no language: no French video comes.
+	var ru, de, other int
 	for _, v := range m.Videos.Results {
 		switch v.Language {
 		case "ru":
 			ru++
+		case "de":
+			de++
 		case "en":
 		default:
 			other++
 		}
 	}
-	if ru != 2 || other != 0 {
+	if ru != 2 || de != 1 || other != 0 {
 		t.Fatalf("videos: %+v", m.Videos.Results)
 	}
 	kept := tmdb.YouTubeVideos(m.Videos.Results)

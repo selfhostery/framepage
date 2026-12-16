@@ -29,7 +29,7 @@ func TestMovieImagesHonourLanguage(t *testing.T) {
 		_ = json.NewDecoder(resp.Body).Decode(&body)
 		return resp.StatusCode, body.Posters
 	}
-	if code, p := get("/3/movie/157336/images"); code != 200 || len(p) != 7 {
+	if code, p := get("/3/movie/157336/images"); code != 200 || len(p) != 8 {
 		t.Fatalf("all: %d, %d posters", code, len(p))
 	}
 	if code, p := get("/3/movie/157336/images?include_image_language=en"); code != 200 || len(p) != 3 || p[0].FilePath != "/interstellar.jpg" {
@@ -37,6 +37,9 @@ func TestMovieImagesHonourLanguage(t *testing.T) {
 	}
 	if _, p := get("/3/movie/157336/images?include_image_language=ru"); len(p) != 2 {
 		t.Fatalf("ru: %+v", p)
+	}
+	if _, p := get("/3/movie/157336/images?include_image_language=de"); len(p) != 1 || p[0].FilePath != "/interstellar-de.jpg" {
+		t.Fatalf("de: %+v", p)
 	}
 	if _, p := get("/3/movie/157336/images?include_image_language=en,null"); len(p) != 4 {
 		t.Fatalf("en,null: %+v", p)
