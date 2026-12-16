@@ -183,8 +183,10 @@ class BooksTest : AppTestBase() {
         node("Remove rating").performClick()
         waitForDescription("Status: Want to read. Change")
         waitForText("You can rate it once you’ve read it.")
-        assertEquals("planning", fake.movies.first { it.id == "b1" }.status)
-        assertEquals(null, fake.movies.first { it.id == "b1" }.rating)
+        // The page changes at once; the server's answer can come a moment later.
+        waitFor("the status and rating saved", 5_000) {
+            fake.movies.first { it.id == "b1" }.let { it.status == "planning" && it.rating == null }
+        }
     }
 
     @Test
