@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import type { Category, CategoryFilter } from '../lib/categories'
-import { accountOf, entryScope, fence, type CastCredit, type Fenced, type LibraryEntry, type LibraryEntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches } from './catalog'
+import { accountOf, entryScope, fence, type CastCredit, type Fenced, type LibraryEntry, type LibraryEntryPatch, type Maker, type MovieSummary, type OnServer, type ServerFilter, type ServerProgress, type ServerRating, type Status, type Video, type Watches, tmdbLanguageQuery } from './catalog'
 import { ApiError, api, post } from './client'
 import { bellKey, type Suggestion } from './media'
 
@@ -402,5 +402,5 @@ export function useUpdateSeriesEntry(id: string, lang: Language) {
 
 /** The series' page on themoviedb.org, a link the user opens on purpose. */
 export function tmdbSeriesUrl(tmdbId: number, lang: Language): string {
-  return `https://www.themoviedb.org/tv/${tmdbId}${lang === 'ru' ? '?language=ru-RU' : ''}`
+  return `https://www.themoviedb.org/tv/${tmdbId}${tmdbLanguageQuery(lang)}`
 }

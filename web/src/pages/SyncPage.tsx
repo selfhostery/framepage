@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { hasLibraryType, useAccount } from '../api/auth'
 import type { TFunction } from 'i18next'
+import { midSentence } from '../i18n'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { RefreshCw, Search } from 'lucide-react'
 import {
@@ -748,7 +749,7 @@ function Change({ row }: { row: SuggestionRow }) {
       )}
       {arrow}
       <StatusChip status={to} />
-      {eps && <span>, {t('sync.tick', { episodes: eps }).replace(/^./, (c) => c.toLowerCase())}</span>}
+      {eps && <span>, {midSentence(t('sync.tick', { episodes: eps }))}</span>}
       {other}
     </span>
   )

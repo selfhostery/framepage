@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { tmdbMovieUrl, type Movie, type RatingValue } from '../api/catalog'
 import { useLocale } from '../lib/useLocale'
+import type { Language } from '../i18n'
 
 type TFunction = ReturnType<typeof useTranslation>['t']
 
@@ -45,7 +46,7 @@ export function RatingsCard({ movie: m }: { movie: Movie }) {
       )}
       {/* The TMDB line is itself the link to TMDB; without it the text link stays. */}
       {m.voteAverage === null && (
-        <a href={tmdbMovieUrl(m.tmdbId, locale === 'ru' ? 'ru' : 'en')} target="_blank" rel="noopener noreferrer" className="w-fit text-sm font-bold text-accent-text hover:underline">
+        <a href={tmdbMovieUrl(m.tmdbId, locale)} target="_blank" rel="noopener noreferrer" className="w-fit text-sm font-bold text-accent-text hover:underline">
           {t('movie.openTmdb')}
         </a>
       )}
@@ -79,10 +80,11 @@ function LineBox({ line }: { line: Line }) {
   )
 }
 
-function buildLines(m: Movie, t: TFunction, locale: string): Line[] {
+function buildLines(m: Movie, t: TFunction, locale: Language): Line[] {
   const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
-  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+  // Grouping always, so German writes "4.000" next to "37.200" (by default it groups only from five digits).
+  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1, useGrouping: 'always' })
   const votes = (n: number | null) => (n === null ? null : t('ratings.votes', { count: n, n: compact.format(n) }))
   const out: Line[] = []
 
@@ -91,7 +93,7 @@ function buildLines(m: Movie, t: TFunction, locale: string): Line[] {
     out.push({
       key: 'tmdb', badge: 'TMDB', badgeClass: 'bg-[#0d253f] text-[#90cea1]', name: 'TMDB',
       parts: [{ value: decimal.format(m.voteAverage), note: v ?? '' }], spoken: [decimal.format(m.voteAverage), v].filter(Boolean).join(', '),
-      href: tmdbMovieUrl(m.tmdbId, locale === 'ru' ? 'ru' : 'en'),
+      href: tmdbMovieUrl(m.tmdbId, locale),
     })
   }
 
@@ -115,7 +117,8 @@ function buildLines(m: Movie, t: TFunction, locale: string): Line[] {
       .map(([v, kind, fmt]) => ({ value: fmt(v!.value), note: who(kind, v!.votes) }))
     return { parts, spoken: parts.map((p) => `${p.value}, ${p.note}`).join('; ') }
   }
-  const percent = (n: number) => `${whole.format(n)}%`
+  const share = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 })
+  const percent = (n: number) => share.format(n / 100)
 
   if (r.rottenTomatoes) {
     const { critics, audience } = r.rottenTomatoes

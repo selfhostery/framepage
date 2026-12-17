@@ -4886,7 +4886,7 @@ components:
               required: [country, date, certification]
               additionalProperties: false
               properties:
-                country: { type: string, description: 'ISO 3166-1 code, "RU" or "US".' }
+                country: { type: string, description: 'ISO 3166-1 code, "RU", "DE" or "US".' }
                 date: { type: [string, "null"], description: "YYYY-MM-DD." }
                 certification: { type: [string, "null"], description: 'The age rating, such as "16+" or "PG-13".' }
             - type: "null"

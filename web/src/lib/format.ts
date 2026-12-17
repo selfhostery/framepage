@@ -1,7 +1,7 @@
 // Names and dates in the interface language, for the facts of movies and series.
 
-/** Short names people use where the standard one is long ("США", not "Соединенные Штаты"). */
-const SHORT_REGIONS: Record<string, Record<string, string>> = { ru: { US: 'США' } }
+/** Short names people use where the standard one is long ("США", not "Соединенные Штаты"; "USA", not "Vereinigte Staaten"). */
+const SHORT_REGIONS: Record<string, Record<string, string>> = { ru: { US: 'США' }, de: { US: 'USA' } }
 
 export function regionName(locale: string, code: string): string {
   const short = SHORT_REGIONS[locale]?.[code]
