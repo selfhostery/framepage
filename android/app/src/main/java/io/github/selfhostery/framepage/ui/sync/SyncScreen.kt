@@ -88,6 +88,7 @@ import io.github.selfhostery.framepage.ui.common.MessageState
 import io.github.selfhostery.framepage.ui.common.PosterImage
 import io.github.selfhostery.framepage.ui.common.PrimaryButton
 import io.github.selfhostery.framepage.ui.common.longDate
+import io.github.selfhostery.framepage.ui.common.lowercaseFirst
 import io.github.selfhostery.framepage.ui.library.Option
 import io.github.selfhostery.framepage.ui.library.SheetTitle
 import io.github.selfhostery.framepage.ui.library.StatusPill
@@ -591,7 +592,7 @@ private fun Change(row: SuggestionRow) {
         if (from == null) Tag(stringResource(R.string.sync_not_in_library), accent = false) else StatusPill(from)
         arrow()
         StatusPill(to)
-        if (eps.isNotEmpty()) Text(stringResource(R.string.sync_tick, eps).replaceFirstChar { it.lowercase() }, style = style)
+        if (eps.isNotEmpty()) Text(lowercaseFirst(stringResource(R.string.sync_tick, eps), LocalConfiguration.current.locales[0]), style = style)
         if (from == "dropped" || from == "paused") both(stringResource(R.string.sync_you_set, statusLabel(from)))
     }
 }

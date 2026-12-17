@@ -82,6 +82,9 @@ class SettingsTest : AppTestBase() {
         choose("Русский")
         assertEquals("ru", app.language.tag)
         node("Language").performClick()
+        choose("Deutsch")
+        assertEquals("de", app.language.tag)
+        node("Language").performClick()
         choose("System default")
         assertEquals(null, app.language.tag)
     }

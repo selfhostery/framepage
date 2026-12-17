@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.selfhostery.framepage.BuildConfig
 import io.github.selfhostery.framepage.R
+import io.github.selfhostery.framepage.platform.APP_LANGUAGES
 import io.github.selfhostery.framepage.data.ServerAddress
 import io.github.selfhostery.framepage.data.ThemeMode
 import io.github.selfhostery.framepage.ui.LocalAppContainer
@@ -127,11 +128,7 @@ fun SettingsScreen() {
             Item(
                 Icons.Outlined.Translate,
                 stringResource(R.string.settings_language),
-                when (chosenLanguage) {
-                    "en" -> "English"
-                    "ru" -> "Русский"
-                    else -> systemLanguage
-                },
+                chosenLanguage?.let(::languageName) ?: systemLanguage,
             ) { sheet = SettingsSheet.LANGUAGE }
             Divider()
             Item(Icons.Outlined.DarkMode, stringResource(R.string.settings_theme), themeLabel(theme)) { sheet = SettingsSheet.THEME }
@@ -191,7 +188,7 @@ fun SettingsScreen() {
         SettingsSheet.LANGUAGE -> ModalBottomSheet(onDismissRequest = { sheet = null }) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
                 SheetTitle(stringResource(R.string.settings_language))
-                for ((tag, label) in listOf(null to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский")) {
+                for ((tag, label) in listOf(null to stringResource(R.string.language_system)) + APP_LANGUAGES.map { it to languageName(it) }) {
                     Option(label, null, chosenLanguage == tag) {
                         sheet = null
                         vm.setLanguage(tag)
@@ -245,7 +242,12 @@ private fun themeLabel(mode: ThemeMode) = stringResource(
     },
 )
 
-private fun languageName(tag: String) = if (tag == "ru") "Русский" else "English"
+/** A language's name in itself, as language pickers show it. */
+private fun languageName(tag: String) = when (tag) {
+    "ru" -> "Русский"
+    "de" -> "Deutsch"
+    else -> "English"
+}
 
 private fun initials(name: String): String =
     name.split(' ', '.', '@').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }

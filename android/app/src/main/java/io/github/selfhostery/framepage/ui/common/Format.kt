@@ -58,6 +58,10 @@ fun decimal(value: Double, locale: Locale): String =
         maximumFractionDigits = 1
     }.format(value)
 
+/** A text with a small first letter, to go inside a sentence; German keeps it, as its nouns start with a capital. */
+fun lowercaseFirst(text: String, locale: Locale): String =
+    if (locale.language == "de") text else text.replaceFirstChar { it.lowercase(locale) }
+
 fun countryName(code: String, locale: Locale): String =
     runCatching { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }.getOrNull()?.ifEmpty { null } ?: code
 
