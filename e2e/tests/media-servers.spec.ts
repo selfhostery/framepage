@@ -172,7 +172,7 @@ test.describe('media servers', () => {
 
     // What is not matched: the import page with Not matched, on the library that has it, with why and what to do.
     await s.getByRole('link', { name: 'Review unmatched' }).click()
-    await expect(page).toHaveURL(/\/media\/import\/\d+\?filter=unmatched$/)
+    await expect(page).toHaveURL(/\/media\/import\/\d+\?filter=unmatched(&server=\d+&library=\w+)?$/)
     await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Not matched/ })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('tab', { name: 'Example Home · Movies' })).toHaveAttribute('aria-selected', 'true')
     const items = page.getByRole('list', { name: 'Not matched' }).getByRole('listitem')
@@ -229,7 +229,7 @@ test.describe('media servers', () => {
     )
     await page.goto('/settings/media')
     await section(page).getByRole('link', { name: 'Review unmatched' }).click()
-    await expect(page).toHaveURL(/\/media\/import\/7\?filter=unmatched$/)
+    await expect(page).toHaveURL(/\/media\/import\/7\?filter=unmatched(&server=\d+&library=\w+)?$/)
     const movie = page.getByRole('listitem', { name: 'Our Holiday (2019)' })
     await expect(movie).toContainText('Plex has no ids for it')
     await expect(movie).toContainText('Home videos can stay unmatched.')
