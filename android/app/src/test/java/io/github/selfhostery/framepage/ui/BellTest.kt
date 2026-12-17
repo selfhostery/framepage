@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The bell: its count on the main screens, kept up to date, and its list. */
 @RunWith(RobolectricTestRunner::class)
@@ -169,18 +170,70 @@ class BellTest : AppTestBase() {
     }
 
     @Test
-    fun theFirstSyncSaysItIsReady() {
-        suggestTwoTitles()
-        fake.suggestionsFirst = true
-        fake.notifications += FakeNotification(7, "sync_ready")
+    fun anImportReadyRowOpensTheImportPageInTheBrowser() {
+        fake.notifications += FakeNotification(7, "import_ready", account = "example_user", accountId = 42, titles = 1)
+        launchSignedIn(anna())
+        waitForDescription("Notifications, 1 waiting")
+        openBell()
+        waitForText("Plex is read: example_user")
+        waitForText("1 title is ready to import.")
+        tap("Plex is read: example_user")
+        waitFor("the browser", 5_000) { app.browser.opened.isNotEmpty() }
+        assertEquals(fake.url.resolve("media/import/42").toString(), app.browser.opened.last())
+    }
+
+    @Test
+    fun theImportReadyCountIsSaidInThePlural() {
+        fake.notifications += FakeNotification(7, "import_ready", account = "example_user", accountId = 42, titles = 1234)
         launchSignedIn(anna())
         openBell()
-        waitForText("Your Plex is read")
-        waitForText("2 titles have suggestions from your first sync. Review them.")
-        // Instead of the count and the titles.
-        assertTrue(!exists("Plex: 2 titles with suggestions"))
-        tap("Your Plex is read")
-        waitForText("Rows you leave unticked are declined", substring = true)
+        waitForText("1234 titles are ready to import.")
+    }
+
+    @Test
+    fun aKindOfANewerServerIsNeitherShownNorCounted() {
+        suggestTwoTitles()
+        fake.notifications += FakeNotification(7, "import_ready", account = "example_user", accountId = 42, titles = 3)
+        fake.notifications += FakeNotification(8, "from_the_future")
+        launchSignedIn(anna())
+        // 2 titles with suggestions and one import_ready: the unknown kind adds nothing.
+        waitForDescription("Notifications, 3 waiting")
+        openBell()
+        waitForText("Plex is read: example_user")
+        waitForText("Plex: 2 titles with suggestions")
+    }
+
+    @Test
+    fun onlyAnUnknownKindLeavesTheBellEmpty() {
+        fake.notifications += FakeNotification(8, "from_the_future")
+        launchSignedIn(anna())
+        openBell()
+        waitForText("Nothing is waiting for you.")
+        waitForText("None")
+    }
+
+    @Test
+    @Config(qualifiers = "ru-w320dp-h891dp-port")
+    fun theImportReadyRowIsInRussian() {
+        app.language.tag = "ru"
+        fake.notifications += FakeNotification(7, "import_ready", account = "example_user", accountId = 42, titles = 5)
+        launchSignedIn(anna())
+        waitFor("the bell", 5_000) { compose.onAllNodesWithContentDescription("Уведомления", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithContentDescription("Уведомления", substring = true)[0].performClick()
+        waitForText("Plex прочитан: example_user")
+        waitForText("5 тайтлов готовы к импорту.")
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h891dp-port")
+    fun theImportReadyRowIsInGerman() {
+        app.language.tag = "de"
+        fake.notifications += FakeNotification(7, "import_ready", account = "example_user", accountId = 42, titles = 5)
+        launchSignedIn(anna())
+        waitFor("the bell", 5_000) { compose.onAllNodesWithContentDescription("Benachrichtigungen", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithContentDescription("Benachrichtigungen", substring = true)[0].performClick()
+        waitForText("Plex ist eingelesen: example_user")
+        waitForText("5 Titel sind bereit zum Importieren.")
     }
 
     @Test

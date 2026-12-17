@@ -403,10 +403,11 @@
         <item quantity="one">and %d more title</item>
         <item quantity="other">and %d more titles</item>
     </plurals>
-    <string name="bell_sync_ready">Your Plex is read</string>
-    <plurals name="bell_sync_ready_text">
-        <item quantity="one">%d title has suggestions from your first sync. Review them.</item>
-        <item quantity="other">%d titles have suggestions from your first sync. Review them.</item>
+    <string name="bell_import_ready">Plex is read</string>
+    <string name="bell_import_ready_account">Plex is read: %1$s</string>
+    <plurals name="bell_import_ready_text">
+        <item quantity="one">%d title is ready to import.</item>
+        <item quantity="other">%d titles are ready to import.</item>
     </plurals>
     <string name="bell_plex_signin">Plex signed you out</string>
     <string name="bell_plex_signin_text">Plex no longer accepts Framepage’s sign-in for %1$s. Connect it again in your settings.</string>

@@ -568,12 +568,21 @@ data class Bell(
     val count: Int = 0,
     val suggestions: BellSuggestions = BellSuggestions(),
     val notifications: List<Notification> = emptyList(),
-)
+) {
+    /** The notifications this app can show; a kind of a newer server is left out of the list and of [shownCount]. */
+    val known: List<Notification> get() = notifications.filter { it.kind in Notification.KINDS }
+
+    /** The server's [count] without the notifications of a kind this app doesn't know: the number matches the rows. */
+    val shownCount: Int get() = (count - (notifications.size - known.size)).coerceAtLeast(0)
+}
 
 @Serializable
 data class BellSuggestions(val titles: Int = 0, val recent: List<TitleRef> = emptyList())
 
-/** `sync_ready`, or a problem that lasts: `plex_signin` (with [account]), `server_down` (with [server]). */
+/**
+ * `import_ready` (the Plex [account] with [accountId] has [titles] titles waiting on its import page), or a
+ * problem that lasts: `plex_signin` (with [account]), `server_down` (with [server]).
+ */
 @Serializable
 data class Notification(
     val id: Long,
@@ -581,7 +590,13 @@ data class Notification(
     val createdAt: String = "",
     val server: String? = null,
     val account: String? = null,
-)
+    val accountId: Long? = null,
+    val titles: Int? = null,
+) {
+    companion object {
+        val KINDS = setOf("import_ready", "plex_signin", "server_down")
+    }
+}
 
 /** What the user has now: `status` null when the title is not in the library. */
 @Serializable

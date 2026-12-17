@@ -422,12 +422,13 @@
         <item quantity="many">и ещё %d тайтлов</item>
         <item quantity="other">и ещё %d тайтла</item>
     </plurals>
-    <string name="bell_sync_ready">Plex прочитан</string>
-    <plurals name="bell_sync_ready_text">
-        <item quantity="one">Предложения первой синхронизации есть для %d тайтла. Посмотрите их.</item>
-        <item quantity="few">Предложения первой синхронизации есть для %d тайтлов. Посмотрите их.</item>
-        <item quantity="many">Предложения первой синхронизации есть для %d тайтлов. Посмотрите их.</item>
-        <item quantity="other">Предложения первой синхронизации есть для %d тайтла. Посмотрите их.</item>
+    <string name="bell_import_ready">Plex прочитан</string>
+    <string name="bell_import_ready_account">Plex прочитан: %1$s</string>
+    <plurals name="bell_import_ready_text">
+        <item quantity="one">%d тайтл готов к импорту.</item>
+        <item quantity="few">%d тайтла готовы к импорту.</item>
+        <item quantity="many">%d тайтлов готовы к импорту.</item>
+        <item quantity="other">%d тайтла готовы к импорту.</item>
     </plurals>
     <string name="bell_plex_signin">Вход в Plex истёк</string>
     <string name="bell_plex_signin_text">Plex больше не принимает вход Framepage для %1$s. Подключите его снова в настройках.</string>
