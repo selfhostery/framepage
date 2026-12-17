@@ -76,12 +76,12 @@ function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
       {bell.notifications.map((n) =>
         n.kind === 'import_ready' ? (
           // A Plex account is read: its titles wait to be imported.
-          <Link key={n.id} to="/settings/media" onClick={onPick} className={`${item} border-b border-line py-3.5`}>
+          <Link key={n.id} to={n.accountId === null ? '/settings/media' : `/media/import/${n.accountId}`} onClick={onPick} className={`${item} border-b border-line py-3.5`}>
             <span className={icon}>
               <CircleCheck aria-hidden="true" strokeWidth={1.75} className="size-5" />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-bold">{t('bell.importReady')}</span>
+              <span className="block text-sm font-bold">{n.account ? t('bell.importReadyAccount', { account: n.account }) : t('bell.importReady')}</span>
               <span className="mt-0.5 block text-[13px] text-muted">
                 {t('bell.importReadyText', { count: n.titles ?? 0, n: number.format(n.titles ?? 0) })}
               </span>

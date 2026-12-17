@@ -262,6 +262,8 @@ func (s *server) importError(w http.ResponseWriter, r *http.Request, err error) 
 		writeError(w, http.StatusConflict, "library_changed", "the library changed meanwhile; nothing was imported")
 	case errors.Is(err, catalog.ErrImportTitle):
 		writeValidation(w, problems{"titles": problemNotAllowed})
+	case errors.Is(err, catalog.ErrImportLibrary):
+		writeValidation(w, problems{"library": problemNotAllowed})
 	case errors.Is(err, catalog.ErrImportStatus):
 		writeValidation(w, problems{"titles": problemInvalid})
 	default:
@@ -326,7 +328,7 @@ func (s *server) handleApplyPlexImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"titles": res.Titles, "added": res.Added, "updated": res.Updated,
-		"ratings": res.Rated, "plays": res.Plays, "movies": res.Movies, "series": res.Series})
+		"ratings": res.Rated, "plays": res.Plays, "movies": res.Movies, "series": res.Series, "different": res.Different})
 }
 
 // PUT /api/me/media/items/{id}/ignore → 204: ignores an item of the user's

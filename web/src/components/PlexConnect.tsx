@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, CircleCheck, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, TimerOff } from 'lucide-react'
 import { ApiError } from '../api/client'
-import { useCheckPlexSignIn, useChoosePlexProfile, useStartPlexSignIn, type PlexProfile, type PlexSignIn } from '../api/media'
+import { mediaKey, useCheckPlexSignIn, useChoosePlexProfile, useStartPlexSignIn, type MediaState, type PlexProfile, type PlexSignIn } from '../api/media'
 import { copyText } from '../lib/copy'
 import { errorMessage } from '../lib/errors'
 import { useReturnFocusOnUnmount } from '../lib/focusReturn'
@@ -59,9 +61,17 @@ export function PlexConnect({ onClose, returnTo }: { onClose: () => void; return
   const [profiles, setProfiles] = useState<PlexProfile[] | null>(null)
   const [final, setFinal] = useState<unknown>(null)
   const [done, setDone] = useState(false)
-  // The account connected: Done gives the focus to its heading.
+  // The account connected: Done gives the focus to its heading. A new
+  // account goes on to its import page at once (its libraries are chosen there).
   const [accountId, setAccountId] = useState<number | null>(null)
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const [known] = useState(() => qc.getQueryData<MediaState>(mediaKey)?.accounts.map((a) => a.id) ?? [])
   const linked = (id: number | null) => {
+    if (id !== null && !known.includes(id)) {
+      navigate(`/media/import/${id}`)
+      return
+    }
     setAccountId(id)
     setDone(true)
   }

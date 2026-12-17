@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,42 +50,73 @@ func mediaStatus(t *testing.T, c *client) mediaAnswer {
 	return a
 }
 
-type unmatchedAnswer struct {
-	Items []struct {
-		Server  struct{ Name string } `json:"server"`
-		Library struct {
-			Key   string `json:"key"`
-			Title string `json:"title"`
-		} `json:"library"`
-		Type       string  `json:"type"`
-		Title      string  `json:"title"`
-		Year       *int    `json:"year"`
-		File       *string `json:"file"`
-		Reason     string  `json:"reason"`
-		Candidates []struct {
-			Title string `json:"title"`
-			Year  *int   `json:"year"`
-		} `json:"candidates"`
-	} `json:"items"`
-	Pending int `json:"pending"`
+type unmatchedItem struct {
+	Server, Library string
+	Title           string
+	Year            *int
+	File            *string
+	Reason          string
+	Candidates      []importCandidateBody
 }
 
+type unmatchedAnswer struct{ Items []unmatchedItem }
+
+// unmatched is what isn't matched in c's libraries, as the import pages of
+// its accounts list it (an account whose import isn't ready lists nothing),
+// by library.
 func unmatched(t *testing.T, c *client) unmatchedAnswer {
 	t.Helper()
-	resp := c.do(t, http.MethodGet, "/api/me/media/unmatched", nil)
-	expectStatus(t, resp, http.StatusOK)
 	var a unmatchedAnswer
-	if err := json.Unmarshal(readMediaBody(t, resp), &a); err != nil {
-		t.Fatal(err)
+	for _, acc := range myMedia(t, c) {
+		path := "/api/me/media/server-accounts/" + strconv.FormatInt(acc.ID, 10) + "/import"
+		resp := c.do(t, http.MethodGet, path, nil)
+		if resp.StatusCode == http.StatusConflict {
+			readMediaBody(t, resp)
+			continue
+		}
+		expectStatus(t, resp, http.StatusOK)
+		var p importPageBody
+		if err := json.Unmarshal(readMediaBody(t, resp), &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range p.Libraries {
+			if l.Counts["unmatched"] == 0 {
+				continue
+			}
+			q := url.Values{"server": {strconv.FormatInt(l.Server.ID, 10)}, "library": {l.Key}, "filter": {"unmatched"}}
+			resp := c.do(t, http.MethodGet, path+"?"+q.Encode(), nil)
+			expectStatus(t, resp, http.StatusOK)
+			var page importPageBody
+			if err := json.Unmarshal(readMediaBody(t, resp), &page); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range page.Items {
+				it := unmatchedItem{Server: l.Server.Name, Library: l.Title, Title: r.Title, Year: r.Year, File: r.File, Candidates: r.Candidates}
+				if r.Reason != nil {
+					it.Reason = *r.Reason
+				}
+				a.Items = append(a.Items, it)
+			}
+		}
 	}
 	return a
+}
+
+// pending is how many movies and series still wait to be matched.
+func (e *testEnv) pending(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := e.db.QueryRow(`SELECT COUNT(*) FROM media_server_items WHERE match IS NULL AND type <> 'episode'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // describe lists the unmatched items as "Title (year) reason: candidates".
 func (a unmatchedAnswer) describe() string {
 	var out []string
 	for _, it := range a.Items {
-		s := it.Library.Title + "/" + it.Title
+		s := it.Library + "/" + it.Title
 		if it.Year != nil {
 			s += " (" + strconv.Itoa(*it.Year) + ")"
 		}
@@ -180,7 +212,7 @@ func TestMediaSyncMatchesEveryWay(t *testing.T) {
 	if st.Syncing || st.Accounts[0].SyncedAt == nil || st.Unmatched != 0 {
 		t.Fatalf("after the first sync: %+v", st)
 	}
-	if u := unmatched(t, anna); len(u.Items) != 0 || u.Pending != 6 {
+	if u := unmatched(t, anna); len(u.Items) != 0 || env.pending(t) != 6 {
 		t.Fatalf("without a key: %+v", u)
 	}
 	items := env.homeItems(t)
@@ -236,10 +268,10 @@ func TestMediaSyncMatchesEveryWay(t *testing.T) {
 		t.Errorf("libraries: %s", got)
 	}
 	u := unmatched(t, anna)
-	if got := u.describe(); u.Pending != 0 || got != "Movies/Framepage Home Video (2019) no_ids; Movies/Solaris no_year: Solaris 1972, Solaris 2002" {
-		t.Fatalf("unmatched: %s (pending %d)", got, u.Pending)
+	if got := u.describe(); env.pending(t) != 0 || got != "Movies/Framepage Home Video (2019) no_ids; Movies/Solaris no_year: Solaris 1972, Solaris 2002" {
+		t.Fatalf("unmatched: %s (pending %d)", got, env.pending(t))
 	}
-	if f := u.Items[0].File; f == nil || *f != "/media/movies/Framepage Home Video (2019)/Framepage Home Video.mkv" || u.Items[0].Server.Name != "Example Home" {
+	if f := u.Items[0].File; f == nil || *f != "/media/movies/Framepage Home Video (2019)/Framepage Home Video.mkv" || u.Items[0].Server != "Example Home" {
 		t.Errorf("home video: %+v", u.Items[0])
 	}
 
@@ -413,7 +445,6 @@ func TestMediaSyncSkipsBlockedAccounts(t *testing.T) {
 func TestMediaSyncNowNeedsASession(t *testing.T) {
 	env := newTestEnv(t)
 	expectError(t, env.newClient().do(t, http.MethodPost, "/api/me/media/sync", nil), http.StatusUnauthorized, "unauthenticated")
-	expectError(t, env.newClient().do(t, http.MethodGet, "/api/me/media/unmatched", nil), http.StatusUnauthorized, "unauthenticated")
 
 	// A user without Plex: nothing to sync, nothing waits.
 	admin := env.setupAdmin(t)
@@ -423,7 +454,7 @@ func TestMediaSyncNowNeedsASession(t *testing.T) {
 	if st := mediaStatus(t, admin); st.Syncing || len(st.Accounts) != 0 {
 		t.Fatalf("after: %+v", st)
 	}
-	if u := unmatched(t, admin); len(u.Items) != 0 || u.Pending != 0 {
+	if u := unmatched(t, admin); len(u.Items) != 0 || env.pending(t) != 0 {
 		t.Fatalf("unmatched: %+v", u)
 	}
 }
@@ -434,7 +465,6 @@ func TestMediaSyncDatabaseErrors(t *testing.T) {
 	for _, tc := range []struct{ method, verb, path string }{
 		{"MediaUnmatchedCount", http.MethodGet, "/api/me/media"},
 		{"MediaUnmatchedCount", http.MethodPost, "/api/me/media/sync"},
-		{"UnmatchedMediaServerItems", http.MethodGet, "/api/me/media/unmatched"},
 	} {
 		t.Run(tc.method+" "+tc.verb+" "+tc.path, func(t *testing.T) {
 			env, fs := newFlakyEnv(t)

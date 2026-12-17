@@ -358,58 +358,9 @@ type unmatchedServerJSON struct {
 	Name string `json:"name"`
 }
 
-type unmatchedLibraryJSON struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
-}
-
-type unmatchedItemJSON struct {
-	ID         int64                `json:"id"`
-	Server     unmatchedServerJSON  `json:"server"`
-	Library    unmatchedLibraryJSON `json:"library"`
-	Type       string               `json:"type"`
-	Title      string               `json:"title"`
-	Year       *int                 `json:"year"`
-	File       *string              `json:"file"`
-	IMDbID     *string              `json:"imdbId"`
-	TVDBID     *int                 `json:"tvdbId"`
-	Reason     string               `json:"reason"`
-	Candidates []mediaCandidateJSON `json:"candidates"`
-}
-
 func nullInt(n int) *int {
 	if n == 0 {
 		return nil
 	}
 	return &n
-}
-
-// GET /api/me/media/unmatched → {items, pending}: the movies and series of the
-// libraries the user can open that are not matched to TMDB, with the reason
-// and TMDB's candidates, by server, library and title; pending is how many
-// still wait to be matched. From the database only.
-func (s *server) handleUnmatchedMedia(w http.ResponseWriter, r *http.Request) {
-	u, _ := currentAccount(r)
-	list, pending, err := s.media.Unmatched(r.Context(), u.ID)
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": unmatchedItemsJSON(list), "pending": pending})
-}
-
-func unmatchedItemsJSON(list []store.UnmatchedMediaServerItem) []unmatchedItemJSON {
-	items := make([]unmatchedItemJSON, 0, len(list))
-	for _, it := range list {
-		j := unmatchedItemJSON{ID: it.ID,
-			Server:  unmatchedServerJSON{ID: it.ServerID, Name: it.ServerName},
-			Library: unmatchedLibraryJSON{Key: it.LibraryKey, Title: it.LibraryTitle},
-			Type:    it.Type, Title: it.Title, Year: nullInt(it.Year), File: nullString(it.File),
-			IMDbID: nullString(it.IMDb), TVDBID: nullInt(it.TVDB), Reason: it.Reason, Candidates: []mediaCandidateJSON{}}
-		for _, c := range it.Candidates {
-			j.Candidates = append(j.Candidates, mediaCandidateJSON{Title: c.Title, Year: nullInt(c.Year)})
-		}
-		items = append(items, j)
-	}
-	return items
 }

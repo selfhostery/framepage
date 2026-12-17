@@ -118,23 +118,8 @@ export interface MediaState {
 /** Why an item is not matched. */
 export type UnmatchedReason = 'no_ids' | 'unknown_id' | 'no_year' | 'several'
 
-/** A movie or a series (Plex: `show`) of the user's libraries that is not matched to TMDB. */
-export interface UnmatchedItem {
-  id: number
-  server: { id: number; name: string }
-  library: { key: string; title: string }
-  type: 'movie' | 'show'
-  title: string
-  year: number | null
-  file: string | null
-  imdbId: string | null
-  tvdbId: number | null
-  reason: UnmatchedReason
-  candidates: { title: string; year: number | null }[]
-}
-
 export const mediaKey = ['me', 'media'] as const
-export const unmatchedKey = ['me', 'media', 'unmatched'] as const
+export const importKey = ['me', 'media', 'import'] as const
 
 /** How often the settings ask whether a sync the user asked for is done. */
 const SYNC_POLL_MS = 2000
@@ -142,7 +127,7 @@ const SYNC_POLL_MS = 2000
 /**
  * The user's linked accounts with their servers and libraries (from
  * Framepage's database only). While a sync the user asked for runs, it is
- * read again every two seconds; when it ends, the not-matched list too.
+ * read again every two seconds; when it ends, the import pages too.
  */
 export function useMedia() {
   const qc = useQueryClient()
@@ -152,7 +137,7 @@ export function useMedia() {
       const before = qc.getQueryData<MediaState>(mediaKey)
       const now = await api<MediaState>('/me/media')
       // A sync that ended may have brought suggestions, and changed what is on the user's servers.
-      if (before?.syncing && !now.syncing) for (const queryKey of [unmatchedKey, bellKey, syncKey, ['movie'], ['series'], ['library']]) void qc.invalidateQueries({ queryKey })
+      if (before?.syncing && !now.syncing) for (const queryKey of [importKey, bellKey, syncKey, ['movie'], ['series'], ['library']]) void qc.invalidateQueries({ queryKey })
       return now
     },
     refetchInterval: (q) => (q.state.data?.syncing ? SYNC_POLL_MS : false),
@@ -167,21 +152,13 @@ export function useSyncMedia() {
     mutationFn: () => api<MediaState>('/me/media/sync', post()),
     onMutate: () => ({ account: account() }),
     // The answer says the sync runs, so useMedia sees it end however short it
-    // is; the not-matched list and the bell too, for a sync that was over at once.
+    // is; the import pages and the bell too, for a sync that was over at once.
     // Not when another account signed in meanwhile: the answer isn't theirs.
     onSuccess: (state, _v, ctx) => {
       if (ctx.account !== account()) return
       qc.setQueryData(mediaKey, state)
-      return Promise.all([qc.invalidateQueries({ queryKey: mediaKey, exact: true }), qc.invalidateQueries({ queryKey: unmatchedKey }), qc.invalidateQueries({ queryKey: bellKey })])
+      return Promise.all([qc.invalidateQueries({ queryKey: mediaKey, exact: true }), qc.invalidateQueries({ queryKey: importKey }), qc.invalidateQueries({ queryKey: bellKey })])
     },
-  })
-}
-
-/** The items of the user's libraries that are not matched (from Framepage's database only). */
-export function useUnmatchedMedia() {
-  return useQuery({
-    queryKey: unmatchedKey,
-    queryFn: () => api<{ items: UnmatchedItem[]; pending: number }>('/me/media/unmatched'),
   })
 }
 
@@ -244,7 +221,6 @@ async function linkedAnyway(qc: QueryClient, request: () => Promise<PlexSignInSt
   }
 }
 
-/** Reads an account's servers and libraries again (asks plex.tv and the servers). */
 /** The media state and what depends on it: "On your server" on the title pages and in the library. */
 function invalidateMedia(qc: QueryClient) {
   return Promise.all([mediaKey, ['movie'], ['series'], ['library']].map((queryKey) => qc.invalidateQueries({ queryKey })))
@@ -263,6 +239,7 @@ export function useChooseMediaLibraries() {
   })
 }
 
+/** Reads an account's servers and libraries again (asks plex.tv and the servers). */
 export function useRefreshMediaServerAccount() {
   const qc = useQueryClient()
   return useMutation({
@@ -469,5 +446,142 @@ export function useDisconnectMediaServerAccount() {
   return useMutation({
     mutationFn: (id: number) => api<void>(`/me/media/server-accounts/${id}`, { method: 'DELETE' }),
     onSettled: () => invalidateMedia(qc),
+  })
+}
+
+/** A filter of the import page. */
+export type ImportFilter = 'new' | 'different' | 'same' | 'unmatched'
+
+/** A tab of the import page: a library the account reads, with its rows per filter. */
+export interface ImportLibrary {
+  server: { id: number; name: string }
+  key: string
+  title: string
+  type: 'movie' | 'show'
+  counts: Record<ImportFilter, number>
+}
+
+/** A movie or series of a library, compared with the user's library (docs/media-servers.md, "Import from Plex"). */
+export interface ImportRow {
+  /** The item's id on the server's list (Ignore takes it). */
+  id: number
+  type: 'movie' | 'series'
+  /** As Plex knows it. */
+  title: string
+  year: number | null
+  category: ImportFilter
+  /** The title in Framepage; null: not matched. */
+  titleId: string | null
+  posterPath: string
+  /** What Plex says; null: not matched. */
+  plex: {
+    status: 'planning' | 'watching' | 'completed'
+    watchedAt: string | null
+    progress: number | null
+    episodesWatched: number | null
+    episodesAired: number | null
+    rating: number | null
+    plays: number
+  } | null
+  /** The user's entry; null: not in the library. */
+  mine: { status: Status; rating: number | null } | null
+  /** What the import gives by default: Plex's, never backwards. */
+  defaultStatus: Status | null
+  /** The user's Paused or Dropped meets another status of Plex's: both are shown. */
+  conflict: boolean
+  /** Plex's status is behind the user's, which stays. */
+  heldBack: boolean
+  /** A series: the episodes watched in Plex the user hasn't ticked. */
+  episodesToTick: number
+  reason: UnmatchedReason | null
+  candidates: { title: string; year: number | null }[]
+  file: string | null
+  ignored: boolean
+}
+
+/** One page of the import page's rows. */
+export interface ImportPage {
+  libraries: ImportLibrary[]
+  server: number | null
+  library: string | null
+  filter: ImportFilter
+  matching: number
+  ignored: number
+  items: ImportRow[]
+}
+
+/** What the import page shows: a library (null: the first), a filter, a search, the ignored items too. */
+export interface ImportQuery {
+  server: number | null
+  library: string | null
+  filter: ImportFilter
+  q: string
+  ignored: boolean
+}
+
+/** How many rows one request of the import page reads (the most the API gives). */
+const IMPORT_PAGE = 500
+
+/** The import page of an account, every page of its rows as asked for (from Framepage's database only). */
+export function usePlexImport(lang: Language, accountId: number, query: ImportQuery, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...importKey, accountId, lang, query],
+    enabled,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ lang, filter: query.filter, limit: String(IMPORT_PAGE), offset: String(pageParam) })
+      if (query.server !== null && query.library !== null) {
+        p.set('server', String(query.server))
+        p.set('library', query.library)
+      }
+      if (query.q.trim()) p.set('q', query.q.trim())
+      if (query.ignored) p.set('ignored', 'true')
+      return api<ImportPage>(`/me/media/server-accounts/${accountId}/import?${p}`)
+    },
+    getNextPageParam: (last, pages) => {
+      const read = pages.reduce((n, pg) => n + pg.items.length, 0)
+      return read < last.matching && last.items.length > 0 ? read : undefined
+    },
+    // Another tab or filter shows the old rows until its own come (no flash of "Loading…").
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** A title picked on the import page. */
+export interface ImportPick {
+  id: string
+  status?: Status
+  rating?: boolean
+}
+
+/** What an import did. */
+export interface ImportResult {
+  titles: number
+  added: number
+  updated: number
+  ratings: number
+  plays: number
+  movies: number
+  series: number
+  /** Of the titles imported, those that still differ from Plex (a status kept, statuses or ratings left out). */
+  different: number
+}
+
+/** Imports the titles picked; the import pages, the library and the bell follow. */
+export function useApplyPlexImport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { accountId: number; statuses: boolean; ratings: boolean; titles: ImportPick[] }) =>
+      api<ImportResult>(`/me/media/server-accounts/${v.accountId}/import`, post({ statuses: v.statuses, ratings: v.ratings, titles: v.titles })),
+    onSettled: () => Promise.all([importKey, mediaKey, ...[bellKey, syncKey, ['movie'], ['series'], ['season'], ['library'], ['search']]].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+  })
+}
+
+/** Ignores an item that isn't matched, or shows it again. */
+export function useIgnoreMediaItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: number; ignored: boolean }) => api<void>(`/me/media/items/${v.id}/ignore`, { method: v.ignored ? 'PUT' : 'DELETE' }),
+    onSettled: () => Promise.all([importKey, mediaKey].map((queryKey) => qc.invalidateQueries({ queryKey, exact: queryKey === mediaKey }))),
   })
 }

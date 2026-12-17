@@ -836,60 +836,6 @@ paths:
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /api/me/media/unmatched:
-    get:
-      tags: [media]
-      operationId: getMyUnmatchedMedia
-      summary: Items of the user's libraries that are not matched
-      description: |
-        The movies and shows of the libraries the user can open now that the
-        sync couldn't match to a TMDB title, by server, library and title, with
-        the reason and the titles TMDB offered. Matching tries, in order: the
-        item's TMDB id; its IMDb or TVDB id through TMDB; a search by title and
-        type that links it only when exactly one title fits its year (±1). An
-        item that is not matched is tried again when the server says something
-        new about it (another match in Plex, a year). `pending` is how many
-        movies and shows still wait to be matched (TMDB had no key or didn't
-        answer; the next sync goes on). Libraries on a server that has a
-        problem with the user's account are left out. Read from the database
-        only.
-      security:
-        - session: []
-        - deviceSession: []
-      responses:
-        "200":
-          description: The items that are not matched.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/UnmatchedMedia" }
-              example:
-                items:
-                  - id: 31
-                    server: { id: 3, name: Example Home }
-                    library: { key: "1", title: Movies }
-                    type: movie
-                    title: Example Home Video
-                    year: 2019
-                    file: "/media/movies/Example Home Video (2019)/Example Home Video.mkv"
-                    imdbId: null
-                    tvdbId: null
-                    reason: no_ids
-                    candidates: []
-                  - id: 32
-                    server: { id: 3, name: Example Home }
-                    library: { key: "1", title: Movies }
-                    type: movie
-                    title: Solaris
-                    year: null
-                    file: "/media/movies/Solaris/Solaris.mkv"
-                    imdbId: null
-                    tvdbId: null
-                    reason: no_year
-                    candidates: [{ title: Solaris, year: 1972 }, { title: Solaris, year: 2002 }]
-                pending: 0
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "500": { $ref: "#/components/responses/Internal" }
-
   /api/me/media/suggestions:
     get:
       tags: [media]
@@ -1219,9 +1165,13 @@ paths:
         user's library types). A row is `new` (not in the library),
         `different` (Plex knows more: a status further on, episodes to tick
         or another rating), `same`, or `unmatched` (Framepage can't tell
-        which title it is: `reason` and `candidates` as in
-        `GET /api/me/media/unmatched`). Items still waiting to be matched,
-        and titles the catalog doesn't have yet, aren't listed.
+        which title it is: `reason`, `candidates` and a movie's `file`).
+        Matching tries, in order: the item's TMDB id; its IMDb or TVDB id
+        through TMDB; a search by title and type that links it only when
+        exactly one title fits its year (±1). An item that is not matched is
+        tried again when the server says something new about it (another
+        match in Plex, a year). Items still waiting to be matched, and titles
+        the catalog doesn't have yet, aren't listed.
 
         `plex.status` is Plex's: a movie watched → `completed`, started →
         `watching`, else `planning`; a series with episodes watched →
@@ -1235,7 +1185,10 @@ paths:
         hasn't ticked (a series kept *Plan to watch*, *Paused* or *Dropped*
         isn't ticked). Ratings are of 10.
 
-        Filters: `server` with `library` (the first library when not given),
+        Filters: `server` with `library` (when not given, the first library
+        with something `new` or `different`, else the first; a library the
+        account doesn't read, turned off or of a type turned off, is 422
+        `library`: `not_allowed`),
         `filter` (`new` when not given), `q` (a part of the title as Plex
         knows it), `ignored` (also the items not matched that the user
         ignored). `counts` leave the ignored items out; `ignored` counts them
@@ -1290,7 +1243,7 @@ paths:
         "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
         "409": { $ref: "#/components/responses/ImportNotReady" }
         "422":
-          description: "A filter that isn't one (`invalid`), `server` without `library` or the other way round (`library`: `required`), or `q` over 200 characters (`too_long`)."
+          description: "A filter that isn't one (`invalid`), `server` without `library` or the other way round (`library`: `required`), a library the account doesn't read (`library`: `not_allowed`), `limit` over 500 or `offset` below 0 (`invalid`), or `q` over 200 characters (`too_long`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -1346,7 +1299,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [titles, added, updated, ratings, plays, movies, series]
+                required: [titles, added, updated, ratings, plays, movies, series, different]
                 additionalProperties: false
                 properties:
                   titles: { type: integer, description: The titles changed. }
@@ -1356,7 +1309,8 @@ paths:
                   plays: { type: integer, description: "Their plays in the user's watch history." }
                   movies: { type: integer }
                   series: { type: integer }
-              example: { titles: 2, added: 1, updated: 1, ratings: 1, plays: 5, movies: 1, series: 1 }
+                  different: { type: integer, description: "Of the titles changed, those that still differ from Plex (`different` on the page): a status kept, or the statuses or ratings left out." }
+              example: { titles: 2, added: 1, updated: 1, ratings: 1, plays: 5, movies: 1, series: 1, different: 0 }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -6137,61 +6091,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/MediaServerAccount" }
         syncing: { type: boolean, description: 'A sync the user asked for ("Sync now", or the first one after connecting) waits or runs.' }
-        unmatched: { type: integer, minimum: 0, description: "How many movies and shows of the user's libraries are not matched to TMDB (`GET /api/me/media/unmatched`)." }
-
-    UnmatchedMedia:
-      type: object
-      required: [items, pending]
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            required: [id, server, library, type, title, year, file, imdbId, tvdbId, reason, candidates]
-            additionalProperties: false
-            properties:
-              id: { type: integer, format: int64 }
-              server:
-                type: object
-                required: [id, name]
-                additionalProperties: false
-                properties:
-                  id: { type: integer, format: int64 }
-                  name: { type: string }
-              library:
-                type: object
-                required: [key, title]
-                additionalProperties: false
-                properties:
-                  key: { type: string }
-                  title: { type: string }
-              type: { type: string, enum: [movie, show] }
-              title: { type: string, description: "The title the server gives it." }
-              year: { type: [integer, "null"], description: "`null`: the server knows no year." }
-              file: { type: [string, "null"], description: "A movie's file on the server; `null` for a series (`show`)." }
-              imdbId: { type: [string, "null"], description: "The IMDb id the server gave it (TMDB doesn't know it when `reason` is `unknown_id`)." }
-              tvdbId: { type: [integer, "null"] }
-              reason:
-                type: string
-                enum: [no_ids, unknown_id, no_year, several]
-                description: |
-                  `no_ids`: the server has no ids for it and TMDB found nothing by
-                  its title; `unknown_id`: TMDB doesn't know its ids and found
-                  nothing fitting by its title; `no_year`: without a year nothing
-                  is linked (the candidates are TMDB's titles with that name);
-                  `several`: more than one title fits its title and year.
-              candidates:
-                type: array
-                maxItems: 5
-                items:
-                  type: object
-                  required: [title, year]
-                  additionalProperties: false
-                  properties:
-                    title: { type: string }
-                    year: { type: [integer, "null"] }
-        pending: { type: integer, minimum: 0, description: "Movies and shows that still wait to be matched." }
+        unmatched: { type: integer, minimum: 0, description: "How many movies and shows of the user's libraries are not matched to TMDB (the `unmatched` rows of `GET /api/me/media/server-accounts/{id}/import`)." }
 
     PlexImportPage:
       type: object
@@ -6275,7 +6175,15 @@ components:
         conflict: { type: boolean, description: "The user's *Paused* or *Dropped* meets another status of Plex's: both are shown, the user decides." }
         heldBack: { type: boolean, description: "Plex's status is behind the user's, which stays." }
         episodesToTick: { type: integer }
-        reason: { type: [string, "null"], enum: [no_ids, unknown_id, no_year, several, null], description: "Not matched: why." }
+        reason:
+          type: [string, "null"]
+          enum: [no_ids, unknown_id, no_year, several, null]
+          description: |
+            Not matched: why. `no_ids`: the server has no ids for it and TMDB
+            found nothing by its title; `unknown_id`: TMDB doesn't know its ids
+            and found nothing fitting by its title; `no_year`: without a year
+            nothing is linked (the candidates are TMDB's titles with that
+            name); `several`: more than one title fits its title and year.
         candidates:
           type: array
           maxItems: 5

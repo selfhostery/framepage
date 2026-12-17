@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { hasLibraryType, useAccount } from '../api/auth'
@@ -30,6 +30,7 @@ import { selectedTotals, sumText, type Picked } from '../lib/syncScreen'
 import { useDebounced } from '../lib/useDebounced'
 import { useAccountLocale, useLocale } from '../lib/useLocale'
 import { useToast } from '../lib/toast'
+import { SumBar } from '../components/SumBar'
 import { cn } from '../lib/utils'
 
 const GROUP_LABELS = {
@@ -337,36 +338,6 @@ export function SyncPage() {
           onConfirm={declineAll}
         />
       )}
-    </div>
-  )
-}
-
-/** The bottom line: sticky at the bottom of the window, above a phone's navigation bar; toasts rise above it. */
-function SumBar({ children }: { children: ReactNode }) {
-  const bar = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = bar.current
-    if (!el) return
-    const root = document.documentElement.style
-    const place = () => root.setProperty('--toast-bottom', `${Math.ceil(window.innerHeight - el.getBoundingClientRect().top + 12)}px`)
-    place()
-    const watch = new ResizeObserver(place)
-    watch.observe(el)
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, { passive: true })
-    return () => {
-      watch.disconnect()
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place)
-      root.removeProperty('--toast-bottom')
-    }
-  }, [])
-  return (
-    <div
-      ref={bar}
-      className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-20 -mx-4 border-t border-line bg-surface/95 backdrop-blur min-[600px]:bottom-0"
-    >
-      <div className="flex flex-wrap items-center gap-2 px-4 py-3">{children}</div>
     </div>
   )
 }

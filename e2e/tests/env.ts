@@ -256,6 +256,8 @@ export const ACCOUNT_KEYS = [
   'plexFriend',
   // media-servers.spec.ts: the answer of the profile's choice is lost, the profile is connected anyway.
   'plexKid',
+  // media-servers.spec.ts: the import page, from the first read to an import.
+  'plexImport',
   // home.spec.ts: Home's Continue watching. Each test has its own library.
   'homeWelcome',
   'homeNothing',

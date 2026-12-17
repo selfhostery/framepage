@@ -58,7 +58,7 @@ test.describe('media servers', () => {
   // The tests that connect the fake Plex share one Plex account, so none runs beside another.
   test.describe.configure({ mode: 'serial' })
 
-  test('connect Plex, see the servers and libraries you can open, sync them, see what is not matched, disconnect', async ({ page }) => {
+  test('connect Plex, choose the libraries it reads, see the servers and libraries, sync them, see what is not matched, disconnect', async ({ page }) => {
     await freshAccount(page, 'plexConnect')
     // Solaris loses its year and ids in Plex, so the sync can't tell which
     // Solaris it is; the home video never had ids.
@@ -97,25 +97,46 @@ test.describe('media servers', () => {
     // A profile without a PIN connects at once, and connecting doesn't wait
     // for the servers: the fake's servers answer late meanwhile, as addresses
     // that don't answer do, and the first sync reads them in the background.
+    // A new account goes on to its import page at once.
     const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
     expect((await fake('slow', { delay: 4000 })).status()).toBe(204)
     try {
       await who.getByRole('button', { name: 'Connect' }).click()
-      await expect(who.getByRole('status').filter({ hasText: 'Plex connected.' })).toBeVisible({ timeout: 3000 })
-      await expect(who.getByRole('button', { name: 'Done' })).toBeFocused()
-      // Right after it: the first read says it checks the servers.
-      const reading = s.getByRole('group', { name: 'First read' })
-      await expect(reading).toBeVisible()
-      await expect(reading.getByText('Checking your Plex servers…')).toBeVisible()
+      await expect(page).toHaveURL(/\/media\/import\/\d+$/, { timeout: 3000 })
+      await expect(page.getByRole('heading', { level: 1, name: 'Import from Plex' })).toBeVisible()
+      await expect(page.getByRole('status').filter({ hasText: 'Plex connected.' })).toBeVisible()
+      // Right after it: the servers are checked before their libraries can be chosen.
+      await expect(page.getByRole('group', { name: 'First read' }).getByText('Checking your Plex servers…')).toBeVisible()
     } finally {
       expect((await fake('slow', { delay: 0 })).status()).toBe(204)
     }
-    // Done collapses the steps and gives the focus to the account just connected.
-    await who.getByRole('button', { name: 'Done' }).click()
-    await expect(who).toHaveCount(0)
-    await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toBeFocused()
-    // The first sync starts by itself and the settings follow it.
-    await expect(s.getByText(/^Last sync /).first()).toBeVisible({ timeout: 40_000 })
+
+    // Step 1: which libraries Framepage reads. Music and Photos are listed grey and off, with why.
+    await expect(page.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText(['1Libraries', '2Reading', '3Import'])
+    const home = page.getByRole('list', { name: 'Plex libraries on Example Home' })
+    await expect(home).toBeVisible({ timeout: 30_000 })
+    await expect(home.getByRole('listitem').first()).toHaveText('Example Home · your server')
+    await expect(page.getByRole('list', { name: 'Plex libraries on Example Friend' }).getByRole('listitem').first()).toHaveText('Example Friend · shared with you')
+    for (const name of ['Movies', 'Family Movies', 'TV Shows']) await expect(home.getByRole('switch', { name: `Read Example Home · ${name}` })).toBeChecked()
+    for (const name of ['Music', 'Photos']) {
+      await expect(home.getByRole('switch', { name: `Read Example Home · ${name}` })).not.toBeChecked()
+      await expect(home.getByRole('switch', { name: `Read Example Home · ${name}` })).toBeDisabled()
+    }
+    await expect(home.getByRole('listitem').filter({ hasText: 'Music' })).toContainText('1,240 tracks · not supported')
+    await expect(home.getByRole('listitem').filter({ hasText: 'TV Shows' })).toContainText('2 series · 7 episodes')
+    await home.getByRole('button', { name: 'Why Example Home · Music is off' }).click()
+    await expect(page.getByRole('tooltip')).toContainText('Music and photo libraries aren’t supported, so Framepage never reads them.')
+    await page.keyboard.press('Escape')
+    // Family Movies stays off: what is in it is never read.
+    await home.getByRole('switch', { name: 'Read Example Home · Family Movies' }).click()
+    await expect(page.getByText('3 of 4 libraries')).toBeVisible()
+    await page.getByRole('button', { name: 'Read 3 libraries' }).click()
+    // Steps 2 and 3: the read, then the libraries' tabs.
+    const tabs = page.getByRole('tablist', { name: 'Plex libraries' }).getByRole('tab')
+    await expect(tabs).toHaveText(['Example Friend · Movies', 'Example Home · Movies', 'Example Home · TV Shows'], { timeout: 60_000 })
+    await expect(page.getByRole('list', { name: 'Steps' }).locator('[aria-current="step"]')).toHaveText('3Import')
+    await page.getByRole('link', { name: 'Settings · Media servers' }).click()
+    await expect(page).toHaveURL(/\/settings\/media$/)
 
     const check = async () => {
       await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toBeVisible()
@@ -124,9 +145,9 @@ test.describe('media servers', () => {
       await expect(home.getByText('Your server')).toBeVisible()
       await expect(home.getByText('http · local address')).toBeVisible()
       await expect(home.getByText(/^Last sync /)).toBeVisible()
-      // The libraries Framepage reads (all it can, until the import page asks), once read.
+      // Every library, the ones Framepage reads with what it stored.
       await expect(home.getByRole('list', { name: 'Plex libraries you can open on Example Home' }).getByRole('listitem')).toHaveText(
-        ['Family Movies2 movies', 'Movies8 movies', 'TV Shows2 series'],
+        ['Family MoviesNot read', 'Movies8 movies', 'MusicNot supported', 'PhotosNot supported', 'TV Shows2 series'],
         { timeout: 40_000 },
       )
       // Shared with the owner: only the library the friend shares.
@@ -134,6 +155,7 @@ test.describe('media servers', () => {
       await expect(friend.getByText('Shared with you')).toBeVisible()
       await expect(friend.getByRole('list', { name: /Plex libraries you can open/ }).getByRole('listitem')).toHaveText(['Movies1 movie'])
       await expect(s.getByRole('button', { name: 'Connect Plex' })).toHaveCount(0)
+      await expect(s.getByRole('link', { name: 'Import from Plex' })).toBeVisible()
       await expect(s.getByText('2 items in your Plex libraries aren’t matched to the catalog.')).toBeVisible()
     }
     await check()
@@ -148,22 +170,22 @@ test.describe('media servers', () => {
     await expect(s.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 })
     await expect(s.getByText(/^Last sync /).first()).toBeVisible()
 
-    // What is not matched, by server and library, with why and what to do.
+    // What is not matched: the import page with Not matched, on the library that has it, with why and what to do.
     await s.getByRole('link', { name: 'Review unmatched' }).click()
-    await expect(page).toHaveURL(/\/settings\/media\/unmatched$/)
-    await expect(page.getByRole('heading', { level: 2, name: 'Not matched' })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 3, name: /^Example Home · Movies/ })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Media servers' })).toHaveAttribute('aria-current', 'page')
-    const movies = page.getByRole('region', { name: /^Example Home · Movies/ })
-    const items = movies.getByRole('listitem')
+    await expect(page).toHaveURL(/\/media\/import\/\d+\?filter=unmatched(&server=\d+&library=\w+)?$/)
+    await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Not matched/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('tab', { name: 'Example Home · Movies' })).toHaveAttribute('aria-selected', 'true')
+    const items = page.getByRole('list', { name: 'Not matched' }).getByRole('listitem')
     await expect(items).toHaveCount(2)
-    await expect(items.nth(0)).toContainText('Framepage Home Video (2019)')
-    await expect(items.nth(0)).toContainText('Plex has no ids for it')
-    await expect(items.nth(0)).toContainText('/media/movies/Framepage Home Video (2019)/Framepage Home Video.mkv')
-    await expect(items.nth(1)).toContainText('Solaris')
-    await expect(items.nth(1)).toContainText('No year, 2 candidates: Solaris (1972), Solaris (2002)')
-    await expect(items.nth(1)).toContainText('like “Solaris (1972)”')
-    await page.getByRole('link', { name: '← Media servers' }).click()
+    const video = items.filter({ hasText: 'Framepage Home Video' })
+    await expect(video).toContainText('No ids')
+    await expect(video).toContainText('Plex has no ids for it')
+    await expect(video).toContainText('/media/movies/Framepage Home Video (2019)/Framepage Home Video.mkv')
+    const solaris = page.getByRole('listitem', { name: 'Solaris' })
+    await expect(solaris).toContainText('No year, 2 candidates: Solaris (1972), Solaris (2002)')
+    await expect(solaris).toContainText('like “Solaris (1972)”')
+    await expect(solaris).toContainText('Then press Read again here.')
+    await page.getByRole('link', { name: 'Settings · Media servers' }).click()
     await expect(page).toHaveURL(/\/settings\/media$/)
 
     await s.getByRole('button', { name: 'Disconnect' }).click()
@@ -175,32 +197,44 @@ test.describe('media servers', () => {
     await expect(s.getByRole('heading', { name: 'Plex account Owner' })).toHaveCount(0)
   })
 
-  test('what to do about an item without ids depends on whether it is a movie or a series', async ({ page }) => {
+  test('what to do about an item without ids depends on whether it is a movie or a series (on the import page)', async ({ page }) => {
     await freshAccount(page, 'plexUnmatchedKinds')
-    const item = (id: number, type: 'movie' | 'show', title: string, library: { key: string; title: string }) => ({
+    // Made-up answers: an account ready to import, and a library with a movie and a series that aren't matched.
+    const item = (id: number, type: 'movie' | 'series', title: string) => ({
       id,
-      server: { id: 1, name: 'Example Home' },
-      library,
       type,
       title,
       year: 2019,
-      file: type === 'movie' ? `/media/${title}.mkv` : null,
-      imdbId: null,
-      tvdbId: null,
+      category: 'unmatched',
+      titleId: null,
+      posterPath: '',
+      plex: null,
+      mine: null,
+      defaultStatus: null,
+      conflict: false,
+      heldBack: false,
+      episodesToTick: 0,
       reason: 'no_ids',
       candidates: [],
+      file: type === 'movie' ? `/media/${title}.mkv` : null,
+      ignored: false,
     })
-    const items = [
-      item(1, 'movie', 'Our Holiday', { key: '1', title: 'Movies' }),
-      item(2, 'show', 'Backyard Chronicles', { key: '2', title: 'TV Shows' }),
-    ]
-    await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts: [], syncing: false, unmatched: 2 } }))
-    await page.route('**/api/me/media/unmatched', (route) => route.fulfill({ json: { items, pending: 0 } }))
-    await page.goto('/settings/media/unmatched')
-    const movie = page.getByRole('region', { name: /^Example Home · Movies/ }).getByRole('listitem')
+    const library = { server: { id: 1, name: 'Example Home' }, key: '1', title: 'Home', type: 'movie', counts: { new: 0, different: 0, same: 0, unmatched: 2 } }
+    const account = { id: 7, kind: 'plex', name: 'Example', linkedAt: NOW, checkedAt: NOW, syncedAt: NOW, phase: 'ready', firstRead: null, error: null, servers: [] }
+    await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts: [account], syncing: false, unmatched: 2 } }))
+    await page.route('**/api/me/media/server-accounts/7/import?*', (route) =>
+      route.fulfill({
+        json: { libraries: [library], server: 1, library: '1', filter: 'unmatched', matching: 2, ignored: 0, items: [item(1, 'movie', 'Our Holiday'), item(2, 'series', 'Backyard Chronicles')] },
+      }),
+    )
+    await page.goto('/settings/media')
+    await section(page).getByRole('link', { name: 'Review unmatched' }).click()
+    await expect(page).toHaveURL(/\/media\/import\/7\?filter=unmatched(&server=\d+&library=\w+)?$/)
+    const movie = page.getByRole('listitem', { name: 'Our Holiday (2019)' })
     await expect(movie).toContainText('Plex has no ids for it')
     await expect(movie).toContainText('Home videos can stay unmatched.')
-    const show = page.getByRole('region', { name: /^Example Home · TV Shows/ }).getByRole('listitem')
+    await expect(movie).toContainText('/media/Our Holiday.mkv')
+    const show = page.getByRole('listitem', { name: 'Backyard Chronicles (2019)' })
     await expect(show).toContainText('Plex has no ids for it')
     await expect(show).toContainText('TMDB has no series by this title')
     await expect(show).not.toContainText('Home videos')
@@ -665,14 +699,11 @@ test.describe('media servers', () => {
     await expect(who.getByText('Wrong PIN. Try again.')).toBeVisible()
     await pin.fill(tokens.teenPin)
     await connect.click()
-    await expect(who.getByText('Plex connected.')).toBeVisible()
-    await who.getByRole('button', { name: 'Done' }).click()
-    await expect(who).toHaveCount(0)
-    const s = section(page)
-    await expect(s.getByRole('heading', { name: 'Plex account Teen' })).toBeVisible()
-    // What Teen can open on the owner's server, once the first sync read it.
-    const home = s.getByRole('list', { name: 'Plex servers and libraries you can open' }).getByRole('listitem', { name: 'Example Home' })
-    await expect(home.getByText('Shared with you')).toBeVisible({ timeout: 30_000 })
+    // Connected: its import page, where the libraries Teen can open on the owner's server are chosen once its servers are read.
+    await expect(page).toHaveURL(/\/media\/import\/\d+$/)
+    await expect(page.getByText('Plex account Teen')).toBeVisible()
+    const home = page.getByRole('list', { name: 'Plex libraries on Example Home' })
+    await expect(home.getByRole('listitem').first()).toHaveText('Example Home · shared with you', { timeout: 30_000 })
 
     // Another user can't connect the same profile.
     await freshAccount(page, 'plexFailed')
@@ -695,9 +726,10 @@ test.describe('media servers', () => {
     try {
       await page.goto('/settings/media')
       await openCodeStep(page)
-      await expect(steps(page).getByText('Plex connected.')).toBeVisible()
-      await expect(steps(page).getByRole('heading', { name: 'Who are you?' })).toHaveCount(0)
-      await steps(page).getByRole('button', { name: 'Done' }).click()
+      // No profile to choose: its import page opens at once.
+      await expect(page).toHaveURL(/\/media\/import\/\d+$/)
+      await expect(page.getByText('Plex account friend')).toBeVisible()
+      await page.getByRole('link', { name: 'Settings · Media servers' }).click()
       const s = section(page)
       await expect(s.getByRole('heading', { name: 'Plex account friend' })).toBeVisible()
       await s.getByRole('button', { name: 'Disconnect' }).click()
@@ -730,9 +762,8 @@ test.describe('media servers', () => {
     // While it connects, the button says so.
     await expect(who.getByRole('button', { name: 'Connecting to Plex…' })).toBeDisabled()
     release()
-    await expect(who.getByText('Plex connected.')).toBeVisible()
-    const s = section(page)
-    await expect(s.getByRole('heading', { name: 'Plex account Kid' })).toBeVisible()
+    await expect(page).toHaveURL(/\/media\/import\/\d+$/)
+    await expect(page.getByText('Plex account Kid')).toBeVisible()
     expect(chosen).toBe(1)
     // Free the Kid profile again.
     await freshAccount(page, 'plexKid')
@@ -1309,38 +1340,52 @@ test.describe('media servers', () => {
     const at = Date.UTC(2026, 6, 1, 20, 0) / 1000
     expect((await fake('play', { server: 'home', account: 'owner', key: '8', at: at - 3600 })).status()).toBe(204) // Total Recall (2012), watched
 
-    // Connected: the settings show the first read while it runs (the fake answers slowly meanwhile, so the read lasts long enough to be seen).
+    // Connected: the libraries are chosen on the import page, which then shows the read while it runs
+    // (the fake answers slowly meanwhile, so the read lasts long enough to be seen).
+    const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
+    const { id } = (await pin.json()) as { id: string }
+    const entered = await page.request.post(`/api/me/media/plex/pin/${id}`, { headers: JSON_HEADERS })
+    expect(entered.status(), await entered.text()).toBe(200)
+    const linked = await page.request.post(`/api/me/media/plex/pin/${id}/profile`, { headers: JSON_HEADERS, data: { profileId: OWNER_PROFILE } })
+    expect(linked.status(), await linked.text()).toBe(200)
+    const { accountId } = (await linked.json()) as { accountId: number }
+    await page.goto(`/media/import/${accountId}`)
+    // Nothing is read but the servers until the libraries are chosen.
+    await expect(page.getByRole('button', { name: 'Read 4 libraries' })).toBeVisible({ timeout: 30_000 })
     expect((await fake('slow', { delay: 1500 })).status()).toBe(204)
     try {
-      const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
-      const { id } = (await pin.json()) as { id: string }
-      const entered = await page.request.post(`/api/me/media/plex/pin/${id}`, { headers: JSON_HEADERS })
-      expect(entered.status(), await entered.text()).toBe(200)
-      const linked = await page.request.post(`/api/me/media/plex/pin/${id}/profile`, { headers: JSON_HEADERS, data: { profileId: OWNER_PROFILE } })
-      expect(linked.status(), await linked.text()).toBe(200)
-      await page.goto('/settings/media')
-      const reading = section(page).getByRole('group', { name: 'First read' })
-      await expect(reading).toBeVisible({ timeout: 10_000 })
+      await page.getByRole('button', { name: 'Read 4 libraries' }).click()
+      await expect(page.getByRole('heading', { name: 'Reading your Plex' })).toBeVisible()
+      await expect(page.getByRole('list', { name: 'Steps' }).locator('[aria-current="step"]')).toHaveText('2Reading')
+      const reading = page.getByRole('group', { name: 'First read' })
       await expect(reading.getByRole('progressbar')).toBeVisible()
-      await expect(reading).toContainText('the bell tells you when the titles are ready to import')
+      await expect(reading.getByRole('list', { name: 'Phases of the read' }).getByRole('listitem')).toHaveText([
+        'Reading your libraries',
+        'Matching to the catalog',
+        'Reading what you watched and rated',
+        'Getting posters and details',
+      ])
       await expect(reading.getByText(/^(Checking your Plex servers…|Reading Plex(: [\d,]+ of [\d,]+|…)|Matching to the catalog…|Reading what you watched and rated…|Getting the details: \d+ of \d+ titles)$/)).toBeVisible()
+      await expect(page.getByText('You can leave this page: the bell tells you when the import is ready.')).toBeVisible()
+      // The settings show it too.
+      await page.goto('/settings/media')
+      await expect(section(page).getByRole('group', { name: 'First read' })).toContainText('the bell tells you when the titles are ready to import')
     } finally {
       expect((await fake('slow', { delay: 0 })).status()).toBe(204)
     }
     await expect(section(page).getByRole('group', { name: 'First read' })).toBeHidden({ timeout: 60_000 })
 
-    // The bell says the titles are ready to import (none goes to the sync screen) and opens the settings.
+    // The bell says the titles are ready to import (none goes to the sync screen) and opens the import page.
     const bell = page.getByRole('banner').getByRole('button', { name: /^Notifications, \d+ waiting$/ })
     await bell.click()
     const list = page.getByRole('dialog', { name: 'Waiting for you' })
-    await expect(list.getByRole('link', { name: /^Plex is read/ })).toContainText(/\d+ titles are ready to import\.$/)
+    await expect(list.getByRole('link', { name: /^Plex is read: Owner/ })).toContainText(/\d+ titles are ready to import\.$/)
     await expect(list.getByText(/^Plex: \d+ titles? with suggestions$/)).toHaveCount(0)
     await list.getByRole('link', { name: /^Plex is read/ }).click()
-    await expect(page).toHaveURL(/\/settings\/media$/)
+    await expect(page).toHaveURL(new RegExp(`/media/import/${accountId}$`))
+    await expect(page.getByRole('tablist', { name: 'Plex libraries' })).toBeVisible()
     // Opening the import page ends the notice.
-    const accountId = ((await (await page.request.get('/api/me/media')).json()) as MediaAnswer).accounts[0].id
-    expect((await page.request.get(`/api/me/media/server-accounts/${accountId}/import`)).status()).toBe(200)
-    expect(((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count).toBe(0)
+    await expect.poll(async () => ((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count).toBe(0)
 
     // What happens in Plex later comes to the sync screen.
     expect((await fake('play', { server: 'home', account: 'owner', key: '1', at })).status()).toBe(204) // Arrival, watched
@@ -1349,7 +1394,7 @@ test.describe('media servers', () => {
     expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 180 })).status()).toBe(204) // Interstellar
     expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 240 })).status()).toBe(204) // Severance 1×1
     await syncAgain(page)
-    await page.reload()
+    await page.goto('/settings/media')
     await expect(section(page).getByText('4 titles have suggestions from Plex.')).toBeVisible()
     await bell.click()
     await list.getByRole('link', { name: /^Plex: 4 titles with suggestions/ }).click()
@@ -1491,20 +1536,202 @@ test.describe('media servers', () => {
     await expect(page.getByRole('heading', { name: 'Nothing is waiting' })).toBeVisible()
   })
 
+  test('the import page compares Plex with the library; the user picks titles, statuses and ratings, imports them, ignores what is not matched', async ({ page }) => {
+    test.setTimeout(150_000)
+    // The tests before connect the same Plex account as another user: free it.
+    await freshAccount(page, 'plexSync')
+    await freshAccount(page, 'plexImport')
+    const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
+    expect((await fake('forget', {})).status()).toBe(204)
+    // What the account did in Plex before it was connected.
+    const at = Date.UTC(2026, 6, 1, 20, 0) / 1000
+    expect((await fake('play', { server: 'home', account: 'owner', key: '1', at })).status()).toBe(204) // Arrival, watched
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '1', rating: 8, at: at + 60 })).status()).toBe(204)
+    expect((await fake('play', { server: 'home', account: 'owner', key: '4', progress: 0.4, at: at + 120 })).status()).toBe(204) // Inception, started
+    expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 180 })).status()).toBe(204) // Interstellar, watched
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '5', rating: 9, at: at + 200 })).status()).toBe(204)
+    expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 240 })).status()).toBe(204) // Severance 1×1
+    // Interstellar is in the library already, as Plan to watch.
+    await addToLibrary(page, 157336, 'planning')
+
+    const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
+    const { id } = (await pin.json()) as { id: string }
+    await page.request.post(`/api/me/media/plex/pin/${id}`, { headers: JSON_HEADERS })
+    const linked = await page.request.post(`/api/me/media/plex/pin/${id}/profile`, { headers: JSON_HEADERS, data: { profileId: OWNER_PROFILE } })
+    const { accountId } = (await linked.json()) as { accountId: number }
+    await page.goto(`/media/import/${accountId}`)
+    await page.getByRole('button', { name: 'Read 4 libraries' }).click({ timeout: 30_000 })
+    const tabs = page.getByRole('tablist', { name: 'Plex libraries' })
+    await expect(tabs).toBeVisible({ timeout: 60_000 })
+    // The tabs move with the arrow keys, as tabs do; the tab and the filter are in the address.
+    await tabs.getByRole('tab', { name: 'Example Home · Family Movies' }).click()
+    await page.keyboard.press('ArrowRight')
+    const homeMovies = tabs.getByRole('tab', { name: 'Example Home · Movies' })
+    await expect(homeMovies).toHaveAttribute('aria-selected', 'true')
+    await expect(homeMovies).toBeFocused()
+    await expect(page).toHaveURL(/[?&]server=\d+&library=/)
+
+    // New: in Plex, not in the library. The defaults come from Plex; nothing is selected.
+    const filters = page.getByRole('group', { name: 'Show' })
+    await expect(filters.getByRole('button', { name: /^New/ })).toHaveAttribute('aria-pressed', 'true')
+    const fresh = page.getByRole('list', { name: 'New titles' })
+    const arrival = fresh.getByRole('listitem', { name: 'Arrival (2016)' })
+    await expect(arrival).toContainText('Plex: watched Jul 1, 2026')
+    await expect(arrival).toContainText('Not in library')
+    await expect(arrival.getByRole('combobox', { name: 'Status for Arrival (2016)' })).toHaveValue('completed')
+    await expect(arrival.getByRole('combobox', { name: 'Status for Arrival (2016)' }).locator('option:checked')).toHaveText('Watched — from Plex')
+    const arrivalRating = arrival.getByRole('checkbox', { name: 'Import the rating 8 of Arrival (2016)' })
+    await expect(arrivalRating).toBeChecked()
+    await expect(arrival.getByRole('checkbox', { name: 'Select Arrival (2016)' })).not.toBeChecked()
+    await expect(page.getByText('Nothing selected')).toBeVisible()
+    const bar = page.getByRole('region', { name: 'Import' })
+    const importButton = bar.getByRole('button', { name: /^Import( \d+ titles?)?$/ })
+    await expect(importButton).toBeDisabled()
+
+    // A tick selects a row; changing a row's status selects it too.
+    await arrival.getByRole('checkbox', { name: 'Select Arrival (2016)' }).check()
+    const inception = fresh.getByRole('listitem', { name: 'Inception (2010)' })
+    await expect(inception).toContainText('Plex: 40% watched')
+    await inception.getByRole('combobox', { name: 'Status for Inception (2010)' }).selectOption('planning')
+    await expect(inception.getByRole('checkbox', { name: 'Select Inception (2010)' })).toBeChecked()
+    await expect(bar.getByText('2 selected', { exact: true })).toBeVisible()
+    await expect(bar.getByText('add 2, 1 rating · Example Home · Movies 2', { exact: true })).toBeVisible()
+    await expect(tabs.getByRole('tab', { name: 'Example Home · Movies 2 selected' })).toBeVisible()
+
+    // The switches: without ratings none comes; without statuses new titles come as Plan to watch.
+    await page.getByRole('switch', { name: 'Import ratings' }).click()
+    await expect(arrivalRating).toBeDisabled()
+    await expect(arrival).toContainText('Ratings are off')
+    await expect(bar.getByText('add 2 · Example Home · Movies 2', { exact: true })).toBeVisible()
+    await page.getByRole('switch', { name: 'Import ratings' }).click()
+    await page.getByRole('switch', { name: 'Import statuses' }).click()
+    await expect(arrival.getByRole('combobox', { name: 'Status for Arrival (2016)' })).toBeDisabled()
+    await expect(arrival.getByRole('combobox', { name: 'Status for Arrival (2016)' })).toHaveValue('planning')
+    await expect(arrival).toContainText('Statuses are off: added as Plan to watch')
+    await expect(arrival).toContainText('Not with Plan to watch')
+    await expect(bar.getByText('add 2 · Example Home · Movies 2', { exact: true })).toBeVisible()
+    await page.getByRole('switch', { name: 'Import statuses' }).click()
+    await expect(bar.getByText('add 2, 1 rating · Example Home · Movies 2', { exact: true })).toBeVisible()
+
+    // Select all and Clear act on the rows shown; Clear all on every library.
+    await page.getByRole('button', { name: /^Select all · \d+$/ }).click()
+    await expect(fresh.getByRole('checkbox', { name: /^Select / })).not.toHaveCount(0)
+    for (const box of await fresh.getByRole('checkbox', { name: /^Select / }).all()) await expect(box).toBeChecked()
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(bar.getByText('Nothing selected')).toBeVisible()
+    await arrival.getByRole('checkbox', { name: 'Select Arrival (2016)' }).check()
+    await inception.getByRole('combobox', { name: 'Status for Inception (2010)' }).selectOption('planning')
+
+    // Different: in the library, and Plex knows more. Plex's status, never backwards.
+    await filters.getByRole('button', { name: /^Different/ }).click()
+    await expect(page).toHaveURL(/[?&]filter=different/)
+    const inter = page.getByRole('list', { name: 'Different titles' }).getByRole('listitem', { name: 'Interstellar (2014)' })
+    await expect(inter).toContainText('In library ·Plan to watch')
+    await expect(inter.getByRole('combobox', { name: 'Status for Interstellar (2014)' })).toHaveValue('completed')
+    await expect(inter.getByRole('checkbox', { name: 'Import the rating 9 of Interstellar (2014)' })).toBeChecked()
+    await inter.getByRole('checkbox', { name: 'Select Interstellar (2014)' }).check()
+
+    // A series: its episodes watched in Plex are ticked.
+    await tabs.getByRole('tab', { name: 'Example Home · TV Shows' }).click()
+    await filters.getByRole('button', { name: /^New/ }).click()
+    const severance = page.getByRole('list', { name: 'New titles' }).getByRole('listitem', { name: 'Severance (2022)' })
+    await expect(severance).toContainText(/Plex: 1 of (1 episode|[2-9]\d* episodes)/)
+    await expect(severance.getByRole('combobox', { name: 'Status for Severance (2022)' })).toHaveValue('watching')
+    await expect(severance).toContainText('Ticks 1 episode')
+    await severance.getByRole('checkbox', { name: 'Select Severance (2022)' }).check()
+    await expect(bar.getByText('4 selected', { exact: true })).toBeVisible()
+    await expect(bar.getByText('add 3, update 1, 2 ratings · Example Home · Movies 3, Example Home · TV Shows 1', { exact: true })).toBeVisible()
+
+    // Import: what was picked goes to the library, the rest stays.
+    await importButton.click()
+    const done = page.getByRole('status').filter({ hasText: 'Imported 4 titles.' })
+    await expect(done).toContainText(/^Imported 4 titles\.3 added to your library · 1 updated · 2 ratings · \d+ plays? (is|are) in your watch history\./)
+    await expect(bar.getByText('Nothing selected')).toBeVisible()
+    const movie = async (tmdb: number) => ((await (await page.request.get(`/api/movies/${movieId(tmdb)}`)).json()) as { entry: { status: string; rating: number | null } | null }).entry
+    expect(await movie(ARRIVAL)).toMatchObject({ status: 'completed', rating: 8 })
+    expect(await movie(INCEPTION)).toMatchObject({ status: 'planning', rating: null })
+    expect(await movie(157336)).toMatchObject({ status: 'completed', rating: 9 })
+    // Inception came as Plan to watch while Plex says Watching: it still differs, and the answer says so.
+    await expect(done.getByRole('button', { name: 'They’re under Same now' })).toHaveCount(0)
+    await done.getByRole('button', { name: '1 title still differs from Plex: see Different' }).click()
+    await expect(homeMovies).toHaveAttribute('aria-selected', 'true')
+    await expect(filters.getByRole('button', { name: /^Different/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('list', { name: 'Different titles' }).getByRole('listitem', { name: 'Inception (2010)' })).toContainText('Imported')
+    await tabs.getByRole('tab', { name: 'Example Home · TV Shows' }).click()
+    await filters.getByRole('button', { name: /^Same/ }).click()
+    await expect(page.getByRole('list', { name: 'Same titles' }).getByRole('listitem', { name: 'Severance (2022)' })).toContainText('Imported')
+    // Once everything imported matches Plex, the answer leads to Same.
+    await tabs.getByRole('tab', { name: 'Example Home · Movies' }).click()
+    await filters.getByRole('button', { name: /^Different/ }).click()
+    await page.getByRole('list', { name: 'Different titles' }).getByRole('checkbox', { name: 'Select Inception (2010)' }).check()
+    await bar.getByRole('button', { name: 'Import 1 title' }).click()
+    await page.getByRole('status').filter({ hasText: 'Imported 1 title.' }).getByRole('button', { name: 'They’re under Same now' }).click()
+    await expect(page.getByRole('list', { name: 'Same titles' }).getByRole('listitem', { name: 'Inception (2010)' })).toBeVisible()
+
+    // Not matched: Ignore hides an item, Show ignored brings it back.
+    await tabs.getByRole('tab', { name: 'Example Home · Movies' }).click()
+    await filters.getByRole('button', { name: /^Not matched/ }).click()
+    const video = page.getByRole('listitem', { name: 'Framepage Home Video (2019)' })
+    await video.getByRole('button', { name: 'Ignore Framepage Home Video' }).click()
+    await expect(page.getByText('“Framepage Home Video” ignored.')).toBeVisible()
+    await expect(video).toHaveCount(0)
+    await page.getByLabel('Show ignored · 1').check()
+    await video.getByRole('button', { name: 'Show Framepage Home Video again' }).click()
+    await expect(video.getByRole('button', { name: 'Ignore Framepage Home Video' })).toBeVisible()
+
+    // The Libraries dialog: the library of the open tab turned off goes, another tab opens; one turned on is read, then it is back.
+    await tabs.getByRole('tab', { name: 'Example Home · Family Movies' }).click()
+    await page.getByRole('button', { name: 'Libraries · 4' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Which libraries should Framepage read?' })
+    await dialog.getByRole('switch', { name: 'Read Example Home · Family Movies' }).click()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(tabs.getByRole('tab')).toHaveText(['Example Friend · Movies', 'Example Home · Movies', 'Example Home · TV Shows'])
+    await expect(tabs.getByRole('tab', { selected: true })).toHaveCount(1)
+    await page.getByRole('button', { name: 'Libraries · 3' }).click()
+    await dialog.getByRole('switch', { name: 'Read Example Home · Family Movies' }).click()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Reading Example Home · Family Movies…')).toBeVisible()
+    await expect(tabs.getByRole('tab', { name: 'Example Home · Family Movies' })).toBeVisible({ timeout: 60_000 })
+
+    // A phone in the dark theme: the rows and the bottom line fit, nothing scrolls sideways.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.reload()
+    // The filter came back from the address.
+    await expect(filters.getByRole('button', { name: /^Not matched/ })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('tab', { name: 'Example Home · Movies' }).click()
+    await filters.getByRole('button', { name: /^New/ }).click()
+    const totalRecall = page.getByRole('list', { name: 'New titles' }).getByRole('listitem', { name: 'Total Recall (1990)' })
+    await totalRecall.getByRole('checkbox', { name: 'Select Total Recall (1990)' }).check()
+    await expect(bar.getByText('1 selected', { exact: true })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Import 1 title' })).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    // An account that isn't connected (or someone else's) says so and leads to the settings.
+    await page.goto('/media/import/999999')
+    await expect(page.getByText('This Plex account isn’t connected.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open Media servers' })).toHaveAttribute('href', '/settings/media')
+    // Free the owner's profile for the tests that connect it.
+    await freshAccount(page, 'plexImport')
+  })
+
   test('a Plex sign-in that was refused and a server down for a day wait in the bell and open the settings', async ({ page }) => {
     await signInAs(page, 'plexProblems')
     const bell = {
-      count: 2,
+      count: 3,
       suggestions: { titles: 0, recent: [] },
       notifications: [
+        // Without the account's name (an account gone meanwhile) the title stays short.
+        { id: 3, kind: 'import_ready', createdAt: NOW, server: null, account: null, accountId: null, titles: 2 },
         { id: 1, kind: 'plex_signin', createdAt: NOW, server: null, account: 'old_login' },
         { id: 2, kind: 'server_down', createdAt: NOW, server: 'Example Garage', account: null },
       ],
     }
     await page.route('**/api/me/notifications*', (route) => route.fulfill({ json: bell }))
     await page.goto('/')
-    await page.getByRole('banner').getByRole('button', { name: 'Notifications, 2 waiting', exact: true }).click()
+    await page.getByRole('banner').getByRole('button', { name: 'Notifications, 3 waiting', exact: true }).click()
     const list = page.getByRole('dialog', { name: 'Waiting for you' })
+    await expect(list.getByRole('link', { name: /^Plex is read/ })).toHaveAccessibleName('Plex is read 2 titles are ready to import.')
     await expect(list.getByRole('link', { name: /^Plex signed you out/ })).toContainText('Plex no longer accepts Framepage’s sign-in for old_login. Connect it again in your settings.')
     const down = list.getByRole('link', { name: /^Example Garage can’t be reached/ })
     await expect(down).toContainText('Framepage hasn’t reached this server for more than a day. It keeps trying by itself.')

@@ -340,8 +340,20 @@ func (s *Service) PlexImport(ctx context.Context, accountID, mediaServerAccountI
 		}
 		page.Libraries = append(page.Libraries, il)
 	}
-	if f.ServerID == 0 && len(libs) > 0 {
-		f.ServerID, f.LibraryKey = libs[0].ServerID, libs[0].Key
+	if f.ServerID == 0 && len(page.Libraries) > 0 {
+		// The first library with something to import, else the first.
+		first := page.Libraries[0]
+		for _, l := range page.Libraries {
+			if l.Counts[ImportNew]+l.Counts[ImportDifferent] > 0 {
+				first = l
+				break
+			}
+		}
+		f.ServerID, f.LibraryKey = first.ServerID, first.Key
+	} else if f.ServerID != 0 && !slices.ContainsFunc(libs, func(l store.PlexImportLibrary) bool {
+		return l.ServerID == f.ServerID && l.Key == f.LibraryKey
+	}) {
+		return page, ErrImportLibrary
 	}
 	page.ServerID, page.LibraryKey = f.ServerID, f.LibraryKey
 	q := strings.ToLower(strings.TrimSpace(f.Query))
@@ -458,6 +470,9 @@ type ImportRequest struct {
 // ImportResult is what the import did.
 type ImportResult struct {
 	Titles, Added, Updated, Rated, Plays, Movies, Series int
+	// Different: the titles imported that still differ from Plex (a status
+	// kept, the statuses or ratings switched off).
+	Different int
 }
 
 // Errors of the import.
@@ -469,6 +484,9 @@ var (
 	ErrImportStatus = errors.New("catalog: not a status of the title")
 	// ErrImportChanged: the library changed meanwhile; nothing was imported.
 	ErrImportChanged = errors.New("catalog: the library changed meanwhile")
+	// ErrImportLibrary: a library the account doesn't read (turned off,
+	// gone, or of a type turned off).
+	ErrImportLibrary = errors.New("catalog: not a library of the import page")
 )
 
 // ApplyImport imports the titles picked from the account's libraries in
@@ -552,6 +570,20 @@ func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccount
 		}
 		// The suggestions of what was imported follow the library now.
 		s.resuggest(ctx, accountID, r.Item.TitleID)
+	}
+	_, after, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
+	if err != nil {
+		return res, err
+	}
+	imported := map[int64]bool{}
+	for _, r := range counted {
+		imported[r.Item.TitleID] = true
+	}
+	for _, r := range after {
+		if r.Category == ImportDifferent && imported[r.Item.TitleID] {
+			res.Different++
+			imported[r.Item.TitleID] = false
+		}
 	}
 	return res, nil
 }
