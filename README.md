@@ -57,4 +57,4 @@ Turn off the types you don't need, and Framepage shows just the rest. Nothing is
 
 ## License
 
-Framepage is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it; if you let other people use a modified version — including over a network — you must share your changes under the same license.
+Framepage is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it. If you let other people use a modified version, even over a network, you must share your changes under the same license.
