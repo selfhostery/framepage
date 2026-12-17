@@ -385,7 +385,7 @@ test('with one type Home’s texts name only it', async ({ page }) => {
 test('the sync screen offers only the libraries of the library types', async ({ page }) => {
   await both(page, 'libSync')
   const at = '2026-12-08T09:00:00.000Z'
-  const library = (key: string, title: string, type: 'movie' | 'show') => ({ key, title, type, items: 10, syncedAt: at })
+  const library = (key: string, title: string, type: 'movie' | 'show') => ({ key, title, type, read: true, supported: true, size: 10, episodes: type === 'show' ? 40 : null, items: 10, syncedAt: at })
   const server = {
     id: 11,
     kind: 'plex',
@@ -397,7 +397,7 @@ test('the sync screen offers only the libraries of the library types', async ({ 
     error: null,
     libraries: [library('1', 'Films', 'movie'), library('2', 'TV Shows', 'show')],
   }
-  const accounts = [{ id: 1, kind: 'plex', name: 'owner', linkedAt: at, checkedAt: at, syncedAt: at, firstRead: null, error: null, servers: [server] }]
+  const accounts = [{ id: 1, kind: 'plex', name: 'owner', phase: 'ready', linkedAt: at, checkedAt: at, syncedAt: at, firstRead: null, error: null, servers: [server] }]
   await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts, syncing: false, unmatched: 0 } }))
   const row = {
     id: 1,

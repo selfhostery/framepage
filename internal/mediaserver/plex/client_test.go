@@ -95,8 +95,10 @@ func TestLibrariesFollowAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(owner) != 3 || owner[0].Title != "Movies" || owner[0].Type != mediaserver.TypeMovie ||
-		owner[2].Type != mediaserver.TypeShow || owner[0].UUID == "" || owner[0].ScannedAt.IsZero() || owner[0].Changed == 0 {
+	// Music and photos are listed too: the user sees them, Framepage doesn't read them.
+	if len(owner) != 5 || owner[0].Title != "Movies" || owner[0].Type != mediaserver.TypeMovie ||
+		owner[2].Type != mediaserver.TypeShow || owner[0].UUID == "" || owner[0].ScannedAt.IsZero() || owner[0].Changed == 0 ||
+		owner[3].Type != "artist" || owner[4].Type != "photo" {
 		t.Errorf("owner's libraries: %+v", owner)
 	}
 	friend, err := client(t, srv, plexfake.Home, plexfake.FriendHomeToken).Libraries(context.Background())
@@ -110,6 +112,29 @@ func TestLibrariesFollowAccess(t *testing.T) {
 	_, _, err = client(t, srv, plexfake.Home, plexfake.FriendHomeToken).LibraryItems(context.Background(), plexfake.LibFamily, mediaserver.TypeMovie, mediaserver.Page{})
 	if !errors.Is(err, mediaserver.ErrNotFound) {
 		t.Errorf("friend opening Family Movies: %v", err)
+	}
+}
+
+func TestLibrarySizes(t *testing.T) {
+	_, srv, _ := start(t)
+	c := client(t, srv, plexfake.Home, plexfake.OwnerToken)
+	libs, err := c.Libraries(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]int{}
+	for _, l := range libs {
+		size, episodes, err := c.LibrarySize(context.Background(), l)
+		if err != nil {
+			t.Fatalf("%s: %v", l.Title, err)
+		}
+		got[l.Title] = [2]int{size, episodes}
+	}
+	want := map[string][2]int{"Movies": {8, 0}, "Family Movies": {2, 0}, "TV Shows": {2, 7}, "Music": {1240, 0}, "Photos": {3812, 0}}
+	for title, w := range want {
+		if got[title] != w {
+			t.Errorf("%s: %v, want %v (all: %v)", title, got[title], w, got)
+		}
 	}
 }
 

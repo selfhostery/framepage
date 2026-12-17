@@ -376,7 +376,7 @@ func (c *Client) Libraries(ctx context.Context) ([]mediaserver.Library, error) {
 	var out []mediaserver.Library
 	for _, d := range mc.Directory {
 		t := mediaserver.ItemType(d.Type)
-		if t != mediaserver.TypeMovie && t != mediaserver.TypeShow {
+		if t == "" {
 			continue
 		}
 		out = append(out, mediaserver.Library{
@@ -385,6 +385,39 @@ func (c *Client) Libraries(ctx context.Context) ([]mediaserver.Library, error) {
 		})
 	}
 	return out, nil
+}
+
+// sizeTypes are Plex's numbers of what a library of each kind is counted
+// in: movies; series, then their episodes; tracks; photos.
+var sizeTypes = map[mediaserver.ItemType][]string{
+	mediaserver.TypeMovie: {"1"},
+	mediaserver.TypeShow:  {"2", "4"},
+	"artist":              {"10"},
+	"photo":               {"13"},
+}
+
+// LibrarySize asks how big a library is, before anything of it is read:
+// how many movies, series, tracks or photos it has, and for a library of
+// series how many episodes (one request per count, none of its items read).
+// A kind Framepage doesn't know is 0.
+func (c *Client) LibrarySize(ctx context.Context, l mediaserver.Library) (size, episodes int, err error) {
+	if !isKey(l.Key) {
+		return 0, 0, mediaserver.ErrNotFound
+	}
+	for i, n := range sizeTypes[l.Type] {
+		q := url.Values{"type": {n}}
+		pageQuery(q, mediaserver.Page{Start: 0, Size: 1})
+		var mc container
+		if err := c.get(ctx, "/library/sections/"+l.Key+"/all", q, &mc); err != nil {
+			return 0, 0, err
+		}
+		if i == 0 {
+			size = mc.total()
+		} else {
+			episodes = mc.total()
+		}
+	}
+	return size, episodes, nil
 }
 
 // LibraryItems lists a page of a library's movies, shows or episodes.

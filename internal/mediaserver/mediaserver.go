@@ -67,10 +67,12 @@ func (i IDs) Empty() bool { return i.TMDB == 0 && i.IMDb == "" && i.TVDB == 0 }
 
 // Library is one library of a server.
 type Library struct {
-	Key       string   // the server's id of the library
-	UUID      string   // stable even if the key changes
-	Title     string   // "Movies"
-	Type      ItemType // TypeMovie or TypeShow
+	Key   string // the server's id of the library
+	UUID  string // stable even if the key changes
+	Title string // "Movies"
+	// Type is TypeMovie or TypeShow for what Framepage reads; other kinds
+	// (Plex's "artist", "photo") are listed too, only to be shown.
+	Type      ItemType
 	ScannedAt time.Time
 	// Changed grows whenever a scan changed something; 0 when the kind has no
 	// such counter.

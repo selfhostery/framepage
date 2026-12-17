@@ -696,9 +696,6 @@ func (s *Store) ApplySuggestions(ctx context.Context, accountID int64, a Suggest
 			touched[id] = true
 		}
 	}
-	if err := finishSyncReady(ctx, tx, accountID, a.DeclineRest, a.AsOf, now); err != nil {
-		return res, err
-	}
 	for id := range touched {
 		res.Titles = append(res.Titles, id)
 	}
@@ -759,8 +756,11 @@ type Notification struct {
 	RefID     int64
 	CreatedAt time.Time
 	// For a media server's problem: the server's name (server_down) and the
-	// Plex account's (plex_signin); "" when none or gone.
+	// Plex account's (plex_signin, import_ready); "" when none or gone.
 	Server, Account string
+	// Count: for import_ready, how many titles wait on the import page
+	// (filled by catalog.Service.Bell).
+	Count int
 }
 
 // Bell is what waits for the user: the titles with open suggestions (the
@@ -811,15 +811,14 @@ func (s *Store) BellOf(ctx context.Context, accountID int64, types []string, lim
 					AND EXISTS (SELECT 1 FROM media_server_access x JOIN media_server_accounts ma ON ma.id = x.media_server_account_id
 						WHERE x.server_id = sv.id AND ma.account_id = n.account_id))
 				END, ''),
-			COALESCE(CASE WHEN n.kind = '`+NotificationPlexSignIn+`'
+			COALESCE(CASE WHEN n.kind IN ('`+NotificationPlexSignIn+`', '`+NotificationImportReady+`')
 				THEN (SELECT name FROM media_server_accounts WHERE id = n.ref_id AND account_id = n.account_id) END, '')
 		FROM notifications n
 		WHERE n.account_id = ? AND n.done_at IS NULL
-			-- "Ready" only while something of the library types waits; the
-			-- notice stays for when a type is turned on again.
-			AND (n.kind <> '`+NotificationSyncReady+`' OR EXISTS (SELECT 1 FROM media_suggestions
-				WHERE account_id = n.account_id AND state = 'open'`+cond+`))
-		ORDER BY n.created_at DESC, n.id DESC`, append([]any{accountID}, targs...)...)
+			-- "Ready to import" only while its account is connected.
+			AND (n.kind <> '`+NotificationImportReady+`' OR EXISTS (SELECT 1 FROM media_server_accounts
+				WHERE id = n.ref_id AND account_id = n.account_id))
+		ORDER BY n.created_at DESC, n.id DESC`, accountID)
 	if err != nil {
 		return b, err
 	}

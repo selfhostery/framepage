@@ -12,10 +12,10 @@ const BADGE_MAX = 99
 /**
  * The bell in the top bar, at every size (docs/media-servers.md, Screens):
  * the number of things waiting for the user's decision, and a list of them —
- * "Your Plex is read" after the first connection, or the titles with
- * suggestions from Plex (both open the sync screen; each title opens its
- * page), and the problems of media servers that last. No banner, no e-mail,
- * no push.
+ * "Plex is read" after an account's first read (titles ready to import), the
+ * titles with suggestions from Plex (they open the sync screen; each title
+ * opens its page), and the problems of media servers that last. No banner,
+ * no e-mail, no push.
  */
 export function BellMenu() {
   const { t } = useTranslation()
@@ -71,27 +71,30 @@ function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
   if (titles === 0 && bell.notifications.length === 0) return <p className="px-4 py-7 text-center text-sm text-muted">{t('bell.empty')}</p>
   const icon = 'grid size-9 shrink-0 place-items-center rounded-[10px] bg-amber/20 text-accent-text'
   const item = 'flex gap-3 px-4 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
-  // The first connection's suggestions: the bell says they are ready, instead of counting them.
-  const ready = bell.notifications.some((n) => n.kind === 'sync_ready')
   return (
     <div className="max-h-[min(28rem,70dvh)] overflow-y-auto">
-      {ready && (
-        <Link to="/media/sync" onClick={onPick} className={`${item} border-b border-line py-3.5`}>
-          <span className={icon}>
-            <CircleCheck aria-hidden="true" strokeWidth={1.75} className="size-5" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-sm font-bold">{t('bell.syncReady')}</span>
-            <span className="mt-0.5 block text-[13px] text-muted">{t('bell.syncReadyText', { count: titles, n: number.format(titles) })}</span>
-          </span>
-        </Link>
+      {bell.notifications.map((n) =>
+        n.kind === 'import_ready' ? (
+          // A Plex account is read: its titles wait to be imported.
+          <Link key={n.id} to="/settings/media" onClick={onPick} className={`${item} border-b border-line py-3.5`}>
+            <span className={icon}>
+              <CircleCheck aria-hidden="true" strokeWidth={1.75} className="size-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold">{t('bell.importReady')}</span>
+              <span className="mt-0.5 block text-[13px] text-muted">
+                {t('bell.importReadyText', { count: n.titles ?? 0, n: number.format(n.titles ?? 0) })}
+              </span>
+            </span>
+          </Link>
+        ) : null,
       )}
       {bell.notifications.map((n) =>
         n.kind in PROBLEMS ? (
           <Problem key={n.id} notification={n} className={`${item} border-b border-line py-3.5`} iconClassName={icon} onPick={onPick} />
         ) : null,
       )}
-      {titles > 0 && !ready && (
+      {titles > 0 && (
         <Link to="/media/sync" onClick={onPick} className={`${item} pt-3.5 pb-2`}>
           <span className={icon}>
             <Sparkles aria-hidden="true" strokeWidth={1.75} className="size-5" />
@@ -102,7 +105,7 @@ function BellItems({ bell, onPick }: { bell: Bell; onPick: () => void }) {
           </span>
         </Link>
       )}
-      {recent.length > 0 && !ready && (
+      {recent.length > 0 && (
         <ul className="px-2 pb-2">
           {recent.map((r) => (
             <li key={r.id}>

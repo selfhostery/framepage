@@ -125,7 +125,6 @@ export function SyncPage() {
     })
   const toggleRow = useMemo(() => (row: SuggestionRow, on: boolean) => toggle([row], on), [])
 
-  const first = head?.first ?? false
   const totals = selectedTotals(picked)
   const total = head?.total ?? 0
   // The library changes before the ratings: a rating may need its title in the library.
@@ -148,7 +147,7 @@ export function SyncPage() {
   }
 
   const sync = () => {
-    answers.mutate(first ? { accept: refs(), declineRest: true, asOf: head?.asOf } : { accept: refs() }, {
+    answers.mutate({ accept: refs() }, {
       onSuccess: (r) => {
         const parts = [
           r.added > 0 && t('sync.done.added', { n: number.format(r.added) }),
@@ -208,13 +207,7 @@ export function SyncPage() {
         <h1 className="text-3xl font-extrabold tracking-tight">{t('sync.title')}</h1>
         {listed && (
           <p className="max-w-[68ch] text-muted">
-            {first ? (
-              <>
-                {t('sync.aboutFirst')} <b className="text-text">{t('sync.aboutFirstDeclined')}</b> {t('sync.aboutFirstEnd')}
-              </>
-            ) : (
-              t('sync.aboutLater')
-            )}
+            {t('sync.aboutLater')}
           </p>
         )}
       </div>
@@ -313,12 +306,7 @@ export function SyncPage() {
               <span className="sr-only">{t('sync.summary')}: </span>
               <span>{sumText(t, number, totals) ?? t('sync.nothingSelected')}</span>
               <small className="block text-xs font-medium text-muted">
-                {first
-                  ? t('sync.willDecline', {
-                      count: total - picked.size,
-                      n: number.format(Math.max(total - picked.size, 0)),
-                    })
-                  : t('sync.staysOpen')}
+                {t('sync.staysOpen')}
                 {hidden > 0 && ` · ${t('sync.hiddenPicked', { count: hidden, n: number.format(hidden) })}`}
               </small>
             </div>
@@ -328,7 +316,7 @@ export function SyncPage() {
             <Button variant="ghost" disabled={answers.isPending} onClick={() => setAskingAll(true)}>
               {t('sync.declineAll')}
             </Button>
-            <Button disabled={(picked.size === 0 && !first) || answers.isPending} onClick={sync}>
+            <Button disabled={picked.size === 0 || answers.isPending} onClick={sync}>
               <RefreshCw aria-hidden="true" className={answers.isPending ? 'motion-safe:animate-spin' : undefined} />
               {t('sync.sync')}
             </Button>

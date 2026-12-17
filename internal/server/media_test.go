@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,9 +19,13 @@ import (
 )
 
 type mediaLibraryBody struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
-	Type  string `json:"type"`
+	Key       string `json:"key"`
+	Title     string `json:"title"`
+	Type      string `json:"type"`
+	Read      bool   `json:"read"`
+	Supported bool   `json:"supported"`
+	Size      int    `json:"size"`
+	Episodes  *int   `json:"episodes"`
 }
 
 type mediaServerBody struct {
@@ -44,6 +49,7 @@ type mediaServerAccountBody struct {
 	LinkedAt  *string `json:"linkedAt"`
 	CheckedAt *string `json:"checkedAt"`
 	Error     *string `json:"error"`
+	Phase     string  `json:"phase"`
 	FirstRead *struct {
 		Step string `json:"step"`
 	} `json:"firstRead"`
@@ -147,7 +153,75 @@ func connectPlexProfile(t *testing.T, c *client, profileID int) int64 {
 		t.Fatalf("check: %+v", s)
 	}
 	readServers(t, c, *s.MediaServerAccountID)
+	chooseAllLibraries(t, c, *s.MediaServerAccountID)
 	return *s.MediaServerAccountID
+}
+
+// connectPlexUnchosen is connectPlex that leaves the libraries to choose.
+func connectPlexUnchosen(t *testing.T, c *client) int64 {
+	t.Helper()
+	p := startPIN(t, c)
+	s := checkPIN(t, c, p.ID)
+	if s.State == "choose_profile" {
+		resp := chooseProfile(t, c, p.ID, plexfake.OwnerID, nil)
+		expectStatus(t, resp, http.StatusOK)
+		if err := json.Unmarshal(readMediaBody(t, resp), &s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.State != "linked" || s.MediaServerAccountID == nil {
+		t.Fatalf("check: %+v", s)
+	}
+	readServers(t, c, *s.MediaServerAccountID)
+	return *s.MediaServerAccountID
+}
+
+// chooseLibraries makes the libraries ("server name/library title") the
+// ones Framepage reads of the account and answers the response.
+func chooseLibraries(t *testing.T, c *client, mediaServerAccountID int64, libs ...string) *http.Response {
+	t.Helper()
+	type ref struct {
+		Server int64  `json:"server"`
+		Key    string `json:"key"`
+	}
+	refs := []ref{}
+	for _, a := range myMedia(t, c) {
+		if a.ID != mediaServerAccountID {
+			continue
+		}
+		for _, sv := range a.Servers {
+			for _, l := range sv.Libraries {
+				if slices.Contains(libs, sv.Name+"/"+l.Title) {
+					refs = append(refs, ref{sv.ID, l.Key})
+				}
+			}
+		}
+	}
+	return c.do(t, http.MethodPut, "/api/me/media/server-accounts/"+strconv.FormatInt(mediaServerAccountID, 10)+"/libraries",
+		map[string]any{"libraries": refs})
+}
+
+// chooseAllLibraries turns on every library Framepage can read of the
+// account, as the user does on the import page.
+func chooseAllLibraries(t *testing.T, c *client, mediaServerAccountID int64) {
+	t.Helper()
+	var libs []string
+	for _, a := range myMedia(t, c) {
+		if a.ID != mediaServerAccountID {
+			continue
+		}
+		for _, sv := range a.Servers {
+			for _, l := range sv.Libraries {
+				if l.Supported {
+					libs = append(libs, sv.Name+"/"+l.Title)
+				}
+			}
+		}
+	}
+	if len(libs) == 0 {
+		return // no server answered yet: nothing to choose
+	}
+	expectStatus(t, chooseLibraries(t, c, mediaServerAccountID, libs...), http.StatusOK)
 }
 
 // readServers reads the account's servers and libraries at once, as its
@@ -277,9 +351,24 @@ func TestPlexConnectReadsServersAndLibraries(t *testing.T) {
 		friend.Connection.Secure || friend.Connection.Type != "local" || libraryTitles(friend) != "Movies/movie" {
 		t.Fatalf("friend's server: %+v", friend)
 	}
+	// Every library is listed, music and photos too, with its size; none is
+	// read until the user chooses.
 	if home.Name != "Example Home" || !home.Owned || home.Error != nil || home.Connection == nil ||
-		libraryTitles(home) != "Family Movies/movie, Movies/movie, TV Shows/show" {
+		libraryTitles(home) != "Family Movies/movie, Movies/movie, Music/artist, Photos/photo, TV Shows/show" {
 		t.Fatalf("home server: %+v", home)
+	}
+	if a.Phase != "choose" || a.FirstRead != nil {
+		t.Fatalf("before the choice: phase %q, first read %+v", a.Phase, a.FirstRead)
+	}
+	for _, l := range home.Libraries {
+		supported := l.Type == "movie" || l.Type == "show"
+		if l.Read || l.Supported != supported || l.Size == 0 || (l.Type == "show") != (l.Episodes != nil) {
+			t.Errorf("library before the choice: %+v", l)
+		}
+	}
+	var items int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM media_server_items`).Scan(&items); err != nil || items != 0 {
+		t.Fatalf("items read before the choice: %d %v", items, err)
 	}
 
 	// The tokens are stored sealed only: the plain tokens are nowhere in the
@@ -402,7 +491,7 @@ func TestPlexFriendSeesOnlySharedLibraries(t *testing.T) {
 	env.plex.SignInAs("owner")
 	connectPlex(t, anna)
 	home := myMedia(t, anna)[0].Servers[1]
-	if home.ID != shared.ID || libraryTitles(home) != "Family Movies/movie, Movies/movie, TV Shows/show" {
+	if home.ID != shared.ID || libraryTitles(home) != "Family Movies/movie, Movies/movie, Music/artist, Photos/photo, TV Shows/show" {
 		t.Fatalf("owner's view: %+v", home)
 	}
 	if again := myMedia(t, boris)[0].Servers[1]; libraryTitles(again) != "Movies/movie, TV Shows/show" {

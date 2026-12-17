@@ -17,12 +17,19 @@ import (
 // with a plex.tv PIN, the servers and libraries it can open, disconnecting.
 // Tokens never appear in an answer; GET reads only the database.
 
+// mediaLibraryJSON is a library the account sees on a server: read or not
+// (the user's choice), supported or not (music and photos are only shown),
+// its size on the server, and what Framepage stored of it.
 type mediaLibraryJSON struct {
-	Key      string     `json:"key"`
-	Title    string     `json:"title"`
-	Type     string     `json:"type"`
-	Items    int        `json:"items"`
-	SyncedAt *time.Time `json:"syncedAt"`
+	Key       string     `json:"key"`
+	Title     string     `json:"title"`
+	Type      string     `json:"type"`
+	Read      bool       `json:"read"`
+	Supported bool       `json:"supported"`
+	Size      int        `json:"size"`
+	Episodes  *int       `json:"episodes"`
+	Items     int        `json:"items"`
+	SyncedAt  *time.Time `json:"syncedAt"`
 }
 
 type mediaConnectionJSON struct {
@@ -43,9 +50,12 @@ type mediaServerJSON struct {
 }
 
 type mediaServerAccountJSON struct {
-	ID        int64      `json:"id"`
-	Kind      string     `json:"kind"`
-	Name      string     `json:"name"`
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	// Phase: choose (the libraries to read aren't chosen yet), reading
+	// (the first read, or a library turned on, is read) or ready.
+	Phase     string     `json:"phase"`
 	LinkedAt  time.Time  `json:"linkedAt"`
 	CheckedAt *time.Time `json:"checkedAt"`
 	SyncedAt  *time.Time `json:"syncedAt"`
@@ -76,11 +86,20 @@ func (s *server) toMediaServerAccountsJSON(accounts []store.MediaServerAccount) 
 	out := make([]mediaServerAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
 		j := mediaServerAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, LinkedAt: a.LinkedAt.UTC(), CheckedAt: a.CheckedAt,
-			SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}}
+			SyncedAt: a.SyncedAt, Error: nullString(a.Error), Servers: []mediaServerJSON{}, Phase: "ready"}
+		switch {
+		case !a.LibrariesChosen:
+			j.Phase = "choose"
+		case a.FirstRead:
+			j.Phase = "reading"
+		}
 		if a.FirstRead {
-			j.FirstRead = &firstReadJSON{Step: media.FirstReadWaiting}
+			// Before the libraries are chosen, only the read of the servers
+			// shows (and the wait for it): then the user chooses.
 			if p, ok := s.media.FirstRead(a.ID); ok {
 				j.FirstRead = &firstReadJSON{Step: p.Step, Done: p.Done, Total: p.Total}
+			} else if a.LibrariesChosen || a.CheckedAt == nil {
+				j.FirstRead = &firstReadJSON{Step: media.FirstReadWaiting}
 			}
 		}
 		for _, sv := range a.Servers {
@@ -92,7 +111,13 @@ func (s *server) toMediaServerAccountsJSON(accounts []store.MediaServerAccount) 
 				sj.Connection = &mediaConnectionJSON{Secure: u != nil && u.Scheme == "https", Type: sv.ConnectionType}
 			}
 			for _, l := range sv.Libraries {
-				sj.Libraries = append(sj.Libraries, mediaLibraryJSON{Key: l.Key, Title: l.Title, Type: l.Type, Items: l.Items, SyncedAt: l.SyncedAt})
+				lj := mediaLibraryJSON{Key: l.Key, Title: l.Title, Type: l.Type, Read: l.Read, Supported: l.Supported(),
+					Size: l.Size, Items: l.Items, SyncedAt: l.SyncedAt}
+				if l.Type == "show" {
+					n := l.Episodes
+					lj.Episodes = &n
+				}
+				sj.Libraries = append(sj.Libraries, lj)
 			}
 			j.Servers = append(j.Servers, sj)
 		}
@@ -122,7 +147,7 @@ func (s *server) writeMediaServerAccountsStatus(w http.ResponseWriter, r *http.R
 	// A first read waiting for its turn or running counts as a sync, so the
 	// settings follow it.
 	for _, a := range accounts {
-		if a.FirstRead && a.Error == "" {
+		if a.FirstRead && a.LibrariesChosen && a.Error == "" {
 			syncing = true
 		}
 	}

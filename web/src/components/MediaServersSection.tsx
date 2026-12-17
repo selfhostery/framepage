@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { CircleSlash, Link2, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
 import {
   useBell,
+  useChooseMediaLibraries,
   useDisconnectMediaServerAccount,
   useMedia,
   useRefreshMediaServerAccount,
@@ -167,6 +168,7 @@ function AccountBlock({
   const toast = useToast()
   const refresh = useRefreshMediaServerAccount()
   const sync = useSyncMedia()
+  useChooseEveryLibrary(account)
   const busy = syncing || sync.isPending
   const disconnect = useDisconnectMediaServerAccount()
   const [asking, setAsking] = useState(false)
@@ -276,6 +278,23 @@ function AccountBlock({
   )
 }
 
+/**
+ * Once the account's servers are read, chooses every library Framepage can
+ * read (docs/media-servers.md, "Import from Plex"), once: until the import
+ * page lets the user choose, everything is read as before.
+ */
+function useChooseEveryLibrary(account: MediaServerAccount) {
+  const choose = useChooseMediaLibraries()
+  const asked = useRef(false)
+  const libraries = account.servers.flatMap((s) => (s.error === null ? s.libraries.filter((l) => l.supported).map((l) => ({ server: s.id, key: l.key })) : []))
+  const due = account.phase === 'choose' && account.error === null && account.checkedAt !== null && libraries.length > 0
+  useEffect(() => {
+    if (!due || asked.current) return
+    asked.current = true
+    choose.mutate({ id: account.id, libraries })
+  })
+}
+
 // Spelled out so TypeScript checks that every key exists.
 const FIRST_READ_STEPS = {
   waiting: 'media.firstRead.waiting',
@@ -283,7 +302,7 @@ const FIRST_READ_STEPS = {
   libraries: 'media.firstRead.libraries',
   matching: 'media.firstRead.matching',
   watched: 'media.firstRead.watched',
-  suggestions: 'media.firstRead.suggestions',
+  details: 'media.firstRead.details',
 } as const satisfies Record<FirstRead['step'], string>
 
 /** "Reading Plex: 1,200 of 3,400": how far the first read got; the user may leave the page meanwhile. */
@@ -321,6 +340,8 @@ function ServerCard({ server, format }: { server: MediaServer; format: Intl.Date
   const number = new Intl.NumberFormat(useLocale())
   const headingId = `media-server-${server.id}`
   const problem = server.error ? SERVER_PROBLEMS[server.error] : null
+  // The libraries Framepage reads (the others are off, or music and photos).
+  const read = server.libraries.filter((l) => l.read)
   return (
     <li className="flex flex-col gap-2.5 rounded-xl border border-line p-4" aria-labelledby={headingId}>
       <div className="flex flex-wrap items-center gap-2">
@@ -345,13 +366,13 @@ function ServerCard({ server, format }: { server: MediaServer; format: Intl.Date
           {!problem && server.syncedAt && <span>{t('media.lastSync', { date: format.format(new Date(server.syncedAt)) })}</span>}
         </p>
       )}
-      {server.libraries.length > 0 ? (
+      {read.length > 0 ? (
         <ul aria-label={t('media.libraries', { name: server.name })} className="flex flex-wrap gap-1.5">
-          {server.libraries.map((l) => (
+          {read.map((l) => (
             <li key={l.key} className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-2.5 py-1 text-sm font-semibold">
               {l.title}
               <span className="font-normal text-muted">
-                {l.syncedAt ? t(LIBRARY_COUNTS[l.type], { count: l.items, n: number.format(l.items) }) : t('media.library.notRead')}
+                {l.syncedAt ? t(LIBRARY_COUNTS[l.type as keyof typeof LIBRARY_COUNTS], { count: l.items, n: number.format(l.items) }) : t('media.library.notRead')}
               </span>
             </li>
           ))}

@@ -218,28 +218,16 @@ func (s *Service) ImportForSuggestions(ctx context.Context, log *slog.Logger) {
 }
 
 // firstReading tells whether one of the user's accounts is being read for
-// the first time: until it is done, no suggestion is made for the user, so
-// the sync screen opens complete (docs/media-servers.md, "the first
-// connection"). When it can't be told, suggestions are made.
+// the first time (or a library turned on is): until it is done, no
+// suggestion is made for the user; what Plex had by then goes to the import
+// page (docs/media-servers.md, "Import from Plex"). When it can't be told,
+// suggestions are made.
 func (s *Service) firstReading(ctx context.Context, log *slog.Logger, accountID int64) bool {
 	reading, err := s.Store.MediaFirstReading(ctx, accountID)
 	if err != nil && ctx.Err() == nil {
 		log.Error("suggestions: the first read", "account_id", accountID, "err", err)
 	}
 	return reading
-}
-
-// SuggestFirst is the end of an account's first read: it imports the titles
-// the user's media servers have something new for and makes all their
-// suggestions at once, telling progress how many titles are done of how
-// many. The media sync calls it before it ends the first read, and only
-// when it answers true: a title that failed for a while (TMDB down, the
-// database) keeps the first read open until the next sync, so the first
-// connection's suggestions come all together. Without a TMDB key the titles
-// the catalog lacks wait for it, as in every later sync.
-func (s *Service) SuggestFirst(ctx context.Context, log *slog.Logger, accountID int64, progress func(done, total int)) bool {
-	_, complete := s.suggestTitles(ctx, log, accountID, true, progress)
-	return complete && ctx.Err() == nil
 }
 
 // suggestTitles makes the suggestions of the user's titles with something
@@ -500,6 +488,26 @@ func (s *Service) Bell(ctx context.Context, accountID int64, types []string) (st
 	if err != nil {
 		return b, err
 	}
+	// "Ready to import" counts what waits on its page now, of the user's
+	// types; with nothing left it isn't shown (it stays for a type turned
+	// on again).
+	kept := b.Notifications[:0]
+	for _, n := range b.Notifications {
+		if n.Kind == store.NotificationImportReady {
+			_, rows, err := s.importRows(ctx, accountID, n.RefID, types)
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return b, err
+			}
+			if n.Count = countReady(rows); n.Count == 0 {
+				continue
+			}
+		}
+		kept = append(kept, n)
+	}
+	b.Notifications = kept
 	if err := s.Store.ApplyPosterChoices(ctx, accountID, b.Titles); err != nil {
 		return b, err
 	}

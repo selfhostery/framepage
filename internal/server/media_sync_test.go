@@ -232,7 +232,7 @@ func TestMediaSyncMatchesEveryWay(t *testing.T) {
 			libs = append(libs, l.Title+" "+strconv.Itoa(l.Items))
 		}
 	}
-	if got := strings.Join(libs, ", "); got != "Movies 1, Family Movies 2, Movies 8, TV Shows 2" {
+	if got := strings.Join(libs, ", "); got != "Movies 1, Family Movies 2, Movies 8, Music 0, Photos 0, TV Shows 2" {
 		t.Errorf("libraries: %s", got)
 	}
 	u := unmatched(t, anna)
@@ -373,7 +373,7 @@ func TestMediaSyncTokenRefusedForgetsAccess(t *testing.T) {
 	env.setPlexHook(nil)
 	env.sync(t)
 	for _, sv := range mediaStatus(t, anna).Accounts[0].Servers {
-		if sv.Name == "Example Home" && (sv.Error != nil || len(sv.Libraries) != 3) {
+		if sv.Name == "Example Home" && (sv.Error != nil || len(sv.Libraries) != 5) {
 			t.Fatalf("home server back: %+v", sv)
 		}
 	}

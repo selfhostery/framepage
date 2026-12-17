@@ -28,6 +28,9 @@ type MediaSyncAccount struct {
 	// FirstRead: this sync is the account's first read (docs/media-servers.md,
 	// "the first connection").
 	FirstRead bool
+	// LibrariesChosen: the user chose the libraries to read; until then the
+	// sync reads only the servers and their libraries.
+	LibrariesChosen bool
 }
 
 // MediaServerAccountsToSync lists the accounts whose last sync ended before
@@ -35,7 +38,8 @@ type MediaSyncAccount struct {
 // limits it to that user's accounts.
 func (s *Store) MediaServerAccountsToSync(ctx context.Context, accountID int64, syncedBefore time.Time) ([]MediaSyncAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.account_id, a.token_sealed, a.first_read = 1 FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
+		SELECT a.id, a.account_id, a.token_sealed, a.first_read = 1, a.libraries_chosen_at IS NOT NULL
+		FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
 		WHERE `+mediaServerAccountUsable+` AND (? = 0 OR a.account_id = ?) AND (a.synced_at IS NULL OR a.synced_at < ?)
 		ORDER BY a.synced_at IS NOT NULL, a.synced_at, a.id`, accountID, accountID, formatTime(syncedBefore))
 	if err != nil {
@@ -45,7 +49,7 @@ func (s *Store) MediaServerAccountsToSync(ctx context.Context, accountID int64, 
 	var out []MediaSyncAccount
 	for rows.Next() {
 		var a MediaSyncAccount
-		if err := rows.Scan(&a.ID, &a.AccountID, &a.TokenSealed, &a.FirstRead); err != nil {
+		if err := rows.Scan(&a.ID, &a.AccountID, &a.TokenSealed, &a.FirstRead, &a.LibrariesChosen); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -422,15 +426,15 @@ const accountLibraries = `
 	WHERE a.account_id = ? AND x.error IS NULL AND ` + mediaServerAccountUsable
 
 // UnmatchedMediaServerItems lists the movies and series of the libraries the user
-// can open that are not matched, by server, library and title, and how many
-// there still wait to be matched.
+// can open that are not matched, by server, library and title (not the
+// ones the user ignored), and how many there still wait to be matched.
 func (s *Store) UnmatchedMediaServerItems(ctx context.Context, accountID int64) ([]UnmatchedMediaServerItem, int, error) {
 	return s.unmatchedIn(ctx, accountLibraries, accountID)
 }
 
 // unmatchedIn lists the not matched movies and series of the libraries libs
-// selects (server_id, library_key; its one argument is arg), and how many
-// there still wait to be matched.
+// selects (server_id, library_key; its one argument is arg, the user's
+// account), and how many there still wait to be matched.
 func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]UnmatchedMediaServerItem, int, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		WITH libs AS (`+libs+`)
@@ -439,8 +443,8 @@ func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]Unmatc
 		FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
 		JOIN media_servers sv ON sv.id = i.server_id
 		JOIN media_libraries l ON l.server_id = i.server_id AND l.key = i.library_key
-		WHERE i.match = 'none'
-		ORDER BY sv.name COLLATE NOCASE, sv.id, l.title COLLATE NOCASE, l.key, i.title COLLATE NOCASE, i.year, i.id`, arg)
+		WHERE i.match = 'none' AND NOT EXISTS (SELECT 1 FROM media_item_ignores g WHERE g.account_id = ? AND g.item_id = i.id)
+		ORDER BY sv.name COLLATE NOCASE, sv.id, l.title COLLATE NOCASE, l.key, i.title COLLATE NOCASE, i.year, i.id`, arg, arg)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -474,12 +478,13 @@ func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]Unmatc
 }
 
 // MediaUnmatchedCount is how many movies and series of the libraries the
-// user can open are not matched.
+// user reads are not matched, leaving out the ones they ignored.
 func (s *Store) MediaUnmatchedCount(ctx context.Context, accountID int64) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `
 		WITH libs AS (`+accountLibraries+`)
 		SELECT COUNT(*) FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
-		WHERE i.match = 'none'`, accountID).Scan(&n)
+		WHERE i.match = 'none' AND NOT EXISTS (SELECT 1 FROM media_item_ignores g WHERE g.account_id = ? AND g.item_id = i.id)`,
+		accountID, accountID).Scan(&n)
 	return n, err
 }

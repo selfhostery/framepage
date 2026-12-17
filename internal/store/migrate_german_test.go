@@ -62,8 +62,8 @@ func TestGermanMigration(t *testing.T) {
 	db.Close()
 
 	s := openTemp(t, path)
-	if v, err := s.SchemaVersion(ctx); err != nil || v != 2 {
-		t.Fatalf("schema version = %d, %v; want 2", v, err)
+	if v, err := s.SchemaVersion(ctx); err != nil || v < 2 {
+		t.Fatalf("schema version = %d, %v; want 2 or later", v, err)
 	}
 	var mark int
 	if err := s.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&mark); err != nil || mark != baselineMark {
@@ -132,7 +132,7 @@ func TestGermanMigration(t *testing.T) {
 
 	// Reopening applies nothing again.
 	s2 := openTemp(t, path)
-	if v, err := s2.SchemaVersion(ctx); err != nil || v != 2 {
+	if v, err := s2.SchemaVersion(ctx); err != nil || v < 2 {
 		t.Fatalf("schema version after reopening = %d, %v", v, err)
 	}
 }

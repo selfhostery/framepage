@@ -34,20 +34,24 @@ type Matcher interface {
 // (*catalog.Service; docs/media-servers.md, "Sync rules").
 type Suggester interface {
 	SuggestPending(ctx context.Context, log *slog.Logger, accountID int64)
-	// SuggestFirst makes all the user's suggestions at the end of an
-	// account's first read, importing the titles they need, and tells
-	// progress how many titles are done of how many.
-	SuggestFirst(ctx context.Context, log *slog.Logger, accountID int64, progress func(done, total int)) bool
+	// ImportFirst is the end of an account's first read: it imports into
+	// the catalog the titles of the libraries it reads that the catalog
+	// lacks, telling progress how many are done of how many, and answers
+	// whether none failed for a reason that may pass.
+	ImportFirst(ctx context.Context, log *slog.Logger, accountID, mediaServerAccountID int64, progress func(done, total int)) bool
+	// ImportReady counts the titles of the account's libraries that wait on
+	// the import page (new or different, of the user's library types).
+	ImportReady(ctx context.Context, accountID, mediaServerAccountID int64) (int, error)
 }
 
 // The steps of an account's first read, as the settings show them.
 const (
-	FirstReadWaiting     = "waiting"     // its turn hasn't come yet
-	FirstReadServers     = "servers"     // reading its servers from plex.tv and checking their addresses
-	FirstReadLibraries   = "libraries"   // reading the libraries: items done of total
-	FirstReadMatching    = "matching"    // matching the new items to TMDB
-	FirstReadWatched     = "watched"     // reading what the account watched and rated
-	FirstReadSuggestions = "suggestions" // importing the titles and making the suggestions: titles done of total
+	FirstReadWaiting   = "waiting"   // its turn hasn't come yet
+	FirstReadServers   = "servers"   // reading its servers from plex.tv and checking their addresses
+	FirstReadLibraries = "libraries" // reading the libraries: items done of total
+	FirstReadMatching  = "matching"  // matching the new items to TMDB
+	FirstReadWatched   = "watched"   // reading what the account watched and rated
+	FirstReadDetails   = "details"   // getting the titles' posters and details into the catalog: titles done of total
 )
 
 // FirstReadProgress is how far an account's first read got.
@@ -262,6 +266,14 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 		// The servers are read as they were last stored.
 		log.Warn("media sync: reading the account's servers failed", "media_server_account_id", a.ID, "err", err)
 	}
+	if !a.LibrariesChosen {
+		// Nothing more before the user chose the libraries to read: they
+		// choose from the servers' libraries just read.
+		if err := s.Store.MediaSyncedAccount(ctx, a.ID, a.TokenSealed, s.now()); err != nil && ctx.Err() == nil {
+			log.Error("media sync: marking the account synced", "media_server_account_id", a.ID, "err", err)
+		}
+		return
+	}
 	targets, err := s.Store.MediaScanTargets(ctx, a.ID)
 	if err != nil {
 		log.Error("media sync: the libraries to read", "media_server_account_id", a.ID, "err", err)
@@ -437,14 +449,16 @@ func (s *Service) countLibrary(ctx context.Context, info plex.ClientInfo, t stor
 	return n
 }
 
-// finishFirstRead ends an account's first read: all the user's
-// suggestions are made at once (the titles they need imported), then the
-// bell says they are ready.
+// finishFirstRead ends an account's first read (or the read of a library
+// turned on): the titles of its libraries are imported into the catalog,
+// what Plex had until now goes to the import page instead of suggestions,
+// and the bell says when titles are ready to import there.
 func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store.MediaSyncAccount) {
+	ready := 0
 	if s.Suggester != nil {
-		p := &FirstReadProgress{Step: FirstReadSuggestions}
+		p := &FirstReadProgress{Step: FirstReadDetails}
 		s.setFirstRead(a.ID, p)
-		complete := s.Suggester.SuggestFirst(ctx, log, a.AccountID, func(done, total int) {
+		complete := s.Suggester.ImportFirst(ctx, log, a.AccountID, a.ID, func(done, total int) {
 			p.Done, p.Total = done, total
 			s.setFirstRead(a.ID, p)
 		})
@@ -455,14 +469,22 @@ func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store
 			log.Warn("media sync: some titles failed; the first read goes on at the next sync", "media_server_account_id", a.ID)
 			return
 		}
+		n, err := s.Suggester.ImportReady(ctx, a.AccountID, a.ID)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Error("media sync: the titles ready to import", "media_server_account_id", a.ID, "err", err)
+			}
+			return
+		}
+		ready = n
 	}
-	switch ready, err := s.Store.FinishFirstRead(ctx, a.ID, s.now()); {
+	switch done, err := s.Store.FinishFirstRead(ctx, a.ID, ready > 0, s.now()); {
 	case err != nil:
 		if ctx.Err() == nil {
 			log.Error("media sync: ending the first read", "media_server_account_id", a.ID, "err", err)
 		}
-	case ready:
-		log.Info("media sync: the first read is done; the suggestions are ready", "media_server_account_id", a.ID)
+	case done:
+		log.Info("media sync: the first read is done", "media_server_account_id", a.ID, "ready_to_import", ready)
 	}
 }
 

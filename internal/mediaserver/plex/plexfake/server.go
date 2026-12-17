@@ -72,6 +72,18 @@ func (f *Fake) serverRoutes(mux *http.ServeMux, name string) {
 		if t := r.URL.Query().Get("type"); t != "" {
 			typ = typeName(t)
 		}
+		if typ == "track" || typ == "photo" {
+			// Music and photos are only counted, never listed.
+			n := 0
+			for _, l := range s.libs {
+				if l.key == lib && (l.typ == "artist") == (typ == "track") {
+					n = l.size
+				}
+			}
+			writeJSON(w, http.StatusOK, container(map[string]any{"size": 0, "totalSize": n, "offset": 0,
+				"librarySectionID": mustAtoi(lib)}))
+			return
+		}
 		var list []*item
 		for _, k := range sortedKeys(s.items) {
 			if it := s.items[k]; it.lib == lib && it.typ == typ {
@@ -195,6 +207,10 @@ func typeName(n string) string {
 		return "show"
 	case "4":
 		return "episode"
+	case "10":
+		return "track"
+	case "13":
+		return "photo"
 	}
 	return ""
 }

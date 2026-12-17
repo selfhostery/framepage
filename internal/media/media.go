@@ -47,6 +47,11 @@ var (
 	ErrProfilePINRequired = errors.New("media: the profile's PIN is required")
 	// ErrProfilePIN: plex.tv refused the profile's PIN.
 	ErrProfilePIN = errors.New("media: wrong PIN of the profile")
+	// ErrLibraryNotAllowed: a library the account doesn't see, or one
+	// Framepage can't read (music, photos).
+	ErrLibraryNotAllowed = errors.New("media: the library can't be read")
+	// ErrItemNotFound: no such item that isn't matched in the user's libraries.
+	ErrItemNotFound = errors.New("media: no such item")
 )
 
 // Store is what the service needs from the database (*store.Store).
@@ -61,10 +66,12 @@ type Store interface {
 	MediaServerAccountSyncable(ctx context.Context, mediaServerAccountID int64, tokenSealed string) (bool, error)
 	MediaUnmatchedCount(ctx context.Context, accountID int64) (int, error)
 	UnmatchedMediaServerItems(ctx context.Context, accountID int64) ([]store.UnmatchedMediaServerItem, int, error)
+	SetMediaLibraryChoices(ctx context.Context, accountID, mediaServerAccountID int64, libs []store.MediaLibraryRef, now time.Time) (bool, error)
+	SetMediaItemIgnored(ctx context.Context, accountID, itemID int64, ignored bool, now time.Time) error
 
 	// The sync (sync.go).
 	MediaServerAccountsToSync(ctx context.Context, accountID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
-	FinishFirstRead(ctx context.Context, mediaServerAccountID int64, now time.Time) (bool, error)
+	FinishFirstRead(ctx context.Context, mediaServerAccountID int64, ready bool, now time.Time) (bool, error)
 	MediaSyncedAccount(ctx context.Context, mediaServerAccountID int64, tokenSealed string, at time.Time) error
 	MediaScanTargets(ctx context.Context, mediaServerAccountID int64) ([]store.MediaScanTarget, error)
 	SetMediaAccessError(ctx context.Context, serverID, mediaServerAccountID int64, tokenSealed, code string, at time.Time) error
@@ -573,6 +580,37 @@ func (s *Service) Accounts(ctx context.Context, accountID int64) ([]store.MediaS
 	return s.Store.MediaServerAccounts(ctx, accountID)
 }
 
+// ChooseLibraries makes libs the libraries of the user's account that
+// Framepage reads (docs/media-servers.md, "Import from Plex"). The others
+// are off at once. The first choice starts the account's first read, and a
+// library turned on later is read the same way: in the background, the
+// sync woken now (also while one of the user's runs).
+func (s *Service) ChooseLibraries(ctx context.Context, accountID, mediaServerAccountID int64, libs []store.MediaLibraryRef) error {
+	read, err := s.Store.SetMediaLibraryChoices(ctx, accountID, mediaServerAccountID, libs, s.now())
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return ErrNotFound
+	case errors.Is(err, store.ErrLibraryNotAllowed):
+		return ErrLibraryNotAllowed
+	case err != nil:
+		return err
+	}
+	if read {
+		s.syncAgain(accountID)
+	}
+	return nil
+}
+
+// SetIgnored ignores, or shows again, an item of the user's libraries that
+// isn't matched.
+func (s *Service) SetIgnored(ctx context.Context, accountID, itemID int64, ignored bool) error {
+	err := s.Store.SetMediaItemIgnored(ctx, accountID, itemID, ignored, s.now())
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrItemNotFound
+	}
+	return err
+}
+
 // UnmatchedCount is how many movies and series of the user's libraries are
 // not matched, from the database only.
 func (s *Service) UnmatchedCount(ctx context.Context, accountID int64) (int, error) {
@@ -721,14 +759,22 @@ func (s *Service) inspect(ctx context.Context, info plex.ClientInfo, sv plextv.S
 			continue
 		}
 		out.Connection, out.ConnectionType = c.URI, connectionType(c)
+		// Every library, music and photos too: the user sees them all when
+		// choosing what to read, with their sizes (a size that can't be
+		// asked now is 0).
+		sctx, cancel := context.WithTimeout(ctx, librariesTimeout)
 		for _, l := range libs {
-			if l.Type != mediaserver.TypeMovie && l.Type != mediaserver.TypeShow {
-				continue
+			size, episodes, err := cl.LibrarySize(sctx, l)
+			if err != nil && ctx.Err() != nil {
+				cancel()
+				return out, ctx.Err()
 			}
 			out.Libraries = append(out.Libraries, store.MediaLibrary{
 				Key: l.Key, UUID: l.UUID, Title: l.Title, Type: string(l.Type), ScannedAt: l.ScannedAt,
+				Size: size, Episodes: episodes,
 			})
 		}
+		cancel()
 		return out, nil
 	}
 	if problem == "" {

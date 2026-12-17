@@ -68,6 +68,8 @@ func (s *Store) MediaPollTargets(ctx context.Context, mediaServerAccountID int64
 		JOIN media_server_accounts a ON a.id = x.media_server_account_id JOIN accounts u ON u.id = a.account_id
 		WHERE x.media_server_account_id = ? AND x.error IS NULL AND x.connection IS NOT NULL AND x.token_sealed IS NOT NULL
 			AND (x.polled_at IS NULL OR x.polled_at < ?) AND `+mediaServerAccountUsable+`
+			-- Only a server where the account reads a library the user chose.
+			AND EXISTS (SELECT 1 FROM media_library_access la WHERE la.server_id = x.server_id AND la.media_server_account_id = x.media_server_account_id)
 		ORDER BY sv.id`, mediaServerAccountID, formatTime(polledBefore))
 	if err != nil {
 		return nil, err
@@ -214,6 +216,15 @@ func itemRef(ctx context.Context, tx *sql.Tx, serverID int64, key string) (media
 	return r, true, nil
 }
 
+// itemReadBy tells whether the item is in a library the account reads.
+func itemReadBy(ctx context.Context, tx *sql.Tx, itemID, mediaServerAccountID int64) (bool, error) {
+	var ok bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_server_items i
+		JOIN media_library_access la ON la.server_id = i.server_id AND la.library_key = i.library_key
+		WHERE i.id = ? AND la.media_server_account_id = ?)`, itemID, mediaServerAccountID).Scan(&ok)
+	return ok, err
+}
+
 // nullInt scans a nullable integer into an int64 (0 for NULL).
 type nullIntScanner struct{ dst *int64 }
 
@@ -260,6 +271,14 @@ func (s *Store) SaveMediaStates(ctx context.Context, t MediaPollTarget, states [
 		}
 		if !ok {
 			unknown = append(unknown, st.Key)
+			continue
+		}
+		// A library the account doesn't read is not read at all: nothing of
+		// it is kept for the account (docs/media-servers.md, "Import from Plex").
+		if read, err := itemReadBy(ctx, tx, ref.id, t.MediaServerAccountID); err != nil || !read {
+			if err != nil {
+				return nil, err
+			}
 			continue
 		}
 		var oldCount int
@@ -449,28 +468,31 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return nil, err
 	}
-	accounts := map[string]int64{}
-	accountOf := func(account string) (int64, error) {
-		if id, ok := accounts[account]; ok {
-			return id, nil
+	// The Framepage user and the media server account behind a history
+	// row's account.
+	type link struct{ user, mediaServerAccount int64 }
+	accounts := map[string]link{}
+	accountOf := func(account string) (link, error) {
+		if l, ok := accounts[account]; ok {
+			return l, nil
 		}
-		var id int64
+		var l link
 		var err error
 		if account == "1" {
-			id = t.AccountID
+			l = link{t.AccountID, t.MediaServerAccountID}
 		} else {
 			// Another account on the owner's server: a usable link of a
 			// Framepage user that can open this server.
 			err = tx.QueryRowContext(ctx, `
-				SELECT a.account_id FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
+				SELECT a.account_id, a.id FROM media_server_accounts a JOIN accounts u ON u.id = a.account_id
 				JOIN media_server_access x ON x.media_server_account_id = a.id AND x.server_id = ? AND x.error IS NULL
-				WHERE a.kind = 'plex' AND a.external_id = ? AND `+mediaServerAccountUsable, t.ServerID, account).Scan(&id)
+				WHERE a.kind = 'plex' AND a.external_id = ? AND `+mediaServerAccountUsable, t.ServerID, account).Scan(&l.user, &l.mediaServerAccount)
 			if errors.Is(err, sql.ErrNoRows) {
 				err = nil
 			}
 		}
-		accounts[account] = id
-		return id, err
+		accounts[account] = l
+		return l, err
 	}
 	var unknown []string
 	unknownSeen := map[string]bool{}
@@ -478,10 +500,11 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 		if p.ItemKey == "" || p.ViewedAt.IsZero() {
 			continue
 		}
-		accountID, err := accountOf(p.ServerAccountID)
+		who, err := accountOf(p.ServerAccountID)
 		if err != nil {
 			return nil, err
 		}
+		accountID := who.user
 		if accountID == 0 {
 			continue
 		}
@@ -497,6 +520,13 @@ func (s *Store) SaveMediaPlays(ctx context.Context, t MediaPollTarget, plays []M
 			continue
 		}
 		if ref.show {
+			continue
+		}
+		// Only plays of a library that account reads.
+		if read, err := itemReadBy(ctx, tx, ref.id, who.mediaServerAccount); err != nil || !read {
+			if err != nil {
+				return nil, err
+			}
 			continue
 		}
 		key := "h:" + p.ID

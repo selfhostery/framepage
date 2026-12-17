@@ -5,8 +5,11 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -96,12 +99,71 @@ func (s *Store) SetMediaServerAccountError(ctx context.Context, mediaServerAccou
 // MediaLibrary is one library of a server.
 type MediaLibrary struct {
 	Key, UUID, Title string
-	Type             string // "movie" or "show"
-	ScannedAt        time.Time
-	// Read back only: when its items were last read (nil: never), and how
-	// many movies or series it has.
+	// Type is "movie" or "show" for the libraries Framepage can read; any
+	// other (Plex's "artist", "photo") is only shown.
+	Type      string
+	ScannedAt time.Time
+	// Size is how many movies, series, tracks or photos the server says it
+	// has, and Episodes how many episodes a library of series has (asked
+	// when the servers are read, before anything is read).
+	Size, Episodes int
+	// Read back only: whether the user chose to read it, when its items were
+	// last read (nil: never), and how many movies or series of it are stored.
+	Read     bool
 	SyncedAt *time.Time
 	Items    int
+}
+
+// Supported tells whether Framepage can read the library (movies or series).
+func (l MediaLibrary) Supported() bool { return supportedLibraryType(l.Type) }
+
+func supportedLibraryType(t string) bool { return t == "movie" || t == "show" }
+
+// mediaLibraryJSON is a library in media_server_access.libraries.
+type mediaLibraryJSON struct {
+	Key       string `json:"key"`
+	UUID      string `json:"uuid"`
+	Title     string `json:"title"`
+	Type      string `json:"type"`
+	ScannedAt string `json:"scannedAt,omitempty"`
+	Size      int    `json:"size"`
+	Episodes  int    `json:"episodes"`
+}
+
+func librariesJSON(libs []MediaLibrary) (string, error) {
+	out := make([]mediaLibraryJSON, 0, len(libs))
+	for _, l := range libs {
+		j := mediaLibraryJSON{Key: l.Key, UUID: l.UUID, Title: l.Title, Type: l.Type, Size: l.Size, Episodes: l.Episodes}
+		if !l.ScannedAt.IsZero() {
+			j.ScannedAt = formatTime(l.ScannedAt)
+		}
+		out = append(out, j)
+	}
+	b, err := json.Marshal(out)
+	return string(b), err
+}
+
+func parseLibrariesJSON(s sql.NullString) ([]MediaLibrary, error) {
+	if !s.Valid {
+		return nil, nil
+	}
+	var in []mediaLibraryJSON
+	if err := json.Unmarshal([]byte(s.String), &in); err != nil {
+		return nil, err
+	}
+	out := make([]MediaLibrary, 0, len(in))
+	for _, j := range in {
+		l := MediaLibrary{Key: j.Key, UUID: j.UUID, Title: j.Title, Type: j.Type, Size: j.Size, Episodes: j.Episodes}
+		if j.ScannedAt != "" {
+			t, err := parseTime(j.ScannedAt)
+			if err != nil {
+				return nil, err
+			}
+			l.ScannedAt = t
+		}
+		out = append(out, l)
+	}
+	return out, nil
 }
 
 // MediaServerSeen is a server as an account sees it now.
@@ -187,22 +249,16 @@ func (s *Store) SaveMediaServers(ctx context.Context, mediaServerAccountID int64
 		if sv.Error != "" {
 			continue
 		}
-		for _, l := range sv.Libraries {
-			var scanned any
-			if !l.ScannedAt.IsZero() {
-				scanned = formatTime(l.ScannedAt)
-			}
-			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO media_libraries (server_id, key, uuid, title, type, scanned_at) VALUES (?, ?, ?, ?, ?, ?)
-				ON CONFLICT (server_id, key) DO UPDATE SET uuid = excluded.uuid, title = excluded.title,
-					type = excluded.type, scanned_at = excluded.scanned_at`,
-				serverID, l.Key, l.UUID, l.Title, l.Type, scanned); err != nil {
-				return fmt.Errorf("media library: %w", err)
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO media_library_access (server_id, library_key, media_server_account_id) VALUES (?, ?, ?)`,
-				serverID, l.Key, mediaServerAccountID); err != nil {
-				return err
-			}
+		libs, err := librariesJSON(sv.Libraries)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE media_server_access SET libraries = ? WHERE server_id = ? AND media_server_account_id = ?`,
+			libs, serverID, mediaServerAccountID); err != nil {
+			return err
+		}
+		if err := grantChosenLibraries(ctx, tx, serverID, mediaServerAccountID, sv.Libraries); err != nil {
+			return err
 		}
 	}
 	// The servers the account no longer sees.
@@ -275,12 +331,16 @@ type MediaServerAccount struct {
 	// CheckedAt: when its servers were last read; nil: never.
 	CheckedAt *time.Time
 	SyncedAt  *time.Time // the end of the last sync; nil: never
-	// FirstRead: the account is being read for the first time (its
-	// suggestions wait until it is done; MediaFirstReading).
-	FirstRead  bool
-	Error      string
-	Servers    []MediaServer
-	ExternalID string
+	// FirstRead: the account is being read for the first time, or a
+	// library just turned on is (its suggestions wait until it is done;
+	// MediaFirstReading).
+	FirstRead bool
+	// LibrariesChosen: the user chose the libraries to read; until then
+	// only the servers and their libraries are read.
+	LibrariesChosen bool
+	Error           string
+	Servers         []MediaServer
+	ExternalID      string
 }
 
 // MediaServer is a server as one account sees it.
@@ -305,7 +365,7 @@ type MediaServer struct {
 func (s *Store) MediaServerAccounts(ctx context.Context, accountID int64) ([]MediaServerAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, a.kind, a.external_id, a.name, a.linked_at, a.checked_at, a.synced_at, a.first_read = 1,
-			COALESCE(a.error, '')
+			a.libraries_chosen_at IS NOT NULL, COALESCE(a.error, '')
 		FROM media_server_accounts a WHERE a.account_id = ? ORDER BY a.id`, accountID)
 	if err != nil {
 		return nil, err
@@ -315,7 +375,7 @@ func (s *Store) MediaServerAccounts(ctx context.Context, accountID int64) ([]Med
 		var a MediaServerAccount
 		var linked string
 		var checked, synced sql.NullString
-		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &linked, &checked, &synced, &a.FirstRead, &a.Error); err != nil {
+		if err := rows.Scan(&a.ID, &a.Kind, &a.ExternalID, &a.Name, &linked, &checked, &synced, &a.FirstRead, &a.LibrariesChosen, &a.Error); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -353,17 +413,19 @@ func (s *Store) MediaServerAccounts(ctx context.Context, accountID int64) ([]Med
 func (s *Store) mediaServersOf(ctx context.Context, mediaServerAccountID int64) ([]MediaServer, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT sv.id, sv.kind, sv.name, COALESCE(sv.owner_media_server_account_id = a.media_server_account_id, 0),
-			COALESCE(a.connection, ''), COALESCE(a.connection_type, ''), a.checked_at, COALESCE(a.error, '')
+			COALESCE(a.connection, ''), COALESCE(a.connection_type, ''), a.checked_at, COALESCE(a.error, ''), a.libraries
 		FROM media_server_access a JOIN media_servers sv ON sv.id = a.server_id
 		WHERE a.media_server_account_id = ? ORDER BY sv.name COLLATE NOCASE, sv.id`, mediaServerAccountID)
 	if err != nil {
 		return nil, err
 	}
 	var out []MediaServer
+	var seen [][]MediaLibrary // every library each server listed, read or not
 	for rows.Next() {
 		var m MediaServer
 		var checked string
-		if err := rows.Scan(&m.ID, &m.Kind, &m.Name, &m.Owned, &m.Connection, &m.ConnectionType, &checked, &m.Error); err != nil {
+		var libs sql.NullString
+		if err := rows.Scan(&m.ID, &m.Kind, &m.Name, &m.Owned, &m.Connection, &m.ConnectionType, &checked, &m.Error, &libs); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -371,7 +433,13 @@ func (s *Store) mediaServersOf(ctx context.Context, mediaServerAccountID int64) 
 			rows.Close()
 			return nil, err
 		}
+		all, err := parseLibrariesJSON(libs)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
 		out = append(out, m)
+		seen = append(seen, all)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -414,6 +482,7 @@ func (s *Store) mediaServersOf(ctx context.Context, mediaServerAccountID int64) 
 			case out[i].SyncedAt == nil || l.SyncedAt.Before(*out[i].SyncedAt):
 				out[i].SyncedAt = l.SyncedAt
 			}
+			l.Read = true
 			out[i].Libraries = append(out[i].Libraries, l)
 		}
 		lrows.Close()
@@ -423,8 +492,44 @@ func (s *Store) mediaServersOf(ctx context.Context, mediaServerAccountID int64) 
 		if !allSynced {
 			out[i].SyncedAt = nil
 		}
+		out[i].Libraries = withUnread(out[i].Libraries, seen[i])
 	}
 	return out, nil
+}
+
+// withUnread is every library the server listed (all, by title), the ones
+// read as read lists them; without a list (not read since the libraries were
+// chosen), the ones read.
+func withUnread(read, all []MediaLibrary) []MediaLibrary {
+	if all == nil {
+		return read
+	}
+	byKey := make(map[string]MediaLibrary, len(read))
+	for _, l := range read {
+		byKey[l.Key] = l
+	}
+	out := make([]MediaLibrary, 0, len(all))
+	for _, l := range all {
+		if r, ok := byKey[l.Key]; ok {
+			r.Size, r.Episodes = l.Size, l.Episodes
+			out = append(out, r)
+			delete(byKey, l.Key)
+			continue
+		}
+		out = append(out, l)
+	}
+	for _, l := range read { // read, though the server didn't list it last time
+		if _, ok := byKey[l.Key]; ok {
+			out = append(out, l)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b MediaLibrary) int {
+		if c := strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Key, b.Key)
+	})
+	return out
 }
 
 // librariesSyncedAt is when every library the account can read was last
@@ -432,7 +537,7 @@ func (s *Store) mediaServersOf(ctx context.Context, mediaServerAccountID int64) 
 func librariesSyncedAt(servers []MediaServer) *time.Time {
 	var oldest *time.Time
 	for _, sv := range servers {
-		if sv.Error != "" || len(sv.Libraries) == 0 {
+		if sv.Error != "" || !slices.ContainsFunc(sv.Libraries, func(l MediaLibrary) bool { return l.Read }) {
 			continue
 		}
 		if sv.SyncedAt == nil {
