@@ -65,7 +65,6 @@ type Store interface {
 	MediaServerAccounts(ctx context.Context, accountID int64) ([]store.MediaServerAccount, error)
 	MediaServerAccountSyncable(ctx context.Context, mediaServerAccountID int64, tokenSealed string) (bool, error)
 	MediaUnmatchedCount(ctx context.Context, accountID int64) (int, error)
-	UnmatchedMediaServerItems(ctx context.Context, accountID int64) ([]store.UnmatchedMediaServerItem, int, error)
 	SetMediaLibraryChoices(ctx context.Context, accountID, mediaServerAccountID int64, libs []store.MediaLibraryRef, now time.Time) (bool, error)
 	SetMediaItemIgnored(ctx context.Context, accountID, itemID int64, ignored bool, now time.Time) error
 
@@ -615,12 +614,6 @@ func (s *Service) SetIgnored(ctx context.Context, accountID, itemID int64, ignor
 // not matched, from the database only.
 func (s *Service) UnmatchedCount(ctx context.Context, accountID int64) (int, error) {
 	return s.Store.MediaUnmatchedCount(ctx, accountID)
-}
-
-// Unmatched lists the movies and series of the user's libraries that are
-// not matched, and how many still wait to be matched, from the database only.
-func (s *Service) Unmatched(ctx context.Context, accountID int64) ([]store.UnmatchedMediaServerItem, int, error) {
-	return s.Store.UnmatchedMediaServerItems(ctx, accountID)
 }
 
 // readServers asks plex.tv for the account's servers, checks each one at its

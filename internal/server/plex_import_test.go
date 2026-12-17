@@ -35,12 +35,19 @@ type importRowBody struct {
 		Status string   `json:"status"`
 		Rating *float64 `json:"rating"`
 	} `json:"mine"`
-	DefaultStatus  *string `json:"defaultStatus"`
-	Conflict       bool    `json:"conflict"`
-	HeldBack       bool    `json:"heldBack"`
-	EpisodesToTick int     `json:"episodesToTick"`
-	Reason         *string `json:"reason"`
-	Ignored        bool    `json:"ignored"`
+	DefaultStatus  *string               `json:"defaultStatus"`
+	Conflict       bool                  `json:"conflict"`
+	HeldBack       bool                  `json:"heldBack"`
+	EpisodesToTick int                   `json:"episodesToTick"`
+	Reason         *string               `json:"reason"`
+	Candidates     []importCandidateBody `json:"candidates"`
+	File           *string               `json:"file"`
+	Ignored        bool                  `json:"ignored"`
+}
+
+type importCandidateBody struct {
+	Title string `json:"title"`
+	Year  *int   `json:"year"`
 }
 
 type importLibraryBody struct {

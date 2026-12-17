@@ -26,7 +26,7 @@ import { LibraryStepPage } from './pages/LibraryStepPage'
 import { TypeOffPage } from './pages/TypeOffPage'
 import { SetupPage } from './pages/SetupPage'
 import { UsersPage } from './pages/UsersPage'
-import { UnmatchedMediaPage } from './pages/UnmatchedMediaPage'
+import { PlexImportPage } from './pages/PlexImportPage'
 import { SyncPage } from './pages/SyncPage'
 import { Splash } from './pages/Splash'
 
@@ -98,12 +98,12 @@ export function App() {
             <Route path="library" element={<LibrarySection account={account} />} />
             <Route path="security" element={<SecuritySettings account={account} />} />
             <Route path="media" element={<MediaSettings />} />
-            <Route path="media/unmatched" element={<UnmatchedMediaPage />} />
             <Route path="api" element={<ApiSettings />} />
             <Route path="*" element={<Navigate to="/settings" replace />} />
           </Route>
         )}
         {account && <Route path="media/sync" element={<SyncPage />} />}
+        {account && <Route path="media/import/:id" element={<PlexImportPage />} />}
         {admin && <Route path="server" element={<ServerSettingsPage />} />}
         {admin && <Route path="catalog" element={<CatalogPage tab="movies" />} />}
         {admin && <Route path="catalog/people" element={<CatalogPage tab="people" />} />}

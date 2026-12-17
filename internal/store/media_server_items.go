@@ -400,23 +400,6 @@ func (s *Store) SaveMediaMatches(ctx context.Context, matches []MediaMatch, at t
 	return tx.Commit()
 }
 
-// UnmatchedMediaServerItem is an item of the user's libraries that is not matched.
-type UnmatchedMediaServerItem struct {
-	ID           int64
-	ServerID     int64
-	ServerName   string
-	LibraryKey   string
-	LibraryTitle string
-	Type         string // "movie" or "show"
-	Title        string
-	Year         int
-	File         string
-	IMDb         string
-	TVDB         int
-	Reason       string
-	Candidates   []MediaCandidate
-}
-
 // accountLibraries is the libraries a user can open now: their usable
 // accounts' access, on servers that answered them. It needs ? = the account id.
 const accountLibraries = `
@@ -424,58 +407,6 @@ const accountLibraries = `
 	JOIN media_server_access x ON x.server_id = la.server_id AND x.media_server_account_id = la.media_server_account_id
 	JOIN media_server_accounts a ON a.id = la.media_server_account_id JOIN accounts u ON u.id = a.account_id
 	WHERE a.account_id = ? AND x.error IS NULL AND ` + mediaServerAccountUsable
-
-// UnmatchedMediaServerItems lists the movies and series of the libraries the user
-// can open that are not matched, by server, library and title (not the
-// ones the user ignored), and how many there still wait to be matched.
-func (s *Store) UnmatchedMediaServerItems(ctx context.Context, accountID int64) ([]UnmatchedMediaServerItem, int, error) {
-	return s.unmatchedIn(ctx, accountLibraries, accountID)
-}
-
-// unmatchedIn lists the not matched movies and series of the libraries libs
-// selects (server_id, library_key; its one argument is arg, the user's
-// account), and how many there still wait to be matched.
-func (s *Store) unmatchedIn(ctx context.Context, libs string, arg any) ([]UnmatchedMediaServerItem, int, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		WITH libs AS (`+libs+`)
-		SELECT i.id, i.server_id, sv.name, i.library_key, l.title, i.type, i.title, COALESCE(i.year, 0), COALESCE(i.file, ''),
-			COALESCE(i.imdb_id, ''), COALESCE(i.tvdb_id, 0), COALESCE(i.match_reason, ''), COALESCE(i.match_hint, '')
-		FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
-		JOIN media_servers sv ON sv.id = i.server_id
-		JOIN media_libraries l ON l.server_id = i.server_id AND l.key = i.library_key
-		WHERE i.match = 'none' AND NOT EXISTS (SELECT 1 FROM media_item_ignores g WHERE g.account_id = ? AND g.item_id = i.id)
-		ORDER BY sv.name COLLATE NOCASE, sv.id, l.title COLLATE NOCASE, l.key, i.title COLLATE NOCASE, i.year, i.id`, arg, arg)
-	if err != nil {
-		return nil, 0, err
-	}
-	var out []UnmatchedMediaServerItem
-	for rows.Next() {
-		var m UnmatchedMediaServerItem
-		var hint string
-		if err := rows.Scan(&m.ID, &m.ServerID, &m.ServerName, &m.LibraryKey, &m.LibraryTitle, &m.Type, &m.Title, &m.Year,
-			&m.File, &m.IMDb, &m.TVDB, &m.Reason, &hint); err != nil {
-			rows.Close()
-			return nil, 0, err
-		}
-		if hint != "" {
-			if err := json.Unmarshal([]byte(hint), &m.Candidates); err != nil {
-				rows.Close()
-				return nil, 0, fmt.Errorf("media server item %d: candidates: %w", m.ID, err)
-			}
-		}
-		out = append(out, m)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, 0, err
-	}
-	var pending int
-	err = s.db.QueryRowContext(ctx, `
-		WITH libs AS (`+libs+`)
-		SELECT COUNT(*) FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
-		WHERE i.match IS NULL AND i.type <> 'episode'`, arg).Scan(&pending)
-	return out, pending, err
-}
 
 // MediaUnmatchedCount is how many movies and series of the libraries the
 // user reads are not matched, leaving out the ones they ignored.

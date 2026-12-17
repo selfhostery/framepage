@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { CircleSlash, Link2, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
+import { CircleSlash, Download, Info, Link2, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
 import {
   useBell,
-  useChooseMediaLibraries,
   useDisconnectMediaServerAccount,
   useMedia,
   useRefreshMediaServerAccount,
   useSyncMedia,
-  type FirstRead,
   type MediaServerAccount,
   type MediaServer,
 } from '../api/media'
@@ -22,6 +20,8 @@ import { Button } from './ui/Button'
 import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 import { PlexConnect } from './PlexConnect'
+import { LibrariesDialog } from './PlexLibraries'
+import { PlexReadProgress } from './PlexReadProgress'
 
 // Spelled out so TypeScript checks that every key exists.
 const SERVER_PROBLEMS = {
@@ -69,6 +69,8 @@ export function MediaServersSection() {
   const number = new Intl.NumberFormat(locale)
   const bell = useBell(locale)
   const reading = own.some((a) => a.firstRead !== null && a.error === null)
+  // "Review unmatched" opens the import page of the first account that is read.
+  const importable = own.find((a) => a.error === null && a.phase === 'ready')
   const suggested = reading ? 0 : (bell.data?.suggestions.titles ?? 0)
 
   return (
@@ -134,14 +136,14 @@ export function MediaServersSection() {
         </div>
       )}
 
-      {unmatched > 0 && (
+      {unmatched > 0 && importable && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised/50 px-4 py-3">
           <p className="flex items-center gap-2 text-sm">
             <CircleSlash aria-hidden="true" className="size-4 shrink-0 text-muted" />
             <span>{t('media.unmatchedCount', { count: unmatched, n: number.format(unmatched) })}</span>
           </p>
           <Link
-            to="/settings/media/unmatched"
+            to={`/media/import/${importable.id}?filter=unmatched`}
             className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-text/10 active:bg-text/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('media.unmatchedView')}
@@ -168,7 +170,7 @@ function AccountBlock({
   const toast = useToast()
   const refresh = useRefreshMediaServerAccount()
   const sync = useSyncMedia()
-  useChooseEveryLibrary(account)
+  const [choosing, setChoosing] = useState(false)
   const busy = syncing || sync.isPending
   const disconnect = useDisconnectMediaServerAccount()
   const [asking, setAsking] = useState(false)
@@ -208,7 +210,16 @@ function AccountBlock({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {account.error === null && firstRead === null && (
+          {account.error === null && (
+            <Link
+              to={`/media/import/${account.id}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-fg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [@media(any-pointer:coarse)]:min-h-11"
+            >
+              <Download aria-hidden="true" className="size-5" />
+              {t('media.importFromPlex')}
+            </Link>
+          )}
+          {account.error === null && firstRead === null && account.phase === 'ready' && (
             <Button variant="secondary" onClick={() => sync.mutate()} disabled={busy}>
               <RefreshCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : undefined} />
               {busy ? t('media.syncingButton') : t('media.syncNow')}
@@ -243,7 +254,13 @@ function AccountBlock({
           </Button>
         </Problem>
       )}
-      {firstRead !== null && <FirstReadProgress progress={firstRead} />}
+      {account.error === null && account.phase === 'choose' && account.checkedAt !== null && (
+        <p className="flex items-start gap-2.5 rounded-xl bg-raised px-3.5 py-3 text-sm">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {t('media.chooseFirst')}
+        </p>
+      )}
+      {firstRead !== null && <PlexReadProgress progress={firstRead} />}
 
       {account.checkedAt === null && account.error === null && firstRead === null && <p className="text-sm text-muted">{t('media.notChecked')}</p>}
 
@@ -259,9 +276,26 @@ function AccountBlock({
               ))}
             </ul>
           )}
+          {account.error === null && account.phase === 'ready' && account.servers.some((s) => s.error === null && s.libraries.length > 0) && (
+            <p className="text-xs text-muted">
+              {t('media.whichRead')}{' '}
+              <button type="button" onClick={() => setChoosing(true)} className="cursor-pointer font-bold text-accent-text underline underline-offset-3">
+                {t('media.chooseLibraries')}
+              </button>
+            </p>
+          )}
         </div>
       )}
 
+      {choosing && (
+        <LibrariesDialog
+          account={account}
+          onClose={() => setChoosing(false)}
+          onSaved={(added) => {
+            if (added.length > 0) toast.show(t('plexImport.readingLibraries', { names: added.join(', ') }))
+          }}
+        />
+      )}
       {asking && (
         <ConfirmDialog
           title={t('media.confirmTitle', { name: account.name })}
@@ -278,70 +312,12 @@ function AccountBlock({
   )
 }
 
-/**
- * Once the account's servers are read, chooses every library Framepage can
- * read (docs/media-servers.md, "Import from Plex"), once: until the import
- * page lets the user choose, everything is read as before.
- */
-function useChooseEveryLibrary(account: MediaServerAccount) {
-  const choose = useChooseMediaLibraries()
-  const asked = useRef(false)
-  const libraries = account.servers.flatMap((s) => (s.error === null ? s.libraries.filter((l) => l.supported).map((l) => ({ server: s.id, key: l.key })) : []))
-  const due = account.phase === 'choose' && account.error === null && account.checkedAt !== null && libraries.length > 0
-  useEffect(() => {
-    if (!due || asked.current) return
-    asked.current = true
-    choose.mutate({ id: account.id, libraries })
-  })
-}
-
-// Spelled out so TypeScript checks that every key exists.
-const FIRST_READ_STEPS = {
-  waiting: 'media.firstRead.waiting',
-  servers: 'media.firstRead.servers',
-  libraries: 'media.firstRead.libraries',
-  matching: 'media.firstRead.matching',
-  watched: 'media.firstRead.watched',
-  details: 'media.firstRead.details',
-} as const satisfies Record<FirstRead['step'], string>
-
-/** "Reading Plex: 1,200 of 3,400": how far the first read got; the user may leave the page meanwhile. */
-function FirstReadProgress({ progress: p }: { progress: FirstRead }) {
-  const { t } = useTranslation()
-  const number = new Intl.NumberFormat(useLocale())
-  const counted = p.total > 0
-  const pct = counted ? Math.min(100, Math.round((p.done / p.total) * 100)) : null
-  return (
-    <div role="group" aria-label={t('media.firstRead')} className="flex flex-col gap-2.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <b className="tabular-nums">{t(FIRST_READ_STEPS[p.step], { done: number.format(p.done), total: number.format(p.total) })}</b>
-        {pct !== null && <span className="text-sm text-muted tabular-nums">{pct}%</span>}
-      </div>
-      <div
-        role="progressbar"
-        aria-label={t(FIRST_READ_STEPS[p.step], { done: number.format(p.done), total: number.format(p.total) })}
-        aria-valuemin={0}
-        aria-valuemax={counted ? p.total : undefined}
-        aria-valuenow={counted ? p.done : undefined}
-        className="h-2 overflow-hidden rounded-full bg-raised"
-      >
-        <div
-          className={pct === null ? 'h-full w-1/3 rounded-full bg-amber motion-safe:animate-pulse' : 'h-full rounded-full bg-amber transition-[width] duration-500 motion-reduce:transition-none'}
-          style={pct === null ? undefined : { width: `${pct}%` }}
-        />
-      </div>
-      <p className="text-sm text-muted">{t('media.firstRead.text')}</p>
-    </div>
-  )
-}
-
 function ServerCard({ server, format }: { server: MediaServer; format: Intl.DateTimeFormat }) {
   const { t } = useTranslation()
   const number = new Intl.NumberFormat(useLocale())
   const headingId = `media-server-${server.id}`
   const problem = server.error ? SERVER_PROBLEMS[server.error] : null
-  // The libraries Framepage reads (the others are off, or music and photos).
-  const read = server.libraries.filter((l) => l.read)
+  const chip = 'rounded-md bg-raised px-2 py-0.5 text-xs font-bold text-muted'
   return (
     <li className="flex flex-col gap-2.5 rounded-xl border border-line p-4" aria-labelledby={headingId}>
       <div className="flex flex-wrap items-center gap-2">
@@ -366,14 +342,20 @@ function ServerCard({ server, format }: { server: MediaServer; format: Intl.Date
           {!problem && server.syncedAt && <span>{t('media.lastSync', { date: format.format(new Date(server.syncedAt)) })}</span>}
         </p>
       )}
-      {read.length > 0 ? (
-        <ul aria-label={t('media.libraries', { name: server.name })} className="flex flex-wrap gap-1.5">
-          {read.map((l) => (
-            <li key={l.key} className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-2.5 py-1 text-sm font-semibold">
-              {l.title}
-              <span className="font-normal text-muted">
-                {l.syncedAt ? t(LIBRARY_COUNTS[l.type as keyof typeof LIBRARY_COUNTS], { count: l.items, n: number.format(l.items) }) : t('media.library.notRead')}
-              </span>
+      {server.libraries.length > 0 ? (
+        <ul aria-label={t('media.libraries', { name: server.name })} className="flex flex-col text-sm">
+          {server.libraries.map((l) => (
+            <li key={l.key} className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-t-0">
+              <span className={l.read ? 'font-bold' : 'text-muted'}>{l.title}</span>
+              {!l.supported ? (
+                <span className={chip}>{t('media.library.unsupported')}</span>
+              ) : !l.read ? (
+                <span className={chip}>{t('media.library.off')}</span>
+              ) : (
+                <span className="text-muted">
+                  {l.syncedAt ? t(LIBRARY_COUNTS[l.type as keyof typeof LIBRARY_COUNTS], { count: l.items, n: number.format(l.items) }) : t('media.library.notRead')}
+                </span>
+              )}
             </li>
           ))}
         </ul>
