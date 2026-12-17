@@ -124,11 +124,11 @@ test.describe('media servers', () => {
       await expect(home.getByText('Your server')).toBeVisible()
       await expect(home.getByText('http · local address')).toBeVisible()
       await expect(home.getByText(/^Last sync /)).toBeVisible()
-      await expect(home.getByRole('list', { name: 'Plex libraries you can open on Example Home' }).getByRole('listitem')).toHaveText([
-        'Family Movies2 movies',
-        'Movies8 movies',
-        'TV Shows2 series',
-      ])
+      // The libraries Framepage reads (all it can, until the import page asks), once read.
+      await expect(home.getByRole('list', { name: 'Plex libraries you can open on Example Home' }).getByRole('listitem')).toHaveText(
+        ['Family Movies2 movies', 'Movies8 movies', 'TV Shows2 series'],
+        { timeout: 40_000 },
+      )
       // Shared with the owner: only the library the friend shares.
       const friend = servers.getByRole('listitem', { name: "Example Friend" })
       await expect(friend.getByText('Shared with you')).toBeVisible()
@@ -217,13 +217,14 @@ test.describe('media servers', () => {
       checkedAt: NOW,
       syncedAt: error ? null : NOW,
       error,
-      libraries: error ? [] : [{ key: '1', title: 'Films', type: 'movie', items: 1204, syncedAt: NOW }],
+      libraries: error ? [] : [{ key: '1', title: 'Films', type: 'movie', read: true, supported: true, size: 1204, episodes: null, items: 1204, syncedAt: NOW }],
     })
     const accounts = [
       {
         id: 1,
         kind: 'plex',
         name: 'cabin',
+        phase: 'ready',
         linkedAt: NOW,
         checkedAt: NOW,
         syncedAt: NOW,
@@ -231,7 +232,7 @@ test.describe('media servers', () => {
         error: null,
         servers: [server(11, 'Example Remote', null), server(12, 'Example Cabin', 'address_not_allowed'), server(13, 'Example Garage', 'unreachable', true)],
       },
-      { id: 2, kind: 'plex', name: 'old_login', linkedAt: NOW, checkedAt: NOW, syncedAt: null, firstRead: null, error: 'token_invalid', servers: [] },
+      { id: 2, kind: 'plex', name: 'old_login', phase: 'ready', linkedAt: NOW, checkedAt: NOW, syncedAt: null, firstRead: null, error: 'token_invalid', servers: [] },
     ]
     await page.route('**/api/me/media', (route) => route.fulfill({ json: { accounts, syncing: false, unmatched: 0 } }))
     await page.goto('/settings/media')
@@ -258,6 +259,7 @@ test.describe('media servers', () => {
       id: 1,
       kind: 'plex',
       name: 'cabin',
+      phase: 'ready',
       linkedAt: NOW,
       checkedAt: NOW,
       syncedAt,
@@ -273,7 +275,7 @@ test.describe('media servers', () => {
           checkedAt: NOW,
           syncedAt,
           error,
-          libraries: error ? [] : [{ key: '1', title: 'Films', type: 'movie', items: 3, syncedAt }],
+          libraries: error ? [] : [{ key: '1', title: 'Films', type: 'movie', read: true, supported: true, size: 3, episodes: null, items: 3, syncedAt }],
         },
       ],
     })
@@ -765,7 +767,42 @@ test.describe('media servers', () => {
     expect(((await entered.json()) as { state: string }).state).toBe('choose_profile')
     const linked = await page.request.post(`/api/me/media/plex/pin/${id}/profile`, { headers: JSON_HEADERS, data: { profileId: OWNER_PROFILE } })
     expect(((await linked.json()) as { state: string }).state).toBe('linked')
-    await untilSynced(page)
+    await chooseEveryLibrary(page)
+  }
+
+  type MediaAnswer = {
+    syncing: boolean
+    accounts: {
+      id: number
+      phase: string
+      checkedAt: string | null
+      servers: { id: number; error: string | null; libraries: { key: string; supported: boolean }[] }[]
+    }[]
+  }
+
+  /**
+   * Once the account's servers are read, chooses every library Framepage can
+   * read, waits for their first read and opens the import page (its notice
+   * in the bell goes).
+   */
+  async function chooseEveryLibrary(page: Page) {
+    const media = async () => (await (await page.request.get('/api/me/media')).json()) as MediaAnswer
+    await expect.poll(async () => (await media()).accounts[0]?.checkedAt != null, { timeout: 30_000 }).toBe(true)
+    const account = (await media()).accounts[0]
+    const libraries = account.servers.flatMap((s) => (s.error === null ? s.libraries.filter((l) => l.supported).map((l) => ({ server: s.id, key: l.key })) : []))
+    const chosen = await page.request.put(`/api/me/media/server-accounts/${account.id}/libraries`, { headers: JSON_HEADERS, data: { libraries } })
+    expect(chosen.status(), await chosen.text()).toBe(200)
+    await expect
+      .poll(
+        async () => {
+          const m = await media()
+          return !m.syncing && m.accounts[0]?.phase === 'ready'
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(true)
+    const opened = await page.request.get(`/api/me/media/server-accounts/${account.id}/import`)
+    expect(opened.status(), await opened.text()).toBe(200)
   }
 
   async function untilSynced(page: Page) {
@@ -1261,20 +1298,16 @@ test.describe('media servers', () => {
     }).toBe('watching 1')
   })
 
-  test('the first connection: its progress, the bell says it is ready, the sync screen applies the ticked rows and declines the rest', async ({ page }) => {
+  test('the first connection: its progress and the bell says the titles are ready to import; later plays come to the sync screen', async ({ page }) => {
     test.setTimeout(120_000)
     // The tests before connect the same Plex account as another user: free it.
     await freshAccount(page, 'plexBadge')
     await freshAccount(page, 'plexSync')
     const fake = (control: string, data: object) => page.request.post(`${TMDB_FAKE_URL}/fake/plex/${control}`, { data })
     expect((await fake('forget', {})).status()).toBe(204)
-    // What the account did in Plex before it was connected.
+    // What the account did in Plex before it was connected: it waits on the import page.
     const at = Date.UTC(2026, 6, 1, 20, 0) / 1000
-    expect((await fake('play', { server: 'home', account: 'owner', key: '1', at })).status()).toBe(204) // Arrival, watched
-    expect((await fake('rate', { server: 'home', account: 'owner', key: '1', rating: 8, at: at + 60 })).status()).toBe(204)
-    expect((await fake('play', { server: 'home', account: 'owner', key: '4', progress: 0.4, at: at + 120 })).status()).toBe(204) // Inception, started
-    expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 180 })).status()).toBe(204) // Interstellar
-    expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 240 })).status()).toBe(204) // Severance 1×1
+    expect((await fake('play', { server: 'home', account: 'owner', key: '8', at: at - 3600 })).status()).toBe(204) // Total Recall (2012), watched
 
     // Connected: the settings show the first read while it runs (the fake answers slowly meanwhile, so the read lasts long enough to be seen).
     expect((await fake('slow', { delay: 1500 })).status()).toBe(204)
@@ -1289,24 +1322,40 @@ test.describe('media servers', () => {
       const reading = section(page).getByRole('group', { name: 'First read' })
       await expect(reading).toBeVisible({ timeout: 10_000 })
       await expect(reading.getByRole('progressbar')).toBeVisible()
-      await expect(reading).toContainText('the bell tells you when the suggestions are ready')
-      await expect(reading.getByText(/^(Checking your Plex servers…|Reading Plex(: [\d,]+ of [\d,]+|…)|Matching to the catalog…|Reading what you watched and rated…|Preparing suggestions: \d+ of \d+ titles)$/)).toBeVisible()
+      await expect(reading).toContainText('the bell tells you when the titles are ready to import')
+      await expect(reading.getByText(/^(Checking your Plex servers…|Reading Plex(: [\d,]+ of [\d,]+|…)|Matching to the catalog…|Reading what you watched and rated…|Getting the details: \d+ of \d+ titles)$/)).toBeVisible()
     } finally {
       expect((await fake('slow', { delay: 0 })).status()).toBe(204)
     }
     await expect(section(page).getByRole('group', { name: 'First read' })).toBeHidden({ timeout: 60_000 })
-    await expect(section(page).getByText('4 titles have suggestions from Plex.')).toBeVisible()
 
-    // The bell says it is ready and opens the sync screen.
+    // The bell says the titles are ready to import (none goes to the sync screen) and opens the settings.
     const bell = page.getByRole('banner').getByRole('button', { name: /^Notifications, \d+ waiting$/ })
     await bell.click()
     const list = page.getByRole('dialog', { name: 'Waiting for you' })
-    await expect(list.getByText('4 titles have suggestions from your first sync. Review them.')).toBeVisible()
+    await expect(list.getByRole('link', { name: /^Plex is read/ })).toContainText(/\d+ titles are ready to import\.$/)
     await expect(list.getByText(/^Plex: \d+ titles? with suggestions$/)).toHaveCount(0)
-    await list.getByRole('link', { name: /^Your Plex is read/ }).click()
+    await list.getByRole('link', { name: /^Plex is read/ }).click()
+    await expect(page).toHaveURL(/\/settings\/media$/)
+    // Opening the import page ends the notice.
+    const accountId = ((await (await page.request.get('/api/me/media')).json()) as MediaAnswer).accounts[0].id
+    expect((await page.request.get(`/api/me/media/server-accounts/${accountId}/import`)).status()).toBe(200)
+    expect(((await (await page.request.get('/api/me/notifications')).json()) as { count: number }).count).toBe(0)
+
+    // What happens in Plex later comes to the sync screen.
+    expect((await fake('play', { server: 'home', account: 'owner', key: '1', at })).status()).toBe(204) // Arrival, watched
+    expect((await fake('rate', { server: 'home', account: 'owner', key: '1', rating: 8, at: at + 60 })).status()).toBe(204)
+    expect((await fake('play', { server: 'home', account: 'owner', key: '4', progress: 0.4, at: at + 120 })).status()).toBe(204) // Inception, started
+    expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 180 })).status()).toBe(204) // Interstellar
+    expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 240 })).status()).toBe(204) // Severance 1×1
+    await syncAgain(page)
+    await page.reload()
+    await expect(section(page).getByText('4 titles have suggestions from Plex.')).toBeVisible()
+    await bell.click()
+    await list.getByRole('link', { name: /^Plex: 4 titles with suggestions/ }).click()
     await expect(page).toHaveURL(/\/media\/sync$/)
     await expect(page.getByRole('heading', { name: 'Sync with Plex', level: 1 })).toBeVisible()
-    await expect(page.getByText('Rows you leave unticked are declined')).toBeVisible()
+    await expect(page.getByText('rows you leave unticked stay here until you decide')).toBeVisible()
     await expect(page.getByText('5 of 5 suggestions shown · 4 titles')).toBeVisible()
 
     // One row per suggestion, in groups; nothing ticked.
@@ -1323,7 +1372,7 @@ test.describe('media servers', () => {
     await expect(inception).toHaveAccessibleName(/Started Jul 1, 2026 · 40% in Plex$/)
     const bar = page.getByText('Nothing selected')
     await expect(bar).toBeVisible()
-    await expect(page.getByText('5 unticked will be declined')).toBeVisible()
+    await expect(page.getByText('Unticked rows stay open')).toBeVisible()
 
     // Filters: series, a search, a library.
     await page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Series' }).click()
@@ -1375,11 +1424,14 @@ test.describe('media servers', () => {
     await expect(page.getByRole('checkbox', { name: /^Ratings/ })).toBeFocused()
     await arrivalRating.click()
     await expect(page.getByText('Add 1, ratings 1', { exact: true })).toBeVisible()
-    await expect(page.getByText('3 unticked will be declined')).toBeVisible()
 
-    // Sync: the ticked rows go to the library, the others are declined.
+    // Sync: the ticked rows go to the library, the others stay; Decline all declines them.
     await page.getByRole('button', { name: 'Sync', exact: true }).click()
-    await expect(page.getByText('Synced: added 1, rated 1, 3 declined.')).toBeVisible()
+    await expect(page.getByText('Synced: added 1, rated 1.')).toBeVisible()
+    await expect(page.getByText('3 of 3 suggestions shown · 3 titles')).toBeVisible()
+    await page.getByRole('button', { name: 'Decline all' }).click()
+    const askFirst = page.getByRole('alertdialog', { name: 'Decline all 3 suggestions?' }).or(page.getByRole('dialog', { name: 'Decline all 3 suggestions?' }))
+    await askFirst.getByRole('button', { name: 'Decline all' }).click()
     await expect(page.getByRole('heading', { name: 'Nothing is waiting' })).toBeVisible()
     const movie = async (tmdb: number) =>
       (await (await page.request.get(`/api/movies/${movieId(tmdb)}`)).json()) as { entry: { status: string; rating: number | null } | null; suggestions: unknown[] }

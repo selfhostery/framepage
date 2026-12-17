@@ -15,9 +15,9 @@ import (
 
 // Kinds of the bell's notifications.
 const (
-	NotificationSyncReady  = "sync_ready"
-	NotificationPlexSignIn = "plex_signin"
-	NotificationServerDown = "server_down"
+	NotificationImportReady = "import_ready"
+	NotificationPlexSignIn  = "plex_signin"
+	NotificationServerDown  = "server_down"
 )
 
 // ServerDownAfter is how long a server must be unreachable before the bell

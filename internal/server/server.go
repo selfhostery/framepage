@@ -180,6 +180,11 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/me/notifications", s.requireAccount(http.HandlerFunc(s.handleNotifications)))
 	mux.Handle("POST /api/me/media/server-accounts/{id}/refresh", s.requireAccount(http.HandlerFunc(s.handleRefreshMediaServerAccount)))
 	mux.Handle("DELETE /api/me/media/server-accounts/{id}", s.requireAccount(http.HandlerFunc(s.handleDeleteMediaServerAccount)))
+	mux.Handle("PUT /api/me/media/server-accounts/{id}/libraries", s.requireAccount(http.HandlerFunc(s.handleChooseMediaLibraries)))
+	mux.Handle("GET /api/me/media/server-accounts/{id}/import", s.requireAccount(http.HandlerFunc(s.handlePlexImport)))
+	mux.Handle("POST /api/me/media/server-accounts/{id}/import", s.requireAccount(http.HandlerFunc(s.handleApplyPlexImport)))
+	mux.Handle("PUT /api/me/media/items/{id}/ignore", s.requireAccount(http.HandlerFunc(s.handleIgnoreMediaItem)))
+	mux.Handle("DELETE /api/me/media/items/{id}/ignore", s.requireAccount(http.HandlerFunc(s.handleIgnoreMediaItem)))
 
 	mux.HandleFunc("POST /api/password-reset/check", s.handleCheckPasswordReset)
 	mux.HandleFunc("POST /api/password-reset", s.handleResetPassword)

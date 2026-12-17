@@ -11,8 +11,8 @@ import (
 	"framepage/internal/mediaserver/plex/plexfake"
 )
 
-// The sync screen and the first connection (docs/media-servers.md,
-// "Screens" and "the first connection").
+// The sync screen (docs/media-servers.md, "Screens") and the first
+// connection's read.
 
 type syncRowBody struct {
 	suggestionBody
@@ -33,7 +33,6 @@ type syncRowBody struct {
 
 type syncPageBody struct {
 	AsOf     string         `json:"asOf"`
-	First    bool           `json:"first"`
 	Reading  bool           `json:"reading"`
 	Total    int            `json:"total"`
 	Titles   int            `json:"titles"`
@@ -141,130 +140,30 @@ func firstConnection(t *testing.T) (env *testEnv, anna, boris *client) {
 	return env, anna, boris
 }
 
-func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
-	env, anna, boris := firstConnection(t)
-
-	// Linked, not read yet: the settings follow the first read.
-	fr, syncing := firstReadOf(t, anna)
-	if fr == nil || fr.Step != "waiting" || !syncing {
-		t.Fatalf("before the first read: %+v syncing %v", fr, syncing)
+// screenEnv connects Anna and Boris and reads their accounts first, then
+// gives Anna's Plex account the events of firstConnection (watched,
+// started, rated): her sync screen has their suggestions. before runs
+// before they are read.
+func screenEnv(t *testing.T, before func(env *testEnv, anna *client)) (env *testEnv, anna, boris *client) {
+	t.Helper()
+	env, _, anna, boris = serverEnv(t)
+	if before != nil {
+		before(env, anna)
 	}
-	// A poll before the first read reads what she did, but suggests nothing yet.
-	env.poll(t)
-	if g := bell(t, anna); g.Count != 0 {
-		t.Fatalf("suggestions before the first read is done: %+v", g)
-	}
-	if p := syncPage(t, anna, nil); p.Total != 0 || p.First {
-		t.Fatalf("the screen before the first read is done: %+v", p)
-	}
-
-	env.sync(t)
-	fr, _ = firstReadOf(t, anna)
-	if fr != nil {
-		t.Fatalf("after the first read: %+v", fr)
-	}
-	// Everything at once, and the bell says it is ready: once.
-	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
-		t.Fatalf("notifications: %v", n)
-	}
-	p := syncPage(t, anna, nil)
-	if !p.First || p.Total != 5 || p.Titles != 4 || p.Matching != 5 ||
-		p.Groups["add"] != 4 || p.Groups["rating"] != 1 || p.Groups["status"] != 0 || p.Groups["episodes"] != 0 {
-		t.Fatalf("the first screen: %+v", p)
-	}
-	if g := bell(t, anna); g.Count != 5 || g.Suggestions.Titles != 4 {
-		t.Fatalf("the bell: %+v", g)
-	}
-	// The rows: groups in order, each with what she has now.
-	if p.Items[0].Group != "add" || p.Items[len(p.Items)-1].Group != "rating" {
-		t.Fatalf("the order: %+v", p.Items)
-	}
-	arrival := rowOf(t, p, pidOf(arrivalID), "library")
-	if arrival.Status != "completed" || arrival.Current.Status != nil || arrival.Library == nil || *arrival.Library != "Movies" ||
-		arrival.Server == nil || *arrival.Server != "Example Home" || arrival.Title.Title == "" || arrival.RemovedAt != nil || arrival.Progress != nil {
-		t.Fatalf("Arrival: %+v", arrival)
-	}
-	if r := rowOf(t, p, pidOf(inceptionID), "library"); r.Status != "watching" || r.Progress == nil || *r.Progress != 40 {
-		t.Fatalf("Inception: %+v", r)
-	}
-	if r := rowOf(t, p, pidOf(arrivalID), "rating"); string(r.Rating) != "8" || r.Current.Rating != nil {
-		t.Fatalf("Arrival's rating: %+v", r)
-	}
-	sev := rowOf(t, p, seriesPid(severanceID), "library")
-	if sev.Title.Type != "series" || len(sev.Episodes) != 1 || sev.Episodes[0]["season"] != 1 || sev.Episodes[0]["number"] != 1 {
-		t.Fatalf("Severance: %+v", sev)
-	}
-	// Boris' screen has none of hers.
-	if b := syncPage(t, boris, nil); b.Total != 0 {
-		t.Fatalf("Boris' screen: %+v", b)
-	}
-
-	// Another sync doesn't say it again.
+	at := time.Date(2026, 3, 1, 20, 0, 0, 0, time.UTC)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, at)
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInception, 0.4, at.Add(time.Hour))
+	env.plexRate(t, plexfake.Home, "owner", plexfake.KeyArrival, f64(8), at.Add(2*time.Hour))
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeySpirited, 0, at.Add(3*time.Hour))
+	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeySev101, 0, at.Add(4*time.Hour))
 	env.syncNow(t, anna)
-	if n := bellNotifications(t, anna); len(n) != 1 {
-		t.Fatalf("notifications after another sync: %v", n)
-	}
-
-	// A play while she looks: not on the screen she opened.
-	env.advance(time.Minute)
-	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyInterstellar, 0, time.Date(2026, 3, 2, 20, 0, 0, 0, time.UTC))
-	env.syncNow(t, anna)
-	asOf := url.Values{"asOf": {p.AsOf}}
-	if again := syncPage(t, anna, asOf); again.Total != 5 {
-		t.Fatalf("the screen as she opened it: %+v", again)
-	}
-
-	// Sync with Arrival and its rating ticked: they are applied, the rest of
-	// what she saw is declined, the newer one stays.
-	r := applyAnswers(t, anna, map[string]any{
-		"accept":      []ref{rowRef(arrival), rowRef(rowOf(t, p, pidOf(arrivalID), "rating"))},
-		"declineRest": true, "asOf": p.AsOf,
-	})
-	if r.Added != 1 || r.Rated != 1 || r.Declined != 3 || len(r.Skipped) != 0 {
-		t.Fatalf("Sync: %+v", r)
-	}
-	b := movieSuggestions(t, anna, arrivalID)
-	if b.Entry == nil || b.Entry.Status != "completed" || b.Entry.Rating == nil || *b.Entry.Rating != 8 {
-		t.Fatalf("Arrival after Sync: %+v", b.Entry)
-	}
-	if e := movieSuggestions(t, anna, inceptionID); e.Entry != nil || len(e.Suggestions) != 0 {
-		t.Fatalf("Inception, left unticked: %+v", e)
-	}
-	if n := bellNotifications(t, anna); len(n) != 0 {
-		t.Fatalf("notifications after Sync: %v", n)
-	}
-	later := syncPage(t, anna, nil)
-	if later.First || later.Total != 1 || later.Items[0].Title.ID != pidOf(interstellarID) {
-		t.Fatalf("the screen after Sync: %+v", later)
-	}
-
-	// Later, what she leaves unticked stays open.
-	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyTotalRecall, 0, time.Date(2026, 3, 3, 20, 0, 0, 0, time.UTC))
-	env.syncNow(t, anna)
-	later = syncPage(t, anna, nil)
-	if later.Total != 2 {
-		t.Fatalf("later: %+v", later)
-	}
-	inter := rowOf(t, later, pidOf(interstellarID), "library")
-	if r := applyAnswers(t, anna, map[string]any{"accept": []ref{rowRef(inter)}}); r.Added != 1 || r.Declined != 0 {
-		t.Fatalf("a later Sync: %+v", r)
-	}
-	if left := syncPage(t, anna, nil); left.Total != 1 || left.First {
-		t.Fatalf("after a later Sync: %+v", left)
-	}
-
-	// The declined ones come back only with something new.
-	env.syncNow(t, anna)
-	if e := movieSuggestions(t, anna, inceptionID); len(e.Suggestions) != 0 {
-		t.Fatalf("Inception came back by itself: %+v", e.Suggestions)
-	}
+	return env, anna, boris
 }
 
 func TestDeclineAllClearsTheScreenButNotWhatCameAfter(t *testing.T) {
-	env, anna, _ := firstConnection(t)
-	env.sync(t)
+	env, anna, _ := screenEnv(t, nil)
 	p := syncPage(t, anna, nil)
-	if p.Total != 5 || !p.First {
+	if p.Total != 5 {
 		t.Fatalf("the screen: %+v", p)
 	}
 	// A new event changes one row after she opened the screen: a second
@@ -283,7 +182,7 @@ func TestDeclineAllClearsTheScreenButNotWhatCameAfter(t *testing.T) {
 		t.Fatalf("Decline all: %+v", r)
 	}
 	left := syncPage(t, anna, nil)
-	if left.Total != 1 || left.First {
+	if left.Total != 1 {
 		t.Fatalf("after Decline all: %+v", left)
 	}
 	sev := rowOf(t, left, seriesPid(severanceID), "library")
@@ -296,8 +195,7 @@ func TestDeclineAllClearsTheScreenButNotWhatCameAfter(t *testing.T) {
 }
 
 func TestDecliningTheTickedRowsAndAnOldVersion(t *testing.T) {
-	env, anna, boris := firstConnection(t)
-	env.sync(t)
+	env, anna, boris := screenEnv(t, nil)
 	p := syncPage(t, anna, nil)
 	inc := rowOf(t, p, pidOf(inceptionID), "library")
 	// Boris can't answer hers, not even through "the rest".
@@ -309,12 +207,12 @@ func TestDecliningTheTickedRowsAndAnOldVersion(t *testing.T) {
 		t.Fatalf("after Boris: %+v", again)
 	}
 
-	// Decline: only the ticked row; the first connection still waits.
+	// Decline: only the ticked row.
 	if r := applyAnswers(t, anna, map[string]any{"decline": []ref{rowRef(inc)}}); r.Declined != 1 {
 		t.Fatalf("Decline: %+v", r)
 	}
 	again := syncPage(t, anna, nil)
-	if again.Total != 4 || !again.First {
+	if again.Total != 4 {
 		t.Fatalf("after Decline: %+v", again)
 	}
 
@@ -327,22 +225,22 @@ func TestDecliningTheTickedRowsAndAnOldVersion(t *testing.T) {
 		t.Fatalf("an old version: %+v", r)
 	}
 
-	// Declining what is left one by one ends the first connection too.
+	// Declining what is left one by one empties the bell.
 	var rest []ref
 	for _, r := range syncPage(t, anna, nil).Items {
 		rest = append(rest, rowRef(r))
 	}
 	applyAnswers(t, anna, map[string]any{"decline": rest})
-	if n := bellNotifications(t, anna); len(n) != 0 {
-		t.Fatalf("notifications with nothing left: %v", n)
+	if b := bell(t, anna); b.Count != 0 {
+		t.Fatalf("the bell with nothing left: %+v", b)
 	}
 }
 
 func TestTheSyncScreensFiltersGroupsAndPages(t *testing.T) {
-	env, anna, _ := firstConnection(t)
-	// Inception is in her library already, as Plan to watch: a status row.
-	addToLibrary(t, anna, inceptionID, "planning", http.StatusCreated)
-	env.sync(t)
+	env, anna, _ := screenEnv(t, func(_ *testEnv, anna *client) {
+		// Inception is in her library already, as Plan to watch: a status row.
+		addToLibrary(t, anna, inceptionID, "planning", http.StatusCreated)
+	})
 	all := syncPage(t, anna, nil)
 	if all.Total != 5 || all.Groups["add"] != 3 || all.Groups["status"] != 1 || all.Groups["rating"] != 1 {
 		t.Fatalf("all: %+v", all)
@@ -432,17 +330,30 @@ func TestAFirstReadThatBringsNothingNewSaysNothing(t *testing.T) {
 	env, _, anna, _ := serverEnv(t)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 5, 1, 20, 0, 0, 0, time.UTC))
 	env.syncNow(t, anna)
-	if p := syncPage(t, anna, nil); p.Total != 1 || p.First {
+	if p := syncPage(t, anna, nil); p.Total != 1 {
 		t.Fatalf("a later suggestion: %+v", p)
 	}
-	// She disconnects (the open suggestion goes with her last account) and
-	// connects again; nobody used Plex since.
+	// She imports every title of her libraries, then disconnects (the open
+	// suggestion goes with her last account) and connects again; nobody
+	// used Plex since.
+	var titles []map[string]any
+	seen := map[string]bool{}
+	p := openImport(t, anna, nil)
+	for _, l := range p.Libraries {
+		q := url.Values{"server": {strconv.FormatInt(l.Server.ID, 10)}, "library": {l.Key}}
+		for _, r := range openImport(t, anna, q).Items {
+			if !seen[*r.TitleID] {
+				seen[*r.TitleID] = true
+				titles = append(titles, map[string]any{"id": *r.TitleID})
+			}
+		}
+	}
+	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": titles}); r.Titles == 0 {
+		t.Fatalf("import: %+v", r)
+	}
 	resp := anna.do(t, http.MethodDelete, "/api/me/media/server-accounts/"+strconv.FormatInt(myMedia(t, anna)[0].ID, 10), nil)
 	expectStatus(t, resp, http.StatusNoContent)
 	resp.Body.Close()
-	if err := env.plex.Forget(plexfake.Control{}); err != nil {
-		t.Fatal(err)
-	}
 	env.advance(time.Minute)
 	env.plex.SignInAs("owner")
 	connectPlex(t, anna)
@@ -453,8 +364,8 @@ func TestAFirstReadThatBringsNothingNewSaysNothing(t *testing.T) {
 	if n := bellNotifications(t, anna); len(n) != 0 {
 		t.Fatalf("notifications: %v", n)
 	}
-	if p := syncPage(t, anna, nil); p.Total != 0 || p.First {
-		t.Fatalf("no suggestion, not a first connection: %+v", p)
+	if p := syncPage(t, anna, nil); p.Total != 0 {
+		t.Fatalf("no suggestion: %+v", p)
 	}
 }
 
@@ -483,10 +394,10 @@ func TestAFirstReadWaitsWhilePlexTVFailsAndHoldsItsSuggestions(t *testing.T) {
 	if fr, _ := firstReadOf(t, anna); fr != nil {
 		t.Fatalf("the first read: %+v", fr)
 	}
-	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
-		t.Fatalf("notifications: %v", n)
+	if n := importReady(t, anna); n == 0 {
+		t.Fatal("no notice after the first read")
 	}
-	if p := syncPage(t, anna, nil); p.Reading || !p.First || p.Total == 0 {
+	if p := syncPage(t, anna, nil); p.Reading || p.Total != 0 {
 		t.Fatalf("after the first read: %+v", p)
 	}
 }
@@ -499,8 +410,8 @@ func TestATitleTMDBLacksDoesNotHoldTheFirstRead(t *testing.T) {
 	if fr, _ := firstReadOf(t, anna); fr != nil {
 		t.Fatalf("the first read waits for a title TMDB lacks: %+v", fr)
 	}
-	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
-		t.Fatalf("notifications: %v", n)
+	if n := importReady(t, anna); n == 0 {
+		t.Fatal("no notice after the first read")
 	}
 }
 
@@ -509,7 +420,7 @@ func TestAnOlderScreenDoesNotAnswerANewerFirstRead(t *testing.T) {
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 5, 1, 20, 0, 0, 0, time.UTC))
 	env.syncNow(t, anna)
 	old := syncPage(t, anna, nil)
-	if old.Total != 1 || old.First {
+	if old.Total != 1 {
 		t.Fatalf("a later suggestion: %+v", old)
 	}
 	// Connected again, with something new in Plex: a first read with its notice.
@@ -529,10 +440,10 @@ func TestAnOlderScreenDoesNotAnswerANewerFirstRead(t *testing.T) {
 	if got := applyAnswers(t, anna, map[string]any{"declineRest": true, "asOf": old.AsOf}); got.Declined != 0 {
 		t.Fatalf("declined %d, want 0", got.Declined)
 	}
-	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "sync_ready" {
+	if n := bellNotifications(t, anna); len(n) != 1 || n[0] != "import_ready" {
 		t.Fatalf("notifications after an older screen's Decline all: %v", n)
 	}
-	if p := syncPage(t, anna, nil); !p.First || p.Total != 2 {
-		t.Fatalf("the first read's screen: %+v", p)
+	if p := syncPage(t, anna, nil); p.Total != 0 {
+		t.Fatalf("the first read goes to the import page, not the screen: %+v", p)
 	}
 }

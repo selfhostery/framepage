@@ -73,6 +73,9 @@ func serverEnv(t *testing.T) (env *testEnv, admin, anna, boris *client) {
 	env.plex.SignInAs("friend")
 	connectPlex(t, boris)
 	env.sync(t)
+	// The import pages are seen: the bell starts empty.
+	openImport(t, anna, nil)
+	openImport(t, boris, nil)
 	return env, admin, anna, boris
 }
 

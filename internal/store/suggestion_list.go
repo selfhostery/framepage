@@ -102,10 +102,6 @@ type SuggestionPage struct {
 	// Total and Titles count every open suggestion as of AsOf and their
 	// titles.
 	Total, Titles int
-	// First: the first connection's suggestions wait for the user (a
-	// sync_ready notification is not done): the rows left unticked are
-	// declined by Sync.
-	First bool
 	// Reading: an account of the user is read for the first time; its
 	// suggestions come all together when it is done, and the page is empty
 	// until then.
@@ -139,10 +135,6 @@ func (s *Store) SuggestionsPage(ctx context.Context, accountID int64, f Suggesti
 		WHERE account_id = ? AND state = 'open' AND created_at <= ?`+typesCond,
 		append([]any{accountID, asOf}, typesArgs...)...).Scan(&p.Total, &p.Titles); err != nil {
 		return p, fmt.Errorf("suggestions count: %w", err)
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM notifications
-		WHERE account_id = ? AND kind = 'sync_ready' AND done_at IS NULL)`, accountID).Scan(&p.First); err != nil {
-		return p, err
 	}
 
 	from := ` FROM media_suggestions g JOIN titles t ON t.id = g.title_id
@@ -376,30 +368,6 @@ func declineRest(ctx context.Context, tx *sql.Tx, accountID int64, types []strin
 	return len(rest), titles, nil
 }
 
-// finishSyncReady marks the first connection's notification done when the
-// user decided all it brought: Sync or Decline all on a screen read as of
-// asOf (all: only a notice the screen knew, written by then), or nothing
-// open is left (every notice). Suggestions of a type the user's library doesn't hold
-// count as left: they are not decided, only not shown.
-func finishSyncReady(ctx context.Context, tx *sql.Tx, accountID int64, all bool, asOf, now time.Time) error {
-	var open bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE account_id = ? AND state = 'open')`,
-		accountID).Scan(&open); err != nil {
-		return err
-	}
-	if open && !all {
-		return nil
-	}
-	q := `UPDATE notifications SET done_at = ? WHERE account_id = ? AND kind = 'sync_ready' AND done_at IS NULL`
-	args := []any{formatTime(now), accountID}
-	if open {
-		q += ` AND created_at <= ?`
-		args = append(args, formatTime(asOf))
-	}
-	_, err := tx.ExecContext(ctx, q, args...)
-	return err
-}
-
 // MediaFirstReading tells whether one of the user's accounts is being read
 // for the first time: their suggestions wait until it is done. An account
 // that can't be read (no token, refused) doesn't hold them.
@@ -409,46 +377,45 @@ func (s *Store) MediaFirstReading(ctx context.Context, accountID int64) (bool, e
 	return b, err
 }
 
-// FinishFirstRead ends the account's first read. When it ends now (once)
-// and it brought suggestions, the bell says they are ready: a sync_ready
-// notification. It answers whether one was written.
-func (s *Store) FinishFirstRead(ctx context.Context, mediaServerAccountID int64, now time.Time) (bool, error) {
+// FinishFirstRead ends the account's first read (or the read of a library
+// turned on): what Plex said until now is no suggestion, it waits on the
+// import page, so the events the read gathered are dropped. With ready the
+// bell says titles are ready to import (an import_ready notification, one
+// waiting per account). It answers whether the read ended now.
+func (s *Store) FinishFirstRead(ctx context.Context, mediaServerAccountID int64, ready bool, now time.Time) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
 	var accountID int64
-	var linked string
 	err = tx.QueryRowContext(ctx, `UPDATE media_server_accounts SET first_read = 0
-		WHERE id = ? AND first_read = 1 RETURNING account_id, linked_at`, mediaServerAccountID).Scan(&accountID, &linked)
+		WHERE id = ? AND first_read = 1 RETURNING account_id`, mediaServerAccountID).Scan(&accountID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	// Only what this read brought: suggestions opened or changed since the
-	// account was linked (older open ones are no news).
-	var open bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM media_suggestions WHERE account_id = ? AND state = 'open'
-		AND updated_at >= ?)`, accountID, linked).Scan(&open); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE media_server_item_states SET library_event_at = NULL, rating_event_at = NULL
+		WHERE media_server_account_id = ? AND (library_event_at IS NOT NULL OR rating_event_at IS NOT NULL)`, mediaServerAccountID); err != nil {
 		return false, err
 	}
-	if !open {
-		return false, tx.Commit()
+	if ready {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO notifications (account_id, kind, ref_id, created_at)
+			SELECT ?, 'import_ready', ?, ? WHERE NOT EXISTS (
+				SELECT 1 FROM notifications WHERE account_id = ? AND kind = 'import_ready' AND ref_id = ? AND done_at IS NULL)`,
+			accountID, mediaServerAccountID, formatTime(now), accountID, mediaServerAccountID); err != nil {
+			return false, err
+		}
 	}
-	// One waits at a time: a second account read first meanwhile joins it.
-	res, err := tx.ExecContext(ctx, `INSERT INTO notifications (account_id, kind, ref_id, created_at)
-		SELECT ?, 'sync_ready', ?, ? WHERE NOT EXISTS (
-			SELECT 1 FROM notifications WHERE account_id = ? AND kind = 'sync_ready' AND done_at IS NULL)`,
-		accountID, mediaServerAccountID, formatTime(now), accountID)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	return n == 1, tx.Commit()
+	return true, tx.Commit()
+}
+
+// FinishImportReady marks the bell's "ready to import" of the account done:
+// the user opened its import page.
+func (s *Store) FinishImportReady(ctx context.Context, accountID, mediaServerAccountID int64, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE notifications SET done_at = ? WHERE account_id = ? AND kind = 'import_ready'
+		AND ref_id = ? AND done_at IS NULL`, formatTime(now), accountID, mediaServerAccountID)
+	return err
 }

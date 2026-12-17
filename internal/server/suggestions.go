@@ -171,10 +171,14 @@ type notificationJSON struct {
 	Kind      string    `json:"kind"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Server and Account name what a media server's problem is about: the
-	// server (server_down) and the Plex account (plex_signin); null
-	// otherwise.
+	// server (server_down) and the Plex account (plex_signin,
+	// import_ready, whose import page it opens); null otherwise.
 	Server  *string `json:"server"`
 	Account *string `json:"account"`
+	// AccountID is the Plex account of import_ready, and Titles how many
+	// titles wait on its import page; null otherwise.
+	AccountID *int64 `json:"accountId"`
+	Titles    *int   `json:"titles"`
 }
 
 type bellJSON struct {
@@ -205,8 +209,13 @@ func (s *server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 			Year: t.Year, PosterPath: tx.PosterPath})
 	}
 	for _, n := range b.Notifications {
-		out.Notifications = append(out.Notifications, notificationJSON{ID: n.ID, Kind: n.Kind, CreatedAt: n.CreatedAt,
-			Server: nullString(n.Server), Account: nullString(n.Account)})
+		j := notificationJSON{ID: n.ID, Kind: n.Kind, CreatedAt: n.CreatedAt,
+			Server: nullString(n.Server), Account: nullString(n.Account)}
+		if n.Kind == store.NotificationImportReady {
+			id, count := n.RefID, n.Count
+			j.AccountID, j.Titles = &id, &count
+		}
+		out.Notifications = append(out.Notifications, j)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -247,9 +256,6 @@ type suggestionsPageJSON struct {
 	// AsOf is the moment the list is read as of: the next pages and the
 	// answers that decline the rest send it back.
 	AsOf time.Time `json:"asOf"`
-	// First: the first connection's suggestions wait (the bell said they are
-	// ready); Sync declines the rows left unticked.
-	First bool `json:"first"`
 	// Reading: an account is read for the first time; its suggestions come
 	// all together when it is done (the bell says so), no rows until then.
 	Reading bool `json:"reading"`
@@ -336,7 +342,7 @@ func (s *server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := langOf(r)
-	out := suggestionsPageJSON{AsOf: asOf, First: page.First, Reading: page.Reading, Total: page.Total, Titles: page.Titles, Matching: page.Matching,
+	out := suggestionsPageJSON{AsOf: asOf, Reading: page.Reading, Total: page.Total, Titles: page.Titles, Matching: page.Matching,
 		Groups: suggestionGroupsJSON{Add: page.Groups[store.GroupAdd], Status: page.Groups[store.GroupStatus],
 			Episodes: page.Groups[store.GroupEpisodes], Rating: page.Groups[store.GroupRating]},
 		Items: make([]suggestionRowJSON, 0, len(page.Rows))}

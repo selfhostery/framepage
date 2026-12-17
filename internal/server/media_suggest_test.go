@@ -552,7 +552,14 @@ func TestNoSuggestionsForABlockedAccount(t *testing.T) {
 }
 
 func TestThePollLeavesImportsToTheImportJob(t *testing.T) {
-	env, _, anna, _ := serverEnv(t)
+	// Read first without a TMDB key: the catalog has none of her titles.
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	env.plex.SignInAs("owner")
+	connectPlex(t, anna)
+	env.sync(t)
+	withMovieKey(t, admin)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 9, 1, 20, 0, 0, 0, time.UTC))
 	resp := anna.do(t, http.MethodPost, "/api/me/media/sync", nil)
 	expectStatus(t, resp, http.StatusAccepted)

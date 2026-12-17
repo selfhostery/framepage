@@ -77,6 +77,9 @@ const (
 	LibMovies = "1"
 	LibFamily = "2"
 	LibTV     = "3"
+	// Music and Photos are the owner's only, and Framepage never reads them.
+	LibMusic  = "4"
+	LibPhotos = "5"
 )
 
 // Keys of some items of the home server, for tests.
@@ -112,6 +115,9 @@ type item struct {
 
 type library struct {
 	key, uuid, typ, title string
+	// size: how many tracks or photos a music or photo library has (it
+	// holds no items: Framepage never reads them, it only counts them).
+	size int
 }
 
 // addedAt of every item: a fixed time, so answers don't change between runs.
@@ -151,9 +157,11 @@ func episode(key, showKey, title string, season, number int, plexID, tmdb, tvdb 
 // can be found in its catalog.
 func homeLibrary() ([]library, []item) {
 	libs := []library{
-		{LibMovies, "f1c1a0de-0001-4000-8000-000000000001", "movie", "Movies"},
-		{LibFamily, "f1c1a0de-0002-4000-8000-000000000002", "movie", "Family Movies"},
-		{LibTV, "f1c1a0de-0003-4000-8000-000000000003", "show", "TV Shows"},
+		{LibMovies, "f1c1a0de-0001-4000-8000-000000000001", "movie", "Movies", 0},
+		{LibFamily, "f1c1a0de-0002-4000-8000-000000000002", "movie", "Family Movies", 0},
+		{LibTV, "f1c1a0de-0003-4000-8000-000000000003", "show", "TV Shows", 0},
+		{LibMusic, "f1c1a0de-0004-4000-8000-000000000004", "artist", "Music", 1240},
+		{LibPhotos, "f1c1a0de-0005-4000-8000-000000000005", "photo", "Photos", 3812},
 	}
 	items := []item{
 		movie(KeyArrival, LibMovies, "Arrival", 2016, "5d776b83fb0d55001f56a04b", "tt2543164", "329865", "219"),
@@ -181,7 +189,7 @@ func homeLibrary() ([]library, []item) {
 
 // otherLibrary is the friend's own server: one library, one movie.
 func otherLibrary() ([]library, []item) {
-	libs := []library{{"1", "f1c1a0de-0101-4000-8000-000000000101", "movie", "Movies"}}
+	libs := []library{{"1", "f1c1a0de-0101-4000-8000-000000000101", "movie", "Movies", 0}}
 	items := []item{movie(KeyParasite, "1", "Parasite", 2019, "5d776ae2594b2b001e6dbc45", "tt6751668", "496243", "4390")}
 	return libs, items
 }

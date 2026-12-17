@@ -582,8 +582,14 @@ paths:
       description: |
         Every Plex account (or Plex Home profile) connected to the signed-in
         user, with the servers it can
-        open and, on each, the libraries of movies and shows it can open, with
-        when they were last synced and how many movies or series each has; whether
+        open and, on each, every library it can open: whether Framepage reads it
+        (`read`, the user's choice) and can (`supported`: music and photo
+        libraries are only listed), its size on the server, and for the ones
+        read when they were last synced and how many movies or series Framepage
+        stored. `phase` says where the account's import stands: `choose` (the
+        libraries to read aren't chosen yet: nothing is read but the servers),
+        `reading` (its first read, or the read of a library turned on, runs)
+        or `ready` (`GET /api/me/media/server-accounts/{id}/import`). Whether
         a sync the user asked for ("Sync now") waits or runs; and how many items
         of the user's libraries are not matched to TMDB. Read from the database
         only (nothing asks Plex while the page opens). Accounts in the order they
@@ -606,6 +612,7 @@ paths:
                     linkedAt: "2026-12-08T09:00:00.000Z"
                     checkedAt: "2026-12-08T09:00:02.000Z"
                     syncedAt: "2026-12-08T09:00:09.000Z"
+                    phase: ready
                     firstRead: null
                     error: null
                     servers:
@@ -619,8 +626,9 @@ paths:
                         syncedAt: "2026-12-08T09:00:08.000Z"
                         error: null
                         libraries:
-                          - { key: "1", title: Movies, type: movie, items: 412, syncedAt: "2026-12-08T09:00:05.000Z" }
-                          - { key: "3", title: TV Shows, type: show, items: 58, syncedAt: "2026-12-08T09:00:08.000Z" }
+                          - { key: "1", title: Movies, type: movie, read: true, supported: true, size: 412, episodes: null, items: 412, syncedAt: "2026-12-08T09:00:05.000Z" }
+                          - { key: "4", title: Music, type: artist, read: false, supported: false, size: 1240, episodes: null, items: 0, syncedAt: null }
+                          - { key: "3", title: TV Shows, type: show, read: true, supported: true, size: 58, episodes: 1210, items: 58, syncedAt: "2026-12-08T09:00:08.000Z" }
                 syncing: false
                 unmatched: 3
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -900,9 +908,7 @@ paths:
         The list is read as of one moment, `asOf`: the first page gives it,
         the next pages send it back, so suggestions opened later don't slip in
         while the user looks at it. `declineRest` of
-        `POST /api/me/media/suggestions/apply` takes it too. `first` says the
-        first connection's suggestions wait (the bell said they are ready):
-        then *Sync* declines the rows left unticked; later they stay open.
+        `POST /api/me/media/suggestions/apply` takes it too.
 
         Filters: `type`, `server` (where the newest event happened) and
         `library` (a library of that server the title is in), `group` and `q`
@@ -931,7 +937,6 @@ paths:
               schema: { $ref: "#/components/schemas/SuggestionsPage" }
               example:
                 asOf: "2026-12-09T10:00:00.000Z"
-                first: true
                 reading: false
                 total: 2
                 titles: 1
@@ -1000,13 +1005,8 @@ paths:
         `declineRest` with the `asOf` of the sync screen's list
         (`GET /api/me/media/suggestions`) declines every other open
         suggestion that list had (opened at or before `asOf` and not changed
-        since; not the accepted ones): the screen's *Decline all*, and *Sync*
-        on the first connection, where the rows left unticked are declined.
-        Suggestions opened or changed after `asOf` stay open. It also ends the
-        first connection's `sync_ready` notification, as does any answer
-        after which no suggestion is left open. Suggestions of a type the user
-        has turned off count as open: they keep the notification, which the
-        bell hides until that type is turned on again.
+        since; not the accepted ones): the screen's *Decline all*.
+        Suggestions opened or changed after `asOf` stay open.
       security:
         - session: []
         - deviceSession: []
@@ -1043,12 +1043,15 @@ paths:
       description: |
         What waits for the user's decision: the titles with open suggestions
         from their media servers (counted per title, the newest five named)
-        and the notifications (`sync_ready`: the first sync's suggestions are
-        ready; `plex_signin`: plex.tv refused the sign-in of the user's Plex
-        account, which must be connected again with a new code; `server_down`:
-        a server the user reads can't be reached for more than a day). The
-        last two are one per problem and go by themselves when the problem is
-        gone.
+        and the notifications (`import_ready`: a Plex account's first read,
+        or the read of a library turned on, is done and `titles` titles wait
+        on its import page, new or different, of the user's library types —
+        counted now; it goes when the page is opened, and is hidden while
+        nothing waits; `plex_signin`: plex.tv refused the sign-in of the
+        user's Plex account, which must be connected again with a new code;
+        `server_down`: a server the user reads can't be reached for more than
+        a day). The last two are one per problem and go by themselves when
+        the problem is gone.
         `count` is both together. Only titles of the user's library types are
         counted and named. Read from the database only.
       security:
@@ -1073,6 +1076,15 @@ paths:
                     createdAt: "2026-12-09T09:00:00.000Z"
                     server: Example Home
                     account: null
+                    accountId: null
+                    titles: null
+                  - id: 9
+                    kind: import_ready
+                    createdAt: "2026-12-09T10:00:00.000Z"
+                    server: null
+                    account: example_user
+                    accountId: 1
+                    titles: 214
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -1131,6 +1143,273 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
         "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media/server-accounts/{id}/libraries:
+    parameters:
+      - $ref: "#/components/parameters/MediaServerAccountId"
+    put:
+      tags: [media]
+      operationId: chooseMediaLibraries
+      summary: Choose the libraries Framepage reads
+      description: |
+        The libraries of the account Framepage reads, all of them: the
+        others are off at once (not read, matched or suggested from, not in
+        *On your server*; what was stored of a library no one reads any more
+        is forgotten). Music and photo libraries can't be chosen. Until the
+        first choice nothing but the servers is read (`phase: choose`); the
+        first choice starts the account's first read in the background, and
+        a library turned on later is read the same way, whole. A new library
+        on the server stays off until it is turned on. Answers the user's
+        accounts as `GET /api/me/media` does.
+      security:
+        - session: []
+        - deviceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraries]
+              additionalProperties: false
+              properties:
+                libraries:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [server, key]
+                    additionalProperties: false
+                    properties:
+                      server: { type: integer, format: int64, minimum: 1, description: "A server's `id` of the account." }
+                      key: { type: string, minLength: 1, description: "The library's `key` on it." }
+            example: { libraries: [{ server: 3, key: "1" }, { server: 3, key: "3" }] }
+      responses:
+        "200":
+          description: Chosen; the user's accounts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaServerAccounts" }
+              example: { accounts: [], syncing: true, unmatched: 0 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "No library (`libraries`: `required`), a server id or key missing (`invalid`), or a library the account can't open or Framepage can't read (`not_allowed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { libraries: not_allowed } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media/server-accounts/{id}/import:
+    parameters:
+      - $ref: "#/components/parameters/MediaServerAccountId"
+    get:
+      tags: [media]
+      operationId: getPlexImport
+      summary: The import page of a Plex account
+      description: |
+        Every movie and series of the libraries the account reads, compared
+        with the user's library, one tab per library (only libraries of the
+        user's library types). A row is `new` (not in the library),
+        `different` (Plex knows more: a status further on, episodes to tick
+        or another rating), `same`, or `unmatched` (Framepage can't tell
+        which title it is: `reason` and `candidates` as in
+        `GET /api/me/media/unmatched`). Items still waiting to be matched,
+        and titles the catalog doesn't have yet, aren't listed.
+
+        `plex.status` is Plex's: a movie watched → `completed`, started →
+        `watching`, else `planning`; a series with episodes watched →
+        `watching` (`completed` only when it has ended and every aired
+        regular episode was watched), else `planning`. A play in the user's
+        watch history counts as watched. `defaultStatus` is the one the
+        import gives: Plex's, never backwards (`heldBack`: Plex's is behind
+        the user's, which stays); when the user has *Paused* or *Dropped*
+        and Plex says otherwise, `conflict` is `true` and the default is
+        Plex's. `episodesToTick`: the episodes watched in Plex the user
+        hasn't ticked (a series kept *Plan to watch*, *Paused* or *Dropped*
+        isn't ticked). Ratings are of 10.
+
+        Filters: `server` with `library` (the first library when not given),
+        `filter` (`new` when not given), `q` (a part of the title as Plex
+        knows it), `ignored` (also the items not matched that the user
+        ignored). `counts` leave the ignored items out; `ignored` counts them
+        in the library. Read from the database only; opening it ends the
+        account's `import_ready` notification. 409 `import_not_ready` while
+        the libraries aren't chosen or are read.
+      security:
+        - session: []
+        - deviceSession: []
+      parameters:
+        - { name: server, in: query, schema: { type: integer, minimum: 1 }, description: A server's id (`servers` of `GET /api/me/media`). }
+        - { name: library, in: query, schema: { type: string }, description: "A library's key on `server` (required with it)." }
+        - { name: filter, in: query, schema: { type: string, enum: [new, different, same, unmatched], default: new } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: ignored, in: query, schema: { type: boolean, default: false } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - $ref: "#/components/parameters/Lang"
+      responses:
+        "200":
+          description: The tabs and one page of rows.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlexImportPage" }
+              example:
+                libraries:
+                  - { server: { id: 3, name: Example Home }, key: "1", title: Movies, type: movie, counts: { new: 1, different: 0, same: 0, unmatched: 1 } }
+                server: 3
+                library: "1"
+                filter: new
+                matching: 1
+                ignored: 0
+                items:
+                  - id: 31
+                    type: movie
+                    title: Example movie
+                    year: 2014
+                    category: new
+                    titleId: n8q90q3jgz
+                    posterPath: /example.jpg
+                    plex: { status: completed, watchedAt: "2026-12-01T20:00:00.000Z", progress: null, episodesWatched: null, episodesAired: null, rating: 8.5, plays: 2 }
+                    mine: null
+                    defaultStatus: completed
+                    conflict: false
+                    heldBack: false
+                    episodesToTick: 0
+                    reason: null
+                    candidates: []
+                    file: null
+                    ignored: false
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
+        "409": { $ref: "#/components/responses/ImportNotReady" }
+        "422":
+          description: "A filter that isn't one (`invalid`), `server` without `library` or the other way round (`library`: `required`), or `q` over 200 characters (`too_long`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { filter: invalid } } }
+        "500": { $ref: "#/components/responses/Internal" }
+    post:
+      tags: [media]
+      operationId: applyPlexImport
+      summary: Import the titles picked
+      description: |
+        Imports the titles picked on the import page, worked out again on
+        the server (the page may be old), in one transaction: a new title is
+        added, a status changed, the episodes watched in Plex ticked, Plex's
+        rating set. `status` is the row's choice (the default one when not
+        given), `rating: false` leaves its rating out. `statuses: false`:
+        new titles come as *Plan to watch* and the user's keep their status
+        (no episode is ticked); `ratings: false`: no rating comes. A status
+        that allows no rating (*Plan to watch*) comes without one. A title
+        with nothing to change now (`same`) is left as it is. The watch
+        history is there already. 409 `library_changed` when the user's
+        library changed meanwhile (nothing is imported: read the page again).
+      security:
+        - session: []
+        - deviceSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statuses, ratings, titles]
+              additionalProperties: false
+              properties:
+                statuses: { type: boolean }
+                ratings: { type: boolean }
+                titles:
+                  type: array
+                  minItems: 1
+                  maxItems: 10000
+                  items:
+                    type: object
+                    required: [id]
+                    additionalProperties: false
+                    properties:
+                      id: { type: string, description: "The row's `titleId`." }
+                      status: { type: string, enum: [planning, watching, paused, completed, dropped] }
+                      rating: { type: boolean, default: true }
+            example: { statuses: true, ratings: true, titles: [{ id: n8q90q3jgz }, { id: s3w8k1d0pa, status: watching, rating: false }] }
+      responses:
+        "200":
+          description: What was imported.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [titles, added, updated, ratings, plays, movies, series]
+                additionalProperties: false
+                properties:
+                  titles: { type: integer, description: The titles changed. }
+                  added: { type: integer, description: Added to the library. }
+                  updated: { type: integer, description: "In the library already: a status changed or episodes ticked." }
+                  ratings: { type: integer, description: Ratings set. }
+                  plays: { type: integer, description: "Their plays in the user's watch history." }
+                  movies: { type: integer }
+                  series: { type: integer }
+              example: { titles: 2, added: 1, updated: 1, ratings: 1, plays: 5, movies: 1, series: 1 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
+        "409":
+          description: "The libraries aren't chosen or are read (`import_not_ready`), or the user's library changed meanwhile (`library_changed`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: library_changed, message: "the library changed meanwhile; nothing was imported" } }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "422":
+          description: "`statuses`, `ratings` or `titles` missing (`required`), over 10000 titles (`titles`: `too_long`), an id that isn't a title of the page (of the account's libraries, of the user's types) or is given twice (`titles`: `not_allowed`), or a status the title can't have (`titles`: `invalid`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+              example: { error: { code: validation_failed, message: some fields are invalid, fields: { titles: not_allowed } } }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/me/media/items/{id}/ignore:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 }, description: "An item's `id` (a row of the import page that isn't matched)." }
+    put:
+      tags: [media]
+      operationId: ignoreMediaItem
+      summary: Ignore an item that isn't matched
+      description: |
+        The import page leaves it out (`ignored=true` lists it again). Only
+        a movie or show of a library the user reads that isn't matched. No
+        body, but `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+        - deviceSession: []
+      responses:
+        "204": { description: Ignored. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/MediaItemNotFound" }
+        "415": { $ref: "#/components/responses/JSONRequired" }
+        "500": { $ref: "#/components/responses/Internal" }
+    delete:
+      tags: [media]
+      operationId: unignoreMediaItem
+      summary: Show an ignored item again
+      description: No body, but `Content-Type` must still be `application/json`.
+      security:
+        - session: []
+        - deviceSession: []
+      responses:
+        "204": { description: Shown again. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/CrossSite" }
+        "404": { $ref: "#/components/responses/MediaItemNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "500": { $ref: "#/components/responses/Internal" }
 
@@ -4790,12 +5069,11 @@ components:
 
     SuggestionsPage:
       type: object
-      required: [asOf, first, reading, total, titles, matching, groups, items, next]
+      required: [asOf, reading, total, titles, matching, groups, items, next]
       additionalProperties: false
       properties:
         asOf: { type: string, format: date-time, description: The moment the list is read as of; send it back with the next pages and with `declineRest`. }
-        first: { type: boolean, description: "The first connection's suggestions wait: *Sync* declines the rows left unticked." }
-        reading: { type: boolean, description: "An account is read for the first time: its suggestions come all together when it is done (the bell says so); no rows until then." }
+        reading: { type: boolean, description: "An account is read for the first time (or a library turned on is): no rows until then; what it had goes to its import page, not here." }
         total: { type: integer, description: Every open suggestion of the list. }
         titles: { type: integer, description: Their titles. }
         matching: { type: integer, description: The ones the filters match. }
@@ -4925,13 +5203,15 @@ components:
           type: array
           items:
             type: object
-            required: [id, kind, createdAt, server, account]
+            required: [id, kind, createdAt, server, account, accountId, titles]
             additionalProperties: false
             properties:
               id: { type: integer }
-              kind: { type: string, enum: [sync_ready, plex_signin, server_down] }
+              kind: { type: string, enum: [import_ready, plex_signin, server_down] }
               server: { type: [string, "null"], description: "The server's name: `server_down`; `null` for other kinds (or when it is gone)." }
-              account: { type: [string, "null"], description: "The Plex account's name: `plex_signin`; `null` for other kinds (or when it is gone)." }
+              account: { type: [string, "null"], description: "The Plex account's name: `plex_signin` and `import_ready`; `null` for other kinds (or when it is gone)." }
+              accountId: { type: [integer, "null"], format: int64, description: "`import_ready`: the Plex account whose import page waits; `null` for other kinds." }
+              titles: { type: [integer, "null"], minimum: 1, description: "`import_ready`: the titles that wait on it; `null` for other kinds." }
               createdAt: { type: string, format: date-time }
 
     OnServerFlag:
@@ -5913,37 +6193,139 @@ components:
                     year: { type: [integer, "null"] }
         pending: { type: integer, minimum: 0, description: "Movies and shows that still wait to be matched." }
 
+    PlexImportPage:
+      type: object
+      required: [libraries, server, library, filter, matching, ignored, items]
+      additionalProperties: false
+      properties:
+        libraries:
+          type: array
+          description: The tabs.
+          items:
+            type: object
+            required: [server, key, title, type, counts]
+            additionalProperties: false
+            properties:
+              server:
+                type: object
+                required: [id, name]
+                additionalProperties: false
+                properties:
+                  id: { type: integer, format: int64 }
+                  name: { type: string }
+              key: { type: string }
+              title: { type: string }
+              type: { type: string, enum: [movie, show] }
+              counts:
+                type: object
+                required: [new, different, same, unmatched]
+                additionalProperties: false
+                properties:
+                  new: { type: integer }
+                  different: { type: integer }
+                  same: { type: integer }
+                  unmatched: { type: integer }
+        server: { type: [integer, "null"], format: int64, description: "The rows' library: `null` when the account reads none." }
+        library: { type: [string, "null"] }
+        filter: { type: string, enum: [new, different, same, unmatched] }
+        matching: { type: integer, description: The rows the filters match. }
+        ignored: { type: integer, description: "Items not matched the user ignored in the library." }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PlexImportRow" }
+
+    PlexImportRow:
+      type: object
+      required: [id, type, title, year, category, titleId, posterPath, plex, mine, defaultStatus, conflict, heldBack, episodesToTick, reason, candidates, file, ignored]
+      additionalProperties: false
+      properties:
+        id: { type: integer, format: int64, description: The item's id on the server's list. }
+        type: { type: string, enum: [movie, series] }
+        title: { type: string, description: The title as Plex knows it. }
+        year: { type: [integer, "null"] }
+        category: { type: string, enum: [new, different, same, unmatched] }
+        titleId: { type: [string, "null"], description: "The title in Framepage; `null`: not matched." }
+        posterPath: { type: string }
+        plex:
+          description: "What Plex says; `null`: not matched."
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [status, watchedAt, progress, episodesWatched, episodesAired, rating, plays]
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [planning, watching, completed] }
+                watchedAt: { type: [string, "null"], format: date-time, description: "The newest play, start or mark." }
+                progress: { type: [integer, "null"], description: "A movie in progress: how far, in percent." }
+                episodesWatched: { type: [integer, "null"], description: "A series: its aired regular episodes watched in Plex." }
+                episodesAired: { type: [integer, "null"] }
+                rating: { type: [number, "null"], description: "Of 10, halves kept." }
+                plays: { type: integer, description: "Plays in the user's watch history." }
+        mine:
+          description: "The user's entry; `null`: not in the library."
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [status, rating]
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [planning, watching, paused, completed, dropped] }
+                rating: { type: [number, "null"] }
+        defaultStatus: { type: [string, "null"], enum: [planning, watching, paused, completed, dropped, null] }
+        conflict: { type: boolean, description: "The user's *Paused* or *Dropped* meets another status of Plex's: both are shown, the user decides." }
+        heldBack: { type: boolean, description: "Plex's status is behind the user's, which stays." }
+        episodesToTick: { type: integer }
+        reason: { type: [string, "null"], enum: [no_ids, unknown_id, no_year, several, null], description: "Not matched: why." }
+        candidates:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [title, year]
+            additionalProperties: false
+            properties:
+              title: { type: string }
+              year: { type: [integer, "null"] }
+        file: { type: [string, "null"], description: "Not matched: a movie's file on the server." }
+        ignored: { type: boolean }
+
     MediaServerAccount:
       description: A Plex account, or a profile of a Plex Home, connected to the user.
       type: object
-      required: [id, kind, name, linkedAt, checkedAt, syncedAt, firstRead, error, servers]
+      required: [id, kind, name, phase, linkedAt, checkedAt, syncedAt, firstRead, error, servers]
       additionalProperties: false
       properties:
         id: { type: integer, format: int64 }
         kind: { type: string, enum: [plex] }
+        phase:
+          type: string
+          enum: [choose, reading, ready]
+          description: "`choose`: the libraries to read aren't chosen yet (`PUT /api/me/media/server-accounts/{id}/libraries`); `reading`: its first read, or the read of a library turned on, runs (`firstRead`); `ready`: its import page can be opened."
         name: { type: string, description: "The name of the Plex Home profile the user picked; without a choice (no Plex Home), the Plex user name (or its shown name when it has none)." }
         linkedAt: { type: string, format: date-time, description: "When it was connected (the first sign-in)." }
         checkedAt: { type: [string, "null"], format: date-time, description: "When its servers were last read; `null`: not yet (its first sync reads them, or plex.tv didn't answer)." }
         syncedAt: { type: [string, "null"], format: date-time, description: "When its last sync ended (servers, libraries, matching), or when all its libraries were last read if that is later (another user's sync may read them); `null`: never." }
         firstRead:
           description: |
-            How far the account's first read got; `null` when it was read
-            already. From the sign-in until Framepage has read the account
-            whole (its libraries, the matching, what it watched and rated, the
-            titles its suggestions need) no suggestion is made for the user;
-            then they all come at once and the bell says so (`sync_ready`).
-            `step`: `waiting` (its turn hasn't come), `servers` (its servers
-            are read from plex.tv and checked at their addresses), `libraries` (items read,
-            `done` of `total`), `matching`, `watched`, `suggestions` (titles
-            prepared, `done` of `total`); `done` and `total` are 0 for the
-            other steps. While it runs, `syncing` is `true`.
+            How far the account's first read (or the read of a library turned
+            on) got; `null` when it was read already, and before the libraries
+            are chosen except while its servers are read. Until Framepage has
+            read the libraries chosen whole (the items, the matching, what it
+            watched and rated, the titles the import page shows) no suggestion
+            is made for the user; then the import page is ready and the bell
+            says so (`import_ready`). `step`: `waiting` (its turn hasn't come),
+            `servers` (its servers are read from plex.tv and checked at their
+            addresses), `libraries` (items read, `done` of `total`),
+            `matching`, `watched`, `details` (titles brought into the catalog,
+            `done` of `total`); `done` and `total` are 0 for the other steps.
+            While it runs, `syncing` is `true`.
           oneOf:
             - type: "null"
             - type: object
               required: [step, done, total]
               additionalProperties: false
               properties:
-                step: { type: string, enum: [waiting, servers, libraries, matching, watched, suggestions] }
+                step: { type: string, enum: [waiting, servers, libraries, matching, watched, details] }
                 done: { type: integer, minimum: 0 }
                 total: { type: integer, minimum: 0 }
         error:
@@ -5991,14 +6373,18 @@ components:
           type: array
           items:
             type: object
-            required: [key, title, type, items, syncedAt]
+            required: [key, title, type, read, supported, size, episodes, items, syncedAt]
             additionalProperties: false
             properties:
               key: { type: string, description: "The server's id of the library." }
               title: { type: string }
-              type: { type: string, enum: [movie, show] }
-              items: { type: integer, minimum: 0, description: "Its movies or series, as last read." }
-              syncedAt: { type: [string, "null"], format: date-time, description: "When its items were last read; `null`: not yet." }
+              type: { type: string, description: "`movie`, `show`; other kinds (`artist`: music, `photo`) are listed but never read." }
+              read: { type: boolean, description: "Framepage reads it: the user chose it. A library off isn't read, matched or suggested from, and isn't in *On your server*." }
+              supported: { type: boolean, description: "Framepage can read it (movies and shows)." }
+              size: { type: integer, minimum: 0, description: "Its movies, series, tracks or photos on the server, as the servers were last read." }
+              episodes: { type: [integer, "null"], minimum: 0, description: "A library of shows: its episodes on the server; `null` for other kinds." }
+              items: { type: integer, minimum: 0, description: "Its movies or series stored by Framepage, as last read; 0 when not read." }
+              syncedAt: { type: [string, "null"], format: date-time, description: "When its items were last read; `null`: not yet, or not read." }
 
     PlexSignIn:
       type: object
@@ -6217,6 +6603,18 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: pin_expired, message: "the Plex sign-in expired; start again" } }
+    ImportNotReady:
+      description: "The account's libraries aren't chosen yet, or are being read (`import_not_ready`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: import_not_ready, message: "the Plex account's libraries aren't chosen or are still being read" } }
+    MediaItemNotFound:
+      description: "No such item that isn't matched in the libraries the user reads (`media_item_not_found`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: media_item_not_found, message: "no such item" } }
     MediaServerAccountNotFound:
       description: "No such media server account among the user's (`media_server_account_not_found`)."
       content:

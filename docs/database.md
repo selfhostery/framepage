@@ -18,6 +18,9 @@ erDiagram
     media_servers ||--o{ media_libraries : "has"
     media_server_access ||--o{ media_library_access : "with"
     media_libraries ||--o{ media_library_access : "opened through"
+    media_server_access ||--o{ media_library_choices : "chooses"
+    accounts ||--o{ media_item_ignores : "ignores"
+    media_server_items ||--o{ media_item_ignores : "is ignored"
     media_libraries ||--o{ media_server_items : "holds"
     media_server_items |o--o{ media_server_items : "series of"
     media_server_accounts ||--o{ media_server_item_states : "did"
@@ -346,6 +349,7 @@ erDiagram
         TEXT created_at
         TEXT synced_at
         INTEGER first_read "0 | 1"
+        TEXT libraries_chosen_at "NULL = not chosen yet"
     }
     media_servers {
         INTEGER id PK
@@ -371,6 +375,7 @@ erDiagram
         TEXT polled_at
         TEXT full_checked_at "the last daily check"
         TEXT error_since "since when error is set"
+        TEXT libraries "JSON: every library seen"
     }
     media_libraries {
         INTEGER server_id PK, FK
@@ -385,6 +390,16 @@ erDiagram
         INTEGER server_id PK, FK
         TEXT library_key PK, FK
         INTEGER media_server_account_id PK, FK
+    }
+    media_library_choices {
+        INTEGER media_server_account_id PK, FK
+        INTEGER server_id PK, FK
+        TEXT library_key PK
+    }
+    media_item_ignores {
+        INTEGER account_id PK, FK
+        INTEGER item_id PK, FK
+        TEXT ignored_at
     }
     media_server_items {
         INTEGER id PK
@@ -444,7 +459,7 @@ erDiagram
     notifications {
         INTEGER id PK
         INTEGER account_id FK
-        TEXT kind "sync_ready | plex_signin | server_down"
+        TEXT kind "import_ready | plex_signin | server_down"
         INTEGER ref_id
         TEXT created_at
         TEXT done_at "NULL = waiting"
@@ -479,7 +494,7 @@ erDiagram
     }
 ```
 
-One account has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a title to the people on it; a library entry links one user to one title. A user may link media server accounts (`media_server_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, and which account can open which server and library is in `media_server_access` and `media_library_access`; what is in a library (`media_server_items`: movies, series and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_server_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
+One account has any number of sessions (one per signed-in browser or app), up to 25 access tokens, at most one password reset link, any number of library entries and any number of own poster choices. The catalog (`titles` with its `title_texts`, its `title_categories` and its row in `titles_fts`) is shared by everyone, and so are the people (`people` with their `person_texts`) and the `credits` that link a title to the people on it; a library entry links one user to one title. A user may link media server accounts (`media_server_accounts`, a plex.tv account each); the servers (`media_servers`) and their libraries (`media_libraries`) are shared, which account can open which server is in `media_server_access`, the libraries its user chose to read in `media_library_choices`, and which of them it reads in `media_library_access`; what is in a library (`media_server_items`: movies, series and episodes with their TMDB ids) is shared too and never part of the catalog. What an account did with an item (`media_server_item_states`: Plex's rating and progress) is that account's; the plays (`watch_events`) are the user's and stay after the account, the item or the server is gone. An item not matched that a user ignored on the import page is in `media_item_ignores`. What Plex would change in a user's library waits as the user's suggestions (`media_suggestions`, for titles in the catalog), with the titles they removed from the library (`library_removals`); other things waiting in the bell are `notifications`. `login_attempts`, `app_settings` and `goose_db_version` stand on their own.
 
 ## Conventions
 
@@ -1179,7 +1194,8 @@ An account on a media service — a plex.tv account or a profile of a Plex Home 
 | `error` | TEXT | `NULL` \| `token_invalid` | `token_invalid`: plex.tv refused the token, the user connects again with a new code (cleared by that) |
 | `created_at` | TEXT | not null | when the row was made |
 | `synced_at` | TEXT | | when its last sync ended (servers, libraries, matching; hourly and "Sync now"); `NULL` = never |
-| `first_read` | INTEGER | not null, `0` \| `1`, default `0` | `1` from the first connection until the end of its first sync: meanwhile no suggestions are made for the user, then all of them at once and the bell says they are ready (`notifications.kind` `sync_ready`). Signing in again to the same account keeps it |
+| `first_read` | INTEGER | not null, `0` \| `1`, default `0` | `1` from the first connection (and again when a library is turned on) until the end of the first read of the libraries chosen: meanwhile no suggestions are made for the user; what Plex had by then waits on the import page and the bell says how many titles (`notifications.kind` `import_ready`). Signing in again to the same account keeps it |
+| `libraries_chosen_at` | TEXT | | when the user first chose the libraries to read; `NULL` = not yet: only the servers and their libraries are listed, nothing is read ([media-servers.md](media-servers.md#connecting-plex)) |
 
 Indexes: `media_server_accounts_external` (unique) on `kind, external_id`; `media_server_accounts_account` on `account_id`.
 
@@ -1187,10 +1203,10 @@ The sync reads only accounts with no `error`, of an account that is not blocked 
 
 Example row:
 
-| id | kind | external_id | name | account_id | linked_at | token_sealed | checked_at | error | created_at | synced_at | first_read |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `plex` | `1001` | `example_user` | 2 | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` | 0 |
-| 4 | `plex` | `1003` | `Kid` (a managed profile of user 1001's Plex Home) | 3 | `2026-12-09T18:30:00.000Z` | `<encrypted, base64>` | `2026-12-09T18:30:02.000Z` | `NULL` | `2026-12-09T18:30:00.000Z` | `2026-12-09T18:31:00.000Z` | 0 |
+| id | kind | external_id | name | account_id | linked_at | token_sealed | checked_at | error | created_at | synced_at | first_read | libraries_chosen_at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `plex` | `1001` | `example_user` | 2 | `2026-12-08T09:00:00.000Z` | `<encrypted, base64>` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-08T09:00:00.000Z` | `2026-12-08T09:00:09.000Z` | 0 | `2026-12-08T09:00:05.000Z` |
+| 4 | `plex` | `1003` | `Kid` (a managed profile of user 1001's Plex Home) | 3 | `2026-12-09T18:30:00.000Z` | `<encrypted, base64>` | `2026-12-09T18:30:02.000Z` | `NULL` | `2026-12-09T18:30:00.000Z` | `2026-12-09T18:31:00.000Z` | 0 | `NULL` |
 
 ### `media_servers` — media servers
 
@@ -1230,6 +1246,7 @@ Which account can open which server, with that server's token for the account an
 | `polled_at` | TEXT | | when the poll last read the server with this account (it starts every five minutes, and with every sync) |
 | `full_checked_at` | TEXT | | when the daily check last read the server with this account (everything again from the beginning, not from the cursors); it is due a day after, so each account's checks keep their own time of day. `NULL` = not yet: the next poll does it |
 | `error_since` | TEXT | | since when `error` has its value (kept while the same error stays, started again when it changes; `NULL` with none): a server that can't be reached for more than a day goes to the bell (`notifications.kind` `server_down`) |
+| `libraries` | TEXT | valid JSON or `NULL` | every library the account sees on the server when it last answered, read or not and of any kind (music `artist` and `photo` too, which Framepage never reads): `[{"key","uuid","title","type","scannedAt","size","episodes"}]`, `size` its movies, series, tracks or photos and `episodes` a show library's episodes. The settings and the choice of libraries list them. `NULL` until the server answered |
 
 Each read has its own cursor (one read's newest time says nothing of what another missed while it ran). It is sorted by its time, oldest first, and paged from the newest time read, not by an offset (an item that leaves the library while it is read would make an offset skip another): each page starts at that time again and leaves out the items of that time already read. `history_cursor` moves on with every page, so a long first read of the history goes on where it stopped; the others when their read is done. A read that fails leaves its cursor (the history's at the last page stored), while the reads that finished before have moved on; the next poll reads it again from there (what was stored is recognised). An item that can't be stored yet (its library isn't stored) keeps its read's cursor at its time. A poll writes only while the access still has its token and the account is usable (a user blocked while the server was read keeps what was stored before).
 
@@ -1241,9 +1258,11 @@ Example row:
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 3 | 1 | `<encrypted, base64>` | `https://<address>.<hash>.plex.direct:32400` | `local` | `2026-12-08T09:00:02.000Z` | `NULL` | `2026-12-05T22:10:00.000Z` | `2026-12-08T20:41:00.000Z` | `2026-03-02T21:40:00.000Z` | `NULL` | `2026-12-08T20:41:00.000Z` | `2026-12-08T21:00:00.000Z` |
 
+`libraries` of that row: `[{"key":"1","uuid":"f1c1a0de-0001-4000-8000-000000000001","title":"Movies","type":"movie","scannedAt":"2026-12-08T08:30:00Z","size":412,"episodes":0},{"key":"4","uuid":"f1c1a0de-0004-4000-8000-000000000004","title":"Music","type":"artist","scannedAt":"2026-12-08T08:30:00Z","size":1240,"episodes":0}]`.
+
 ### `media_libraries` — libraries of a server
 
-The libraries of movies and series on a server (Framepage reads no other kind) that some account can open; one no account can open is deleted.
+The libraries of movies and series on a server (Framepage reads no other kind) that some account reads (chose and can open); one no account reads is deleted, with its items.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1263,7 +1282,7 @@ Example row:
 
 ### `media_library_access` — a library an account can open
 
-Written only from an exact source: the libraries the server lists for the account's own token. No row, no access. When a server doesn't answer, the rows from its last answer stay (unused while the server has a problem); when it refuses the token, they are deleted.
+Written only from an exact source: the libraries the server lists for the account's own token, and only for the libraries the user chose to read (`media_library_choices`). No row, no access: a library that is off is not read, polled, matched or suggested from. When a server doesn't answer, the rows from its last answer stay (unused while the server has a problem); when it refuses the token, they are deleted.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -1278,6 +1297,40 @@ Example row:
 | server_id | library_key | media_server_account_id |
 |---|---|---|
 | 3 | `1` | 1 |
+
+### `media_library_choices` — the libraries a user reads with an account
+
+The libraries the user chose to read with a media server account ([media-servers.md](media-servers.md#connecting-plex)): one row per library that is on. Written by `PUT /api/me/media/server-accounts/{id}/libraries`, which replaces them all; `media_library_access` follows them (a library turned off loses its access row at once; a library turned on gets it when the server lists it for the account). Kept while the server doesn't answer; goes with the account's access to the server. **Private.**
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `server_id` | INTEGER | not null; (`server_id`, `media_server_account_id`) → `media_server_access`, `ON DELETE CASCADE` | |
+| `media_server_account_id` | INTEGER | not null, primary key with `server_id` and `library_key` | |
+| `library_key` | TEXT | not null | the server's id of the library (a `media_libraries` row comes when it is read) |
+
+Example row:
+
+| server_id | media_server_account_id | library_key |
+|---|---|---|
+| 3 | 1 | `1` |
+
+### `media_item_ignores` — items not matched that a user ignored
+
+An item not matched (`media_server_items.match` `none`) that the user ignored on the import page (`PUT /api/me/media/items/{id}/ignore`): the page and the count of items not matched leave it out; *Show ignored* lists it again, and `DELETE` brings it back. **Private**: another user of the same library still sees it.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| `account_id` | INTEGER | primary key with `item_id`, → `accounts.id`, `ON DELETE CASCADE` | |
+| `item_id` | INTEGER | not null, → `media_server_items.id`, `ON DELETE CASCADE` | gone with the item |
+| `ignored_at` | TEXT | not null | |
+
+Index `media_item_ignores_item` on `item_id`.
+
+Example row:
+
+| account_id | item_id | ignored_at |
+|---|---|---|
+| 2 | 31 | `2026-12-10T19:00:00.000Z` |
 
 ### `media_server_items` — what is on the servers
 
@@ -1436,13 +1489,13 @@ Example rows:
 
 ### `notifications` — other things waiting in the bell
 
-Something other than a suggestion that waits for the user in the bell: "your Plex is read, the suggestions are ready" (`sync_ready`, `ref_id` the account), and the problems that last: plex.tv refused the token of the user's account (`plex_signin`, `ref_id` the account; done when plex.tv accepts it again: connecting again with a new code or a successful *Check again*), a server the user reads couldn't be reached for more than a day (`server_down`, `ref_id` the server, which keeps how long). A problem has at most one row not done; it is done by itself when the problem is gone (checked after every round of the sync loop, after reading an account's servers and after disconnecting), and a new row comes if it happens again. **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. `sync_ready` is written once, when an account's first read ends with suggestions it brought (at most one waits per user), and done when the user answers the sync screen with *Sync* or *Decline all*, or when nothing open is left. Goes with the user.
+Something other than a suggestion that waits for the user in the bell: "Plex is read, N titles are ready to import" (`import_ready`, `ref_id` the media server account), and the problems that last: plex.tv refused the token of the user's account (`plex_signin`, `ref_id` the account; done when plex.tv accepts it again: connecting again with a new code or a successful *Check again*), a server the user reads couldn't be reached for more than a day (`server_down`, `ref_id` the server, which keeps how long). A problem has at most one row not done; it is done by itself when the problem is gone (checked after every round of the sync loop, after reading an account's servers and after disconnecting), and a new row comes if it happens again. **Private.** The bell counts the rows not done (`done_at` `NULL`) beside the titles with open suggestions. `import_ready` is written when an account's first read (or the read of a library turned on) ends with titles waiting on its import page, new or different (at most one waits per account), and done when the user opens that page; the bell counts its titles when it is read (of the user's library types) and hides it while none waits, or when the account is gone. Goes with the user.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | `id` | INTEGER | primary key | |
 | `account_id` | INTEGER | not null, → `accounts.id`, `ON DELETE CASCADE` | |
-| `kind` | TEXT | not null, `sync_ready` \| `plex_signin` \| `server_down` | |
+| `kind` | TEXT | not null, `import_ready` \| `plex_signin` \| `server_down` | |
 | `ref_id` | INTEGER | | what it is about (see above) |
 | `created_at` | TEXT | not null | |
 | `done_at` | TEXT | | when it was answered, seen or the problem was gone; `NULL` while it waits |
@@ -1453,7 +1506,7 @@ Example row:
 
 | id | account_id | kind | ref_id | created_at | done_at |
 |---|---|---|---|---|---|
-| 1 | 1 | `sync_ready` | 1 | `2026-12-01T21:10:00.000Z` | `NULL` |
+| 1 | 1 | `import_ready` | 1 | `2026-12-01T21:10:00.000Z` | `NULL` |
 
 ### `app_settings` — server-wide settings
 
@@ -1506,7 +1559,8 @@ Example rows on a fresh database:
 
 | File | What it adds |
 |---|---|
-| `0001_base.sql` | everything above: every table, index and trigger as of v0.4.0, and the mark `PRAGMA user_version = 1` |
+| `0001_base.sql` | everything above as of v0.4.0 (every table, index and trigger but what the migrations below add or change), and the mark `PRAGMA user_version = 1` |
 | 2 (`migrate_german.go`, in Go) | German: `accounts.locale` accepts `de` (the table is made anew with the new CHECK, the foreign keys off on a connection of its own, every id and the AUTOINCREMENT counter kept, the trigger made again), and every movie and series without a `de` row in `title_texts` is due for the catalog refresh at once (`titles.refresh_due_at`), so the refresh brings its German texts. The mark `user_version` stays `1`: it says the database was made by `0001_base.sql`, and `goose_db_version` says how far it is |
+| `0003_plex_import.sql` | Import from Plex: `media_server_accounts.libraries_chosen_at`, `media_server_access.libraries`, the tables `media_library_choices` and `media_item_ignores`; every account whose servers were read keeps reading what it read (its choice is made from `media_library_access`); `notifications` is made anew with `import_ready` instead of `sync_ready` (rows of `sync_ready` become `import_ready`) |
 
 The migrations before v0.4.0 (41 of them, three in Go) were folded into `0001_base.sql` in v0.4.0, when there were no users and no real data yet; the schema they made is the same. A database made by those migrations can't be brought up to date: the server leaves it alone and stops with the error "the database was created by an older version of Framepage (before v0.4.0)…" (`store.ErrOldDatabase`). Move the file aside (or, on the development stand, delete it) and start with a new database. From here on a change is a new migration after `0001_base.sql`; a migration merged into `main` is never edited.

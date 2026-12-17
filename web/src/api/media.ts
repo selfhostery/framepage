@@ -8,10 +8,19 @@ import { ApiError, api, post } from './client'
 export interface MediaLibrary {
   key: string
   title: string
-  type: 'movie' | 'show'
-  /** Its movies or series, as last read. */
+  /** movie, show; other kinds (artist: music, photo) are listed but never read. */
+  type: string
+  /** Framepage reads it: the user chose it. */
+  read: boolean
+  /** Framepage can read it (movies and shows). */
+  supported: boolean
+  /** Its movies, series, tracks or photos on the server. */
+  size: number
+  /** A library of shows: its episodes on the server; null for other kinds. */
+  episodes: number | null
+  /** Its movies or series stored by Framepage, as last read. */
   items: number
-  /** When its items were last read; null: not yet. */
+  /** When its items were last read; null: not yet, or not read. */
   syncedAt: string | null
 }
 
@@ -44,6 +53,11 @@ export interface MediaServerAccount {
   checkedAt: string | null
   /** When its last sync ended; null: never. */
   syncedAt: string | null
+  /**
+   * choose: the libraries to read aren't chosen yet; reading: its first read
+   * (or the read of a library turned on) runs; ready: it can be imported from.
+   */
+  phase: 'choose' | 'reading' | 'ready'
   /** How far its first read got; null when it was read already. */
   firstRead: FirstRead | null
   /** token_invalid: plex.tv refused the sign-in; sign in again. */
@@ -53,11 +67,11 @@ export interface MediaServerAccount {
 
 /**
  * How far an account's first read got (docs/media-servers.md, "the first
- * connection"): `done` of `total` items (`libraries`) or titles
- * (`suggestions`); 0 of 0 for the other steps.
+ * connection"): `done` of `total` items (`libraries`) or titles brought
+ * into the catalog (`details`); 0 of 0 for the other steps.
  */
 export interface FirstRead {
-  step: 'waiting' | 'servers' | 'libraries' | 'matching' | 'watched' | 'suggestions'
+  step: 'waiting' | 'servers' | 'libraries' | 'matching' | 'watched' | 'details'
   done: number
   total: number
 }
@@ -236,6 +250,19 @@ function invalidateMedia(qc: QueryClient) {
   return Promise.all([mediaKey, ['movie'], ['series'], ['library']].map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
+/**
+ * Chooses the libraries of an account Framepage reads (all of them; the
+ * others are off). The first choice starts the account's first read.
+ */
+export function useChooseMediaLibraries() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: number; libraries: { server: number; key: string }[] }) =>
+      api<MediaState>(`/me/media/server-accounts/${v.id}/libraries`, { method: 'PUT', body: JSON.stringify({ libraries: v.libraries }) }),
+    onSuccess: () => invalidateMedia(qc),
+  })
+}
+
 export function useRefreshMediaServerAccount() {
   const qc = useQueryClient()
   return useMutation({
@@ -283,11 +310,14 @@ export interface Bell {
   }
   notifications: {
     id: number
-    kind: 'sync_ready' | 'plex_signin' | 'server_down'
+    kind: 'import_ready' | 'plex_signin' | 'server_down'
     createdAt: string
-    /** What a problem is about: the server (server_down) and the Plex account (plex_signin). */
+    /** What it is about: the server (server_down) and the Plex account (plex_signin, import_ready). */
     server: string | null
     account: string | null
+    /** import_ready: the Plex account whose titles wait, and how many. */
+    accountId: number | null
+    titles: number | null
   }[]
 }
 
@@ -335,7 +365,6 @@ export interface SuggestionRow extends Suggestion {
 /** One page of the sync screen. */
 export interface SuggestionsPage {
   asOf: string
-  first: boolean
   reading: boolean
   total: number
   titles: number
@@ -394,7 +423,7 @@ const ANSWERS_PER_REQUEST = 2000
 /**
  * The sync screen's answers: Sync accepts the ticked rows, Decline declines
  * them; `declineRest` (with the list's `asOf`) declines everything else the
- * screen showed — Decline all, and Sync on the first connection. Many
+ * screen showed — Decline all. Many
  * answers go in several requests, in the order given (the library changes
  * before the ratings: a rating may need its title in the library), the rest
  * with the last one.

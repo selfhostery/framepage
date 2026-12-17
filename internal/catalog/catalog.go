@@ -148,6 +148,15 @@ type Store interface {
 	BellOf(ctx context.Context, accountID int64, types []string, limit int) (store.Bell, error)
 	SuggestionsPage(ctx context.Context, accountID int64, f store.SuggestionFilter) (store.SuggestionPage, error)
 	MediaFirstReading(ctx context.Context, accountID int64) (bool, error)
+
+	// Import from Plex (plex_import.go).
+	AccountByID(ctx context.Context, id int64) (store.Account, error)
+	MediaServerAccounts(ctx context.Context, accountID int64) ([]store.MediaServerAccount, error)
+	PlexImportOf(ctx context.Context, accountID, mediaServerAccountID int64) (store.PlexImport, error)
+	PlexImportMissingTitles(ctx context.Context, mediaServerAccountID int64) ([]store.TitleKey, error)
+	TitlesByIDs(ctx context.Context, ids []int64) ([]store.Title, error)
+	ApplyPlexImport(ctx context.Context, accountID int64, changes []store.PlexImportChange, had map[int64]bool, now time.Time) (store.PlexImportResult, error)
+	FinishImportReady(ctx context.Context, accountID, mediaServerAccountID int64, now time.Time) error
 }
 
 // ErrNotInLibrary means the movie isn't in the user's library.
