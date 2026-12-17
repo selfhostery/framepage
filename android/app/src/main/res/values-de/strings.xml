@@ -402,10 +402,11 @@
         <item quantity="one">und %d weiterer Titel</item>
         <item quantity="other">und %d weitere Titel</item>
     </plurals>
-    <string name="bell_sync_ready">Ihr Plex ist eingelesen</string>
-    <plurals name="bell_sync_ready_text">
-        <item quantity="one">Für %d Titel gibt es Vorschläge aus Ihrer ersten Synchronisierung. Sehen Sie sie sich an.</item>
-        <item quantity="other">Für %d Titel gibt es Vorschläge aus Ihrer ersten Synchronisierung. Sehen Sie sie sich an.</item>
+    <string name="bell_import_ready">Plex ist eingelesen</string>
+    <string name="bell_import_ready_account">Plex ist eingelesen: %1$s</string>
+    <plurals name="bell_import_ready_text">
+        <item quantity="one">%d Titel ist bereit zum Importieren.</item>
+        <item quantity="other">%d Titel sind bereit zum Importieren.</item>
     </plurals>
     <string name="bell_plex_signin">Plex hat Sie abgemeldet</string>
     <string name="bell_plex_signin_text">Plex akzeptiert die Anmeldung von Framepage für %1$s nicht mehr. Verbinden Sie es in Ihren Einstellungen erneut.</string>

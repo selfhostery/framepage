@@ -95,8 +95,15 @@ class FakeFramepage : Dispatcher() {
         val eventAt: String = "2026-12-02T20:15:00Z",
     )
 
-    /** A notification of the bell: `sync_ready`, `plex_signin` or `server_down`. */
-    data class FakeNotification(val id: Long, val kind: String, val server: String? = null, val account: String? = null)
+    /** A notification of the bell: `import_ready`, `plex_signin` or `server_down` (or a kind of a newer server). */
+    data class FakeNotification(
+        val id: Long,
+        val kind: String,
+        val server: String? = null,
+        val account: String? = null,
+        val accountId: Long? = null,
+        val titles: Int? = null,
+    )
 
     val server = MockWebServer()
     val accounts = CopyOnWriteArrayList<Account>()
@@ -1053,7 +1060,6 @@ class FakeFramepage : Dispatcher() {
             }
             suggestionsFirst = false
         }
-        if (suggestions.isEmpty()) notifications.removeIf { it.kind == "sync_ready" }
         return json(200, buildJsonObject {
             put("added", addedCount)
             put("changed", changed)
@@ -1108,6 +1114,8 @@ class FakeFramepage : Dispatcher() {
                     put("createdAt", "2026-12-09T09:00:00.000Z")
                     put("server", n.server)
                     put("account", n.account)
+                    put("accountId", n.accountId)
+                    put("titles", n.titles)
                 }
             }))
         })

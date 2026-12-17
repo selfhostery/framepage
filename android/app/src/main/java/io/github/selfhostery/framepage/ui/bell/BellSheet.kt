@@ -73,7 +73,7 @@ fun BellButton(modifier: Modifier = Modifier) {
     val container = LocalAppContainer.current
     val state by container.bell.state.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
-    val count = state.bell?.count ?: 0
+    val count = state.bell?.shownCount ?: 0
     val label = if (count > 0) pluralStringResource(R.plurals.bell_open_waiting, count, count) else stringResource(R.string.bell_open)
     // The badge sits inside the button's corner and grows to the left, as on the website: a wide
     // count ("99+") never reaches past the button, so never past the edge of the screen.
@@ -103,10 +103,12 @@ fun BellButton(modifier: Modifier = Modifier) {
 }
 
 /**
- * The list behind the bell, as on the website: "Your Plex is read" after the
- * first connection, or the titles with suggestions from Plex (both open the
- * sync screen; each title opens its page), and the problems of media servers
- * that last (they open the website's Media servers in the browser).
+ * The list behind the bell, as on the website: "Plex is read" when an account's
+ * titles wait to be imported (it opens the website's import page in the
+ * browser), the titles with suggestions from Plex (they open the sync screen;
+ * each title opens its page), and the problems of media servers that last
+ * (they open the website's Media servers in the browser). A kind this app
+ * doesn't know is neither shown nor counted.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,7 +120,7 @@ private fun BellSheet(state: BellState, onRetry: () -> Unit, onDismiss: () -> Un
                 Text(stringResource(R.string.bell_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
                 if (bell != null) {
                     Text(
-                        if (bell.count > 0) bell.count.toString() else stringResource(R.string.bell_none),
+                        if (bell.shownCount > 0) bell.shownCount.toString() else stringResource(R.string.bell_none),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -148,7 +150,8 @@ private fun BellItems(bell: Bell, close: () -> Unit) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
     val titles = bell.suggestions.titles
-    if (titles == 0 && bell.notifications.isEmpty()) {
+    val notifications = bell.known
+    if (titles == 0 && notifications.isEmpty()) {
         Text(
             stringResource(R.string.bell_empty),
             style = MaterialTheme.typography.bodyMedium,
@@ -161,20 +164,26 @@ private fun BellItems(bell: Bell, close: () -> Unit) {
         close()
         shell.openSync()
     }
-    // The first connection's suggestions: the bell says they are ready, instead of counting them.
-    val ready = bell.notifications.any { it.kind == "sync_ready" }
-    if (ready) {
-        Item(Icons.Outlined.CheckCircle, stringResource(R.string.bell_sync_ready), pluralStringResource(R.plurals.bell_sync_ready_text, titles, titles), onClick = openSync)
+    val browse = { path: String ->
+        close()
+        val server = container.session.state.value.server
+        if (server != null) container.browser.open(context, server.resolve(path).toString())
     }
-    for (n in bell.notifications) {
+    for (n in notifications) {
+        if (n.kind != "import_ready") continue
+        val count = n.titles ?: 0
+        val title = n.account?.let { stringResource(R.string.bell_import_ready_account, it) } ?: stringResource(R.string.bell_import_ready)
+        Item(
+            Icons.Outlined.CheckCircle, title, pluralStringResource(R.plurals.bell_import_ready_text, count, count), browser = true,
+            // The import page opens in the browser (opening it marks the notification done); an account that is gone has none.
+            onClick = { browse(n.accountId?.let { "media/import/$it" } ?: "settings/media") },
+        )
+    }
+    for (n in notifications) {
         if (n.kind !in PROBLEMS) continue
-        Problem(n) {
-            close()
-            val server = container.session.state.value.server
-            if (server != null) container.browser.open(context, server.resolve("settings/media").toString())
-        }
+        Problem(n) { browse("settings/media") }
     }
-    if (titles > 0 && !ready) {
+    if (titles > 0) {
         Item(Icons.Outlined.AutoAwesome, pluralStringResource(R.plurals.bell_plex, titles, titles), stringResource(R.string.bell_plex_hint), onClick = openSync)
         for (t in bell.suggestions.recent) {
             RecentTitle(t) {
