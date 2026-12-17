@@ -88,7 +88,7 @@ One part each, in this order. Every part has its tests and updates the docs and 
 
 1. **This plan.**
 2. **Categories in the catalog (API):** `title_categories` and `titles.categories_set_at`, the rule at import and refresh, the migration that fills the existing titles, `categories` in the answers (movie, series, list items, catalog items), the `category` filter of the library and the administrator's catalog, `categoryCounts`, the administrator's `PUT`/`DELETE` of categories. Fake TMDB titles for each case (animation, anime, documentary, animated documentary). No UI.
-3. **The screens (web):** the filter in My movies, My series and the administrator's catalog, the labels on the movie and series pages, the administrator's edit; English and Russian; UI tests.
+3. **The screens (web):** the filter in My movies, My series and the administrator's catalog, the labels on the movie and series pages, the administrator's edit; English, Russian and German; UI tests.
 
 ## Open questions (with the default taken)
 

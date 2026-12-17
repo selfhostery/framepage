@@ -187,8 +187,13 @@ export const ACCOUNT_KEYS = [
   'scrollFilter',
   'scrollSlow',
   'scrollKeys',
-  // ratings.spec.ts: the ratings tiles. The Russian one changes its own language.
+  // ratings.spec.ts: the ratings tiles. The Russian and German ones change their own language.
   'ratingsRussian',
+  'ratingsGerman',
+  // german.spec.ts: the German interface; each changes its own language, the last two their library.
+  'german',
+  'germanCatalog',
+  'germanSeason',
   // movie-facts.spec.ts: the Russian one changes its own language.
   'factsRussian',
   // movie-layout.spec.ts: the phone's action bar changes the account's own library.

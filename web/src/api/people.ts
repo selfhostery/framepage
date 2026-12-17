@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import { api } from './client'
-import type { SearchItem } from './catalog'
+import { tmdbLanguageQuery, type SearchItem } from './catalog'
 
 /** One movie or series in a filmography group, with what the person did on it. */
 export interface FilmographyItem {
@@ -78,7 +78,7 @@ export function usePerson(id: string | null, lang: Language) {
 
 /** The person's page on themoviedb.org. */
 export const tmdbPersonUrl = (tmdbId: number, lang: Language) =>
-  `https://www.themoviedb.org/person/${tmdbId}${lang === 'ru' ? '?language=ru-RU' : ''}`
+  `https://www.themoviedb.org/person/${tmdbId}${tmdbLanguageQuery(lang)}`
 
 /** The person's page on IMDb. */
 export const imdbPersonUrl = (imdbId: string) => `https://www.imdb.com/name/${imdbId}/`

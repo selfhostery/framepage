@@ -100,7 +100,8 @@ function SeasonView({ series: s, season, stale }: { series: Series; season: Seas
             <Button
               variant={allWatched ? 'secondary' : 'primary'}
               disabled={watch.isPending || stale}
-              className="mt-1 self-start"
+              // A long label (German) wraps instead of widening the page on a phone.
+              className="mt-1 max-w-full self-start whitespace-normal text-left"
               onClick={() => mark({ kind: 'season', season: season.number }, !allWatched)}
             >
               <Check aria-hidden="true" strokeWidth={2.5} className="size-4.5" />
