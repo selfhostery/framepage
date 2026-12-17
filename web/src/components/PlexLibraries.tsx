@@ -40,7 +40,9 @@ export function LibraryChooser({
   const size = useLibrarySize()
   const choose = useChooseMediaLibraries()
   const servers = readableServers(account)
-  const supported = servers.flatMap((s) => s.libraries.filter((l) => l.supported).map((l) => ({ server: s.id, library: l })))
+  // With several servers a library is named with its server ("Home · Movies"): the titles repeat.
+  const named = (server: { name: string }, title: string) => (servers.length > 1 ? `${server.name} · ${title}` : title)
+  const supported = servers.flatMap((s) => s.libraries.filter((l) => l.supported).map((l) => ({ server: s.id, name: named(s, l.title), library: l })))
   const [on, setOn] = useState(() => new Set(supported.filter((x) => first || x.library.read).map((x) => libraryId(x.server, x.library.key))))
   const count = supported.filter((x) => on.has(libraryId(x.server, x.library.key))).length
 
@@ -56,7 +58,7 @@ export function LibraryChooser({
     // Not mutate's own callback: the page may leave the chooser before it comes (a library turned on is read at once).
     choose
       .mutateAsync({ id: account.id, libraries: picked.map((x) => ({ server: x.server, key: x.library.key })) })
-      .then(() => onSaved(picked.filter((x) => !x.library.read).map((x) => x.library.title)))
+      .then(() => onSaved(picked.filter((x) => !x.library.read).map((x) => x.name)))
       .catch(() => {}) // shown by choose.error
   }
 
@@ -89,11 +91,11 @@ export function LibraryChooser({
                   </span>
                 </span>
                 {!l.supported && (
-                  <InfoTip label={t('plexImport.choose.why', { title: l.title })} className="text-muted">
+                  <InfoTip label={t('plexImport.choose.why', { title: named(s, l.title) })} className="text-muted">
                     <p>{t('plexImport.choose.unsupportedTip')}</p>
                   </InfoTip>
                 )}
-                <Switch label={t('plexImport.choose.read', { title: l.title })} checked={checked} disabled={!l.supported} onChange={() => toggle(id)} />
+                <Switch label={t('plexImport.choose.read', { title: named(s, l.title) })} checked={checked} disabled={!l.supported} onChange={() => toggle(id)} />
               </li>
             )
           })}

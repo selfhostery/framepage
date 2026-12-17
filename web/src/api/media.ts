@@ -563,6 +563,8 @@ export interface ImportResult {
   plays: number
   movies: number
   series: number
+  /** Of the titles imported, those that still differ from Plex (a status kept, statuses or ratings left out). */
+  different: number
 }
 
 /** Imports the titles picked; the import pages, the library and the bell follow. */

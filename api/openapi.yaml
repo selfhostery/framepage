@@ -1185,7 +1185,10 @@ paths:
         hasn't ticked (a series kept *Plan to watch*, *Paused* or *Dropped*
         isn't ticked). Ratings are of 10.
 
-        Filters: `server` with `library` (the first library when not given),
+        Filters: `server` with `library` (when not given, the first library
+        with something `new` or `different`, else the first; a library the
+        account doesn't read, turned off or of a type turned off, is 422
+        `library`: `not_allowed`),
         `filter` (`new` when not given), `q` (a part of the title as Plex
         knows it), `ignored` (also the items not matched that the user
         ignored). `counts` leave the ignored items out; `ignored` counts them
@@ -1240,7 +1243,7 @@ paths:
         "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
         "409": { $ref: "#/components/responses/ImportNotReady" }
         "422":
-          description: "A filter that isn't one (`invalid`), `server` without `library` or the other way round (`library`: `required`), or `q` over 200 characters (`too_long`)."
+          description: "A filter that isn't one (`invalid`), `server` without `library` or the other way round (`library`: `required`), a library the account doesn't read (`library`: `not_allowed`), `limit` over 500 or `offset` below 0 (`invalid`), or `q` over 200 characters (`too_long`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -1296,7 +1299,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [titles, added, updated, ratings, plays, movies, series]
+                required: [titles, added, updated, ratings, plays, movies, series, different]
                 additionalProperties: false
                 properties:
                   titles: { type: integer, description: The titles changed. }
@@ -1306,7 +1309,8 @@ paths:
                   plays: { type: integer, description: "Their plays in the user's watch history." }
                   movies: { type: integer }
                   series: { type: integer }
-              example: { titles: 2, added: 1, updated: 1, ratings: 1, plays: 5, movies: 1, series: 1 }
+                  different: { type: integer, description: "Of the titles changed, those that still differ from Plex (`different` on the page): a status kept, or the statuses or ratings left out." }
+              example: { titles: 2, added: 1, updated: 1, ratings: 1, plays: 5, movies: 1, series: 1, different: 0 }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }

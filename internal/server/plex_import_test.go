@@ -116,6 +116,24 @@ type importResultBody struct {
 	Plays   int `json:"plays"`
 	Movies  int `json:"movies"`
 	Series  int `json:"series"`
+	// Different: imported, still not the same as Plex.
+	Different int `json:"different"`
+}
+
+// expectDefaultTab checks that the page opened without a library is the
+// first one with something to import (else the first).
+func expectDefaultTab(t *testing.T, p importPageBody) {
+	t.Helper()
+	want := p.Libraries[0]
+	for _, l := range p.Libraries {
+		if l.Counts["new"]+l.Counts["different"] > 0 {
+			want = l
+			break
+		}
+	}
+	if p.Server == nil || *p.Server != want.Server.ID || *p.Library != want.Key {
+		t.Fatalf("default tab %v/%v, want %s · %s", p.Server, p.Library, want.Server.Name, want.Title)
+	}
 }
 
 // applyImport imports as c, failing unless it is taken.
@@ -332,6 +350,7 @@ func TestImportComparesPlexWithTheLibrary(t *testing.T) {
 			t.Errorf("%s still different: %v", l.Title, l.Counts)
 		}
 	}
+	expectDefaultTab(t, p)
 	// Importing them again changes nothing.
 	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Titles != 0 {
 		t.Fatalf("again: %+v", r)
@@ -342,6 +361,7 @@ func TestImportAddsTheTitlesPickedAsTheSwitchesSay(t *testing.T) {
 	env, anna, _ := firstConnection(t)
 	env.sync(t)
 	p := openImport(t, anna, nil)
+	expectDefaultTab(t, p)
 	before := openImport(t, anna, homeTab(t, p, "Movies", "new")).Matching
 
 	// The row's own status and rating tick; Plan to watch takes no rating.
@@ -366,8 +386,11 @@ func TestImportAddsTheTitlesPickedAsTheSwitchesSay(t *testing.T) {
 		t.Errorf("new after the import: %d, want %d", after, before-2)
 	}
 
-	// Without ratings: Arrival comes Completed without its 8.
-	applyImport(t, anna, map[string]any{"statuses": true, "ratings": false, "titles": []map[string]any{{"id": pidOf(arrivalID)}}})
+	// Without ratings: Arrival comes Completed without its 8, and still
+	// differs from Plex.
+	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": false, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Different != 1 {
+		t.Errorf("Arrival without ratings, still different: %+v", r)
+	}
 	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", arrivalID); s != "completed" || rating != 0 {
 		t.Errorf("Arrival without ratings: %s %d", s, rating)
 	}
@@ -428,6 +451,9 @@ func TestImportRefusals(t *testing.T) {
 		{"library=1", "library", "required"},
 		{"server=x&library=1", "server", "invalid"},
 		{"limit=0", "limit", "invalid"},
+		{"limit=501", "limit", "invalid"},
+		// A library she doesn't read (none has this key).
+		{"server=" + strconv.FormatInt(*openImport(t, anna, nil).Server, 10) + "&library=nope", "library", "not_allowed"},
 		{"offset=-1", "offset", "invalid"},
 		{"ignored=maybe", "ignored", "invalid"},
 	} {

@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useId, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { Bell, Check, ChevronLeft, CircleCheck, EyeOff, Film, History, RefreshCw, Search, Tv, X } from 'lucide-react'
@@ -22,6 +22,7 @@ import { StatusChip } from '../components/StatusChip'
 import { SumBar } from '../components/SumBar'
 import { Button } from '../components/ui/Button'
 import { FormError } from '../components/ui/FormError'
+import { ApiError } from '../api/client'
 import { errorMessage } from '../lib/errors'
 import { effectOf, pickable, statusesOf, type Pick } from '../lib/plexImport'
 import { formatRating } from '../lib/rating'
@@ -111,7 +112,12 @@ export function PlexImportPage() {
       {media.isPending && <p className="text-muted">{t('common.loading')}</p>}
       {media.isError && !media.data && <FormError>{errorMessage(t, media.error)}</FormError>}
       {media.data && !account && (
-        <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">{t('error.media_server_account_not_found')}</p>
+        <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">
+          {t('plexImport.notConnected')}{' '}
+          <Link to="/settings/media" className="font-bold text-accent-text underline underline-offset-3">
+            {t('plexImport.toSettings')}
+          </Link>
+        </p>
       )}
       {account?.error === 'token_invalid' && <p className="text-sm text-muted">{t('media.expiredText')}</p>}
       {account && account.error === null && (
@@ -147,7 +153,9 @@ function AccountImport({ account, firstRun, onImported }: { account: MediaServer
       </>
     )
   if (account.phase !== 'ready' || account.checkedAt === null) {
-    const names = account.servers.flatMap((s) => (s.error === null ? s.libraries.filter((l) => l.read).map((l) => l.title) : []))
+    const answering = account.servers.filter((s) => s.error === null)
+    // With several servers a library is named with its server: the titles repeat.
+    const names = answering.flatMap((s) => s.libraries.filter((l) => l.read).map((l) => (answering.length > 1 ? `${s.name} · ${l.title}` : l.title)))
     return (
       <>
         {firstRun && <Steps at={2} />}
@@ -217,16 +225,43 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   const toast = useToast()
   const number = new Intl.NumberFormat(locale)
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState<{ server: number; key: string } | null>(null)
-  const [filter, setFilter] = useState<ImportFilter>(() => (FILTERS as readonly string[]).includes(params.get('filter') ?? '') ? (params.get('filter') as ImportFilter) : 'new')
+  // The tab and the filter are in the address (replaced, not pushed: no history of every click).
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('filter') ?? ''
+  const filter: ImportFilter = (FILTERS as readonly string[]).includes(asked) ? (asked as ImportFilter) : 'new'
+  const askedServer = Number(params.get('server'))
+  const askedLibrary = params.get('library')
+  const tab = askedServer > 0 && askedLibrary ? { server: askedServer, key: askedLibrary } : null
+  // From the address as it is now: two changes in a row (a tab, then a filter) must not undo each other.
+  const setView = (view: { tab?: { server: number; key: string } | null; filter?: ImportFilter }) =>
+    setParams(
+      () => {
+        const next = new URLSearchParams(window.location.search)
+        if (view.tab !== undefined) {
+          if (view.tab) {
+            next.set('server', String(view.tab.server))
+            next.set('library', view.tab.key)
+          } else {
+            next.delete('server')
+            next.delete('library')
+          }
+        }
+        if (view.filter !== undefined) {
+          if (view.filter === 'new') next.delete('filter')
+          else next.set('filter', view.filter)
+        }
+        return next
+      },
+      { replace: true },
+    )
+  const setFilter = (f: ImportFilter) => setView({ filter: f })
   const [q, setQ] = useState('')
   const query = useDeferredValue(q)
   const [showIgnored, setShowIgnored] = useState(false)
   const [statuses, setStatuses] = useState(true)
   const [ratings, setRatings] = useState(true)
   const [picks, setPicks] = useState<Map<string, Pick>>(() => new Map())
-  const [result, setResult] = useState<ImportResult | null>(null)
+  const [result, setResult] = useState<(ImportResult & { tab: { server: number; key: string } | null }) | null>(null)
   const [imported, setImported] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState(false)
   const sync = useSyncMedia()
@@ -235,23 +270,53 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   const ignore = useIgnoreMediaItem()
   const list = usePlexImport(locale, account.id, { server: tab?.server ?? null, library: tab?.key ?? null, filter, q: query, ignored: showIgnored && filter === 'unmatched' }, true)
   const page = list.data?.pages[0]
-  const rows = list.data?.pages.flatMap((p) => p.items) ?? []
+  // The rows of another filter (the previous answer, kept while the next one comes) aren't shown: their kind differs.
+  const rows = page?.filter === filter ? (list.data?.pages.flatMap((p) => p.items) ?? []) : []
   const libraries = page?.libraries ?? []
   const current = page && page.server !== null && page.library !== null ? (libraries.find((l) => l.server.id === page.server && l.key === page.library) ?? null) : null
   const several = new Set(libraries.map((l) => l.server.id)).size > 1
   const libraryName = (l: ImportLibrary) => (several ? `${l.server.name} · ${l.title}` : l.title)
 
   // "Review unmatched" opens the first library with something not matched.
-  const [looked, setLooked] = useState(false)
-  if (!looked && page && tab === null) {
-    setLooked(true)
-    const other = filter === 'unmatched' && !(current && current.counts.unmatched > 0) ? libraries.find((l) => l.counts.unmatched > 0) : undefined
-    if (other) setTab({ server: other.server.id, key: other.key })
-  }
+  const looked = useRef(false)
+  const hasTab = tab !== null
+  useEffect(() => {
+    if (looked.current || !page || hasTab) return
+    looked.current = true
+    const shown = page.libraries.find((l) => l.server.id === page.server && l.key === page.library)
+    const other = filter === 'unmatched' && !(shown && shown.counts.unmatched > 0) ? page.libraries.find((l) => l.counts.unmatched > 0) : undefined
+    if (other) {
+      const next = new URLSearchParams(window.location.search)
+      next.set('server', String(other.server.id))
+      next.set('library', other.key)
+      setParams(next, { replace: true })
+    }
+  }, [page, hasTab, filter, setParams])
+  // A library no longer read (turned off in the Libraries dialog, gone from the server): the first tab instead.
+  const gone = list.error instanceof ApiError && list.error.fields.library !== undefined
+  useEffect(() => {
+    if (!gone) return
+    const next = new URLSearchParams(window.location.search)
+    next.delete('server')
+    next.delete('library')
+    setParams(next, { replace: true })
+  }, [gone, setParams])
 
   const openTab = (l: ImportLibrary) => {
-    setTab({ server: l.server.id, key: l.key })
+    setView({ tab: { server: l.server.id, key: l.key } })
     setQ('')
+  }
+  const tabRefs = useRef(new Map<string, HTMLButtonElement>())
+  const onTabKey = (e: KeyboardEvent) => {
+    const ids = libraries.map((l) => tabId(l.server.id, l.key))
+    const focused = ids.findIndex((id) => tabRefs.current.get(id) === document.activeElement)
+    const at = focused >= 0 ? focused : current ? ids.indexOf(tabId(current.server.id, current.key)) : 0
+    const to = e.key === 'ArrowRight' ? (at + 1) % ids.length : e.key === 'ArrowLeft' ? (at + ids.length - 1) % ids.length : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : -1
+    const l = libraries[to]
+    if (!l) return
+    e.preventDefault()
+    openTab(l)
+    tabRefs.current.get(ids[to] ?? '')?.focus()
   }
   const pick = (r: ImportRow, change: Partial<Pick> & { selected?: boolean }) => {
     if (!r.titleId || !current) return
@@ -320,7 +385,9 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
         onSuccess: (res) => {
           setImported(new Set(all.map((p) => p.row.titleId!)))
           setPicks(new Map())
-          setResult(res)
+          // The links of the answer go to the tab of the first title imported.
+          const first = libraries.find((l) => tabId(l.server.id, l.key) === work[0]?.pick.library)
+          setResult({ ...res, tab: first ? { server: first.server.id, key: first.key } : null })
           onImported()
           window.scrollTo({ top: 0, behavior: 'smooth' })
         },
@@ -369,10 +436,10 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
                 result.added > 0 && t('plexImport.result.added', { n: number.format(result.added) }),
                 result.updated > 0 && t('plexImport.result.updated', { n: number.format(result.updated) }),
                 result.ratings > 0 && t('plexImport.result.ratings', { count: result.ratings, n: number.format(result.ratings) }),
+                result.plays > 0 && t('plexImport.result.plays', { count: result.plays, n: number.format(result.plays) }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              {result.plays > 0 && ` ${t('plexImport.result.plays', { count: result.plays, n: number.format(result.plays) })}`}
             </p>
             <div className="mt-1.5 flex flex-wrap gap-4 text-sm">
               {result.movies > 0 && (
@@ -385,9 +452,16 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
                   {t('plexImport.openSeries')}
                 </Link>
               )}
-              <button type="button" onClick={() => setFilter('same')} className="cursor-pointer font-bold text-accent-text underline underline-offset-3">
-                {t('plexImport.underSame')}
-              </button>
+              {result.different === 0 && result.tab && (
+                <button type="button" onClick={() => setView({ tab: result.tab, filter: 'same' })} className="cursor-pointer font-bold text-accent-text underline underline-offset-3">
+                  {t('plexImport.underSame')}
+                </button>
+              )}
+              {result.different > 0 && result.tab && (
+                <button type="button" onClick={() => setView({ tab: result.tab, filter: 'different' })} className="cursor-pointer font-bold text-accent-text underline underline-offset-3">
+                  {t('plexImport.stillDifferent', { count: result.different, n: number.format(result.different) })}
+                </button>
+              )}
             </div>
           </div>
           <Button variant="ghost" size="icon" className="size-8 ring-0" aria-label={t('picker.close')} onClick={() => setResult(null)}>
@@ -417,22 +491,27 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
         {t('plexImport.history')}
       </p>
 
-      {list.isError && !list.data && <FormError>{errorMessage(t, list.error)}</FormError>}
+      {list.isError && !list.data && !gone && <FormError>{errorMessage(t, list.error)}</FormError>}
       {page && libraries.length === 0 && (
         <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">{t('plexImport.empty.noLibraries')}</p>
       )}
       {libraries.length > 0 && (
         <div className="flex flex-col">
-          <div role="tablist" aria-label={t('plexImport.tabs')} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] @3xl:mx-0 @3xl:px-0">
+          <div role="tablist" aria-label={t('plexImport.tabs')} onKeyDown={onTabKey} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] @3xl:mx-0 @3xl:px-0">
             {libraries.map((l) => {
               const selected = current !== null && l.server.id === current.server.id && l.key === current.key
               const n = all.filter((p) => p.library === tabId(l.server.id, l.key)).length
               return (
                 <button
                   key={tabId(l.server.id, l.key)}
+                  ref={(el) => {
+                    if (el) tabRefs.current.set(tabId(l.server.id, l.key), el)
+                    else tabRefs.current.delete(tabId(l.server.id, l.key))
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => openTab(l)}
                   className={cn(
                     'relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-[3px] px-3.5 py-2.5 text-sm font-bold whitespace-nowrap',
@@ -498,9 +577,13 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
             </div>
 
             <FormError>{ignore.error ? errorMessage(t, ignore.error) : null}</FormError>
-            {page && rows.length === 0 ? (
+            {page && page.filter === filter && rows.length === 0 ? (
               <p className="rounded-2xl border border-line bg-surface px-4 py-10 text-center text-muted">
-                {query.trim() ? t('plexImport.empty.search', { q: query.trim() }) : t(FILTER_EMPTY[filter])}
+                {query.trim()
+                  ? t('plexImport.empty.search', { q: query.trim() })
+                  : filter === 'unmatched' && page.ignored > 0 && !showIgnored
+                    ? t('plexImport.empty.allIgnored', { count: page.ignored, n: number.format(page.ignored) })
+                    : t(FILTER_EMPTY[filter])}
               </p>
             ) : filter === 'unmatched' ? (
               <ul aria-label={t('plexImport.filter.unmatched')} className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -608,14 +691,14 @@ function usePlexLine() {
       return t('plexImport.plex.notStarted')
     }
     const n = p.episodesWatched ?? 0
-    return p.episodesAired ? t('plexImport.plex.episodesOf', { n, total: p.episodesAired }) : t('plexImport.plex.episodes', { count: n, n })
+    return p.episodesAired ? t('plexImport.plex.episodesOf', { count: p.episodesAired, n, total: p.episodesAired }) : t('plexImport.plex.episodes', { count: n, n })
   }
 }
 
 /** A row's cells on a phone: a label beside each value; from 768 px the columns of the head. */
-function Cell({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+function Cell({ label, children, className, stacked = false }: { label: string; children: ReactNode; className?: string; stacked?: boolean }) {
   return (
-    <div className={cn('col-start-2 grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2 @3xl:col-start-auto @3xl:block', className)}>
+    <div className={cn('col-start-2 grid items-center gap-2 @3xl:col-start-auto @3xl:block', stacked ? 'grid-cols-1 gap-1' : 'grid-cols-[96px_minmax(0,1fr)]', className)}>
       <span className="text-xs font-bold text-muted @3xl:sr-only">{label}</span>
       <div className="min-w-0 text-[13.5px]">{children}</div>
     </div>
@@ -781,7 +864,8 @@ function TitleItem({
           <span className="text-sm text-muted">{t('plexImport.notInLibrary')}</span>
         )}
       </Cell>
-      <Cell label={t('plexImport.col.status')} className="items-start [&>span]:pt-2 @3xl:[&>span]:pt-0">
+      {/* On a phone the choice takes the row's width: "— from Plex", "— keep yours" must show. */}
+      <Cell label={t('plexImport.col.status')} stacked={can}>
         {status}
       </Cell>
       <Cell label={t('plexImport.col.rating')}>{rating}</Cell>
