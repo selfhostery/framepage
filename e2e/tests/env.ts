@@ -244,6 +244,7 @@ export const ACCOUNT_KEYS = [
   'plexConnect',
   'plexProblems',
   'plexUnmatchedKinds',
+  'plexNoKey',
   'plexDialog',
   'plexFailed',
   // media-servers.spec.ts, "On your server": one connects the fake Plex, the other has no server.

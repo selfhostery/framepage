@@ -34,11 +34,12 @@ type Matcher interface {
 // (*catalog.Service; docs/media-servers.md, "Sync rules").
 type Suggester interface {
 	SuggestPending(ctx context.Context, log *slog.Logger, accountID int64)
-	// ImportFirst is the end of an account's first read: it imports into
-	// the catalog the titles of the libraries it reads that the catalog
-	// lacks, telling progress how many are done of how many, and answers
-	// whether none failed for a reason that may pass.
-	ImportFirst(ctx context.Context, log *slog.Logger, accountID, mediaServerAccountID int64, progress func(done, total int)) bool
+	// ImportFirst imports into the catalog the titles of the libraries the
+	// account reads that the catalog lacks (the end of its first read, and
+	// what was left at a read the user asks for), telling progress how many are done
+	// of how many; it answers how many it imported and whether none failed
+	// for a reason that may pass.
+	ImportFirst(ctx context.Context, log *slog.Logger, accountID, mediaServerAccountID int64, progress func(done, total int)) (int, bool)
 	// ImportReady counts the titles of the account's libraries that wait on
 	// the import page (new or different, of the user's library types).
 	ImportReady(ctx context.Context, accountID, mediaServerAccountID int64) (int, error)
@@ -204,9 +205,11 @@ func (s *Service) syncAsked(ctx context.Context, log *slog.Logger, r *round) {
 		if err != nil && ctx.Err() == nil {
 			log.Error("media sync: the media server accounts", "account_id", accountID, "err", err)
 		}
+		r.asked = true
 		for _, a := range accounts {
 			s.syncAccount(ctx, log, r, a)
 		}
+		r.asked = false
 		s.mu.Lock()
 		delete(s.running, accountID)
 		s.mu.Unlock()
@@ -222,6 +225,9 @@ type libraryRef struct {
 // read once in it.
 type round struct {
 	scanned map[libraryRef]bool
+	// asked: the accounts read now are read because the user asked ("Sync
+	// now", "Read again").
+	asked bool
 }
 
 // syncAccount reads the account's servers and libraries again, then the
@@ -339,9 +345,11 @@ func (s *Service) syncAccount(ctx context.Context, log *slog.Logger, r *round, a
 	}
 	if a.FirstRead {
 		s.finishFirstRead(ctx, log, a)
-		if ctx.Err() != nil {
-			return
-		}
+	} else if r.asked {
+		s.importLeft(ctx, log, a)
+	}
+	if ctx.Err() != nil {
+		return
 	}
 	if err := s.Store.MediaSyncedAccount(ctx, a.ID, a.TokenSealed, s.now()); err != nil && ctx.Err() == nil {
 		log.Error("media sync: marking the account synced", "media_server_account_id", a.ID, "err", err)
@@ -458,7 +466,7 @@ func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store
 	if s.Suggester != nil {
 		p := &FirstReadProgress{Step: FirstReadDetails}
 		s.setFirstRead(a.ID, p)
-		complete := s.Suggester.ImportFirst(ctx, log, a.AccountID, a.ID, func(done, total int) {
+		_, complete := s.Suggester.ImportFirst(ctx, log, a.AccountID, a.ID, func(done, total int) {
 			p.Done, p.Total = done, total
 			s.setFirstRead(a.ID, p)
 		})
@@ -485,6 +493,27 @@ func (s *Service) finishFirstRead(ctx context.Context, log *slog.Logger, a store
 		}
 	case done:
 		log.Info("media sync: the first read is done", "media_server_account_id", a.ID, "ready_to_import", ready)
+	}
+}
+
+// importLeft imports, at a read the user asked for, the titles of the
+// account's libraries its first read couldn't (no TMDB key then, TMDB in
+// trouble); when some came, the bell says titles are ready to import. The
+// hourly sync leaves TMDB alone.
+func (s *Service) importLeft(ctx context.Context, log *slog.Logger, a store.MediaSyncAccount) {
+	if s.Suggester == nil {
+		return
+	}
+	imported, _ := s.Suggester.ImportFirst(ctx, log, a.AccountID, a.ID, nil)
+	if imported == 0 || ctx.Err() != nil {
+		return
+	}
+	n, err := s.Suggester.ImportReady(ctx, a.AccountID, a.ID)
+	if err == nil && n > 0 {
+		err = s.Store.NotifyImportReady(ctx, a.ID, s.now())
+	}
+	if err != nil && ctx.Err() == nil {
+		log.Error("media sync: the titles ready to import", "media_server_account_id", a.ID, "err", err)
 	}
 }
 

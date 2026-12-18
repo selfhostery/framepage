@@ -561,11 +561,9 @@ func TestThePollLeavesImportsToTheImportJob(t *testing.T) {
 	env.sync(t)
 	withMovieKey(t, admin)
 	env.plexPlay(t, plexfake.Home, "owner", plexfake.KeyArrival, 0, time.Date(2026, 9, 1, 20, 0, 0, 0, time.UTC))
-	resp := anna.do(t, http.MethodPost, "/api/me/media/sync", nil)
-	expectStatus(t, resp, http.StatusAccepted)
-	resp.Body.Close()
-	// The sync and its poll don't ask TMDB: Arrival isn't in the catalog yet.
-	env.media.SyncDue(context.Background(), slog.New(slog.DiscardHandler), time.Hour)
+	// The hourly sync and its poll don't ask TMDB: Arrival isn't in the
+	// catalog yet ("Read again" would import what the first read couldn't).
+	env.sync(t)
 	var n int
 	if err := env.db.QueryRow(`SELECT COUNT(*) FROM titles WHERE tmdb_id = ?`, arrivalID).Scan(&n); err != nil {
 		t.Fatal(err)

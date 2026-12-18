@@ -207,8 +207,9 @@ func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 		Filter    string              `json:"filter"`
 		Matching  int                 `json:"matching"`
 		Ignored   int                 `json:"ignored"`
+		NoKey     int                 `json:"noKey"`
 		Items     []importItemJSON    `json:"items"`
-	}{Libraries: []importLibraryJSON{}, Filter: f.Category, Matching: page.Matching, Ignored: page.Ignored, Items: []importItemJSON{}}
+	}{Libraries: []importLibraryJSON{}, Filter: f.Category, Matching: page.Matching, Ignored: page.Ignored, NoKey: page.NoKey, Items: []importItemJSON{}}
 	for _, l := range page.Libraries {
 		out.Libraries = append(out.Libraries, importLibraryJSON{
 			Server: unmatchedServerJSON{ID: l.ServerID, Name: l.ServerName}, Key: l.Key, Title: l.Title, Type: l.Type,

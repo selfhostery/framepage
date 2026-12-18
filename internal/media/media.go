@@ -74,6 +74,7 @@ type Store interface {
 	// The sync (sync.go).
 	MediaServerAccountsToSync(ctx context.Context, accountID int64, syncedBefore time.Time) ([]store.MediaSyncAccount, error)
 	FinishFirstRead(ctx context.Context, mediaServerAccountID int64, ready bool, now time.Time) (bool, error)
+	NotifyImportReady(ctx context.Context, mediaServerAccountID int64, now time.Time) error
 	MediaSyncedAccount(ctx context.Context, mediaServerAccountID int64, tokenSealed string, at time.Time) error
 	MediaScanTargets(ctx context.Context, mediaServerAccountID int64) ([]store.MediaScanTarget, error)
 	SetMediaAccessError(ctx context.Context, serverID, mediaServerAccountID int64, tokenSealed, code string, at time.Time) error

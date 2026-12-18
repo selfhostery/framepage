@@ -250,6 +250,44 @@ test.describe('media servers', () => {
     await expect(show).not.toContainText('Home videos')
   })
 
+  test('without a TMDB key the import page says how many titles wait for it instead of "Nothing new": the administrator gets a link to the key', async ({ page }) => {
+    // Made-up answers: Plex is read, its titles are matched, the server has no TMDB key to get them.
+    const library = { server: { id: 1, name: 'Example Home' }, key: '1', title: 'Movies', type: 'movie', counts: { new: 0, different: 0, same: 0, unmatched: 0 } }
+    const account = { id: 7, kind: 'plex', name: 'Example', linkedAt: NOW, checkedAt: NOW, syncedAt: NOW, phase: 'ready', firstRead: null, error: null, servers: [] }
+    const answers = async (p: Page) => {
+      await p.route('**/api/me/media', (route) => route.fulfill({ json: { accounts: [account], syncing: false, unmatched: 0 } }))
+      await p.route('**/api/me/media/server-accounts/7/import?*', (route) =>
+        route.fulfill({ json: { libraries: [library], server: 1, library: '1', filter: 'new', matching: 0, ignored: 0, noKey: 12, items: [] } }),
+      )
+    }
+    const block = page.getByRole('status').filter({ hasText: 'Framepage can’t get 12 titles from TMDB: the TMDB key isn’t set.' })
+
+    // The administrator (the admin view on): the link to the server settings, where the key is set.
+    await page.route('**/api/me', async (route) => {
+      const res = await route.fetch()
+      const me = (await res.json()) as { preferences: object }
+      await route.fulfill({ response: res, json: { ...me, preferences: { ...me.preferences, adminView: true } } })
+    })
+    await answers(page)
+    await page.goto('/media/import/7')
+    await expect(block).toBeVisible()
+    await expect(block).toContainText('Once it’s set, Read again here gets them.')
+    await expect(block.getByRole('link', { name: 'Set the key →' })).toHaveAttribute('href', '/server')
+    await expect(block).not.toContainText('Ask your administrator')
+    await expect(page.getByText('Nothing to import here until the TMDB key is set.')).toBeVisible()
+    await expect(page.getByText('Nothing new in this library: everything is in Framepage already.')).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'wait' })
+
+    // A user: whom to ask, no link.
+    await signInAs(page, 'plexNoKey')
+    await answers(page)
+    await page.goto('/media/import/7')
+    await expect(block).toBeVisible()
+    await expect(block).toContainText('Ask your administrator to set it. Once it’s set, Read again here gets them.')
+    await expect(block.getByRole('link')).toHaveCount(0)
+    await expect(page.getByText('Nothing new in this library: everything is in Framepage already.')).toHaveCount(0)
+  })
+
   test('problems with a server or the sign-in are shown with what to do', async ({ page }) => {
     await freshAccount(page, 'plexProblems')
     const server = (id: number, name: string, error: string | null, owned = false) => ({

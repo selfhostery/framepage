@@ -69,6 +69,7 @@ type importPageBody struct {
 	Filter    string              `json:"filter"`
 	Matching  int                 `json:"matching"`
 	Ignored   int                 `json:"ignored"`
+	NoKey     int                 `json:"noKey"`
 	Items     []importRowBody     `json:"items"`
 }
 
@@ -240,7 +241,7 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	if got := strings.Join(tabs, ", "); got != "Example Friend/Movies 1/0, Example Home/Family Movies 1/0, Example Home/Movies 6/1, Example Home/TV Shows 1/0" {
 		t.Fatalf("tabs: %s", got)
 	}
-	if p.Server == nil || *p.Server != p.Libraries[0].Server.ID || p.Filter != "new" || p.Matching != 1 || p.Items[0].Title != "Parasite" {
+	if p.Server == nil || *p.Server != p.Libraries[0].Server.ID || p.Filter != "new" || p.Matching != 1 || p.Items[0].Title != "Parasite" || p.NoKey != 0 {
 		t.Fatalf("the first tab: %+v", p)
 	}
 	// Opening it ends the notice.
@@ -280,6 +281,57 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	env.syncNow(t, anna)
 	if later := syncPage(t, anna, nil); later.Total != 1 || later.Items[0].Title.ID != pidOf(interstellarID) {
 		t.Fatalf("the screen later: %+v", later)
+	}
+}
+
+func TestWithoutATMDBKeyTheImportPageSaysHowManyTitlesWaitForIt(t *testing.T) {
+	env, admin, anna, _ := firstConnectionWith(t, false)
+	env.sync(t)
+
+	// Plex is read, the titles can't be got: the page counts them, the bell
+	// doesn't say "ready to import".
+	p := openImport(t, anna, nil)
+	if p.NoKey == 0 {
+		t.Fatalf("no key: %+v", p)
+	}
+	for _, l := range p.Libraries {
+		if l.Counts["new"]+l.Counts["different"]+l.Counts["same"] != 0 {
+			t.Errorf("%s without a key: %v", l.Title, l.Counts)
+		}
+	}
+	if n := importReady(t, anna); n != 0 {
+		t.Fatalf("ready to import without a key: %d", n)
+	}
+	if n := bellNotifications(t, anna); len(n) != 0 {
+		t.Fatalf("notifications without a key: %v", n)
+	}
+
+	// The key is set: the hourly sync leaves TMDB alone, Read again gets
+	// them, and the bell says so.
+	withMovieKey(t, admin)
+	env.sync(t)
+	if p := openImport(t, anna, nil); p.NoKey != 0 || importReady(t, anna) != 0 {
+		t.Fatalf("after the hourly sync: noKey %d", p.NoKey)
+	}
+	env.syncNow(t, anna)
+	if n := importReady(t, anna); n != 9 {
+		t.Fatalf("ready to import after the key: %d, want 9", n)
+	}
+	p = openImport(t, anna, nil)
+	if p.NoKey != 0 {
+		t.Fatalf("with the key: noKey %d", p.NoKey)
+	}
+	var tabs []string
+	for _, l := range p.Libraries {
+		tabs = append(tabs, l.Server.Name+"/"+l.Title+" "+strconv.Itoa(l.Counts["new"]))
+	}
+	if got := strings.Join(tabs, ", "); got != "Example Friend/Movies 1, Example Home/Family Movies 1, Example Home/Movies 6, Example Home/TV Shows 1" {
+		t.Fatalf("tabs after the key: %s", got)
+	}
+	// Another read finds nothing left: no new notice.
+	env.syncNow(t, anna)
+	if n := bellNotifications(t, anna); len(n) != 0 {
+		t.Fatalf("notifications after another read: %v", n)
 	}
 }
 
