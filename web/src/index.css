@@ -196,3 +196,22 @@
   color: var(--amber);
 }
 
+
+/* Waiting bar of unknown length (DESIGN.md "Waiting"): a third of the track runs across it;
+   with reduced motion it stays put and pulses softly instead. */
+@keyframes indeterminate-run {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+@keyframes indeterminate-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.indeterminate-bar {
+  animation: indeterminate-run 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate-bar {
+    animation: indeterminate-pulse 2s ease-in-out infinite;
+  }
+}

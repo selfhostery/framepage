@@ -108,6 +108,7 @@ Built on **shadcn/ui** (Radix underneath, code in `web/src/components/ui`), rest
 | **Status chip** | color + word (and icon in the status picker) |
 | **Fact list** | label (xs, muted) above value (base, ink), grouped with small uppercase captions |
 | Skeleton | the shape of what is coming, no spinners for content |
+| Waiting bar | Plex checks and reads (`PlexReadProgress`, same on the import page and in Settings): with counts, a filled bar whose width eases; without (checking servers, waiting to start), a spinner by the text and a third of the track running across it (`role="progressbar"`, `aria-busy`, `aria-valuetext`, no `aria-valuenow`). Reduced motion: the bar stays put and pulses softly, the spinner stands still |
 
 ## Navigation (approved on 2026-12-01)
 

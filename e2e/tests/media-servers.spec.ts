@@ -107,6 +107,16 @@ test.describe('media servers', () => {
       await expect(page.getByRole('status').filter({ hasText: 'Plex connected.' })).toBeVisible()
       // Right after it: the servers are checked before their libraries can be chosen.
       await expect(page.getByRole('group', { name: 'First read' }).getByText('Checking your Plex servers…')).toBeVisible()
+      // No real percentage yet: an animated, marked-as-indeterminate bar, and it keeps moving.
+      const waiting = page.getByRole('group', { name: 'First read' }).getByRole('progressbar')
+      await expect(waiting).toHaveAttribute('aria-busy', 'true')
+      await expect(waiting).toHaveAttribute('aria-valuetext', 'Checking your Plex servers…')
+      await expect(waiting).not.toHaveAttribute('aria-valuenow')
+      await expect(waiting.locator('.indeterminate-bar')).toHaveCSS('animation-name', 'indeterminate-run')
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect(waiting.locator('.indeterminate-bar')).toHaveCSS('animation-name', 'indeterminate-pulse')
+      await expect(waiting).toBeVisible()
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
     } finally {
       expect((await fake('slow', { delay: 0 })).status()).toBe(204)
     }
