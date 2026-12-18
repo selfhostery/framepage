@@ -122,9 +122,19 @@ func bellNotifications(t *testing.T, c *client) []string {
 // rated), then connects it: the first read is still to come.
 func firstConnection(t *testing.T) (env *testEnv, anna, boris *client) {
 	t.Helper()
+	env, _, anna, boris = firstConnectionWith(t, true)
+	return env, anna, boris
+}
+
+// firstConnectionWith is firstConnection with or without a TMDB key on the
+// server, with its administrator.
+func firstConnectionWith(t *testing.T, key bool) (env *testEnv, admin, anna, boris *client) {
+	t.Helper()
 	env = newTestEnv(t)
-	admin := env.setupAdmin(t)
-	withMovieKey(t, admin)
+	admin = env.setupAdmin(t)
+	if key {
+		withMovieKey(t, admin)
+	}
 	anna, _ = accountWithClient(t, env, admin, "anna@example.com", newPassword())
 	boris, _ = accountWithClient(t, env, admin, "boris@example.com", newPassword())
 	at := time.Date(2026, 3, 1, 20, 0, 0, 0, time.UTC)
@@ -137,7 +147,7 @@ func firstConnection(t *testing.T) (env *testEnv, anna, boris *client) {
 	connectPlex(t, anna)
 	env.plex.SignInAs("friend")
 	connectPlex(t, boris)
-	return env, anna, boris
+	return env, admin, anna, boris
 }
 
 // screenEnv connects Anna and Boris and reads their accounts first, then

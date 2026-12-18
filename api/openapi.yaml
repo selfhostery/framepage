@@ -815,7 +815,10 @@ paths:
       description: |
         Asks the background sync to read the user's servers and libraries again
         (plex.tv, then every library in pages) and to match the new movies and
-        shows to TMDB, as it does by itself every hour. It does not wait: the
+        shows to TMDB, as it does by itself every hour; unlike the hourly
+        sync it also imports the matched titles of the libraries that the
+        catalog lacks (an account read first without a TMDB key), and the
+        account's `import_ready` comes when some came. It does not wait: the
         answer is `GET /api/me/media`'s with `syncing: true`, and the web app
         reads that until `syncing` is `false`. Asking while the sync waits or
         runs changes nothing. Accounts whose sign-in plex.tv refused, and
@@ -1196,9 +1199,13 @@ paths:
         `filter` (`new` when not given), `q` (a part of the title as Plex
         knows it), `ignored` (also the items not matched that the user
         ignored). `counts` leave the ignored items out; `ignored` counts them
-        in the library. Read from the database only; opening it ends the
-        account's `import_ready` notification. 409 `import_not_ready` while
-        the libraries aren't chosen or are read.
+        in the library. `noKey`: without a TMDB key on the server the titles
+        that aren't in the catalog have no row, and `noKey` counts them; once
+        the key is set, `POST /api/me/media/sync` imports them, and until
+        then `waiting` counts them. Read from the
+        database only; opening it ends the account's `import_ready`
+        notification. 409 `import_not_ready` while the libraries aren't
+        chosen or are read.
       security:
         - session: []
         - deviceSession: []
@@ -1225,6 +1232,8 @@ paths:
                 filter: new
                 matching: 1
                 ignored: 0
+                noKey: 0
+                waiting: 0
                 items:
                   - id: 31
                     type: movie
@@ -6099,7 +6108,7 @@ components:
 
     PlexImportPage:
       type: object
-      required: [libraries, server, library, filter, matching, ignored, items]
+      required: [libraries, server, library, filter, matching, ignored, noKey, waiting, items]
       additionalProperties: false
       properties:
         libraries:
@@ -6134,6 +6143,8 @@ components:
         filter: { type: string, enum: [new, different, same, unmatched] }
         matching: { type: integer, description: The rows the filters match. }
         ignored: { type: integer, description: "Items not matched the user ignored in the library." }
+        noKey: { type: integer, description: "Titles of the account's libraries (of the user's types) Framepage can't get because the server has no TMDB key: matched but not in the catalog, or not matched yet. They have no row. `0` when the server has a key." }
+        waiting: { type: integer, description: "With a TMDB key: the matched titles of the account's libraries (of the user's types) the catalog lacks yet, so they have no row; `POST /api/me/media/sync` gets them. A title TMDB said it doesn't have when that sync asked isn't counted (remembered until the server restarts). `0` without a key (see `noKey`)." }
         items:
           type: array
           items: { $ref: "#/components/schemas/PlexImportRow" }

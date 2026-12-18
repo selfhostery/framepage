@@ -509,6 +509,10 @@ export interface ImportPage {
   filter: ImportFilter
   matching: number
   ignored: number
+  /** Titles of the libraries Framepage can't get: the server has no TMDB key (0 with one). */
+  noKey: number
+  /** With a TMDB key: matched titles not fetched yet; Read again gets them. */
+  waiting: number
   items: ImportRow[]
 }
 

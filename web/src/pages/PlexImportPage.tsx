@@ -1,7 +1,8 @@
 import { useDeferredValue, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { Bell, Check, ChevronLeft, CircleCheck, EyeOff, Film, History, RefreshCw, Search, Tv, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, CircleCheck, EyeOff, Film, History, KeyRound, RefreshCw, Search, Tv, X } from 'lucide-react'
+import { useAccount, useAdminView } from '../api/auth'
 import type { Status } from '../api/catalog'
 import {
   useApplyPlexImport,
@@ -265,6 +266,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   const [result, setResult] = useState<(ImportResult & { tab: { server: number; key: string } | null }) | null>(null)
   const [imported, setImported] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState(false)
+  const admin = useAdminView(useAccount())
   const sync = useSyncMedia()
   const syncing = useMedia().data?.syncing ?? false
   const apply = useApplyPlexImport()
@@ -495,6 +497,30 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
         {t('plexImport.history')}
       </p>
 
+      {page && page.noKey === 0 && page.waiting > 0 && (
+        <div role="status" className="flex items-start gap-3 rounded-2xl border border-line bg-raised px-4 py-3.5">
+          <RefreshCw aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          <p className="font-bold">{t('plexImport.waiting', { count: page.waiting, n: number.format(page.waiting) })}</p>
+        </div>
+      )}
+      {page && page.noKey > 0 && (
+        <div role="status" className="flex items-start gap-3 rounded-2xl border border-line bg-raised px-4 py-3.5">
+          <KeyRound aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">{t('plexImport.noKey', { count: page.noKey, n: number.format(page.noKey) })}</p>
+            <p className="mt-0.5 text-sm">
+              {!admin && `${t('plexImport.noKeyUser')} `}
+              {t('plexImport.noKeyThen')}
+            </p>
+            {admin && (
+              <Link to="/server" className="mt-1.5 inline-block text-sm font-bold text-accent-text underline underline-offset-3">
+                {t('plexImport.noKeyLink')}
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
       {list.isError && !list.data && !gone && <FormError>{errorMessage(t, list.error)}</FormError>}
       {page && libraries.length === 0 && hiddenTypes.length === 0 && (
         <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">{t('plexImport.empty.noLibraries')}</p>
@@ -600,7 +626,11 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
                   ? t('plexImport.empty.search', { q: query.trim() })
                   : filter === 'unmatched' && page.ignored > 0 && !showIgnored
                     ? t('plexImport.empty.allIgnored', { count: page.ignored, n: number.format(page.ignored) })
-                    : t(FILTER_EMPTY[filter])}
+                    : filter === 'new' && page.noKey > 0
+                      ? t('plexImport.empty.newNoKey')
+                      : filter === 'new' && page.waiting > 0
+                        ? t('plexImport.empty.newWaiting')
+                        : t(FILTER_EMPTY[filter])}
               </p>
             ) : filter === 'unmatched' ? (
               <ul aria-label={t('plexImport.filter.unmatched')} className="overflow-hidden rounded-2xl border border-line bg-surface">

@@ -402,14 +402,26 @@ func (s *Store) FinishFirstRead(ctx context.Context, mediaServerAccountID int64,
 		return false, err
 	}
 	if ready {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO notifications (account_id, kind, ref_id, created_at)
-			SELECT ?, 'import_ready', ?, ? WHERE NOT EXISTS (
-				SELECT 1 FROM notifications WHERE account_id = ? AND kind = 'import_ready' AND ref_id = ? AND done_at IS NULL)`,
-			accountID, mediaServerAccountID, formatTime(now), accountID, mediaServerAccountID); err != nil {
+		if _, err := tx.ExecContext(ctx, insertImportReady, formatTime(now), mediaServerAccountID); err != nil {
 			return false, err
 		}
 	}
 	return true, tx.Commit()
+}
+
+// insertImportReady adds the bell's "ready to import" of a Plex account
+// (args: the time, its id), unless one waits already.
+const insertImportReady = `INSERT INTO notifications (account_id, kind, ref_id, created_at)
+	SELECT ma.account_id, 'import_ready', ma.id, ? FROM media_server_accounts ma
+	WHERE ma.id = ? AND NOT EXISTS (
+		SELECT 1 FROM notifications n WHERE n.account_id = ma.account_id AND n.kind = 'import_ready' AND n.ref_id = ma.id AND n.done_at IS NULL)`
+
+// NotifyImportReady says in the bell that titles are ready to import from
+// the account (one waiting per account): titles its first read couldn't
+// get came at a later read.
+func (s *Store) NotifyImportReady(ctx context.Context, mediaServerAccountID int64, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, insertImportReady, formatTime(now), mediaServerAccountID)
+	return err
 }
 
 // FinishImportReady marks the bell's "ready to import" of the account done:

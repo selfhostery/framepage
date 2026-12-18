@@ -494,7 +494,7 @@ func (s *Service) Bell(ctx context.Context, accountID int64, types []string) (st
 	kept := b.Notifications[:0]
 	for _, n := range b.Notifications {
 		if n.Kind == store.NotificationImportReady {
-			_, rows, err := s.importRows(ctx, accountID, n.RefID, types)
+			_, rows, _, _, err := s.importRows(ctx, accountID, n.RefID, types)
 			if errors.Is(err, store.ErrNotFound) {
 				continue
 			}

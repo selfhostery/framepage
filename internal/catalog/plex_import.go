@@ -110,16 +110,24 @@ type ImportPage struct {
 	// Matching counts the rows the filter matches; Ignored the ignored items
 	// that aren't matched in the library.
 	Matching, Ignored int
+	// NoKey counts the titles of the libraries Framepage can't get without
+	// a TMDB key (matched but not in the catalog, or not matched yet); 0
+	// when the server has a key.
+	NoKey int
+	// Waiting counts, when the server has a key, the matched titles the
+	// catalog lacks yet: a read the user asks for gets them.
+	Waiting int
 }
 
 // importRows compares every movie and series of the account's libraries of
-// the types with the user's library.
-func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountID int64, types []string) ([]store.PlexImportLibrary, []ImportRow, error) {
+// the types with the user's library. missing counts the matched titles the
+// catalog lacks (each once), pending the items not matched yet: neither has
+// a row yet.
+func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountID int64, types []string) (libs []store.PlexImportLibrary, rows []ImportRow, missing, pending int, err error) {
 	d, err := s.Store.PlexImportOf(ctx, accountID, mediaServerAccountID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, 0, err
 	}
-	var libs []store.PlexImportLibrary
 	for _, l := range d.Libraries {
 		if typeAllowed(types, store.LibraryTitleType(l.Type)) {
 			libs = append(libs, l)
@@ -133,18 +141,18 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 	}
 	refs, err := s.Store.EpisodeRefsOf(ctx, series)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, 0, err
 	}
 	ticked, err := s.Store.WatchedOf(ctx, accountID, series)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, 0, err
 	}
 	infos, err := s.Store.SeriesInfosOf(ctx, series)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, 0, err
 	}
 	now := s.Now()
-	var rows []ImportRow
+	lacked := map[store.TitleKey]bool{}
 	for _, it := range d.Items {
 		if !typeAllowed(types, it.TitleType()) {
 			continue
@@ -155,8 +163,16 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 			r.Category = ImportUnmatched
 			rows = append(rows, r)
 			continue
-		case !it.Matched() || it.TitleID == 0:
-			continue // not matched yet, or the catalog lacks it yet: the next read brings it
+		case it.Match == "":
+			pending++ // not matched yet: the next read matches it
+			continue
+		case !it.Matched():
+			continue
+		case it.TitleID == 0:
+			if k := (store.TitleKey{Type: it.TitleType(), TMDBID: it.TMDBID}); !s.tmdbLacks(k) {
+				lacked[k] = true
+			} // the catalog lacks it yet: the next read brings it
+			continue
 		}
 		f := d.Facts[store.TitleKey{Type: it.TitleType(), TMDBID: it.TMDBID}]
 		if f == nil {
@@ -182,7 +198,14 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 		compare(&r)
 		rows = append(rows, r)
 	}
-	return libs, rows, nil
+	return libs, rows, len(lacked), pending, nil
+}
+
+// tmdbLacks tells whether TMDB said it doesn't have the title when the
+// import from Plex asked (since the server started).
+func (s *Service) tmdbLacks(k store.TitleKey) bool {
+	_, ok := s.lacking.Load(k)
+	return ok
 }
 
 func typeAllowed(types []string, typ string) bool { return types == nil || slices.Contains(types, typ) }
@@ -314,9 +337,20 @@ func (s *Service) PlexImport(ctx context.Context, accountID, mediaServerAccountI
 	if err := s.importReady(ctx, accountID, mediaServerAccountID); err != nil {
 		return page, err
 	}
-	libs, rows, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
+	libs, rows, missing, pending, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
 	if err != nil {
 		return page, err
+	}
+	if missing+pending > 0 {
+		ok, err := s.HasKey(ctx)
+		switch {
+		case err != nil:
+			return page, err
+		case ok:
+			page.Waiting = missing
+		default:
+			page.NoKey = missing + pending
+		}
 	}
 	in := func(r ImportRow, l store.PlexImportLibrary) bool {
 		return r.Item.ServerID == l.ServerID && r.Item.LibraryKey == l.Key
@@ -424,7 +458,7 @@ func (s *Service) ImportReady(ctx context.Context, accountID, mediaServerAccount
 	if err != nil {
 		return 0, err
 	}
-	_, rows, err := s.importRows(ctx, accountID, mediaServerAccountID, u.LibraryTypes)
+	_, rows, _, _, err := s.importRows(ctx, accountID, mediaServerAccountID, u.LibraryTypes)
 	if err != nil {
 		return 0, err
 	}
@@ -492,7 +526,7 @@ func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccount
 	if err := s.importReady(ctx, accountID, mediaServerAccountID); err != nil {
 		return res, err
 	}
-	_, rows, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
+	_, rows, _, _, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
 	if err != nil {
 		return res, err
 	}
@@ -564,7 +598,7 @@ func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccount
 		// The suggestions of what was imported follow the library now.
 		s.resuggest(ctx, accountID, r.Item.TitleID)
 	}
-	_, after, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
+	_, after, _, _, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
 	if err != nil {
 		return res, err
 	}
@@ -613,24 +647,27 @@ func importChange(r ImportRow, p ImportPick, req ImportRequest) (store.PlexImpor
 	return c, changed || len(c.Episodes) > 0 || c.Rating != nil
 }
 
-// ImportFirst is the end of an account's first read (and of the read of a
-// library turned on): every matched movie and series of its libraries that
-// the catalog lacks is imported, so the import page shows them with their
-// posters and episodes, telling progress how many are done of how many. It
-// answers whether none failed for a reason that may pass (a missing TMDB
-// key doesn't hold it up; TMDB lacking a title doesn't either).
-func (s *Service) ImportFirst(ctx context.Context, log *slog.Logger, accountID, mediaServerAccountID int64, progress func(done, total int)) bool {
+// ImportFirst imports every matched movie and series of the account's
+// libraries that the catalog lacks, so the import page shows them with their
+// posters and episodes, telling progress how many are done of how many: at
+// the end of an account's first read (and of the read of a library turned
+// on), and at a read the user asks for, for what couldn't be imported before (no TMDB
+// key then, TMDB in trouble). It answers how many it imported and whether
+// none failed for a reason that may pass (a missing TMDB key doesn't hold it
+// up; TMDB lacking a title doesn't either).
+func (s *Service) ImportFirst(ctx context.Context, log *slog.Logger, accountID, mediaServerAccountID int64, progress func(done, total int)) (int, bool) {
 	keys, err := s.Store.PlexImportMissingTitles(ctx, mediaServerAccountID)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Error("import: the titles to get", "media_server_account_id", mediaServerAccountID, "err", err)
 		}
-		return false
+		return 0, false
 	}
+	imported := 0
 	complete := true
 	for i, k := range keys {
 		if ctx.Err() != nil {
-			return false
+			return imported, false
 		}
 		if progress != nil {
 			progress(i, len(keys))
@@ -642,7 +679,10 @@ func (s *Service) ImportFirst(ctx context.Context, log *slog.Logger, accountID, 
 			_, err = s.fetchAndSave(ctx, k.TMDBID)
 		}
 		if errors.Is(err, ErrNoKey) {
-			break // without a key nothing can be imported; the page shows what the catalog has
+			break // without a key nothing can be imported; the page tells how many wait for it
+		}
+		if refreshErrorCode(err) == store.RefreshNotFound {
+			s.lacking.Store(k, true)
 		}
 		if err != nil {
 			complete = complete && titleOnly(err)
@@ -652,10 +692,12 @@ func (s *Service) ImportFirst(ctx context.Context, log *slog.Logger, accountID, 
 			if !titleOnly(err) {
 				break // TMDB in trouble: the next sync goes on
 			}
+			continue
 		}
+		imported++
 	}
 	if progress != nil {
 		progress(len(keys), len(keys))
 	}
-	return complete && ctx.Err() == nil
+	return imported, complete && ctx.Err() == nil
 }
