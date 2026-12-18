@@ -132,7 +132,7 @@ test.describe('media servers', () => {
       await expect(home.getByRole('switch', { name: `Read Example Home · ${name}` })).not.toBeChecked()
       await expect(home.getByRole('switch', { name: `Read Example Home · ${name}` })).toBeDisabled()
     }
-    await expect(home.getByRole('listitem').filter({ hasText: 'Music' })).toContainText('1,240 tracks · not supported')
+    await expect(home.getByRole('listitem').filter({ hasText: 'Music' })).toContainText('1,240 tracks · Framepage doesn’t track music')
     await expect(home.getByRole('listitem').filter({ hasText: 'TV Shows' })).toContainText('2 series · 7 episodes')
     await home.getByRole('button', { name: 'Why Example Home · Music is off' }).click()
     await expect(page.getByRole('tooltip')).toContainText('Music and photo libraries aren’t supported, so Framepage never reads them.')
@@ -157,7 +157,7 @@ test.describe('media servers', () => {
       await expect(home.getByText(/^Last sync /)).toBeVisible()
       // Every library, the ones Framepage reads with what it stored.
       await expect(home.getByRole('list', { name: 'Plex libraries you can open on Example Home' }).getByRole('listitem')).toHaveText(
-        ['Family MoviesNot read', 'Movies8 movies', 'MusicNot supported', 'PhotosNot supported', 'TV Shows2 series'],
+        ['Family MoviesNot read', 'Movies8 movies', "MusicFramepage doesn’t track music", "PhotosFramepage doesn’t track photos", 'TV Shows2 series'],
         { timeout: 40_000 },
       )
       // Shared with the owner: only the library the friend shares.

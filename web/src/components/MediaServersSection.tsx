@@ -21,6 +21,7 @@ import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 import { PlexConnect } from './PlexConnect'
 import { LibrariesDialog } from './PlexLibraries'
+import { unsupportedKey } from '../lib/unsupportedLibrary'
 import { PlexReadProgress } from './PlexReadProgress'
 
 // Spelled out so TypeScript checks that every key exists.
@@ -348,7 +349,7 @@ function ServerCard({ server, format }: { server: MediaServer; format: Intl.Date
             <li key={l.key} className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-t-0">
               <span className={l.read ? 'font-bold' : 'text-muted'}>{l.title}</span>
               {!l.supported ? (
-                <span className={chip}>{t('media.library.unsupported')}</span>
+                <span className={chip}>{t(unsupportedKey(l.type))}</span>
               ) : !l.read ? (
                 <span className={chip}>{t('media.library.off')}</span>
               ) : (
