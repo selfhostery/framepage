@@ -289,10 +289,18 @@ mod tests {
     /// An https server with a new self-signed certificate for localhost that
     /// answers like Framepage.
     async fn serve_self_signed() -> Url {
-        let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+        // An RSA key: SChannel takes no other in a PKCS #8 file.
+        let key = rsa::PrivateKey::new(&mut rand::rng(), 2048).unwrap();
+        let key = key.to_pkcs8_pem(LineEnding::LF).unwrap();
+        let signer = rcgen::KeyPair::from_pem(&key).unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["localhost".to_owned()])
+            .unwrap()
+            .self_signed(&signer)
+            .unwrap();
         let identity = tokio_native_tls::native_tls::Identity::from_pkcs8(
-            cert.cert.pem().as_bytes(),
-            cert.signing_key.serialize_pem().as_bytes(),
+            cert.pem().as_bytes(),
+            key.as_bytes(),
         )
         .unwrap();
         let acceptor = tokio_native_tls::TlsAcceptor::from(

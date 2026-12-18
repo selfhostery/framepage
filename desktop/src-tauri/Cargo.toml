@@ -30,7 +30,15 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["native-t
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
 # An https server with a self-signed certificate for the address check's test.
 rcgen = "=0.14.10"
+rsa = "=0.10.0"
+rand = "=0.10.4"
 tokio-native-tls = "=0.3.1"
+
+# The test's RSA key is made in a moment, not in seconds.
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+[profile.dev.package.crypto-primes]
+opt-level = 3
 
 [profile.release]
 codegen-units = 1
