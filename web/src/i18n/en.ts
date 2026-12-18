@@ -1264,6 +1264,7 @@ export const en = {
   'plexImport.empty.allIgnored_one': 'The {{n}} item not matched here is ignored. Turn on Show ignored to see it.',
   'plexImport.empty.allIgnored_other': 'All {{n}} items not matched here are ignored. Turn on Show ignored to see them.',
   'plexImport.empty.noLibraries': 'Framepage reads no library of this account. Choose some under Libraries.',
+  'plexImport.empty.typeOff': 'Framepage still reads these libraries: turned on again, their titles are here.',
   'plexImport.search': 'Search by title',
   'plexImport.selectAll': 'Select all · {{n}}',
   'plexImport.clear': 'Clear',

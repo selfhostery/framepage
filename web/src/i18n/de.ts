@@ -1266,6 +1266,7 @@ export const de: Record<MessageKey, string> = {
   'plexImport.empty.allIgnored_one': 'Der {{n}} nicht zugeordnete Eintrag hier ist ignoriert. Schalten Sie „Ignorierte anzeigen“ ein, um ihn zu sehen.',
   'plexImport.empty.allIgnored_other': 'Alle {{n}} nicht zugeordneten Einträge hier sind ignoriert. Schalten Sie „Ignorierte anzeigen“ ein, um sie zu sehen.',
   'plexImport.empty.noLibraries': 'Framepage liest keine Mediathek dieses Kontos ein. Wählen Sie welche unter „Mediatheken“.',
+  'plexImport.empty.typeOff': 'Framepage liest diese Mediatheken weiterhin ein: Schalten Sie die Art wieder ein, dann sind ihre Titel hier.',
   'plexImport.search': 'Nach Titel suchen',
   'plexImport.selectAll': 'Alle auswählen · {{n}}',
   'plexImport.clear': 'Abwählen',

@@ -490,6 +490,56 @@ test.describe('media servers', () => {
     await expect(page.getByRole('button', { name: 'Read 2 libraries' })).toBeEnabled()
   })
 
+  test('a library read already when its type is turned off says so everywhere, and can still be turned off', async ({ page }) => {
+    await freshAccount(page, 'plexProblems')
+    // Movies turned off after Movies was read: it is still read, but has no tab.
+    const state = {
+      accounts: [
+        {
+          id: 1,
+          kind: 'plex',
+          name: 'cabin',
+          phase: 'ready',
+          linkedAt: NOW,
+          checkedAt: NOW,
+          syncedAt: NOW,
+          firstRead: null,
+          error: null,
+          servers: [homeServer([library('1', 'Movies', 'movie', true, true), library('3', 'TV Shows', 'show', false), library('4', 'Music', 'artist', false)])],
+        },
+      ],
+      syncing: false,
+      unmatched: 0,
+    }
+    await page.route('**/api/me/media', (route) => route.fulfill({ json: state }))
+    await page.route('**/api/me/media/server-accounts/1/import?**', (route) =>
+      route.fulfill({ json: { libraries: [], server: null, library: null, filter: 'new', matching: 0, ignored: 0, items: [], next: null } }),
+    )
+
+    // The import page: no "reads no library", but why there is nothing, with Turn on.
+    await page.goto('/media/import/1')
+    await expect(page.getByText('Movies are turned off in Framepage.')).toBeVisible()
+    await expect(page.getByText('Framepage still reads these libraries: turned on again, their titles are here.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Turn on movies' })).toHaveAttribute('href', '/settings/library')
+    await expect(page.getByText('Framepage reads no library of this account. Choose some under Libraries.')).toHaveCount(0)
+
+    // Libraries · 1, as the dialog shows it on: on, with the note, and it can be turned off.
+    await page.getByRole('button', { name: 'Libraries · 1' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Which libraries should Framepage read?' })
+    const movies = dialog.getByRole('switch', { name: 'Read Movies' })
+    await expect(movies).toBeChecked()
+    await expect(movies).toBeEnabled()
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'Movies' })).toContainText('Movies are turned off in Framepage')
+    await expect(dialog.getByRole('link', { name: 'Turn on movies' })).toBeVisible()
+    await movies.click()
+    await expect(movies).not.toBeChecked()
+    await expect(movies).toBeEnabled()
+
+    // The server card says so too.
+    await page.goto('/settings/media')
+    await expect(section(page).getByRole('listitem', { name: 'Example Home' }).getByText('Movies are turned off in Framepage')).toBeVisible()
+  })
+
   test('the code step: checks every ten seconds, Code entered, the countdown by the code, a new code under a veil and Cancel', async ({ page }) => {
     await freshAccount(page, 'plexDialog')
     // The page's clock is the test's, and an hour behind the server's: the

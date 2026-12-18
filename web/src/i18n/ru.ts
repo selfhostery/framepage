@@ -1368,6 +1368,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'plexImport.empty.allIgnored_many': 'Здесь {{n}} несопоставленных элементов, и все они скрыты. Включите «Показать скрытые», чтобы их увидеть.',
   'plexImport.empty.allIgnored_other': 'Здесь {{n}} несопоставленного элемента, и все они скрыты. Включите «Показать скрытые», чтобы их увидеть.',
   'plexImport.empty.noLibraries': 'Framepage не читает ни одной библиотеки этого аккаунта. Выберите их в «Библиотеках».',
+  'plexImport.empty.typeOff': 'Framepage по-прежнему читает эти библиотеки: включите тип снова, и их тайтлы будут здесь.',
   'plexImport.search': 'Поиск по названию',
   'plexImport.selectAll': 'Выбрать все · {{n}}',
   'plexImport.clear': 'Снять',

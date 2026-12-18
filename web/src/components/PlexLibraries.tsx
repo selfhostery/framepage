@@ -120,7 +120,7 @@ export function LibraryChooser({
                   <span className={cn('block font-bold break-words', !checked && 'text-muted')}>{l.title}</span>
                   <span className="block text-xs text-muted">
                     {size(l)}
-                    {!l.supported ? ` · ${t(unsupportedKey(l.type))}` : !usable && ` · ${t(typeOffKey(l.type))}`}
+                    {!l.supported ? ` · ${t(unsupportedKey(l.type))}` : l.typeOff && ` · ${t(typeOffKey(l.type))}`}
                   </span>
                 </span>
                 {!l.supported && (
@@ -128,7 +128,7 @@ export function LibraryChooser({
                     <p>{t('plexImport.choose.unsupportedTip')}</p>
                   </InfoTip>
                 )}
-                {l.supported && !usable && (
+                {l.supported && l.typeOff && (
                   <Link
                     to="/settings/library"
                     aria-label={t(turnTypeOnKey(l.type))}

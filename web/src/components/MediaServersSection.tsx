@@ -334,7 +334,7 @@ function ServerCard({ server, format }: { server: MediaServer; format: Intl.Date
               <span className={l.read ? 'font-bold' : 'text-muted'}>{l.title}</span>
               {!l.supported ? (
                 <span className={chip}>{t(unsupportedKey(l.type))}</span>
-              ) : !l.read && l.typeOff ? (
+              ) : l.typeOff ? (
                 <span className={chip}>{t(typeOffKey(l.type))}</span>
               ) : !l.read ? (
                 <span className={chip}>{t('media.library.off')}</span>
