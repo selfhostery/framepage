@@ -1211,7 +1211,7 @@ export const de: Record<MessageKey, string> = {
   'plexImport.choose.unsupported.photo': "Framepage erfasst keine Fotos",
   'plexImport.choose.unsupported.other': "Framepage erfasst diese Art von Mediathek nicht",
   'plexImport.choose.why': 'Warum {{title}} aus ist',
-  'plexImport.choose.unsupportedTip': 'Framepage verfolgt Filme, Serien, Manga und Bücher. Musik- und Foto-Mediatheken werden nicht unterstützt, daher liest Framepage sie nie ein.',
+  'plexImport.choose.unsupportedTip': 'Framepage verfolgt Filme, Serien, Manga und Bücher. Musik- und Foto-Mediatheken erfasst es nicht, daher liest es sie nie ein.',
   'plexImport.choose.count': '{{on}} von {{all}} Mediatheken',
   'plexImport.choose.start_one': '{{n}} Mediathek einlesen',
   'plexImport.choose.start_other': '{{n}} Mediatheken einlesen',

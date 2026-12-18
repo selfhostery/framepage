@@ -1209,7 +1209,7 @@ export const en = {
   'plexImport.choose.unsupported.photo': "Framepage doesn’t track photos",
   'plexImport.choose.unsupported.other': "Framepage doesn’t track this kind of library",
   'plexImport.choose.why': 'Why {{title}} is off',
-  'plexImport.choose.unsupportedTip': 'Framepage tracks movies, series, manga and books. Music and photo libraries aren’t supported, so Framepage never reads them.',
+  'plexImport.choose.unsupportedTip': 'Framepage tracks movies, series, manga and books. It doesn’t track music or photo libraries, so it never reads them.',
   'plexImport.choose.count': '{{on}} of {{all}} libraries',
   'plexImport.choose.start_one': 'Read {{n}} library',
   'plexImport.choose.start_other': 'Read {{n}} libraries',

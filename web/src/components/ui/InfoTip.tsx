@@ -75,7 +75,7 @@ export function InfoTip({
         aria-label={text ? undefined : label}
         aria-describedby={open ? noteId : undefined}
         className={cn(
-          'inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center gap-1.5 rounded-full text-left text-sm font-semibold transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=open]:bg-raised [@media(any-pointer:coarse)]:min-h-11 [@media(any-pointer:coarse)]:min-w-11',
+          'inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center gap-1.5 rounded-full text-left text-sm font-semibold transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus data-[state=open]:bg-raised [@media(any-pointer:coarse)]:min-h-11 [@media(any-pointer:coarse)]:min-w-11',
           text ? 'px-2 text-accent-text hover:underline' : 'text-text',
           className,
         )}

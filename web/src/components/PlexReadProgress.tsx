@@ -61,7 +61,7 @@ export function PlexReadProgress({ progress: p, phases = false, note = true }: {
               {i < at ? (
                 <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-status-done" />
               ) : i === at ? (
-                <RefreshCw aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+                <RefreshCw aria-hidden="true" className="size-4 shrink-0" />
               ) : (
 <span aria-hidden="true" className="inline-block w-4 text-center before:content-['·']" />
               )}

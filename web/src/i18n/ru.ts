@@ -1303,7 +1303,7 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'plexImport.choose.unsupported.photo': "Framepage не отслеживает фото",
   'plexImport.choose.unsupported.other': "Framepage не отслеживает такие библиотеки",
   'plexImport.choose.why': 'Почему {{title}} выключена',
-  'plexImport.choose.unsupportedTip': 'Framepage отслеживает фильмы, сериалы, мангу и книги. Библиотеки музыки и фото не поддерживаются, поэтому Framepage их не читает.',
+  'plexImport.choose.unsupportedTip': 'Framepage отслеживает фильмы, сериалы, мангу и книги. Библиотеки музыки и фото он не отслеживает, поэтому не читает их.',
   'plexImport.choose.count': '{{on}} из {{all}} библиотек',
   'plexImport.choose.start_one': 'Читать {{n}} библиотеку',
   'plexImport.choose.start_few': 'Читать {{n}} библиотеки',

@@ -135,7 +135,7 @@ test.describe('media servers', () => {
     await expect(home.getByRole('listitem').filter({ hasText: 'Music' })).toContainText('1,240 tracks · Framepage doesn’t track music')
     await expect(home.getByRole('listitem').filter({ hasText: 'TV Shows' })).toContainText('2 series · 7 episodes')
     await home.getByRole('button', { name: 'Why Example Home · Music is off' }).click()
-    await expect(page.getByRole('tooltip')).toContainText('Music and photo libraries aren’t supported, so Framepage never reads them.')
+    await expect(page.getByRole('tooltip')).toContainText('It doesn’t track music or photo libraries, so it never reads them.')
     await page.keyboard.press('Escape')
     // Family Movies stays off: what is in it is never read.
     await home.getByRole('switch', { name: 'Read Example Home · Family Movies' }).click()
