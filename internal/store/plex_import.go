@@ -79,6 +79,30 @@ type PlexImport struct {
 	Facts     map[TitleKey]*PlexImportFacts
 	// Entries are the user's library entries, by title.
 	Entries map[int64]LibraryEntry
+	// Categories are the categories of the items' titles in the catalog,
+	// by title, in the order of their type's set.
+	Categories map[int64][]string
+	// Names are the items' titles' names in the catalog, by title.
+	Names map[int64]PlexImportName
+}
+
+// PlexImportName is a title's name and year in the catalog.
+type PlexImportName struct {
+	Original string
+	Year     *int
+	// Texts are the title's names by language.
+	Texts map[string]string
+}
+
+// In is the title's name in lang, falling back as texts do (TextLangs),
+// then to its original name.
+func (n PlexImportName) In(lang string) string {
+	for _, l := range TextLangs(lang) {
+		if t := n.Texts[l]; t != "" {
+			return t
+		}
+	}
+	return n.Original
 }
 
 // readLibrariesOf selects the libraries the account (?) reads now, on
@@ -91,7 +115,7 @@ const readLibrariesOf = `
 // PlexImportOf reads the import page's data of the user's account, from the
 // database only. ErrNotFound: not the user's account.
 func (s *Store) PlexImportOf(ctx context.Context, accountID, mediaServerAccountID int64) (PlexImport, error) {
-	out := PlexImport{Facts: map[TitleKey]*PlexImportFacts{}, Entries: map[int64]LibraryEntry{}}
+	out := PlexImport{Facts: map[TitleKey]*PlexImportFacts{}, Entries: map[int64]LibraryEntry{}, Categories: map[int64][]string{}, Names: map[int64]PlexImportName{}}
 	// One snapshot.
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -163,6 +187,12 @@ func (s *Store) PlexImportOf(ctx context.Context, accountID, mediaServerAccountI
 		return out, err
 	}
 
+	if err := plexImportNames(ctx, tx, mediaServerAccountID, out.Names); err != nil {
+		return out, err
+	}
+	if err := plexImportCategories(ctx, tx, mediaServerAccountID, out.Categories); err != nil {
+		return out, err
+	}
 	if err := plexImportStates(ctx, tx, mediaServerAccountID, out.Facts); err != nil {
 		return out, err
 	}
@@ -197,6 +227,79 @@ func (s *Store) PlexImportOf(ctx context.Context, accountID, mediaServerAccountI
 		return out, err
 	}
 	return out, tx.Commit()
+}
+
+// plexImportCategories reads the categories of the catalog's titles of the
+// matched items of the libraries the account reads.
+func plexImportCategories(ctx context.Context, tx *sql.Tx, mediaServerAccountID int64, out map[int64][]string) error {
+	rows, err := tx.QueryContext(ctx, `
+		WITH libs AS (`+readLibrariesOf+`)
+		SELECT DISTINCT t.id, t.type, c.category
+		FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+		JOIN titles t ON t.type = CASE i.type WHEN 'show' THEN 'series' ELSE 'movie' END AND t.tmdb_id = i.tmdb_id
+		JOIN title_categories c ON c.title_id = t.id
+		WHERE i.type IN ('movie', 'show') AND `+matchedItem, mediaServerAccountID)
+	if err != nil {
+		return fmt.Errorf("import categories: %w", err)
+	}
+	defer rows.Close()
+	types := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var typ, c string
+		if err := rows.Scan(&id, &typ, &c); err != nil {
+			return err
+		}
+		types[id] = typ
+		out[id] = append(out[id], c)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, cs := range out {
+		out[id] = SortCategories(types[id], cs)
+	}
+	return nil
+}
+
+// plexImportNames reads the names (in every language) and years of the
+// titles the account's read libraries are matched to.
+func plexImportNames(ctx context.Context, tx *sql.Tx, mediaServerAccountID int64, out map[int64]PlexImportName) error {
+	rows, err := tx.QueryContext(ctx, `
+		WITH libs AS (`+readLibrariesOf+`),
+		ids AS (
+			SELECT DISTINCT t.id FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+			JOIN titles t ON t.type = CASE i.type WHEN 'show' THEN 'series' ELSE 'movie' END AND t.tmdb_id = i.tmdb_id
+			WHERE i.type IN ('movie', 'show') AND `+matchedItem+`)
+		SELECT t.id, t.original_title, t.year, x.lang, x.title
+		FROM ids JOIN titles t ON t.id = ids.id
+		LEFT JOIN title_texts x ON x.title_id = t.id`, mediaServerAccountID)
+	if err != nil {
+		return fmt.Errorf("import names: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var original string
+		var year sql.NullInt64
+		var lang, name sql.NullString
+		if err := rows.Scan(&id, &original, &year, &lang, &name); err != nil {
+			return err
+		}
+		n, ok := out[id]
+		if !ok {
+			n = PlexImportName{Original: original, Texts: map[string]string{}}
+			if year.Valid {
+				y := int(year.Int64)
+				n.Year = &y
+			}
+		}
+		if lang.Valid {
+			n.Texts[lang.String] = name.String
+		}
+		out[id] = n
+	}
+	return rows.Err()
 }
 
 // factsOf is the facts of a title, made when first asked.

@@ -1168,8 +1168,13 @@ paths:
       summary: The import page of a Plex account
       description: |
         Every movie and series of the libraries the account reads, compared
-        with the user's library, one tab per library (only libraries of the
-        user's library types). A row is `new` (not in the library),
+        with the user's library: one tab per type of titles (`movie`,
+        `series`: those of the user's library types the account reads a
+        library of) and one of the items not matched, of every type. One row
+        per title, however many libraries and servers have it: what Plex says
+        of it is put together from all of them (the status furthest on, the
+        newest rating, every episode watched), and the import takes it once.
+        A row is `new` (not in the library),
         `different` (Plex knows more: a status further on, episodes to tick
         or another rating), `same`, or `unmatched` (Framepage can't tell
         which title it is: `reason`, `candidates` and a movie's `file`).
@@ -1192,14 +1197,18 @@ paths:
         hasn't ticked (a series kept *Plan to watch*, *Paused* or *Dropped*
         isn't ticked). Ratings are of 10.
 
-        Filters: `server` with `library` (when not given, the first library
-        with something `new` or `different`, else the first; a library the
-        account doesn't read, turned off or of a type turned off, is 422
-        `library`: `not_allowed`),
-        `filter` (`new` when not given), `q` (a part of the title as Plex
-        knows it), `ignored` (also the items not matched that the user
-        ignored). `counts` leave the ignored items out; `ignored` counts them
-        in the library. `noKey`: without a TMDB key on the server the titles
+        Filters: `type` (when not given, the first tab with something `new`
+        or `different`, else the first; a type with no tab is 422 `type`:
+        `not_allowed`; not used with `filter=unmatched`), `filter` (`new`
+        when not given), `category` (repeated: the titles of any of these
+        categories; none: every one), `q` (a part of the title as Plex knows
+        it), `ignored` (also the items not matched that the user ignored).
+        `types[].ready` counts what a tab can import (`new` and `different`,
+        of every category); `counts` the type's titles by state, of the
+        categories asked; `categoryCounts` the type's titles by category, of
+        the `filter` asked (a title of two categories counts in both).
+        `unmatched` counts the items not matched, the ignored ones left out;
+        `ignored` counts those. `noKey`: without a TMDB key on the server the titles
         that aren't in the catalog have no row, and `noKey` counts them; once
         the key is set, `POST /api/me/media/sync` imports them, and until
         then `waiting` counts them. Read from the
@@ -1210,10 +1219,17 @@ paths:
         - session: []
         - deviceSession: []
       parameters:
-        - { name: server, in: query, schema: { type: integer, minimum: 1 }, description: A server's id (`servers` of `GET /api/me/media`). }
-        - { name: library, in: query, schema: { type: string }, description: "A library's key on `server` (required with it)." }
+        - { name: type, in: query, schema: { type: string, enum: [movie, series] }, description: "The tab: a type of titles." }
         - { name: filter, in: query, schema: { type: string, enum: [new, different, same, unmatched], default: new } }
-        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - name: category
+          in: query
+          description: "Only the titles of any of these categories (of movies and series); none: every category."
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [live_action, animation, anime, documentary] }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "A part of the name: of a matched title, its name in the language, its original name or any Plex gives it; of an item not matched, Plex's." }
         - { name: ignored, in: query, schema: { type: boolean, default: false } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
@@ -1225,11 +1241,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PlexImportPage" }
               example:
-                libraries:
-                  - { server: { id: 3, name: Example Home }, key: "1", title: Movies, type: movie, counts: { new: 1, different: 0, same: 0, unmatched: 1 } }
-                server: 3
-                library: "1"
+                types:
+                  - { type: movie, ready: 1 }
+                  - { type: series, ready: 0 }
+                unmatched: 1
+                type: movie
                 filter: new
+                categories: []
+                counts: { new: 1, different: 0, same: 0 }
+                categoryCounts: { live_action: 1, animation: 0, anime: 0, documentary: 0 }
                 matching: 1
                 ignored: 0
                 noKey: 0
@@ -1239,9 +1259,11 @@ paths:
                     type: movie
                     title: Example movie
                     year: 2014
-                    category: new
+                    state: new
                     titleId: n8q90q3jgz
+                    categories: [live_action]
                     posterPath: /example.jpg
+                    library: null
                     plex: { status: completed, watchedAt: "2026-12-01T20:00:00.000Z", progress: null, episodesWatched: null, episodesAired: null, rating: 8.5, plays: 2 }
                     mine: null
                     defaultStatus: completed
@@ -1256,7 +1278,7 @@ paths:
         "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
         "409": { $ref: "#/components/responses/ImportNotReady" }
         "422":
-          description: "A filter that isn't one (`invalid`), `server` without `library` or the other way round (`library`: `required`), a library the account doesn't read (`library`: `not_allowed`), `limit` over 500 or `offset` below 0 (`invalid`), or `q` over 200 characters (`too_long`)."
+          description: "A filter, type or category that isn't one (`invalid`), a type with no tab: turned off in the user's library types or with no library read (`type`: `not_allowed`), `limit` over 500 or `offset` below 0 (`invalid`), or `q` over 200 characters (`too_long`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -6108,41 +6130,46 @@ components:
 
     PlexImportPage:
       type: object
-      required: [libraries, server, library, filter, matching, ignored, noKey, waiting, items]
+      required: [types, unmatched, type, filter, categories, counts, categoryCounts, matching, ignored, noKey, waiting, items]
       additionalProperties: false
       properties:
-        libraries:
+        types:
           type: array
-          description: The tabs.
+          description: "The tabs of the types of titles, movies first."
           items:
             type: object
-            required: [server, key, title, type, counts]
+            required: [type, ready]
             additionalProperties: false
             properties:
-              server:
-                type: object
-                required: [id, name]
-                additionalProperties: false
-                properties:
-                  id: { type: integer, format: int64 }
-                  name: { type: string }
-              key: { type: string }
-              title: { type: string }
-              type: { type: string, enum: [movie, show] }
-              counts:
-                type: object
-                required: [new, different, same, unmatched]
-                additionalProperties: false
-                properties:
-                  new: { type: integer }
-                  different: { type: integer }
-                  same: { type: integer }
-                  unmatched: { type: integer }
-        server: { type: [integer, "null"], format: int64, description: "The rows' library: `null` when the account reads none." }
-        library: { type: [string, "null"] }
+              type: { type: string, enum: [movie, series] }
+              ready: { type: integer, description: "Titles it can import: `new` and `different`, of every category." }
+        unmatched: { type: integer, description: "Items not matched, of every type; the ignored ones left out." }
+        type: { type: [string, "null"], enum: [movie, series, null], description: "The rows' type: `null` for the items not matched, and when the account reads no library of the user's types." }
         filter: { type: string, enum: [new, different, same, unmatched] }
+        categories:
+          type: array
+          description: "The categories asked (`[]` with `filter=unmatched`)."
+          items: { type: string, enum: [live_action, animation, anime, documentary] }
+        counts:
+          type: object
+          description: "The type's titles by state, of the categories asked (zeros with `filter=unmatched`)."
+          required: [new, different, same]
+          additionalProperties: false
+          properties:
+            new: { type: integer }
+            different: { type: integer }
+            same: { type: integer }
+        categoryCounts:
+          type: object
+          description: "The type's titles by category, of the `filter` asked; a title of two categories counts in both (`{}` with `filter=unmatched`)."
+          additionalProperties: false
+          properties:
+            live_action: { type: integer }
+            animation: { type: integer }
+            anime: { type: integer }
+            documentary: { type: integer }
         matching: { type: integer, description: The rows the filters match. }
-        ignored: { type: integer, description: "Items not matched the user ignored in the library." }
+        ignored: { type: integer, description: "Items not matched the user ignored." }
         noKey: { type: integer, description: "Titles of the account's libraries (of the user's types) Framepage can't get because the server has no TMDB key: matched but not in the catalog, or not matched yet. They have no row. `0` when the server has a key." }
         waiting: { type: integer, description: "With a TMDB key: the matched titles of the account's libraries (of the user's types) the catalog lacks yet, so they have no row; `POST /api/me/media/sync` gets them. A title TMDB said it doesn't have when that sync asked isn't counted (remembered until the server restarts). `0` without a key (see `noKey`)." }
         items:
@@ -6151,16 +6178,36 @@ components:
 
     PlexImportRow:
       type: object
-      required: [id, type, title, year, category, titleId, posterPath, plex, mine, defaultStatus, conflict, heldBack, episodesToTick, reason, candidates, file, ignored]
+      required: [id, type, title, year, state, titleId, categories, posterPath, library, plex, mine, defaultStatus, conflict, heldBack, episodesToTick, reason, candidates, file, ignored]
       additionalProperties: false
       properties:
-        id: { type: integer, format: int64, description: The item's id on the server's list. }
+        id: { type: integer, format: int64, description: "The item's id on the server's list (a title in several libraries: its first item)." }
         type: { type: string, enum: [movie, series] }
-        title: { type: string, description: The title as Plex knows it. }
-        year: { type: [integer, "null"] }
-        category: { type: string, enum: [new, different, same, unmatched] }
+        title: { type: string, description: "A matched title: its name in Framepage, in the language (the rows are sorted by it); an item not matched: as Plex knows it." }
+        year: { type: [integer, "null"], description: "A matched title: its year in Framepage; an item not matched: Plex's." }
+        state: { type: string, enum: [new, different, same, unmatched] }
         titleId: { type: [string, "null"], description: "The title in Framepage; `null`: not matched." }
+        categories:
+          type: array
+          description: "The title's categories in the catalog; `[]`: not matched."
+          items: { type: string, enum: [live_action, animation, anime, documentary] }
         posterPath: { type: string }
+        library:
+          description: "Not matched: the item's library and server, to find it in Plex; `null` for a title."
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [server, title]
+              additionalProperties: false
+              properties:
+                server:
+                  type: object
+                  required: [id, name]
+                  additionalProperties: false
+                  properties:
+                    id: { type: integer, format: int64 }
+                    name: { type: string }
+                title: { type: string }
         plex:
           description: "What Plex says; `null`: not matched."
           oneOf:

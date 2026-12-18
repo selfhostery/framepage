@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Language } from '../i18n'
 import { meKey, type Account } from './auth'
+import type { MovieCategory } from '../lib/categories'
 import type { Status } from './catalog'
 import { ApiError, api, post } from './client'
 
@@ -451,30 +452,28 @@ export function useDisconnectMediaServerAccount() {
   })
 }
 
-/** A filter of the import page. */
+/** A filter of the import page: the state of its rows (unmatched is a tab of its own). */
 export type ImportFilter = 'new' | 'different' | 'same' | 'unmatched'
 
-/** A tab of the import page: a library the account reads, with its rows per filter. */
-export interface ImportLibrary {
-  server: { id: number; name: string }
-  key: string
-  title: string
-  type: 'movie' | 'show'
-  counts: Record<ImportFilter, number>
-}
+/** A tab of the import page's types of titles. */
+export type ImportType = 'movie' | 'series'
 
-/** A movie or series of a library, compared with the user's library (docs/media-servers.md, "Import from Plex"). */
+/** A movie or series of the libraries (one row per title, whatever libraries have it), compared with the user's library (docs/media-servers.md, "Import from Plex"). */
 export interface ImportRow {
   /** The item's id on the server's list (Ignore takes it). */
   id: number
-  type: 'movie' | 'series'
+  type: ImportType
   /** As Plex knows it. */
   title: string
   year: number | null
-  category: ImportFilter
+  state: ImportFilter
   /** The title in Framepage; null: not matched. */
   titleId: string | null
+  /** The title's categories in the catalog. */
+  categories: MovieCategory[]
   posterPath: string
+  /** Not matched: where the item is in Plex. */
+  library: { server: { id: number; name: string }; title: string } | null
   /** What Plex says; null: not matched. */
   plex: {
     status: 'planning' | 'watching' | 'completed'
@@ -503,10 +502,18 @@ export interface ImportRow {
 
 /** One page of the import page's rows. */
 export interface ImportPage {
-  libraries: ImportLibrary[]
-  server: number | null
-  library: string | null
+  /** The tabs of the types, with how many titles each can import (new and different). */
+  types: { type: ImportType; ready: number }[]
+  /** Items not matched, the ignored ones left out: the tab Not matched. */
+  unmatched: number
+  /** The rows' type; null on Not matched. */
+  type: ImportType | null
   filter: ImportFilter
+  categories: MovieCategory[]
+  /** The type's titles by state, of the categories asked. */
+  counts: Record<Exclude<ImportFilter, 'unmatched'>, number>
+  /** The type's titles by category, of the filter asked. */
+  categoryCounts: Partial<Record<MovieCategory, number>>
   matching: number
   ignored: number
   /** Titles of the libraries Framepage can't get: the server has no TMDB key (0 with one). */
@@ -516,11 +523,11 @@ export interface ImportPage {
   items: ImportRow[]
 }
 
-/** What the import page shows: a library (null: the first), a filter, a search, the ignored items too. */
+/** What the import page shows: a type (null: the first with something to import), a filter, the categories (none: all), a search, the ignored items too. */
 export interface ImportQuery {
-  server: number | null
-  library: string | null
+  type: ImportType | null
   filter: ImportFilter
+  categories: MovieCategory[]
   q: string
   ignored: boolean
 }
@@ -536,9 +543,9 @@ export function usePlexImport(lang: Language, accountId: number, query: ImportQu
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ lang, filter: query.filter, limit: String(IMPORT_PAGE), offset: String(pageParam) })
-      if (query.server !== null && query.library !== null) {
-        p.set('server', String(query.server))
-        p.set('library', query.library)
+      if (query.filter !== 'unmatched') {
+        if (query.type !== null) p.set('type', query.type)
+        for (const c of query.categories) p.append('category', c)
       }
       if (query.q.trim()) p.set('q', query.q.trim())
       if (query.ignored) p.set('ignored', 'true')

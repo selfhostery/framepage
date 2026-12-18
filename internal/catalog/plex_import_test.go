@@ -96,8 +96,8 @@ func TestImportCompare(t *testing.T) {
 		{"a rating while planning", r("planning", "planning", 0, v(16), nil), ImportSame, "planning", false, false},
 	} {
 		got := tc.row
-		if got.Category != tc.category || got.DefaultStatus != tc.def || got.Conflict != tc.conflict || got.HeldBack != tc.heldBack {
-			t.Errorf("%s: %s %s conflict %v held back %v", tc.name, got.Category, got.DefaultStatus, got.Conflict, got.HeldBack)
+		if got.State != tc.category || got.DefaultStatus != tc.def || got.Conflict != tc.conflict || got.HeldBack != tc.heldBack {
+			t.Errorf("%s: %s %s conflict %v held back %v", tc.name, got.State, got.DefaultStatus, got.Conflict, got.HeldBack)
 		}
 	}
 }

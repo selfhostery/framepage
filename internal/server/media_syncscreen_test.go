@@ -349,9 +349,8 @@ func TestAFirstReadThatBringsNothingNewSaysNothing(t *testing.T) {
 	var titles []map[string]any
 	seen := map[string]bool{}
 	p := openImport(t, anna, nil)
-	for _, l := range p.Libraries {
-		q := url.Values{"server": {strconv.FormatInt(l.Server.ID, 10)}, "library": {l.Key}}
-		for _, r := range openImport(t, anna, q).Items {
+	for _, ty := range p.Types {
+		for _, r := range openImport(t, anna, url.Values{"type": {ty.Type}}).Items {
 			if !seen[*r.TitleID] {
 				seen[*r.TitleID] = true
 				titles = append(titles, map[string]any{"id": *r.TitleID})
