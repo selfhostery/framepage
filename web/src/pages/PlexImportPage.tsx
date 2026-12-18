@@ -131,7 +131,7 @@ export function PlexImportPage() {
       )}
       {account?.error === 'token_invalid' && <p className="text-sm text-muted">{t('media.expiredText')}</p>}
       {account && account.error === null && (
-        <AccountImport account={account} firstRun={firstRun} onImported={() => setFirstRun(false)} />
+        <AccountImport key={account.id} account={account} firstRun={firstRun} onImported={() => setFirstRun(false)} />
       )}
     </div>
   )
@@ -286,6 +286,8 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   const page = list.data?.pages[0]
   // The rows of another tab or filter (the previous answer, kept while the next one comes) aren't shown: their kind differs.
   const rows = page?.filter === filter ? (list.data?.pages.flatMap((p) => p.items) ?? []) : []
+  // While the next answer comes the previous rows stay on the screen, but nothing is picked from them.
+  const stale = list.isPlaceholderData
   const types = page?.types ?? []
   // What the account reads, as the Libraries dialog shows it on: a library of a type turned off too (it has no tab).
   const read = account.servers.filter((s) => s.error === null).flatMap((s) => s.libraries.filter((l) => l.read))
@@ -377,7 +379,8 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
         ratings,
         titles: work.map(({ pick: p }) => ({
           id: p.row.titleId!,
-          ...(p.status !== p.row.defaultStatus ? { status: p.status } : {}),
+          // The status shown is the one imported, even when Plex's changed since the pick (a kept pick, a read meanwhile).
+          status: p.status,
           ...(p.rating ? {} : { rating: false }),
         })),
       },
@@ -628,7 +631,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
               <p className="min-w-52 flex-1 text-sm text-muted">{t(FILTER_HELP[filter])}</p>
               {(filter === 'new' || filter === 'different') && (
                 <span className="flex gap-1.5">
-                  <Button variant="ghost" size="sm" onClick={() => void selectAll()} disabled={page === undefined || page.matching === 0 || (!list.hasNextPage && shownPickable.every((r) => picks.has(r.titleId!)))}>
+                  <Button variant="ghost" size="sm" onClick={() => void selectAll()} disabled={page === undefined || stale || page.matching === 0 || (!list.hasNextPage && shownPickable.every((r) => picks.has(r.titleId!)))}>
                     {t('plexImport.selectAll', { n: number.format(page?.matching ?? 0) })}
                   </Button>
                   <Button variant="ghost" size="sm" onClick={clearShown} disabled={!rows.some((r) => r.titleId && picks.has(r.titleId))}>
@@ -671,7 +674,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
                 ))}
               </ul>
             ) : (
-              <ul aria-label={t('plexImport.listOf', { filter: t(FILTER_TEXT[filter]) })} className="overflow-hidden rounded-2xl border border-line bg-surface">
+              <ul aria-label={t('plexImport.listOf', { filter: t(FILTER_TEXT[filter]) })} inert={stale || undefined} className={cn('overflow-hidden rounded-2xl border border-line bg-surface', stale && 'opacity-60')}>
                 <li className="hidden items-center gap-4 bg-raised px-4 py-2.5 text-xs font-bold tracking-wider text-muted uppercase @3xl:grid @3xl:grid-cols-[24px_minmax(0,1fr)_170px_230px_150px]">
                   <span>
                     {(filter === 'new' || filter === 'different') && (

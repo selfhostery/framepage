@@ -1851,7 +1851,11 @@ test.describe('media servers', () => {
       expect((await fake('play', { server: 'home', account: 'owner', key: '5', at: at + 180 })).status()).toBe(204) // Interstellar, watched
       expect((await fake('rate', { server: 'home', account: 'owner', key: '5', rating: 9, at: at + 200 })).status()).toBe(204)
       expect((await fake('play', { server: 'home', account: 'owner', key: '18', at: at + 240 })).status()).toBe(204) // Severance 1×1
-      // Interstellar is in the library already, as Plan to watch.
+      // What this test imports isn't in the library (a run before may have left it); Interstellar is, as Plan to watch.
+      for (const id of [movieId(ARRIVAL), movieId(INCEPTION), movieId(157336), seriesPath(SEVERANCE).replace('/series/', '')]) {
+        const res = await page.request.delete(`/api/library/${id}`, { headers: JSON_HEADERS })
+        expect([200, 404]).toContain(res.status())
+      }
       await addToLibrary(page, 157336, 'planning')
 
       const pin = await page.request.post('/api/me/media/plex/pin', { headers: JSON_HEADERS })
